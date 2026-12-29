@@ -71,7 +71,8 @@ fn moved(p: egui::Pos2, by: egui::Vec2) -> egui::Pos2 {
 }
 
 /// An arrow of a part (`combo_box.chevron`, `expander.arrow`): the theme's `marks.arrow` where it
-/// states one this version draws, in a square of the part's size, with its pen.
+/// states one this version draws, else the crate's [`chevron`], in a square of the part's size,
+/// with its pen.
 #[derive(Clone, Debug)]
 pub(crate) struct Arrow {
     /// `marks.arrow`, where stated and known.
@@ -102,10 +103,19 @@ impl Arrow {
         }
     }
 
+    /// This arrow in the size and the pen of `other` where its own part states none.
+    pub(crate) fn or(self, other: Self) -> Self {
+        Self {
+            mark: self.mark,
+            size: self.size.or(other.size),
+            width: self.width.or(other.width),
+        }
+    }
+
     /// The arrow in the part's box `rect`, pointing down turned by `turn` radians clockwise:
-    /// the theme's mark in a square of the part's size (the box's shorter side where unstated)
-    /// centred on the box ([`shape`]), else the crate's [`chevron`] across the box; in
-    /// `stroke`'s colour, at the part's pen where stated, else `stroke`'s.
+    /// the theme's mark ([`shape`]), else the crate's [`chevron`], in a square of the part's
+    /// size (the box's shorter side where unstated) centred on the box; in `stroke`'s colour, at
+    /// the part's pen where stated, else `stroke`'s.
     pub(crate) fn shape(
         &self,
         ctx: &egui::Context,
@@ -119,7 +129,7 @@ impl Arrow {
         self.mark
             .as_ref()
             .and_then(|mark| shape(ctx, square, mark, turn, stroke))
-            .unwrap_or_else(|| chevron(rect, turn, stroke))
+            .unwrap_or_else(|| chevron(square, turn, stroke))
     }
 }
 

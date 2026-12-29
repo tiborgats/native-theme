@@ -876,6 +876,28 @@ fn the_arrow_of_both_forms_is_in_the_same_column() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `marks.arrow` the editable drop-down's arrow is the plain one's
+/// chevron, as wide and as high, not one as high as the field.
+#[test]
+fn without_a_stated_arrow_both_forms_draw_the_same_chevron() -> TestResult {
+    for preset in [
+        Preset::Material3,
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::MacosTahoe,
+    ] {
+        let theme = NtTheme::preset(preset);
+        assert!(light(&theme).marks.arrow.is_none(), "{preset:?}: the case");
+        let drawn = |editable| chevron(&Combo::of(installed(&theme), editable).out);
+        let (plain, edit) = (drawn(false)?.size(), drawn(true)?.size());
+        assert!(
+            (plain - edit).length() < 1e-3,
+            "{preset:?}: {edit:?}, the plain drop-down's {plain:?}"
+        );
+    }
+    Ok(())
+}
+
 /// K250: an editable drop-down's arrow column stands `combo_box.edit_arrow_inset` from the
 /// field's trailing edge, `arrow_area_width` wide, not where a number field's arrows stand.
 #[test]

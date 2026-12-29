@@ -97,6 +97,35 @@ fn drawn_at(
     (out, d)
 }
 
+/// In a `Ui` that lays its widgets in a row a table's rows lie under its titles, as in a column,
+/// under a theme and without an atlas.
+#[test]
+fn in_a_row_a_tables_rows_lie_under_its_titles() -> TestResult {
+    for ctx in [
+        bare(),
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        installed(&NtTheme::preset(Preset::Material3)),
+    ] {
+        let mut d = Drawn::default();
+        for _ in 0..3 {
+            d = Drawn::default();
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.label("Beside");
+                    table(Table::new(ui), None, Some(1), &mut d);
+                });
+            });
+        }
+        let title = d.titles.first().ok_or("no title")?.rect;
+        let row = d.rows.first().ok_or("no row")?.rect;
+        assert!(
+            row.top() > title.center().y && row.left() < title.center().x,
+            "the first row {row:?}, the first title {title:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A table asked nothing about its focus holds it while one of its rows has egui's focus, and not
 /// while a widget beside it has, though the window is active: its frame's line follows.
 #[test]

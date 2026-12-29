@@ -10,6 +10,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape,
+    text_color_of,
 };
 
 use crate::highlight::Highlight;
@@ -47,6 +48,7 @@ fn asked() -> impl Iterator<Item = WidgetState> {
 pub struct SidebarItem<'a> {
     text: String,
     icon: Option<egui::Image<'a>>,
+    image_tint_follows_icon_color: bool,
     selected: bool,
 }
 
@@ -56,6 +58,7 @@ impl<'a> SidebarItem<'a> {
         Self {
             text: text.into(),
             icon: None,
+            image_tint_follows_icon_color: false,
             selected: false,
         }
     }
@@ -65,6 +68,18 @@ impl<'a> SidebarItem<'a> {
     #[must_use]
     pub fn icon(mut self, icon: egui::Image<'a>) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Whether the icon takes the colour the row letters its text in at its state as its tint
+    /// where the theme states none for the icon (`sidebar.item_icon`), as a
+    /// [`Button`](crate::button::Button::image_tint_follows_icon_color)'s takes its label's: a
+    /// selected row's icon is then in the selected text's colour. Off by default, as there:
+    /// egui's tint multiplies, so switch it on only for an icon of one colour loaded white (the
+    /// connector's `icons::custom_icon_to_image_in(ctx, provider, key, Color32::WHITE)`).
+    #[must_use]
+    pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {
+        self.image_tint_follows_icon_color = follows;
         self
     }
 
@@ -165,7 +180,9 @@ pub struct SidebarResponse {
 ///   padding is egui's `button_padding`, an unstated gap egui's `item_spacing`.
 /// - *The icon* stands `sidebar.icon_inset` from the fill's leading edge (the padding where
 ///   unstated), in `sidebar.item_icon`'s size (egui's `icon_width` where unstated), the text
-///   `sidebar.icon_text_gap` after it (egui's `icon_spacing` where unstated). From right to left
+///   `sidebar.icon_text_gap` after it (egui's `icon_spacing` where unstated); its colour is
+///   `sidebar.item_icon(q)`'s, where unstated its own, or the text's
+///   ([`SidebarItem::image_tint_follows_icon_color`]). From right to left
 ///   (`ThemeContext::direction`) the row is mirrored.
 /// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
 ///   resting item's text style, each at `DISABLED` in a disabled `Ui`; it takes no pointer and is never chosen.
@@ -609,7 +626,8 @@ impl<'a> Sidebar<'a> {
                     if let Some(icon) = item.icon {
                         atoms.push_left(icon);
                     }
-                    let row = egui::Button::selectable(item.selected, atoms);
+                    let row = egui::Button::selectable(item.selected, atoms)
+                        .image_tint_follows_text_color(item.image_tint_follows_icon_color);
                     // the side bar is the Tab stop, not its rows
                     let response = ui.add(row.sense(egui::Sense::CLICK));
                     speak(&response, &item.text, item.selected);
@@ -1266,12 +1284,23 @@ impl Metrics {
                     egui::pos2(x, self.middle(fill)),
                     egui::Vec2::splat(side),
                 );
-                let style = s.item_icon(q);
-                let icon = match reads::icon(&style) {
-                    Some(color) => icon.tint(color),
-                    None => reads::picture(icon, (None, None), &style),
+                let look = s.item_icon(q);
+                let lettered = reads::icon(&look).is_none() && item.image_tint_follows_icon_color;
+                let icon = if lettered {
+                    // the colour the text is painted in ([`text::rich`], [`Metrics::letter`])
+                    let label = text_color_of(&style).unwrap_or(ui.visuals().text_color());
+                    icon.tint(reads::at_icon_opacity(
+                        reads::icon_ink_or(&look, label),
+                        &look,
+                    ))
+                } else {
+                    match reads::icon(&look) {
+                        Some(color) => icon.tint(color),
+                        None => reads::picture(icon, (None, None), &look),
+                    }
                 };
-                let own = fade::own_disabled_icon(q, |q| s.item_icon(q));
+                let own = fade::own_disabled_icon(q, |q| s.item_icon(q))
+                    || lettered && fade::own_disabled_label(q, |q| s.item_label(q)).is_some();
                 fade::unfaded(ui, self.fade.filter(|_| own), |ui| icon.paint_at(ui, at));
             }
             let own = fade::own_disabled_label(q, |q| s.item_label(q)).is_some();

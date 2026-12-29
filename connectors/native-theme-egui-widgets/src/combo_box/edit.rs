@@ -287,8 +287,10 @@ impl Column {
     }
 }
 
-/// The arrow of the field `field` in `column`, in its look under the pointer where the pointer
-/// is on it, and its disabled one where the field is disabled or the list is `empty`.
+/// The arrow of the field `field` in the middle of `column`, in its look under the pointer where
+/// the pointer is on it, and its disabled one where the field is disabled or the list is `empty`;
+/// its size and its pen the plain drop-down's (`combo_box.chevron`) where the theme states none for
+/// it.
 fn draw_arrow(
     ui: &egui::Ui,
     r: Option<&NtResolvedTheme>,
@@ -318,7 +320,10 @@ fn draw_arrow(
             let look = |state: WidgetState| r.combo_box.edit_chevron(state);
             let color = marks::color(ui.ctx(), id, r, state, look, own.color);
             let stroke = egui::Stroke::new(own.width, color);
-            Arrow::of(r, &look(WidgetState::NONE)).shape(ui.ctx(), column, 0.0, stroke)
+            let plain = Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE));
+            Arrow::of(r, &look(WidgetState::NONE))
+                .or(plain)
+                .shape(ui.ctx(), column, 0.0, stroke)
         }
         None => {
             let box_ = egui::Vec2::splat(column.width());

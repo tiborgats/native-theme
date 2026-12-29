@@ -416,7 +416,7 @@ impl<'a> Table<'a> {
     }
 
     /// The table: `add` builds it from the `TableBuilder` and draws its titles and rows with
-    /// the [`Look`].
+    /// the [`Look`]; its rows lie under its titles in a `Ui` that lays its widgets in a row too.
     pub fn show<R>(self, add: impl FnOnce(TableBuilder<'_>, &Look) -> R) -> R {
         let Table {
             ui,
@@ -452,8 +452,10 @@ impl<'a> Table<'a> {
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
         let Some(atlas) = atlas else {
-            let look = Look::egui(ui, striped);
-            return add(given.builder(ui, None), &look);
+            return in_column(ui, |ui| {
+                let look = Look::egui(ui, striped);
+                add(given.builder(ui, None), &look)
+            });
         };
         let backdrop = backdrop.unwrap_or_else(|| ui.stack().bg_color());
         let id = ui.next_auto_id().with("native_theme_table");
@@ -469,8 +471,21 @@ impl<'a> Table<'a> {
                 keep,
                 (changes.as_slice(), select.as_deref(), disabled.as_deref()),
             );
-            show_themed(ui, &atlas, at, (focused, given, backdrop), add)
+            in_column(ui, |ui| {
+                show_themed(ui, &atlas, at, (focused, given, backdrop), add)
+            })
         })
+    }
+}
+
+/// `add`, a table, in a column of its own where `ui` lays its widgets in a row: egui_extras lays
+/// a table's body after its header by the layout of the `Ui` it stands in (egui_extras-0.38.0
+/// `src/table.rs`, `new_table_ui`), which in a row is beside it.
+fn in_column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if ui.layout().is_horizontal() {
+        ui.vertical(add).inner
+    } else {
+        add(ui)
     }
 }
 

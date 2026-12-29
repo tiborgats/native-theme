@@ -287,6 +287,76 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
     Ok(())
 }
 
+/// An icon loaded white for its tint takes, where the theme states no colour for it
+/// (`sidebar.item_icon`; adwaita), the colour its row's text is painted in, selected and
+/// disabled too, and egui's selectable button's with no atlas; one stated is kept; an icon not
+/// asked to is drawn in its own colours.
+#[test]
+fn a_one_colour_icon_takes_the_rows_text_colour() -> TestResult {
+    let blue = egui::Color32::from_rgb(0, 0, 255);
+    let stated = patched_theme(
+        Preset::Adwaita,
+        "[[widgets.sidebar.rules]]\nstates = []\nitem_icon.color = \"#0000ff\"\n",
+    );
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(
+        crate::reads::icon(&light(&adwaita).sidebar.item_icon(WidgetState::NONE)),
+        None,
+        "the case"
+    );
+    for (ctx, follows, enabled, of) in [
+        (installed(&adwaita), true, true, None),
+        (installed(&adwaita), true, false, None),
+        (bare(), true, true, None),
+        (installed(&stated), true, true, Some(blue)),
+        (installed(&adwaita), false, true, Some(egui::Color32::WHITE)),
+    ] {
+        let case = format!("follows {follows}, enabled {enabled}, {of:?}");
+        let draw = || {
+            pass(&ctx, idle(), |ui| {
+                ui.set_max_width(200.0);
+                ui.add_enabled_ui(enabled, |ui| {
+                    let mut side = Sidebar::new("tinted");
+                    for (i, page) in PAGES.into_iter().take(2).enumerate() {
+                        let sized = egui::load::SizedTexture::new(ICON, [16.0, 16.0]);
+                        side = side.item(
+                            SidebarItem::new(page)
+                                .selected(i == 0)
+                                .icon(egui::Image::from_texture(sized))
+                                .image_tint_follows_icon_color(follows),
+                        );
+                    }
+                    side.show(ui)
+                });
+            })
+        };
+        let _ = draw();
+        let out = draw();
+        let tints: Vec<egui::Color32> = rects(&out)
+            .into_iter()
+            .filter(|r| r.brush.as_ref().is_some_and(|b| b.fill_texture_id == ICON))
+            .map(|r| r.fill)
+            .collect();
+        let mut words = Vec::new();
+        for page in PAGES.into_iter().take(2) {
+            // the glyphs' own colour, which a disabled `Ui`'s fade reaches, as a picture's tint
+            let shape = painted_text(&out, page)?;
+            let glyphs = shape
+                .galley
+                .rows
+                .iter()
+                .flat_map(|row| &row.visuals.mesh.vertices);
+            let ink = glyphs.map(|v| v.color).next().ok_or("no glyph")?;
+            let laid = ink == egui::Color32::PLACEHOLDER;
+            words.push(if laid { shape.fallback_color } else { ink });
+        }
+        assert_ne!(words[0], words[1], "{case}: the selected row's text");
+        let want = of.map_or(words, |color| vec![color; 2]);
+        assert_eq!(tints, want, "{case}");
+    }
+    Ok(())
+}
+
 /// The side bar is one Tab stop: a second Tab leaves it for the button after it. Up, Down, Home
 /// and End move from the selected item and answer the one they reach; Enter and Space on the
 /// selected one answer none (kde-more.md K360); with none selected, Down reaches the first;

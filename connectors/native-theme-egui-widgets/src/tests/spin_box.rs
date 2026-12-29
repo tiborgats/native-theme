@@ -903,6 +903,47 @@ fn under_adwaita_the_arrows_stand_in_the_field() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `marks.arrow` each arrow is the crate's chevron in a square of its
+/// half's shorter side, not one drawn over the whole half.
+#[test]
+fn without_a_stated_arrow_each_arrow_keeps_the_chevrons_shape() -> TestResult {
+    use crate::marks::{CHEVRON_HEIGHT, CHEVRON_WIDTH};
+    for preset in [
+        Preset::Material3,
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::MacosTahoe,
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let stated = r.marks.arrow.is_some() || r.input.step_arrow(WidgetState::NONE).size > 0.0;
+        assert!(!stated, "{preset:?}: the case");
+        let number = Number::of(installed_still(&theme), 5.0);
+        for name in ["up", "down"] {
+            let half = number.arrow(name)?;
+            let drawn = flat(&number.out.shapes)
+                .into_iter()
+                .find_map(|shape| match shape {
+                    egui::Shape::Path(path)
+                        if path.points.len() == 3
+                            && path.points.iter().all(|p| half.contains(*p)) =>
+                    {
+                        Some(egui::Rect::from_points(&path.points).size())
+                    }
+                    _ => None,
+                })
+                .ok_or(format!("{preset:?}: no arrow {name}"))?;
+            let side = half.width().min(half.height());
+            let want = egui::vec2(CHEVRON_WIDTH, CHEVRON_HEIGHT) * side;
+            assert!(
+                (drawn - want).length() < 1e-3,
+                "{preset:?}, {name}: {drawn:?} in {half:?}, not {want:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_screen_reader_hears_and_sets_a_spin_button() -> TestResult {
     use egui::accesskit::{Action, ActionData, ActionRequest, Role as AkRole, TreeId};

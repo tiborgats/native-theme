@@ -110,7 +110,8 @@ impl<'a> Row<'a> {
 ///   sides of the frame's inner margin, the line inside them, so that a line a hover brings
 ///   moves nothing (egui's `ButtonStyle`); as high as `menu.item(NONE).min_size[1]`; the rows
 ///   `menu.item(NONE).margin`'s top and bottom apart where both are stated (kde-breeze's touch),
-///   egui's `Spacing::item_spacing` otherwise.
+///   the menu `Ui`'s `Spacing::item_spacing.y` otherwise, which an application sets to 0 there for
+///   rows that touch.
 /// - *Contents:* the icon (`menu.icon(q)`'s size and opacity), the text in `menu.item_label(q)`'s colour and
 ///   `menu.item_label(NONE)`'s size, in the family of the `Ui`'s `Body` slot (in a menu, the
 ///   `Role::Menu` cell's, whose size is the label's too), `menu.icon_text_gap` between them, and
@@ -1912,8 +1913,9 @@ fn apart<R>(
 
 /// The room between two rows of a menu of the theme `r`, which [`Item`], [`separator`] and
 /// [`section`] put after their row: `menu.item(NONE).margin`'s top and bottom, where it states
-/// both; `None` otherwise, where the rows keep egui's `Spacing::item_spacing.y`. For an
-/// application's own rows in a menu, to stand as far apart as these.
+/// both; `None` otherwise, where the rows keep the `Ui`'s `Spacing::item_spacing.y`: egui's own,
+/// no value of the theme's, unless the application sets it in the menu, to 0 for rows that
+/// touch. For an application's own rows in a menu, to stand as far apart as these.
 #[must_use]
 pub fn row_spacing(r: &ResolvedTheme) -> Option<f32> {
     vertical_margin(&r.menu.item(WidgetState::NONE))
