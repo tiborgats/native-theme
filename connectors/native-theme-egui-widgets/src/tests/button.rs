@@ -1528,7 +1528,7 @@ fn tab_skips_a_tool_button_where_the_theme_says_so() {
 /// With `image_tint_follows_icon_color` on, an image loaded white takes the state's icon colour
 /// as its tint, where the theme states none the colour the button letters its label in (egui's
 /// `image_tint_follows_text_color`), and an image tinted otherwise keeps its tint; with it off, a
-/// white image stays white. The image is a texture of its own, painted as a textured rectangle whose fill is the
+/// white image stays white; an image laid in a nested container alike. The image is a texture of its own, painted as a textured rectangle whose fill is the
 /// tint (`egui/src/widgets/image.rs`, `paint_texture_at`); kde-breeze with an icon colour laid
 /// over its button, as no bundled preset states one.
 #[test]
@@ -1546,11 +1546,13 @@ fn image_tint_follows_icon_color() -> TestResult {
     let own = egui::Color32::from_rgb(200, 30, 60);
     let white = egui::Color32::WHITE;
     assert_ne!(icon, white, "the test proves nothing");
-    for (follows, tint, want) in [(true, white, icon), (true, own, own), (false, white, white)] {
+    let cases = [(true, white, icon), (true, own, own), (false, white, white)];
+    for ((follows, tint, want), nested) in cases.into_iter().flat_map(|c| [(c, false), (c, true)]) {
         let ctx = installed(&theme);
         let out = pass(&ctx, idle(), |ui| {
             let image = egui::Image::from_texture(sized).tint(tint);
-            ui.add(Button::new(image).image_tint_follows_icon_color(follows));
+            let atom = boxed(image, nested);
+            ui.add(Button::new(atom).image_tint_follows_icon_color(follows));
         });
         let painted: Vec<egui::Color32> = rects(&out)
             .into_iter()
@@ -1561,7 +1563,11 @@ fn image_tint_follows_icon_color() -> TestResult {
             })
             .map(|r| r.fill)
             .collect();
-        assert_eq!(painted, [want], "follows {follows}, tint {tint:?}");
+        assert_eq!(
+            painted,
+            [want],
+            "follows {follows}, tint {tint:?}, nested {nested}"
+        );
     }
     // no icon colour stated (kde-breeze's own, enabled): a white image takes the label's colour,
     // on and off
@@ -1571,12 +1577,12 @@ fn image_tint_follows_icon_color() -> TestResult {
         None,
         "kde-breeze states the tool button's icon colour: the case is not tested"
     );
-    for selected in [false, true] {
+    for (selected, nested) in [(false, false), (true, false), (false, true), (true, true)] {
         let ctx = installed(&plain);
         let out = pass(&ctx, idle(), |ui| {
             let image = egui::Image::from_texture(sized).tint(white);
             ui.add(
-                Button::new((image, "Bold"))
+                Button::new((boxed(image, nested), "Bold"))
                     .kind(ButtonKind::Tool)
                     .selected(selected)
                     .image_tint_follows_icon_color(true),
@@ -1593,9 +1599,23 @@ fn image_tint_follows_icon_color() -> TestResult {
             .collect();
         let label = painted_label(&out, "Bold");
         assert_ne!(label, Some(white), "the test proves nothing");
-        assert_eq!(painted.first().copied(), label, "on {selected}");
+        assert_eq!(
+            painted.first().copied(),
+            label,
+            "on {selected}, nested {nested}"
+        );
     }
     Ok(())
+}
+
+/// `image` as a button's atom, laid in a nested container of its own size where `nested` (an
+/// icon in a box of its own), else the button's own.
+fn boxed(image: egui::Image<'_>, nested: bool) -> egui::Atom<'_> {
+    if nested {
+        egui::Atom::container(egui::ContainerAtom::new(image).min_size(egui::Vec2::splat(16.0)))
+    } else {
+        image.into()
+    }
 }
 
 /// K224: a disabled button's icon is drawn in its grey at half its alpha over the button's

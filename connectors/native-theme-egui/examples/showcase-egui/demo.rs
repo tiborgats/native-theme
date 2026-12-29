@@ -2468,6 +2468,19 @@ pub(crate) fn tool_least_size<'a>(
     }
 }
 
+/// `image`, a tool button's icon fitted in `size` square ([`role_image`]), in that square: the
+/// image in its own shape in the middle of it, as `chrome::place_icon` places the icon. egui lays
+/// an image in the size it fits to, which is no square for an icon that is not, an SF Symbol's
+/// raster (on CI's macOS runner `pencil` drawn wider than it is tall, `doc.on.doc` taller than
+/// wide), so a button of it alone would be as high and as wide as that shape and not as the
+/// theme's icon size.
+pub(crate) fn in_icon_square(image: egui::Image<'static>, size: f32) -> egui::Atom<'static> {
+    let square = egui::ContainerAtom::new(image)
+        .min_size(egui::Vec2::splat(size))
+        .align2(egui::Align2::CENTER_CENTER);
+    egui::Atom::container(square)
+}
+
 /// Whether a toolbar's button showing its text alone, no icon, is drawn as a push button: where
 /// the installed 0.8.0 theme `r` states `toolbar.text_button_as_push_button` (adwaita,
 /// gnome-black-box.md GN-51), the push button's look, padding, margin and least size, as the

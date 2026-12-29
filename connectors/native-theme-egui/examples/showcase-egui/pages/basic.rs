@@ -1422,7 +1422,8 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// The Icons group's first row: five icon-only tool buttons, as the toolbar's
 /// (`crate::chrome`'s toolbar): the chosen set's Copy, Paste, Delete, Edit and Save at
 /// `toolbar.button_icon(NONE).size` of the installed 0.8.0 theme ([`demo::tool_icon_size`]; where it
-/// states none, each button's label in place of its icon, which its Widget Info names), in the
+/// states none, each button's label in place of its icon, which its Widget Info names), each icon
+/// in the middle of that size's square whatever its own shape ([`demo::in_icon_square`]), in the
 /// toolbar's scope, its items the scope's `item_spacing.x` apart (`toolbar.item_gap`, else the
 /// connector's `layout.widget_gap`, else egui's own), each a toolbar button
 /// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated; at
@@ -1516,8 +1517,10 @@ fn icon_buttons(
                                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                                     filled = demo::toolbar_button(ui, r);
                                     bar.add(reg, ui, "icon button", |ui| {
-                                        let button = match image {
-                                            Some(image) => Button::image(image),
+                                        let button = match image.zip(size) {
+                                            Some((image, size)) => {
+                                                Button::new(demo::in_icon_square(image, size))
+                                            }
                                             None => Button::new(label),
                                         };
                                         let r = ui.add(demo::tool_least_size(button, r));
@@ -1575,8 +1578,8 @@ fn icon_buttons(
                 };
                 // wrapped in its row by the box it takes, as the crate's tool button lays itself
                 let response = bar.add(reg, ui, kind, |ui| {
-                    let atoms = match image {
-                        Some(image) => image.into_atoms(),
+                    let atoms = match image.zip(size) {
+                        Some((image, size)) => demo::in_icon_square(image, size).into_atoms(),
                         None => "Edit".into_atoms(),
                     };
                     let r = ui.add(
@@ -1688,8 +1691,10 @@ fn icon_buttons(
                         in_tool_margin(ui, |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             filled = demo::disabled_toolbar_button(ui, r);
-                            let button = match image {
-                                Some(image) => Button::image(image),
+                            let button = match image.zip(size) {
+                                Some((image, size)) => {
+                                    Button::new(demo::in_icon_square(image, size))
+                                }
                                 None => Button::new("Save"),
                             };
                             let r = ui.add_enabled(false, demo::tool_least_size(button, r));

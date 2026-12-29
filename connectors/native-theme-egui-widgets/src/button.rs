@@ -230,7 +230,9 @@ impl<'a> Button<'a> {
     /// key's tint (`icons::IconKey::tint`) does not reach; an image in other colours, drawn
     /// untinted, keeps them only with this off. An image with a tint of its
     /// own, not `Color32::WHITE`, keeps it. Either way the image is drawn at the opacity the
-    /// theme states for the icon at the state.
+    /// theme states for the icon at the state. An image laid in a nested `egui::ContainerAtom`
+    /// (an icon in a box of its own) takes the colour too where an atlas is installed; without
+    /// one, egui's own tint reaches the button's own images alone.
     pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {
         self.image_tint_follows_icon_color = follows;
         self
@@ -268,11 +270,40 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
-/// Whether `atoms` show an image.
+/// Whether `atoms` show an image, one laid in a nested `egui::ContainerAtom` too (an icon in a
+/// box of its own).
 fn shows_image(atoms: &egui::Atoms<'_>) -> bool {
-    atoms
-        .iter()
-        .any(|atom| matches!(atom.kind, egui::AtomKind::Image(_)))
+    atoms.iter().any(|atom| match &atom.kind {
+        egui::AtomKind::Image(_) => true,
+        egui::AtomKind::Container(container) => shows_image(&container.atoms),
+        _ => false,
+    })
+}
+
+/// Each image of `atoms` through `map`, told whether it is laid in a nested
+/// `egui::ContainerAtom` ([`shows_image`]), where egui's `Atoms::map_images` reaches the
+/// button's own images alone.
+fn map_images<'a>(
+    atoms: &mut egui::Atoms<'a>,
+    map: &mut dyn FnMut(egui::Image<'a>, bool) -> egui::Image<'a>,
+) {
+    map_images_in(atoms, map, false);
+}
+
+/// [`map_images`] of `atoms`, laid in a nested container where `nested`.
+fn map_images_in<'a>(
+    atoms: &mut egui::Atoms<'a>,
+    map: &mut dyn FnMut(egui::Image<'a>, bool) -> egui::Image<'a>,
+    nested: bool,
+) {
+    atoms.map_kind(|kind| match kind {
+        egui::AtomKind::Image(image) => egui::AtomKind::Image(map(image, nested)),
+        egui::AtomKind::Container(mut container) => {
+            map_images_in(&mut container.atoms, map, true);
+            egui::AtomKind::Container(container)
+        }
+        kind => kind,
+    });
 }
 
 /// The room a text-only tool button keeps beside its label, `toolbar.button_label_spaces`, in
@@ -298,10 +329,7 @@ pub(crate) fn label_spaces(r: &NtResolvedTheme) -> Result<Option<f32>, &'static 
 /// where the theme states no `typography.text_metrics` or that rule does not reach the face, as the model allows a connector without that face's
 /// reading (`ToolbarWidget::button_label_spaces`).
 fn spaced_width(ui: &egui::Ui, atoms: &egui::Atoms<'_>, spaces: f32) -> Option<f32> {
-    let pictured = atoms
-        .iter()
-        .any(|atom| matches!(atom.kind, egui::AtomKind::Image(_)));
-    if pictured || !shows_text(atoms) {
+    if shows_image(atoms) || !shows_text(atoms) {
         return None;
     }
     let font = text::button_font(ui.style());
@@ -596,11 +624,14 @@ impl egui::Widget for Button<'_> {
                     let disabled = state.contains(WidgetState::DISABLED);
                     let mut grey = image_disabled.filter(|_| disabled);
                     let mut lit = image_lightened.filter(|_| !disabled);
-                    atoms.map_images(|image| {
+                    map_images(&mut atoms, &mut |image, nested| {
                         let follows =
                             image_tint_follows_icon_color && image.image_options().tint == white;
                         match ink {
                             Some(ink) if follows => image.tint(ink),
+                            // egui tints the button's own images alone in the colour it letters
+                            // the label in (`Button::image_tint_follows_text_color`)
+                            None if follows && nested => image.tint(lettered),
                             None if follows => image,
                             _ => reads::picture(image, (grey.take(), lit.take()), &icon),
                         }

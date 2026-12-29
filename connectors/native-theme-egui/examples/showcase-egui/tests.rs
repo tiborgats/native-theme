@@ -24402,7 +24402,6 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
 #[test]
 fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
     use native_theme::Preset;
-    let ids = ["copy", "paste", "delete", "edit", "save"].map(|id| format!("basic.icons.{id}"));
     let line = |harness: &Harness<'static, App>, rect: egui::Rect| {
         harness
             .output()
@@ -24427,32 +24426,8 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
             let pad = toolbar.spacing.button_padding.y;
             let ppp = harness.ctx.pixels_per_point();
             for on in [false, true] {
-                harness.state_mut().demo_state.basic_edit = on;
-                harness.run_steps(4);
-                // The row in view where the page lays it out below the fold (material-3's):
-                // egui paints only what the window shows; the scroll lands on the third pass.
-                let copy_node = harness
-                    .state()
-                    .registry
-                    .records()
-                    .iter()
-                    .find(|r| r.info.element.as_deref() == Some("basic.icons.copy"))
-                    .map(|r| r.id.accesskit_id())
-                    .ok_or_else(|| format!("{preset}: Copy is not recorded"))?;
-                harness
-                    .query_all(By::new().predicate(move |n| n.locate().0 == copy_node))
-                    .next()
-                    .ok_or_else(|| format!("{preset}: Copy has no AccessKit node"))?
-                    .scroll_to_me();
-                harness.run_steps(3);
-                let places = harness.state().registry.places();
-                let rects: Vec<egui::Rect> = ids
-                    .iter()
-                    .map(|id| places.get(id).copied().unwrap_or(egui::Rect::NOTHING))
-                    .collect();
-                let [copy, paste, delete, edit, save] = rects[..] else {
-                    return Err("five tool buttons".to_owned());
-                };
+                let rects = basic_tool_rects(&mut harness, preset, on)?;
+                let [copy, paste, delete, edit, save] = rects;
                 let mut want = copy.height();
                 if on {
                     let (Some(off), Some(lit)) = (line(&harness, copy), line(&harness, edit))
@@ -24474,6 +24449,178 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
             }
         }
     }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// The elements of the Basic page's five tool buttons, Copy, Paste, Delete, Edit and Save.
+const BASIC_TOOLS: [&str; 5] = [
+    "basic.icons.copy",
+    "basic.icons.paste",
+    "basic.icons.delete",
+    "basic.icons.edit",
+    "basic.icons.save",
+];
+
+/// Where [`BASIC_TOOLS`] are placed with the edit switch `on`, the row in view where the page
+/// lays it out below the fold (material-3's): egui paints only what the window shows; the
+/// scroll lands on the third pass.
+fn basic_tool_rects(
+    harness: &mut Harness<'static, App>,
+    preset: &str,
+    on: bool,
+) -> Result<[egui::Rect; 5], String> {
+    harness.state_mut().demo_state.basic_edit = on;
+    harness.run_steps(4);
+    let copy_node = harness
+        .state()
+        .registry
+        .records()
+        .iter()
+        .find(|r| r.info.element.as_deref() == Some(BASIC_TOOLS[0]))
+        .map(|r| r.id.accesskit_id())
+        .ok_or_else(|| format!("{preset}: Copy is not recorded"))?;
+    harness
+        .query_all(By::new().predicate(move |n| n.locate().0 == copy_node))
+        .next()
+        .ok_or_else(|| format!("{preset}: Copy has no AccessKit node"))?
+        .scroll_to_me();
+    harness.run_steps(3);
+    let places = harness.state().registry.places();
+    Ok(BASIC_TOOLS.map(|id| places.get(id).copied().unwrap_or(egui::Rect::NOTHING)))
+}
+
+/// An image loader, tried before the page's own, that serves every SVG it is asked for as a
+/// picture half as high as it is wide where `wide`, else half as wide as it is high: the shape
+/// of an icon that is no square, as an SF Symbol's raster is not.
+struct Unsquare {
+    wide: bool,
+}
+
+impl egui::load::ImageLoader for Unsquare {
+    fn id(&self) -> &str {
+        "showcase_egui::tests::Unsquare"
+    }
+
+    fn load(
+        &self,
+        _: &egui::Context,
+        uri: &str,
+        hint: egui::load::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        use egui::load::SizeHint;
+        if !uri.ends_with(".svg") {
+            return Err(egui::load::LoadError::NotSupported);
+        }
+        let long = match hint {
+            // painted in the rect its own shape was fitted to
+            SizeHint::Size {
+                width,
+                height,
+                maintain_aspect_ratio: false,
+            } => return Self::picture([width, height]),
+            SizeHint::Size { width, height, .. } => width.max(height),
+            SizeHint::Width(long) | SizeHint::Height(long) => long,
+            SizeHint::Scale(_) => return Err(egui::load::LoadError::NotSupported),
+        };
+        let short = (long / 2).max(1);
+        Self::picture(if self.wide {
+            [long, short]
+        } else {
+            [short, long]
+        })
+    }
+
+    fn forget(&self, _: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+impl Unsquare {
+    fn picture([width, height]: [u32; 2]) -> egui::load::ImageLoadResult {
+        let side = |pixels: u32| {
+            usize::try_from(pixels).map_err(|e| egui::load::LoadError::Loading(e.to_string()))
+        };
+        let size = [side(width)?, side(height)?];
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(egui::ColorImage::filled(size, egui::Color32::WHITE)),
+        })
+    }
+}
+
+/// The Basic page's tool buttons lay their icon in the square of the stated icon size
+/// (`toolbar.button_icon(NONE).size`, `demo::tool_icon_size`), as `chrome::place_icon` places
+/// it, whatever the picture's own shape: under every bundled preset that draws the row's icons,
+/// with every SVG the page loads served wider than it is tall, and then taller than wide
+/// ([`Unsquare`]), each of the five buttons is the size it is with the square icons the preset's
+/// own icon set gives it, the edit switch off and on. On CI's macOS runner, whose SF Symbols are
+/// no squares, Edit's picture was wider than tall and Copy's taller than wide, so Edit stood
+/// lower than Copy beside it, and Copy narrower than Edit.
+#[test]
+fn the_basic_tool_buttons_lay_an_icon_of_any_shape_in_its_square() -> Result<(), String> {
+    use native_theme::Preset;
+    let theme = egui::Theme::Light;
+    let mut misses = Vec::new();
+    let mut reshaped = 0;
+    for preset in Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut square = open_page_under(Page::Basic, theme, preset);
+        square.run_steps(SETTLE);
+        let drawn = |harness: &Harness<'static, App>| {
+            let places = harness.state().registry.places();
+            BASIC_TOOLS
+                .iter()
+                .all(|id| places.contains_key(&format!("{id}.icon")))
+        };
+        if !drawn(&square) {
+            continue;
+        }
+        for wide in [true, false] {
+            let mut harness = open_page(Page::Basic, theme);
+            harness
+                .ctx
+                .add_image_loader(std::sync::Arc::new(Unsquare { wide }));
+            harness.ctx.forget_all_images();
+            install_under(&mut harness, theme, preset);
+            harness.run_steps(SETTLE);
+            for on in [false, true] {
+                let want = basic_tool_rects(&mut square, preset, on)?;
+                let got = basic_tool_rects(&mut harness, preset, on)?;
+                // the picture served, drawn in the button in its own shape
+                let pictures: Vec<egui::Rect> = (harness.output().shapes.iter())
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Rect(s) if s.brush.is_some() => Some(s.rect),
+                        _ => None,
+                    })
+                    .collect();
+                let unsquare = |button: &egui::Rect| {
+                    pictures.iter().any(|p| {
+                        button.contains_rect(*p) && (p.width() > p.height()) == wide && {
+                            !near(p.width(), p.height())
+                        }
+                    })
+                };
+                reshaped += got.iter().filter(|button| unsquare(button)).count();
+                let sized = want.iter().zip(&got).all(|(want, got)| {
+                    got.is_positive()
+                        && near(want.width(), got.width())
+                        && near(want.height(), got.height())
+                });
+                if !sized {
+                    misses.push(format!(
+                        "{preset}, wide {wide}, edit on {on}: {got:?}, with square icons {want:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        reshaped > 0,
+        "no button drew an icon served in another shape"
+    );
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
