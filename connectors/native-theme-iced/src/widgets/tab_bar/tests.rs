@@ -339,6 +339,41 @@ fn a_bar_alone_is_its_tabs() -> TestResult {
     Ok(())
 }
 
+/// A trailing element 40 high, higher than the tabs: under `tab.layout`
+/// `QTabBar` (kde-breeze) the bar stays 31 high, 30 alone (K249), its tabs
+/// at its top, the element centred on them and reaching out of the bar; under
+/// adwaita and material-3 the bar grows with it.
+#[test]
+fn a_high_trailing_element_leaves_a_qt_bar_as_high_as_its_tabs() -> TestResult {
+    let bar =
+        |r: &ResolvedTheme, alone: bool| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+            let labels = vec![label("A"), label("B")];
+            let bar = TabBar::new(r, labels, 0, |_| ())?.trailing(El::new(Swatch(40.0)));
+            let bar = if alone { bar.alone() } else { bar };
+            Ok(Window::new(framed(bar, None), SIZE)?)
+        };
+    for (alone, high) in [(false, 31.0), (true, 30.0)] {
+        let (at, placed) = nodes(&bar(&kde(), alone)?);
+        let [first, _, trailing] = placed.as_slice() else {
+            return Err(format!("not two tabs and an element: {placed:?}").into());
+        };
+        assert_eq!((at.height, first.height), (high, 30.0), "alone {alone}");
+        assert_eq!(first.y, at.y, "alone {alone}");
+        assert_eq!(trailing.height, 40.0, "alone {alone}");
+        assert_eq!(trailing.center_y(), first.center_y(), "alone {alone}");
+    }
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let (at, placed) = nodes(&bar(&r, false)?);
+        let trailing = placed.last().ok_or("no element")?;
+        assert!(
+            at.y <= trailing.y && trailing.y + trailing.height <= at.y + at.height,
+            "{preset:?}: {trailing:?} in {at:?}"
+        );
+    }
+    Ok(())
+}
+
 /// `TabBar::alone_shrink_width` is the width a bar alone is laid at, and
 /// `TabBar::shrink_width` the one a bar over its pages is, under every
 /// preset.

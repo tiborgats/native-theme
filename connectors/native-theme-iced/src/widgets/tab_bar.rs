@@ -146,6 +146,10 @@ pub(crate) struct TabBarLook {
     /// bar standing alone; elsewhere none, the line across the whole bar
     /// (GN-46).
     line_in: [f32; 2],
+    /// Whether the bar is as high as its tabs whatever its trailing element,
+    /// which reaches out of it: under `tab.layout` `QTabBar` (kde-breeze's
+    /// bar 31 high, its tabs and its line, K249).
+    as_high_as_tabs: bool,
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
     pub(crate) tabs: Vec<TabLook>,
@@ -386,7 +390,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         bottom: padding.bottom + bottom,
         left: padding.left + left,
     };
-    let (alone_inset, line_in) = if t.layout == Some(native_theme::TabLayout::QTabBar) {
+    let as_high_as_tabs = t.layout == Some(native_theme::TabLayout::QTabBar);
+    let (alone_inset, line_in) = if as_high_as_tabs {
         (Padding::ZERO, [padding.left, padding.right])
     } else {
         (inset, [0.0; 2])
@@ -425,6 +430,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         inset,
         alone_inset,
         line_in,
+        as_high_as_tabs,
         tabs,
         fades: FadedPart::of(
             r,
@@ -824,7 +830,11 @@ where
 
     /// An element at the bar's far end, after the strip: the right end,
     /// the left one from right to left. It is laid out first, in the bar's
-    /// whole room: one whose width is `Fill` leaves the tabs none.
+    /// whole room: one whose width is `Fill` leaves the tabs none. It stands
+    /// centred on the tabs' height; one higher than they are makes the bar
+    /// as high, but under `tab.layout` `QTabBar` (kde-breeze), where the
+    /// bar stays as high as its tabs and its line (K249) and the element
+    /// reaches out of it above and below.
     #[must_use]
     pub fn trailing(mut self, trailing: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
         self.trailing = Some(trailing.into());
@@ -859,7 +869,9 @@ where
     /// K814; `native_theme::TabLayout::QTabBar`). Not drawn as stated: the
     /// line is as thick as the bar's stroke states, not one device pixel
     /// at every scale. Under `tab.layout` `GtkNotebook` and under no stated
-    /// layout it changes nothing.
+    /// layout it changes nothing. A [`TabBar::page_line`] set beside it
+    /// stays as set: the application's line under the bar, which the open
+    /// tab runs on over; a bar with no pages under it sets none.
     #[must_use]
     pub fn alone(mut self) -> Self {
         self.looks = self.looks.map(|look| {
@@ -1380,7 +1392,11 @@ where
         let trailing_size = trailing.as_ref().map_or(Size::ZERO, layout::Node::size);
         let inset = look.inset;
         let (leading, trailing_end) = look.ends();
-        let inner_height = tab_height.max(trailing_size.height);
+        let inner_height = if look.as_high_as_tabs && count > 0 {
+            tab_height
+        } else {
+            tab_height.max(trailing_size.height)
+        };
         let height = inner_height + inset.y();
         let (gap, room) = (look.gap, look.room);
         let natural = look.strip_width(&widths) + trailing_size.width + inset.x();
