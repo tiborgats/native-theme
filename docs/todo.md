@@ -4701,9 +4701,15 @@ iced's parts of those rows is built.
       header's label in the box of a corner's arc keeps inside the arc by its face's ink alone. ios-13's headers,
       no padding before their labels, 18 high under the frame's corners of 9.5, have "Name"'s ink 5 below the
       frame's top in Noto Sans, inside the arc, and 4 below it in DejaVu Sans (CI's runner draws it), outside.
-      `table::tests::every_table_keeps_inside_its_frames_corners` gives its headers blank titles, as it gives its
-      cells, so it does not see this. To fix: keep a header's label out of the corner's arc, by a padding from
-      iOS's own figures or by cutting the label to the arc.
+      `table::tests::every_table_keeps_inside_its_frames_corners` checks the headers' titles against the corners
+      only where the face is static Noto Sans Regular (its other cases give the headers blank titles, as they give
+      the cells), so CI does not see this. The other presets whose headers state no padding were never checked in
+      DejaVu Sans either: adwaita's and material's, and macOS Monterey's and Tahoe's and Windows 11's. A title
+      14 px on an 18 px line, as the tests lay it, stands at the inside's left edge, its box's top below the
+      inside's top by (measured on the laid-out table, 2026-12-29): adwaita 6 under corners of 8, material 19
+      under 11 (its box below the arc's), Monterey 5 under 4.5, Tahoe 5 under 5.5, Windows 11 0 under 3, ios-13 0
+      under 9.5. To fix: keep a header's label out of the corner's arc, by a padding from each platform's own
+      figures or by cutting the label to the arc; check each of those presets' titles in DejaVu Sans.
 
 ### gpui: a tab scrolled into view loses its outer flare
 

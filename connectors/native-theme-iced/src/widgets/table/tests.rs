@@ -7,7 +7,9 @@ use iced_core::{Pixels, keyboard};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
+use crate::widgets::drop_down::tests::{
+    key_event, near, not_static_noto_sans, over, send, send_told,
+};
 use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wait_of, wheel_by};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -1208,26 +1210,52 @@ fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
 /// Every preset's table keeps its headers, its rows and its bars inside its
 /// frame's rounded corners, the first row selected and the last, the bars
 /// beside the rows and over them, its rows all shown and cut; a disabled one
-/// too.
+/// too. Its headers' titles, "Name" and "Size", are checked against the
+/// corners only where the face is static Noto Sans Regular.
 #[test]
 fn every_table_keeps_inside_its_frames_corners() -> TestResult {
+    // iced clips a text to a rectangle alone: a title in a corner's arc box
+    // keeps inside the arc by its face's ink alone, so the titles are
+    // checked in the measured desktop's face, and blank in every face.
+    let face = not_static_noto_sans()?;
+    if let Some(reason) = &face {
+        println!("skipped: the headers' titles in the frame's corners: {reason}");
+    }
     for preset in Preset::ALL {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
             r.scrollbar.overlay_mode = overlay;
-            for (enabled, rows, selected, height, width) in [
-                (true, 20, 0, Length::Fixed(120.0), Length::Shrink),
-                (true, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
-                (true, 2, 1, Length::Shrink, Length::Shrink),
-                (false, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
-                (false, 2, 1, Length::Shrink, Length::Shrink),
+            for (enabled, rows, selected, height, width, title) in [
+                (true, 20, 0, Length::Fixed(120.0), Length::Shrink, Some(" ")),
+                (
+                    true,
+                    20,
+                    0,
+                    Length::Fixed(120.0),
+                    Length::Fixed(250.0),
+                    Some(" "),
+                ),
+                (true, 2, 1, Length::Shrink, Length::Shrink, Some(" ")),
+                (
+                    false,
+                    20,
+                    0,
+                    Length::Fixed(120.0),
+                    Length::Fixed(250.0),
+                    Some(" "),
+                ),
+                (false, 2, 1, Length::Shrink, Length::Shrink, Some(" ")),
+                (true, 20, 0, Length::Fixed(120.0), Length::Shrink, None),
             ] {
+                if title.is_none() && face.is_some() {
+                    continue;
+                }
                 let look = table_look(&r, enabled)?;
                 let spec = Spec {
                     widths: vec![width; 2],
                     rows,
+                    title,
                     // iced clips a text to a rectangle alone: no text.
-                    title: Some(" "),
                     cell: " ",
                     height,
                     selected: Some(selected),
@@ -1237,7 +1265,8 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
                 };
                 let (mut window, _) = table_of(&r, spec)?;
                 let what = format!(
-                    "{preset:?}, overlay {overlay}, enabled {enabled}, {rows} rows, {width:?}"
+                    "{preset:?}, overlay {overlay}, enabled {enabled}, {rows} rows, {width:?}, \
+                     titles {title:?}"
                 );
                 assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
             }

@@ -1387,7 +1387,7 @@ run_check "K251 replay ran (native-theme, Linux features)" \
 # presses of a text area; the width of a bar's menu laid as a window below
 # scale 1, which needs iced_aw, so the step runs with the features of the
 # iced_aw, watch and native leg of the iced connector's configurations
-# below) are
+# below; a table's header titles against its frame's rounded corners) are
 # checked only where the face iced's font system draws Noto Sans in is
 # static Noto Sans Regular (drop_down::tests::not_static_noto_sans), Hack
 # in static Hack Regular for the Hack row (not_static_regular), and
@@ -1428,6 +1428,7 @@ iced_noto_figures_ran() {
         widgets::text_area::tests::a_press_past_a_wrapped_lines_end_goes_where_k1095_reads \
         widgets::menu::tests::below_one_a_bars_menu_is_laid_as_a_window \
         widgets::menu::tests::below_one_an_own_bars_menu_is_laid_as_a_window \
+        widgets::table::tests::every_table_keeps_inside_its_frames_corners \
         widgets::tooltip::tests::a_tip_s_lines_stand_on_qt_s_rows 2>&1); then
         printf "%s\n" "$output"
         return 1
@@ -1435,7 +1436,7 @@ iced_noto_figures_ran() {
     if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular|not Fira Sans"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 30 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 31 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
