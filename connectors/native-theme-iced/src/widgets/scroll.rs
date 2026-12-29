@@ -22,7 +22,7 @@ use native_theme::{
     StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
-use super::row::{fill_inside, paint_inside};
+use super::row::{at_a_frames_corner, fill_inside, over_the_parts, paint_inside};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
@@ -1400,9 +1400,16 @@ where
                 // its painting to.
                 crate::scale::with_widget(bar.groove, || {
                     part(renderer, bar.groove, &bar_look.track);
-                    if let Some(thumb) = look.thumb(bar_look, at, fades) {
+                    let Some(thumb) = look.thumb(bar_look, at, fades) else {
+                        return;
+                    };
+                    let cornered = self.framed.as_ref().is_some_and(|(frame, radius)| {
+                        bar_look.track.draws()
+                            && at_a_frames_corner(bar.groove, bar.groove, frame.get(), *radius)
+                    });
+                    over_the_parts(renderer, cornered, bar.groove, |renderer| {
                         part(renderer, bar.handle, &thumb);
-                    }
+                    });
                 });
             }
             if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
