@@ -500,32 +500,38 @@ fn a_disabled_bar_stands_on_the_disabled_line(cx: &mut TestAppContext) {
 
 /// Under a theme that states no `tab.layout` the bar stands on
 /// gpui-component's line, 1 px in its `border` token on the bar's bottom
-/// across it; over its pages it is the same, the bar no higher.
+/// across it; over its pages it draws none and reports none, what parts it
+/// from them being the application's, the bar as high.
 #[gpui::test]
-fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+fn under_no_stated_layout_a_bar_alone_stands_on_gpui_components_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(
-        r.tab.layout, None,
-        "precondition: windows-11 states no tab.layout"
+        (r.tab.layout, r.tab.active_outward_corner_radius),
+        (None, None),
+        "precondition: material-3 states no tab.layout and no foot"
     );
     let mut heights = Vec::new();
-    for pages in [None, Some(TabPages::Document)] {
+    for pages in [None, Some(TabPages::Document), Some(TabPages::Framed)] {
         let seen = Seen::default();
         let mut app = cx.clone();
-        let cx = line_window(&mut app, Preset::Windows11, pages, false, &seen);
-        let Some(line) = at_scale(cx, 1.0, &seen) else {
-            panic!("{pages:?}: the line was not reported");
-        };
+        let cx = line_window(&mut app, Preset::Material3, pages, false, &seen);
+        let line = at_scale(cx, 1.0, &seen);
         let bar = bounds(cx, "native-tab-bar");
+        let last = Bounds::new(
+            gpui::point(bar.left(), bar.bottom() - px(1.)),
+            gpui::size(bar.size.width, px(1.)),
+        );
+        let alone = pages.is_none();
         assert_eq!(
-            (line.top(), line.bottom(), line.left(), line.right()),
-            (bar.bottom() - px(1.), bar.bottom(), bar.left(), bar.right()),
-            "{pages:?}: 1 px on the bar's bottom"
+            line,
+            alone.then_some(last),
+            "{pages:?}: 1 px on the bar's bottom, alone"
         );
         let border = cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).border);
-        assert!(
-            !quads_over(cx, border, line, 1.0).is_empty(),
-            "{pages:?}: in gpui-component's border"
+        assert_eq!(
+            !quads_over(cx, border, last, 1.0).is_empty(),
+            alone,
+            "{pages:?}: in gpui-component's border, alone"
         );
         heights.push(bar.size.height);
     }
@@ -534,6 +540,28 @@ fn under_no_stated_layout_the_line_is_gpui_components(cx: &mut TestAppContext) {
         heights.last(),
         "over its pages the bar is no higher"
     );
+}
+
+/// Under windows-11, whose selected tab curves out at its feet, a bar alone
+/// stands on no line, as gpui-component's `Folder` bar: it would show in the
+/// room the bar keeps for the feet at its ends alone, the tabs over the rest.
+#[gpui::test]
+fn a_bar_whose_tab_curves_out_stands_on_no_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    assert!(
+        r.tab.layout.is_none() && r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0),
+        "precondition"
+    );
+    let seen = Seen::default();
+    let cx = line_window(cx, Preset::Windows11, None, false, &seen);
+    assert_eq!(at_scale(cx, 1.0, &seen), None);
+    let bar = bounds(cx, "native-tab-bar");
+    let last = Bounds::new(
+        gpui::point(bar.left(), bar.bottom() - px(1.)),
+        gpui::size(bar.size.width, px(1.)),
+    );
+    let border = cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).border);
+    assert!(quads_over(cx, border, last, 1.0).is_empty());
 }
 
 /// GN-46, GN-78, GN-80, `TabLayout::GtkNotebook`: the bar stands on the

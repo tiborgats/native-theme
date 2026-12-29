@@ -1021,7 +1021,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// is the same side as thick as stated on the bar's last rows, across the
 /// whole bar, taking no room, a tab with no fill showing it
 /// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
-/// gpui-component's, 1 px in its `border` token at the bar's bottom.
+/// gpui-component's, 1 px in its `border` token at the bar's bottom, none
+/// under a selected tab that curves out at its feet, and none over its pages.
 /// [`on_part_bounds`](Self::on_part_bounds) is told its bounds as
 /// [`Part::TabBarLine`].
 ///
@@ -1074,11 +1075,12 @@ impl TabBar {
     /// under the selected tab where that tab's stroke has no bottom side,
     /// the tab's fill and side lines running on down to the line's bottom,
     /// and the bar lays its stated padding (kde-more.md K249, K813, K814,
-    /// K1008; [`TabPages`]). Under `tab.layout` `GtkNotebook` and under no
-    /// stated layout it changes nothing: a `GtkNotebook`'s bar is the one
-    /// over its pages, its line taking no room (native-theme
-    /// `TabLayout::GtkNotebook`), and gpui-component's bar has no such
-    /// mode.
+    /// K1008; [`TabPages`]). Under `tab.layout` `GtkNotebook` it changes
+    /// nothing: a `GtkNotebook`'s bar is the one over its pages, its line
+    /// taking no room (native-theme `TabLayout::GtkNotebook`). Under no
+    /// stated layout the bar draws no line: what parts it from its pages,
+    /// a [`Separator`](super::Separator) under it or nothing, is the
+    /// application's.
     #[must_use]
     pub fn over_pages(mut self, pages: TabPages) -> Self {
         self.pages = Some(pages);

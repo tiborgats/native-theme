@@ -4,8 +4,8 @@
 //! document mode (kde-more.md K249, K440, K813, K814, K1008); under
 //! `GtkNotebook` (native-theme `TabLayout::GtkNotebook`) the same stroke's
 //! bottom side across the whole bar, taking no room (gnome-black-box.md
-//! GN-46, GN-78); under no stated layout gpui-component's own:
-//! [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
+//! GN-46, GN-78); under no stated layout gpui-component's own where the bar
+//! stands alone: [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -144,8 +144,11 @@ impl BarLine {
     /// document mode, else `Standard`), laid as [`TabPages`] says, alone on
     /// the bar's last device row; `None` where `tab.bar` draws no line at
     /// its bottom. Under `GtkNotebook`, alone or not, [`Self::notebook`].
-    /// Under no stated layout, gpui-component's own ([`KIT_LINE`]), alone or
-    /// not.
+    /// Under no stated layout, gpui-component's own ([`KIT_LINE`]) alone,
+    /// `None` where the selected tab curves out at its feet
+    /// (`tab.active_outward_corner_radius`), as its `Folder` variant, whose
+    /// tab does, has none; and `None` over its pages, where what parts the
+    /// bar from them is the application's.
     ///
     /// # Errors
     ///
@@ -157,9 +160,11 @@ impl BarLine {
         pages: Option<TabPages>,
         cx: &App,
     ) -> crate::Mapped<Option<Self>> {
+        let curves_out = r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0);
         match r.tab.layout {
             Some(TabLayout::QTabBar) => {}
             Some(TabLayout::GtkNotebook) => return Self::notebook(r, state).map(Some),
+            _ if pages.is_some() || curves_out => return Ok(None),
             _ => {
                 return Ok(Some(Self {
                     color: cx.theme().border,
