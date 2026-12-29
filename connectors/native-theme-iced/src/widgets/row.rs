@@ -258,7 +258,8 @@ fn paint_square<Renderer: iced_core::Renderer>(
 /// Fills the part of `bounds` that `view` shows with `color`, a square part
 /// of a view whose frame's inside is `frame`, its corners rounded by
 /// `inner_radius`: a line of a grid, the corner between two bars; what of
-/// it lies outside the frame's corners is left out.
+/// it lies outside the frame's corners is left out. Nothing, and no layer
+/// ([`Look::draws`]), in a clear one.
 pub(crate) fn fill_inside<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -267,7 +268,7 @@ pub(crate) fn fill_inside<Renderer: iced_core::Renderer>(
     inner_radius: f32,
     color: Color,
 ) {
-    let Some(bounds) = bounds.intersection(&view) else {
+    let Some(bounds) = bounds.intersection(&view).filter(|_| color.a > 0.0) else {
         return;
     };
     let needed = radii_within(bounds, frame, inner_radius);

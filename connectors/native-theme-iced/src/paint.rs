@@ -405,13 +405,27 @@ impl Look {
         self.line.is_some()
     }
 
-    /// Whether anything is drawn: a fill, a line or a shadow. A layer opened
-    /// for a look that draws nothing stays empty, and iced's wgpu renderer
-    /// (iced_graphics 0.14.0 `src/layer.rs`, `Stack::merge`) takes an empty
-    /// layer that lies among layers of one clip for one of them and draws
-    /// what they hold cut to the empty one's clip: no layer is made for it.
+    /// The fill as it is drawn: none where it is clear.
+    fn drawn_fill(&self) -> Option<Color> {
+        self.fill.filter(|fill| fill.a > 0.0)
+    }
+
+    /// Whether anything is drawn: a fill, a line or a shadow that is not
+    /// clear, the macOS presets' hovered row's fill being one that is; the
+    /// painter draws nothing where this says so ([`paint_part`]). A layer
+    /// opened for a look that draws nothing stays empty, and iced's wgpu
+    /// renderer (iced_graphics 0.14.0 `src/layer.rs`, `Stack::merge`) takes
+    /// an empty layer that lies among layers of one clip for one of them and
+    /// draws what they hold cut to the empty one's clip: no layer is made
+    /// for it.
     pub(crate) fn draws(&self) -> bool {
-        self.fill.is_some() || self.draws_line() || self.has_shadows()
+        let line = match &self.line {
+            Some(Lines::Uniform { width, color, .. }) => *width > 0.0 && color.a > 0.0,
+            Some(Lines::Sides { widths, colors, .. }) => (widths.iter().zip(colors))
+                .any(|(width, color)| *width > 0.0 && color.is_some_and(|color| color.a > 0.0)),
+            None => false,
+        };
+        self.drawn_fill().is_some() || line || self.shadows.iter().any(|layer| layer.color.a > 0.0)
     }
 
     /// The widest side of the line drawn; 0 where none is.
@@ -957,6 +971,9 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     look: &Look,
     layers: Option<Rectangle>,
 ) -> bool {
+    if !look.draws() {
+        return false;
+    }
     // Each radius as iced draws it, held to half the shorter side, so the
     // shadows' cut-out follows the drawn fill.
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
@@ -969,7 +986,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     let path_radii = look
         .radii
         .map(|r| if r >= longer { half } else { r.max(0.0) });
-    let fill = look.fill.filter(|fill| fill.a > 0.0);
+    let fill = look.drawn_fill();
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
     // An inner shadow lies between the fill and the line.

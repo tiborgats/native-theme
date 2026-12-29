@@ -345,9 +345,18 @@ impl<'a> Window<'a> {
         &mut self,
         scale: f32,
     ) -> Result<Vec<(Rectangle, Rectangle)>, String> {
+        self.moved_clips_under(scale, mouse::Cursor::Unavailable)
+    }
+
+    /// [`Self::moved_clips`] with the pointer at `cursor`.
+    pub(crate) fn moved_clips_under(
+        &mut self,
+        scale: f32,
+        cursor: mouse::Cursor,
+    ) -> Result<Vec<(Rectangle, Rectangle)>, String> {
         self.renderer = crate::widgets::merged_layers::software()?;
         self.relayout();
-        let _ = self.shot(scale);
+        let _ = self.shot_under(scale, cursor);
         crate::widgets::merged_layers::moved_clips(&mut self.renderer, self.size)
     }
 

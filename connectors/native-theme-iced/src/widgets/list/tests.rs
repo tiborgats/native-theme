@@ -1357,6 +1357,44 @@ fn no_row_of_a_list_is_cut_by_anothers_layer() -> TestResult {
     Ok(())
 }
 
+/// The same with the pointer on the first row in view and on the last, a few
+/// pixels of either shown: under the macOS presets the row's hovered fill is
+/// a clear one, which draws nothing.
+#[test]
+fn no_row_of_a_list_is_cut_by_a_hovered_rows_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for shown in [3.0, 6.0] {
+                let height = Length::Fixed(103.0);
+                let (mut window, _) = rows_of(&r, 20, Some(1), height)?;
+                let (list, rows) = nodes(&window);
+                let row = rows.first().ok_or("no row")?.bounds();
+                let wheel = wheel_by(shown - row.height);
+                let _ = send(&mut window, wheel, at(list.center()));
+                let view = (Layout::new(&window.node).children().next())
+                    .and_then(|frame| frame.children().next())
+                    .ok_or("no view")?
+                    .bounds();
+                for y in [view.y + shown / 2.0, view.y + view.height - 1.0] {
+                    let pointer = at(Point::new(view.center_x(), y));
+                    let moved = window.moved_clips_under(1.0, pointer)?;
+                    if !moved.is_empty() {
+                        faults.push(format!(
+                            "{preset:?} {:?}, {shown} of the first row, the pointer at {y}: \
+                             {moved:?}",
+                            r.context.scheme
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
+}
+
 /// The focus rectangle's line in kde-breeze dark, and the view's Base it
 /// stands on (K267: #23262a on #141618).
 const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);
