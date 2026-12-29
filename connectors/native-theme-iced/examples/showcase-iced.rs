@@ -12271,6 +12271,42 @@ fn icon_in<'a>(icons: &'a ChromeIcons, id: &str) -> Option<&'a IconData> {
     icon.filter(|icon| matches!(icon, IconData::Svg(_) | IconData::Rgba(_)))
 }
 
+/// The route of the open tab's line, `home`, where the theme states no
+/// stroke for that tab, whether the tab with the list's id `id` is open or
+/// not: a bar standing alone (the Basic page's, `TabBar::alone`) outlines
+/// every tab where the theme states a stroke for none of its states, a bar
+/// over its pages none. `None` for another home and where the stroke is
+/// stated.
+fn unstated_tab_line_route(
+    r: &native_theme::ResolvedTheme,
+    id: &str,
+    home: &str,
+) -> Option<String> {
+    let lineless = |flags: WidgetState| !(r.tab.tab(flags).stated).contains(PartStated::STROKE);
+    if !matches!(
+        home,
+        "tab.tab(SELECTED).stroke.width" | "tab.tab(SELECTED).stroke.color"
+    ) || !tab_element(id)
+        || !lineless(WidgetState::SELECTED)
+    {
+        return None;
+    }
+    let every = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED | WidgetState::HOVER,
+        WidgetState::SELECTED | WidgetState::PRESSED,
+    ];
+    let line = if id.starts_with("basic.tabs") && every.into_iter().all(lineless) {
+        "widgets::TabBar, a bar alone, outlines each tab, open or closed, in the grey 1 px line \
+         of iced_aw's own TabBar"
+    } else {
+        "widgets::TabBar draws no line round the open tab"
+    };
+    Some(format!("not drawn: {home} is unstated; {line}"))
+}
+
 /// The route of a tab's home `home` that its state shows it not drawing,
 /// where the tab is `open` or not: a closed tab neither framed, marked nor
 /// flared, nor in the open tab's colours (`widgets::TabBar` reads it
@@ -12326,15 +12362,6 @@ fn tab_element(id: &str) -> bool {
 /// margin. `None` for a home none of them reads, the colours the export
 /// routes ([`colour_home_route`]) among them.
 fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
-    if home == "tab.tab(SELECTED).stroke.width"
-        && id.starts_with("basic.tabs")
-        && !(r.tab.tab(WidgetState::SELECTED).stated).contains(PartStated::STROKE)
-    {
-        return Some(format!(
-            "not drawn: {home} is unstated; widgets::TabBar, a bar alone, outlines each tab in \
-             the grey 1 px line of iced_aw's own TabBar"
-        ));
-    }
     if let Some(route) = tab_layout_route(r, home) {
         return Some(route);
     }
@@ -12769,7 +12796,8 @@ fn check_box_widget_route(r: &native_theme::ResolvedTheme, home: &str) -> Option
         }
         "checkbox.disabled_opacity" => {
             "widgets::Checkbox: a disabled box, its mark and its label faded as one by \
-             checkbox.disabled_opacity over colors.window.background"
+             checkbox.disabled_opacity over colors.window.background, but for a part stated \
+             another look for DISABLED than at rest"
         }
         "checkbox.checkmark(NONE).stroke_width" if written => {
             "widgets::Checkbox: marks.check written with lines \
@@ -13885,7 +13913,9 @@ fn colour_home_route(
 /// of the Basic list and table are [`list_layout_route`]'s, the list's scroll
 /// bar's [`list_bar_route`]'s, their unfocused selection's pair
 /// [`unfocused_pair_route`]'s, after a theme the connector maps no list or
-/// table of ([`list_unmapped_route`]); a tab row's and a tab's [`tab_home_route`]'s, after what a tab's state shows it not
+/// table of ([`list_unmapped_route`]); a tab row's and a tab's
+/// [`tab_home_route`]'s, after a line the theme leaves unstated
+/// ([`unstated_tab_line_route`]) and what a tab's state shows it not
 /// drawing ([`shown_tab_route`]); the window menus' [`menu_home_route`]'s;
 /// the focused field's ring [`focus_ring_route`]'s, before the export,
 /// whose rows draw no ring, and a single-line field's text, lengths and
@@ -13903,6 +13933,9 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         && let Some(line) = page_rule_route(r, home)
     {
         return line.to_owned();
+    }
+    if let Some(line) = unstated_tab_line_route(r, id, home) {
+        return line;
     }
     if let Some(line) = tab_open(Shown::of(state), id).and_then(|open| shown_tab_route(home, open))
     {
@@ -19268,7 +19301,7 @@ fn toggle_widget_rows(widget: &str, table: &str, checks: &str) -> [(&'static str
                  key]] | disabled) — {table}.indicator, its mark and {table}.label at the \
                  state, hovered also while checked; disabled at DISABLED, faded as one by \
                  {table}.disabled_opacity over colors.window.background where it is below 1, \
-                 no Tab stop"
+                 but for a part stated another look for DISABLED than at rest; no Tab stop"
             ),
         ),
         (
@@ -20669,8 +20702,8 @@ fn slider_widget_rows(
             "disabled",
             format!(
                 "crate::widgets::Slider ({o}, disabled, <part>) — each part at DISABLED, faded \
-                 by slider.disabled_opacity over colors.window.background where it is below 1; \
-                 it answers no event and is no Tab stop"
+                 by slider.disabled_opacity over colors.window.background where it is below 1, \
+                 but for a part stated another look for DISABLED than at rest; it answers no event and is no Tab stop"
             ),
         ));
     }
@@ -41724,6 +41757,12 @@ mod tests {
         {
             fault("only the open tab is framed, marked and filled as open");
         }
+        if route.contains("only the open tab is framed")
+            && leaf.starts_with("tab.tab(SELECTED).stroke.")
+            && !(state.shown().tab.tab(WidgetState::SELECTED).stated).contains(PartStated::STROKE)
+        {
+            fault("the theme states no line for the open tab either");
+        }
         if element.name == "Spinner"
             && leaf.starts_with("spinner.")
             && state.basic_spinner.is_none()
@@ -41745,6 +41784,66 @@ mod tests {
             }
         }
         faults
+    }
+
+    /// Under every bundled preset, with the first tab of each row open and
+    /// with the second: the lines of the open tab's stroke say of a tab,
+    /// open or closed, that it is outlined in `iced_aw`'s grey (#b3b3b3)
+    /// where its edge is drawn in it, and nowhere else.
+    #[test]
+    fn a_tabs_line_routes_name_the_grey_outline_where_it_is_drawn() {
+        recording(|| {
+            let mut state = State {
+                accessibility: native_theme_iced::AccessibilityPreferences::default(),
+                ..State::default()
+            };
+            let mut failures = Vec::new();
+            let mut seen = BTreeSet::new();
+            for preset in Preset::ALL {
+                let choice = ThemeChoice::Preset(preset.as_str().to_owned());
+                assert!(state.install_in_mode(choice, AppColorMode::Light));
+                for (basic_tab, page, inspector) in [
+                    (0, Tab::Basic, InspectorTab::Widget),
+                    (1, Tab::Buttons, InspectorTab::Theme),
+                ] {
+                    state.basic_tab = basic_tab;
+                    state.active_tab = page;
+                    state.inspector_tab = inspector;
+                    let (image, laid, scale) = tab_rows_frame(&state);
+                    for id in TAB_ROWS.into_iter().flatten() {
+                        let (Some(rect), Some(element)) = (laid.get(id), elements::element(id))
+                        else {
+                            panic!("{id} is not drawn or not listed");
+                        };
+                        let grey = (pixels_in(&image, *rect, scale).iter())
+                            .filter(|[r, g, b, _]| [r, g, b].iter().all(|v| v.abs_diff(0xb3) <= 1))
+                            .count();
+                        let around = (rect.width + rect.height) * scale;
+                        let outlined = grey as f32 > around;
+                        let open = tab_open(Shown::of(&state), id);
+                        seen.insert((outlined, open));
+                        for home in [
+                            "tab.tab(SELECTED).stroke.width",
+                            "tab.tab(SELECTED).stroke.color",
+                        ] {
+                            let route = iced_route(&state, element, home);
+                            if route.contains("outlines each tab") != outlined {
+                                failures.push(format!(
+                                    "{}, {id}, open {open:?}, {home}: {grey} grey pixels: {route}",
+                                    preset.as_str()
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            for case in [true, false] {
+                for open in [true, false] {
+                    assert!(seen.contains(&(case, Some(open))), "{case}, open {open}");
+                }
+            }
+            assert!(failures.is_empty(), "{failures:#?}");
+        });
     }
 
     /// M9-069 to M9-073, M9-145 and M9-146 (M9b T5 fix round 1): a route,
