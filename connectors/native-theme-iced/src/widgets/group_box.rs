@@ -17,7 +17,7 @@ use native_theme::{PartStated, TextStated};
 use super::MnemonicLine;
 use super::mnemonic::Owner;
 use super::row::{label_color, part_opacity};
-use super::text_line::{TextLine, over_body};
+use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::paint::{Look, look_box};
 #[cfg(feature = "iced_aw")]
@@ -71,7 +71,7 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let style = over_body(r, &r.group_box.title(state));
+    let style = r.typography.over_body(Some(&r.group_box.title(state)));
     let color = label_color(r, state, |state| r.group_box.title(state));
     let label = title.map(|title| TextLine::new(r, &style, title).color_maybe(color).into());
     titled(r, state, label, content.into())
@@ -104,7 +104,7 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let style = over_body(r, &r.group_box.title(state));
+    let style = r.typography.over_body(Some(&r.group_box.title(state)));
     let line = MnemonicLine::new(r, &style, title);
     let line = match label_color(r, state, |state| r.group_box.title(state)) {
         Some(color) => line.color(color),

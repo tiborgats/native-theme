@@ -13,7 +13,7 @@ use native_theme::{Direction, MotionPreference, PartStated, ResolvedTheme, Widge
 
 use super::row::{label_color, line_opacity, part_opacity};
 use super::scroll::asked;
-use super::text_line::{TextLine, over_body};
+use super::text_line::TextLine;
 use super::{state_mut, state_of};
 use crate::fade::{Fade, Motion};
 use crate::paint::{Look, paint_part, rounded_or};
@@ -140,8 +140,8 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         fill: filled(WidgetState::NONE)?,
         busy,
         stripes,
-        label: TextLine::new(r, &over_body(r, &label), "").color_maybe(text),
-        label_room: [bar.label_gap, bar.label_end_inset]
+        label: TextLine::new(r, &r.typography.over_body(Some(&label)), "").color_maybe(text),
+        label_room: [bar.label_gap.or(r.layout.widget_gap), bar.label_end_inset]
             .map(|length| stated(length).unwrap_or_default()),
         min_width,
         height: height.unwrap_or(iced_widget::ProgressBar::<Theme>::DEFAULT_GIRTH),
@@ -239,12 +239,13 @@ impl ProgressBar {
     /// The value's text, "40%" (KDE's bars show it), in
     /// `progress_bar.label`: at the bar's end, at its start under a theme
     /// read from right to left, the groove `progress_bar.label_gap` from
-    /// the text's box and the box `progress_bar.label_end_inset` from the
-    /// bar's edge (none where the theme leaves them unstated). Where the
-    /// theme states `progress_bar.label_layout` `QProgressBar` (K237), the
-    /// box is as wide as the wider of the text and "100%", on whole pixels,
-    /// the text centred in it, and an empty text keeps its room; else the
-    /// box is the text's own. The bar is then as high as the text where
+    /// the text's box (`layout.widget_gap` where unstated, none where that
+    /// is too) and the box `progress_bar.label_end_inset` from the bar's
+    /// edge (none where unstated). Where the theme states
+    /// `progress_bar.label_layout` `QProgressBar` (K237), the box is as wide
+    /// as the wider of the text and "100%", on whole pixels, the text
+    /// centred in it, and an empty text keeps its room; else the box is the
+    /// text's own. The bar is then as high as the text where
     /// that is higher than the groove, which lies in the middle. A bar
     /// whose value is unknown shows none and keeps none. The text is lettered
     /// in `typography.body` where the theme states no letters for

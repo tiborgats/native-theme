@@ -370,6 +370,46 @@ fn a_bar_s_text_is_the_body_s_where_the_theme_states_none() -> TestResult {
     Ok(())
 }
 
+/// The groove ends `progress_bar.label_gap` before the text, where the
+/// theme states none `layout.widget_gap`, and against it where it states
+/// neither, in both reading directions.
+#[test]
+fn a_bar_s_text_stands_the_widget_gap_off_where_no_label_gap_is_stated() -> TestResult {
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let context = ThemeContext::light().with_direction(direction);
+            let mut r = native_theme::Theme::preset(*preset).resolve(&context);
+            r.progress_bar.label_layout = None;
+            let between = |r: &ResolvedTheme| -> Result<f32, Box<dyn std::error::Error>> {
+                let (groove, text, _, _) = laid(r, Some(0.72), "72%")?;
+                let text = text.ok_or("no text")?;
+                Ok(match direction {
+                    Direction::Rtl => groove.x - text.x - text.width,
+                    _ => text.x - groove.x - groove.width,
+                })
+            };
+            let near = |got: f32, want: f32| (got - want).abs() < 0.01;
+            let gap = r.layout.widget_gap.ok_or("no widget gap")?;
+            assert!(gap > 0.0, "{preset:?}");
+            if let Some(own) = r.progress_bar.label_gap {
+                let got = between(&r)?;
+                assert!(near(got, own), "{preset:?} {direction:?}: {got}, not {own}");
+                r.progress_bar.label_gap = None;
+            } else {
+                unstated += 1;
+            }
+            let got = between(&r)?;
+            assert!(near(got, gap), "{preset:?} {direction:?}: {got}, not {gap}");
+            r.layout.widget_gap = None;
+            let got = between(&r)?;
+            assert!(near(got, 0.0), "{preset:?} {direction:?}: {got}, not 0");
+        }
+    }
+    assert!(unstated > 0, "every preset states progress_bar.label_gap");
+    Ok(())
+}
+
 /// The fill is the value's share of the shorter groove, and a disabled bar
 /// draws its fill and its text in the theme's disabled colours (K223,
 /// K237).

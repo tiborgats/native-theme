@@ -20803,8 +20803,8 @@ fn progress_bar_info(state: &State) -> String {
             (
                 "text",
                 "progress_bar.label, in typography.body where it states no letters, \
-                 progress_bar.label_gap from the groove and \
-                 progress_bar.label_end_inset from the bar's edge (ProgressBar::label)",
+                 progress_bar.label_gap (layout.widget_gap where unstated) from the groove \
+                 and progress_bar.label_end_inset from the bar's edge (ProgressBar::label)",
             ),
             (
                 "disabled",
@@ -24225,6 +24225,11 @@ fn group_box_info(state: &State) -> String {
 fn aw_badge_info(state: &State) -> String {
     let next = state.shown();
     let container = next.badge.container(StatusKind::Information);
+    let label = next.badge.label(StatusKind::Information);
+    let label_font = themed_font_row(
+        "badge.label(NONE; variant=Information), typography.body where it states no letters",
+        &next.typography.over_body(Some(&label)),
+    );
     widget_tooltip(
         "Badge",
         &aw_paints(
@@ -24252,14 +24257,7 @@ fn aw_badge_info(state: &State) -> String {
                 "badge.container(..).corners, a pill at the badge's one line; iced_aw's \
                  own where unstated",
             ),
-            (
-                "label",
-                themed_font_row(
-                    "badge.label(NONE; variant=Information)",
-                    &next.badge.label(StatusKind::Information),
-                )
-                .as_str(),
-            ),
+            ("label", label_font.as_str()),
             (
                 "padding",
                 "badge.container(..).padding inside the line, given by the page round the \
@@ -25343,7 +25341,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         let line = native_theme_iced::stroke_width_of(&part).unwrap_or_default();
         let sides = stated_sides(&part, Padding::ZERO);
         Badge::new(
-            container(TextLine::new(next, &next.badge.label(kind), label)).padding(Padding {
+            container(TextLine::new(
+                next,
+                &typography.over_body(Some(&next.badge.label(kind))),
+                label,
+            ))
+            .padding(Padding {
                 top: sides.top + line,
                 right: sides.right + line,
                 bottom: sides.bottom + line,
@@ -35127,6 +35130,61 @@ mod tests {
         match (table, header, cell) {
             (Some(table), Some(header), Some(cell)) => (image, table, header, cell, scale),
             _ => panic!("the Layout table's header or its section_heading cell is not laid out"),
+        }
+    }
+
+    /// The Extra page's badges are lettered in `badge.label` laid over
+    /// `typography.body`: under a preset that states no letters for it each
+    /// text is as large as the same words in the body text, under kde-breeze,
+    /// which states no family and no slant for it, as large as they are in
+    /// the body's at the badge's own size and weight. The Widget Info names
+    /// the body.
+    #[test]
+    fn a_badges_text_is_the_body_s_where_the_theme_states_none() {
+        const LABELS: [&str; 4] = ["New", "Saved", "3 left", "Failed"];
+        let sizes = |state: &State, content: Element<'_, Message>| {
+            let mut found = Vec::new();
+            let _ = frame_after(state, content, Size::new(WINDOW_SIZE.0, 3000.0), |ui| {
+                found = texts(ui);
+            });
+            LABELS.map(|label| {
+                found
+                    .iter()
+                    .rfind(|(content, _)| content == label)
+                    .map(|(_, bounds)| bounds.size())
+            })
+        };
+        for (preset, own) in [
+            ("material-3", false),
+            ("adwaita", false),
+            ("kde-breeze", true),
+        ] {
+            let mut state = loaded(preset, false);
+            state.side_panel_visible = false;
+            state.active_tab = Tab::Extra;
+            let r = state.shown();
+            let body = &r.typography.body;
+            let style = if own {
+                let mut label = r.badge.label(StatusKind::Information);
+                let face = TextStated::FAMILY | TextStated::STYLE;
+                assert!(!label.stated.intersects(face), "{preset}");
+                assert_ne!(label.weight, body.weight, "{preset}");
+                label.family = body.family.clone();
+                label.style = body.style;
+                label.stated |= face;
+                label
+            } else {
+                body.clone()
+            };
+            let reference = column(LABELS.map(|label| TextLine::new(r, &style, label).into()));
+            let want = sizes(&state, reference.into());
+            assert!(want.iter().all(Option::is_some), "{preset}: {want:?}");
+            assert_eq!(sizes(&state, view(&state)), want, "{preset}");
+            let info = aw_badge_info(&state);
+            assert!(
+                info.contains("typography.body where it states no letters"),
+                "{preset}: {info}"
+            );
         }
     }
 
