@@ -1730,7 +1730,7 @@ fn setting<T: Clone + PartialEq>(
 }
 
 /// The inspector's two tabs, drawn as the page tabs are (`demo::tab_bar`), their rule from edge
-/// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs:958-973`). The
+/// to edge: the gpui showcase's inspector `TabBar` (`showcase-gpui/inspector.rs`). The
 /// tab widget stands where the side panel lays it, in its content margin `margin` across, and its
 /// tabs from there by `tab.bar(NONE).padding`: only the central page tabs start at the tab bar's
 /// padding alone (ruling T-1, 2026-12-25).

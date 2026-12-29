@@ -18948,8 +18948,8 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// The chrome parts egui leaves no point of their own where the page tabs fill their strip
 /// ([`page_tabs_fill_their_strip`]), by preset: kde-breeze's page tab row (`tab.bar(NONE)`'s
 /// padding, the first tab 1 in from the leading edge and none after the last, kde-more.md K814)
-/// and the others', which state no padding and so start at the strip's edge, their tabs as tall as
-/// the strip, where every gap, narrower than twice egui's interact radius of 5, is within the
+/// and macos-tahoe's (no margin, `layout.container_margin` unstated), their tabs as tall as the
+/// strip, where every gap, narrower than twice egui's interact radius of 5, is within the
 /// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
 /// tabs reach as far as that button depends on the widths of the host's font: in a narrower
 /// one the strip keeps points between the last tab and the button, and has to show itself.
@@ -18958,11 +18958,7 @@ fn the_chrome_reports_itself() -> Result<(), String> {
 /// (GN-77); where they fit, the bar's padding and the room after the last tab are its own.
 const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[
     ("kde-breeze", "TabBar · Pages"),
-    ("macos-monterey", "TabBar · Pages"),
     ("macos-tahoe", "TabBar · Pages"),
-    ("windows-11", "TabBar · Pages"),
-    ("material-3", "TabBar · Pages"),
-    ("ios-13", "TabBar · Pages"),
     ("adwaita", "TabBar · Pages"),
 ];
 
@@ -22078,7 +22074,8 @@ fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<
 /// outside it, in the middle of the tabs' row, which it makes no higher (kde-more.md K249, K813:
 /// 31 with the line), and the line under the tabs from the first tab's edge to the bar's end
 /// (K814: `tabRect(0)` at x 1); under material-3, which states a padding of 24 and a least
-/// height of 40, 64 x 40 about its icon of 16. The icon is the bundled Material set's, for the
+/// height of 40, 64 x 40 about its icon of 16, and under windows-11, whose push button's 11 at
+/// the sides, line of 1 and least height of 32 it takes too, 40 x 32. The icon is the bundled Material set's, for the
 /// button reads "Pages" where the chosen icon theme has none.
 #[cfg(feature = "material-icons")]
 #[test]
@@ -22119,12 +22116,19 @@ fn the_page_menu_is_a_flat_button_beside_the_tabs() -> Result<(), String> {
         near(rule.left() - bar.left(), 1.0) && near(rule.right(), bar.right()),
         "the line from the first tab's edge to the bar's end: {rule:?} in {bar:?}"
     );
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
-    let menu = place_of(&harness, "chrome.page_tabs.menu");
-    assert!(
-        near(menu.width(), 64.0) && near(menu.height(), 40.0),
-        "material-3: {menu:?}"
-    );
+    for (preset, size) in [
+        ("material-3", egui::vec2(64.0, 40.0)),
+        ("windows-11", egui::vec2(40.0, 32.0)),
+    ] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let menu = place_of(&harness, "chrome.page_tabs.menu");
+        assert!(
+            near(menu.width(), size.x) && near(menu.height(), size.y),
+            "{preset}: {menu:?}, not {size:?}"
+        );
+    }
     Ok(())
 }
 
