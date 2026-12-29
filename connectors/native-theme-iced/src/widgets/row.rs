@@ -491,6 +491,18 @@ impl Fitted {
         })
     }
 
+    /// Whether the part is a fill alone, with no corners of its own, no
+    /// line and no shadow: one [`paint_fitted`] fills in a layer of its own
+    /// where the part of it shown is lower or narrower than its rounded
+    /// corners need ([`paint_square`]).
+    #[cfg(test)]
+    pub(crate) fn fills_alone(&self) -> bool {
+        !self.corners
+            && self.look.fill().is_some()
+            && !self.look.draws_line()
+            && !self.look.has_shadows()
+    }
+
     /// Paints the part on `bounds` by its own corners where it states them,
     /// else as [`paint_fitted`] does, below scale 1 cut to the device span of
     /// `bounds`, as an item view clips each item's painting to its rect and

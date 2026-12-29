@@ -1256,6 +1256,13 @@ fn a_header_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
     let radius = (look.frame.looks.first())
         .map(crate::paint::Look::radius)
         .ok_or("no frame")?;
+    let header = header_index(false, 0)
+        .and_then(|i| look.headers.get(i))
+        .ok_or("no header at rest")?;
+    assert!(
+        header.part.fills_alone(),
+        "the header a fill alone, no corners, line or shadow of its own: {header:?}"
+    );
     let (mut window, _) = table_of(&r, Spec::default())?;
     let header = Layout::new(&window.node)
         .children()
@@ -1334,7 +1341,19 @@ fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         Ok(())
     }
     let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
-    let radius = table_look(&r, true)?.inner_radius;
+    let look = table_look(&r, true)?;
+    let radius = look.inner_radius;
+    // The table holds no focus: a selected cell, of a plain row or an
+    // alternate one, in a view without it.
+    for alternate in [false, true] {
+        let paint = cell_index(alternate, true, 0, 1)
+            .and_then(|i| look.cells.get(i))
+            .ok_or("no selected cell")?;
+        assert!(
+            paint.look.fills_alone(),
+            "the selected cell a fill alone, no corners, line or shadow of its own: {paint:?}"
+        );
+    }
     let spec = || Spec {
         rows: 2,
         selected: Some(1),
