@@ -21,6 +21,7 @@ use gpui_base::Placement;
 use native_theme::icons::{IconData, IconRole};
 use native_theme::{IconStated, MarkShape, ResolvedTheme, TabInteraction, TabLayout, WidgetState};
 
+use crate::widgets::dim::Dim;
 use crate::widgets::{Mark, ThemeSource};
 
 /// How far the forward button overlaps the back one: 1, the two 16 wide at
@@ -130,14 +131,14 @@ impl ButtonsLook {
         } else {
             WidgetState::NONE
         };
+        let dim = Dim::of(r);
+        let ground_at = |at| crate::fill_color(&dim.part(at, |s| r.tab.scroll_button(s)));
         let part = r.tab.scroll_button(base);
         let width = part.min_size[0]
             .and_then(crate::widgets::length)
             .filter(|width| f32::from(*width) > 0.0)?;
-        let ground = [base, base | WidgetState::DISABLED]
-            .map(|at| crate::fill_color(&r.tab.scroll_button(at)));
-        let lit = [base | WidgetState::HOVER, base | WidgetState::PRESSED]
-            .map(|at| crate::fill_color(&r.tab.scroll_button(at)));
+        let ground = [base, base | WidgetState::DISABLED].map(ground_at);
+        let lit = [base | WidgetState::HOVER, base | WidgetState::PRESSED].map(ground_at);
         let arrow = r.tab.scroll_arrow(base);
         let size = arrow
             .stated
@@ -151,7 +152,7 @@ impl ButtonsLook {
             .flatten()
             .and_then(crate::widgets::length);
         let colour = |at: WidgetState| {
-            let icon = r.tab.scroll_arrow(at);
+            let icon = dim.icon(at, |s| r.tab.scroll_arrow(s));
             icon.stated
                 .contains(IconStated::COLOR)
                 .then(|| crate::icon_color(&icon))

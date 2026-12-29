@@ -21,6 +21,7 @@ use native_theme::{
     WidgetState,
 };
 
+use super::dim::Dim;
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
 use super::table::{Layered, paint_over};
 use super::{
@@ -369,8 +370,15 @@ impl TableLook {
         } else {
             WidgetState::NONE
         };
+        let dim = Dim::of(r);
+        // As the view's own ground shows over the window's, which component's
+        // opaque one covers.
+        let container = dim.part_over(view, r.colors.window.background, |s| l.container(s));
+        let under = container.fill.fallback_color();
+        let head = |state| dim.part_over(state, under, |s| l.header(table(s)));
+        let highlight = |state| dim.part(state, |s| l.highlight(table(s)));
         let sections = |state: WidgetState| {
-            let part = |s| l.header(table(s));
+            let part = head;
             let parts = if disabled {
                 FrameParts::inert(state, part)
             } else {
@@ -383,8 +391,9 @@ impl TableLook {
         let header = sections(view)?;
         let header_selected = sections(view | WidgetState::SELECTED)?;
         let separator_at = |state: WidgetState| {
+            let line = dim.part(state, |s| l.header_separator(table(s)));
             Ok::<_, crate::Unmapped>(
-                crate::fill_of(&l.header_separator(table(state)), "list.header_separator")?
+                crate::fill_of(&line, "list.header_separator")?
                     .zip(super::length(r.separator.thickness)),
             )
         };
@@ -413,7 +422,7 @@ impl TableLook {
         // draw.
         let edge = |state: WidgetState| {
             let home = "list.highlight";
-            let part = l.highlight(table(state));
+            let part = highlight(state);
             let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0);
             let colour = crate::state_stroke_color_of(&part);
             let (Some(width), Some(colour)) = (width, colour) else {
@@ -430,14 +439,13 @@ impl TableLook {
             }
         };
         let hover_fill = |state: WidgetState| {
-            let part = l.highlight(table(state | WidgetState::HOVER));
-            crate::fill_of(&part, "list.highlight")
+            crate::fill_of(&highlight(state | WidgetState::HOVER), "list.highlight")
         };
         let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
         let selected = |focus: WidgetState| {
             let state = view | WidgetState::SELECTED | focus;
             Ok::<_, crate::Unmapped>(RowLook {
-                fill: crate::fill_of(&l.highlight(table(state)), "list.highlight")?,
+                fill: crate::fill_of(&highlight(state), "list.highlight")?,
                 hover_fill: hover_fill(state)?,
                 hover_edge: edge(state | WidgetState::HOVER)?,
                 text: crate::text_color_of(&l.item_label(table(state))),
@@ -459,7 +467,7 @@ impl TableLook {
         let ground = |state: WidgetState| {
             Ok::<_, crate::Unmapped>(Ground {
                 ground: crate::fill_of(&l.row(table(state)), "list.row")?
-                    .or(crate::fill_of(&l.container(view), "list.container")?),
+                    .or(crate::fill_of(&container, "list.container")?),
                 alternate: crate::fill_of(&l.row(table(state).alternate(true)), "list.row")?,
             })
         };
@@ -471,15 +479,16 @@ impl TableLook {
             hover: [cell_hover(off_state)?, cell_hover(off_state | unfocused)?],
         };
         let rows = disabled.then(|| {
+            let alternate = dim.part_over(view, under, |s| l.row(table(s).alternate(true)));
             Ok::<_, crate::Unmapped>(DisabledRows {
-                ground: crate::fill_of(&l.container(view), "list.container")?,
-                alternate: crate::fill_of(&l.row(table(view).alternate(true)), "list.row")?,
+                ground: crate::fill_of(&container, "list.container")?,
+                alternate: crate::fill_of(&alternate, "list.row")?,
                 text: crate::text_color_of(&l.item_label(table(view))),
                 opacity: opacity(view),
             })
         });
         let title = |state| HeadTitle::of(r, state);
-        let mut rest = l.header_rest(table(view));
+        let mut rest = dim.part_over(view, under, |s| l.header_rest(table(s)));
         if !rest.stated.contains(PartStated::FILL) {
             rest.fill = header.rest.fill.clone();
             rest.stated |= header.rest.stated & PartStated::FILL;
@@ -495,7 +504,10 @@ impl TableLook {
         if l.grid_shown == Some(true) && l.grid_line_after_last_column == Some(false) {
             return Err(crate::Unmapped("list.grid_line_after_last_column"));
         }
-        let grid_colour = l.grid_color_disabled.filter(|_| disabled);
+        let grid_colour = match l.grid_color_disabled.filter(|_| disabled) {
+            Some(off) if off != l.grid_color => crate::hsla(off),
+            _ => colour_at(crate::hsla(l.grid_color), dim.at(view)),
+        };
         Ok(Self {
             view,
             disabled: rows.transpose()?,
@@ -514,16 +526,13 @@ impl TableLook {
             ground: ground(view)?,
             selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
             grid: l.grid_shown,
-            grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
+            grid_colour,
             stripes: l.alternate_rows == Some(true),
             rows_end: l.rows_end_at_last_column == Some(true),
             strip: StripLook {
                 fill: [
-                    crate::fill_of(&l.header(table(view)), "list.header")?,
-                    crate::fill_of(
-                        &l.header(table(view | WidgetState::SELECTED)),
-                        "list.header",
-                    )?,
+                    crate::fill_of(&head(view), "list.header")?,
+                    crate::fill_of(&head(view | WidgetState::SELECTED), "list.header")?,
                 ],
                 line: section_lines.map(|[rest, ..]| rest.map(|(fill, _)| fill)),
                 width: separator.map(|(_, width)| width),
@@ -683,7 +692,9 @@ fn header_corners(place: &HeaderPlace) -> Within {
 /// sort icon on a sorted column.
 ///
 /// In a disabled view ([`TableParts::disabled`]) every part is asked with
-/// `DISABLED`.
+/// `DISABLED`, and one the theme states no disabled look for is dimmed by
+/// `colors.disabled_opacity`; those that cover component's own are opaque,
+/// as the dimmed ones show over the window's background.
 ///
 /// In a [`super::TableMirror`] the current cell, kept apart from the
 /// selection ([`super::CurrentItem`]), takes `list.item_focus` while the

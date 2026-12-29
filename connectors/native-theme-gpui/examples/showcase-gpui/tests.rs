@@ -31254,17 +31254,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:292");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:301");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:310");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:290");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:308");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:317");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:326");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:306");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:299",
+        "native-theme-gpui/widgets/button.rs:315",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:308",
+        "native-theme-gpui/widgets/button.rs:324",
     );
     const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
     const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
@@ -31439,7 +31439,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:524",
+                "native-theme-gpui/widgets/mod.rs:526",
             )
         });
     let mut wrong = Vec::new();

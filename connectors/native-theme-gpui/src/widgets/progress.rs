@@ -15,6 +15,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::WidgetState;
 
+use super::dim::Dim;
 use super::{
     A11yDisabled, LabelFont, Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths,
     part_bounds,
@@ -104,7 +105,9 @@ impl ProgressBarLook {
     /// both parts' own.
     pub(super) fn at(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let p = &r.progress_bar;
-        let track = p.track(state);
+        let dim = Dim::of(r);
+        let track = dim.part(state, |s| p.track(s));
+        let filled = dim.part(state, |s| p.fill(s));
         let (border, border_widths) =
             control_line(&track, "progress_bar.track(NONE).stroke.color")?;
         finite(
@@ -115,7 +118,7 @@ impl ProgressBarLook {
                 border_widths,
                 border,
                 track: fill(&track, "progress_bar.track(NONE).fill")?,
-                fill: fill(&p.fill(state), "progress_bar.fill(NONE).fill")?,
+                fill: fill(&filled, "progress_bar.fill(NONE).fill")?,
             }),
             "progress_bar.track(NONE)",
         )
@@ -156,7 +159,8 @@ impl ValueText {
     /// `ProgressBarWidget::label` says.
     pub(super) fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let p = &r.progress_bar;
-        let label = p.label(state);
+        let dim = Dim::of(r);
+        let label = dim.text(state, |s| p.label(s));
         let body = &r.typography.body;
         let line_height = r.typography.line_height_multiplier;
         let font = match LabelFont::of(&label, line_height, "progress_bar.label") {
@@ -165,7 +169,9 @@ impl ValueText {
         };
         Ok(Self {
             font,
-            colour: crate::text_color_of(&label).or_else(|| crate::text_color_of(body)),
+            colour: crate::text_color_of(&label).or_else(|| {
+                crate::text_color_of(body).map(|own| super::colour_at(own, dim.at(state)))
+            }),
             gap: p.label_gap.or(r.layout.widget_gap).and_then(length),
             end_inset: p.label_end_inset.and_then(length),
         })
@@ -245,7 +251,8 @@ struct ProgressBarReads {
 /// the taller of the two. Where the theme leaves the layout unstated, the
 /// bar shows no value, as gpui-component's `Progress`. A
 /// disabled bar ([`disabled`](Self::disabled)) asks every part with
-/// `DISABLED`.
+/// `DISABLED`, and `colors.disabled_opacity` dims a part the theme states
+/// no disabled look for.
 ///
 /// As wide as its container, and at least `min_width`. Without a native
 /// theme it renders gpui-component's `Progress`.
@@ -589,7 +596,8 @@ impl Frames {
             part
         };
         let p = &r.progress_bar;
-        let track = rounded(p.track(state));
+        let dim = Dim::of(r);
+        let track = rounded(dim.part(state, |s| p.track(s)));
         let track = || {
             PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
                 .map(|frame| frame.filled([look.track; 3]))
@@ -599,7 +607,7 @@ impl Frames {
         } else {
             state
         };
-        let fill = rounded(p.fill(fill_state));
+        let fill = rounded(dim.part(fill_state, |s| p.fill(s)));
         let own = fill.stated.contains(PartStated::STROKE);
         let filled = PartFrame::new(&fill, "progress_bar.fill(NONE).stroke.color")?;
         let clear = gpui::transparent_black();
@@ -671,14 +679,19 @@ impl Stripes {
         let p = &r.progress_bar;
         let stripes = p.indeterminate_stripes.as_ref()?;
         let width = length(stripes.width).filter(|width| *width > px(0.))?;
+        let dim = Dim::of(r);
         let first = fill(
-            &p.fill(WidgetState::INDETERMINATE | state),
+            &dim.part(WidgetState::INDETERMINATE | state, |s| p.fill(s)),
             "progress_bar.fill(INDETERMINATE).fill",
         )
         .ok()?;
         let second = match stripes.disabled_color {
-            Some(disabled) if state.contains(WidgetState::DISABLED) => disabled,
-            _ => stripes.color,
+            Some(disabled)
+                if state.contains(WidgetState::DISABLED) && disabled != stripes.color =>
+            {
+                crate::hsla(disabled)
+            }
+            _ => super::colour_at(crate::hsla(stripes.color), dim.at(state)),
         };
         let period = match p.indeterminate_period_ms {
             Some(0) => None,
@@ -687,7 +700,7 @@ impl Stripes {
         };
         Some(Self {
             width,
-            colours: [first, crate::hsla(second)],
+            colours: [first, second],
             period,
             ignores_motion: p.indeterminate_ignores_motion == Some(true),
             reversed: p.indeterminate_reversed == Some(true),

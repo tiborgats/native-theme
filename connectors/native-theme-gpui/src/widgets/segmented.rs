@@ -16,10 +16,11 @@ use native_theme::{
     CornerRadius, Corners, Direction, PartStated, PartStyle, StyleQuery, WidgetState,
 };
 
+use super::dim::Dim;
 use super::frame::FramePointer;
 use super::{
     FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
-    focus_seen,
+    colour_at, focus_seen,
 };
 use crate::{
     Mapped, SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SegmentedLook,
@@ -110,7 +111,10 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// ([`SEGMENT_LABEL_SIZE`]); the segment is padded by its stated padding
 /// inside its line ([`SEGMENT_PADDING`] on a left or right side left
 /// unstated) and at least `segment(NONE).min_size[1]` tall
-/// ([`SEGMENT_HEIGHT`] where unstated).
+/// ([`SEGMENT_HEIGHT`] where unstated). A disabled segment's parts, and a
+/// disabled control's track and lines too, are each dimmed once by
+/// `segmented_control.disabled_opacity` where the theme states no other look
+/// for them at `DISABLED`.
 ///
 /// **Row.** Neighbours lie `segment_gap` apart, a negative gap their overlap
 /// (KDE: their lines share a column, kde-more.md K19); where it is unstated
@@ -324,6 +328,12 @@ impl RenderOnce for SegmentedControl {
         let ThemeSource::Next(r) = theme;
         let t = cx.theme();
         let look = SegmentedLook::of(r);
+        let dim = Dim::by(r.segmented_control.disabled_opacity);
+        let whole = if self.disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
         let font = theme.label_font(
             |r| r.segmented_control.label(WidgetState::NONE),
             "segmented_control.label(NONE)",
@@ -339,17 +349,20 @@ impl RenderOnce for SegmentedControl {
             .map(|(ix, &state)| {
                 let corners = look.segment_corners(f32::from(radius), ix, count, rem);
                 let at = position(ix, count);
-                let part = |s: WidgetState| {
+                let stated = |s: WidgetState| {
                     with_corners(
                         r.segmented_control.segment(StyleQuery::new(s).position(at)),
                         corners,
                     )
                 };
-                let label = |s: WidgetState| r.segmented_control.label(s);
+                let part = |s: WidgetState| dim.part(s, stated);
+                let label = |s: WidgetState| dim.text(s, |s| r.segmented_control.label(s));
                 let parts = FrameParts::of(state, part);
                 let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
-                let selected_or = |own: Option<Hsla>, upstream: Hsla| own.unwrap_or(upstream);
+                let selected_or = |own: Option<Hsla>, upstream: Hsla| {
+                    colour_at(own.unwrap_or(upstream), dim.at(state))
+                };
                 let text = crate::text_color_of(&label(state)).unwrap_or(
                     if state.contains(WidgetState::SELECTED) {
                         selected_or(look.selected_text, t.tab_active_foreground)
@@ -399,7 +412,7 @@ impl RenderOnce for SegmentedControl {
             })
             .collect();
         let track = with_corners(
-            r.segmented_control.track(WidgetState::NONE),
+            dim.part(whole, |s| r.segmented_control.track(s)),
             [f32::from(radius); 4],
         );
         let Ok(track) = PartFrame::new(&track, "segmented_control.track(NONE)") else {
@@ -408,7 +421,9 @@ impl RenderOnce for SegmentedControl {
         if frames.iter().any(Result::is_err) {
             return self.fallback();
         }
-        let separator = look.separator_line();
+        let separator = look
+            .separator_line()
+            .map(|(colour, width)| (colour_at(colour, dim.at(whole)), width));
         let segment_height = look
             .segment_height
             .map_or(SEGMENT_HEIGHT.to_pixels(rem), px);
@@ -570,12 +585,6 @@ impl RenderOnce for SegmentedControl {
                     .bottom(outside)
                     .left(outside),
             )
-            .when(self.disabled, |track| {
-                match r.segmented_control.disabled_opacity {
-                    Some(opacity) if opacity < 1.0 => track.opacity(opacity),
-                    _ => track,
-                }
-            })
             .debug_selector(|| "native-segmented".into())
             .child(row)
             .into_any_element()

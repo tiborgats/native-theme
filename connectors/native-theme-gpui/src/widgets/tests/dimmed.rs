@@ -1,0 +1,1292 @@
+//! Every widget that can be disabled as a whole, drawn enabled and disabled:
+//! each visible part is dimmed once (platform-facts.md §2.1). Where the
+//! theme states another look for `DISABLED` than at rest, that is the part's
+//! final one; else the resting look is dimmed by the widget's
+//! `disabled_opacity`, or by `colors.disabled_opacity` where it has none of
+//! its own. Fills and lines are read on both cores, letters and marks in the
+//! GPUI Fast form alone ([`scene_read::scene_glyphs`]).
+
+use gpui::{App, Hsla, ScrollHandle, SharedString};
+use gpui_component::IndexPath;
+use gpui_component::Selectable as _;
+use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_component::searchable_list::SearchableVec;
+use native_theme::{
+    ButtonQuery, ButtonVariant, IconStated, IconStyle, ListKind, ListQuery, ListVariant,
+    Orientation, PartStyle, ResolvedTheme, StyleQuery, TextStyle,
+};
+
+use super::*;
+use crate::widgets::{
+    Breadcrumb, BreadcrumbItem, Button, ColorChoice, ColorField, ColorFieldState, DateField,
+    DateFieldState, DropDown, DropDownState, EditableDropDown, Expander, ExpanderItem, Link,
+    ListRow, MenuBar, MenuItem, NumberFieldState, Pagination, Segment, SegmentedControl, Sidebar,
+    SidebarItem, Tab, TabBar, TableParts, TextField, ViewFrame, scroll_area,
+};
+
+const NONE: WidgetState = WidgetState::NONE;
+const OFF: WidgetState = WidgetState::DISABLED;
+const CHECKED: WidgetState = WidgetState::CHECKED;
+const SELECTED: WidgetState = WidgetState::SELECTED;
+
+/// The colour a theme states for a part at a state, `None` where it states
+/// none or no colour that is seen.
+type Look = fn(&ResolvedTheme, WidgetState) -> Option<Hsla>;
+
+/// What dims a part whose `DISABLED` look is the resting one.
+type Dim = fn(&ResolvedTheme) -> Option<f32>;
+
+type Draw = fn(bool, &mut Window, &mut App) -> AnyElement;
+
+/// How a part is painted, and so where its colour is read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    /// A quad's fill or line.
+    Quad,
+    /// A glyph, a mark or an icon.
+    Ink,
+}
+
+struct Part {
+    name: &'static str,
+    kind: Kind,
+    look: Look,
+    /// The states the part is drawn at, enabled or not.
+    held: WidgetState,
+    /// The part's look in the plain widget at rest, which stated again for
+    /// `DISABLED` is no disabled look.
+    plain: Look,
+    dim: Dim,
+    /// Whether it covers gpui-component's own part, so that a dimmed one is
+    /// opaque, as it shows over the view's dimmed ground ([`dimmed_ground`]).
+    covers: bool,
+    /// Whether the widget paints a shadow in the part's colour too, in many
+    /// shares of it ([`a_disabled_expanders_shadow_is_dimmed`]).
+    shaded: bool,
+}
+
+const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
+    Part {
+        name,
+        kind,
+        look,
+        held: NONE,
+        plain: look,
+        dim: |r| Some(r.colors.disabled_opacity),
+        covers: false,
+        shaded: false,
+    }
+}
+
+impl Part {
+    const fn held(self, held: WidgetState) -> Self {
+        Self { held, ..self }
+    }
+
+    const fn plain(self, plain: Look) -> Self {
+        Self { plain, ..self }
+    }
+
+    const fn dim(self, dim: Dim) -> Self {
+        Self { dim, ..self }
+    }
+
+    const fn covers(self) -> Self {
+        Self {
+            covers: true,
+            ..self
+        }
+    }
+
+    const fn shaded(self) -> Self {
+        Self {
+            shaded: true,
+            ..self
+        }
+    }
+
+    /// The part's colour enabled, disabled, and what it must not be drawn
+    /// in disabled: undimmed, or dimmed twice. `None` where the theme states
+    /// no colour of it that is seen.
+    fn colours(&self, r: &ResolvedTheme) -> Option<Colours> {
+        let on = (self.look)(r, self.held)?;
+        let dim = (self.dim)(r).unwrap_or(1.0);
+        let off = (self.look)(r, self.held | OFF);
+        let resting = [Some(on), (self.plain)(r, NONE)];
+        let mut colours = match off.filter(|off| !resting.contains(&Some(*off))) {
+            Some(own) => Colours {
+                on,
+                off: own,
+                wrong: vec![on, own.opacity(dim)],
+            },
+            None => {
+                let shown = off.unwrap_or(on);
+                Colours {
+                    on,
+                    off: shown.opacity(dim),
+                    wrong: vec![shown, shown.opacity(dim * dim)],
+                }
+            }
+        };
+        if self.covers && dim < 1.0 {
+            let ground = dimmed_ground(r)?;
+            let Colours { off, wrong, .. } = &mut colours;
+            for colour in std::iter::once(off).chain(wrong) {
+                *colour = laid_over(ground, *colour);
+            }
+        }
+        // Some share of the shadow may equal either.
+        if self.shaded {
+            colours.wrong.clear();
+        }
+        Some(colours)
+    }
+}
+
+/// `colour` over the opaque `ground`.
+fn laid_over(ground: Hsla, colour: Hsla) -> Hsla {
+    let (under, c) = (ground.to_rgb(), colour.to_rgb());
+    let mixed = |under: f32, over: f32| under + (over - under) * c.a;
+    gpui::Rgba {
+        r: mixed(under.r, c.r),
+        g: mixed(under.g, c.g),
+        b: mixed(under.b, c.b),
+        a: 1.0,
+    }
+    .into()
+}
+
+/// A disabled view's ground as it shows over the window's background, where
+/// the theme states it no disabled look.
+fn dimmed_ground(r: &ResolvedTheme) -> Option<Hsla> {
+    let window = r.colors.window.background.map(crate::hsla)?;
+    let ground = fill_at(r.list.container(NONE))?;
+    assert_eq!(
+        fill_at(r.list.container(OFF)),
+        Some(ground),
+        "precondition: no disabled ground is stated"
+    );
+    Some(laid_over(window, ground.opacity(r.colors.disabled_opacity)))
+}
+
+struct Colours {
+    on: Hsla,
+    off: Hsla,
+    wrong: Vec<Hsla>,
+}
+
+struct Case {
+    widget: &'static str,
+    draw: Draw,
+    parts: &'static [Part],
+}
+
+fn seen(colour: Option<Hsla>) -> Option<Hsla> {
+    colour.filter(|c| c.a > 0.0)
+}
+
+fn fill_at(part: PartStyle) -> Option<Hsla> {
+    seen(crate::fill_color(&part))
+}
+
+fn line_at(part: PartStyle) -> Option<Hsla> {
+    let (colour, widths) = crate::control_line(&part, "the line").ok()?;
+    seen(widths.iter().any(|w| *w > 0.0).then_some(colour))
+}
+
+fn text_at(text: TextStyle) -> Option<Hsla> {
+    seen(crate::text_color_of(&text))
+}
+
+fn icon_at(icon: IconStyle) -> Option<Hsla> {
+    let stated = icon.stated.contains(IconStated::COLOR);
+    seen(stated.then(|| crate::icon_color(&icon)))
+}
+
+fn table(state: WidgetState) -> ListQuery {
+    ListQuery::new(state).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    })
+}
+
+fn upright(state: WidgetState) -> StyleQuery {
+    StyleQuery::new(state).orientation(Orientation::Vertical)
+}
+
+/// A square of a colour of its own, no theme's.
+fn picture() -> AnyElement {
+    div()
+        .size(px(10.))
+        .flex_none()
+        .bg(gpui::rgb(PICTURE))
+        .into_any_element()
+}
+
+const PICTURE: u32 = 0x12ab34;
+
+/// Another colour of no theme's.
+const MARKED: u32 = 0xab1234;
+
+/// The picture beside a link's text: the caller's own, which the link dims
+/// with its label, not where the label's stated colour alone is dimmed.
+fn linked_picture(r: &ResolvedTheme, _: WidgetState) -> Option<Hsla> {
+    (r.link.label(OFF).color == r.link.label(NONE).color).then(|| gpui::rgb(PICTURE).into())
+}
+
+/// Whether the side bar is the crate's own, not gpui-component's, which
+/// letters its disabled rows in `muted_foreground`.
+fn own_side_bar(r: &ResolvedTheme) -> bool {
+    !r.sidebar.item(NONE).stated.is_empty()
+}
+
+const BUTTON: Dim = |r| r.button.disabled_opacity;
+const INPUT: Dim = |r| r.input.disabled_opacity;
+const AREA: Dim = |r| r.text_area.disabled_opacity;
+const COMBO: Dim = |r| r.combo_box.disabled_opacity;
+const SEGMENTS: Dim = |r| r.segmented_control.disabled_opacity;
+const CHECKBOX: Dim = |r| r.checkbox.disabled_opacity;
+
+const PLAIN_LABEL: Look = |r, s| text_at(r.button.label(s));
+const FIELD_PLACEHOLDER: Look = |r, s| text_at(r.input.placeholder(s));
+
+fn button(off: bool, variant: ButtonVariant) -> Button {
+    Button::new("b")
+        .variant(variant)
+        .label("Save")
+        .disabled(off)
+}
+
+fn text_input(off: bool, text: &'static str, window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = window.use_keyed_state("input", cx, |window, cx| {
+        InputState::new(window, cx)
+            .placeholder("Name")
+            .default_value(text)
+    });
+    TextField::input(&state, Input::new(&state))
+        .disabled(off)
+        .into_any_element()
+}
+
+fn text_area(off: bool, text: &'static str, window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = window.use_keyed_state("area", cx, |window, cx| {
+        TextareaState::new(window, cx)
+            .placeholder("Notes")
+            .default_value(text)
+    });
+    TextField::area(&state, Textarea::new(&state))
+        .disabled(off)
+        .into_any_element()
+}
+
+fn drop_down(off: bool, chosen: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = window.use_keyed_state("choices", cx, |window, cx| {
+        let items = ["One", "Two"].map(SharedString::from).to_vec();
+        let chosen = chosen.then(IndexPath::default).into_iter().collect();
+        DropDownState::new(SearchableVec::new(items), chosen, window, cx)
+    });
+    DropDown::new(&state)
+        .id("dd")
+        .placeholder("Choose")
+        .disabled(off)
+        .into_any_element()
+}
+
+fn segments(off: bool, _: &mut Window, _: &mut App) -> AnyElement {
+    SegmentedControl::new("s")
+        .segments(["One", "Two"])
+        .selected(0)
+        .disabled(off)
+        .into_any_element()
+}
+
+fn sidebar(off: bool, _: &mut Window, _: &mut App) -> AnyElement {
+    let side = Sidebar::new("side")
+        .disabled(off)
+        .section("Places")
+        .item(SidebarItem::new("One").selected(true).icon(picture()))
+        .item(SidebarItem::new("Two"));
+    div().h(px(200.)).child(side).into_any_element()
+}
+
+fn table_view(off: bool, _: &mut Window, cx: &mut App) -> AnyElement {
+    let parts = TableParts::of(cx, gpui_component::Size::Medium).disabled(off);
+    let head = parts.header(div().id("head").flex().h(px(30.)));
+    let head = head
+        .child(div().w(px(90.)).child(parts.head_cell(0, "Name")))
+        .child(div().w(px(90.)).child(parts.head_cell(1, "Size")));
+    let row = |ix: usize, selected: bool| {
+        let row = div().id(("row", ix)).flex().h(px(30.));
+        parts
+            .row(ix, row, selected)
+            .child(parts.cell(picture(), selected))
+            .child(parts.cell("Text", selected))
+    };
+    div()
+        .w(px(200.))
+        .child(head)
+        .child(row(0, false))
+        .child(row(1, true))
+        .into_any_element()
+}
+
+fn tabs(off: bool, many: usize, width: f32) -> AnyElement {
+    let tabs = (0..many).map(|ix| Tab::new(format!("Tab {ix}")));
+    div()
+        .w(px(width))
+        .child(TabBar::new("t").w_full().children(tabs).disabled(off))
+        .into_any_element()
+}
+
+fn menu_bar(off: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+    let bar = window.use_keyed_state("menu-bar", cx, |_, cx| {
+        MenuBar::of(Vec::new(), cx)
+            .menu("File", |b| b.item(MenuItem::new("Quit")))
+            .disabled(off)
+    });
+    div().w(px(200.)).child(bar).into_any_element()
+}
+
+/// The widgets new since 0.8.2, and the switches new on older ones.
+const CASES: &[Case] = &[
+    Case {
+        widget: "button",
+        draw: |off, _, _| {
+            button(off, ButtonVariant::Standard)
+                .icon(picture())
+                .into_any_element()
+        },
+        parts: &[
+            part("body", Kind::Quad, |r, s| fill_at(r.button.body(s))).dim(BUTTON),
+            part("line", Kind::Quad, |r, s| line_at(r.button.body(s))).dim(BUTTON),
+            part("label", Kind::Ink, PLAIN_LABEL).dim(BUTTON),
+        ],
+    },
+    Case {
+        widget: "primary button",
+        draw: |off, _, _| button(off, ButtonVariant::Primary).into_any_element(),
+        parts: &[
+            part("body", Kind::Quad, |r, s| {
+                fill_at(r.button.body(ButtonQuery::primary().state(s)))
+            })
+            .plain(|r, s| fill_at(r.button.body(s)))
+            .dim(BUTTON),
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.button.label(ButtonQuery::primary().state(s)))
+            })
+            .plain(PLAIN_LABEL)
+            .dim(BUTTON),
+        ],
+    },
+    Case {
+        widget: "flat button",
+        draw: |off, _, _| button(off, ButtonVariant::Flat).into_any_element(),
+        parts: &[part("label", Kind::Ink, |r, s| {
+            text_at(r.button.label(ButtonQuery::flat().state(s)))
+        })
+        .plain(PLAIN_LABEL)
+        .dim(BUTTON)],
+    },
+    Case {
+        widget: "checked flat button",
+        draw: |off, _, _| {
+            button(off, ButtonVariant::Flat)
+                .toggled(true)
+                .into_any_element()
+        },
+        parts: &[
+            part("body", Kind::Quad, |r, s| {
+                fill_at(r.button.body(ButtonQuery::flat().state(s)))
+            })
+            .held(CHECKED)
+            .dim(BUTTON),
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.button.label(ButtonQuery::flat().state(s)))
+            })
+            .held(CHECKED)
+            .plain(PLAIN_LABEL)
+            .dim(BUTTON),
+        ],
+    },
+    Case {
+        widget: "checked tool button",
+        draw: |off, _, _| {
+            Button::new("b")
+                .toolbar()
+                .icon(picture())
+                .toggled(true)
+                .disabled(off)
+                .into_any_element()
+        },
+        parts: &[
+            part("body", Kind::Quad, |r, s| fill_at(r.toolbar.button(s)))
+                .held(CHECKED)
+                .dim(BUTTON),
+        ],
+    },
+    Case {
+        widget: "pagination",
+        draw: |off, _, _| {
+            Pagination::new("p")
+                .total_pages(3)
+                .disabled(off)
+                .into_any_element()
+        },
+        parts: &[part("page", Kind::Ink, |r, s| {
+            text_at(r.button.label(ButtonQuery::flat().state(s)))
+        })
+        .plain(PLAIN_LABEL)
+        .dim(BUTTON)],
+    },
+    Case {
+        widget: "link",
+        draw: |off, _, _| {
+            Link::new("l")
+                .href("about:blank")
+                .disabled(off)
+                .child("Read")
+                .child(picture())
+                .into_any_element()
+        },
+        parts: &[
+            part("label", Kind::Ink, |r, s| text_at(r.link.label(s))),
+            part("picture", Kind::Quad, linked_picture),
+        ],
+    },
+    Case {
+        widget: "text field",
+        draw: |off, window, cx| text_input(off, "Text", window, cx),
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
+            part("line", Kind::Quad, |r, s| line_at(r.input.field(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+        ],
+    },
+    Case {
+        widget: "empty text field",
+        draw: |off, window, cx| text_input(off, "", window, cx),
+        parts: &[part("placeholder", Kind::Ink, FIELD_PLACEHOLDER).dim(INPUT)],
+    },
+    Case {
+        widget: "text area",
+        draw: |off, window, cx| text_area(off, "Text", window, cx),
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.text_area.field(s))).dim(AREA),
+            part("line", Kind::Quad, |r, s| line_at(r.text_area.field(s))).dim(AREA),
+            part("text", Kind::Ink, |r, s| text_at(r.text_area.text(s))).dim(AREA),
+        ],
+    },
+    Case {
+        widget: "empty text area",
+        draw: |off, window, cx| text_area(off, "", window, cx),
+        parts: &[part("placeholder", Kind::Ink, |r, s| {
+            text_at(r.text_area.placeholder(s))
+        })
+        .dim(AREA)],
+    },
+    Case {
+        widget: "number field",
+        draw: |off, window, cx| {
+            let state = window.use_keyed_state("number", cx, |window, cx| {
+                NumberFieldState::new(5.0, 0.0..=10.0, window, cx)
+            });
+            TextField::number_field(&state)
+                .disabled(off)
+                .into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("step arrows", Kind::Ink, |r, s| {
+                icon_at(r.input.step_arrow(s))
+            })
+            .dim(INPUT),
+        ],
+    },
+    Case {
+        widget: "drop-down",
+        draw: |off, window, cx| drop_down(off, true, window, cx),
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.combo_box.field(s))).dim(COMBO),
+            part("line", Kind::Quad, |r, s| line_at(r.combo_box.field(s))).dim(COMBO),
+            part("label", Kind::Ink, |r, s| text_at(r.combo_box.label(s))).dim(COMBO),
+            part("arrow", Kind::Ink, |r, s| icon_at(r.combo_box.chevron(s))).dim(COMBO),
+        ],
+    },
+    Case {
+        widget: "drop-down with nothing chosen",
+        draw: |off, window, cx| drop_down(off, false, window, cx),
+        parts: &[part("placeholder", Kind::Ink, |r, s| {
+            text_at(r.combo_box.placeholder(s)).or_else(|| FIELD_PLACEHOLDER(r, s))
+        })
+        .dim(COMBO)],
+    },
+    Case {
+        widget: "date field",
+        draw: |off, window, cx| {
+            let state = window.use_keyed_state("date", cx, DateFieldState::new);
+            DateField::new(&state)
+                .placeholder("Date")
+                .disabled(off)
+                .into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.combo_box.field(s))).dim(COMBO),
+            part("line", Kind::Quad, |r, s| line_at(r.combo_box.field(s))).dim(COMBO),
+            part("placeholder", Kind::Ink, |r, s| {
+                text_at(r.combo_box.placeholder(s)).or_else(|| FIELD_PLACEHOLDER(r, s))
+            })
+            .dim(COMBO),
+        ],
+    },
+    Case {
+        widget: "time field",
+        draw: |off, window, cx| {
+            let state = window.use_keyed_state("time", cx, gpui_base::TimeFieldState::new);
+            TextField::time(&state).disabled(off).into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+        ],
+    },
+    Case {
+        widget: "editable drop-down",
+        draw: |off, window, cx| {
+            let state = window.use_keyed_state("choices", cx, |window, cx| {
+                let items = ["One", "Two"].map(SharedString::from).to_vec();
+                DropDownState::new(SearchableVec::new(items), Vec::new(), window, cx)
+            });
+            let input = window.use_keyed_state("typed", cx, |window, cx| {
+                InputState::new(window, cx).default_value("Text")
+            });
+            EditableDropDown::new(&state, &input)
+                .disabled(off)
+                .into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("arrow", Kind::Ink, |r, s| {
+                icon_at(r.combo_box.edit_chevron(s)).filter(|_| r.marks.arrow.is_some())
+            })
+            .dim(INPUT),
+        ],
+    },
+    Case {
+        widget: "colour field",
+        draw: |off, window, cx| {
+            let state = window.use_keyed_state("colours", cx, |window, cx| {
+                let own = gpui::rgb(PICTURE).into();
+                ColorFieldState::colors(vec![ColorChoice::new("Own", own)], Some(own), window, cx)
+            });
+            ColorField::new(&state).disabled(off).into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.combo_box.field(s))).dim(COMBO),
+            part("colour", Kind::Quad, |_, _| Some(gpui::rgb(PICTURE).into())).dim(COMBO),
+        ],
+    },
+    Case {
+        widget: "segmented control",
+        draw: segments,
+        parts: &[
+            part("track", Kind::Quad, |r, s| {
+                fill_at(r.segmented_control.track(s))
+            })
+            .dim(SEGMENTS),
+            part("chosen segment", Kind::Quad, |r, s| {
+                fill_at(r.segmented_control.segment(s))
+            })
+            .held(SELECTED)
+            .dim(SEGMENTS),
+            part("other segment", Kind::Quad, |r, s| {
+                fill_at(r.segmented_control.segment(s))
+            })
+            .dim(SEGMENTS),
+            part("line between", Kind::Quad, |r, s| {
+                let segments = &r.segmented_control;
+                fill_at(segments.separator(s)).filter(|_| segments.separator_width > 0.0)
+            })
+            .dim(SEGMENTS),
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.segmented_control.label(s))
+            })
+            .dim(SEGMENTS),
+        ],
+    },
+    Case {
+        widget: "tab bar",
+        draw: |off, _, _| tabs(off, 2, 300.),
+        parts: &[
+            part("bar", Kind::Quad, |r, s| fill_at(r.tab.bar(s))),
+            part("chosen tab", Kind::Quad, |r, s| fill_at(r.tab.tab(s))).held(SELECTED),
+            part("indicator", Kind::Quad, |r, s| {
+                let line = r.tab.indicator(s);
+                fill_at(line).filter(|_| r.tab.indicator_side.is_some())
+            })
+            .held(SELECTED),
+            part("label", Kind::Ink, |r, s| text_at(r.tab.label(s))),
+            part("chosen label", Kind::Ink, |r, s| text_at(r.tab.label(s))).held(SELECTED),
+        ],
+    },
+    Case {
+        widget: "breadcrumb item",
+        draw: |off, _, _| {
+            let item = |name: &'static str| BreadcrumbItem::new(name).disabled(off);
+            Breadcrumb::new("c")
+                .child(item("One"))
+                .child(item("Two"))
+                .into_any_element()
+        },
+        parts: &[
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.breadcrumb.item_label(s))
+            }),
+            part("last label", Kind::Ink, |r, s| {
+                text_at(r.breadcrumb.item_label(s))
+            })
+            .held(SELECTED),
+        ],
+    },
+    Case {
+        widget: "expander",
+        draw: |off, _, _| {
+            Expander::new("e")
+                .disabled(off)
+                .item(ExpanderItem::new("Details"))
+                .into_any_element()
+        },
+        parts: &[
+            part("frame", Kind::Quad, |r, s| fill_at(r.expander.container(s))),
+            part("line", Kind::Quad, |r, s| {
+                let framed = r.expander.frame_enabled != Some(false);
+                line_at(r.expander.container(s)).filter(|_| framed)
+            })
+            .shaded(),
+            part("title", Kind::Ink, |r, s| {
+                text_at(r.expander.header_label(s))
+            }),
+            // Without the theme's mark it is an svg, which no scene shows.
+            part("arrow", Kind::Ink, |r, s| {
+                icon_at(r.expander.arrow(s)).filter(|_| r.marks.arrow.is_some())
+            }),
+        ],
+    },
+    Case {
+        widget: "progress bar",
+        draw: |off, _, _| {
+            let bar = ProgressBar::new("p").value(40.).show_value(true);
+            div()
+                .w(px(200.))
+                .child(bar.disabled(off))
+                .into_any_element()
+        },
+        parts: &[
+            part("groove", Kind::Quad, |r, s| {
+                fill_at(r.progress_bar.track(s))
+            }),
+            part("groove's line", Kind::Quad, |r, s| {
+                line_at(r.progress_bar.track(s))
+            }),
+            part("fill", Kind::Quad, |r, s| fill_at(r.progress_bar.fill(s))),
+            part("label", Kind::Ink, |r, s| text_at(r.progress_bar.label(s))),
+        ],
+    },
+    Case {
+        widget: "scroll bar",
+        draw: |off, window, cx| {
+            let handle = window.use_keyed_state("scrolled", cx, |_, _| ScrollHandle::new());
+            let handle = handle.read(cx).clone();
+            let area = scroll_area("area", &handle, div().w_full().h(px(400.)))
+                .focused(true)
+                .mode(gpui_base::ScrollbarMode::Always)
+                .disabled(off);
+            div().size(px(100.)).child(area).into_any_element()
+        },
+        parts: &[
+            part("track", Kind::Quad, |r, s| {
+                fill_at(r.scrollbar.track(upright(s)))
+            }),
+            part("handle", Kind::Quad, |r, s| {
+                fill_at(r.scrollbar.thumb(upright(s)))
+            }),
+        ],
+    },
+    Case {
+        widget: "view frame",
+        draw: |off, _, _| {
+            ViewFrame::new("v")
+                .disabled(off)
+                .w(px(100.))
+                .h(px(60.))
+                .into_any_element()
+        },
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.list.container(s))),
+            part("line", Kind::Quad, |r, s| line_at(r.list.container(s))),
+        ],
+    },
+    Case {
+        widget: "list row",
+        draw: |off, _, _| {
+            ListRow::new("row")
+                .selected(true)
+                .icon(picture())
+                .view_disabled(off)
+                .child("One")
+                .into_any_element()
+        },
+        parts: &[
+            part("selection", Kind::Quad, |r, s| {
+                fill_at(r.list.highlight(ListQuery::new(s)))
+            })
+            .held(SELECTED),
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.list.item_label(ListQuery::new(s)))
+            })
+            .held(SELECTED),
+        ],
+    },
+    Case {
+        widget: "checkable list row",
+        draw: |off, _, _| {
+            ListRow::new("row")
+                .checked(true)
+                .view_disabled(off)
+                .child("One")
+                .into_any_element()
+        },
+        // Where the theme gives the box no place the row is gpui-component's.
+        parts: &[part("check box", Kind::Quad, |r, s| {
+            let placed = r.list.item_check(NONE).min_size[0].is_some();
+            fill_at(r.checkbox.indicator(s)).filter(|_| placed)
+        })
+        .held(CHECKED)
+        .dim(CHECKBOX)],
+    },
+    Case {
+        widget: "side bar",
+        draw: sidebar,
+        parts: &[
+            part("panel", Kind::Quad, |r, s| fill_at(r.sidebar.container(s))),
+            part("line", Kind::Quad, |r, s| line_at(r.sidebar.container(s))),
+            // The view has no focus.
+            part("selection", Kind::Quad, |r, s| fill_at(r.sidebar.item(s)))
+                .held(SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
+            part("label", Kind::Ink, |r, s| {
+                text_at(r.sidebar.item_label(s)).filter(|_| own_side_bar(r))
+            }),
+            part("heading", Kind::Ink, |r, s| {
+                text_at(r.sidebar.section_header(s))
+            }),
+        ],
+    },
+    Case {
+        widget: "table",
+        draw: table_view,
+        parts: &[
+            part("header", Kind::Quad, |r, s| {
+                fill_at(r.list.header(table(s)))
+            })
+            .covers(),
+            part("title", Kind::Ink, |r, s| {
+                text_at(r.list.header_label(table(s)))
+            }),
+            part("selection", Kind::Quad, |r, s| {
+                fill_at(r.list.highlight(table(s)))
+            })
+            .held(SELECTED),
+            part("text", Kind::Ink, |r, s| {
+                text_at(r.list.item_label(table(s)))
+            }),
+        ],
+    },
+    Case {
+        widget: "menu bar",
+        draw: menu_bar,
+        parts: &[
+            part("fill", Kind::Quad, |r, s| fill_at(r.menu_bar.bar(s))),
+            part("line", Kind::Quad, |r, s| line_at(r.menu_bar.bar(s))),
+            part("title", Kind::Ink, |r, s| {
+                text_at(r.menu_bar.item_label(s)).or_else(|| text_at(r.menu.item_label(s)))
+            }),
+        ],
+    },
+];
+
+struct Under {
+    name: String,
+    theme: ResolvedTheme,
+}
+
+/// adwaita, kde-breeze and ios-13, light and dark, and adwaita with every
+/// opacity a widget has of its own at 0.75, apart from the theme's. The
+/// lines are tall enough for the test font: it draws a glyph below the end
+/// of adwaita's, where a label that cuts its text paints none.
+fn themes() -> Vec<Under> {
+    let mut themes = Vec::new();
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for preset in [Preset::Adwaita, Preset::KdeBreeze, Preset::Ios13] {
+            themes.push(Under {
+                name: format!("{preset:?} {:?}", ctx.scheme),
+                theme: preset_resolved(preset, &ctx),
+            });
+        }
+        let mut own = preset_resolved(Preset::Adwaita, &ctx);
+        for opacity in [
+            &mut own.button.disabled_opacity,
+            &mut own.input.disabled_opacity,
+            &mut own.text_area.disabled_opacity,
+            &mut own.combo_box.disabled_opacity,
+            &mut own.segmented_control.disabled_opacity,
+            &mut own.checkbox.disabled_opacity,
+        ] {
+            assert_eq!(*opacity, Some(0.5), "precondition: adwaita fills it in");
+            *opacity = Some(0.75);
+        }
+        themes.push(Under {
+            name: format!("Adwaita {:?}, own opacities", ctx.scheme),
+            theme: own,
+        });
+    }
+    for under in &mut themes {
+        under.theme.typography.line_height_multiplier = 1.5;
+    }
+    themes
+}
+
+/// A test app whose glyphs are painted, on the core a glyph is read from.
+fn lettered(base: &TestAppContext) -> TestAppContext {
+    #[cfg(feature = "gpui-fast")]
+    {
+        TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        )
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        base.clone()
+    }
+}
+
+/// Every colour seen in the window's last frame.
+fn painted(cx: &mut VisualTestContext) -> Vec<(Kind, Hsla)> {
+    cx.update(|window, _| {
+        let mut colours = Vec::new();
+        for quad in scene_quads(window) {
+            colours.extend(quad.background.as_solid().map(|c| (Kind::Quad, c)));
+            let w = &quad.border_widths;
+            if [w.top, w.right, w.bottom, w.left].iter().any(|w| w.0 > 0.0) {
+                colours.push((Kind::Quad, quad.border_color));
+            }
+        }
+        #[cfg(feature = "gpui-fast")]
+        {
+            let glyphs = scene_read::scene_glyphs(window).into_iter();
+            colours.extend(glyphs.map(|(_, c)| (Kind::Ink, c)));
+            let paths = scene_read::scene_paths(window).into_iter();
+            colours.extend(paths.filter_map(|(_, c)| Some((Kind::Ink, c?))));
+        }
+        colours.retain(|(_, c)| c.a > 0.0);
+        colours
+    })
+}
+
+/// What `case` paints under `theme`, disabled where `off`.
+fn drawn(cx: &TestAppContext, theme: &ResolvedTheme, draw: Draw, off: bool) -> Vec<(Kind, Hsla)> {
+    let mut app = lettered(cx);
+    app.update(|cx| cx.set_reduce_motion(true));
+    let cx = window_with_preset_resolved(
+        &mut app,
+        theme,
+        Box::new(move |window, cx| {
+            let widget = draw(off, window, cx);
+            div()
+                .w(px(300.))
+                .p(px(10.))
+                .child(widget)
+                .into_any_element()
+        }),
+    );
+    for _ in 0..3 {
+        cx.run_until_parked();
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+    }
+    // kde-breeze's handle and check box, laid as paths.
+    let mut colours = painted(cx);
+    let paths = crate::widgets::frame::take_paths().into_iter();
+    colours.extend(paths.map(|(_, _, c)| (Kind::Quad, c)));
+    colours
+}
+
+/// `a` and `b` are one colour to a step of 8 bits.
+fn same(a: Hsla, b: Hsla) -> bool {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(a, b)| (a - b).abs() <= 1.0 / 255.0)
+}
+
+/// Whether the core the tests run on shows a part of `kind`.
+fn read(kind: Kind) -> bool {
+    kind == Kind::Quad || cfg!(feature = "gpui-fast")
+}
+
+fn hex(colour: Hsla) -> String {
+    let c = colour.to_rgb();
+    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    format!("#{r:02x}{g:02x}{b:02x} at {:.3}", c.a)
+}
+
+/// The colours `scene` shows of `kind`, for a fault.
+fn shown(scene: &[(Kind, Hsla)], kind: Kind) -> Vec<String> {
+    let mut colours: Vec<String> = scene
+        .iter()
+        .filter(|(k, _)| *k == kind)
+        .map(|(_, c)| hex(*c))
+        .collect();
+    colours.sort();
+    colours.dedup();
+    colours
+}
+
+/// Every part of every wholly disabled widget is dimmed exactly once: its
+/// colour is painted as [`Part::colours`] works it out, and neither its
+/// undimmed one nor one dimmed twice is.
+#[gpui::test]
+fn each_part_of_a_disabled_widget_is_dimmed_once(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for Under { name, theme } in themes() {
+        for case in CASES {
+            let on = drawn(cx, &theme, case.draw, false);
+            let off = drawn(cx, &theme, case.draw, true);
+            let parts: Vec<(&Part, Colours)> = case
+                .parts
+                .iter()
+                .filter(|part| read(part.kind))
+                .filter_map(|part| Some((part, part.colours(&theme)?)))
+                .collect();
+            let has = |scene: &[(Kind, Hsla)], kind: Kind, want: Hsla| {
+                scene.iter().any(|(k, c)| *k == kind && same(*c, want))
+            };
+            for (part, colours) in &parts {
+                let what = format!("{name}, {}, {}", case.widget, part.name);
+                if !has(&on, part.kind, colours.on) {
+                    let got = shown(&on, part.kind);
+                    let want = hex(colours.on);
+                    faults.push(format!("{what}: enabled want {want}, painted {got:?}"));
+                    continue;
+                }
+                if !has(&off, part.kind, colours.off) {
+                    let got = shown(&off, part.kind);
+                    let want = hex(colours.off);
+                    faults.push(format!("{what}: want {want}, painted {got:?}"));
+                }
+                for wrong in &colours.wrong {
+                    let wanted = parts
+                        .iter()
+                        .any(|(other, c)| other.kind == part.kind && same(c.off, *wrong));
+                    if !wanted && has(&off, part.kind, *wrong) {
+                        faults.push(format!("{what}: painted in {} too", hex(*wrong)));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A disabled widget keeps no colour of the enabled one where the theme dims
+/// by an opacity, one no part of [`CASES`] names either: gpui-component's
+/// own, where the theme states none.
+#[gpui::test]
+fn a_disabled_widget_keeps_no_undimmed_colour(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for Under { name, theme } in themes() {
+        if theme.colors.disabled_opacity >= 1.0 {
+            continue;
+        }
+        for case in CASES {
+            // Its bar is enabled, and so its arrows.
+            if case.widget == "breadcrumb item" {
+                continue;
+            }
+            // The caller's own pictures, beside a text the theme dims by its
+            // colour alone.
+            let own = gpui::rgb(PICTURE).into();
+            let cell = |s| text_at(theme.list.item_label(table(s)));
+            let theirs = match case.widget {
+                "link" => linked_picture(&theme, NONE).is_none(),
+                "table" => cell(OFF) != cell(NONE),
+                _ => false,
+            }
+            .then_some(own);
+            let on = drawn(cx, &theme, case.draw, false);
+            let off = drawn(cx, &theme, case.draw, true);
+            let wanted: Vec<Hsla> = case
+                .parts
+                .iter()
+                .filter_map(|part| Some(part.colours(&theme)?.off))
+                .chain(theirs)
+                .collect();
+            // A shadow, painted in many shares of the line's colour.
+            let shade = case
+                .parts
+                .iter()
+                .filter(|part| part.shaded)
+                .find_map(|part| Some(part.colours(&theme)?.off));
+            for (kind, colour) in off {
+                if shade.is_some_and(|line| same(colour.alpha(line.a), line)) {
+                    continue;
+                }
+                let kept = on.iter().any(|(k, c)| *k == kind && same(*c, colour));
+                if kept && !wanted.iter().any(|want| same(*want, colour)) {
+                    let (widget, colour) = (case.widget, hex(colour));
+                    faults.push(format!("{name}, {widget}: {kind:?} still in {colour}"));
+                }
+            }
+        }
+    }
+    faults.sort();
+    faults.dedup();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The shadow of a disabled expander's frame is dimmed with its line: at its
+/// densest it is half of the enabled one's.
+#[gpui::test]
+fn a_disabled_expanders_shadow_is_dimmed(cx: &mut TestAppContext) {
+    let draw: Draw = |off, _, _| {
+        Expander::new("e")
+            .disabled(off)
+            .item(ExpanderItem::new("Details"))
+            .into_any_element()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Adwaita, &ctx);
+        let line = line_at(r.expander.container(NONE)).expect("adwaita states the line");
+        let densest = |off: bool| -> f32 {
+            let line = line.opacity(if off { 0.5 } else { 1.0 });
+            let scene = drawn(cx, &r, draw, off).into_iter();
+            scene
+                .filter(|(_, c)| same(c.alpha(line.a), line) && !same(*c, line))
+                .map(|(_, c)| c.a)
+                .fold(0.0, f32::max)
+        };
+        let (on, off) = (densest(false), densest(true));
+        assert!(on > 0.0, "{:?}: no shadow is painted", ctx.scheme);
+        let share = off / on;
+        assert!(
+            (share - 0.5).abs() < 0.05,
+            "{:?}: {off} of {on}",
+            ctx.scheme
+        );
+    }
+}
+
+/// A disabled segment of an enabled control is dimmed, its neighbours, the
+/// track and the lines are not.
+#[gpui::test]
+fn one_disabled_segment_is_dimmed_alone(cx: &mut TestAppContext) {
+    let draw: Draw = |off, _, _| {
+        SegmentedControl::new("s")
+            .segments([Segment::new("One"), Segment::new("Two").disabled(off)])
+            .selected(0)
+            .into_any_element()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Adwaita, &ctx);
+        let label = text_at(r.segmented_control.label(NONE)).expect("a label's colour");
+        let track = fill_at(r.segmented_control.track(NONE)).expect("a track's fill");
+        let scene = drawn(cx, &r, draw, true);
+        let count = |kind: Kind, want: Hsla| {
+            scene
+                .iter()
+                .filter(|(k, c)| *k == kind && same(*c, want))
+                .count()
+        };
+        assert!(count(Kind::Quad, track) > 0, "{:?}: the track", ctx.scheme);
+        if read(Kind::Ink) {
+            let chosen = text_at(r.segmented_control.label(SELECTED));
+            let chosen = chosen.expect("the chosen label's colour");
+            assert_eq!(count(Kind::Ink, chosen), 3, "{:?}: One", ctx.scheme);
+            let two = count(Kind::Ink, label.opacity(0.5));
+            assert_eq!(two, 3, "{:?}: Two", ctx.scheme);
+        }
+    }
+}
+
+/// The rows of a disabled view that cover gpui-component's own fills do it
+/// in the view's dimmed ground, opaque, a list's row and a table's, and not
+/// in the undimmed one. The ground is another colour than the window's,
+/// which the presets make it.
+#[gpui::test]
+fn a_disabled_views_rows_cover_in_its_dimmed_ground(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch};
+    let list: Draw = |off, _, _| {
+        let row = ListRow::new("row").view_disabled(off).child("One");
+        gpui_component::list::ListItem::from(row).into_any_element()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for preset in [Preset::Adwaita, Preset::Ios13] {
+            let mut r = preset_resolved(preset, &ctx);
+            let own = Color::rgb(0.0, 0.5, 1.0);
+            let container = PartPatch::new().fill(Paint::Solid(own));
+            r.apply_patch(&ThemePatch::new().list(ListRule::new().container(container)));
+            let ground = dimmed_ground(&r).expect("a ground is stated");
+            for (what, draw) in [("list", list), ("table", table_view as Draw)] {
+                let scene = drawn(cx, &r, draw, true);
+                let has = |want| scene.iter().any(|(_, c)| same(*c, want));
+                let what = format!("{preset:?} {:?}: {what}", ctx.scheme);
+                assert!(has(ground), "{what}: {:?}", shown(&scene, Kind::Quad));
+                assert!(!has(crate::hsla(own)), "{what}: undimmed");
+            }
+        }
+    }
+}
+
+/// An application's decoration in a disabled field is dimmed once, its
+/// letters, which gpui-base halves too, and its background.
+#[gpui::test]
+fn a_disabled_fields_decoration_is_dimmed_once(cx: &mut TestAppContext) {
+    let draw: Draw = |off, window, cx| {
+        let state = window.use_keyed_state("input", cx, |window, cx| {
+            InputState::new(window, cx).default_value("Text")
+        });
+        let style = gpui::HighlightStyle {
+            color: Some(gpui::rgb(PICTURE).into()),
+            background_color: Some(gpui::rgb(MARKED).into()),
+            ..gpui::HighlightStyle::default()
+        };
+        TextField::input(&state, Input::new(&state))
+            .decorations(vec![gpui_base::input::TextDecoration::new(0..2, style)])
+            .disabled(off)
+            .into_any_element()
+    };
+    for (preset, opacity) in [(Preset::Adwaita, 0.5), (Preset::Ios13, 0.3)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(r.input.disabled_opacity, Some(opacity));
+        let scene = drawn(cx, &r, draw, true);
+        for (kind, colour) in [(Kind::Ink, PICTURE), (Kind::Quad, MARKED)] {
+            let own: Hsla = gpui::rgb(colour).into();
+            let at = |opacity: f32| {
+                let want = own.opacity(opacity);
+                scene.iter().any(|(k, c)| *k == kind && same(*c, want))
+            };
+            if read(kind) {
+                assert!(
+                    at(opacity),
+                    "{preset:?}: {kind:?} {:?}",
+                    shown(&scene, kind)
+                );
+                assert!(!at(1.0), "{preset:?}: {kind:?} is not dimmed");
+            }
+        }
+    }
+}
+
+/// Where the side bar is gpui-component's own, under a theme that fades
+/// nothing too (windows-11, macos, material-3), its disabled row is lettered
+/// in `colors.window.foreground_muted`, as gpui-component letters it. That
+/// is material-3's enabled row's colour as well.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_stock_side_bar_has_muted_letters(cx: &mut TestAppContext) {
+    let draw: Draw = |off, _, _| {
+        let side = Sidebar::new("side")
+            .disabled(off)
+            .item(SidebarItem::new("Two"));
+        div().h(px(200.)).child(side).into_any_element()
+    };
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            if own_side_bar(&r) {
+                continue;
+            }
+            let muted = r.colors.window.foreground_muted.map(crate::hsla);
+            let muted = muted.expect("every preset states the muted text");
+            let scene = drawn(cx, &r, draw, true);
+            let ink = shown(&scene, Kind::Ink);
+            assert_eq!(ink, [hex(muted)], "{preset:?} {:?}", ctx.scheme);
+        }
+    }
+}
+
+/// kde-breeze's stated disabled colours as they were measured: a
+/// placeholder (kde-more.md K896), and a button's icon at half its grey
+/// (K224).
+#[gpui::test]
+fn kdes_disabled_placeholder_and_icon_are_the_measured_ones(cx: &mut TestAppContext) {
+    let themes = [
+        (ThemeContext::light(), 0xc2c8ce, 37.0),
+        (ThemeContext::dark(), 0x42464a, 252.0),
+    ];
+    for (ctx, placeholder, grey) in themes {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let grey = grey / 255.0;
+        let grey: Hsla = gpui::Rgba {
+            r: grey,
+            g: grey,
+            b: grey,
+            a: 0.5,
+        }
+        .into();
+        let icon = drawn(
+            cx,
+            &r,
+            |off, _, _| {
+                Button::new("b")
+                    .icon(disabled_icons::ink())
+                    .disabled(off)
+                    .into_any_element()
+            },
+            true,
+        );
+        let icon_painted = icon.iter().any(|(_, c)| same(*c, grey));
+        assert!(icon_painted, "{:?}: the icon", ctx.scheme);
+        if read(Kind::Ink) {
+            let field = drawn(
+                cx,
+                &r,
+                |off, window, cx| text_input(off, "", window, cx),
+                true,
+            );
+            let want: Hsla = gpui::rgb(placeholder).into();
+            let letters: Vec<Hsla> = field
+                .iter()
+                .filter(|(kind, _)| *kind == Kind::Ink)
+                .map(|(_, c)| *c)
+                .collect();
+            let all = letters.iter().all(|c| same(*c, want));
+            assert!(all && !letters.is_empty(), "{:?}: {letters:?}", ctx.scheme);
+        }
+    }
+}
+
+/// A disabled notebook's scroll arrows are drawn at the 0.3 adwaita states
+/// for them (gnome-black-box.md GN-77), at no other opacity on top.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_notebooks_arrows_keep_their_own_opacity(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Adwaita, &ctx);
+        let arrow = r.tab.scroll_arrow(NONE);
+        let Some(ink) = icon_at(arrow) else {
+            panic!("precondition: adwaita states the arrow's colour");
+        };
+        let scene = drawn(cx, &r, |off, _, _| tabs(off, 12, 200.), true);
+        let at = |opacity: f32| {
+            let want = ink.opacity(opacity);
+            scene
+                .iter()
+                .any(|(kind, c)| *kind == Kind::Ink && same(*c, want))
+        };
+        assert!(at(0.3), "{:?}: the arrows at 0.3", ctx.scheme);
+        assert!(!at(0.15), "{:?}: dimmed twice", ctx.scheme);
+    }
+}

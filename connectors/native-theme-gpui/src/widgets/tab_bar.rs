@@ -14,6 +14,7 @@ use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as 
 use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
+use super::dim::Dim;
 use super::frame::{round_half_toward_zero, round_half_toward_zero_wide};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
@@ -273,7 +274,7 @@ impl TabLook {
     }
 
     /// [`TabLook::of`] with `state` added to every part's own: none, or
-    /// `DISABLED` for a disabled bar.
+    /// `DISABLED` for a disabled bar, whose parts are dimmed by [`Dim`].
     pub(crate) fn at(
         r: &native_theme::ResolvedTheme,
         state: native_theme::WidgetState,
@@ -282,11 +283,15 @@ impl TabLook {
         let t = &r.tab;
         let chosen = state | WidgetState::SELECTED;
         let hovered = state | WidgetState::HOVER;
-        let tab = t.tab(state);
-        let selected = t.tab(chosen);
-        let line = t.indicator(chosen);
+        let dim = Dim::of(r);
+        let tab_at = |at| dim.part(at, |s| t.tab(s));
+        let line_at = |at| dim.part(at, |s| t.indicator(s));
+        let label_at = |at| dim.text(at, |s| t.label(s));
+        let tab = tab_at(state);
+        let selected = tab_at(chosen);
+        let line = line_at(chosen);
         let state_line = |at: WidgetState, home: &'static str| {
-            let line = t.indicator(at);
+            let line = line_at(at);
             line.stated
                 .contains(PartStated::FILL)
                 .then(|| fill(&line, home).map(|colour| (colour, line.min_size[1])))
@@ -303,13 +308,13 @@ impl TabLook {
         let (border, border_widths) = selected_outline(&selected)?;
         super::finite(
             Self::from_reads(&TabReads {
-                bar: fill(&t.bar(state), "tab.bar(NONE).fill")?,
+                bar: fill(&dim.part(state, |s| t.bar(s)), "tab.bar(NONE).fill")?,
                 idle: fill(&tab, "tab.tab(NONE).fill")?,
-                idle_text: text_color(&t.label(state), "tab.label(NONE).color")?,
-                hover: state_fill_of(&t.tab(hovered), "tab.tab(HOVER).fill")?,
-                hover_text: hover_label(t, state, "tab.label(HOVER).color")?,
+                idle_text: text_color(&label_at(state), "tab.label(NONE).color")?,
+                hover: state_fill_of(&tab_at(hovered), "tab.tab(HOVER).fill")?,
+                hover_text: hover_label(label_at, state, "tab.label(HOVER).color")?,
                 active: fill(&selected, "tab.tab(SELECTED).fill")?,
-                active_text: text_color(&t.label(chosen), "tab.label(SELECTED).color")?,
+                active_text: text_color(&label_at(chosen), "tab.label(SELECTED).color")?,
                 border,
                 border_widths,
                 radius: if selected.stated.contains(PartStated::CORNERS) {
@@ -476,22 +481,22 @@ fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, [f32; 4])> 
     crate::control_line(part, "tab.tab(SELECTED).stroke.color")
 }
 
-/// A hovered tab's label colour of the tab bar `t`, its home `home`: where a
+/// A hovered tab's label colour, its label `label` at a state, its home `home`: where a
 /// rule states it for `HOVER`, that one; else gpui-component's own hovered
 /// label, `tab_active_foreground` (gpui-component 0.10.0 tab/tab.rs:219-222,
 /// `TabVariant::hovered`), which the connector colours from the selected
 /// tab's label, `tab.label(SELECTED).color` (0.8.0 spec §10, rule 0). `state`
 /// is added to both.
 fn hover_label(
-    t: &native_theme::TabWidget,
+    label: impl Fn(native_theme::WidgetState) -> native_theme::TextStyle,
     state: native_theme::WidgetState,
     home: &'static str,
 ) -> Mapped<Hsla> {
     use native_theme::WidgetState;
-    match crate::state_text_color(&t.label(state | WidgetState::HOVER), home)? {
+    match crate::state_text_color(&label(state | WidgetState::HOVER), home)? {
         Some(hover) => Ok(hover),
         None => text_color(
-            &t.label(state | WidgetState::SELECTED),
+            &label(state | WidgetState::SELECTED),
             "tab.label(SELECTED).color",
         ),
     }
@@ -507,7 +512,7 @@ fn selected_frame(
     radius: Pixels,
 ) -> Option<super::PartFrame> {
     use native_theme::{CornerRadius, Corners, PartStated};
-    let mut part = r.tab.tab(chosen);
+    let mut part = Dim::of(r).part(chosen, |s| r.tab.tab(s));
     part.corners = Corners {
         radius: CornerRadius::PerCorner {
             top_left: f32::from(radius),
@@ -1029,7 +1034,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
-/// state with `DISABLED`, a tab under the pointer with `HOVER` too.
+/// state with `DISABLED`, a tab under the pointer with `HOVER` too, each
+/// dimmed by `colors.disabled_opacity` where the theme states it no
+/// disabled look.
 ///
 /// The bar stands on a line, laid before its tabs. Under `tab.layout`
 /// `QTabBar` (kde-breeze) it is the bottom side of `tab.bar`'s stroke: on
@@ -1549,7 +1556,7 @@ impl RenderOnce for TabBar {
         // tab has none, and keeps the fade's progress. A disabled bar's tabs
         // do not fade.
         let parts = |at| {
-            let part = |at| idle_fill(r, at);
+            let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s));
             if disabled {
                 super::FrameParts::inert(at, part)
             } else {

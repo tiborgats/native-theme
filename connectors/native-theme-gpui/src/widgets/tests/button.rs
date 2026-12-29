@@ -730,22 +730,28 @@ fn right_to_left_the_icon_stands_right_of_the_label(cx: &mut TestAppContext) {
     );
 }
 
-/// A disabled button is faded by `button.disabled_opacity` on top of its
-/// disabled colours.
+/// `button.disabled_opacity` fades a disabled button whose look the theme
+/// states at rest alone (adwaita), and not one it states disabled colours
+/// for (kde-breeze).
 #[gpui::test]
 fn a_disabled_button_fades_by_its_opacity(cx: &mut TestAppContext) {
-    let opacity = 0.5;
-    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    r.button.disabled_opacity = Some(opacity);
-    let cx = one_button(
-        cx,
-        Preset::KdeBreeze,
-        |r| r.button.disabled_opacity = Some(0.5),
-        || Button::new("b").label("B").disabled(true),
-    );
-    let b = bounds(cx, "b");
-    let part = r.button.body(WidgetState::DISABLED);
-    check_body(cx, b, &part, opacity, "disabled");
+    for (preset, shown) in [(Preset::Adwaita, 0.75), (Preset::KdeBreeze, 1.0)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let part = r.button.body(WidgetState::DISABLED);
+        assert_eq!(
+            part.fill == r.button.body(WidgetState::NONE).fill,
+            preset == Preset::Adwaita,
+            "precondition: {preset:?}"
+        );
+        let cx = one_button(
+            cx,
+            preset,
+            |r| r.button.disabled_opacity = Some(0.75),
+            || Button::new("b").label("B").disabled(true),
+        );
+        let b = bounds(cx, "b");
+        check_body(cx, b, &part, shown, &format!("{preset:?}, disabled"));
+    }
 }
 
 /// kde-more.md K224 (measured): a disabled button's icon of one colour is

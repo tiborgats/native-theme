@@ -38,12 +38,13 @@
 //!   the place of its fill and is composited over the bar, source-over
 //!   (`colors::over`), as Breeze paints it (docs/platform-facts.md §2.11),
 //!   so a translucent one shows the bar under it, not the idle fill;
-//! * a disabled control paints its stated disabled colours and is faded by
-//!   its `disabled_opacity` on top: a platform dims by one of the two, and
-//!   its data makes the other an identity (docs/platform-facts.md §2.1.6). An
-//!   item row, a list's, a table's, a sidebar's, a drop-down's or a menu's,
-//!   has no `disabled_opacity` of its own: `colors.disabled_opacity` dims
-//!   its label and its icon where the theme states them disabled as at rest;
+//! * each part of a disabled widget is dimmed once (`dim::Dim`,
+//!   docs/platform-facts.md §2.1): a colour the theme states for `DISABLED`,
+//!   another than enabled and at rest, is drawn as it is; where it states
+//!   the same, the widget's `disabled_opacity` fades it, or, of a widget
+//!   that has none, `colors.disabled_opacity`. A checkbox, a radio, a
+//!   switch and a slider are faded whole by theirs, over the disabled
+//!   colours too;
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
@@ -69,6 +70,7 @@ macro_rules! into_element {
 }
 
 mod checkbox;
+mod dim;
 mod frame;
 mod inert;
 mod own_icon;

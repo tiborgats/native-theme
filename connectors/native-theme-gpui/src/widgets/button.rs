@@ -19,6 +19,7 @@ use native_theme::{
     ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, WidgetState,
 };
 
+use super::dim::Dim;
 use super::frame::Fading;
 use super::own_icon::OwnIcon;
 use super::{
@@ -195,8 +196,10 @@ pub struct ButtonLook {
     pub icon_size: Option<Pixels>,
     /// `button.icon_text_gap`.
     pub gap: Pixels,
-    /// `button.disabled_opacity`, the whole disabled button's; `None` where
-    /// unstated: gpui-component dims a disabled button by its colours alone.
+    /// `button.disabled_opacity`, which [`Button`] fades each part of a
+    /// disabled one by whose colour here is the enabled or the resting one;
+    /// `None` where unstated: gpui-component dims a disabled button by its
+    /// colours alone.
     pub disabled_opacity: Option<f32>,
     font: LabelFont,
     /// How an icon in its own colours is drawn at the state, hovered, pressed.
@@ -224,6 +227,11 @@ impl ButtonLook {
     /// [`PartFrame`] cannot draw. [`Button`] renders gpui-component's own in
     /// its place then.
     pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
+        Self::dimmed(r, query, toolbar, Dim::by(None))
+    }
+
+    /// [`ButtonLook::of`], a disabled button's parts dimmed by `dim`.
+    fn dimmed(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool, dim: Dim) -> Mapped<Self> {
         let homes = if toolbar {
             Homes {
                 body: "toolbar.button",
@@ -235,16 +243,24 @@ impl ButtonLook {
                 label: "button.label",
             }
         };
-        let at = |extra: WidgetState| query.state(query.state | extra);
-        let body = FrameParts::of(query.state, |s| body_at(r, query.state(s), toolbar));
+        let body = FrameParts::of(query.state, |s| {
+            dim.part(s, |s| body_at(r, query.state(s), toolbar))
+        });
         PartFrame::answering("look", &body, homes.body)?;
-        let label = |extra| label_at(r, at(extra), toolbar);
+        let label = |extra| {
+            dim.text_beside(
+                query.state | extra,
+                |s| label_at(r, query.state(s), toolbar),
+                |s| label_at(r, s.into(), toolbar),
+            )
+        };
         let label_colors = ButtonColors {
             rest: text_color(&label(WidgetState::NONE), homes.label)?,
             hovered: text_color(&label(WidgetState::HOVER), homes.label)?,
             pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
         };
-        let icon = |extra| icon_at(r, at(extra), toolbar);
+        let stated_icon = |s| icon_at(r, query.state(s), toolbar);
+        let icon = |extra| dim.icon(query.state | extra, stated_icon);
         let icon_colour = |extra, label: Hsla| {
             let icon = icon(extra);
             if icon.stated.contains(IconStated::COLOR) {
@@ -278,7 +294,7 @@ impl ButtonLook {
                 .disabled_opacity
                 .filter(|opacity| opacity.is_finite()),
             font,
-            own: POINTED.map(|extra| OwnColours::of(&icon(extra))),
+            own: POINTED.map(|extra| dim.own_colours(query.state | extra, stated_icon)),
         })
     }
 }
@@ -1096,7 +1112,8 @@ impl Button {
             )
         });
         let query = self.query(shown);
-        let Ok(look) = ButtonLook::of(r, query, toolbar) else {
+        let dim = Dim::by(r.button.disabled_opacity);
+        let Ok(look) = ButtonLook::dimmed(r, query, toolbar, dim) else {
             return Err(self.fallback(menu));
         };
         let rest = body_at(r, resting, toolbar);
@@ -1127,7 +1144,7 @@ impl Button {
             "button.body"
         };
         let frame = if inert {
-            PartFrame::new(&body_at(r, query, toolbar), home)
+            PartFrame::new(&look.body.rest, home)
         } else if held {
             PartFrame::answering(
                 (self.id.clone(), "body"),
@@ -1248,6 +1265,15 @@ impl Button {
                     })
                     .into_any_element(),
             )
+            .map(|spinner| match dim.at(query.state) {
+                Some(opacity) => div()
+                    .flex()
+                    .flex_none()
+                    .opacity(opacity)
+                    .child(spinner)
+                    .into_any_element(),
+                None => spinner,
+            })
         } else {
             icon.map(|icon| icon.drawn_in_states(icon_size, look.own, held, inert))
         };
@@ -1381,13 +1407,7 @@ impl Button {
             None => frame,
         };
         let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
-        let opacity = if disabled {
-            look.disabled_opacity
-        } else if loading {
-            Some(LOADING_OPACITY)
-        } else {
-            None
-        };
+        let opacity = (loading && !disabled).then_some(LOADING_OPACITY);
         Ok(base
             .group(GROUP)
             .items_stretch()

@@ -11,7 +11,9 @@ use gpui::{
 use gpui_component::StyledExt as _;
 use native_theme::{DecorationKind, TextStated, WidgetState};
 
-use super::{LabelFont, OwnTrigger, RingHomes, ThemeSource, focus_seen, keys};
+use super::{
+    LabelFont, OwnTrigger, RingHomes, ThemeSource, at_opacity, focus_seen, item_opacity, keys,
+};
 use crate::{Mapped, Unmapped};
 
 /// The underline's thickness where the theme states none: gpui-component's
@@ -169,7 +171,8 @@ impl Link {
     }
 
     /// A disabled link is no Tab stop, ignores activation and is lettered
-    /// as `link.label(DISABLED)` states.
+    /// as `link.label(DISABLED)` states; where that is the resting colour,
+    /// `colors.disabled_opacity` fades the link and what it holds.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -283,7 +286,12 @@ impl RenderOnce for Link {
             link.style(),
             if disabled { &look.disabled } else { &look.rest },
         );
-        let link = link.refine_style(&style);
+        let faded = ThemeSource::of(cx)
+            .filter(|_| disabled)
+            .and_then(|ThemeSource::Next(r)| {
+                item_opacity(r, WidgetState::DISABLED, |s| r.link.label(s))
+            });
+        let link = at_opacity(link, faded).refine_style(&style);
         match ring {
             Some(ring) => ring.draw(link, window).into_any_element(),
             None => link.into_any_element(),

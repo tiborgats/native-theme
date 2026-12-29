@@ -19,12 +19,14 @@ use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _,
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
 use super::NumberFieldState;
+use super::dim::Dim;
 use super::frame::{Fading, Tint};
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
-    focus_seen, focus_state,
+    at_opacity, colour_at, focus_seen, focus_state,
 };
+use crate::icons::OwnColours;
 
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
@@ -66,15 +68,13 @@ use super::{
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
 ///   draws none (gpui-base): its whole text takes that colour while all of
 ///   it is selected; a part of it selected keeps the text's colour.
-/// * **Disabled:** the whole field faded once by its `disabled_opacity`
-///   where stated, an element opacity on the box round it, which gpui
-///   multiplies into every quad, glyph and path inside: the frame, the
-///   letters, the step arrows, and component's prefix, suffix and buttons.
-///   gpui has no group opacity, so the text is faded over the faded fill,
-///   not the field as one. gpui-base halves the alpha of the text, the
-///   placeholder and every decoration of a disabled field, and component
-///   fades its prefix and suffix by half in their own boxes; they are
-///   handed the colours at twice their alpha, so exactly these are drawn.
+/// * **Disabled:** each part dimmed once by the field's `disabled_opacity`
+///   where the theme states no other look for it at `DISABLED`: the frame,
+///   the letters, the step arrows and the application's decorations.
+///   gpui-base halves the alpha of the text, the placeholder and a
+///   decoration's letters in a disabled field; it is handed those colours at
+///   twice their alpha, so exactly these are drawn. The `Input`'s prefix,
+///   suffix and buttons are faded by component, by half in their own boxes.
 /// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
 ///   and 0 down; `geometry::text_area_xsmall` adds the rest outside.
 /// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
@@ -235,8 +235,8 @@ impl TextField {
         self
     }
 
-    /// `element` inside the frame after the text, faded with the field
-    /// alone; dropped where the field is component's own
+    /// `element` inside the frame after the text, drawn as it is given in a
+    /// disabled field too; dropped where the field is component's own
     /// ([`Self::frames`]).
     pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
         self.trailing = Some(element.into_any_element());
@@ -404,6 +404,36 @@ fn doubled(colour: Hsla) -> Hsla {
     }
 }
 
+/// An application's decoration in a disabled field, dimmed by `opacity`; its
+/// letters' colour at twice that, the one gpui-base halves. gpui lays a
+/// letters' colour below full alpha over the field's own
+/// (`TextStyle::highlight`), so where twice `opacity` is below it the
+/// decoration fades out instead; a colour the application gave translucent
+/// lies over the field's disabled one, which is dimmed already.
+fn dimmed_decoration(mut decoration: TextDecoration, opacity: f32) -> TextDecoration {
+    let at = |colour: Hsla| colour.opacity(opacity);
+    let style = &mut decoration.style;
+    if let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0) {
+        let shown = doubled(at(*colour));
+        if shown.a >= 1.0 {
+            *colour = shown;
+        } else {
+            style.fade_out = Some(match style.fade_out {
+                Some(faded) => 1.0 - (1.0 - faded) * shown.a,
+                None => 1.0 - shown.a,
+            });
+        }
+    }
+    style.background_color = style.background_color.map(at);
+    if let Some(line) = style.underline.as_mut() {
+        line.color = line.color.map(at);
+    }
+    if let Some(line) = style.strikethrough.as_mut() {
+        line.color = line.color.map(at);
+    }
+    decoration
+}
+
 /// Which field's parts a frame and its letters are read from.
 #[derive(Clone, Copy)]
 enum Kind {
@@ -445,12 +475,22 @@ impl Kind {
         })
     }
 
-    /// The opacity the whole disabled field is drawn at, where stated.
-    fn disabled_opacity(self, r: &ResolvedTheme) -> Option<f32> {
-        match self {
+    /// What dims a disabled field's parts.
+    fn dim(self, r: &ResolvedTheme) -> Dim {
+        Dim::by(match self {
             Self::Line => r.input.disabled_opacity,
             Self::Area => r.text_area.disabled_opacity,
-        }
+        })
+    }
+
+    /// [`Self::part`] as it is drawn.
+    fn drawn(self, r: &ResolvedTheme, state: WidgetState) -> PartStyle {
+        self.dim(r).part(state, |s| self.part(r, s))
+    }
+
+    /// [`Self::text`]'s colour as it is drawn.
+    fn ink(self, r: &ResolvedTheme, state: WidgetState) -> Option<Hsla> {
+        crate::text_color_of(&self.dim(r).text(state, |s| self.text(r, s)))
     }
 
     fn rings(self) -> RingHomes {
@@ -502,13 +542,18 @@ impl Letters {
             Kind::Line => TextRow::of(&r.input, &kind.text(r, state)),
             Kind::Area => None,
         };
+        let dim = kind.dim(r);
+        let placeholder = dim.text(state, |s| kind.placeholder(r, s));
         Self {
             row,
-            text: crate::text_color_of(&kind.text(r, state)).map(shown),
-            placeholder: crate::text_color_of(&kind.placeholder(r, state)).map(shown),
+            text: kind.ink(r, state).map(shown),
+            placeholder: crate::text_color_of(&placeholder).map(shown),
             selected: shown(crate::hsla(r.colors.text_selection.foreground)),
             caret: crate::hsla(r.colors.caret),
-            spelling: r.colors.spelling_error.map(crate::hsla),
+            spelling: r
+                .colors
+                .spelling_error
+                .map(|wave| colour_at(crate::hsla(wave), dim.at(state))),
             apart: None,
         }
     }
@@ -560,6 +605,8 @@ struct Steps {
     /// The fades the theme states for the arrow's colour, drawn where it is
     /// a mark.
     fades: Option<Tint>,
+    /// How a disabled field's chevron of several colours is drawn.
+    own: OwnColours,
 }
 
 /// The most component's chevron is drawn at in a step button under `r`:
@@ -579,10 +626,10 @@ fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
 /// Component's chevron `name` at its own size, the size of the text it is
 /// drawn in (gpui-component's `Icon`), at most `limit` where given: the
 /// theme's icon set's where an installed `WidgetIcons` handle serves it, a
-/// picture as an image in its own colours (`WidgetIcons::icon`), else
-/// component's glyph.
-fn chevron(name: IconName, limit: Option<f32>) -> gpui::AnyElement {
-    StepChevron { name, limit }.into_any_element()
+/// picture as an image in its own colours (`WidgetIcons::icon`), drawn as
+/// `own` says, else component's glyph.
+fn chevron(name: IconName, limit: Option<f32>, own: OwnColours) -> gpui::AnyElement {
+    StepChevron { name, limit, own }.into_any_element()
 }
 
 /// [`chevron`]'s element, which reads the text size it is drawn in.
@@ -590,13 +637,14 @@ fn chevron(name: IconName, limit: Option<f32>) -> gpui::AnyElement {
 struct StepChevron {
     name: IconName,
     limit: Option<f32>,
+    own: OwnColours,
 }
 
 impl RenderOnce for StepChevron {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let own = window.text_style().font_size.to_pixels(window.rem_size());
         let side = self.limit.map_or(own, |limit| own.min(px(limit)));
-        crate::icons::WidgetIcons::icon(self.name, side)
+        crate::icons::WidgetIcons::icon(self.name, side).own_colours(self.own)
     }
 }
 
@@ -616,15 +664,27 @@ fn step_arrow_size(arrow: &IconStyle) -> Option<(f32, f32)> {
 }
 
 impl Steps {
-    fn of(r: &ResolvedTheme, state: WidgetState, text: Option<Hsla>) -> Self {
-        let arrow = |extra: WidgetState| r.input.step_arrow(state | extra);
-        let colour = |icon: &IconStyle| {
+    fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
+        let kind = Kind::Line;
+        let arrow = |r: &ResolvedTheme, state: WidgetState| {
+            Kind::Line.dim(r).icon(state, |s| r.input.step_arrow(s))
+        };
+        let colour = |extra: WidgetState| {
+            let icon = arrow(r, state | extra);
+            // The field's text's, where the arrow has none: a field's at
+            // rest does not answer the pointer on an arrow.
+            let text = || kind.ink(r, state | (extra & WidgetState::DISABLED));
             icon.stated
                 .contains(IconStated::COLOR)
-                .then(|| crate::icon_color(icon))
-                .or_else(|| text.map(|text| crate::at_icon_opacity(icon, text)))
+                .then(|| crate::icon_color(&icon))
+                .or_else(|| text().map(|text| crate::at_icon_opacity(&icon, text)))
         };
-        let rest = arrow(WidgetState::NONE);
+        let rest = arrow(r, state);
+        let own = if state.contains(WidgetState::DISABLED) {
+            kind.dim(r).own_colours(state, |s| r.input.step_arrow(s))
+        } else {
+            OwnColours::default()
+        };
         let mark = match (r.marks.arrow.clone(), step_arrow_size(&rest)) {
             (Some(mark), Some((size, stroke))) => Some((mark, size, stroke)),
             _ => None,
@@ -632,15 +692,16 @@ impl Steps {
         let marked = mark.is_some();
         Self {
             mark,
-            rest: colour(&rest),
-            hovered: colour(&arrow(WidgetState::HOVER)),
-            pressed: colour(&arrow(WidgetState::PRESSED)),
-            bound: colour(&arrow(WidgetState::DISABLED)),
+            rest: colour(WidgetState::NONE),
+            hovered: colour(WidgetState::HOVER),
+            pressed: colour(WidgetState::PRESSED),
+            bound: colour(WidgetState::DISABLED),
             column: r.input.step_column,
             chevron: chevron_side(r),
-            fades: Tint::of(r, state, |r, s| r.input.step_arrow(s))
+            fades: Tint::of(r, state, arrow)
                 .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
                 .map(Tint::disabled_by_text),
+            own,
         }
     }
 
@@ -672,6 +733,7 @@ impl Steps {
                     _ => IconName::ChevronDown,
                 },
                 self.chevron,
+                self.own,
             ),
         };
         // By its fades the arrow takes its own colour as it is painted, and
@@ -1015,10 +1077,7 @@ fn number_field(
         } else {
             WidgetState::NONE
         };
-        // The text's colour as stated, not doubled: base dims no
-        // step button's mark.
-        let text = crate::text_color_of(&Kind::Line.text(r, at));
-        Rc::new(Steps::of(r, at, text))
+        Rc::new(Steps::of(r, at))
     });
     let refinement =
         ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
@@ -1618,12 +1677,12 @@ fn layered<S: FieldState>(
     }
     let Ok(frame) = PartFrame::answering(
         (id.clone(), "field"),
-        &FrameParts::of(at, |s| kind.part(r, s)),
+        &FrameParts::of(at, |s| kind.drawn(r, s)),
         kind.home(),
     ) else {
         return build(None);
     };
-    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s)));
+    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s)));
     let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
     let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
         Some(focus) => theme.ring(
@@ -1667,6 +1726,13 @@ fn layered<S: FieldState>(
         (placeholder, if off { colour.opacity(0.5) } else { colour })
     });
     let selected = letters.selected;
+    let mut decorations = own.decorations;
+    if let Some(opacity) = kind.dim(r).at(at) {
+        decorations = decorations
+            .into_iter()
+            .map(|decoration| dimmed_decoration(decoration, opacity))
+            .collect();
+    }
     let field = build(Some(&letters));
     let released = state.downgrade();
     let state = state.clone();
@@ -1678,7 +1744,7 @@ fn layered<S: FieldState>(
                 // handler on every frame (input.rs, `Input::render`).
                 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
                 s.menu_on_right_click(menu_handler);
-                let mut all = own.decorations;
+                let mut all = decorations;
                 let range = s.selected();
                 if s.selection_focused(window, cx) && !range.is_empty() {
                     all.push(TextDecoration::new(
@@ -1727,7 +1793,7 @@ fn layered<S: FieldState>(
                 .child(field),
         )
         .children(menu);
-    finished(framed, r, kind, off, ring, window)
+    ringed(framed, ring, window)
 }
 
 /// `input.caret_typing` `SolidUntilRelease` (kde-more.md K806, K828, K954,
@@ -1789,10 +1855,10 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let parts = FrameParts::of(at, |s| kind.part(r, s));
+    let parts = FrameParts::of(at, |s| kind.drawn(r, s));
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
-        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s))));
+        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s))));
     let (Some(frame), Ok(refinement)) =
         (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
     else {
@@ -1828,8 +1894,9 @@ fn time_field(
         .w_full()
         .items_center()
         .border_color(gpui::transparent_black())
-        .when_some(crate::text_color_of(&text), |field, colour| {
-            field.text_color(colour)
+        .map(|field| match kind.ink(r, at) {
+            Some(colour) => field.text_color(colour),
+            None => at_opacity(field, kind.dim(r).at(at)),
         });
     let row = TextRow::of(&r.input, &text);
     let field = on_row(field, &refinement, Laid::Text, row);
@@ -1837,7 +1904,7 @@ fn time_field(
         .relative()
         .flex()
         .child(div().flex_1().min_w_0().child(field));
-    finished(framed, r, kind, disabled, ring, window)
+    ringed(framed, ring, window)
 }
 
 /// Digits of equal width (OpenType `tnum`), as gpui-component sets its time
@@ -1853,26 +1920,8 @@ fn tabular_figures() -> gpui::FontFeatures {
     }
 }
 
-/// A field in its frame with the ring round it, or, disabled, faded.
-fn finished(
-    framed: PartFrame,
-    r: &ResolvedTheme,
-    kind: Kind,
-    off: bool,
-    ring: Option<FocusRing>,
-    window: &mut Window,
-) -> AnyElement {
-    // A disabled field faded once, as a whole: an element opacity reaches
-    // every quad, glyph and path painted inside it (gpui `window.rs`,
-    // `with_element_opacity`), component's prefix, suffix and buttons too.
-    let fade = kind.disabled_opacity(r).filter(|fade| off && *fade < 1.0);
-    if let Some(fade) = fade {
-        return div()
-            .flex()
-            .opacity(fade)
-            .child(framed.flex_grow_1())
-            .into_any_element();
-    }
+/// A field in its frame with the ring round it, where it has one.
+fn ringed(framed: PartFrame, ring: Option<FocusRing>, window: &mut Window) -> AnyElement {
     match ring {
         Some(ring) => ring.draw(framed, window).into_any_element(),
         None => framed.into_any_element(),

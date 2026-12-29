@@ -25,6 +25,7 @@ use gpui_base::{
 };
 use native_theme::{Orientation, ResolvedTheme, StyleQuery, WidgetState};
 
+use super::dim::Dim;
 use super::frame::Fading;
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
@@ -146,8 +147,10 @@ impl ScrollBar {
     }
 
     /// Whether the view the bar scrolls is disabled: the track and the
-    /// handle are asked `DISABLED`, the handle under the pointer lighter
-    /// still as an enabled one is, and the bar takes no press and no wheel.
+    /// handle are asked `DISABLED`, each dimmed by `colors.disabled_opacity`
+    /// where the theme states it no disabled look, the handle under the
+    /// pointer lighter still as an enabled one is, and the bar takes no
+    /// press and no wheel.
     /// gpui-base's own bar has no such state.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -527,8 +530,10 @@ impl Bar {
             FrameLook::Rest
         };
         let axis = self.axis;
-        let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
-        let part = |state| s.thumb(query(state, axis));
+        let dim = Dim::of(r);
+        let track = dim.part(view | on_track, |state| s.track(query(state, axis)));
+        let track = PartFrame::new(&track, "scrollbar.track")?;
+        let part = |state| dim.part(state, |state| s.thumb(query(state, axis)));
         // Under `QScrollBar` a held handle keeps its hover wherever the
         // pointer is (K206, K922); gpui-base draws a dragged handle in its
         // active style alone, the pressed one.
@@ -541,7 +546,7 @@ impl Bar {
         };
         let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
         let fading = Fading::of(r, rest, move |r, state| {
-            r.scrollbar.thumb(query(state, axis))
+            dim.part(state, |state| r.scrollbar.thumb(query(state, axis)))
         })
         .map(|fading| fading.handle(s.idle_line_weight));
         Ok((track, thumb.fading(fading)))
@@ -1037,10 +1042,10 @@ impl Room {
         } else {
             WidgetState::NONE
         };
-        let corner = fill_of(
-            &r.scrollbar.track(query(state, Axis::Vertical)),
-            "scrollbar.track.fill",
-        )?;
+        let track = Dim::of(r).part(state, |state| {
+            r.scrollbar.track(query(state, Axis::Vertical))
+        });
+        let corner = fill_of(&track, "scrollbar.track.fill")?;
         Ok(Some(Self {
             vertical: Metrics::of(r, Axis::Vertical)?.groove,
             horizontal: Metrics::of(r, Axis::Horizontal)?.groove,

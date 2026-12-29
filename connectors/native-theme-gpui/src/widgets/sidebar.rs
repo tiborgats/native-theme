@@ -17,6 +17,7 @@ use native_theme::{
 };
 
 use super::button::bands_inside;
+use super::dim::Dim;
 use super::frame::{FramePointer, padding_inside, pointer_area};
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
@@ -192,8 +193,9 @@ impl Sidebar {
     /// Whether the whole sidebar is disabled: each part is drawn at its
     /// state with DISABLED, the chosen item at DISABLED and SELECTED, and
     /// the item under the pointer with HOVER, as Qt draws a disabled view;
-    /// where the theme states a label's colour with DISABLED as without
-    /// it, `colors.disabled_opacity` dims the label and its icon.
+    /// where the theme states a part's look with DISABLED as without it,
+    /// `colors.disabled_opacity` dims the part, an item's icon with its
+    /// label.
     /// It takes no press, no wheel and no focus.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -238,7 +240,22 @@ impl Sidebar {
         use gpui_component::sidebar::{
             Sidebar as Upstream, SidebarGroup, SidebarMenu, SidebarMenuItem,
         };
+        let faded = ThemeSource::of(cx)
+            .filter(|_| self.disabled)
+            .and_then(|ThemeSource::Next(r)| Dim::of(r).at(WidgetState::DISABLED));
         let sections = self.sections.into_iter().map(|section| {
+            if let Some(opacity) = faded {
+                let row = |item: SidebarItem| FadedRow {
+                    label: item.label,
+                    icon: item.icon.and_then(|icon| icon.upstream().ok()),
+                    selected: item.selected,
+                };
+                return UpstreamSection::Faded(FadedSection {
+                    label: section.label,
+                    rows: section.items.into_iter().map(row).collect(),
+                    opacity,
+                });
+            }
             let menu = SidebarMenu::new().children(section.items.into_iter().map(|item| {
                 SidebarMenuItem::new(item.label)
                     .active(item.selected)
@@ -262,6 +279,12 @@ impl Sidebar {
         Upstream::new(self.id)
             .side(self.side)
             .children(sections)
+            .when_some(faded, |panel, opacity| {
+                let t = cx.theme();
+                panel
+                    .bg(t.sidebar.opacity(opacity))
+                    .border_color(t.sidebar_border.opacity(opacity))
+            })
             .refine_style(&width)
             .refine_style(&self.style)
             .into_any_element()
@@ -273,6 +296,87 @@ impl Sidebar {
 enum UpstreamSection {
     Menu(Box<gpui_component::sidebar::SidebarMenu>),
     Group(gpui_component::sidebar::SidebarGroup<gpui_component::sidebar::SidebarMenu>),
+    Faded(FadedSection),
+}
+
+/// A disabled section in gpui-component's look (`sidebar/group.rs`,
+/// `sidebar/menu.rs`) under a theme that dims by an opacity: its heading
+/// and its chosen item's fill, which `SidebarGroup` and `SidebarMenuItem`
+/// draw undimmed and take no colour for, at that opacity, its labels in the
+/// grey `SidebarMenuItem` gives a disabled one.
+#[derive(Clone)]
+struct FadedSection {
+    label: Option<SharedString>,
+    rows: Vec<FadedRow>,
+    opacity: f32,
+}
+
+#[derive(Clone)]
+struct FadedRow {
+    label: SharedString,
+    icon: Option<gpui_component::Icon>,
+    selected: bool,
+}
+
+impl FadedSection {
+    fn drawn(self, id: ElementId, window: &Window, cx: &App) -> AnyElement {
+        let t = cx.theme();
+        let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
+            let drawn = div()
+                .id(ix)
+                .role(Role::TreeItem)
+                .aria_label(row.label.clone())
+                .aria_selected(row.selected)
+                .flex()
+                .flex_row_dir(cx)
+                .flex_shrink_0()
+                .items_center()
+                .overflow_x_hidden()
+                .w_full()
+                .h_7()
+                .p_2()
+                .gap_x_2()
+                .rounded(t.radius)
+                .text_sm()
+                .text_color(t.muted_foreground)
+                .when(row.selected, |drawn| {
+                    drawn
+                        .font_medium()
+                        .bg(t.sidebar_accent.opacity(self.opacity))
+                })
+                .children(row.icon)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_start(cx)
+                        .child(row.label),
+                );
+            A11yDisabled::new(drawn, true)
+        });
+        div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .when_some(self.label.clone(), |group, name| {
+                group.role(Role::Group).aria_label(name)
+            })
+            .children(
+                self.label
+                    .map(|label| header(None, Some(self.opacity), label, window, cx)),
+            )
+            .child(
+                div()
+                    .id("menu")
+                    .role(Role::Tree)
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(rows),
+            )
+            .into_any_element()
+    }
 }
 
 impl Collapsible for UpstreamSection {
@@ -280,6 +384,7 @@ impl Collapsible for UpstreamSection {
         match self {
             Self::Menu(menu) => menu.is_collapsed(),
             Self::Group(group) => group.is_collapsed(),
+            Self::Faded(_) => false,
         }
     }
 
@@ -287,6 +392,7 @@ impl Collapsible for UpstreamSection {
         match self {
             Self::Menu(menu) => Self::Menu(Box::new(menu.collapsed(collapsed))),
             Self::Group(group) => Self::Group(group.collapsed(collapsed)),
+            Self::Faded(section) => Self::Faded(section),
         }
     }
 }
@@ -302,6 +408,7 @@ impl gpui_component::sidebar::SidebarItem for UpstreamSection {
         match self {
             Self::Menu(menu) => Upstream::render(*menu, id, window, cx).into_any_element(),
             Self::Group(group) => Upstream::render(group, id, window, cx).into_any_element(),
+            Self::Faded(section) => section.drawn(id.into(), window, cx),
         }
     }
 }
@@ -335,6 +442,8 @@ struct Look {
     gap: Pixels,
     /// A header's font and colour, where the theme states them.
     header: Option<(LabelFont, Hsla)>,
+    /// What dims a colour the theme leaves unstated.
+    faded: Option<f32>,
     inset: Option<f32>,
     /// `None` where the theme leaves it unstated ([`ICON_GAP`]).
     icon_gap: Option<Pixels>,
@@ -350,7 +459,7 @@ impl Look {
     /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`.
     fn of(r: &ResolvedTheme, side: Side, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
-        let container = s.container(state);
+        let container = Dim::of(r).part(state, |at| s.container(at));
         if container.stated.is_empty() {
             return Err(Unmapped("sidebar.container"));
         }
@@ -386,6 +495,7 @@ impl Look {
             width: s.width.and_then(super::length),
             gap: s.item_gap.and_then(super::length).unwrap_or_default(),
             header,
+            faded: Dim::of(r).at(state),
             inset: s.icon_inset.filter(|v| v.is_finite()),
             icon_gap: s.icon_text_gap.and_then(super::length),
             icon_room: s.icon_room.and_then(super::length).unwrap_or_default(),
@@ -427,7 +537,7 @@ impl ItemLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
         let parts = if state.contains(WidgetState::DISABLED) {
-            FrameParts::inert(state, |at| s.item(at))
+            FrameParts::inert(state, |at| Dim::of(r).part(at, |at| s.item(at)))
         } else {
             FrameParts::pointed(state, |at| s.item(at))
         };
@@ -771,7 +881,7 @@ impl RenderOnce for Sidebar {
             let header = section
                 .label
                 .clone()
-                .map(|label| header(&look, label, window, cx));
+                .map(|label| header(look.header.as_ref(), look.faded, label, window, cx));
             groups.push(
                 div()
                     .id(("section", groups.len()))
@@ -957,13 +1067,21 @@ impl RenderOnce for Sidebar {
     }
 }
 
-/// A section's header.
-fn header(look: &Look, label: SharedString, window: &Window, cx: &App) -> impl IntoElement + use<> {
-    let text = match &look.header {
+/// A section's header: `stated`, the theme's font and its colour, else
+/// gpui-component's look, dimmed by `opacity` where there is one.
+fn header(
+    stated: Option<&(LabelFont, Hsla)>,
+    opacity: Option<f32>,
+    label: SharedString,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let text = match stated {
         Some((font, colour)) => font.text().text_color(*colour),
-        None => div()
-            .text_xs()
-            .text_color(cx.theme().sidebar_foreground.opacity(HEADER_OPACITY)),
+        None => {
+            let own = cx.theme().sidebar_foreground.opacity(HEADER_OPACITY);
+            div().text_xs().text_color(colour_at(own, opacity))
+        }
     };
     let rem = window.rem_size();
     div()

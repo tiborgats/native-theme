@@ -15,6 +15,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _};
 use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
 
+use super::dim::Dim;
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
@@ -132,13 +133,14 @@ impl ExpanderLook {
     /// in each home in place of `NONE`.
     pub(super) fn at(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let e = &r.expander;
-        let container = e.container(state);
+        let dim = Dim::of(r);
+        let container = dim.part(state, |s| e.container(s));
         let header = e.header(state);
         PartFrame::new(&container, "expander.container")?;
         PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
-        let font = e.header_label(state);
-        let arrow = e.arrow(state);
-        let hovered = e.arrow(state | WidgetState::HOVER);
+        let font = dim.text(state, |s| e.header_label(s));
+        let arrow = dim.icon(state, |s| e.arrow(s));
+        let hovered = dim.icon(state | WidgetState::HOVER, |s| e.arrow(s));
         Ok(Self {
             line: stated(
                 crate::stroke_color_of(&container),
@@ -187,7 +189,7 @@ impl ExpanderLook {
 fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FrameParts {
     let part = |s| r.expander.header(s);
     if state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(state, part)
+        FrameParts::inert(state, |s| Dim::of(r).part(s, part))
     } else {
         FrameParts::of(state, part)
     }
@@ -323,7 +325,8 @@ impl Expander {
 
     /// Whether the whole expander is disabled: its frame, title rows,
     /// titles and arrows are asked `DISABLED`, the row under the pointer
-    /// `HOVER` too, and no row opens, closes or takes the focus. What its
+    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
+    /// states it no disabled look of its own, and no row opens, closes or takes the focus. What its
     /// items hold is the caller's to disable.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -422,19 +425,17 @@ impl RenderOnce for Expander {
             [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
         let [top, right, bottom, left] =
             super::frame::padding_inside(&header_parts.rest, own, "expander.header").map(px);
-        let container = r.expander.container(state);
+        let dim = Dim::of(r);
+        let container = dim.part(state, |s| r.expander.container(s));
         let font = source.label_font(
             |r| r.expander.header_label(state),
             "expander.header_label(NONE)",
         );
         let t = cx.theme();
-        let (border, muted, foreground, accordion, radius_lg) = (
-            t.border,
-            t.muted_foreground,
-            t.foreground,
-            t.accordion,
-            t.radius_lg,
-        );
+        let [border, muted, foreground, accordion] =
+            [t.border, t.muted_foreground, t.foreground, t.accordion]
+                .map(|own| super::colour_at(own, dim.at(state)));
+        let radius_lg = t.radius_lg;
         let rtl = LayoutDirection::global(cx).is_rtl();
         // The title row's own focus indicator, for a focus that followed no
         // key and for one that did; none where the theme states none of its

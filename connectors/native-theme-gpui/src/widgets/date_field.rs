@@ -1675,6 +1675,7 @@ impl RenderOnce for DateField {
                 seen,
                 focused,
                 titled,
+                pictured: false,
                 observer: None,
             },
             window,

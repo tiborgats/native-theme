@@ -14,6 +14,7 @@ use gpui_component::{Icon, IconName, StyledExt as _};
 use native_theme::{IconStated, MarkShape, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
+use super::dim::Dim;
 use super::frame::padding_inside;
 use super::{
     A11yDisabled, FrameParts, LabelFont, Mark, OwnTrigger, PartFrame, RingHomes, ThemeSource,
@@ -64,7 +65,8 @@ impl BreadcrumbItem {
         self
     }
 
-    /// A disabled item is inert and no Tab stop.
+    /// A disabled item is inert and no Tab stop, and it is dimmed, the bar
+    /// and its arrows not.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -171,10 +173,14 @@ struct CrumbLook {
 impl CrumbLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let b = &r.breadcrumb;
-        let parts = FrameParts::pointed(state, |s| b.item(s));
+        let dim = Dim::of(r);
+        let parts = FrameParts::pointed(state, |s| dim.part(s, |s| b.item(s)));
         PartFrame::answering("look", &parts, "breadcrumb.item")?;
         let label = b.item_label(state);
-        let colour = |s| crate::text_color(&b.item_label(s), "breadcrumb.item_label.color");
+        let colour = |s| {
+            let label = dim.text(s, |s| b.item_label(s));
+            crate::text_color(&label, "breadcrumb.item_label.color")
+        };
         Ok(Self {
             parts,
             rest: b.item(WidgetState::NONE),

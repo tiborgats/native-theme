@@ -36,15 +36,22 @@ use crate::support::drawn_state_fill;
 pub fn framed_field(info: WidgetInfo, r: &NtTheme, disabled: bool) -> WidgetInfo {
     let width = stroke_width_of(&r.input.field(WidgetState::NONE));
     let info = if disabled {
-        // The whole field faded by input.disabled_opacity where stated, the
-        // frame by its own opacity too (widgets/text_field.rs, faded_part).
+        // Each part stated for DISABLED as at rest is faded by
+        // input.disabled_opacity where that is stated, the frame by its own
+        // opacity too (widgets/dim.rs, Dim).
         let fade = r.input.disabled_opacity;
-        let whole = move |colour: Hsla| match fade {
-            Some(fade) => colour.opacity(fade),
-            None => colour,
+        let drawn = move |colour: Hsla, as_rest: bool| match fade {
+            Some(fade) if as_rest => colour.opacity(fade),
+            _ => colour,
         };
-        let own = r.input.field(WidgetState::DISABLED).opacity;
-        let frame = move |colour: Hsla| whole(colour.opacity(own));
+        let [off, rest] =
+            [WidgetState::DISABLED, WidgetState::NONE].map(|state| r.input.field(state));
+        let own = off.opacity;
+        let framed = move |colour: Hsla, as_rest: bool| {
+            drawn(colour.opacity(own), as_rest && own == rest.opacity)
+        };
+        let text = text_color_of(&r.input.text(WidgetState::NONE));
+        let placeholder = text_color_of(&r.input.placeholder(WidgetState::NONE));
         let info = info
             .colors(stated_claim(
                 "fill",
@@ -53,33 +60,36 @@ pub fn framed_field(info: WidgetInfo, r: &NtTheme, disabled: bool) -> WidgetInfo
                     &r.input.field(WidgetState::DISABLED),
                     "input.field(DISABLED).fill",
                 )
-                .map(|fill| fill.map(frame)),
+                .map(|fill| fill.map(|colour| framed(colour, off.fill == rest.fill))),
                 "showcase",
             ))
             .colors(edge_claim(
                 "edge",
                 "input.field(DISABLED).stroke.color",
-                stroke_color_of(&r.input.field(WidgetState::DISABLED)).map(frame),
+                stroke_color_of(&r.input.field(WidgetState::DISABLED))
+                    .map(|colour| framed(colour, off.stroke == rest.stroke)),
                 stroke_width_of(&r.input.field(WidgetState::DISABLED)),
                 "showcase",
             ))
             .colors(stated_claim(
                 "text",
                 "input.text(DISABLED).color",
-                text_color_of(&r.input.text(WidgetState::DISABLED)).map(whole),
+                text_color_of(&r.input.text(WidgetState::DISABLED))
+                    .map(|colour| drawn(colour, text == Some(colour))),
                 "showcase",
             ))
             .colors(stated_claim(
                 "placeholder",
                 "input.placeholder(DISABLED).color",
-                text_color_of(&r.input.placeholder(WidgetState::DISABLED)).map(whole),
+                text_color_of(&r.input.placeholder(WidgetState::DISABLED))
+                    .map(|colour| drawn(colour, placeholder == Some(colour))),
                 "showcase",
             ));
         let fade = match fade {
             Some(fade) => format!("input.disabled_opacity, {}", percent_text(fade)),
             None => "nothing more: the theme states no input.disabled_opacity".to_string(),
         };
-        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, the whole field faded once by {fade}, an element opacity on the box round it that gpui multiplies into every quad, glyph and path inside: gpui has no group opacity, so the text is faded over the faded fill, not the field as one (native-theme-gpui/widgets/text_field.rs, layered); the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), and gpui-component a prefix's and a suffix's by half in their own boxes (gpui-component/input/input.rs, RenderOnce for Input), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled)"))
+        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, each part the theme states for DISABLED as at rest faded once by {fade}, one it states another look for drawn as stated (native-theme-gpui/widgets/dim.rs, Dim): gpui has no group opacity, so the text is faded over the faded fill, not the field as one; the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), and gpui-component a prefix's and a suffix's by half in their own boxes (gpui-component/input/input.rs, RenderOnce for Input), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled)"))
     } else {
         info.colors(stated_claim(
             "fill",
@@ -1515,14 +1525,14 @@ pub(crate) fn focus_ring(
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:524",
+            "native-theme-gpui/widgets/mod.rs:526",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:525",
+                "native-theme-gpui/widgets/mod.rs:527",
             )
         }))
     } else {

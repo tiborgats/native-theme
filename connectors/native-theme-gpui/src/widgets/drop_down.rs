@@ -25,10 +25,11 @@ use gpui_component::{
     StyleSized as _, StyledExt as _, ThemeStyled as _,
 };
 use native_theme::{
-    Color, ColorSwatch, Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle,
+    Color, ColorSwatch, Edges, IconStated, ListQuery, MarkShape, PartStated, PartStyle,
     ResolvedTheme, TextStyle, WidgetState,
 };
 
+use super::dim::Dim;
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
 use super::popup::{Inert, QtPlaced};
 use super::{
@@ -87,8 +88,6 @@ pub struct DropDownLook {
     /// `combo_box.arrow_inset`: the column's distance from the field's
     /// trailing edge, its line within it.
     arrow_inset: Option<f32>,
-    /// `combo_box.disabled_opacity`.
-    disabled_opacity: Option<f32>,
     /// `combo_box.label(NONE)`'s font.
     font: LabelFont,
 }
@@ -111,14 +110,18 @@ impl DropDownLook {
     /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        let field = FrameParts::of(state, |s| r.combo_box.field(s));
+        Self::dimmed(r, state, Dim::by(None))
+    }
+
+    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
+    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
+        let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
-        let label =
-            crate::text_color_of(&r.combo_box.label(state)).ok_or(Unmapped("combo_box.label"))?;
-        let hover_label =
-            crate::text_color_of(&r.combo_box.label(state | WidgetState::HOVER)).unwrap_or(label);
+        let label_at = |s| crate::text_color_of(&dim.text(s, |s| r.combo_box.label(s)));
+        let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
+        let hover_label = label_at(state | WidgetState::HOVER).unwrap_or(label);
         let chevron = r.combo_box.chevron(state);
-        let (chevron_colour, hover_chevron) = chevron_colours(r, state);
+        let (chevron_colour, hover_chevron) = chevron_colours(r, state, dim);
         let size = (chevron.stated.contains(IconStated::SIZE)
             && chevron.size.is_finite()
             && chevron.size > 0.0)
@@ -137,8 +140,8 @@ impl DropDownLook {
             field,
             label,
             hover_label,
-            placeholder: crate::text_color_of(&r.combo_box.placeholder(state))
-                .or_else(|| crate::text_color_of(&r.input.placeholder(state))),
+            placeholder: crate::text_color_of(&dim.text(state, |s| r.combo_box.placeholder(s)))
+                .or_else(|| crate::text_color_of(&dim.text(state, |s| r.input.placeholder(s)))),
             chevron: chevron_colour,
             hover_chevron,
             arrow,
@@ -151,10 +154,6 @@ impl DropDownLook {
                 .combo_box
                 .arrow_inset
                 .filter(|inset| inset.is_finite() && *inset >= 0.0),
-            disabled_opacity: r
-                .combo_box
-                .disabled_opacity
-                .filter(|opacity| opacity.is_finite()),
             font: LabelFont::of(
                 &r.combo_box.label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
@@ -164,18 +163,20 @@ impl DropDownLook {
     }
 }
 
-/// `combo_box.chevron`'s colour at `state` and with HOVER added, each
-/// `None` where unstated.
-fn chevron_colours(r: &ResolvedTheme, state: WidgetState) -> (Option<Hsla>, Option<Hsla>) {
-    let colour = |icon: IconStyle| {
+/// `combo_box.chevron`'s colour at `state` and with HOVER added, dimmed by
+/// `dim` in a disabled trigger, each `None` where unstated.
+fn chevron_colours(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    dim: Dim,
+) -> (Option<Hsla>, Option<Hsla>) {
+    let colour = |state: WidgetState| {
+        let icon = dim.icon(state, |s| r.combo_box.chevron(s));
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))
     };
-    (
-        colour(r.combo_box.chevron(state)),
-        colour(r.combo_box.chevron(state | WidgetState::HOVER)),
-    )
+    (colour(state), colour(state | WidgetState::HOVER))
 }
 
 /// Whether `r` states anything on `combo_box.item` in a row's states:
@@ -1555,8 +1556,9 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
-///   chevron; the theme's ring while it has the focus; a disabled one faded
-///   once by `combo_box.disabled_opacity`. Where the application gives it no
+///   chevron; the theme's ring while it has the focus; a disabled one's
+///   parts each dimmed once by `combo_box.disabled_opacity` where the theme
+///   states no other look for them at DISABLED. Where the application gives it no
 ///   width and the theme states `combo_box.text_end_room`, as wide as the
 ///   field's line and padding on the leading side, the widest text in the
 ///   label's font and that room (K250), measured while no search filters
@@ -1964,6 +1966,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 seen,
                 focused,
                 titled: title.is_some(),
+                pictured: colours,
                 observer,
             },
             window,
@@ -2131,7 +2134,14 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         }
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
-        let arrow = edit_arrow(theme, at, &id, cx);
+        // Component fades its own field's suffix.
+        let framed = theme.is_some_and(|r| super::TextField::frames(r, false));
+        let dim = Dim::by(
+            theme
+                .and_then(|r| r.input.disabled_opacity)
+                .filter(|_| framed),
+        );
+        let arrow = edit_arrow(theme, at, dim, &id, cx);
         let column = theme.and_then(|r| {
             r.combo_box
                 .arrow_area_width
@@ -2173,7 +2183,6 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // The arrow at the field's inner edge in either direction (K45), as
         // high as the field: its row stretches it, a share of the row's own
         // height, which the text gives it, would be none.
-        let framed = theme.is_some_and(|r| super::TextField::frames(r, false));
         let suffix = div()
             .flex()
             .map(|s| gpui_base::LogicalStyledExt::flex_row_dir(s, cx))
@@ -2289,12 +2298,13 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
 
 /// An editable combo box's arrow (K160): `combo_box.edit_chevron` at `at`,
 /// under the pointer at `at | HOVER`, each colour where unstated the
-/// field's text's; `marks.arrow` at its size and stroke, whose colour then
-/// changes by the fades the theme states for it (K203), else component's
-/// chevron in the toolkit's colour.
+/// field's text's, dimmed by `dim` in a disabled field; `marks.arrow` at its
+/// size and stroke, whose colour then changes by the fades the theme states
+/// for it (K203), else component's chevron in the toolkit's colour.
 fn edit_arrow(
     theme: Option<&ResolvedTheme>,
     at: WidgetState,
+    dim: Dim,
     id: &ElementId,
     cx: &App,
 ) -> gpui::Stateful<Div> {
@@ -2313,9 +2323,9 @@ fn edit_arrow(
             .text_color(cx.theme().muted_foreground)
             .child(Icon::new(IconName::ChevronDown));
     };
-    let text = |s: WidgetState| crate::text_color_of(&r.input.text(s));
+    let text = |s: WidgetState| crate::text_color_of(&dim.text(s, |s| r.input.text(s)));
     let colour = |s: WidgetState| {
-        let icon = r.combo_box.edit_chevron(s);
+        let icon = dim.icon(s, |s| r.combo_box.edit_chevron(s));
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))
@@ -2338,8 +2348,10 @@ fn edit_arrow(
         }
         _ => None,
     };
-    let tint = Tint::of(r, at, |r, s| r.combo_box.edit_chevron(s))
-        .filter(|_| mark.is_some() && chevron.stated.contains(IconStated::COLOR));
+    let tint = Tint::of(r, at, move |r, s| {
+        dim.icon(s, |s| r.combo_box.edit_chevron(s))
+    })
+    .filter(|_| mark.is_some() && chevron.stated.contains(IconStated::COLOR));
     let glyph = match mark {
         Some(mark) => mark.into_any_element(),
         None => Icon::new(IconName::ChevronDown)
@@ -2359,7 +2371,9 @@ fn edit_arrow(
     }
     let disabled = at.contains(WidgetState::DISABLED);
     column
-        .text_color(colour(at).unwrap_or(cx.theme().muted_foreground))
+        .text_color(
+            colour(at).unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
+        )
         .when(!disabled, |c| {
             c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
                 c.hover(move |s| s.text_color(hover))
@@ -2801,6 +2815,8 @@ pub(super) struct Trigger {
     pub(super) focused: bool,
     /// Its label is a value, not the placeholder.
     pub(super) titled: bool,
+    /// Its label is a [`ColorField`]'s box, not a text.
+    pub(super) pictured: bool,
     /// What the field's bounds are handed to, as [`Part::Frame`].
     pub(super) observer: Option<PartBounds>,
 }
@@ -2862,7 +2878,8 @@ fn themed(
         )
     });
     let disabled = at.contains(WidgetState::DISABLED);
-    let Ok(mut look) = DropDownLook::of(r, at | shown) else {
+    let dim = Dim::by(r.combo_box.disabled_opacity);
+    let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
     // The arrow turns on any focus, as Breeze's on `State_HasFocus` (K44),
@@ -2870,7 +2887,8 @@ fn themed(
     // theme states `QComboBox` (`combo_box.interaction`); elsewhere the arrow
     // answers the focus the field shows.
     if let Some(by_key) = seen.filter(|_| r.combo_box.interaction.is_some()) {
-        (look.chevron, look.hover_chevron) = chevron_colours(r, at | super::focus_state(by_key));
+        (look.chevron, look.hover_chevron) =
+            chevron_colours(r, at | super::focus_state(by_key), dim);
     }
     let frame = if disabled {
         PartFrame::new(&look.field.rest, "combo_box.field")
@@ -2899,12 +2917,17 @@ fn themed(
     };
     let centred = look.font.centred_text(room, window.scale_factor());
     let label = centred.flex_1().min_w_0().child(label).map(|l| {
-        if titled {
+        if is.pictured {
+            at_opacity(l, dim.at(at))
+        } else if titled {
             let hover = look.hover_label;
             l.text_color(look.label)
                 .group_hover(GROUP, move |s| s.text_color(hover))
         } else {
-            l.when_some(look.placeholder, |l, c| l.text_color(c))
+            match look.placeholder {
+                Some(colour) => l.text_color(colour),
+                None => at_opacity(l, dim.at(at)),
+            }
         }
     });
     let glyph = match &look.arrow {
@@ -2926,7 +2949,10 @@ fn themed(
         .flex_none()
         .items_center()
         .justify_center()
-        .text_color(look.chevron.unwrap_or(cx.theme().muted_foreground))
+        .text_color(
+            look.chevron
+                .unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
+        )
         .when(!disabled, |a| {
             a.when_some(look.hover_chevron, |a, c| {
                 a.group_hover(GROUP, move |s| s.text_color(c))
@@ -2998,9 +3024,6 @@ fn themed(
         .when_some(least, |t, h| t.min_h(px(h + margin_top + margin_bottom)))
         .when_some(resting.min_size[0], |t, w| {
             t.min_w(px(w + margin_left + margin_right))
-        })
-        .when(disabled, |t| {
-            t.when_some(look.disabled_opacity, |t, o| t.opacity(o))
         })
         .child(row)
         .into_any_element())

@@ -17,6 +17,7 @@ use native_theme::{
     WidgetState,
 };
 
+use super::dim::Dim;
 use super::frame::{FramePointer, RoundClip, pointer_area};
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
@@ -82,11 +83,13 @@ impl ListRowLook {
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
     /// draw, or leaves without a value `geometry::list_item` needs.
     pub(crate) fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
-        let part = |s| {
+        let dim = Dim::of(r);
+        let at = |s| {
             let mut asked = query;
             asked.state = s;
-            r.list.highlight(asked)
+            asked
         };
+        let part = |s| dim.part(s, |s| r.list.highlight(at(s)));
         let highlight = if query.state.contains(WidgetState::DISABLED) {
             FrameParts::inert(query.state, part)
         } else {
@@ -99,11 +102,7 @@ impl ListRowLook {
             .then(|| crate::fill_of(&r.list.row(query), "list.row"))
             .transpose()?
             .flatten();
-        let style = |s: WidgetState| {
-            let mut asked = query;
-            asked.state = s;
-            r.list.item_label(asked)
-        };
+        let style = |s: WidgetState| r.list.item_label(at(s));
         let label = |s: WidgetState| crate::text_color_of(&style(s));
         Ok(Self {
             opacity: item_opacity(r, query.state, style),
@@ -123,6 +122,33 @@ impl ListRowLook {
             ground: crate::fill_of(&r.list.container(query.state), "list.container")?,
             alternates: r.list.alternate_rows == Some(true),
         })
+    }
+
+    /// This look in a disabled view, whose ground and alternate fill are
+    /// dimmed: a row that covers a `ListItem`'s fills (`covers`) takes them
+    /// opaque, as they show over the window's background, an alternate fill
+    /// else lying on the view's own ground.
+    fn in_disabled_view(
+        mut self,
+        r: &ResolvedTheme,
+        query: ListQuery,
+        covers: bool,
+    ) -> Mapped<Self> {
+        let dim = Dim::of(r);
+        let ground = dim.part_over(query.state, r.colors.window.background, |s| {
+            r.list.container(s)
+        });
+        if self.stripe.is_some() {
+            let under = ground.fill.fallback_color().filter(|_| covers);
+            let stripe = dim.part_over(query.state, under, |s| {
+                let mut asked = query;
+                asked.state = s;
+                r.list.row(asked)
+            });
+            self.stripe = crate::fill_of(&stripe, "list.row")?;
+        }
+        self.ground = crate::fill_of(&ground, "list.container")?;
+        Ok(self)
     }
 }
 
@@ -513,7 +539,15 @@ impl RenderOnce for ListRow {
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let Some(look) = source.look(|r| ListRowLook::of(r, query)) else {
+        let look = source.look(|r| {
+            let look = ListRowLook::of(r, query)?;
+            if self.view_disabled {
+                look.in_disabled_view(r, query, self.covers)
+            } else {
+                Ok(look)
+            }
+        });
+        let Some(look) = look else {
             return self.fallback();
         };
         let with_icon = match &self.icon {

@@ -38,6 +38,7 @@ use native_theme::{
 };
 
 use super::button::bands_inside;
+use super::dim::Dim;
 use super::frame::{Fade, Motion, padding_inside};
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
@@ -824,11 +825,11 @@ pub struct MenuLook {
     /// `menu.item(NONE).max_size[1]`, the row's exact height, else
     /// `min_size[1]`, its least.
     height: Option<f32>,
-    /// `menu.item(NONE)`'s margin.
     /// Whether [`height`](Self::height) is exact: `max_size[1]` is stated,
     /// and no text scale above 1 makes the text grow past it
     /// (`crate::geometry`, the control-height rule).
     exact: bool,
+    /// `menu.item(NONE)`'s margin.
     margin: [Option<f32>; 4],
     font: LabelFont,
     icon_size: Option<f32>,
@@ -1071,7 +1072,6 @@ impl MenuLook {
         self.rows.get(state)
     }
 
-    /// Where `menu.label_centring` is `OddPixelBelow`, how far below the
     /// The height of a row whose content and padding are `content` high: the
     /// exact one the theme states, else the greater of its least and
     /// `content`.
@@ -1083,6 +1083,7 @@ impl MenuLook {
         }
     }
 
+    /// Where `menu.label_centring` is `OddPixelBelow`, how far below the
     /// row's top padding its label and shortcut stand: the row `H` high as
     /// it is laid, its stated height or the tallest of its line `L`, its icon
     /// and its check box (`beside`, the taller of the two) plus its padding,
@@ -3576,7 +3577,8 @@ impl MenuBar {
 
     /// Disables the bar or enables it again. A disabled bar asks its fill
     /// and every title with `DISABLED`, a title under the pointer with
-    /// `HOVER` too, and opens no menu; one open is closed.
+    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
+    /// states it no disabled look, and opens no menu; one open is closed.
     pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
         if disabled && self.held().is_some() {
             self.close(window, cx);
@@ -3894,10 +3896,11 @@ impl MenuBar {
                 Ok(Some(_))
             );
         let radius = crate::radius_of(&item(WidgetState::NONE)).map_or(t.radius, px);
+        let drawn = |state| Dim::of(r).part(state, item);
         let parts = super::FrameParts {
-            rest: item(state),
-            hovered: item(hovered),
-            pressed: item(hovered),
+            rest: drawn(state),
+            hovered: drawn(hovered),
+            pressed: drawn(hovered),
         };
         let frame = PartFrame::answering(("native-menu-title-frame", ix), &parts, "menu_bar.item")
             .ok()
@@ -3934,7 +3937,7 @@ impl MenuBar {
         } else {
             text_at(hovered)
         };
-        let dim = item_opacity(r, state, label).filter(|_| as_row);
+        let dim = item_opacity(r, state, label);
         Some(
             div()
                 .relative()
@@ -4140,7 +4143,9 @@ impl Render for MenuBar {
         } else {
             WidgetState::NONE
         };
-        let part = theme.as_ref().map(|r| r.menu_bar.bar(at));
+        let part = theme
+            .as_ref()
+            .map(|r| Dim::of(r).part(at, |s| r.menu_bar.bar(s)));
         // Its fill and its line, the line outside the titles and their
         // padding (adwaita's 1 px along the bar's bottom row, GN-48).
         let framed = part.as_ref().filter(|_| !self.unfilled).and_then(|part| {

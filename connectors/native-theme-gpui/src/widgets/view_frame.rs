@@ -15,6 +15,7 @@ use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
+use super::dim::Dim;
 use super::frame::{Fading, RoundClip, line_room, padding_inside, rounded};
 use super::inert::keep_focus_out;
 use super::{
@@ -175,8 +176,9 @@ impl ViewFrame {
         self
     }
 
-    /// Whether the view is disabled: its frame is then asked `DISABLED`, and
-    /// nothing in it takes a press. Where the theme states Qt's item view
+    /// Whether the view is disabled: its frame is then asked `DISABLED`,
+    /// dimmed by `colors.disabled_opacity` where the theme states it no
+    /// disabled look, and nothing in it takes a press. Where the theme states Qt's item view
     /// (`list.interaction` `QtItemView`) nothing in it takes the focus
     /// either, which goes on to the next Tab stop where the view gets it
     /// ([`ViewFrame::of_view`]); elsewhere the kit's view keeps its Tab stop.
@@ -503,7 +505,7 @@ impl RenderOnce for ViewFrame {
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             let part = |state| container(r, state);
             let parts = if disabled {
-                FrameParts::inert(state, part)
+                FrameParts::inert(state, |s| Dim::of(r).part(s, part))
             } else {
                 FrameParts::pointed(state, part)
             };

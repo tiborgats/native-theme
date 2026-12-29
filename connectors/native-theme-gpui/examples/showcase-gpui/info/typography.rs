@@ -239,25 +239,25 @@ pub fn native_link(
             "text",
             "link.label(NONE).color",
             text_color_of(&r.link.label(WidgetState::NONE)),
-            "native-theme-gpui/widgets/link.rs:86",
+            "native-theme-gpui/widgets/link.rs:88",
         ))
         .colors(stated_claim(
             "hover text",
             "link.label(HOVER).color",
             text_color_of(&r.link.label(WidgetState::HOVER)),
-            "native-theme-gpui/widgets/link.rs:91",
+            "native-theme-gpui/widgets/link.rs:93",
         ))
         .colors(stated_claim(
             "pressed text",
             "link.label(PRESSED).color",
             text_color_of(&r.link.label(WidgetState::PRESSED)),
-            "native-theme-gpui/widgets/link.rs:96",
+            "native-theme-gpui/widgets/link.rs:98",
         ))
         .colors(stated_claim(
             "disabled text",
             "link.label(DISABLED).color",
             text_color_of(&r.link.label(WidgetState::DISABLED)),
-            "native-theme-gpui/widgets/link.rs:101",
+            "native-theme-gpui/widgets/link.rs:103",
         ))
         .config("underline at rest", underline(&look.rest))
         .config("underline hovered", underline(&look.hovered))

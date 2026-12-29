@@ -14,6 +14,8 @@ use gpui::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, canvas, point
 use gpui_component::ActiveTheme as _;
 use native_theme::{ResolvedTheme, TabLayout, TabQuery, TabVariant, WidgetState};
 
+use crate::widgets::colour_at;
+use crate::widgets::dim::Dim;
 use crate::widgets::frame::round_half_toward_zero;
 use crate::widgets::{Part, PartBounds};
 
@@ -167,7 +169,7 @@ impl BarLine {
             _ if pages.is_some() || curves_out => return Ok(None),
             _ => {
                 return Ok(Some(Self {
-                    color: cx.theme().border,
+                    color: colour_at(cx.theme().border, Dim::of(r).at(state)),
                     rows: Rows::Kit,
                     below: 0.0,
                     padding: [None; 4],
@@ -180,7 +182,7 @@ impl BarLine {
             Some(TabPages::Document) => TabVariant::Document,
             Some(TabPages::Framed) | None => TabVariant::Standard,
         };
-        let bar = r.tab.bar(TabQuery::new(state).variant(variant));
+        let bar = Dim::of(r).part(state, |s| r.tab.bar(TabQuery::new(s).variant(variant)));
         let Some([_, _, bottom, _]) = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")? else {
             return Ok(None);
         };
@@ -231,7 +233,7 @@ impl BarLine {
     /// [`Unmapped`](crate::Unmapped) where `tab.bar`'s stroke is a paint
     /// gpui cannot draw as one colour.
     fn notebook(r: &ResolvedTheme, state: WidgetState) -> crate::Mapped<Self> {
-        let bar = r.tab.bar(TabQuery::new(state));
+        let bar = Dim::of(r).part(state, |s| r.tab.bar(TabQuery::new(s)));
         let bottom = crate::stroke_sides(&bar, "tab.bar(NONE).stroke")?
             .and_then(|[_, _, bottom, _]| bottom)
             .filter(|(_, width)| width.is_finite() && *width > 0.0);
