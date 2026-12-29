@@ -33,9 +33,10 @@ pub enum ButtonKind {
     /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
     /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
     /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
-    /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line where the
-    /// theme states it), laid inside `toolbar.button(NONE).margin` where the theme states it,
-    /// its own height, its content, padding and margin, centred in a row ([`in_tool_margin`]).
+    /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line) where the
+    /// theme states it, else by `button.body(NONE).padding`, its left and its top side, laid inside
+    /// `toolbar.button(NONE).margin` where the theme states it, its own height, its content,
+    /// padding and margin, centred in a row ([`in_tool_margin`]).
     Tool,
 }
 
@@ -566,6 +567,7 @@ impl egui::Widget for Button<'_> {
                     // its own height, not the toolbar cell's `interact_size.y`, the bar's
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
                     ui.spacing_mut().interact_size.y = 0.0;
+                    pad_as_push(ui, r);
                 }
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
@@ -796,7 +798,9 @@ impl egui::Widget for Button<'_> {
 /// last pass, at least the row's `interact_size.y` and what the row holds before the box. No
 /// margin where the theme states none, as egui's button has none, nor where
 /// it states one egui's whole-point margin cannot hold, which [`crate::fills_unmapped`] notes.
-/// Without an installed atlas, `add` alone, as the tool button is egui's button there.
+/// Where the theme states no padding for a tool button, the `Ui` handed to `add` pads one as the
+/// push button, as the tool button is ([`ButtonKind::Tool`]). Without an installed atlas, `add`
+/// alone, as the tool button is egui's button there.
 pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -805,8 +809,30 @@ pub fn in_tool_margin<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R
     let margin = tool_margin(r).unwrap_or(egui::Margin::ZERO);
     in_tool_box(ui, margin, |ui| {
         ui.spacing_mut().interact_size.y = 0.0;
+        pad_as_push(ui, r);
         add(ui)
     })
+}
+
+/// Pads a tool button in the rest of `ui` as the push button where `toolbar.button(NONE)` states
+/// no padding of its own (the windows, macos and material presets): `button.body(NONE).padding`
+/// without the push button's line, which a tool button has not (windows-11: a 16 point icon in
+/// 38 x 26), its left side at both sides and its top side above and below, since egui pads a
+/// button by one pair (`Spacing::button_padding`). An axis the push button leaves unstated, and
+/// all of it where the toolbar states a side, keeps the scope's own.
+fn pad_as_push(ui: &mut egui::Ui, r: &NtResolvedTheme) {
+    let stated = native_theme_egui::padding_of(&r.toolbar.button(WidgetState::NONE));
+    if stated.iter().any(Option::is_some) {
+        return;
+    }
+    let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(WidgetState::NONE));
+    let padding = &mut ui.spacing_mut().button_padding;
+    if let Some(left) = left.and_then(scope::length) {
+        padding.x = left;
+    }
+    if let Some(top) = top.and_then(scope::length) {
+        padding.y = top;
+    }
 }
 
 /// The tallest tool button box a row took in its last pass, and in this pass so far.

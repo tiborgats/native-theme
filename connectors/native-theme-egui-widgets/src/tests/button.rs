@@ -409,6 +409,55 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
     Ok(())
 }
 
+/// A tool button the theme states no padding for is padded as the push button, without the line
+/// it has not: under windows-11 (`button.body(NONE).padding` 5 above, 11 at the sides, its line 1)
+/// a 16 point icon stands in 38 x 26, as in 0.8.2, under macos-tahoe and material-3, whose push
+/// button has no line, in the padding round it, and an application's own button in
+/// `button::in_tool_margin` the same.
+#[test]
+fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
+    let mut wrong = Vec::new();
+    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        assert!(
+            native_theme_egui::padding_of(&r.toolbar.button(S::NONE))
+                .iter()
+                .all(Option::is_none),
+            "{preset:?} states a tool button's padding, so this proves nothing"
+        );
+        let [Some(top), _, _, Some(left)] = native_theme_egui::padding_of(&r.button.body(S::NONE))
+        else {
+            return Err(format!("{preset:?} states no push button padding").into());
+        };
+        let ctx = installed(&theme);
+        let side = 16.0;
+        let mut got = None;
+        for _ in 0..2 {
+            let _ = pass(&ctx, idle(), |ui| {
+                let bar = ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                    let icon = || egui::Atom::paint(egui::Vec2::splat(side), |_, _| {});
+                    let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
+                    let own = in_tool_margin(ui, |ui| ui.add(egui::Button::new(icon())));
+                    [tool, own].map(|laid| laid.rect.size())
+                });
+                got = Some(bar.inner);
+            });
+        }
+        let want = egui::vec2(2.0f32.mul_add(left, side), 2.0f32.mul_add(top, side));
+        for size in got.ok_or("no pass")? {
+            if (size - want).length() > 0.01 {
+                wrong.push(format!("{preset:?}: {size:?} in place of {want:?}"));
+            }
+        }
+        if preset == Preset::Windows11 {
+            assert_eq!(want, egui::vec2(38.0, 26.0));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// K266's odd point below is the theme's `toolbar.item_centring`: adwaita lays a widget 31 high
 /// in `button::in_tool_margin` in a row of 48 by egui's own centring of the row, not on
 /// floor(spare / 2) below its top; with `odd_pixel_below` stated by a patch, there.
@@ -676,8 +725,8 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
 /// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
 /// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
 /// and the padding egui frames it in, not the row's: in a `Role::Toolbar` row that makes a button
-/// 48 tall, as a bar whose height the theme states can, it is the icon, the scope's
-/// `button_padding.y` and its resting border at each side (as `egui::Button` frames it,
+/// 48 tall, as a bar whose height the theme states can, it is the icon, the push button's stated
+/// padding above and the scope's resting border at each side (as `egui::Button` frames it,
 /// `Frame::apply_stroke_and_expansion_without_layout_shift`), as tall as in a row that makes one
 /// no height, and centred in the row, the odd point below as under kde-breeze (K266), the rule
 /// gpui's tool bar centres by too, for every preset until 0.8.4 measures the other platforms. So
@@ -696,6 +745,9 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
             "{preset:?} states a tool button margin, so this proves nothing"
         );
         let size = r.toolbar.button_icon(S::NONE).size;
+        let [Some(padding), ..] = native_theme_egui::padding_of(&r.button.body(S::NONE)) else {
+            return Err(format!("{preset:?} states no push button padding above").into());
+        };
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
         let ctx = installed(&theme);
@@ -705,7 +757,6 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
             got.clear();
             let _ = pass(&ctx, idle(), |ui| {
                 ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
-                    let padding = ui.spacing().button_padding.y;
                     let border = ui.visuals().widgets.inactive.bg_stroke.width;
                     framed = size + 2.0 * (padding.round() + (-border).round() + border);
                     for row in [48.0, 0.0] {
@@ -1089,8 +1140,8 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
 /// A tool button with no stated margin is never the bar's height: under windows-11, which states
 /// the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's `interact_size.y`)
 /// and no tool button margin, in a toolbar scope as the scope has it, it is its content and
-/// padding alone, as an `egui::Button` is in a row with no minimum height, and shorter than the
-/// one the scope's row makes.
+/// padding alone, as an `egui::Button` in `button::in_tool_margin` is in a row with no minimum
+/// height, and shorter than the one the scope's row makes.
 #[test]
 fn a_tool_button_is_never_the_bars_height() -> TestResult {
     let theme = NtTheme::preset(Preset::Windows11);
@@ -1104,15 +1155,16 @@ fn a_tool_button_is_never_the_bars_height() -> TestResult {
                 }
                 let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool)).rect;
                 let own = ui.add(egui::Button::new("Bold")).rect;
-                heights.push((tool.height(), own.height()));
+                let padded = in_tool_margin(ui, |ui| ui.add(egui::Button::new("Bold"))).rect;
+                heights.push((tool.height(), own.height(), padded.height()));
             });
         });
     }
-    let [(bar, bar_own), (row, row_own)] = heights[..] else {
+    let [(bar, bar_own, _), (row, _, row_padded)] = heights[..] else {
         return Err("two passes".into());
     };
-    assert_eq!(bar, row_own, "in the toolbar scope");
-    assert_eq!(row, row_own, "in a row with no minimum height");
+    assert_eq!(bar, row_padded, "in the toolbar scope");
+    assert_eq!(row, row_padded, "in a row with no minimum height");
     assert!(
         row < bar_own,
         "the bar's height {bar_own} is no taller, so this proves nothing"
