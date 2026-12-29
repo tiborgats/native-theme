@@ -24625,6 +24625,89 @@ fn the_basic_tool_buttons_lay_an_icon_of_any_shape_in_its_square() -> Result<(),
     Ok(())
 }
 
+/// The theme error's message across the content (`chrome::message`) lays its icon in the square
+/// of `message.icon`'s size, the picture in its own shape in the middle of it: under kde-breeze,
+/// which states a message, with the bundled Material set's `IconRole::DialogError` served square,
+/// then wider than it is tall and taller than wide ([`Unsquare`]), the message is the size it is
+/// with the square icon, its text where it is in it, and the picture keeps the shape served,
+/// centred where the square one is. egui's `Image` takes the size of its own shape, so the text
+/// started where that shape ended.
+#[test]
+fn the_messages_icon_keeps_its_shape_in_its_square() -> Result<(), String> {
+    use native_theme::Preset;
+    let theme = egui::Theme::Light;
+    let preset = Preset::KdeBreeze.as_str();
+    let shown = |wide: Option<bool>| -> Result<(egui::Rect, egui::Rect, egui::Rect), String> {
+        let mut harness = open_page(Page::Basic, theme);
+        if let Some(wide) = wide {
+            harness
+                .ctx
+                .add_image_loader(std::sync::Arc::new(Unsquare { wide }));
+            harness.ctx.forget_all_images();
+        }
+        install_under(&mut harness, theme, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.state_mut().theme_error = Some("a theme error".to_owned());
+        harness.run_steps(SETTLE);
+        let records = harness.state().registry.records();
+        let place = |kind: &str| {
+            records
+                .iter()
+                .find(|r| r.info.kind == kind)
+                .map(|r| r.rect)
+                .ok_or_else(|| format!("wide {wide:?}: no {kind} recorded"))
+        };
+        let (frame, text) = (place("theme error")?, place("theme error text")?);
+        let pictures: Vec<egui::Rect> = (harness.output().shapes.iter())
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(s) if s.brush.is_some() && frame.contains_rect(s.rect) => {
+                    Some(s.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        let &[picture] = &pictures[..] else {
+            return Err(format!("wide {wide:?}: one picture, {pictures:?}"));
+        };
+        Ok((frame, text, picture))
+    };
+    let (frame, text, square) = shown(None)?;
+    let side = square.width();
+    let mut misses = Vec::new();
+    if !near(square.height(), side) {
+        misses.push(format!("a square icon drawn {square:?}"));
+    }
+    // from the message's corner: the chrome's toolbar above it takes its icons' own shape (the
+    // todo's [error 0.8.4] entry), so a wide one moves the message up
+    let from = |rect: egui::Rect, frame: egui::Rect| rect.translate(-frame.min.to_vec2());
+    for wide in [true, false] {
+        let (got_frame, got_text, picture) = shown(Some(wide))?;
+        let sized =
+            near(got_frame.width(), frame.width()) && near(got_frame.height(), frame.height());
+        if !(sized && near_rect(from(got_text, got_frame), from(text, frame))) {
+            misses.push(format!(
+                "wide {wide}: the message {got_frame:?} and its text {got_text:?}, with a square \
+                 icon {frame:?} and {text:?}"
+            ));
+        }
+        let (long, across) = if wide {
+            (picture.width(), picture.height())
+        } else {
+            (picture.height(), picture.width())
+        };
+        let middle = from(picture, got_frame).center() - from(square, frame).center();
+        let half = |a: f32, b: f32| (a - b).abs() <= 0.51;
+        let kept = half(long, side) && half(across, (side / 2.0).floor());
+        if !(kept && half(middle.x, 0.0) && half(middle.y, 0.0)) {
+            misses.push(format!(
+                "wide {wide}: drawn {picture:?}, the square icon {square:?}"
+            ));
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// Under adwaita, which draws a toolbar's button of a label alone as a push button
 /// (`toolbar.text_button_as_push_button`, gnome-black-box.md GN-51), every tool button showing
 /// its label in place of an icon the chosen theme lacks, on the Basic page's icon row (Copy,

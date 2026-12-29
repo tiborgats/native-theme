@@ -2058,7 +2058,9 @@ impl MessageLook {
 
 /// `text` across the content in the theme's `message` of `kind`: the icon of
 /// `IconRole::for_message(kind)` from the chosen icon theme first, where it has one and the theme
-/// states its size. Its frame, its icon and its text are recorded as `frame`, `image` and `words`.
+/// states its size, in its own shape in the middle of that size's square, so the text starts
+/// where it does beside a square icon. Its frame, its icon and its text are recorded as `frame`,
+/// `image` and `words`.
 fn message(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -2074,11 +2076,16 @@ fn message(
                 let gap = ui.spacing().item_spacing.x;
                 ui.spacing_mut().item_spacing.x = look.gap.unwrap_or(gap);
                 let role = IconRole::for_message(kind);
-                let icon = look
-                    .icon
-                    .and_then(|size| demo::role_image(ui, role, set, icon_theme.as_deref(), size));
-                if let Some(icon) = icon {
-                    demo::contained(reg, ui, image, |ui, _| ui.add(icon));
+                let icon = look.icon.and_then(|size| {
+                    demo::role_image(ui, role, set, icon_theme.as_deref(), size)
+                        .map(|icon| (icon, size))
+                });
+                if let Some((icon, size)) = icon {
+                    // in its own shape in the middle of its square (`Ui::add_sized` centres it),
+                    // which egui's `Image` alone does not keep for an icon that is no square
+                    demo::contained(reg, ui, image, |ui, _| {
+                        ui.add_sized(egui::Vec2::splat(size), icon)
+                    });
                 }
                 demo::contained(reg, ui, words, |ui, _| {
                     let text = egui::RichText::new(text);
