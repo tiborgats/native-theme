@@ -1414,7 +1414,9 @@ where
             }
         };
         if self.look.overlay {
-            renderer.with_layer(area, paint);
+            if bars.vertical.is_some() || bars.horizontal.is_some() {
+                renderer.with_layer(area, paint);
+            }
         } else {
             paint(renderer);
         }

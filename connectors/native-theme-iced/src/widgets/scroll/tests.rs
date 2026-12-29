@@ -1053,6 +1053,23 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
     Ok(())
 }
 
+/// Under the pointer, an area whose content fits it has no floating bar to
+/// draw and makes no layer for one, which would stay empty and cut away
+/// what the window draws after the area ([`Look::draws`]).
+#[test]
+fn no_floating_bar_makes_no_layer() -> TestResult {
+    let mut r = kde();
+    r.scrollbar.overlay_mode = true;
+    let content = crate::widgets::text_field::tests::Swatch(100.0);
+    let area = scroll(&r, WidgetState::NONE, Scroll::Vertical, El::new(content))?
+        .width(200.0)
+        .height(200.0);
+    let mut window = Window::new(area.into(), WINDOW)?;
+    let _ = redraw(&mut window, at(50.0, 50.0));
+    assert_eq!(window.empty_clips(1.0)?, []);
+    Ok(())
+}
+
 /// Every bundled preset's scroll area maps, in either view.
 #[test]
 fn every_preset_maps_its_scroll_area() -> TestResult {

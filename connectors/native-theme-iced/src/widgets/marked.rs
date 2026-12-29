@@ -634,6 +634,9 @@ pub(crate) fn draw_qt_line<Renderer: iced_core::Renderer>(
             quads.push((quad(left, top, wide, high), color));
         }
     }
+    if quads.is_empty() {
+        return;
+    }
     renderer.with_layer(clip, |renderer| {
         for (quad, color) in quads {
             renderer.fill_quad(quad, color);

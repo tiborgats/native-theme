@@ -38,6 +38,8 @@ mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
 #[cfg(test)]
+mod merged_layers;
+#[cfg(test)]
 mod mirrored;
 mod mnemonic;
 mod number_field;

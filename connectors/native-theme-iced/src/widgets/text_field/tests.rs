@@ -337,6 +337,28 @@ impl<'a> Window<'a> {
         let rgb = shot.get(at..at + 3)?;
         Some([rgb[0], rgb[1], rgb[2]])
     }
+
+    /// The contents of the window's frame at `scale` which iced's wgpu
+    /// renderer cuts to another layer's clip than their own
+    /// ([`crate::widgets::merged_layers`]).
+    pub(crate) fn moved_clips(
+        &mut self,
+        scale: f32,
+    ) -> Result<Vec<(Rectangle, Rectangle)>, String> {
+        self.renderer = crate::widgets::merged_layers::software()?;
+        self.relayout();
+        let _ = self.shot(scale);
+        crate::widgets::merged_layers::moved_clips(&mut self.renderer, self.size)
+    }
+
+    /// The clips of the layers of the window's frame at `scale` that hold
+    /// nothing ([`crate::widgets::merged_layers::empty_clips`]).
+    pub(crate) fn empty_clips(&mut self, scale: f32) -> Result<Vec<Rectangle>, String> {
+        self.renderer = crate::widgets::merged_layers::software()?;
+        self.relayout();
+        let _ = self.shot(scale);
+        crate::widgets::merged_layers::empty_clips(&mut self.renderer)
+    }
 }
 
 /// A window whose frames are taken at set times, to follow a fade.

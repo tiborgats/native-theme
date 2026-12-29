@@ -408,7 +408,7 @@ fn paint_stripes<Renderer: iced_core::Renderer>(
             };
             if square && from >= radius && to <= long - radius {
                 paint_part(renderer, band, &look.clone().with_radii([0.0; 4]));
-            } else if let Some(clip) = clip.intersection(viewport) {
+            } else if let Some(clip) = clip.intersection(viewport).filter(|_| look.draws()) {
                 renderer.with_layer(clip, |renderer| paint_part(renderer, room, look));
             }
         }
@@ -675,7 +675,10 @@ where
             let least = room.height.min(room.width);
             if width >= least || !look.short_cut {
                 paint_part(renderer, filled(width), &look.fill);
-            } else if let Some(clip) = filled(width).intersection(viewport) {
+            } else if let Some(clip) = filled(width)
+                .intersection(viewport)
+                .filter(|_| look.fill.draws())
+            {
                 renderer.with_layer(clip, |renderer| {
                     paint_part(renderer, filled(least), &look.fill);
                 });

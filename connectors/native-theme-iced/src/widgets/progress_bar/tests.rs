@@ -80,6 +80,32 @@ fn a_fill_shorter_than_high_is_cut_at_its_value() -> TestResult {
     Ok(())
 }
 
+/// Where the fill draws nothing, neither a short fill's cut nor a stripe's
+/// makes a layer of its own, which would stay empty and cut away what the
+/// window draws after the bar ([`Look::draws`]).
+#[test]
+fn a_fill_that_draws_nothing_makes_no_layer() -> TestResult {
+    let r = kde();
+    let nothing = Look::of(&native_theme::PartStyle::default(), "nothing", None)?;
+    for value in [Some(0.01), None] {
+        for empty in [false, true] {
+            let mut bar = ProgressBar::new(&r, value)?;
+            if empty {
+                bar.look.fill = nothing.clone();
+                bar.look.busy = nothing.clone();
+                if let Some(stripes) = &mut bar.look.stripes {
+                    stripes.second = nothing.clone();
+                }
+            }
+            let mut window = Window::new(bar.into(), Size::new(WIDTH, 20.0))?;
+            let _ = window.redraw_at(Instant::now());
+            let clips = window.empty_clips(1.0)?;
+            assert_eq!(clips, [], "{value:?}, the fill empty {empty}");
+        }
+    }
+    Ok(())
+}
+
 /// Where the theme states no `progress_bar.short_fill`, a fill shorter than
 /// it is high is iced's own bar's: one part of its own length in the fill's
 /// corners, its far end rounded too, so at 1 % of 200 its second column is

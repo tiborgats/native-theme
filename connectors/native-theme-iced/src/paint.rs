@@ -357,6 +357,24 @@ impl Look {
         )
     }
 
+    /// The bottom line [`Self::without_bottom_line`] takes off, a look of its
+    /// own that draws nothing else; `None` where the look has none.
+    pub(crate) fn bottom_line_alone(&self) -> Option<Self> {
+        let (_, line) = self.clone().without_bottom_line();
+        let (width, color) = line?;
+        Some(Self {
+            fill: None,
+            radii: [0.0; 4],
+            line: Some(Lines::Sides {
+                widths: [0.0, 0.0, width, 0.0],
+                colors: [None, None, Some(color), None],
+                align: LineAlign::Inside,
+            }),
+            shadows: Arc::from([]),
+            ..self.clone()
+        })
+    }
+
     /// The width of the bottom line [`Self::without_bottom_line`] takes off,
     /// where the look has one.
     pub(crate) fn bottom_line_width(&self) -> Option<f32> {
@@ -385,6 +403,15 @@ impl Look {
     /// width, or one [`Look::of`] draws as none.
     pub(crate) fn draws_line(&self) -> bool {
         self.line.is_some()
+    }
+
+    /// Whether anything is drawn: a fill, a line or a shadow. A layer opened
+    /// for a look that draws nothing stays empty, and iced's wgpu renderer
+    /// (iced_graphics 0.14.0 `src/layer.rs`, `Stack::merge`) takes an empty
+    /// layer that lies among layers of one clip for one of them and draws
+    /// what they hold cut to the empty one's clip: no layer is made for it.
+    pub(crate) fn draws(&self) -> bool {
+        self.fill.is_some() || self.draws_line() || self.has_shadows()
     }
 
     /// The widest side of the line drawn; 0 where none is.
