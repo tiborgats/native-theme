@@ -24493,10 +24493,12 @@ fn basic_tool_rects(
 /// An image loader, tried before the page's own, that serves every SVG it is asked for as a
 /// picture half as high as it is wide where `wide`, else half as wide as it is high: the shape
 /// of an icon that is no square, as an SF Symbol's raster is not.
+#[cfg(feature = "material-icons")]
 struct Unsquare {
     wide: bool,
 }
 
+#[cfg(feature = "material-icons")]
 impl egui::load::ImageLoader for Unsquare {
     fn id(&self) -> &str {
         "showcase_egui::tests::Unsquare"
@@ -24540,6 +24542,7 @@ impl egui::load::ImageLoader for Unsquare {
     }
 }
 
+#[cfg(feature = "material-icons")]
 impl Unsquare {
     fn picture([width, height]: [u32; 2]) -> egui::load::ImageLoadResult {
         let side = |pixels: u32| {
@@ -24559,8 +24562,10 @@ impl Unsquare {
 /// ([`Unsquare`]), each of the five buttons is the size it is with the square icons the preset's
 /// own icon set gives it, the edit switch off and on. On CI's macOS runner, whose SF Symbols are
 /// no squares, Edit's picture was wider than tall and Copy's taller than wide, so Edit stood
-/// lower than Copy beside it, and Copy narrower than Edit.
+/// lower than Copy beside it, and Copy narrower than Edit. With the bundled Material set, which
+/// material-3's row draws on every machine; with no icon set built in no preset draws the row.
 #[test]
+#[cfg(feature = "material-icons")]
 fn the_basic_tool_buttons_lay_an_icon_of_any_shape_in_its_square() -> Result<(), String> {
     use native_theme::Preset;
     let theme = egui::Theme::Light;
@@ -24633,6 +24638,7 @@ fn the_basic_tool_buttons_lay_an_icon_of_any_shape_in_its_square() -> Result<(),
 /// centred where the square one is. egui's `Image` takes the size of its own shape, so the text
 /// started where that shape ended.
 #[test]
+#[cfg(feature = "material-icons")]
 fn the_messages_icon_keeps_its_shape_in_its_square() -> Result<(), String> {
     use native_theme::Preset;
     let theme = egui::Theme::Light;
