@@ -2741,6 +2741,18 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       *2026-12-27 (the 0.8.3 triage):* in v0.8.2 already (`pages/theme_map.rs`, the band); egui_extras 0.38 has no
       `scroll_bar_rect`. limits.md L80 is class U now. Read it again at the next egui. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [error 0.8.4] (2026-12-29, left by f82d33c0b) **The egui showcase's toolbar and status-bar icons take their
+      own shape.** The chrome's toolbar buttons (Command Palette, Reload System Theme, Preferences), the status
+      bar's side-panel toggle and the Pages menu's caret show their icon as the button's own image, fitted to
+      `toolbar.button_icon(NONE).size` or `icons.sizes.small` square (`chrome.rs`, `chrome_button_image`;
+      `demo.rs`, `role_image` and `named_image`), and egui lays an image in the size it fits to, its own shape: a
+      button of an icon that is no square is as high and as wide as that shape, not the theme's icon size, and
+      `chrome::place_icon` records a square the picture does not fill. It shows with SF Symbols on macOS, whose
+      rasters are no squares (on CI's macOS runner `pencil` wider than tall, `doc.on.doc` taller than wide). In
+      v0.8.2 already: its toolbar, toggle and caret drew the same icons as `egui::Button::image`; 0.8.3 draws the
+      toggle as the widgets crate's flat button, which lays its image in egui's button alike. The fix is the Basic
+      page's (f82d33c0b): each icon in the middle of its square (`demo::in_icon_square`), tested with an image
+      loader of its own (`tests.rs`, `Unsquare`).
 
 #### The batch measurement's rows decided, not built yet (kde-more.md, 2026-12-23)
 
