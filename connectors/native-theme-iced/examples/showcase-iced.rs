@@ -5686,7 +5686,9 @@ fn toolbar_label_in(
 /// (spec §10, rule 0); else the label `native_theme_iced::styles::toolbar_button`
 /// gives the button in the Disabled status, which is iced's own button's
 /// where the connector maps no style. An OS icon theme's icons keep theirs,
-/// but where the theme states a disabled colour ([`disabled_tool_tint`]).
+/// but where the theme states a disabled colour ([`disabled_tool_tint`]). A
+/// theme that greys a disabled icon greys the enabled one instead
+/// ([`greys_disabled_tool`]).
 fn disabled_tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme) -> Color {
     use native_theme::IconStated;
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
@@ -5696,6 +5698,20 @@ fn disabled_tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme) -> 
     toolbar_label_in(r, theme, false, button::Status::Disabled)
 }
 
+/// Whether a rule states `IconRenderingMode::Grayscale` for a disabled tool
+/// button's icon (kde-breeze, kde-more.md K224): Save, which stands on the
+/// page and not in a tool bar, then shows the picture it has enabled, each
+/// pixel in its grey, at `toolbar.button_icon(DISABLED)`'s opacity
+/// ([`tool_button_widget`]). The colour stated there is that of an icon in a
+/// tool bar, whose picture is lettered in the bar's own disabled text before
+/// it is greyed; the showcase's tool bar holds no disabled button.
+fn greys_disabled_tool(r: &native_theme::ResolvedTheme) -> bool {
+    let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+    icon.from_state
+        .contains(native_theme::IconStated::RENDERING_MODE)
+        && icon.rendering_mode == native_theme::IconRenderingMode::Grayscale
+}
+
 /// The one colour [`icon_button`] draws an OS icon theme's svg icon in on a
 /// disabled tool button, over every colour of its own, as gpui draws an
 /// `Icon` in its one colour: `toolbar.button_icon(DISABLED).color` where a
@@ -5703,10 +5719,14 @@ fn disabled_tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme) -> 
 /// where a rule states it, the label the button is lettered in
 /// (`native_theme_iced::styles::toolbar_button`), a colour stated at rest being no
 /// disabled one (spec §10, rule 0); its alpha times the icon's opacity there
-/// where stated (kde-more.md K224). `None` where neither, and the icon keeps
-/// its own colours ([`chrome_icon`]).
+/// where stated. `None` where neither, and the icon keeps its own colours
+/// ([`chrome_icon`]), and where the theme greys the icon's own picture
+/// ([`greys_disabled_tool`]).
 fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<Color> {
     use native_theme::IconStated;
+    if greys_disabled_tool(r) {
+        return None;
+    }
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
     let label = r.toolbar.button_label(WidgetState::DISABLED);
     let colour = if icon.from_state.contains(IconStated::COLOR) {
@@ -6706,7 +6726,7 @@ struct IconButton<'a> {
     toolbar: bool,
     /// What a press sends; `None` disables it: no `on_press`, so iced draws
     /// it in the Disabled status, a tool button's icon loaded as
-    /// [`disabled_tool_icon_colour`] says.
+    /// [`disabled_tool_icon_colour`] or [`greys_disabled_tool`] says.
     action: Option<Message>,
     /// The list's ids of the button and of its icon, where the list names
     /// the button.
@@ -6753,8 +6773,13 @@ fn tool_button_widget<'a>(
     if os_tint || spec.size != size || (kind == ButtonKind::Flat && size.is_none()) {
         return None;
     }
-    let handle = native_theme_iced::icons::to_svg_handle(spec.icon.as_ref()?, None)?;
-    let icon = if state.chrome_icons.system {
+    // Greyed, a bundled set's icon is its picture in the enabled button's
+    // colour ([`greys_disabled_tool`]).
+    let greyed = spec.toolbar && spec.action.is_none() && greys_disabled_tool(r);
+    let enabled = (greyed && !state.chrome_icons.system)
+        .then(|| tool_icon_colour(r, &state.current_theme, false));
+    let handle = native_theme_iced::icons::to_svg_handle(spec.icon.as_ref()?, enabled)?;
+    let icon = if state.chrome_icons.system || greyed {
         Icon::in_own_colors(handle)
     } else {
         Icon::in_text_color(handle)
@@ -9808,7 +9833,8 @@ fn tool_button(id: &str) -> bool {
 
 /// The list's id of the Basic page's disabled tool button, Save, drawn in
 /// `native_theme_iced::styles::toolbar_button` in the Disabled status alone, its
-/// icon loaded as [`disabled_tool_icon_colour`] says.
+/// icon loaded as [`disabled_tool_icon_colour`] or [`greys_disabled_tool`]
+/// says.
 const DISABLED_TOOL: &str = "basic.icons.save";
 
 /// What draws a colour home of `element` as `shown`: the connector, through
@@ -10345,7 +10371,7 @@ fn untinted_icon_route(icon: Option<&IconData>, os_icon: bool) -> Option<&'stati
 /// The route of the home `home` of Save, the disabled tool button
 /// ([`DISABLED_TOOL`]), or of its icon, as `state` draws it on `installed`
 /// ([`colour_home_route`]): its icon's colour as [`disabled_tool_icon_colour`]
-/// loads it; its label colours and the opacity that fades the label, which
+/// loads it, or the enabled one's in its greys ([`greys_disabled_tool`]); its label colours and the opacity that fades the label, which
 /// the icon takes where it shows and no rule states its disabled colour,
 /// and which the icon stands in for where one does, an image icon taking
 /// none ([`IMAGE_FOR_LABEL`]); the two colours no
@@ -10370,7 +10396,22 @@ fn disabled_tool_route(
     // states ([`disabled_tool_tint`]).
     let os_tinted =
         os_icon && matches!(icon, Some(IconData::Svg(_))) && disabled_tool_tint(r).is_some();
+    // The icon's picture on the enabled button in its greys
+    // ([`greys_disabled_tool`]).
+    let greyed = matches!(icon, Some(IconData::Svg(_))) && greys_disabled_tool(r);
     let route = match home {
+        "toolbar.button_icon(DISABLED).color"
+        | "toolbar.button_label(DISABLED).color"
+        | "button.disabled_opacity"
+            if greyed =>
+        {
+            GREYED_DISABLED_TOOL
+        }
+        "toolbar.button_label(NONE).color" if greyed && os_icon => GREYED_DISABLED_TOOL,
+        "toolbar.button_label(NONE).color" if greyed => match tool_icon_stated(r, false) {
+            Some(_) => ICON_IN_ITS_OWN_COLOUR,
+            None => GREYED_IN_THE_LABEL,
+        },
         "colors.window.foreground_muted" => {
             "not drawn: native_theme_iced::styles::toolbar_button letters a disabled tool button in \
              toolbar.button_label(DISABLED).color, else the label at rest faded, not in a muted \
@@ -10500,6 +10541,18 @@ const OS_DISABLED_TINT: &str = "disabled_tool_tint: the OS icon theme's icon dra
      over its own by iced's colour filter (svg::Style::color), \
      toolbar.button_icon(DISABLED).color where a rule states it for DISABLED, else \
      toolbar.button_label(DISABLED).color where a rule states it (icon_button)";
+
+/// The route of the disabled colours of Save, the disabled tool button,
+/// where the theme greys the icon's own picture ([`greys_disabled_tool`]).
+const GREYED_DISABLED_TOOL: &str = "not drawn: Save stands on the page, not in a tool bar, and \
+     shows its icon as the enabled button does, each pixel in its grey, at \
+     toolbar.button_icon(DISABLED).opacity (greys_disabled_tool)";
+
+/// The route of the label colour at rest there, which a bundled set's icon
+/// is loaded in before it is greyed ([`tool_button_widget`]).
+const GREYED_IN_THE_LABEL: &str = "tool_icon_colour: the set's icon in the enabled button's \
+     label, each pixel in its grey, at toolbar.button_icon(DISABLED).opacity \
+     (greys_disabled_tool)";
 
 /// The flat variant's home that `styles::button_flat` reads for a flat button's
 /// listed colour home `home`: `None` for a home it does not read.
@@ -28604,77 +28657,108 @@ mod tests {
         assert!(messages.is_empty(), "Save, disabled: {messages:?}");
     }
 
-    /// The Basic page's Save, a disabled tool button, under kde-breeze light
-    /// with an OS icon theme whose `document-save` sets its own colour in its
-    /// stylesheet, as Breeze's does (`current-color-scheme`, #232629): the
-    /// icon is drawn in `toolbar.button_icon(DISABLED)`'s grey at its
-    /// opacity (kde-more.md K224) over its own colour
-    /// ([`disabled_tool_tint`]), and none of its pixels is the stylesheet's
-    /// colour. The theme is a fixture, so on every host.
+    /// The Basic page's Save with the bundled Material set under kde-breeze:
+    /// the icon's strongest pixel is the enabled window text's grey, 37 in
+    /// light and 252 in dark, at half its alpha over the page (kde-more.md
+    /// K224), as an OS icon theme's is.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn a_bundled_icon_on_the_disabled_tool_button_is_greyed_once() {
+        for (dark, grey) in [(false, 37), (true, 252)] {
+            let mut state = loaded("kde-breeze", dark);
+            state.icon_set_choice = IconSetChoice::Material;
+            state.reload_icons();
+            let (image, laid, scale) = basic_frame(&state);
+            let icon = laid
+                .get("basic.icons.save.icon")
+                .map(|rect| pixels_in(&image, *rect, scale))
+                .unwrap_or_default();
+            let Some([red, green, blue, _]) = icon.first().copied() else {
+                panic!("dark {dark}: Save's icon is not drawn");
+            };
+            let far = |p: &[u8; 4]| p[0].abs_diff(red);
+            let ink = Color::from_rgb8(grey, grey, grey).scale_alpha(0.5);
+            let want = styles::composite_over(ink, Color::from_rgb8(red, green, blue)).into_rgba8();
+            let strongest = icon.iter().copied().max_by_key(far);
+            assert!(
+                strongest.is_some_and(|got| got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1)),
+                "dark {dark}: {strongest:?}, not {want:?}"
+            );
+        }
+    }
+
+    /// The Basic page's Save, a disabled tool button, with an OS icon theme
+    /// whose `document-save` is half in its stylesheet's colour, as Breeze's
+    /// is (`current-color-scheme`), half in a red of its own (#d42235):
+    /// under kde-breeze, light and dark, each half is drawn in its own grey
+    /// at `toolbar.button_icon(DISABLED).opacity` (kde-more.md K224: 37 of
+    /// the stylesheet's #232629, 98 of the red), not in the tool bar's
+    /// disabled text, which that part's colour is;
+    /// under macos-tahoe, which states a colour and no greys, both halves are
+    /// drawn in it ([`disabled_tool_tint`]). The icon theme is a fixture, so
+    /// on every host.
     #[cfg(target_os = "linux")]
     #[test]
     fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey() -> std::io::Result<()>
     {
-        use native_theme::IconStated;
         const NAME: &str =
             "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey";
-        const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
+        const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h8v16H3z"/><path fill="#d42235" d="M11 3h8v16h-8z"/></svg>"##;
         if native_theme_test_fixtures::in_child() {
-            let mut state = State::default();
-            assert!(state.install_in_mode(
-                ThemeChoice::Preset("kde-breeze".to_owned()),
-                AppColorMode::Light
-            ));
-            let _ = update(
-                &mut state,
-                Message::IconSetSelected(IconSetChoice::Freedesktop("styled".to_owned())),
-            );
-            assert!(state.chrome_icons.system, "the fixture is no OS icon theme");
-            assert!(
-                matches!(state.chrome_icons.save, Some(IconData::Svg(_))),
-                "the fixture's document-save is not loaded"
-            );
-            let r = state.shown().clone();
-            let stated = r.toolbar.button_icon(WidgetState::DISABLED);
-            assert!(
-                stated
-                    .from_state
-                    .contains(IconStated::COLOR | IconStated::OPACITY),
-                "kde-breeze states no toolbar.button_icon(DISABLED) colour and opacity"
-            );
-            let tint = iced_colour(stated.color).scale_alpha(stated.opacity);
-            assert_eq!(disabled_tool_tint(&r), Some(tint));
-            let own = Color::from_rgb8(0x23, 0x26, 0x29).into_rgba8();
-            let near = |colour: [u8; 4]| {
-                move |p: &&[u8; 4]| {
-                    p.iter()
-                        .zip(colour)
-                        .take(3)
-                        .all(|(a, b)| a.abs_diff(b) <= 2)
-                }
-            };
-            let icon_pixels = |state: &State| {
-                let (image, laid, scale) = basic_frame(state);
-                laid.get("basic.icons.save.icon")
+            for (preset, mode, greys) in [
+                ("kde-breeze", AppColorMode::Light, Some([37, 98])),
+                ("kde-breeze", AppColorMode::Dark, Some([37, 98])),
+                ("macos-tahoe", AppColorMode::Light, None),
+            ] {
+                let what = format!("{preset} {mode:?}");
+                let mut state = State::default();
+                assert!(state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), mode));
+                let _ = update(
+                    &mut state,
+                    Message::IconSetSelected(IconSetChoice::Freedesktop("styled".to_owned())),
+                );
+                assert!(state.chrome_icons.system, "the fixture is no OS icon theme");
+                assert!(
+                    matches!(state.chrome_icons.save, Some(IconData::Svg(_))),
+                    "the fixture's document-save is not loaded"
+                );
+                let r = state.shown().clone();
+                let stated = r.toolbar.button_icon(WidgetState::DISABLED);
+                let inks = match greys {
+                    Some(greys) => {
+                        assert_eq!(disabled_tool_tint(&r), None, "{what}");
+                        greys.map(|v| Color::from_rgb8(v, v, v).scale_alpha(stated.opacity))
+                    }
+                    None => {
+                        let tint = iced_colour(stated.color);
+                        assert_eq!(disabled_tool_tint(&r), Some(tint), "{what}");
+                        [tint; 2]
+                    }
+                };
+                let (image, laid, scale) = basic_frame(&state);
+                let icon = laid
+                    .get("basic.icons.save.icon")
                     .map(|rect| pixels_in(&image, *rect, scale))
-                    .unwrap_or_default()
-            };
-            let icon = icon_pixels(&state);
-            // The picture leaves its corner free: what the icon lies on.
-            let [red, green, blue, _] = icon
-                .first()
-                .copied()
-                .ok_or_else(|| std::io::Error::other("Save's icon is not drawn"))?;
-            let want =
-                styles::composite_over(tint, Color::from_rgb8(red, green, blue)).into_rgba8();
-            assert!(
-                icon.iter().filter(near(want)).count() * 4 > icon.len(),
-                "Save's OS icon is not drawn in toolbar.button_icon(DISABLED)'s grey at its opacity"
-            );
-            assert!(
-                !icon.iter().any(|p| near(own)(&p)),
-                "Save's OS icon is drawn in its own stylesheet colour"
-            );
+                    .unwrap_or_default();
+                // The picture leaves its corner free: what the icon lies on.
+                let [red, green, blue, _] = icon
+                    .first()
+                    .copied()
+                    .ok_or_else(|| std::io::Error::other("Save's icon is not drawn"))?;
+                let ground = Color::from_rgb8(red, green, blue);
+                for ink in inks {
+                    let want = styles::composite_over(ink, ground).into_rgba8();
+                    let drawn = icon
+                        .iter()
+                        .filter(|p| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1))
+                        .count();
+                    assert!(
+                        drawn * 5 > icon.len(),
+                        "{what}: {drawn} of {} pixels of Save's OS icon are {want:?}",
+                        icon.len()
+                    );
+                }
+            }
             return Ok(());
         }
         native_theme_test_fixtures::run(
@@ -40468,6 +40552,8 @@ mod tests {
             ),
             // The one colour it draws an OS icon theme's icon in on Save.
             "disabled_tool_tint" => format!("{:?}", disabled_tool_tint(r)),
+            // The colour it loads a bundled set's icon in on a tool button.
+            "tool_icon_colour" => format!("{:?}", tool_icon_colour(r, &theme, false)),
             "menu_row" => buttons(&theme, &menu_row(r)),
             "menu_title" => [false, true]
                 .map(|open| buttons(&theme, &menu_title(r, open)))
