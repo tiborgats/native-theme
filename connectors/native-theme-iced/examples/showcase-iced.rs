@@ -578,6 +578,7 @@ struct Tagged<'a> {
     texts: Vec<(&'static str, MeasuredText, PartOrigin<'a>)>,
     root: bool,
     loose: bool,
+    tall: bool,
     /// The element that clips this one, where one does: the rectangle is
     /// recorded as the part of it inside that element's.
     within: Option<&'static str>,
@@ -667,6 +668,7 @@ fn tagged<'a>(id: &'static str, content: impl Into<Element<'a, Message>>) -> Tag
         texts: Vec::new(),
         root: false,
         loose: false,
+        tall: false,
         within: None,
         margin: None,
         holds_window: false,
@@ -701,6 +703,14 @@ impl<'a> Tagged<'a> {
     /// is, rather than squeezed.
     fn loose(mut self) -> Self {
         self.loose = true;
+        self
+    }
+
+    /// The element laid out at its own height even where that is higher than
+    /// the room it is given, so it reaches out of it rather than being
+    /// squeezed.
+    fn tall(mut self) -> Self {
+        self.tall = true;
         self
     }
 
@@ -968,10 +978,12 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for Tagged<'_> {
         renderer: &iced::Renderer,
         limits: &iced::advanced::layout::Limits,
     ) -> iced::advanced::layout::Node {
-        if self.loose {
+        if self.loose || self.tall {
+            let own = |own: bool, room: f32| if own { f32::INFINITY } else { room };
+            let max = limits.max();
             let room = iced::advanced::layout::Limits::new(
                 iced::Size::ZERO,
-                iced::Size::new(f32::INFINITY, limits.max().height),
+                iced::Size::new(own(self.loose, max.width), own(self.tall, max.height)),
             );
             return self.content.as_widget_mut().layout(tree, renderer, &room);
         }
@@ -5843,6 +5855,32 @@ fn ghost_padding(r: &native_theme::ResolvedTheme) -> Padding {
     )
 }
 
+/// A flat button's least size on the installed 0.8.0 theme, its width and
+/// height: `button.body(NONE; variant=Flat).min_size`
+/// (`widgets::button_kind_body`), `None` on an axis it leaves unstated.
+fn flat_least(r: &native_theme::ResolvedTheme) -> [Option<f32>; 2] {
+    native_theme_iced::widgets::button_kind_body(r, native_theme_iced::widgets::ButtonKind::Flat)
+        .1
+        .min_size
+}
+
+/// The floor under the content of a flat button drawn with iced's own
+/// `button` padded by `padding`, for [`at_least_axes`]: `least`, the
+/// button's least size ([`flat_least`]), less that padding, no less than 0,
+/// on each axis it states one, the height alone round an `icon`, as the
+/// connector's flat button showing its icon alone keeps it
+/// (`widgets::button_kind_content_min_size`); none on an axis it leaves
+/// unstated.
+fn flat_floor(least: [Option<f32>; 2], padding: Padding, icon: bool) -> [Option<f32>; 2] {
+    let [width, height] = least;
+    [
+        width
+            .filter(|_| !icon)
+            .map(|width| (width - padding.x()).max(0.0)),
+        height.map(|height| (height - padding.y()).max(0.0)),
+    ]
+}
+
 /// The query of a flat button in `state`: `ButtonQuery::flat`, the
 /// `variant=Flat` button of the 0.8.0 model's homes.
 fn flat(state: WidgetState) -> ButtonQuery {
@@ -6148,7 +6186,8 @@ fn menu_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32>
     }
 }
 
-/// The padding of a row of the command palette and of the Extra page's
+/// The padding of a row of the Basic list, as the connector's
+/// `widgets::List` pads it, of the command palette and of the Extra page's
 /// `SelectionList` on the installed 0.8.0 theme: the sides
 /// `list.row(NONE).padding` states, `iced_aw`'s list's own padding,
 /// [`AW_LIST_PADDING`], on a side it leaves unstated.
@@ -6162,12 +6201,12 @@ fn list_row_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// The height of a row of the Basic list, as the connector's `widgets::List`
 /// lays it out, on the installed 0.8.0 theme, whose text styles hold the
 /// text scale already: its label, `list.item_label(NONE)`'s line box
-/// ([`line_box`]), and `list.row(NONE)`'s padding, none on a side it leaves
-/// unstated, at least `list.row(NONE).min_size[1]` where stated.
+/// ([`line_box`]), and its padding ([`list_row_padding`]), at least
+/// `list.row(NONE).min_size[1]` where stated.
 fn list_row_height(r: &native_theme::ResolvedTheme) -> f32 {
     let row = r.list.row(WidgetState::NONE);
     let line = line_box(&r.typography, &r.list.item_label(WidgetState::NONE));
-    let content = line + stated_sides(&row, Padding::ZERO).y();
+    let content = line + list_row_padding(r).y();
     row.min_size[1].map_or(content, |min| min.max(content))
 }
 
@@ -6464,8 +6503,9 @@ fn bar_lines_the_pages(r: &native_theme::ResolvedTheme) -> bool {
 /// The page tabs ([`page_tabs`]) and their rule, `chrome.page_tabs.rule`:
 /// where the theme states the bar's stroke ([`bar_lines_the_pages`]), the
 /// bar's own bottom line, which the bar draws, the rule recorded at it
-/// (none tall where the stroke has no bottom side); elsewhere a separator
-/// line under the bar ([`separator_line`]).
+/// (none tall where the stroke has no bottom side; under `tab.layout`
+/// `QTabBar` inside the bar's padding, K814); elsewhere a separator line
+/// under the bar ([`separator_line`]).
 fn page_tabs_ruled(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     if !bar_lines_the_pages(r) {
@@ -6486,11 +6526,17 @@ fn page_tabs_ruled(state: &State) -> Element<'_, Message> {
         Stroke::Complex(sides) => side(&sides.bottom),
         _ => 0.0,
     };
+    let [_, right, _, left] = match r.tab.layout {
+        Some(native_theme::TabLayout::QTabBar) => native_theme_iced::padding_of(&bar),
+        _ => [None; 4],
+    }
+    .map(Option::unwrap_or_default);
     let rule = column![
         space().width(Fill).height(Fill),
         tagged("chrome.page_tabs.rule", space().width(Fill).height(bottom))
     ]
-    .height(Fill);
+    .height(Fill)
+    .padding(Padding::ZERO.left(left).right(right));
     stack![page_tabs(state), rule]
         .width(Fill)
         .height(Length::Shrink)
@@ -6635,6 +6681,10 @@ struct IconButton<'a> {
     /// The label's text style on the installed 0.8.0 theme ([`TextLine`]).
     font: TextStyle,
     padding: Padding,
+    /// The least size of a flat button drawn with iced's own `button`, its
+    /// width and height, `None` on an axis with none ([`icon_button`]); a
+    /// tool button takes its kind's instead.
+    least: [Option<f32>; 2],
     selected: bool,
     /// Styled as a toolbar's button, `native_theme_iced::styles::toolbar_button`.
     toolbar: bool,
@@ -6801,14 +6851,24 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     // A tool button's content at least as large as the tool button's least
     // size leaves inside that padding, each way the theme states it
     // (`toolbar.button(NONE).min_size`: adwaita's 34 x 34, GN-51), as the
-    // connector's tool button keeps it; as it is where the theme states none.
-    let floor = native_theme_iced::widgets::button_kind_content_min_size(
-        r,
-        native_theme_iced::widgets::ButtonKind::Toolbar,
-    );
-    let floors = spec.toolbar && floor.iter().any(Option::is_some);
-    let floored = |content: Element<'a, Message>| -> Element<'a, Message> {
-        if floors {
+    // connector's tool button keeps it; a flat button's at least as large as
+    // `spec.least` leaves inside its padding, its height alone round an
+    // icon, as the connector's flat button showing its icon alone keeps it
+    // (`widgets::button_kind_content_min_size`); as it is where none is
+    // stated.
+    let floor = |icon: bool| -> [Option<f32>; 2] {
+        if spec.toolbar {
+            native_theme_iced::widgets::button_kind_content_min_size(
+                r,
+                native_theme_iced::widgets::ButtonKind::Toolbar,
+            )
+        } else {
+            flat_floor(spec.least, padding, icon)
+        }
+    };
+    let floored = |content: Element<'a, Message>, icon: bool| -> Element<'a, Message> {
+        let floor = floor(icon);
+        if floor.iter().any(Option::is_some) {
             at_least_axes(content, floor)
         } else {
             content
@@ -6820,7 +6880,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                 Some((_, icon_id)) => tagged(icon_id, icon).into(),
                 None => icon,
             };
-            let button = button(floored(icon)).padding(padding);
+            let button = button(floored(icon, true)).padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -6837,8 +6897,11 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             return text_tool_button(state, spec);
         }
         None => {
-            let button =
-                button(floored(TextLine::new(r, &spec.font, spec.label).into())).padding(padding);
+            let button = button(floored(
+                TextLine::new(r, &spec.font, spec.label).into(),
+                false,
+            ))
+            .padding(padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -7117,6 +7180,7 @@ fn toolbar(state: &State) -> Element<'_, Message> {
                 key,
                 font: font.clone(),
                 padding: pad,
+                least: [None, None],
                 selected: false,
                 toolbar: true,
                 action: Some(action),
@@ -8274,14 +8338,27 @@ impl LabelWidths {
     }
 }
 
+/// The page tabs' room at the content panel's sides under the installed
+/// 0.8.0 theme `r`: none where it states a `tab.layout`, whose bar lays its
+/// own padding; else `layout.container_margin`, none where unstated.
+fn page_tabs_margin(r: &native_theme::ResolvedTheme) -> f32 {
+    match r.tab.layout {
+        Some(_) => None,
+        None => r.layout.container_margin,
+    }
+    .unwrap_or_default()
+}
+
 /// The content panel's tab row (showcase-layout S3): a tab per page, the shown one
 /// open, and at its right end a flat button opening a menu of every page
 /// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has, but under
 /// `tab.layout` `GtkNotebook`, whose notebook shows no menu button
 /// (gnome-black-box.md GN-77: `enable-popup` draws no node; core round 75);
-/// the bar from the tab widget's own place, the panel's edge, with no
-/// container margin, its first tab in by `tab.bar`'s padding alone
-/// (kde-breeze's framed tab 0 at x 1, kde-more.md K814; the T-1 ruling).
+/// where the theme states a `tab.layout`, the bar from the tab widget's own
+/// place, the panel's edge, with no container margin, its first tab in by
+/// `tab.bar`'s padding alone (kde-breeze's framed tab 0 at x 1, kde-more.md
+/// K814; the T-1 ruling); else its sides `layout.container_margin`
+/// ([`page_tabs_margin`]).
 fn page_tabs(state: &State) -> Element<'_, Message> {
     let shown = state.active_tab;
     let labels: Vec<&'static str> = Tab::ALL.iter().map(|&tab| tab.label()).collect();
@@ -8296,7 +8373,7 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
             .position(|&tab| tab == shown)
             .unwrap_or(Tab::ALL.len()),
         move |i| Message::TabSelected(Tab::ALL.get(i).copied().unwrap_or(shown)),
-        0.0,
+        page_tabs_margin(state.shown()),
         menu,
     )
     // The list names the two pages the three showcases open first.
@@ -8308,32 +8385,31 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
 /// The page tabs' menu, on the installed 0.8.0 theme: a flat button showing
 /// the chosen icon theme's `IconRole::NavDown` at `icons.sizes.small` (its
 /// own size where unstated), or "Pages" in `tab.label(NONE)` where the set
-/// has none, opening a menu of every page, the connector's panel
+/// has none, drawn as the status bar's toggle is, opening a menu of every
+/// page, the connector's panel
 /// (`native_theme_iced::widgets::menu::panel`) as the window's menus are
 /// ([`menu_bar`]). Unlike the gpui showcase's, the shown page carries no
-/// check mark: the model's menu states no checked row. Its one-item bar
-/// lies in the page tab row, so it keeps the window's
-/// `window.frame(normal).fill` (where unstated, the bar's own from
-/// `widgets::menu::style`) where that gives the window's menu bar the menu
-/// bar's fill.
+/// check mark: the model's menu states no checked row. Its one-item bar has
+/// no fill of its own: it lies in the page tab row, whose fill and line show
+/// through it.
 fn page_menu(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
     let size = r.icons.sizes.small;
-    let caret = state
-        .chrome_icons
-        .caret
-        .as_ref()
-        .and_then(|icon| {
-            chrome_icon(
-                icon,
-                size,
-                state.chrome_icons.system,
-                icon_colour(r, &state.current_theme, false),
-            )
-        })
-        .map(|icon| Element::from(tagged("chrome.page_tabs.menu.icon", icon)))
-        .unwrap_or_else(|| TextLine::new(r, &r.tab.label(WidgetState::NONE), "Pages").into());
+    let spec = IconButton {
+        icon: &state.chrome_icons.caret,
+        size,
+        label: "Pages",
+        key: None,
+        font: r.tab.label(WidgetState::NONE),
+        padding: ghost_padding(r),
+        least: flat_least(r),
+        selected: false,
+        toolbar: false,
+        action: Some(Message::MenuOpened),
+        tags: None,
+        tip: tooltip::Position::Bottom,
+    };
     let rows = Tab::ALL
         .iter()
         .map(|&tab| {
@@ -8341,16 +8417,37 @@ fn page_menu(state: &State) -> Element<'_, Message> {
                 .on_press_maybe(Some(Message::TabSelected(tab)))
         })
         .collect();
-    let caret = tagged(
-        "chrome.page_tabs.menu",
-        button(caret)
-            .padding(ghost_padding(state.shown()))
-            .themed_style(
-                native_theme_iced::styles::button_flat(state.shown(), false),
-                |b, s| b.style(s),
-            )
-            .on_press(Message::MenuOpened),
-    );
+    // The connector's flat button where it draws the icon, as the status
+    // bar's toggle is ([`tool_button_widget`]), recorded as its frame inside
+    // the margin it keeps; else iced's own button in the flat style, padded
+    // by the flat button's own sides and at least as large as a flat button
+    // ([`flat_floor`]).
+    let ours = tool_button_widget(state, &spec, false);
+    let is_ours = ours.is_some();
+    let (caret, margin): (Element<'_, Message>, _) = match ours {
+        Some(ours) => ours,
+        None => {
+            let icon = spec.icon.as_ref().and_then(|icon| {
+                chrome_icon(
+                    icon,
+                    size,
+                    state.chrome_icons.system,
+                    icon_colour(r, &state.current_theme, false),
+                )
+            });
+            let floor = flat_floor(spec.least, spec.padding, icon.is_some());
+            let caret = icon
+                .map(|icon| Element::from(tagged("chrome.page_tabs.menu.icon", icon)))
+                .unwrap_or_else(|| TextLine::new(r, &spec.font, spec.label).into());
+            let own = button(at_least_axes(caret, floor))
+                .padding(spec.padding)
+                .themed_style(native_theme_iced::styles::button_flat(r, false), |b, s| {
+                    b.style(s)
+                })
+                .on_press(Message::MenuOpened);
+            (own.into(), None)
+        }
+    };
     let (panel, style) = match (
         native_theme_iced::widgets::menu::panel(r, rows),
         native_theme_iced::widgets::menu::style(r),
@@ -8362,20 +8459,32 @@ fn page_menu(state: &State) -> Element<'_, Message> {
                 .into();
         }
     };
-    let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
     // Every page is a row, so the menu has entries.
     let item = match panel {
         Some(panel) => Item::with_menu(caret, panel),
         None => Item::new(caret),
     };
-    MenuBar::new(vec![item])
-        .style(move |theme: &Theme, status| {
-            let style = style(theme, status);
-            iced_aw::style::menu_bar::Style {
-                bar_background: window.map_or(style.bar_background, iced::Background::Color),
-                ..style
-            }
-        })
+    let bar = MenuBar::new(vec![item]).style(move |theme: &Theme, status| {
+        iced_aw::style::menu_bar::Style {
+            bar_background: iced::Background::Color(Color::TRANSPARENT),
+            ..style(theme, status)
+        }
+    });
+    let mut menu = tagged("chrome.page_tabs.menu", bar).framed(margin);
+    if is_ours {
+        menu = menu.part("chrome.page_tabs.menu.icon", |layout| {
+            Some(first_leaf(layout).bounds())
+        });
+    }
+    if r.tab.layout != Some(native_theme::TabLayout::QTabBar) {
+        return menu.into();
+    }
+    // The bar is as high as its tabs and its line (kde-more.md K249): the
+    // menu, centred on the tabs, adds no height, reaching out of a box one
+    // high, the least a `container` draws.
+    container(menu.tall())
+        .height(1.0)
+        .align_y(iced::alignment::Vertical::Center)
         .into()
 }
 
@@ -8564,7 +8673,8 @@ fn status_bar(state: &State) -> Element<'_, Message> {
 
 /// The status bar's side-panel toggle ([`status_bar`]): a flat button of
 /// the icon set's side-panel icon at `icons.sizes.small`, padded as the
-/// toolbar's are, by the button's own sides ([`ghost_padding`]).
+/// toolbar's are, by the button's own sides ([`ghost_padding`]), at least
+/// as large as a flat button ([`flat_least`]).
 fn status_toggle(state: &State) -> IconButton<'_> {
     IconButton {
         icon: &state.chrome_icons.panel,
@@ -8573,6 +8683,7 @@ fn status_toggle(state: &State) -> IconButton<'_> {
         key: Some("B"),
         font: state.shown().status_bar.label.clone(),
         padding: ghost_padding(state.shown()),
+        least: flat_least(state.shown()),
         selected: state.side_panel_visible,
         toolbar: false,
         action: Some(Message::ToggleSidePanel),
@@ -10915,25 +11026,42 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
     if colour && flat {
         return Some(flat_route(r, home, selected, (icon, os_icon)));
     }
+    let rest_tool = r.toolbar.button(WidgetState::NONE);
     if let Some(side) = home.strip_prefix("button.body(NONE).padding.") {
+        let own = [
+            ("top", PartStated::PADDING_TOP),
+            ("right", PartStated::PADDING_RIGHT),
+            ("bottom", PartStated::PADDING_BOTTOM),
+            ("left", PartStated::PADDING_LEFT),
+        ]
+        .into_iter()
+        .any(|(name, stated)| name == side && rest_tool.stated.contains(stated));
         return tool.then(|| {
-            format!(
-                "not drawn: ghost_padding pads a tool button by the flat variant's \
-                 button.body(NONE;variant=Flat).padding.{side} in its place, not the push \
-                 button's"
-            )
+            if own {
+                format!(
+                    "not drawn: widgets::tool_button_padding pads a tool button by \
+                     toolbar.button(NONE).padding.{side}, not the push button's"
+                )
+            } else {
+                format!(
+                    "widgets::tool_button_padding: Button::padding, {home} as stated, iced's own \
+                     where unstated, toolbar.button(NONE).padding.{side} being unstated"
+                )
+            }
         });
     }
     if let Some(side) = home.strip_prefix("button.body(NONE; variant=Flat).padding.") {
-        let border = if id == DISABLED_TOOL {
-            "the outline at rest is drawn over it"
-        } else {
-            "the outline under the pointer is drawn over it"
-        };
-        return (tool || flat).then(|| {
+        if tool {
+            return Some(format!(
+                "not drawn: widgets::tool_button_padding pads a tool button by \
+                 toolbar.button(NONE).padding.{side}, else button.body(NONE).padding.{side}, not \
+                 the flat variant's"
+            ));
+        }
+        return flat.then(|| {
             format!(
                 "ghost_padding: Button::padding, button.body(NONE;variant=Flat).padding.{side} as \
-                 stated, iced's own where unstated ({border})"
+                 stated, iced's own where unstated (the outline under the pointer is drawn over it)"
             )
         });
     }
@@ -10948,13 +11076,18 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             "styles::button_flat: button::Style::border.radius, button.body(NONE;variant=Flat).corners, \
              iced's own flat button's (button::text) where unstated"
         }
-        "button.body(NONE).corners" if tool => {
+        "button.body(NONE).corners" if tool && rest_tool.stated.contains(PartStated::CORNERS) => {
             "not drawn: on the 0.8.0 model native_theme_iced::styles::toolbar_button rounds a tool button \
              by toolbar.button(NONE).corners (toolbar_outline), not by the push button's"
         }
+        "button.body(NONE).corners" if tool => {
+            "native_theme_iced::styles::toolbar_button: button::Style::border.radius in every status, \
+             button.body(NONE).corners, toolbar.button(NONE).corners being unstated; iced's own \
+             neutral class's where both are"
+        }
         "toolbar.button(NONE).corners" if tool => {
             "native_theme_iced::styles::toolbar_button: button::Style::border.radius in every status, \
-             toolbar.button(NONE).corners, iced's own neutral class's where unstated"
+             toolbar.button(NONE).corners, button.body(NONE).corners where unstated"
         }
         "button.body(PRESSED; variant=Flat).stroke.width" if flat && selected && checked_edge => {
             "not drawn: the toggle is open and a rule for CHECKED, alone or with PRESSED, states \
@@ -11438,6 +11571,11 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
     let header = id.starts_with("basic.table.header");
     let frame = id.ends_with(".frame");
     let row = l.row(none);
+    let head = l.header(none);
+    // A header's least height is a row's where the theme gives the header
+    // neither one nor a padding of its own.
+    let head_as_row =
+        head.min_size[1].is_none() && native_theme_iced::padding_of(&head) == [None; 4];
     let (state, name) = if basic_row_selected(shown, id) == Some(false) {
         (WidgetState::HOVER, "HOVER")
     } else {
@@ -11457,13 +11595,28 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
     ];
     for (side, padding, margin) in sides {
         if home == format!("list.row(NONE).padding.{side}") {
-            return Some(if header {
+            return Some(if header && head.stated.contains(padding) {
                 format!(
                     "not drawn: widgets::Table pads a header by list.header(NONE).padding.{side}, \
                      not by the rows'"
                 )
+            } else if header && row.stated.contains(padding) {
+                format!(
+                    "widgets::Table: a header's title inset by {home}, \
+                     list.header(NONE).padding.{side} being unstated"
+                )
+            } else if header {
+                format!(
+                    "not drawn: {home} and list.header(NONE).padding.{side} are unstated; \
+                     widgets::Table pads a header by none there"
+                )
             } else if row.stated.contains(padding) {
                 format!("{widget}: a row's content inset by {home}")
+            } else if !table {
+                format!(
+                    "not drawn: {home} is unstated; {widget} pads a row by iced_aw's own \
+                     {AW_LIST_PADDING} there"
+                )
             } else {
                 format!("not drawn: {home} is unstated; {widget} pads a row by none there")
             });
@@ -11496,6 +11649,12 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
             "TextLine: a text's line box, its size by typography.line_height_multiplier where \
              its style states no line height; {widget} grows the row to hold it"
         ),
+        "list.row(NONE).min_size[1]" if header && head_as_row && row.min_size[1].is_some() => {
+            format!(
+                "widgets::Table: a header's least height, {home}, grown to hold its title, \
+                 padding and lines, list.header(NONE) stating neither a height nor a padding"
+            )
+        }
         "list.row(NONE).min_size[1]" if header => {
             "not drawn: widgets::Table makes a header at least list.header(NONE).min_size[1] \
              tall, its title and padding where that is unstated, whatever the rows"
@@ -11507,7 +11666,11 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
         "list.row(NONE).min_size[1]" => {
             format!("{widget}: a row's least height, {home}, grown to hold its text and padding")
         }
-        "list.header(NONE).min_size[1]" if l.header(none).min_size[1].is_none() => format!(
+        "list.header(NONE).min_size[1]" if head_as_row && row.min_size[1].is_some() => format!(
+            "not drawn: {home} is unstated; widgets::Table makes a header at least \
+             list.row(NONE).min_size[1] tall"
+        ),
+        "list.header(NONE).min_size[1]" if head.min_size[1].is_none() => format!(
             "not drawn: {home} is unstated; widgets::Table makes a header its title and padding \
              tall"
         ),
@@ -11515,10 +11678,15 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
             "widgets::Table: a header's least height, {home}, grown to hold its title and padding"
         ),
         "separator.thickness"
-            if l.grid_shown.is_none() && drawn_fill(&l.header_separator(none)).is_none() =>
+            if l.grid_shown == Some(false) && drawn_fill(&l.header_separator(none)).is_none() =>
         {
-            "not drawn: list.grid_shown and list.header_separator(NONE).fill are unstated, so \
-             widgets::Table draws iced's own grid, 1 px wide, and no line between two headers"
+            "not drawn: list.grid_shown is false and list.header_separator(NONE).fill unstated, so \
+             widgets::Table draws no grid and no line between two headers"
+                .to_owned()
+        }
+        "separator.thickness" if !head.stated.contains(PartStated::STROKE) => {
+            "widgets::Table: the width of the line between two headers and of the one under them, \
+             separator.thickness"
                 .to_owned()
         }
         "separator.thickness" if header || l.grid_shown.is_none() => {
@@ -11930,6 +12098,15 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
             "widgets::menu::mnemonic_bar: the titles' spacing, menu_bar.item_gap where stated"
                 .to_owned()
         }
+        "menu.item(NONE).corners" | "menu.panel(NONE).corners"
+            if title
+                && !(r.menu_bar.item(WidgetState::HOVER).stated.is_empty()
+                    && r.menu_bar.item_label(WidgetState::HOVER).stated.is_empty()) =>
+        {
+            "not drawn: the theme states its menu bar's titles, and widgets::menu::bar rounds a \
+             title by menu_bar.item(NONE).corners, iced's own flat button's where unstated"
+                .to_owned()
+        }
         "menu.item(NONE).corners" if title => {
             "widgets::menu::bar: the title's corners, menu.item(NONE).corners, else \
              menu.panel(NONE).corners, iced's own flat button's where both are unstated"
@@ -12119,9 +12296,13 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
              no side (none where that is unstated); where it states any, the side panel's \
              padding insets it (side_panel_content_margin)"
         }
-        "layout.container_margin" if id == "chrome.page_tabs" => {
+        "layout.container_margin" if id == "chrome.page_tabs" && r.tab.layout.is_some() => {
             "not drawn: the tab row keeps no container margin; it stands at the tab widget's \
              own place, its first tab in by tab.bar(NONE)'s padding alone (K814)"
+        }
+        "layout.container_margin" if id == "chrome.page_tabs" => {
+            "page_tabs_margin: the room at the tab row's sides, layout.container_margin, none \
+             where unstated, tab.layout being unstated; the rule under the row runs edge to edge"
         }
         _ => return None,
     };
@@ -13580,17 +13761,17 @@ fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
              the page takes"
         }
         "tab.tab(NONE).min_size[0]" => {
-            "basic_tabs_width: the tab bar a column holds, as widgets::TabBar lays it out \
-             (TabBar::shrink_width), each tab at least tab.tab(NONE).min_size[0] wide"
+            "basic_tabs_width: the tab bar a column holds, as widgets::TabBar standing alone lays \
+             it out (TabBar::alone_shrink_width), each tab at least tab.tab(NONE).min_size[0] wide"
         }
         "tab.item_gap" => {
             "basic_tabs_width: the gap between the two tabs a column holds, tab.item_gap \
-             (TabBar::shrink_width)"
+             (TabBar::alone_shrink_width)"
         }
         "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_TAB_FLARES,
         "tab.active_outward_corner_radius" => {
             "basic_tabs_width: room for both flares in the tab bar a column holds \
-             (TabBar::shrink_width)"
+             (TabBar::alone_shrink_width)"
         }
         "combo_box.field(NONE).min_size[0]" => {
             "basic_widest: a column at least as wide as the drop-down, drop_down_width \
@@ -14201,6 +14382,7 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
             key: None,
             font: state.shown().button.label(flat(WidgetState::NONE)),
             padding: Padding::ZERO.left(pad.left).right(pad.right),
+            least: [None, None],
             selected: false,
             toolbar: false,
             action: Some(Message::CloseOverlay),
@@ -15398,19 +15580,19 @@ fn basic_segmented_in_last_column(columns: usize) -> bool {
 }
 
 /// The Basic page's tab bar's width ([`basic_tab_row`]), as the connector's
-/// `widgets::TabBar` lays it out at `Shrink` (`TabBar::shrink_width`): its
-/// tabs, their labels as iced shapes them in `tab.label(NONE)`
-/// ([`LabelWidths`], [`measured_font`]), the gaps between them and the room
-/// for the open tab's flares at both ends. The connector's `Unmapped` where
-/// it cannot map the theme's tabs: the page then shows the reason in the
-/// bar's place, a text that wraps in its column, and counts no tab bar's
-/// width.
+/// `widgets::TabBar` standing alone lays it out at `Shrink`
+/// (`TabBar::alone_shrink_width`): its tabs, their labels as iced shapes
+/// them in `tab.label(NONE)` ([`LabelWidths`], [`measured_font`]), the gaps
+/// between them and the room for the open tab's flares at both ends. The
+/// connector's `Unmapped` where it cannot map the theme's tabs: the page
+/// then shows the reason in the bar's place, a text that wraps in its
+/// column, and counts no tab bar's width.
 fn basic_tabs_width(state: &State) -> native_theme_iced::Mapped<f32> {
     let r = state.shown();
     let style = r.tab.label(WidgetState::NONE);
     let font = measured_font(&style);
     let labels = BASIC_TABS.map(|label| state.label_widths.width(label, font, style.size_px));
-    native_theme_iced::widgets::TabBar::<Message, iced::Renderer>::shrink_width(r, labels)
+    native_theme_iced::widgets::TabBar::<Message, iced::Renderer>::alone_shrink_width(r, labels)
 }
 
 /// The Basic segmented control's geometry on the installed 0.8.0 theme.
@@ -15742,7 +15924,8 @@ fn px_text(px: f32) -> String {
 
 /// The Basic page's tab row: the connector's `widgets::TabBar` of
 /// [`BASIC_TABS`] in `tab.label(NONE)` ([`TextLine`]), `basic_tab`
-/// open, as wide as its tabs ([`basic_tabs_width`]), which the page's
+/// open, standing alone, with no pages under it (`TabBar::alone`), as wide
+/// as its tabs ([`basic_tabs_width`]), which the page's
 /// column rule leaves room for; the bar draws its strip, the open tab's
 /// line and flares, and the room for them at both ends. Where the
 /// connector cannot map the theme's tabs, the reason in their place.
@@ -15764,7 +15947,7 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
             let [left, right] = scroll_arrows(state);
             tagged(
                 "basic.tabs.bar",
-                bar.width(Length::Shrink).scroll_arrows(left, right),
+                bar.alone().width(Length::Shrink).scroll_arrows(left, right),
             )
             .loose()
             .node("basic.tabs.one", &[0])
@@ -16936,6 +17119,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 key: None,
                 font: state.shown().toolbar.button_label(WidgetState::NONE),
                 padding: ghost_padding(state.shown()),
+                least: [None, None],
                 selected,
                 toolbar: true,
                 action,
@@ -27451,6 +27635,13 @@ fn failed_capture(path: &str, error: &str) -> ! {
 // Self-tests (theme-contracts spec §6.2)
 // ---------------------------------------------------------------------------
 
+/// The clips iced's wgpu renderer gives a frame's layers: the module of the
+/// crate's own tests, which use the rest of it.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../src/widgets/merged_layers.rs"]
+mod merged_layers;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34488,8 +34679,8 @@ mod tests {
     /// and 1.5, each resolved at its scale: the header row at least
     /// `list.header(NONE).min_size[1]` where the theme states it, grown to
     /// hold the line box of `list.header_label(NONE)` ([`line_box`]) and the
-    /// padding and the lines `list.header(NONE)` states, none on a side it
-    /// leaves unstated; the body rows at least `list.row(NONE).min_size[1]`,
+    /// padding and the lines `list.header(NONE)` states, a side it leaves
+    /// unstated the rows', its foot's line the grid's; the body rows at least `list.row(NONE).min_size[1]`,
     /// grown to hold the line box of `list.item_label(NONE)`, the padding
     /// `list.row(NONE).padding` states and the grid's line, where one is
     /// drawn. Every expectation is computed from the theme at test time,
@@ -34523,6 +34714,14 @@ mod tests {
                 let rule = match &header_part.stroke {
                     native_theme::Stroke::Uniform { width, .. } => width + width,
                     native_theme::Stroke::Complex(sides) => sides.top.width + sides.bottom.width,
+                    // The grid's line along its foot, where the theme states
+                    // no line of the header's and does not hide the grid.
+                    native_theme::Stroke::None
+                        if !header_part.stated.contains(PartStated::STROKE)
+                            && l.grid_shown != Some(false) =>
+                    {
+                        next.separator.thickness
+                    }
                     native_theme::Stroke::None => 0.0,
                 };
                 let grid = match l.grid_shown {
@@ -34533,7 +34732,19 @@ mod tests {
                 let header_line = line_box(&next.typography, &l.header_label(none));
                 let item_line = line_box(&next.typography, &l.item_label(none));
                 header_stated.insert(header_part.min_size[1].is_some());
-                let want_header = at_least(&header_part, header_line + room(&header_part) + rule);
+                // The header's padding is the rows' on a side it leaves
+                // unstated, its least height theirs where it states neither.
+                let [top, _, bottom, _] = native_theme_iced::padding_of(&header_part);
+                let [row_top, _, row_bottom, _] = native_theme_iced::padding_of(&row_part);
+                let head_room =
+                    top.or(row_top).unwrap_or_default() + bottom.or(row_bottom).unwrap_or_default();
+                let unpadded = native_theme_iced::padding_of(&header_part) == [None; 4];
+                let tall = if header_part.min_size[1].is_none() && unpadded {
+                    &row_part
+                } else {
+                    &header_part
+                };
+                let want_header = at_least(tall, header_line + head_room + rule);
                 let want_row = at_least(&row_part, item_line + room(&row_part) + grid);
                 let mut ui = interface(&state);
                 // A selector goes through the whole tree, as the dump's `Survey` does.
@@ -34677,10 +34888,8 @@ mod tests {
                 let next = state.shown();
                 let row_part = next.list.row(WidgetState::NONE);
                 if let Some(min) = row_part.min_size[1] {
-                    let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
-                    let pad_y = top.unwrap_or_default() + bottom.unwrap_or_default();
                     let line = line_box(&next.typography, &next.list.item_label(WidgetState::NONE));
-                    let want = min.max(line + pad_y);
+                    let want = min.max(line + list_row_padding(next).y());
                     match height_of("basic.list.row_1") {
                         Some(height) if (height - want).abs() < 0.01 => {}
                         Some(height) => faults.push(format!(
@@ -38769,8 +38978,7 @@ mod tests {
             );
 
             // Each row at least `list.row(NONE).min_size[1]`, grown to its
-            // label's line box and padding, `list.row(NONE).padding`, none on
-            // a side it leaves unstated; the rows inside the frame's line and
+            // label's line box and padding ([`list_row_padding`]); the rows inside the frame's line and
             // padding, `list.container(NONE)`'s.
             let list = probe_bounds(&mut ui, probes::BASIC_LIST);
             let next = state.shown();
@@ -38785,7 +38993,7 @@ mod tests {
             } else {
                 label.size_px * next.typography.line_height_multiplier
             };
-            let content = line + pad_y(&row_part);
+            let content = line + list_row_padding(next).y();
             let row = row_part.min_size[1].map_or(content, |min| min.max(content));
             let frame = next.list.container(WidgetState::NONE);
             let line_width = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
@@ -39515,12 +39723,6 @@ mod tests {
              the field as native_theme_iced::focus_rings_with does \
              (native_theme_iced::part_focus's ring, focus_ring_route)",
         ),
-        ("basic.table.header", "list.grid_color", HEADER_WITHOUT_GRID),
-        (
-            "basic.table.header.size",
-            "list.grid_color",
-            HEADER_WITHOUT_GRID,
-        ),
         (
             "basic.icons.edit",
             "button.label(CHECKED).color",
@@ -39682,12 +39884,6 @@ mod tests {
             TOOL_BUTTON_PUSH_FILL,
         ),
     ];
-
-    /// Why a table's header draws no grid.
-    const HEADER_WITHOUT_GRID: &str = "\
-         native_theme_iced::widgets::Table draws the grid between its cells alone; its header's \
-         sections are parted by list.header_separator(NONE).fill and end at \
-         list.header(NONE).stroke (contract-homes.toml)";
 
     /// Why the edit switch's rest fill moves no row it draws as it opens.
     const EDIT_ON_REST_FILL: &str = "\
@@ -42958,6 +43154,121 @@ mod tests {
         }
     }
 
+    /// kde-breeze's two tab bars as measured: the page tabs' bar is its tabs
+    /// and the line, 31 (kde-more.md K249), the line from x 1 to the bar's
+    /// end (K814), its menu, a flat button's frame of 30 x 30, centred on the
+    /// tabs, reaching out rather than making the bar taller; the Basic page's
+    /// bar, standing alone, is as high as its tabs, 30, its first tab at its
+    /// leading edge (`TabLayout::QTabBar`). The menu's icon is the bundled
+    /// Material set's.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn kdes_tab_bars_are_as_high_as_measured() {
+        for dark in [false, true] {
+            let mut state = basic_installed("kde-breeze", dark);
+            state.icon_set_choice = IconSetChoice::Material;
+            state.reload_icons();
+            let (rects, _) = drawn_frame(&state);
+            let bar = listed(&rects, "chrome.page_tabs");
+            assert!(near(bar.height, 31.0), "the page tabs' bar {bar:?}");
+            let tab = listed(&rects, "chrome.page_tabs.basic");
+            assert!(
+                near(tab.y, bar.y) && near(tab.height, 30.0) && near(tab.x, bar.x + 1.0),
+                "the first page tab {tab:?} in {bar:?}"
+            );
+            let menu = listed(&rects, "chrome.page_tabs.menu");
+            assert!(
+                near(menu.width, 30.0) && near(menu.height, 30.0),
+                "the page menu {menu:?}"
+            );
+            assert!(
+                near(menu.center_y(), tab.center_y())
+                    && near(menu.x + menu.width + 1.0, bar.x + bar.width),
+                "the page menu {menu:?} in {bar:?}"
+            );
+            let icon = listed(&rects, "chrome.page_tabs.menu.icon");
+            assert!(
+                near(icon.x, menu.x + 7.0) && near(icon.y, menu.y + 7.0),
+                "the page menu's icon {icon:?} in {menu:?}"
+            );
+            let rule = listed(&rects, "chrome.page_tabs.rule");
+            assert!(
+                near(rule.x, bar.x + 1.0) && near(rule.width, bar.width - 1.0),
+                "the rule {rule:?} in {bar:?}"
+            );
+            let alone = listed(&rects, "basic.tabs.bar");
+            let first = listed(&rects, "basic.tabs.one");
+            assert!(
+                near(alone.height, 30.0) && near(first.height, 30.0) && near(first.x, alone.x),
+                "the Basic page's bar {alone:?}, its first tab {first:?}"
+            );
+        }
+    }
+
+    /// The showcase's page menu grows its bar no more than the theme's tabs
+    /// do under `tab.layout` `QTabBar` alone: under material-3 it is a flat
+    /// button 64 x 40, its least height (`button.body` 40), in a bar as high
+    /// as its tabs. The menu's icon is the bundled Material set's.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn materials_page_menu_is_a_flat_button() {
+        let mut state = basic_installed("material-3", false);
+        state.icon_set_choice = IconSetChoice::Material;
+        state.reload_icons();
+        let (rects, _) = drawn_frame(&state);
+        let menu = listed(&rects, "chrome.page_tabs.menu");
+        assert!(
+            near(menu.width, 64.0) && near(menu.height, 40.0),
+            "the page menu {menu:?}"
+        );
+        let bar = listed(&rects, "chrome.page_tabs");
+        let tab = listed(&rects, "chrome.page_tabs.basic");
+        assert!(near(bar.height, tab.height), "{bar:?}, the tab {tab:?}");
+    }
+
+    /// Where the theme states no `tab.layout`, the page tabs stand
+    /// `layout.container_margin` in from the content panel's edge and the
+    /// page menu as far in from the other, the rule under them edge to edge
+    /// ([`page_tabs_margin`]); material-3's and windows-11's margin is 6.
+    /// Where it states one, the bar begins at the panel's edge.
+    #[test]
+    fn the_page_tabs_keep_the_container_margin_without_a_tab_layout() {
+        // windows-11's bar keeps 4 more for its open tab's flares.
+        for (preset, margin, flares) in [
+            ("material-3", 6.0, 0.0),
+            ("windows-11", 6.0, 4.0),
+            ("macos-tahoe", 0.0, 0.0),
+            ("kde-breeze", 0.0, 0.0),
+            ("adwaita", 0.0, 0.0),
+        ] {
+            let state = basic_installed(preset, false);
+            let r = state.shown();
+            assert!(near(page_tabs_margin(r), margin), "{preset}");
+            let (rects, _) = drawn_frame(&state);
+            let panel = listed(&rects, "chrome.content");
+            let bar = listed(&rects, "chrome.page_tabs");
+            if r.tab.layout.is_some() {
+                assert!(near(bar.x, panel.x), "{preset}: {bar:?} in {panel:?}");
+                continue;
+            }
+            let tab = listed(&rects, "chrome.page_tabs.basic");
+            let menu = listed(&rects, "chrome.page_tabs.menu");
+            let rule = listed(&rects, "chrome.page_tabs.rule");
+            assert!(
+                near(tab.x, panel.x + margin + flares),
+                "{preset}: {tab:?} in {panel:?}"
+            );
+            assert!(
+                near(menu.x + menu.width + margin, panel.x + panel.width),
+                "{preset}: the menu {menu:?} in {panel:?}"
+            );
+            assert!(
+                near(rule.x, panel.x) && near(rule.width, panel.width),
+                "{preset}: the rule {rule:?} in {panel:?}"
+            );
+        }
+    }
+
     /// G3 T13 (D1): the Basic page's column rule makes room for both
     /// flares: under windows-11, whose widest fixed-width control is its two
     /// tabs, 200 wide, a content panel five 204-wide columns wide holds five
@@ -43138,7 +43449,7 @@ mod tests {
             (
                 "basic.page",
                 "basic_tabs_width: room for both flares in the tab bar a column holds \
-                 (TabBar::shrink_width)",
+                 (TabBar::alone_shrink_width)",
             ),
         ] {
             assert_eq!(route(&state, id, key), want, "{id}");
@@ -44071,6 +44382,66 @@ mod tests {
                         "{mode:?}: {dumped} is recorded at {found:?}, the label drawn at {text:?}"
                     )),
                 }
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// The parity run of 0.8.3: under material-3, light and dark, the Basic
+    /// list's third row, the disabled one at the frame's foot under its
+    /// rounded corners, showed no label ("no glyph" in the capture). Each
+    /// row's label box shows its text: more than one colour in it.
+    #[test]
+    fn every_basic_list_row_shows_its_label() {
+        let mut faults = Vec::new();
+        for dark in [false, true] {
+            let state = basic_installed("material-3", dark);
+            let (image, rects, scale) = basic_frame(&state);
+            for id in [
+                "basic.list.row_1.text",
+                "basic.list.row_2.text",
+                "basic.list.row_3.text",
+            ] {
+                let Some(text) = rects.get(id) else {
+                    faults.push(format!("dark {dark}: {id} is not drawn"));
+                    continue;
+                };
+                let mut colours = std::collections::BTreeSet::new();
+                let rows = (text.y * scale).ceil() as u32..((text.y + text.height) * scale) as u32;
+                for y in rows.filter(|y| *y < image.height()) {
+                    let columns =
+                        (text.x * scale).ceil() as u32..((text.x + text.width) * scale) as u32;
+                    for x in columns.filter(|x| *x < image.width()) {
+                        colours.insert(image.get_pixel(x, y).0);
+                    }
+                }
+                if colours.len() < 2 {
+                    faults.push(format!("dark {dark}: {id} at {text:?} shows {colours:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// Under every preset, light and dark, iced's wgpu renderer cuts nothing
+    /// on the Basic page to another layer's clip than its own, as it cut the
+    /// disabled list row's label under material-3 and ios-13: read from the
+    /// software renderer's layers, which this renderer draws each as it is.
+    #[test]
+    fn nothing_on_the_basic_page_is_cut_by_anothers_layer() {
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let state = basic_installed(preset, dark);
+            let mut renderer = match merged_layers::software() {
+                Ok(renderer) => renderer,
+                Err(error) => panic!("{error}"),
+            };
+            let mut ui = operable(&state, Default::default(), &mut renderer);
+            let _ = drawn(&mut ui, &mut renderer, &theme(&state));
+            let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+            match merged_layers::moved_clips(&mut renderer, size) {
+                Ok(moved) if moved.is_empty() => {}
+                found => faults.push(format!("{preset} dark={dark}: {found:?}")),
             }
         }
         assert!(faults.is_empty(), "{faults:#?}");
@@ -48834,6 +49205,50 @@ mod tests {
         assert_eq!(rect("chrome.status_bar").height, 38.0, "the status bar");
     }
 
+    /// The parity run of 0.8.3: the status bar's side-panel toggle is at
+    /// least as tall as a flat button ([`flat_least`]), as the gpui and egui
+    /// showcases' toggles are, under every bundled preset in both modes;
+    /// under adwaita (34) and material-3 (40) that least height is more than
+    /// the icon and the padding give, 26 and 36 before.
+    #[test]
+    fn the_status_toggle_is_at_least_a_flat_buttons_height() {
+        let mut faults = Vec::new();
+        let mut floored = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let state = loaded(preset, dark);
+            let Some(least) = flat_least(state.shown())[1] else {
+                continue;
+            };
+            let (drawn, _) = drawn_frame(&state);
+            let (Some(toggle), Some(icon)) = (
+                drawn.get("chrome.status_bar.toggle"),
+                drawn.get("chrome.status_bar.toggle.icon"),
+            ) else {
+                faults.push(format!(
+                    "{preset} {dark}: the toggle or its icon is not drawn"
+                ));
+                continue;
+            };
+            if toggle.height < least - 0.001 {
+                faults.push(format!(
+                    "{preset} {dark}: the toggle is {}px tall, a flat button {least}px",
+                    toggle.height
+                ));
+            }
+            let padded = icon.height + ghost_padding(state.shown()).y();
+            if padded < least - 0.001 && !floored.contains(&preset) {
+                floored.push(preset);
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+        for preset in ["adwaita", "material-3"] {
+            assert!(
+                floored.contains(&preset),
+                "{preset}'s flat button is no taller than its toggle's icon and padding"
+            );
+        }
+    }
+
     /// Parity group I-6: under kde-breeze each of the Basic table's two
     /// columns is half the view inside the table's frame
     /// ([`table_view_width`]), 83 wide, as gpui's halves of 166.
@@ -49380,8 +49795,9 @@ mod tests {
             );
             let strip = rect("chrome.page_tabs");
             let first = rect("chrome.page_tabs.basic");
-            // From the tab widget's own place, no container margin: K814's
-            // framed tab 0 at x 1 under kde-breeze, its bar's padding.
+            // Where the theme states a `tab.layout`, from the tab widget's own
+            // place, no container margin: K814's framed tab 0 at x 1 under
+            // kde-breeze, its bar's padding; else in by the container margin.
             // Under GTK's notebook the page tabs overflow the window: a scroll
             // button at the leading end, no bar padding there, the first tab
             // 1 under it (GN-77).
@@ -49389,7 +49805,8 @@ mod tests {
                 Some(native_theme::TabLayout::GtkNotebook) => {
                     next.tab.scroll_button(WidgetState::NONE).min_size[0].unwrap_or_default() - 1.0
                 }
-                _ => flares + lead,
+                Some(_) => flares + lead,
+                None => next_margin.unwrap_or_default() + flares + lead,
             };
             assert!(
                 near(first.x - strip.x, inset),
@@ -51430,7 +51847,11 @@ mod tests {
             // A chrome icon button's content is its icon (`chrome_icon`), and
             // the page tabs' menu button's is its caret icon, or where the
             // icon theme has none a line.
-            let icon = label == "icon)" || label == "caret)";
+            // Either may stand first in a call that floors it.
+            let icon = ["icon", "caret"].iter().any(|name| {
+                let rest = label.strip_prefix(name);
+                rest.is_some_and(|rest| rest.starts_with([')', ',']))
+            });
             // [`themed_button`]'s label is its caller's line.
             let handed = label.starts_with("label(),");
             // An expander header's content where the connector maps none
