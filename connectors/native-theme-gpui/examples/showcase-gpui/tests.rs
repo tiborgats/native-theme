@@ -33299,7 +33299,7 @@ fn the_disabled_tool_buttons_icon_is_the_grey_of_the_enabled_one(cx: &mut TestAp
         );
         assert!(
             info.as_ref()
-                .is_some_and(|info| claim_by_role(info, "icon").is_none()),
+                .is_some_and(|info| info.colors.iter().all(|claim| claim.role != "icon")),
             "dark {dark}: Save's info claims a colour for its icon: {info:?}"
         );
         #[cfg(feature = "widgets")]
