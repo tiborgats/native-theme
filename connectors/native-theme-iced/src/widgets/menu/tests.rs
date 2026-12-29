@@ -242,6 +242,69 @@ fn a_disabled_rows_icon_is_its_grey_at_half() -> TestResult {
     Ok(())
 }
 
+/// A disabled row is dimmed once: under adwaita its label, its shortcut, its
+/// check box and its icon, in the label's colour or in its own, are each an
+/// enabled row's at `colors.disabled_opacity` over the panel, pixel for
+/// pixel; under kde-breeze and material-3, whose disabled label has a colour
+/// of its own, no opacity stands on top of it.
+#[test]
+fn a_disabled_row_is_dimmed_once() -> TestResult {
+    let square = svg::Handle::from_memory(
+        br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##
+            .as_slice(),
+    );
+    for (what, r, dim) in crate::widgets::list::tests::dimming() {
+        let look = menu_look(&r)?;
+        let Some(dim) = dim else {
+            assert_eq!(look.dim.label, None, "{what}: the label");
+            assert_eq!(look.shortcut_dim.label, None, "{what}: the shortcut");
+            continue;
+        };
+        for icon in [
+            Icon::in_own_colors(square.clone()),
+            Icon::in_text_color(square.clone()),
+        ] {
+            let row = |on: bool| {
+                Entry::new(&r, "Gone")
+                    .shortcut("Ctrl+G")
+                    .check(Some(CheckKind::Check(true)))
+                    .icon(icon.clone())
+                    .on_press_maybe(on.then_some(()))
+            };
+            let mut window = bar_of(&r, vec![row(true), row(false)])?;
+            let file = *titles(&window).first().ok_or("no title")?;
+            let _ = click(&mut window, file.center());
+            let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+            let shot = shot(&mut window, mouse::Cursor::Unavailable);
+            let [on, off] = menu.rows.as_slice() else {
+                return Err("not two rows".into());
+            };
+            let (width, height) = (on.width as u32, on.height as u32);
+            let pixel = |row: &Rectangle, x: u32, y: u32| {
+                window.pixel(&shot, 1.0, row.x as u32 + x, row.y as u32 + y)
+            };
+            let ground = pixel(on, 1, height / 2).ok_or("no ground")?;
+            // Inside the row's padding: the panel's line and rounded corners
+            // lie over the first row's own.
+            let padding = r.menu.item(WidgetState::NONE).padding;
+            let columns = padding.left as u32..width - padding.right as u32;
+            let mut inked = 0;
+            for (x, y) in (0..height).flat_map(|y| columns.clone().map(move |x| (x, y))) {
+                let (on, off) = pixel(on, x, y).zip(pixel(off, x, y)).ok_or("no pixel")?;
+                inked += usize::from(!near(on, ground));
+                let [red, green, blue] = on;
+                let want = shown(Color::from_rgb8(red, green, blue).scale_alpha(dim), ground);
+                assert!(
+                    near(off, want),
+                    "{what}: {off:?} at {x}, {y}, not {on:?} at {dim} over {ground:?}"
+                );
+            }
+            assert!(inked > 256, "{what}: {inked} pixels drawn");
+        }
+    }
+    Ok(())
+}
+
 /// The panel starts at its title's foot and its left edge (spec I9): its
 /// top padding and line lie between the title and the first row.
 #[test]
@@ -1462,6 +1525,88 @@ fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
     Ok(())
 }
 
+/// A title's side `menu_bar.item(NONE).padding` leaves unstated is the
+/// rows', `menu.item(NONE).padding`'s, as under material-3, windows-11 and
+/// the macOS presets, which state a menu's row and no bar's title; iced's
+/// button padding where both are unstated.
+#[test]
+fn a_title_without_a_padding_takes_the_rows() -> TestResult {
+    let own = iced_widget::button::DEFAULT_PADDING;
+    let mut rows = Vec::new();
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let title: El<'_> = Element::new(Swatch(16.0));
+        let entries = vec![Entry::new(&r, "Zoom").on_press_maybe(Some(()))];
+        let window = Window::new(framed(bar(&r, vec![(title, entries)])?, None), SIZE)?;
+        let titles = titles(&window);
+        let [bar_top, bar_right, bar_bottom, bar_left] =
+            crate::padding_of(&r.menu_bar.item(WidgetState::NONE));
+        let [top, right, bottom, left] = crate::padding_of(&r.menu.item(WidgetState::NONE));
+        if bar_left.is_none() && left.is_some() {
+            rows.push(*preset);
+        }
+        let side = |bar: Option<f32>, row: Option<f32>, own| bar.or(row).unwrap_or(own);
+        let want = Size::new(
+            16.0 + side(bar_left, left, own.left) + side(bar_right, right, own.right),
+            16.0 + side(bar_top, top, own.top) + side(bar_bottom, bottom, own.bottom),
+        );
+        let drawn = titles.first().ok_or("no title")?.size();
+        assert!(
+            (drawn.width - want.width).abs() < 1e-3 && drawn.height >= want.height - 1e-3,
+            "{preset:?}: {drawn:?}, not {want:?}"
+        );
+    }
+    for preset in [Preset::Material3, Preset::Windows11] {
+        assert!(rows.contains(&preset), "{preset:?}: {rows:?}");
+    }
+    Ok(())
+}
+
+/// Where the theme states nothing of its titles (windows-11, the macOS
+/// presets, material-3), a title under the pointer and an open one are lit
+/// and rounded as a menu's row; where it states them, by their own parts
+/// alone.
+#[test]
+fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
+    use iced_widget::button::Status;
+    let lit = |r: &ResolvedTheme, open| -> Mapped<_> {
+        let style = title_style(r, 0, Rc::new(Cell::new(open)))?;
+        let style = style(
+            &Theme::Light,
+            if open.is_some() {
+                Status::Active
+            } else {
+                Status::Hovered
+            },
+        );
+        Ok((style.background, style.text_color, style.border.radius))
+    };
+    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            let row = r.menu.item(WidgetState::HOVER);
+            let fill = crate::state_fill_of(&row, "fill")?.ok_or("no lit row")?;
+            let radius = crate::radius_of(&r.menu.item(WidgetState::NONE))
+                .or_else(|| crate::radius_of(&r.menu.panel(WidgetState::NONE)));
+            for open in [None, Some(0)] {
+                let (background, label, corners) = lit(&r, open)?;
+                assert_eq!(background, Some(Background::Color(fill)), "{what} {open:?}");
+                if let Some(radius) = radius {
+                    assert_eq!(corners, iced_core::border::radius(radius), "{what}");
+                }
+                if let Some(text) = state_text_color_of(&r.menu.item_label(WidgetState::HOVER)) {
+                    assert_eq!(label, text, "{what} {open:?}");
+                }
+            }
+        }
+    }
+    let r = kde();
+    let fill = crate::state_fill_of(&r.menu_bar.item(WidgetState::HOVER), "fill")?;
+    assert_eq!(lit(&r, None)?.0, fill.map(Background::Color), "kde-breeze");
+    Ok(())
+}
+
 /// Review 54, S2: the bar draws its stroke on each side the theme states,
 /// inside it: adwaita's 1 px line of `menu_bar.bar(NONE)` on the bar's
 /// bottom row, over its fill (GN-48), the row above it the fill alone, and
@@ -1505,6 +1650,46 @@ fn the_bar_draws_its_stated_line_along_the_bottom() -> TestResult {
         ] {
             let got = window.pixel(&pixels, 1.0, x, y);
             assert!(close(got, want, 1.0), "{state:?}, {what}: {got:?}");
+        }
+    }
+    Ok(())
+}
+
+/// GN-48: adwaita's line runs along the whole row the bar stands in, its
+/// titles at the row's start, at the right end from right to left; a bar
+/// with no line stated (kde-breeze's, K950) is as wide as its titles. The
+/// enabled bar and the disabled one alike.
+#[test]
+fn a_bar_with_a_line_is_as_wide_as_its_row() -> TestResult {
+    use crate::widgets::text_field::tests::Swatch;
+    for (preset, wide) in [(Preset::Adwaita, true), (Preset::KdeBreeze, false)] {
+        for direction in [native_theme::Direction::Ltr, native_theme::Direction::Rtl] {
+            let context = ThemeContext::light().with_direction(direction);
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            for enabled in [true, false] {
+                let case = format!("{preset:?}, {direction:?}, enabled: {enabled}");
+                let element = if enabled {
+                    bar(&r, vec![(title("File"), file_rows(&r))])?
+                } else {
+                    bar_disabled(&r, vec![El::new(Swatch(16.0))])?
+                };
+                let row = iced_widget::container(element).width(SIZE.width);
+                let window = Window::new(row.into(), SIZE)?;
+                let shown = Layout::new(&window.node)
+                    .children()
+                    .next()
+                    .ok_or("no bar")?;
+                assert_eq!(shown.bounds().width == SIZE.width, wide, "{case}");
+                // The first title, however deep it lies: the innermost box
+                // that is no wider than the row's half.
+                let mut inner = shown;
+                while inner.bounds().width > SIZE.width / 2.0 {
+                    inner = inner.children().next().ok_or("no title")?;
+                }
+                let end = inner.bounds().x + inner.bounds().width;
+                let right = wide && direction == native_theme::Direction::Rtl;
+                assert_eq!((end - SIZE.width).abs() < 1.0, right, "{case}: ends {end}");
+            }
         }
     }
     Ok(())

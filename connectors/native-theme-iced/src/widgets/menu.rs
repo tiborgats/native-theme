@@ -34,17 +34,20 @@ use native_theme::{
 #[cfg(test)]
 use super::baseline::line_top;
 use super::button::{Button, Icon};
-use super::checkbox::{Control, IndicatorFades, ToggleLook, draw_indicator, toggle_look};
+use super::checkbox::{
+    Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
+};
 use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
 use super::mnemonic::mnemonic_key;
+use super::row::Dim;
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn};
-use crate::toolkit::styles::in_state;
+use crate::toolkit::styles::{composite_over, in_state};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 
@@ -259,6 +262,11 @@ pub(crate) struct MenuLook {
     shortcuts: [Option<Color>; 4],
     icons: [MarkPaint; 4],
     arrows: [MarkPaint; 4],
+    /// What dims a disabled row's label, its mark and its icon.
+    dim: Dim,
+    /// What dims its shortcut: the label's where the theme states no colour
+    /// of its own for it.
+    shortcut_dim: Dim,
     label: TextLook,
     /// The shortcut's text: `menu.shortcut(NONE)`'s size, line and face
     /// where stated, the label's where not.
@@ -288,6 +296,9 @@ pub(crate) struct MenuLook {
     arrow_column: Option<[f32; 2]>,
     /// The check box's and the radio button's looks.
     toggles: (ToggleLook, ToggleLook),
+    /// The opaque colour under a disabled row's box, which is faded over it;
+    /// `None` where the panel's fill is unstated or translucent.
+    disabled_ground: Option<Color>,
     /// The panel's side padding (`menu.panel(NONE)`, else `popover.panel`'s,
     /// as the 0.8.0 spec's §5 keeps it) and its line, left and right, which
     /// each entry insets itself by; on a side neither states,
@@ -410,6 +421,20 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         row(WidgetState::DISABLED, "menu.item(DISABLED)")?,
     ];
     let source = crate::mapping::styles::aw::menu_source(r)?;
+    let [_, _, _, disabled_row] = &rows;
+    let disabled_ground = source.panel.filter(|panel| panel.a >= 1.0).map(|panel| {
+        disabled_row
+            .fill()
+            .map_or(panel, |fill| composite_over(fill, panel))
+    });
+    let toggles = (
+        toggle_look(r, Control::Checkbox)?,
+        toggle_look(r, Control::Radio)?,
+    );
+    if disabled_ground.is_none() {
+        fade_needs_window(&toggles.0)?;
+        fade_needs_window(&toggles.1)?;
+    }
     let own = aw_own();
     let line = source.frame_width.unwrap_or(own.menu_border.width);
     let [top, right, bottom, left] = padding_of(&m.panel(WidgetState::NONE));
@@ -485,6 +510,13 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         |stated: bool, size: f32| Some(size).filter(|s| stated && s.is_finite() && *s > 0.0);
     let label = TextLook::of(r, &m.item_label(WidgetState::NONE));
     let rtl = r.context.direction == Direction::Rtl;
+    let off = WidgetState::DISABLED;
+    let dim = Dim::of(r, off, |state| m.item_label(state), |state| m.icon(state));
+    let shortcut_dim = if text_color_of(&m.shortcut(off)).is_some() {
+        Dim::of(r, off, |state| m.shortcut(state), |state| m.icon(state))
+    } else {
+        dim
+    };
     let bare_trailing = match m.trailing_padding_without_shortcuts {
         Some(room) if !(room.is_finite() && room >= 0.0) => {
             return Err(crate::Unmapped("menu.trailing_padding_without_shortcuts"));
@@ -496,6 +528,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         labels: STATES.map(|q| text_color_of(&m.item_label(q))),
         shortcuts: STATES.map(|q| text_color_of(&m.shortcut(q))),
         icons: STATES.map(|q| MarkPaint::of(&m.icon(q))),
+        dim,
+        shortcut_dim,
         arrows: STATES.map(|q| MarkPaint::of(&m.submenu_arrow(q))),
         label,
         shortcut: TextLook::stated_over(r, &m.shortcut(WidgetState::NONE), label),
@@ -519,10 +553,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         check_column: m.check_column,
         label_inset: m.label_inset,
         arrow_column: m.arrow_column,
-        toggles: (
-            toggle_look(r, Control::Checkbox)?,
-            toggle_look(r, Control::Radio)?,
-        ),
+        toggles,
+        disabled_ground,
         inset: [side(left, p_left), side(right, p_right)],
         vertical: [side(top, p_top), side(bottom, p_bottom)],
         separator,
@@ -1348,7 +1380,13 @@ impl<Message> EntryWidget<Message> {
             crate::scale::with_widget(item, || paint_part(renderer, item, part));
         }
         let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
-        let color = pick(&look.labels).map_or(text_color, ink);
+        let undimmed = pick(&look.labels).map_or(text_color, ink);
+        let (dim, shortcut_dim) = if self.enabled() {
+            Default::default()
+        } else {
+            (look.dim, look.shortcut_dim)
+        };
+        let color = dim.ink(undimmed);
         let centre = item.center_y();
         let (icons, checks) = {
             let shared = self.shared.borrow();
@@ -1393,7 +1431,7 @@ impl<Message> EntryWidget<Message> {
                     at,
                     (toggle, control),
                     (state, &IndicatorFades::default()),
-                    |state| toggle.at(state).cloned(),
+                    |state| toggle.faded_at(state, look.disabled_ground),
                     color,
                     viewport,
                 );
@@ -1408,7 +1446,8 @@ impl<Message> EntryWidget<Message> {
                 height: side,
             };
             let paint = look.icons.get(i).copied().unwrap_or_default();
-            let text = (!icon.own_colors).then_some(color);
+            let paint = dim.icon(paint, icon.own_colors);
+            let text = (!icon.own_colors).then_some(undimmed);
             paint.draw_icon(renderer, &icon.handle, text, at, clip);
         }
         let width = if look.rtl {
@@ -1436,7 +1475,7 @@ impl<Message> EntryWidget<Message> {
                 renderer,
                 shortcut,
                 Point::new(self.shortcut_x(renderer, item, shortcut), shortcut_middle),
-                pick(&look.shortcuts).map_or(color, ink),
+                shortcut_dim.ink(pick(&look.shortcuts).map_or(undimmed, ink)),
                 clip,
             );
         }
@@ -2107,7 +2146,12 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
 /// one under the pointer, asked with `HOVER` too; rounded by
 /// `menu_bar.item(NONE).corners`; each property a status leaves unstated
-/// iced's own flat button's (`button::text`), not a menu row's.
+/// iced's own flat button's (`button::text`), not a menu row's. Where the
+/// theme states nothing of its titles, neither `menu_bar.item(HOVER)` nor
+/// its label (windows-11, the macOS presets, material-3), a title under the
+/// pointer or open is lit as a menu's row, by `menu.item(HOVER).fill`
+/// lettered `menu.item_label(HOVER).color`, and rounded by
+/// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`.
 fn title_style(
     r: &ResolvedTheme,
     index: usize,
@@ -2116,12 +2160,27 @@ fn title_style(
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
     use iced_widget::button::{self, Status};
-    let b = &r.menu_bar;
+    let (b, m) = (&r.menu_bar, &r.menu);
     let label = text_color_of(&b.item_label(WidgetState::NONE));
-    let hover = state_fill_of(&b.item(WidgetState::HOVER), "menu_bar.item(HOVER).fill")?;
+    let lit = b.item(WidgetState::HOVER);
+    let lit_label = b.item_label(WidgetState::HOVER);
+    // A theme that says nothing of its titles lights them as its rows.
+    let (hover, hover_label, corners) = if lit.stated.is_empty() && lit_label.stated.is_empty() {
+        let (item, panel) = (m.item(WidgetState::NONE), m.panel(WidgetState::NONE));
+        (
+            state_fill_of(&m.item(WidgetState::HOVER), "menu.item(HOVER).fill")?,
+            state_text_color_of(&m.item_label(WidgetState::HOVER)),
+            radius_of(&item).or_else(|| radius_of(&panel)),
+        )
+    } else {
+        (
+            state_fill_of(&lit, "menu_bar.item(HOVER).fill")?,
+            state_text_color_of(&lit_label),
+            radius_of(&b.item(WidgetState::NONE)),
+        )
+    };
     let open_fill =
         state_fill_of(&b.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill")?.or(hover);
-    let hover_label = state_text_color_of(&b.item_label(WidgetState::HOVER));
     let open_label = state_text_color_of(&b.item_label(WidgetState::OPEN)).or(hover_label);
     let disabled = |state: WidgetState, home: &'static str| -> Mapped<_> {
         let label = state_text_color_of(&b.item_label(state));
@@ -2134,7 +2193,6 @@ fn title_style(
             "menu_bar.item(HOVER|DISABLED).fill",
         )?,
     ];
-    let radius = radius_of(&b.item(WidgetState::NONE));
     Ok(move |theme: &Theme, status: Status| {
         let shown = match status {
             Status::Disabled => status,
@@ -2161,7 +2219,7 @@ fn title_style(
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
             ),
-            border: match radius {
+            border: match corners {
                 Some(radius) => own.border.rounded(radius),
                 None => own.border,
             },
@@ -2177,7 +2235,8 @@ fn title_style(
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
 /// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides,
 /// draws its stroke on each side it states, inside it and over its fill
-/// (adwaita's line along the bottom, GN-48), and its titles stand
+/// (adwaita's line along the bottom, GN-48), as wide as the row it stands
+/// in where it has one and as its titles where not, and its titles stand
 /// `menu_bar.item_gap` apart, each where stated, else none, as `iced_aw`'s;
 /// a title's menu opens at its foot, lowered by
 /// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
@@ -2360,22 +2419,39 @@ where
         bar = bar.spacing(gap);
     }
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
-    lined(
-        r.menu_bar.bar(WidgetState::NONE),
-        "menu_bar.bar(NONE)",
-        Element::new(Titles {
-            content: bar.into(),
-            open,
-            empty,
-            keys: keys.into(),
-            marks: marks.into(),
-            spots,
-            delay: wait(r.timings.menu_hover_open_ms),
-            close: wait(r.timings.menu_hover_close_ms),
-            enabled: true,
-            look: Some(look),
-        }),
-    )
+    let part = r.menu_bar.bar(WidgetState::NONE);
+    let titles = Element::new(Titles {
+        row: row_of(&part, look.rtl),
+        content: bar.into(),
+        open,
+        empty,
+        keys: keys.into(),
+        marks: marks.into(),
+        spots,
+        delay: wait(r.timings.menu_hover_open_ms),
+        close: wait(r.timings.menu_hover_close_ms),
+        enabled: true,
+        look: Some(look),
+    });
+    lined(part, "menu_bar.bar(NONE)", titles)
+}
+
+/// The end of its row the bar `part` has its titles at, where it is as wide
+/// as the row: where it has a line, which runs along the whole row and not
+/// under the titles alone, as a GtkPopoverMenuBar's does (GN-48).
+fn row_of(part: &PartStyle, rtl: bool) -> Option<Side> {
+    (!matches!(part.stroke, native_theme::Stroke::None)).then_some(if rtl {
+        Side::Right
+    } else {
+        Side::Left
+    })
+}
+
+/// An end of a menu bar's row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
 }
 
 /// A [`mnemonic_bar`]'s title: the text its label shows, laid out as the
@@ -2471,10 +2547,11 @@ where
         + image::Renderer<Handle = image::Handle>
         + 'a,
 {
-    let padding = stated_sides(
-        &r.menu_bar.item(WidgetState::NONE),
+    let rows = stated_sides(
+        &r.menu.item(WidgetState::NONE),
         iced_widget::button::DEFAULT_PADDING,
     );
+    let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), rows);
     let style = title_style(r, index, Rc::clone(open))?;
     Ok(Button::of_style(style, padding, title, enabled))
 }
@@ -2569,23 +2646,22 @@ where
         &r.menu_bar.bar(WidgetState::DISABLED),
         "menu_bar.bar(DISABLED).fill",
     )?;
+    let part = r.menu_bar.bar(WidgetState::DISABLED);
     let bar = MenuBar::new(roots).style(crate::toolkit::styles::aw::menu_from(&source));
-    lined(
-        r.menu_bar.bar(WidgetState::DISABLED),
-        "menu_bar.bar(DISABLED)",
-        Element::new(Titles {
-            content: bar.into(),
-            open: pointed,
-            empty: Vec::new(),
-            keys: Rc::from([]),
-            marks: Rc::from([]),
-            spots,
-            delay: None,
-            close: None,
-            enabled: false,
-            look: None,
-        }),
-    )
+    let titles = Element::new(Titles {
+        row: row_of(&part, look.rtl),
+        content: bar.into(),
+        open: pointed,
+        empty: Vec::new(),
+        keys: Rc::from([]),
+        marks: Rc::from([]),
+        spots,
+        delay: None,
+        close: None,
+        enabled: false,
+        look: None,
+    });
+    lined(part, "menu_bar.bar(DISABLED)", titles)
 }
 
 /// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
@@ -2659,6 +2735,9 @@ where
 /// cell holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
+    /// Where the bar is as wide as its row, the end its titles stand at
+    /// ([`row_of`]); else it is as wide as its titles.
+    row: Option<Side>,
     open: Rc<Cell<Option<usize>>>,
     /// Whether each title, from the bar's left edge, has no entries.
     empty: Vec<bool>,
@@ -3138,11 +3217,15 @@ where
     }
 
     fn size(&self) -> Size<Length> {
-        self.content.as_widget().size()
+        let bar = self.content.as_widget().size();
+        match self.row {
+            Some(_) => Size::new(Length::Fill, bar.height),
+            None => bar,
+        }
     }
 
     fn size_hint(&self) -> Size<Length> {
-        self.content.as_widget().size_hint()
+        self.size()
     }
 
     fn layout(
@@ -3151,10 +3234,24 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        match tree.children.first_mut() {
-            Some(child) => self.content.as_widget_mut().layout(child, renderer, limits),
-            None => layout::Node::new(Size::ZERO),
-        }
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let bar = self.content.as_widget_mut().layout(child, renderer, limits);
+        let width = limits.max().width;
+        let room = width - bar.size().width;
+        // `iced_aw` lays a bar no wider than its titles, `Fill` too.
+        let moved = match self.row {
+            Some(side) if width.is_finite() && room > 0.0 => match side {
+                Side::Left => 0.0,
+                Side::Right => room,
+            },
+            _ => return bar,
+        };
+        let titles = (bar.children().iter())
+            .map(|title| title.clone().translate(Vector::new(moved, 0.0)))
+            .collect();
+        layout::Node::with_children(Size::new(width, bar.size().height), titles)
     }
 
     fn draw(
