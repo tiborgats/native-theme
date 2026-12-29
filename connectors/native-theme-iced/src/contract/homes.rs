@@ -1158,14 +1158,9 @@ impl Reading {
         );
         x.accessor(
             "crate::widgets::Table (grid, stripes)",
-            table.as_ref().map(|look| {
-                (
-                    look.grid_shown,
-                    look.grid_width,
-                    look.grid_color,
-                    look.stripes,
-                )
-            }),
+            table
+                .as_ref()
+                .map(|look| (look.grid, look.grid_width, look.grid_color, look.stripes)),
         );
         x.accessor(
             "crate::widgets::Table (header room, line, least height)",

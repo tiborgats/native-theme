@@ -52,11 +52,25 @@ use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
 use crate::scale::{device_scale, span};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
-/// iced's own table's grid line, each way: its `Table::new` sets
-/// `separator_x` and `separator_y` to 1.0 (iced_widget 0.14.2
-/// `src/table.rs`); the grid where the theme does not state whether one is
-/// shown.
-const ICED_TABLE_SEPARATOR: f32 = 1.0;
+/// The width of each line of a table's grid, none where that line is not
+/// drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Grid {
+    /// The line between two columns.
+    side: Option<f32>,
+    /// The line at each row's foot.
+    foot: Option<f32>,
+}
+
+impl Grid {
+    /// A grid `width` wide with every line.
+    fn whole(width: f32) -> Self {
+        Self {
+            side: Some(width),
+            foot: Some(width),
+        }
+    }
+}
 
 /// The homes of `list.container` in the states of
 /// [`super::rows::FRAME`], queried as a table.
@@ -479,12 +493,14 @@ pub(crate) struct TableLook {
     /// `list.row(NONE).min_size[1]`, where stated: a row's least height,
     /// its grid line included.
     pub(crate) min_height: Option<f32>,
-    /// Whether the grid is shown: `list.grid_shown`, else iced's own
-    /// table's, shown.
-    pub(crate) grid_shown: bool,
+    /// The grid's lines the theme has drawn: every one where
+    /// `list.grid_shown` says so, or is unstated beside a stated
+    /// `list.grid_width`; none where it says it is not shown; where the
+    /// theme states neither (windows-11, the macOS presets, material-3),
+    /// the line between two columns alone.
+    pub(crate) grid: Grid,
     /// The grid's width: `list.grid_width` (kde-breeze 1, K818), else
-    /// `separator.thickness` where the theme states whether a grid is
-    /// shown, else iced's own table's ([`ICED_TABLE_SEPARATOR`]).
+    /// `separator.thickness`.
     pub(crate) grid_width: f32,
     /// `list.grid_color`.
     pub(crate) grid_color: Color,
@@ -530,8 +546,8 @@ pub(crate) struct TableLook {
     /// the grid of such a theme has none after the last column.
     rest_line: Option<Color>,
     /// The colour of the line along the headers' foot, the empty rest's
-    /// too, where `list.header(NONE)` states no line: the grid's
-    /// ([`header_grid`]).
+    /// too, where `list.header(NONE)` states no line: the
+    /// [`Self::rest_line`]'s, else the grid's ([`header_grid`]).
     header_foot: Option<Color>,
     /// What dims a disabled table's titles and sort arrows.
     header_dim: Dim,
@@ -716,7 +732,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let [line_top, line_right, line_bottom, line_left] = header_look.line_sides();
     let header_foot = (!header.stated.contains(PartStated::STROKE))
         .then(|| header_grid(l, q(always)).map(crate::to_color))
-        .flatten();
+        .flatten()
+        .map(|grid| rest_line.unwrap_or(grid));
     let line_bottom = match header_foot {
         Some(_) => r.separator.thickness,
         None => line_bottom,
@@ -758,6 +775,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         .grid_color_disabled
         .filter(|_| !enabled)
         .unwrap_or(l.grid_color);
+    let grid_width = match l.grid_width {
+        Some(width) if width.is_finite() && width >= 0.0 => width,
+        Some(_) => return Err(Unmapped("list.grid_width")),
+        None => r.separator.thickness,
+    };
     let ring =
         |flags: WidgetState| part_ring_look(r, &l.container(q(flags)), RingHomes::LIST, radius);
     Ok(TableLook {
@@ -768,13 +790,15 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         focus,
         content: crate::padding_with(&row, 0.0, Padding::ZERO),
         min_height: row.min_size[1],
-        grid_shown: l.grid_shown.unwrap_or(true),
-        grid_width: match (l.grid_width, l.grid_shown) {
-            (Some(width), _) if width.is_finite() && width >= 0.0 => width,
-            (Some(_), _) => return Err(Unmapped("list.grid_width")),
-            (None, Some(_)) => r.separator.thickness,
-            (None, None) => ICED_TABLE_SEPARATOR,
+        grid: match (l.grid_shown, l.grid_width) {
+            (Some(false), _) => Grid::default(),
+            (Some(true), _) | (None, Some(_)) => Grid::whole(grid_width),
+            (None, None) => Grid {
+                side: Some(grid_width),
+                foot: None,
+            },
         },
+        grid_width,
         grid_color: crate::to_color(grid_color),
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column == Some(false),
@@ -1133,11 +1157,11 @@ where
 /// content the caller's element in `list.item_label`'s colour, inside
 /// `list.row(NONE)`'s padding, centred down the cell. A row is at least
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
-/// The grid, where `list.grid_shown` (else, as iced's own table, shown;
-/// [`Table::grid`] sets it), is each cell's last column and last row in
-/// `list.grid_color`, `list.grid_width` wide where stated, else
-/// `separator.thickness` where the theme states whether it is shown, else
-/// iced's 1 px; the last column's cells have
+/// The grid, where `list.grid_shown` ([`Table::grid`] sets it), is each
+/// cell's last column and last row in `list.grid_color`, `list.grid_width`
+/// wide where stated, else `separator.thickness`; where the theme states
+/// neither whether it is shown nor its width, a line stands between two
+/// columns alone, and one under the headers; the last column's cells have
 /// their far line where `list.grid_line_after_last_column` (kde-breeze,
 /// K256), else, as iced's own table, the lines stand between two columns
 /// alone. Every second row is striped where
@@ -1388,7 +1412,8 @@ where
         self
     }
 
-    /// Whether the grid is shown, in place of the theme's.
+    /// Whether the grid is shown, every line of it or none, in place of the
+    /// theme's.
     #[must_use]
     pub fn grid(mut self, shown: bool) -> Self {
         self.grid = Some(shown);
@@ -1752,7 +1777,11 @@ where
             lengths.push(column.width);
             sorts.push(column.sort);
         }
-        let grid = grid.unwrap_or(look.grid_shown).then_some(look.grid_width);
+        let grid = match grid {
+            Some(true) => Grid::whole(look.grid_width),
+            Some(false) => Grid::default(),
+            None => look.grid,
+        };
         let body = Body {
             rows,
             columns: headers.len(),
@@ -1832,8 +1861,8 @@ struct Panel<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<TableLook>,
     shared: Rc<Shared>,
-    /// The grid line's width where the grid is shown.
-    grid: Option<f32>,
+    /// The grid's lines drawn.
+    grid: Grid,
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
@@ -2259,7 +2288,7 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         let rows: Vec<Rectangle> = body(layout)
             .map(|rows| rows.children().map(|row| row.bounds()).collect())
             .unwrap_or_default();
-        let grid = self.grid.unwrap_or_default();
+        let grid = self.grid.foot.unwrap_or_default();
         let moved = to_column != column;
         match key_move(
             named,
@@ -3391,8 +3420,8 @@ struct Body<'a, Message, Renderer> {
     /// What the table selects; but for its one chosen row, the
     /// [`Panel`] selects at a press on a cell.
     mode: Mode<'a, Message>,
-    /// The grid's width, where it is shown.
-    grid: Option<f32>,
+    /// The grid's lines drawn.
+    grid: Grid,
     stripes: bool,
     look: Arc<TableLook>,
     /// The look of a disabled row's cells: a disabled table's.
@@ -3435,8 +3464,8 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
     /// line at its foot and, where `far` (the line at its far edge is
     /// drawn), that line.
     fn cell_box(&self, cell: Rectangle, far: bool) -> Rectangle {
-        let line = self.grid.unwrap_or_default();
-        let side = if far { line } else { 0.0 };
+        let line = self.grid.foot.unwrap_or_default();
+        let side = self.grid.side.filter(|_| far).unwrap_or_default();
         Rectangle {
             x: if self.look.rtl { cell.x + side } else { cell.x },
             y: cell.y,
@@ -3484,8 +3513,8 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
     {
         let look = &*self.look;
         let scale = crate::scale::current();
-        let edges = look.edge_fills.is_some() && self.grid.is_none();
-        let laid = if self.grid.is_none() && crate::scale::qt_raster() && scale > 1.0 {
+        let edges = look.edge_fills.is_some() && self.grid.foot.is_none();
+        let laid = if self.grid.foot.is_none() && crate::scale::qt_raster() && scale > 1.0 {
             on_device_rows(inside, scale)
         } else {
             inside
@@ -3523,19 +3552,19 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         Renderer: iced_core::Renderer,
     {
         let look = &*self.look;
-        let line = self.grid.unwrap_or_default();
+        let line = self.grid.foot.unwrap_or_default();
         let inside = Rectangle {
             height: (rest.height - line).max(0.0),
             ..rest
         };
         let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
-        if let Some(line) = self.grid {
+        if let Some(line) = self.grid.foot {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
                 Size::new(rest.width, line),
             );
             let (foot, color) = pen_drawn(foot, false, PenAt::Middle, look.grid_color);
-            over_the_parts(renderer, cornered, clip, |renderer| {
+            over_the_parts(renderer, cornered && color.a > 0.0, clip, |renderer| {
                 fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
             });
         }
@@ -3590,7 +3619,8 @@ where
     ) -> layout::Node {
         let look = Arc::clone(&self.look);
         let c = look.content;
-        let line = self.grid.unwrap_or_default();
+        let side = self.grid.side.unwrap_or_default();
+        let line = self.grid.foot.unwrap_or_default();
         let free = layout::Limits::new(Size::ZERO, Size::INFINITE);
         let mut natural = vec![0.0_f32; self.columns];
         let mut children = tree.children.iter_mut();
@@ -3600,7 +3630,7 @@ where
                     break;
                 };
                 let size = cell.as_widget_mut().layout(child, renderer, &free).size();
-                *want = want.max(size.width + c.x() + line);
+                *want = want.max(size.width + c.x() + side);
             }
         }
         self.shared.natural.set(natural.clone());
@@ -3632,7 +3662,7 @@ where
                 let Some(child) = children.next() else {
                     break;
                 };
-                let room = (width - line - c.x()).max(0.0);
+                let room = (width - side - c.x()).max(0.0);
                 nodes.push(Some(cell.as_widget_mut().layout(
                     child,
                     renderer,
@@ -3883,7 +3913,25 @@ where
                     .filter(|(row, at, _)| (*row, *at) == (r, c))
                     .and_then(|(_, _, key)| cell_focus_index(alternate, chosen, pointer, key))
                     .and_then(|i| row_look.focus.get(i)?.as_ref());
-                let any = content.is_some() || focus.is_some() || self.grid.is_some();
+                let far = self.grid.side.filter(|_| lined).map(|line| {
+                    let side = if look.rtl {
+                        cell.x
+                    } else {
+                        cell.x + cell.width - line
+                    };
+                    let far =
+                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height));
+                    pen_drawn(far, true, PenAt::Middle, look.grid_color)
+                });
+                let foot = self.grid.foot.map(|line| {
+                    let foot = Rectangle::new(
+                        Point::new(cell.x, cell.y + cell.height - line),
+                        Size::new(cell.width, line),
+                    );
+                    pen_drawn(foot, false, PenAt::Middle, look.grid_color)
+                });
+                let [far, foot] = [far, foot].map(|line| line.filter(|(_, color)| color.a > 0.0));
+                let any = content.is_some() || focus.is_some() || far.is_some() || foot.is_some();
                 over_the_parts(renderer, cornered && any, clip, |renderer| {
                     if let Some(((element, child), content)) = content {
                         element.as_widget().draw(
@@ -3901,25 +3949,8 @@ where
                     if let Some(focus) = focus {
                         paint_row(renderer, inside, clip, frame, look.inner_radius, focus);
                     }
-                    if let Some(line) = self.grid {
-                        let side = if look.rtl {
-                            cell.x
-                        } else {
-                            cell.x + cell.width - line
-                        };
-                        let far = lined.then(|| {
-                            Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height))
-                        });
-                        let bottom = Rectangle::new(
-                            Point::new(cell.x, cell.y + cell.height - line),
-                            Size::new(cell.width, line),
-                        );
-                        let far =
-                            far.map(|far| pen_drawn(far, true, PenAt::Middle, look.grid_color));
-                        let bottom = pen_drawn(bottom, false, PenAt::Middle, look.grid_color);
-                        for (bounds, color) in far.into_iter().chain([bottom]) {
-                            fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
-                        }
+                    for (bounds, color) in far.into_iter().chain(foot) {
+                        fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
                     }
                 });
             }

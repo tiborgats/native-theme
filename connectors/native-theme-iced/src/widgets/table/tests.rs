@@ -1371,7 +1371,9 @@ fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         );
         Ok(())
     }
-    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    // A line of 1 at each row's foot: rows of 18 and 1.
+    let mut r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    r.list.grid_width = Some(1.0);
     let look = table_look(&r, true)?;
     let radius = look.inner_radius;
     // The table holds no focus: a selected cell, of a plain row or an
@@ -1450,6 +1452,61 @@ fn no_cell_of_a_table_is_cut_by_anothers_layer() -> TestResult {
                          {scale}: {moved:?}",
                         r.context.scheme
                     ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
+}
+
+/// The same with the pointer on a corner cell of the last row in view, a few
+/// pixels of it shown (`no_row_of_a_list_is_cut_by_a_hovered_rows_layer`),
+/// and on one of the first.
+#[test]
+fn no_cell_of_a_table_is_cut_by_a_hovered_cells_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for (grid, shown) in [(None, 3.0), (None, 6.0), (Some(false), 4.0)] {
+                let spec = |height| Spec {
+                    widths: vec![Length::Fill, Length::Fill],
+                    rows: 6,
+                    selected: Some(1),
+                    grid,
+                    height,
+                    ..Spec::default()
+                };
+                let (whole, _) = table_of(&r, spec(Length::Shrink))?;
+                let (_, _, rows) = nodes(&whole);
+                let third = *rows.get(2).and_then(|row| row.first()).ok_or("no cell")?;
+                let (table, _, _) = nodes(&whole);
+                let last = rows
+                    .last()
+                    .and_then(|row| row.first())
+                    .ok_or("no last row")?;
+                let below = table.y + table.height - last.y - last.height;
+                let height = third.y + shown + below - table.y;
+                let (mut window, _) = table_of(&r, spec(Length::Fixed(height)))?;
+                let (_, _, rows) = nodes(&window);
+                for (row, y) in [
+                    (2, third.y + shown / 2.0),
+                    (0, third.y - third.height * 1.5),
+                ] {
+                    for column in [0, 1] {
+                        let cell = *(rows.get(row).and_then(|row| row.get(column)))
+                            .ok_or("no such cell")?;
+                        let pointer = at(Point::new(cell.center_x(), y));
+                        let moved = window.moved_clips_under(1.0, pointer)?;
+                        if !moved.is_empty() {
+                            faults.push(format!(
+                                "{preset:?} {:?}, grid {grid:?}, {shown} of the last row, the \
+                                 pointer on ({row}, {column}): {moved:?}",
+                                r.context.scheme
+                            ));
+                        }
+                    }
                 }
             }
         }
@@ -5492,6 +5549,70 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
     Ok(())
 }
 
+/// A theme that states neither whether a table's grid is shown nor its
+/// width (windows-11, the macOS presets, material-3) has a line between two
+/// columns, `separator.thickness` wide, and none under a row: the rows abut,
+/// each as tall as without a grid; `grid(true)` draws the lines under the
+/// rows too, as wide.
+#[test]
+fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
+    const SCALE: f32 = 2.0;
+    for preset in [
+        Preset::Windows11,
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::Material3,
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));
+            assert_eq!(
+                table_look(&r, true)?.grid_width,
+                r.separator.thickness,
+                "{what}"
+            );
+            let mut heights = Vec::new();
+            for grid in [Some(false), None, Some(true)] {
+                let what = format!("{what}, grid {grid:?}");
+                let spec = Spec {
+                    widths: vec![Length::Fixed(80.0), Length::Fixed(80.0)],
+                    stripes: Some(false),
+                    grid,
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                let (_, _, rows) = nodes(&window);
+                let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+                heights.push(cell.height);
+                let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
+                let device = |x: f32, y: f32| {
+                    let (x, y) = ((x * SCALE).floor(), (y * SCALE).floor());
+                    window.pixel(&shot, SCALE, x as u32, y as u32)
+                };
+                let [red, green, blue] = device(cell.x + 2.0, cell.y + 2.0).ok_or("no ground")?;
+                let ground = Color::from_rgb8(red, green, blue);
+                let line = over(ground, crate::to_color(r.list.grid_color));
+                let between = device(cell.x + cell.width - 0.25, cell.center_y());
+                let foot = device(cell.x + 2.0, cell.y + cell.height - 0.25);
+                for (at, got, drawn) in [
+                    ("between", between, grid != Some(false)),
+                    ("under a row", foot, grid == Some(true)),
+                ] {
+                    let want = if drawn { line } else { ground };
+                    assert!(near(got, want, 2.0), "{what}, {at}: {got:?}");
+                }
+            }
+            let [without, unstated, whole] = heights[..] else {
+                return Err("three tables".into());
+            };
+            assert_eq!(unstated, without, "{what}: no line's room");
+            assert!(whole >= unstated, "{what}: {heights:?}");
+        }
+    }
+    Ok(())
+}
+
 /// K276 (1): with (2, 1) current a press on a column header changes
 /// nothing: from the chosen row nothing is sent and Down then chooses row
 /// 3 in column 1; from the cleared choice (2, 1) stays current and ringed,
@@ -5671,6 +5792,44 @@ fn a_hovered_sections_lines_lie_over_its_own_fill() -> TestResult {
             near(px(&window, &shot, second.center_x(), foot), rest, 2.0),
             "{context:?}: the resting section's bottom line"
         );
+    }
+    Ok(())
+}
+
+/// Under the headers of a theme that states no line of the header's
+/// (material-3) the line is the stated `list.header_separator(NONE).fill`,
+/// as the one between two headers, and the grid's colour where that is
+/// unstated.
+#[test]
+fn the_line_under_the_headers_takes_the_stated_separators_colour() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let separator = ListRule::new()
+        .header_separator(native_theme::PartPatch::new().fill(native_theme::Paint::solid(red)));
+    let theme = || native_theme::Theme::preset(Preset::Material3);
+    let plain = theme().resolve(&ThemeContext::light());
+    let stated = theme()
+        .with_patch(native_theme::ThemePatch::new().list(separator))
+        .resolve(&ThemeContext::light());
+    let grid = crate::to_color(plain.list.grid_color);
+    for (r, line) in [(&plain, grid), (&stated, crate::to_color(red))] {
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(r, spec)?;
+        let (_, headers, _) = nodes(&window);
+        let first = *headers.first().ok_or("no header")?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let foot = first.y + first.height - 1.0;
+        let ground = px(&window, &shot, first.x + 2.0, first.y + 2.0).ok_or("no ground")?;
+        let ground = Color::from_rgb8(ground[0], ground[1], ground[2]);
+        for (what, x, y) in [
+            ("under the headers", first.x + 2.0, foot),
+            ("between two", first.x + first.width - 1.0, first.center_y()),
+        ] {
+            let got = px(&window, &shot, x, y);
+            assert!(near(got, over(ground, line), 2.0), "{what}: {got:?}");
+        }
     }
     Ok(())
 }
