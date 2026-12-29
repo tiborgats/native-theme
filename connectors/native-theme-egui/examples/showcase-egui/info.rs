@@ -789,6 +789,11 @@ pub(crate) const TABLE_FAR_LINE: &str = "egui: per call, where it is true the gr
      and unstated, egui_extras' own lines between two columns alone (native-theme-egui-widgets \
      table::Table)";
 
+/// The route of the menu bar's own line (GN-48).
+pub(crate) const MENU_BAR_LINE: &str = "egui: per call, native-theme-egui paint_edges draws the \
+     bar's line on each side the theme states one, outside the bar's padding, the menu bar panel \
+     taller or wider by it (chrome::menu_panel); none where unstated";
+
 /// The route of the scroll bar thumb's corners, which the atlas writes as the scroll bar scope's
 /// radius, which no `mapping.toml` row holds.
 const THUMB_CORNERS: &str = "egui: the scroll bar scope's corner_radius, the thumb's and its \
@@ -1822,6 +1827,16 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "chrome.menu_bar",
         "menu_bar.bar(NONE).fill",
         "egui: per call, the menu bar panel's fill (chrome::menu_panel)",
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).stroke.width",
+        MENU_BAR_LINE,
+    ),
+    (
+        "chrome.menu_bar",
+        "menu_bar.bar(NONE).stroke.color",
+        MENU_BAR_LINE,
     ),
     (
         "chrome.menu_bar",

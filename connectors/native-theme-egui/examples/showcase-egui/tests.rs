@@ -9787,6 +9787,138 @@ fn the_basic_table_rows_are_placed_with_the_line_under_them() {
         })
         .collect();
     assert_eq!(under.len(), 1, "the line under the last row: {under:?}");
+    // the frame's line of 1 and its padding of 1 round the rows and their lines on every side
+    let frame = place_of(&harness, "basic.table.frame");
+    let rows = header.union(last);
+    assert_eq!(frame, rows.expand(2.0), "round {rows:?}");
+    // the grid's line at the last column's far edge on that column's last pixel (kde-more.md
+    // K256), inside the frame's padding
+    let upright: Vec<f32> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::LineSegment { points: [a, b], .. }
+                if a.x == b.x && a.y < last.top() && b.y > last.top() =>
+            {
+                Some(a.x)
+            }
+            _ => None,
+        })
+        .filter(|x| *x > last.center().x)
+        .collect();
+    assert_eq!(upright, [last.right() - 0.5], "in {last:?}");
+}
+
+/// The Basic page's monospace line is as tall as the theme states its line: 16 under kde-breeze,
+/// Hack's (kde-more.md K173, K175), beside the body's 18, and adwaita's and material-3's own.
+#[test]
+fn the_basic_monospace_line_is_the_monospace_styles() -> Result<(), String> {
+    for preset in ["kde-breeze", "adwaita", "material-3"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or("no 0.8.0 theme installed")?;
+        let mono = &r.typography.monospace;
+        assert!(
+            mono.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+            "{preset} states the monospace line"
+        );
+        let line = mono.line_height;
+        if preset == "kde-breeze" {
+            assert_eq!((line, r.typography.body.line_height), (16.0, 18.0));
+        }
+        let place = place_of(&harness, "basic.typography.monospace");
+        assert!(
+            (place.height() - line).abs() < 0.5,
+            "{preset}: {place:?}, not {line} high"
+        );
+    }
+    Ok(())
+}
+
+/// The menu bar draws `menu_bar.bar(NONE).stroke` on each side the theme states it, outside its
+/// padding: under adwaita 1 px in the stated colour on the bar's bottom row, the titles 26 high
+/// above it in a bar of 27 (GN-48), a line of 2 on all four sides where a patch states one, and
+/// none under kde-breeze, which states none; the Widget Info names both homes' route.
+#[test]
+fn the_menu_bar_draws_its_own_line() -> Result<(), String> {
+    on_big_stack(menu_bar_draws_its_own_line)
+}
+
+/// [`the_menu_bar_draws_its_own_line`]'s body.
+fn menu_bar_draws_its_own_line() -> Result<(), String> {
+    use native_theme::{Color, MenuBarRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    let lines = |harness: &Harness<'static, App>, colour: egui::Color32| {
+        let bar = place_of(harness, "chrome.menu_bar");
+        let drawn: Vec<egui::Rect> = flat_shapes(harness)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(s) if s.fill == colour && bar.contains_rect(s.rect) => {
+                    Some(s.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        (bar, drawn)
+    };
+    let of = |x: std::ops::RangeInclusive<f32>, y| egui::Rect::from_x_y_ranges(x, y);
+
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let [None, None, Some(line), None] =
+        native_theme_egui::edge_strokes_of(&r.menu_bar.bar(WidgetState::NONE))
+    else {
+        return Err("adwaita states a line along the bar's bottom alone".to_owned());
+    };
+    let (bar, drawn) = lines(&harness, line.color);
+    let title = place_of(&harness, "chrome.menu_bar.file");
+    assert_eq!((bar.height(), title.height()), (27.0, 26.0));
+    assert_eq!(title.top(), bar.top());
+    let under = of(bar.left()..=bar.right(), title.bottom()..=bar.bottom());
+    assert_eq!(drawn, [under], "along {bar:?}");
+
+    let stroke = Stroke::uniform(2.0, Color::from_srgb8(255, 0, 255, 255));
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let (harness, _) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+        let bar = PartPatch::new().stroke(stroke);
+        Some(ThemePatch::new().menu_bar(MenuBarRule::new().bar(bar)))
+    })?;
+    let (bar, drawn) = lines(&harness, magenta);
+    let title = place_of(&harness, "chrome.menu_bar.file");
+    assert_eq!(title.min - bar.min, egui::vec2(2.0, 2.0), "in {bar:?}");
+    assert_eq!(bar.height(), title.height() + 4.0);
+    let (across, inner) = (
+        bar.left()..=bar.right(),
+        bar.top() + 2.0..=bar.bottom() - 2.0,
+    );
+    for side in [
+        of(across.clone(), bar.top()..=bar.top() + 2.0),
+        of(across, bar.bottom() - 2.0..=bar.bottom()),
+        of(bar.left()..=bar.left() + 2.0, inner.clone()),
+        of(bar.right() - 2.0..=bar.right(), inner),
+    ] {
+        assert!(drawn.contains(&side), "{side:?} in {drawn:?}");
+    }
+
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let bar = place_of(&harness, "chrome.menu_bar");
+    let title = place_of(&harness, "chrome.menu_bar.file");
+    assert_eq!(bar.height(), title.height(), "no line, no room for one");
+
+    let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
+    for home in [
+        "menu_bar.bar(NONE).stroke.width",
+        "menu_bar.bar(NONE).stroke.color",
+    ] {
+        let how = crate::info::listed_how(&manifest, "chrome.menu_bar", home, &[]);
+        assert_eq!(how, crate::info::MENU_BAR_LINE, "{home}");
+    }
+    Ok(())
 }
 
 /// The Basic check boxes' labels are placed as egui paints their text, one line box centred in
@@ -10638,7 +10770,9 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW
         };
         let table_lit = l.highlight(query(ListVariant::Table, lit_state));
-        let selected = places[format!("basic.table.row_{}", TABLE_SELECTED + 1).as_str()];
+        let mut selected = places[format!("basic.table.row_{}", TABLE_SELECTED + 1).as_str()];
+        // its place holds the grid's line under it, its fill does not
+        selected.max.y -= list_table(&harness)?.row_stroke.width;
         // cut to the table's own rectangle, inside the frame's line and padding, as
         // `table::Rows::row` cuts a row's fills
         let container = l.container(table_rest);
@@ -13955,10 +14089,13 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
             vec![composited],
             "{preset}: the column line over the header, {head:?} over {ground:?}"
         );
+        // the line between the two columns, and the one on the last column's last pixel where the
+        // theme states it (K256)
+        let far = r.list.grid_line_after_last_column == Some(true);
         assert_eq!(
             column(row.center().y),
-            vec![grid],
-            "{preset}: the column line over the rows"
+            vec![grid; if far { 2 } else { 1 }],
+            "{preset}: the column lines over the rows"
         );
     }
     Ok(())

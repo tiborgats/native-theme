@@ -1378,8 +1378,7 @@ fn typography(reg: &mut Registry, ui: &mut egui::Ui) {
     ] {
         typography_line(reg, ui, Some(role), text, id);
     }
-    // The line box of the monospace font's size at the theme's line height
-    // (`demo::lined`), as a body line's is.
+    // One line box of the monospace style tall (`demo::lined`).
     let mono = demo::base(reg, ui, "Label (monospace)", |ui| {
         ui.label(demo::lined(ui, "Monospace", egui::TextStyle::Monospace).monospace())
     });
@@ -3219,9 +3218,7 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
             let spacing = 2.0 * lines.cell_margin.sum().x + lines.column_stroke.width;
             // A box with the line under it, in the gap below it, as Qt counts a cell's grid line
             // in its height (kde-more.md K152: 30, the cell 29 and the line 1; K818): the
-            // header's line, the line between a row and the next, and the last row's, which the
-            // page draws itself (K152: every row the cell and its line).
-            let last_row = std::cell::Cell::new(None::<egui::Rect>);
+            // header's line, the line between a row and the next, and the last row's.
             let with_line = |rect: egui::Rect, line: egui::Stroke| {
                 let below = if line.is_empty() { 0.0 } else { line.width };
                 rect.with_max_y(rect.max.y + below)
@@ -3282,28 +3279,19 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
                                         });
                                     });
                                     let id = format!("basic.table.row_{}", i.saturating_add(1));
-                                    if i.saturating_add(1) == TABLE_ROWS.len() {
-                                        last_row.set(Some(row.rect));
-                                    }
                                     places.push((id, with_line(row.rect, lines.row_stroke)));
                                 });
                             }
+                            // the line under the last row, inside the table's frame: egui_extras
+                            // draws one only between two rows (`TableBody::row`), so a row of no
+                            // height and no cells ends the table, where the theme states the
+                            // grid: QTableView counts the line in every row, the last included
+                            // (K152: the cell 29 and the line 1)
+                            if !lines.row_stroke.is_empty() {
+                                body.row(0.0, |_| {});
+                            }
                         });
                 });
-                // the line under the last row, which egui_extras draws only between two rows
-                // (`StripLayout::add_row_line`), where the theme states the grid: QTableView
-                // counts it in every row, the last included (K152: the cell 29 and the line 1)
-                if let Some(last) = last_row.get()
-                    && !lines.row_stroke.is_empty()
-                {
-                    let width = lines.row_stroke.width;
-                    ui.painter().hline(
-                        last.x_range(),
-                        last.bottom() + 0.5 * width,
-                        lines.row_stroke,
-                    );
-                    ui.expand_to_include_y(last.bottom() + width);
-                }
             })
             .response
         },

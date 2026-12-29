@@ -353,7 +353,9 @@ fn fit_row(ui: &mut egui::Ui, shrink: f32) {
 /// egui's own top panel's `panel_fill` where the theme states none (`Frame::side_top_panel`,
 /// egui-0.37.0 `src/containers/frame.rs:185-189`), its menus `layout.container_margin` in from
 /// the window's sides, and [`MENU_BAR_PADDING`] where the theme states no such margin, as the
-/// gpui showcase's menu bar; no line under it. Its height, for the window's tools area.
+/// gpui showcase's menu bar; the bar's own line, `menu_bar.bar(NONE).stroke`, on each side the
+/// theme states one, outside that padding (adwaita's 1 px along the bottom, under titles 26 high
+/// in a bar of 27: GN-48), none where it states none. Its height, for the window's tools area.
 #[cfg(not(all(target_os = "macos", not(test))))]
 fn menu_panel(app: &mut App, ui: &mut egui::Ui) -> f32 {
     let fill = demo::value(ui, |r| demo::drawn_fill(&r.menu_bar.bar(WidgetState::NONE)))
@@ -369,11 +371,20 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) -> f32 {
     })
     .unwrap_or([None; 4]);
     let [top, right, bottom, left] = stated;
+    let bar = demo::value(ui, |r| r.menu_bar.bar(WidgetState::NONE));
+    let lines = bar.as_ref().map(native_theme_egui::edge_strokes_of);
+    let mut insets = [top, right.or(side), bottom, left.or(side)];
+    for (inset, line) in insets.iter_mut().zip(lines.into_iter().flatten()) {
+        // the titles inside the padding, the padding inside the line
+        if let Some(line) = line {
+            *inset = Some(inset.iter().sum::<f32>() + line.width);
+        }
+    }
     let frame = egui::Frame::NONE
         .fill(fill)
         .inner_margin(native_theme_egui::convert::to_margin(
             egui::Margin::ZERO,
-            [top, right.or(side), bottom, left.or(side)],
+            insets,
         ));
     let out = egui::Panel::top("menu-bar")
         .frame(frame)
@@ -384,6 +395,9 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) -> f32 {
             ui.spacing_mut().interact_size.y = 0.0;
             menu_bar(app, ui)
         });
+    if let Some(bar) = &bar {
+        native_theme_egui::paint_edges(ui.painter(), out.response.rect, bar);
+    }
     app.registry.name("chrome.menu_bar", &out.inner);
     app.registry.place(ui, "chrome.menu_bar", out.response.rect);
     if margin.is_none() && (right.is_none() || left.is_none()) {

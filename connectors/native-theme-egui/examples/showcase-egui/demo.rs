@@ -2012,7 +2012,9 @@ pub(crate) fn heading_text(ui: &egui::Ui, text: impl Into<String>) -> egui::Rich
 
 /// `text` one line box tall: the size of the font `ui` sets a widget's text in (its
 /// `override_font_id`, else `style`'s) times the installed 0.8.0 theme's line height
-/// (`native_theme_egui::line_height`, the body text's), the platform's line box, per call. The connector
+/// (`native_theme_egui::line_height`, the body text's), the platform's line box, per call; in
+/// `TextStyle::Monospace` the monospace font's own ([`line_box`] of `typography.monospace`:
+/// kde-breeze states 16 for Hack beside the body's 18). The connector
 /// writes the line box only where it is taller than the font's own row
 /// (`Spacing::extra_text_line_spacing`, which egui adds between rows, never above the first); a
 /// `TextStyle` is a font and nothing more, so a line box shorter than the row — Adwaita's 1.21 of
@@ -2029,8 +2031,15 @@ pub(crate) fn lined(
         .override_font_id
         .as_ref()
         .map_or_else(|| style.resolve(ui.style()).size, |font| font.size);
-    match value(ui, native_theme_egui::line_height) {
-        Some(line_height) => text.line_height(Some(size * line_height)),
+    let line = value(ui, |r| {
+        if style == egui::TextStyle::Monospace {
+            line_box(r, &r.typography.monospace, size)
+        } else {
+            size * native_theme_egui::line_height(r)
+        }
+    });
+    match line {
+        Some(line) => text.line_height(Some(line)),
         None => text,
     }
 }
