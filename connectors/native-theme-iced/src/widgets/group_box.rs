@@ -17,7 +17,7 @@ use native_theme::{PartStated, TextStated};
 use super::MnemonicLine;
 use super::mnemonic::Owner;
 use super::row::{label_color, part_opacity};
-use super::text_line::TextLine;
+use super::text_line::{TextLine, over_body};
 use crate::mapping::{line_width, padding_inside};
 use crate::paint::{Look, look_box};
 #[cfg(feature = "iced_aw")]
@@ -27,8 +27,9 @@ use crate::{Mapped, Unmapped};
 /// `content` in the theme's group box as it looks in `state`
 /// (`WidgetState::NONE`, or `DISABLED` where its controls are):
 /// `group_box.container(state)`'s box, the `title` on one line inside it at
-/// its top, in `group_box.title(state)`'s font, size, line and colour, the
-/// box and the title of a `DISABLED` one each at `colors.disabled_opacity`
+/// its top, in `group_box.title(state)`'s font, size, line and colour (the
+/// letters `typography.body`'s where the theme states none for it), the box
+/// and the title of a `DISABLED` one each at `colors.disabled_opacity`
 /// where the theme states no other look for it than at rest, at the
 /// side `group_box.title_align` names, `group_box.title_padding` in from the
 /// line, shortened with "…" where it is wider than its room; the content
@@ -70,7 +71,7 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let style = r.group_box.title(state);
+    let style = over_body(r, &r.group_box.title(state));
     let color = label_color(r, state, |state| r.group_box.title(state));
     let label = title.map(|title| TextLine::new(r, &style, title).color_maybe(color).into());
     titled(r, state, label, content.into())
@@ -103,7 +104,7 @@ where
     Message: 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
-    let style = r.group_box.title(state);
+    let style = over_body(r, &r.group_box.title(state));
     let line = MnemonicLine::new(r, &style, title);
     let line = match label_color(r, state, |state| r.group_box.title(state)) {
         Some(color) => line.color(color),

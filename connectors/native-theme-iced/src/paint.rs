@@ -3198,6 +3198,33 @@ pub(crate) fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
     grown(bounds, [shadow; 4])
 }
 
+/// `shadow`, a toolkit style's own, as iced draws it round a quad of the
+/// part on `bounds`, its corners of `radius`: for a part [`paint_part`]
+/// draws over it, whose theme states no shadow.
+#[cfg(feature = "iced_aw")]
+pub(crate) fn paint_iced_shadow<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radius: Radius,
+    shadow: iced_core::Shadow,
+) {
+    let corners = Border {
+        radius,
+        ..Border::default()
+    };
+    let shadow = iced_core::Shadow {
+        color: ink(shadow.color),
+        ..shadow
+    };
+    renderer.fill_quad(
+        Quad {
+            shadow,
+            ..quad(on_pixels(bounds), corners)
+        },
+        Color::TRANSPARENT,
+    );
+}
+
 /// The shadows `layers` of the box `bounds`, its corners of `radii` as iced
 /// draws them, under what the part lays `over` them, each
 /// rectangle of cells one quad on whole physical pixels. iced_wgpu is told

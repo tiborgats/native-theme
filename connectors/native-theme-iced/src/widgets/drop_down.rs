@@ -2173,8 +2173,9 @@ where
     /// from the row's left and top, in both reading directions; the list
     /// shows `max_rows` rows.
     ///
-    /// Where the theme states no swatch, the box fills the label's room and
-    /// the row's content room, square, and the rows are another drop-down's.
+    /// Where the theme states no swatch, the box fills the label's room, the
+    /// field's own padding short of the arrow's column, and the row's
+    /// content room, square, and the rows are another drop-down's.
     #[must_use]
     pub fn swatches(mut self, colour: impl Fn(&T) -> Option<Color>) -> Self {
         self.swatches = self.options.iter().map(colour).collect();
@@ -2627,9 +2628,12 @@ where
                 height: (bounds.height - pad.top - pad.bottom).max(0.0),
                 ..room
             };
-            let (inset, radius) = match &self.look.swatch {
-                Some(SwatchLook { swatch, .. }) => (swatch.field_inset, swatch.radius),
-                None => (Edges::ZERO, 0.0),
+            let (inset, radius) = match (&self.look.swatch, self.look.arrow_inset) {
+                (Some(SwatchLook { swatch, .. }), _) => (swatch.field_inset, swatch.radius),
+                // The room ends the padding before the column already.
+                (None, Some((_, Some(_)))) => (Edges::ZERO, 0.0),
+                (None, _) if self.look.rtl => (Edges::new(0.0, 0.0, 0.0, pad.left), 0.0),
+                (None, _) => (Edges::new(0.0, pad.right, 0.0, 0.0), 0.0),
             };
             fill_swatch(renderer, label_room, inset, radius, colour);
         } else {

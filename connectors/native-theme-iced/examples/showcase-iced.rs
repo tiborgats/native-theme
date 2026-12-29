@@ -19899,7 +19899,8 @@ fn colour_combo_box_info(state: &State) -> String {
             (
                 "box in the field",
                 "the label's room moved in by combo_box.swatch.field_inset, its corners \
-                 combo_box.swatch.radius; the whole room, square, where unstated",
+                 combo_box.swatch.radius; where unstated, the room up to the field's own \
+                 padding before the arrow, square",
             ),
             (
                 "box in a row",
@@ -20801,7 +20802,8 @@ fn progress_bar_info(state: &State) -> String {
             ),
             (
                 "text",
-                "progress_bar.label, progress_bar.label_gap from the groove and \
+                "progress_bar.label, in typography.body where it states no letters, \
+                 progress_bar.label_gap from the groove and \
                  progress_bar.label_end_inset from the bar's edge (ProgressBar::label)",
             ),
             (
@@ -22506,6 +22508,11 @@ fn table_info(state: &State) -> String {
             ("cell padding", &pad_s),
             ("header", &header_s),
             ("header height", &header_height_s),
+            (
+                "header's corners",
+                "the first cell's top left and the last's top right rounded to lie inside \
+                 the frame's line: list.container(Table).corners less its stroke's width",
+            ),
             ("cells", &cells_s),
             ("cell height", &row_height_s),
             (
@@ -22853,19 +22860,37 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let head_fill = drawn_fill(&next.list.header(WidgetState::NONE));
     let head_align = layout_head_align(next);
     let row_height = layout_row_height(next, cell_pad);
-    let header_cell = |title: &'static str, width: f32| -> Element<'_, Message> {
-        container(TextLine::new(next, header_label, title).color_maybe(head_ink))
-            .padding(cell_pad)
-            .align_x(head_align)
-            .width(Length::Fixed(width))
-            .height(header_height.map_or(Length::Shrink, Length::Fixed))
-            .align_y(iced::Center)
-            .style(move |_: &Theme| container::Style {
-                background: head_fill.map(iced::Background::Color),
-                ..container::Style::default()
-            })
-            .into()
+    // iced's table draws no ground and no frame of its own: the theme's, as
+    // the Basic table's, in a container round it. The header's first and
+    // last cell are rounded inside that frame's line, as nothing cuts a
+    // cell to a container's corners; iced's table lays its columns from the
+    // left in either reading direction.
+    let frame = next.list.container(native_theme::ListVariant::Table);
+    let ground = drawn_fill(&frame);
+    let corner = native_theme_iced::radius_of(&frame).unwrap_or_default();
+    let edge = iced::Border {
+        color: native_theme_iced::stroke_color_of(&frame).unwrap_or(Color::TRANSPARENT),
+        width: native_theme_iced::stroke_width_of(&frame).unwrap_or_default(),
+        radius: corner.into(),
     };
+    let inner = (corner - edge.width).max(0.0);
+    let square = iced::border::Radius::default();
+    let (first, last) = (square.top_left(inner), square.top_right(inner));
+    let header_cell =
+        |title: &'static str, width: f32, radius: iced::border::Radius| -> Element<'_, Message> {
+            container(TextLine::new(next, header_label, title).color_maybe(head_ink))
+                .padding(cell_pad)
+                .align_x(head_align)
+                .width(Length::Fixed(width))
+                .height(header_height.map_or(Length::Shrink, Length::Fixed))
+                .align_y(iced::Center)
+                .style(move |_: &Theme| container::Style {
+                    background: head_fill.map(iced::Background::Color),
+                    border: iced::border::rounded(radius),
+                    ..container::Style::default()
+                })
+                .into()
+        };
     let item_ink = native_theme_iced::text_color_of(item_label);
     let body_cell = move |content: String| -> Element<'_, Message> {
         container(TextLine::new(next, item_label, content).color_maybe(item_ink))
@@ -22883,22 +22908,24 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probe(
                     probes::LAYOUT_TABLE_HEADER,
                     Length::Shrink,
-                    header_cell("text_scale role", role_w),
+                    header_cell("text_scale role", role_w, first),
                 ),
                 move |r: ScaleRow| body_cell(r.0.to_owned()),
             )
             .width(Length::Fixed(role_w)),
-            table::column(header_cell("size", size_w), move |r: ScaleRow| {
+            table::column(header_cell("size", size_w, square), move |r: ScaleRow| {
                 body_cell(r.1)
             })
             .width(Length::Fixed(size_w)),
-            table::column(header_cell("weight", weight_w), move |r: ScaleRow| {
-                body_cell(r.2)
-            })
+            table::column(
+                header_cell("weight", weight_w, square),
+                move |r: ScaleRow| body_cell(r.2),
+            )
             .width(Length::Fixed(weight_w)),
-            table::column(header_cell("line height", line_w), move |r: ScaleRow| {
-                body_cell(r.3)
-            })
+            table::column(
+                header_cell("line height", line_w, last),
+                move |r: ScaleRow| body_cell(r.3),
+            )
             .width(Length::Fixed(line_w)),
         ],
         scale_rows,
@@ -22918,17 +22945,6 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         Some(native_theme_iced::table_theme(next, &state.current_theme)),
         scale_table,
     );
-    // iced's table draws no ground and no frame of its own: the theme's, as
-    // the Basic table's, in a container round it.
-    let frame = next.list.container(native_theme::ListVariant::Table);
-    let ground = drawn_fill(&frame);
-    let edge = iced::Border {
-        color: native_theme_iced::stroke_color_of(&frame).unwrap_or(Color::TRANSPARENT),
-        width: native_theme_iced::stroke_width_of(&frame).unwrap_or_default(),
-        radius: native_theme_iced::radius_of(&frame)
-            .unwrap_or_default()
-            .into(),
-    };
     let inset = stated_sides(&frame, Padding::ZERO);
     let scale_table = container(probe(probes::LAYOUT_TABLE, Length::Shrink, scale_table))
         .padding(Padding {
@@ -24176,6 +24192,10 @@ fn group_box_info(state: &State) -> String {
         &colours,
         &[
             ("title's side", align.as_str()),
+            (
+                "title's font",
+                "group_box.title(NONE)'s, typography.body's where it states none",
+            ),
             (
                 "title's room",
                 "group_box.title_padding inside the line, its bottom down to the content; \
@@ -35107,6 +35127,57 @@ mod tests {
         match (table, header, cell) {
             (Some(table), Some(header), Some(cell)) => (image, table, header, cell, scale),
             _ => panic!("the Layout table's header or its section_heading cell is not laid out"),
+        }
+    }
+
+    /// The header cells of the Layout page's table keep inside its frame's
+    /// rounded top corners: under every bundled preset whose frame's corner
+    /// reaches past the table's own by a whole pixel, the table's two top
+    /// corner pixels are the page's, as the pixel beside the frame, and a
+    /// pixel of the header's fill lies under the corner's arc.
+    #[test]
+    fn the_layout_tables_header_keeps_inside_the_frames_corners() {
+        let mut held = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let mut state = loaded(preset, dark);
+            state.side_panel_visible = false;
+            state.active_tab = Tab::Layout;
+            let r = state.shown();
+            let frame = r.list.container(native_theme::ListVariant::Table);
+            let radius = native_theme_iced::radius_of(&frame).unwrap_or_default();
+            let width = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
+            let inset = stated_sides(&frame, Padding::ZERO);
+            // The corner pixel's far corner from the arc's centre.
+            let from = |side: f32| (radius - width - side - 1.0).max(0.0);
+            let outside = from(inset.top).hypot(from(inset.left)) > radius
+                && from(inset.top).hypot(from(inset.right)) > radius;
+            if !outside {
+                continue;
+            }
+            let (image, table, header, _, scale) = layout_table_frame(&state);
+            let at = |x: f32, y: f32| image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+            let page = at(table.x - inset.left - width - 2.0, header.center_y());
+            let (left, right) = (table.x + 0.5, table.x + table.width - 0.5);
+            for (corner, x) in [("left", left), ("right", right)] {
+                assert_eq!(
+                    at(x, table.y + 0.5),
+                    page,
+                    "{preset} (dark: {dark}): the header's top {corner} corner"
+                );
+                let fill = drawn_fill(&r.list.header(WidgetState::NONE));
+                if let Some([red, green, blue, 255]) = fill.map(Color::into_rgba8) {
+                    let below = at(x, table.y + radius + 2.0);
+                    assert_eq!(
+                        below,
+                        [red, green, blue, 255],
+                        "{preset} (dark: {dark}): the header under its {corner} corner"
+                    );
+                }
+            }
+            held.push(preset);
+        }
+        for preset in ["material-3", "adwaita"] {
+            assert!(held.contains(&preset), "{preset} rounds a table: {held:?}");
         }
     }
 

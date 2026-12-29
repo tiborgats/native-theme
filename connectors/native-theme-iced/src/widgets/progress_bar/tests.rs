@@ -348,6 +348,28 @@ fn a_bar_s_text_has_its_own_box_where_no_label_layout_is_stated() -> TestResult 
     Ok(())
 }
 
+/// Under every preset but kde-breeze, which states `progress_bar.label`,
+/// the value's text is lettered in the theme's body text, enabled or not.
+#[test]
+fn a_bar_s_text_is_the_body_s_where_the_theme_states_none() -> TestResult {
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let lettered = |style| TextLine::new(&r, style, "");
+        let own = r.progress_bar.label(WidgetState::NONE);
+        let want = if *preset == Preset::KdeBreeze {
+            lettered(&own)
+        } else {
+            lettered(&r.typography.body)
+        };
+        for enabled in [true, false] {
+            let label = progress_bar_look(&r, enabled)?.label;
+            let plain = label.color_maybe(None::<iced_core::Color>);
+            assert_eq!(plain, want, "{preset:?}, enabled {enabled}");
+        }
+    }
+    Ok(())
+}
+
 /// The fill is the value's share of the shorter groove, and a disabled bar
 /// draws its fill and its text in the theme's disabled colours (K223,
 /// K237).

@@ -11,7 +11,7 @@ use iced_core::{
     Color, Element, Font, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
     renderer, text,
 };
-use native_theme::{ResolvedTheme, TextStyle};
+use native_theme::{ResolvedTheme, TextStated, TextStyle};
 
 use super::baseline::{Baseline, NOISE, line_top, paragraph_top};
 use super::drop_down::text_size;
@@ -150,6 +150,49 @@ pub(crate) fn beside_icon(
         stated(beside, draw);
         ICON_X.try_with(Cell::get).ok().flatten()
     })
+}
+
+/// `style`, a text style of a widget of the theme `r`, lettered in
+/// `typography.body` where it states no letters of its own: each of its
+/// family, size, weight, slant and width it leaves unstated the body's, and
+/// the body's line, baseline and gap between lines, which belong to its
+/// face and size, where it states none of the five. Its colour stays its
+/// own, stated or not.
+pub(crate) fn over_body(r: &ResolvedTheme, style: &TextStyle) -> TextStyle {
+    let letters = TextStated::FAMILY
+        | TextStated::SIZE_PX
+        | TextStated::WEIGHT
+        | TextStated::STYLE
+        | TextStated::WIDTH;
+    let body = &r.typography.body;
+    let unstated = |of: TextStated| !style.stated.contains(of) && body.stated.contains(of);
+    let mut out = style.clone();
+    if unstated(TextStated::FAMILY) {
+        out.family = body.family.clone();
+    }
+    if unstated(TextStated::SIZE_PX) {
+        out.size_px = body.size_px;
+        out.defined_size = body.defined_size;
+    }
+    if unstated(TextStated::WEIGHT) {
+        out.weight = body.weight;
+    }
+    if unstated(TextStated::STYLE) {
+        out.style = body.style;
+    }
+    if unstated(TextStated::WIDTH) {
+        out.width = body.width;
+    }
+    out.stated |= body.stated & letters;
+    if !style.stated.intersects(letters) {
+        if unstated(TextStated::LINE_HEIGHT) {
+            out.line_height = body.line_height;
+            out.stated |= TextStated::LINE_HEIGHT;
+        }
+        out.centre_baseline = body.centre_baseline;
+        out.line_gap = body.line_gap;
+    }
+    out
 }
 
 impl<'a> TextLine<'a> {

@@ -214,8 +214,10 @@ let controls: Column<'_, Message> = column![
   size and fill, `bullet_gap` before the text), numbers (in their font, at
   `number_align`'s side), list indent and block quotes (their margin, box
   and text) as `rich_text` states them, and whose `style` gives inline code
-  `rich_text.code`'s box and `code_label`'s font and colour. Where the
-  theme states the space between blocks (`rich_text.block_spacing`) and a
+  `rich_text.code`'s box and `code_label`'s font and colour, each the style's
+  it is given where the theme states none (iced's own is a black box, round
+  inline code and a code block, which the showcase's viewer and style leave
+  out, as no preset states one). Where the theme states the space between blocks (`rich_text.block_spacing`) and a
   list's bullet, `bullet_gap` or `list_indent`, the viewer lays that list,
   its items and the blocks of an item that space apart (`rich_text.layout`'s
   rule at the document's text size where stated: kde-breeze's one block
@@ -374,7 +376,9 @@ let controls: Column<'_, Message> = column![
   `menu.trailing_padding_without_shortcuts` after their text where stated
   (kde-breeze 14, K902; else the item's trailing padding), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
-  under `style`). `bar` draws the bar's stroke on each side
+  under `style`), the shadow `iced_aw`'s own round the panel's corners where
+  neither `menu.panel` nor `popover.panel` states one. `bar` draws the bar's
+  stroke on each side
   `menu_bar.bar` states (adwaita's line along its bottom, on a row of its
   own under the titles, GN-48) inside it and over its fill, and the outer
   shadows the part states round it, under it (no preset states one); an
@@ -389,8 +393,8 @@ let controls: Column<'_, Message> = column![
   the one under the pointer, drawn pressed while the button is down, else
   the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
-  with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
-  theme's. `Entry::id` names an entry to an operation. Where the theme
+  with `style`, as under `styles::aw::menu` `iced_aw` paints a panel and a
+  shadow of its own under the one the entries paint. `Entry::id` names an entry to an operation. Where the theme
   states `menu.interaction` `QMenu` (kde-breeze), a bar's keys are KDE's
   (elsewhere `iced_aw`'s own): in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
@@ -495,7 +499,9 @@ let controls: Column<'_, Message> = column![
   under the pointer, chosen and both. `swatch_texts` marks the options whose
   text stands over their box (a "Custom…" row: the text and the colour dialog
   are the application's), in black or white by the box's colour, and
-  `swatch_shown` gives the field a colour that is in no row.
+  `swatch_shown` gives the field a colour that is in no row. Where the theme
+  states no swatch the box is square, in the field the field's own padding
+  short of the arrow's column, and the rows are another drop-down's.
 - Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
@@ -541,8 +547,9 @@ let controls: Column<'_, Message> = column![
 - `widgets::group_box` — content under a title in `group_box.container`'s
   box, the title on one line inside the line, shortened with "…" to its room,
   at the side `group_box.title_align` names (mirrored from right to left) and
-  `group_box.title_padding` in from it; `WidgetState::DISABLED` asks for the
-  box of disabled controls. Of a theme that states nothing of a
+  `group_box.title_padding` in from it, lettered in `typography.body` where
+  the theme states no letters for `group_box.title`; `WidgetState::DISABLED`
+  asks for the box of disabled controls. Of a theme that states nothing of a
   group box (every bundled preset but kde-breeze) it is `iced_aw`'s
   `LabeledFrame` with the `iced_aw` feature, and the title over the content
   with no box without it.
@@ -807,8 +814,9 @@ let controls: Column<'_, Message> = column![
   anywhere on an enabled row, drawn alike in a selected row; the row
   drawn as a `List`'s, `UNFOCUSED_VIEW` unless `view_focused`. A click on
   the box toggles the check without pressing the row (K1007). Where the
-  theme places no box (right to left under kde-breeze, not measured), a
-  `widgets::Checkbox` labelled by the text.
+  theme places no box (every bundled preset but kde-breeze, and right to left
+  under it, not measured), a `widgets::Checkbox` labelled by the text in
+  `checkbox.label`'s font, size and line.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a
@@ -1123,7 +1131,8 @@ let controls: Column<'_, Message> = column![
 - `widgets::ProgressBar` — a progress bar filled to a value of 0 to 1, in the
   theme's groove and fill, as high as `progress_bar.track`'s least height and
   no narrower than its least width (`width`). `label` shows the value's text
-  at its end in `progress_bar.label`, centred in the room of "100%" or its
+  at its end in `progress_bar.label` (`typography.body`'s letters where the
+  theme states none for it), centred in the room of "100%" or its
   own where the theme states `progress_bar.label_layout` `QProgressBar`
   (K237), else in its own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
   `enabled(false)` draws the parts as stated with `DISABLED`. Where the theme
@@ -2253,7 +2262,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   that opened it, but no higher than its top padding and line above that
   row (`iced_aw` lays a submenu's first entry no higher than the row); a
   `panel` in an application's own bar that `iced_aw` cuts to a slice,
-  taller than its window, is drawn without the theme's shadow (`bar` draws
+  taller than its window, is drawn without the panel's shadow (`bar` draws
   it, from the overlay's layout, which a `panel` alone cannot read); only
   `bar` waits before it opens a submenu or closes one, a `panel` in an
   application's own bar opens it at once and closes it as `iced_aw` does,

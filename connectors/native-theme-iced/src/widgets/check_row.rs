@@ -20,6 +20,7 @@ use super::marked::TextLook;
 use super::row::paint_list_row;
 use super::rows::{RowPaint, index_of};
 use super::text_field::{state_mut, state_of};
+use super::text_line::TextLine;
 use crate::Mapped;
 
 /// A row of a list whose item can be checked: a check box before its text,
@@ -57,8 +58,9 @@ use crate::Mapped;
 ///
 /// Where the theme states no such place (right to left under kde-breeze,
 /// which no probe read), the crate's [`Checkbox`] labelled by the row's
-/// text, the nearest of its widgets: a click anywhere on it toggles it, and
-/// the selection is not shown. Not drawn: a partly checked box; a whole
+/// text in `checkbox.label`'s font, size and line, the nearest of its
+/// widgets: a click anywhere on it toggles it, and the selection is not
+/// shown. Not drawn: a partly checked box; a whole
 /// view disabled, whose ground and selection K1007 read apart from a
 /// disabled row's, as a `CheckRow` is one row and has no view to disable
 /// (a row is disabled by itself, [`Self::enabled`]).
@@ -88,7 +90,7 @@ enum Shape<'a, Message, Renderer> {
 impl<'a, Message, Renderer> CheckRow<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: text::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
     /// A row of `r` showing `label`, its box `checked`, not selected, in a
     /// view without the focus, enabled, toggling nothing until
@@ -103,7 +105,7 @@ where
             Some(look) => Shape::Row(Arc::new(look)),
             None => Shape::Own(Checkbox::new(
                 r,
-                iced_widget::text(label.to_owned()),
+                TextLine::new(r, &r.checkbox.label(WidgetState::NONE), label.to_owned()),
                 if checked { Checked::On } else { Checked::Off },
             )?),
         };

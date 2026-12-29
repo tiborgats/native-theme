@@ -149,6 +149,28 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
     Ok(())
 }
 
+/// Where the theme places no box, the row is a check box lettered in
+/// `checkbox.label`'s font, size and line, pixel for pixel.
+#[test]
+fn a_row_without_a_place_is_lettered_in_the_check_box_s_label() -> TestResult {
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert!(CheckLook::of(&r)?.is_none(), "{preset:?} places no box");
+        let words = "Show hidden files";
+        let row = CheckRow::new(&r, words, true)?.on_toggle(|_| ());
+        let label = TextLine::new(&r, &r.checkbox.label(WidgetState::NONE), words);
+        let own = Checkbox::new(&r, label, Checked::On)?.on_toggle_maybe(Some(|_| ()));
+        let shot = |element: Element<'static, (), Theme, iced::Renderer>| -> Result<_, String> {
+            let mut window = Window::new(element, SIZE)?;
+            Ok((window.node.bounds(), window.shot(1.0)))
+        };
+        let (got, want) = (shot(row.into())?, shot(own.into())?);
+        assert_eq!(got.0, want.0, "{preset:?}");
+        assert!(got.1 == want.1, "{preset:?}");
+    }
+    Ok(())
+}
+
 /// K1007: a click on an enabled box toggles it and is no press of the row;
 /// a press on the text is the row's; on a disabled row nothing.
 #[test]

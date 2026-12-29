@@ -47,7 +47,7 @@ use super::row::{Dim, part_opacity};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
-use crate::paint::{Look, PenAt, paint_part, pen_drawn};
+use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
 use crate::toolkit::styles::{composite_over, in_state};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
@@ -312,7 +312,8 @@ pub(crate) struct MenuLook {
     separator: SeparatorLook,
     section: SectionLook,
     /// The panel's shadows and corners alone, which the panel is painted
-    /// with ([`paint_panel`]); `None` where the theme states no shadow.
+    /// with ([`paint_panel`]); `None` where the theme states no shadow,
+    /// `iced_aw`'s own then.
     shadow: Option<Look>,
     /// How far inside the panel's edge its line's centre lies, where the
     /// theme states it (`PartStyle::stroke_inset`).
@@ -855,9 +856,10 @@ fn panel_of(
 }
 
 /// The panel of a menu of `look` on `window`, its fill and line as
-/// `iced_aw`'s style gives them and the theme's shadow, in a layer cut to
-/// what it paints: a menu reaches out of the viewport `iced_aw` hands its
-/// entries, over the bar.
+/// `iced_aw`'s style gives them and the theme's shadow, where it states
+/// none for a menu or a popover that style's, `iced_aw`'s own, round the
+/// panel's corners, in a layer cut to what it paints: a menu reaches out of
+/// the viewport `iced_aw` hands its entries, over the bar.
 fn paint_panel<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     theme: &Theme,
@@ -874,9 +876,18 @@ fn paint_panel<Renderer: iced_core::Renderer>(
         crate::LineAlign::Inside,
     )
     .with_inset(look.panel_inset);
+    let own = Some(style.menu_shadow).filter(|own| look.shadow.is_none() && own.color.a > 0.0);
     let reach = crate::paint::painted_bounds(window, &drawn);
+    let reach = own.map_or(reach, |own| {
+        reach.expand(own.offset.x.abs().max(own.offset.y.abs()) + own.blur_radius)
+    });
     renderer.with_layer(reach, |renderer| {
-        crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));
+        crate::scale::with_widget(window, || {
+            if let Some(own) = own {
+                paint_iced_shadow(renderer, window, style.menu_border.radius, own);
+            }
+            paint_part(renderer, window, &drawn);
+        });
     });
 }
 
@@ -2081,27 +2092,22 @@ where
 
 /// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s
 /// with no panel, which the menu's entries paint ([`panel`]): no fill, no
-/// line, and no `iced_aw` shadow under a panel whose shadow the theme
-/// states.
+/// line and no shadow.
 ///
 /// # Errors
 ///
-/// As `crate::styles::aw::menu`, or where the theme states the menu's
-/// shadow in a form the painter cannot draw.
+/// As `crate::styles::aw::menu`.
 pub fn style(
     r: &ResolvedTheme,
 ) -> Mapped<
     impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + Clone + use<>,
 > {
-    let mut source = crate::mapping::styles::aw::menu_source(r)?;
-    if menu_look(r)?.shadow.is_some() {
-        source.shadow = Some(iced_core::Shadow::default());
-    }
-    let style = crate::toolkit::styles::aw::menu_from(&source);
+    let style = crate::styles::aw::menu(r)?;
     Ok(
         move |theme: &Theme, status| iced_aw::style::menu_bar::Style {
             menu_background: Background::Color(Color::TRANSPARENT),
             menu_border: Border::default(),
+            menu_shadow: iced_core::Shadow::default(),
             ..style(theme, status)
         },
     )

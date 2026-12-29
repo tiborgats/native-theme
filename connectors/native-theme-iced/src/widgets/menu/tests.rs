@@ -2345,6 +2345,145 @@ fn as_reference(got: [u8; 3], want: [f64; 3]) -> bool {
         .all(|(g, w)| (f64::from(*g) - w * 255.0).abs() <= 2.0)
 }
 
+/// The faults of `pixels` round the bottom, the left and the right of
+/// `panel`, the open menu's in `window` under `r`: each pixel there, the
+/// corners' outermost ones too, is the one `iced_aw`'s own menu panel
+/// leaves, one quad in `crate::styles::aw::menu`'s style, as 0.8.2 drew it.
+fn beside_iced_aws_panel(
+    r: &ResolvedTheme,
+    window: &Window<'_>,
+    pixels: &[u8],
+    panel: Rectangle,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let own = crate::styles::aw::menu(r)?(&Theme::Light, iced_aw::style::Status::Active);
+    let space = iced_widget::Space::new()
+        .width(panel.width)
+        .height(panel.height);
+    let quad =
+        iced_widget::container(space).style(move |_: &Theme| iced_widget::container::Style {
+            background: Some(own.menu_background),
+            border: own.menu_border,
+            shadow: own.menu_shadow,
+            ..iced_widget::container::Style::default()
+        });
+    let placed = iced_widget::container(quad).padding(Padding {
+        top: panel.y,
+        left: panel.x,
+        ..Padding::ZERO
+    });
+    let mut reference = Window::new(placed.into(), SIZE)?;
+    let want = reference.shot(1.0);
+    let (left, right) = (panel.x as u32, (panel.x + panel.width).ceil() as u32 - 1);
+    let (top, bottom) = (panel.y as u32, (panel.y + panel.height).ceil() as u32 - 1);
+    let mut faults = Vec::new();
+    let mut shaded = 0;
+    // The bar's own line lies in the panel's first row.
+    for (x, y) in (top + 1..SIZE.height as u32)
+        .flat_map(|y| (0..SIZE.width as u32).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let outside = x < left || x > right || y > bottom;
+            outside || ((x == left || x == right) && y == bottom)
+        })
+    {
+        let got = window.pixel(pixels, 1.0, x, y).ok_or("no pixel")?;
+        let want = reference.pixel(&want, 1.0, x, y).ok_or("no pixel")?;
+        shaded += usize::from(want != [255, 255, 255]);
+        if !near(got, want) {
+            faults.push(format!("({x}, {y}): {got:?}, not {want:?}"));
+        }
+    }
+    let corner = reference.pixel(&want, 1.0, right, bottom);
+    if shaded == 0 || corner == Some([255, 255, 255]) {
+        faults.push(format!("iced_aw's panel at {panel:?} casts no shadow"));
+    }
+    Ok(faults)
+}
+
+/// Where the theme states no shadow of a menu or a popover, the panel of a
+/// bar's menu, of its submenu and of a context menu casts `iced_aw`'s own,
+/// round its rounded corners, as in 0.8.2.
+#[test]
+fn a_menu_with_no_stated_shadow_casts_iced_aws_round_its_corners() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in [Preset::Material3, Preset::Adwaita] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let look = menu_look(&r)?;
+        assert!(look.shadow.is_none(), "{preset:?} states no menu shadow");
+        let radius = look.source.frame_radius.unwrap_or_default();
+        assert!(radius >= 4.0, "{preset:?} rounds the panel");
+        let mut check = |what: &str, window: &Window<'_>, pixels: &[u8], panel: Rectangle| {
+            let found = beside_iced_aws_panel(&r, window, pixels, panel)?;
+            if let Some(first) = found.first() {
+                faults.push(format!(
+                    "{preset:?}, {what}: {} pixels, {first}",
+                    found.len()
+                ));
+            }
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+
+        let (mut window, _, menu) = opened(&r)?;
+        let (panel, _) = panel_of(menu.items, look.vertical, look.popup_placement);
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        check("the bar's menu", &window, &pixels, panel)?;
+
+        let mut window = context_window(&r)?;
+        right_click(&mut window, Point::new(100.0, 60.0));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        check("the context menu", &window, &pixels, panel)?;
+
+        let deeper = vec![Entry::new(&r, "One").on_press_maybe(Some(()))];
+        let entries = vec![
+            Entry::new(&r, "Recent").submenu(deeper),
+            Entry::new(&r, "Close").on_press_maybe(Some(())),
+        ];
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let recent = *parent.rows.first().ok_or("no row")?;
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let _ = click(&mut window, recent.center());
+        let menus = open(&mut window);
+        let items = menus.get(1).ok_or("the submenu is not open")?.items;
+        let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+        let (x, y) = (items.x + items.width + 1.0, items.center_y());
+        let beside = window.pixel(&pixels, 1.0, x as u32, y as u32);
+        if beside == Some([255, 255, 255]) {
+            faults.push(format!("{preset:?}: no shadow beside the submenu"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
+}
+
+/// kde-breeze's context menu casts K1's shadow alone, in a band 1 to 20 px
+/// under its panel.
+#[test]
+fn a_context_menus_stated_shadow_is_drawn_alone() -> TestResult {
+    let mut window = context_window(&kde())?;
+    right_click(&mut window, Point::new(100.0, 60.0));
+    let (panel, _) = context_open(&mut window).ok_or("not open")?;
+    let shadow = k1_round(panel)?;
+    let pixels = shot(&mut window, mouse::Cursor::Unavailable);
+    let x = panel.center_x() as i32;
+    let bottom = (panel.y + panel.height) as i32;
+    for d in 0..20 {
+        let y = bottom + d;
+        let want = shadow.over([1.0; 3], x, y).ok_or("on the edge")?;
+        let got = window
+            .pixel(&pixels, 1.0, x as u32, y as u32)
+            .ok_or("no pixel")?;
+        assert!(
+            as_reference(got, want),
+            "{} px under: {got:?}, not {want:?}",
+            d + 1
+        );
+    }
+    Ok(())
+}
+
 /// With a submenu open, the submenu's shadow is K1's: in a band 1 to 20
 /// px under it, over the window and the parent's shadow, and in a band 1
 /// to 20 px left of it, over the parent's panel, drawn over the parent.

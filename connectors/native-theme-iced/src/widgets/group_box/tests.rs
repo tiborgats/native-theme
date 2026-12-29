@@ -285,6 +285,27 @@ fn an_unstated_group_box_draws_as_the_feature_gives_it() -> TestResult {
     Ok(())
 }
 
+/// A theme that states no `group_box.title` has the title, one read with
+/// mnemonics too, in its body text, pixel for pixel.
+#[test]
+fn a_title_is_the_body_s_where_the_theme_states_none() -> TestResult {
+    let shot = |element: El<'_>| -> Result<Vec<u8>, String> {
+        Ok(Window::new(element, Size::new(200.0, 100.0))?.shot(1.0))
+    };
+    let content = || Space::new().width(100.0).height(40.0);
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let state = WidgetState::NONE;
+        let body = TextLine::new(&r, &r.typography.body, "Title");
+        let want = shot(titled(&r, state, Some(body.into()), content().into())?)?;
+        let plain = shot(group_box(&r, state, Some("Title"), content())?)?;
+        assert!(plain == want, "{preset:?}");
+        let marked = shot(group_box_mnemonic(&r, state, "Title", content())?)?;
+        assert!(marked == want, "{preset:?}, with mnemonics");
+    }
+    Ok(())
+}
+
 /// Below scale 1 a container `part_box` draws is cut to its own device
 /// span (rule CHILD; review 29, S1): kde-breeze's group box without a
 /// title, its line 1 wide `Center` with no margin, at x 21 at 0.75 lays

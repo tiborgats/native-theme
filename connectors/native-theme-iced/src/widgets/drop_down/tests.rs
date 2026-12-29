@@ -1186,6 +1186,53 @@ fn the_field_shows_a_colour_of_no_row() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no swatch, the field's colour box ends the
+/// field's own padding before the arrow's column, in both reading
+/// directions.
+#[test]
+fn a_colour_box_without_a_swatch_keeps_off_the_arrow() -> TestResult {
+    let blue = Color::from_rgb8(0, 0, 200);
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let context = ThemeContext::light().with_direction(direction);
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let look = drop_down_look(&r)?;
+            assert!(look.swatch.is_none(), "{preset:?} states no swatch");
+            let all = colour_options();
+            let picked = Picked::default();
+            let ours = drop_down(&r, &all, None, &picked)?
+                .swatches(|_| Some(Color::BLACK))
+                .swatch_shown(Some(blue))
+                .width(Length::Fixed(220.0));
+            let mut window = Window::new(framed(ours, None), SIZE)?;
+            let at = field(&window).ok_or("no field")?;
+            let size = look.text_size.ok_or("no label size")?;
+            let column = look.column_in(at, size);
+            let pad = look.padding;
+            let (from, to) = if direction == Direction::Rtl {
+                (
+                    column.x + column.width + pad.left,
+                    at.x + at.width - pad.right,
+                )
+            } else {
+                (at.x + pad.left, column.x - pad.right)
+            };
+            assert!(pad.left > 0.0 && pad.right > 0.0, "{preset:?} pads");
+            let pixels = shot(&mut window);
+            let filled: Vec<u32> = (0..SIZE.width as u32)
+                .filter(|&x| near(px(&pixels, x as f32, at.center_y()), blue, 1.0))
+                .collect();
+            let first = filled.first().ok_or("no box")?;
+            let last = filled.last().ok_or("no box")?;
+            assert!(
+                (*first as f32 - from).abs() <= 1.0 && (*last as f32 + 1.0 - to).abs() <= 1.0,
+                "{preset:?} {direction:?}: the box from {first} to {last}, not {from} to {to}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Where the theme states no swatch, a colour combo box's rows are another
 /// drop-down's, as many and as high.
 #[test]
