@@ -3278,11 +3278,12 @@ fn the_titles_take_the_menu_bars_font(cx: &mut TestAppContext) {
     );
 }
 
-/// M3 of the G9 review: where the theme states no fill for a title under
-/// the pointer or open (adwaita), and without a theme, the title is filled
-/// as gpui-component's own, its `AppMenuBar`'s ghost Button: `accent` under
-/// the pointer, at half its opacity in dark, and `secondary_active` open
-/// (0.8.0 spec §10, rule 0).
+/// M3 of the G9 review: where the theme states no fill for a title open
+/// (adwaita), and without a theme, the title is filled as gpui-component's
+/// own, its `AppMenuBar`'s ghost Button: `secondary_active` open, `accent`
+/// under the pointer (0.8.0 spec §10, rule 0). A theme's hovered title it
+/// states no fill for is a hovered menu row's, `menu.item(HOVER).fill`,
+/// whole in dark too, as v0.8.2 drew it.
 #[gpui::test]
 fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
     for ctx in [
@@ -3291,8 +3292,12 @@ fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
         None,
     ] {
         let dark = ctx.as_ref() == Some(&ThemeContext::dark());
+        let mut row = None;
         if let Some(ctx) = &ctx {
             let r = preset_resolved(Preset::Adwaita, ctx);
+            let hovered = r.menu.item(WidgetState::HOVER);
+            row = crate::state_fill_of(&hovered, "menu.item").ok().flatten();
+            assert!(row.is_some(), "adwaita states a hovered row's fill");
             for state in [WidgetState::HOVER, WidgetState::OPEN] {
                 let part = r.menu_bar.item(state);
                 assert_eq!(
@@ -3315,8 +3320,7 @@ fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
         redraw(cx);
         let (hover, open) = cx.update(|_, cx| {
             let t = gpui_component::Theme::global(cx);
-            let accent = t.accent.opacity(if dark { 0.5 } else { 1. });
-            (accent, t.secondary_active)
+            (row.unwrap_or(t.accent), t.secondary_active)
         });
         let title = bounds(cx, "native-menu-title-0");
         cx.simulate_mouse_move(point(px(300.), px(300.)), None, Modifiers::default());
@@ -3331,9 +3335,11 @@ fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
     }
 }
 
-/// The text on those fills: gpui-component's `accent_foreground` and
-/// `secondary_foreground` where the theme states no text for the state; and
-/// a title's stated text where it states one (kde-breeze). GPUI Fast only.
+/// The text on those fills: a menu row's where the theme states no look of
+/// a title (adwaita), under the pointer the one the connector gives
+/// gpui-component's `accent_foreground`, open the row's at rest, adwaita's
+/// `secondary_foreground` too; and a title's stated text where it states one
+/// (kde-breeze). GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_titles_text_follows_its_fill(base: &mut TestAppContext) {

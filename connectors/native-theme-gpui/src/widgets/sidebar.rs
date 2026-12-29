@@ -20,7 +20,8 @@ use super::inert::keep_focus_out;
 use super::list_row::margin_of;
 use super::{
     A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame,
-    RingHomes, ThemeSource, focus_seen, scroll_area,
+    RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity, item_opacity,
+    item_own_colours, scroll_area,
 };
 use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
@@ -188,7 +189,9 @@ impl Sidebar {
 
     /// Whether the whole sidebar is disabled: each part is drawn at its
     /// state with DISABLED, the chosen item at DISABLED and SELECTED, and
-    /// the item under the pointer with HOVER, as Qt draws a disabled view.
+    /// the item under the pointer with HOVER, as Qt draws a disabled view;
+    /// where the theme states a label's colour with DISABLED as without
+    /// it, `colors.disabled_opacity` dims the label and its icon.
     /// It takes no press, no wheel and no focus.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -362,13 +365,17 @@ impl Look {
         let header = if header.stated.is_empty() {
             None
         } else {
+            let opacity = item_opacity(r, state, |at| s.section_header(at));
             Some((
                 LabelFont::of(
                     &header,
                     r.typography.line_height_multiplier,
                     "sidebar.section_header",
                 )?,
-                crate::text_color(&header, "sidebar.section_header.color")?,
+                colour_at(
+                    crate::text_color(&header, "sidebar.section_header.color")?,
+                    opacity,
+                ),
             ))
         };
         let icon = s.item_icon(WidgetState::NONE);
@@ -404,6 +411,10 @@ struct ItemLook {
     icon_hovered: Hsla,
     /// How an icon in its own colours is drawn.
     own: OwnColours,
+    /// What dims the label and the icon ([`item_opacity`],
+    /// [`item_icon_opacity`]).
+    opacity: Option<f32>,
+    icon_opacity: Option<f32>,
 }
 
 impl ItemLook {
@@ -417,7 +428,6 @@ impl ItemLook {
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
         let icon = s.item_icon(state);
-        let own = OwnColours::of(&icon);
         let (colour, hovered) = (colour(state)?, colour(state | WidgetState::HOVER)?);
         let icon = |text| {
             if icon.stated.contains(IconStated::COLOR) {
@@ -426,8 +436,11 @@ impl ItemLook {
                 crate::at_icon_opacity(&icon, text)
             }
         };
+        let opacity = item_opacity(r, state, |at| s.item_label(at));
         Ok(Self {
             parts,
+            opacity,
+            icon_opacity: item_icon_opacity(opacity, state, |at| s.item_icon(at)),
             rest: s.item(WidgetState::NONE),
             icon: icon(colour),
             icon_hovered: icon(hovered),
@@ -438,7 +451,7 @@ impl ItemLook {
                 r.typography.line_height_multiplier,
                 "sidebar.item_label",
             )?,
-            own,
+            own: item_own_colours(r, opacity, state, |at| s.item_icon(at)),
         })
     }
 }
@@ -1229,7 +1242,7 @@ impl RowContext<'_> {
             .children(frame)
             .children(current)
             .children(icon.map(|(size, icon)| {
-                div()
+                at_opacity(div(), look.icon_opacity)
                     .flex()
                     .flex_none()
                     .debug_selector(move || format!("native-sidebar-icon-{ix}"))
@@ -1239,8 +1252,7 @@ impl RowContext<'_> {
                     .child(icon.drawn_as(size, own, on_selection))
             }))
             .child(
-                look.font
-                    .text()
+                at_opacity(look.font.text(), look.opacity)
                     .debug_selector(move || format!("native-sidebar-text-{ix}"))
                     .relative()
                     .flex_1()

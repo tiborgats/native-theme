@@ -40,7 +40,10 @@
 //!   so a translucent one shows the bar under it, not the idle fill;
 //! * a disabled control paints its stated disabled colours and is faded by
 //!   its `disabled_opacity` on top: a platform dims by one of the two, and
-//!   its data makes the other an identity (docs/platform-facts.md §2.1.6);
+//!   its data makes the other an identity (docs/platform-facts.md §2.1.6). An
+//!   item row, a list's, a table's, a sidebar's, a drop-down's or a menu's,
+//!   has no `disabled_opacity` of its own: `colors.disabled_opacity` dims
+//!   its label and its icon where the theme states them disabled as at rest;
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
@@ -929,6 +932,90 @@ fn disabled_opacity_of(disabled: bool, opacity: Option<f32>) -> f32 {
     }
 }
 
+/// The opacity that dims the label of an item row at `state`, a list's, a
+/// table's, a sidebar's, a drop-down's or a menu's, `label` giving the
+/// theme's answer at a state; `None` where nothing is to dim. An item row has
+/// no `disabled_opacity` of its own, and a platform dims by one mechanism
+/// (docs/platform-facts.md §2.1.6): where the theme states another colour
+/// with `DISABLED` than without it, that colour is the dimmed one and stands
+/// as it is; where it states the same one, `colors.disabled_opacity` dims it.
+fn item_opacity(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    label: impl Fn(WidgetState) -> TextStyle,
+) -> Option<f32> {
+    let resting = state.difference(WidgetState::DISABLED);
+    let same = resting != state
+        && crate::text_color_of(&label(resting)) == crate::text_color_of(&label(state));
+    let opacity = disabled_opacity(same, r.colors.disabled_opacity);
+    (opacity < 1.).then_some(opacity)
+}
+
+/// The opacity that dims such a row's icon, `row` its label's
+/// ([`item_opacity`]): `row`; `None` where the theme states the icon's own
+/// dimming, another colour, opacity or rendering with `DISABLED` than
+/// without it.
+fn item_icon_opacity(
+    row: Option<f32>,
+    state: WidgetState,
+    icon: impl Fn(WidgetState) -> IconStyle,
+) -> Option<f32> {
+    let drawn = |state| {
+        let icon = icon(state);
+        let has = |bit| icon.stated.contains(bit);
+        (
+            has(IconStated::COLOR).then_some(icon.color),
+            has(IconStated::OPACITY).then_some(icon.opacity),
+            has(IconStated::RENDERING_MODE).then_some(icon.rendering_mode),
+        )
+    };
+    row.filter(|_| drawn(state.difference(WidgetState::DISABLED)) == drawn(state))
+}
+
+/// The opacity that dims what such a row's label colour does not reach, a
+/// picture or a box in colours of its own, `row` the label's
+/// ([`item_opacity`]): `colors.disabled_opacity` where the label is dimmed
+/// by its own colour alone; `None` where `row` dims the picture with it, and
+/// where nothing is to dim.
+fn item_picture_opacity(r: &ResolvedTheme, row: Option<f32>, state: WidgetState) -> Option<f32> {
+    let left = row.is_none() && state.contains(WidgetState::DISABLED);
+    let opacity = disabled_opacity(left, r.colors.disabled_opacity);
+    (opacity < 1.).then_some(opacity)
+}
+
+/// How such a row's icon is drawn where it keeps colours of its own: as
+/// `icon` states at `state`, and dimmed as [`item_picture_opacity`] says
+/// where it states no dimming of its own ([`item_icon_opacity`]). One of a
+/// single colour takes the label's dimmed colour.
+fn item_own_colours(
+    r: &ResolvedTheme,
+    row: Option<f32>,
+    state: WidgetState,
+    icon: impl Fn(WidgetState) -> IconStyle,
+) -> crate::icons::OwnColours {
+    let mut own = crate::icons::OwnColours::of(&icon(state));
+    if let Some(dim) = item_icon_opacity(item_picture_opacity(r, row, state), state, icon) {
+        own.opacity = Some(own.opacity.map_or(dim, |stated| stated * dim));
+    }
+    own
+}
+
+/// `content` dimmed by `opacity`, where there is one.
+fn at_opacity<E: gpui::Styled>(content: E, opacity: Option<f32>) -> E {
+    match opacity {
+        Some(opacity) => content.opacity(opacity),
+        None => content,
+    }
+}
+
+/// `colour` dimmed by `opacity`, where there is one.
+fn colour_at(colour: Hsla, opacity: Option<f32>) -> Hsla {
+    match opacity {
+        Some(opacity) => colour.opacity(opacity),
+        None => colour,
+    }
+}
+
 /// A stated length in pixels, or `None` when it is not a finite,
 /// non-negative number: the widget then falls back to gpui-component's own
 /// control (gpui-widgets spec §1.1).
@@ -1105,7 +1192,9 @@ impl LabelFont {
 // The installed theme
 // ---------------------------------------------------------------------------
 
-use native_theme::{FocusIndicator, FocusTrigger, TextStyle, WidgetState};
+use native_theme::{
+    FocusIndicator, FocusTrigger, IconStated, IconStyle, ResolvedTheme, TextStyle, WidgetState,
+};
 
 use crate::ActiveNativeTheme as _;
 use crate::{Mapped, Unmapped};

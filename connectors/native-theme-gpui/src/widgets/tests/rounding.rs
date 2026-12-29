@@ -533,6 +533,48 @@ pub(super) mod baselines {
         }
     }
 
+    /// The label's bounds a push button hands its observer are its text's,
+    /// centred in the even box, not the box: as wide as gpui lays the text
+    /// out and as high as its lines, once a frame.
+    #[gpui::test]
+    fn a_push_buttons_label_part_is_its_text(base: &mut TestAppContext) {
+        let r = breeze_at(9.0);
+        assert_eq!(r.button.even_label_box, Some(true), "kde-breeze states it");
+        let seen: Rc<RefCell<Vec<Bounds<Pixels>>>> = Rc::default();
+        let kept = seen.clone();
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(move |_, _| {
+                let kept = kept.clone();
+                let observer: PartBounds = Rc::new(move |part, bounds, _, _| {
+                    if part == Part::Label {
+                        kept.borrow_mut().push(bounds);
+                    }
+                });
+                div()
+                    .flex()
+                    .items_start()
+                    .child(Button::new("one").label("a").on_part_bounds(observer))
+                    .into_any_element()
+            }),
+        );
+        repaint(cx);
+        seen.borrow_mut().clear();
+        repaint(cx);
+        let boxed = bounds(cx, "one-label");
+        let texts = seen.borrow().clone();
+        assert_eq!(texts.len(), 1, "one label a frame: {texts:?}");
+        let Some(&text) = texts.first() else { return };
+        assert_eq!(
+            (text.size.height, boxed.size.height),
+            (px(17.), px(18.)),
+            "a line of 17 at 9 pt in an even box"
+        );
+        assert!(text.size.width <= boxed.size.width);
+        assert_eq!(text.center(), boxed.center(), "centred in the box");
+    }
+
     /// The even box is counted from the stated line, not from the line gpui
     /// puts on a device pixel: at scales 1.1 and 1.2 the line of 18 at 10 pt
     /// snaps to more than 18 logical pixels, and the box stays 18 (K180).

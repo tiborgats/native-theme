@@ -17,13 +17,15 @@ use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
     HeaderLinePlacement, IconStated, IconStyle, ListInteraction, ListKind, ListQuery, ListVariant,
-    MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TextStyle, TitleAlign,
+    MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TitleAlign,
     WidgetState,
 };
 
 use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
 use super::table::{Layered, paint_over};
-use super::{FrameLook, FrameParts, Mark, PartFrame, ThemeSource};
+use super::{
+    FrameLook, FrameParts, Mark, PartFrame, ThemeSource, colour_at, item_icon_opacity, item_opacity,
+};
 use crate::Mapped;
 
 thread_local! {
@@ -198,15 +200,19 @@ pub(super) struct RowLook {
     hover_fill: Option<Hsla>,
     hover_edge: Option<(Hsla, Pixels)>,
     pub(super) text: Option<Hsla>,
+    /// What dims its cells' content ([`item_opacity`]).
+    opacity: Option<f32>,
 }
 
 /// What a disabled view's rows paint over component's, which has no such
-/// state: the ground, an alternate row's, and an unselected row's text.
+/// state: the ground, an alternate row's, and an unselected row's text and
+/// what dims its cells' content ([`item_opacity`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct DisabledRows {
     ground: Option<Hsla>,
     alternate: Option<Hsla>,
     pub(super) text: Option<Hsla>,
+    opacity: Option<f32>,
 }
 
 /// What a cell under the pointer draws over its whole box, the hovered
@@ -238,6 +244,8 @@ pub(super) struct OffRows {
     ground: Ground,
     /// `list.item_label(DISABLED)`'s colour.
     text: Option<Hsla>,
+    /// What dims its cells' content ([`item_opacity`]).
+    opacity: Option<f32>,
     /// In a view with and without the focus: `list.item_label` with
     /// `DISABLED` and `HOVER`, `list.highlight`'s fill and line there.
     hover_text: [Option<Hsla>; 2],
@@ -245,7 +253,8 @@ pub(super) struct OffRows {
 }
 
 /// A header section's title: `list.header_label`'s colour and weight,
-/// each where the theme states it.
+/// each where the theme states it, the colour at the title's opacity
+/// ([`item_opacity`]).
 #[derive(Clone, Copy, Default)]
 struct HeadTitle {
     colour: Option<Hsla>,
@@ -253,9 +262,12 @@ struct HeadTitle {
 }
 
 impl HeadTitle {
-    fn of(text: &TextStyle) -> Self {
+    fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
+        let label = |state| r.list.header_label(table(state));
+        let opacity = item_opacity(r, state, label);
+        let text = label(state);
         Self {
-            colour: crate::text_color_of(text),
+            colour: crate::text_color_of(&text).map(|colour| colour_at(colour, opacity)),
             weight: text
                 .stated
                 .contains(TextStated::WEIGHT)
@@ -421,6 +433,7 @@ impl TableLook {
             let part = l.highlight(table(state | WidgetState::HOVER));
             crate::fill_of(&part, "list.highlight")
         };
+        let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
         let selected = |focus: WidgetState| {
             let state = view | WidgetState::SELECTED | focus;
             Ok::<_, crate::Unmapped>(RowLook {
@@ -428,6 +441,7 @@ impl TableLook {
                 hover_fill: hover_fill(state)?,
                 hover_edge: edge(state | WidgetState::HOVER)?,
                 text: crate::text_color_of(&l.item_label(table(state))),
+                opacity: opacity(state),
             })
         };
         let unfocused = WidgetState::UNFOCUSED_VIEW;
@@ -452,6 +466,7 @@ impl TableLook {
         let off = OffRows {
             ground: ground(off_state)?,
             text: crate::text_color_of(&l.item_label(table(off_state))),
+            opacity: opacity(off_state),
             hover_text: off_hover.map(|state| crate::text_color_of(&l.item_label(table(state)))),
             hover: [cell_hover(off_state)?, cell_hover(off_state | unfocused)?],
         };
@@ -460,8 +475,10 @@ impl TableLook {
                 ground: crate::fill_of(&l.container(view), "list.container")?,
                 alternate: crate::fill_of(&l.row(table(view).alternate(true)), "list.row")?,
                 text: crate::text_color_of(&l.item_label(table(view))),
+                opacity: opacity(view),
             })
         });
+        let title = |state| HeadTitle::of(r, state);
         let mut rest = l.header_rest(table(view));
         if !rest.stated.contains(PartStated::FILL) {
             rest.fill = header.rest.fill.clone();
@@ -486,11 +503,8 @@ impl TableLook {
             rest,
             header,
             header_selected,
-            header_text: crate::text_color_of(&l.header_label(table(view))),
-            header_titles: [
-                HeadTitle::of(&l.header_label(table(view))),
-                HeadTitle::of(&l.header_label(table(view | WidgetState::SELECTED))),
-            ],
+            header_text: title(view).colour,
+            header_titles: [title(view), title(view | WidgetState::SELECTED)],
             header_align: l.header_align,
             separator,
             section_lines,
@@ -1283,7 +1297,10 @@ impl TableParts {
     /// under kde-breeze; K479: a disabled view draws it). A disabled row's cell
     /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
     /// the pointer filled and outlined by `list.highlight` and lettered
-    /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)).
+    /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)). Where
+    /// that colour is another than the resting one it is all that dims the
+    /// cell: a picture in colours of its own in `content` is the
+    /// application's to dim, by [`crate::disabled_opacity`].
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
@@ -1483,14 +1500,23 @@ impl RenderOnce for TableCell {
             return cell.child(whole).child(self.content);
         };
         let focus = usize::from(self.unfocused);
-        let text = if self.off {
-            look.off.text
-        } else {
-            look.selected
-                .get(focus)
-                .and_then(|at| at.text)
-                .filter(|_| self.selected)
-                .or(look.disabled.and_then(|rows| rows.text))
+        let selected = look
+            .selected
+            .get(focus)
+            .filter(|at| self.selected && at.text.is_some());
+        let (text, opacity) = match (selected, look.disabled) {
+            _ if self.off => (look.off.text, look.off.opacity),
+            (Some(at), _) => (at.text, at.opacity),
+            (None, Some(rows)) => (rows.text, rows.opacity),
+            (None, None) => (None, None),
+        };
+        let content = match opacity {
+            Some(opacity) => div()
+                .size_full()
+                .opacity(opacity)
+                .child(self.content)
+                .into_any_element(),
+            None => self.content,
         };
         let ring = if self.current && !self.selected {
             let line = (look.grid == Some(true)).then_some(rtl);
@@ -1513,7 +1539,7 @@ impl RenderOnce for TableCell {
                         whole.hover(move |style| style.text_color(text))
                     })
                     .child(hovered(hover, scale))
-                    .child(self.content),
+                    .child(content),
             )
         } else {
             let hover = if self.selected || self.chosen {
@@ -1526,7 +1552,7 @@ impl RenderOnce for TableCell {
             };
             cell.when_some(text, |cell, text| cell.text_color(text))
                 .child(whole.children(hover.map(|hover| hovered(hover, scale))))
-                .child(self.content)
+                .child(content)
         };
         let colour = look.grid_colour;
         let rule = look.raster_rule;
@@ -1745,6 +1771,8 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
 /// stroke and the way is unstated. `view` is `DISABLED` in a disabled view.
 fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
     let own = r.list.sort_arrow(table(view));
+    let title = item_opacity(r, view, |s| r.list.header_label(table(s)));
+    let opacity = item_icon_opacity(title, view, |s| r.list.sort_arrow(table(s)));
     let chevron = r.combo_box.chevron(WidgetState::NONE);
     let size = |icon: &IconStyle| icon.stated.contains(IconStated::SIZE).then_some(icon.size);
     let stroke = |icon: &IconStyle| {
@@ -1762,7 +1790,7 @@ fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
         colour: own
             .stated
             .contains(IconStated::COLOR)
-            .then(|| crate::icon_color(&own)),
+            .then(|| colour_at(crate::icon_color(&own), opacity)),
         ascending_up: r.list.ascending_arrow_up?,
     })
 }

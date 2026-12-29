@@ -33,7 +33,8 @@ use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
 use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
-    ScrollBars, ThemeSource, focus_seen, keys,
+    ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity, item_picture_opacity,
+    keys,
 };
 use crate::{Mapped, Unmapped};
 
@@ -53,6 +54,10 @@ const GROUP: &str = "native-drop-down";
 
 /// The group a colour's row's text takes its hovered colour from.
 const ROW_GROUP: &str = "native-drop-row";
+
+/// The inset of gpui-component's `Select` between its open list's edge and
+/// the rows, `DROPDOWN_LIST_PADDING` (`src/sizing.rs`), which is private.
+const LIST_INSET: f32 = 4.0;
 
 /// What a [`DropDown`]'s trigger paints in one state, from `ComboBoxWidget`.
 #[derive(Clone, Debug, PartialEq)]
@@ -1284,6 +1289,7 @@ impl DropRow {
         else {
             return ListRow::new(self.id)
                 .selected(self.selected && !self.disabled)
+                .disabled(self.disabled)
                 .p_0()
                 .child(div().w_full().h(height).child(self.content))
                 .into_any_element();
@@ -1293,6 +1299,7 @@ impl DropRow {
             Ok(font) => font.text(),
             Err(_) => div(),
         };
+        let label = at_opacity(label, item_opacity(r, state, |s| row_text(r, s, true).0));
         let (hovered, _) = row_text(r, state | WidgetState::HOVER, true);
         let selector = self.id.to_string();
         div()
@@ -1340,8 +1347,16 @@ impl DropRow {
         }
         let Some(r) = r.filter(|r| item_stated(r)) else {
             let check = check_mark(r, self.checked);
+            let [_, right, _, left] = r.map_or([None; 4], |r| {
+                crate::padding_of(&r.list.row(WidgetState::NONE))
+            });
             return ListRow::new(self.id)
                 .selected(self.selected)
+                .disabled(self.disabled)
+                // Its `Select`'s rows', which are not its `ListItem`'s.
+                .when(left.is_none() && right.is_none(), |row| {
+                    row.list_px(Size::Medium)
+                })
                 .when_some(r.and_then(|r| row_padding(r, self.swatch)), |row, p| {
                     row.pt(px(p.top))
                         .pr(px(p.right))
@@ -1380,17 +1395,23 @@ impl DropRow {
         let Ok(frame) = PartFrame::new(&r.combo_box.item(state), "combo_box.item") else {
             return ListRow::new(self.id)
                 .selected(self.selected)
+                .disabled(self.disabled)
                 .child(self.content)
                 .into_any_element();
         };
         let (text, home) = row_text(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
         let colour = crate::text_color_of(&text);
-        let check = (self.multiple || r.combo_box.interaction.is_none())
-            .then(|| check_mark(Some(r), self.checked));
+        // The check mark is lettered as the row's text and dims with it.
+        let opacity = item_opacity(r, state, |s| row_text(r, s, self.swatch).0);
+        let check = (self.multiple || r.combo_box.interaction.is_none()).then(|| {
+            at_opacity(div(), opacity)
+                .flex_none()
+                .child(check_mark(Some(r), self.checked))
+        });
         let label = match font {
-            Some(font) => font.text(),
-            None => div(),
+            Some(font) => at_opacity(font.text(), opacity),
+            None => at_opacity(div(), opacity),
         };
         let row = frame
             .w_full()
@@ -1547,13 +1568,15 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   [`PartFrame`] appearing by its transition, below the trigger at the
 ///   list's top margin (above at its bottom margin where there is no room
 ///   below), as wide as the trigger less the list's side margins; the list
-///   inside it at the part's padding from the line's inner edge, at most
+///   inside it at the part's padding from the line's inner edge (component's
+///   4 on a side it leaves unstated), at most
 ///   `combo_box.max_rows` rows high before it scrolls (component's 20 rem
 ///   where unstated), with the theme's scroll bar.
 /// * **Rows:** `combo_box.item` and `combo_box.item_label` where the theme
 ///   states the item (K132: the pointer moves the current row, a single
-///   choice shows no check), else the list's own [`ListRow`]; a chosen row
-///   of a multiple choice is marked by `marks.check`.
+///   choice shows no check), else the list's own [`ListRow`], with the side
+///   padding of component's `Select`'s rows where `list.row` states none; a
+///   chosen row of a multiple choice is marked by `marks.check`.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
@@ -2417,7 +2440,16 @@ impl SearchableListItem for ColorChoice {
     }
 
     fn render(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let swatch = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.combo_box.swatch);
+        let r = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
+        let swatch = r.and_then(|r| r.combo_box.swatch);
+        // The row dims the box with its label, but where the label's colour
+        // alone is dimmed.
+        let dim = r.filter(|_| self.disabled()).and_then(|r| {
+            let off = WidgetState::DISABLED;
+            let row = item_opacity(r, off, |s| row_text(r, s, true).0);
+            item_picture_opacity(r, row, off)
+        });
+        let box_colour = self.color.map(|colour| colour_at(colour, dim));
         let text = self.custom.then(|| {
             div()
                 .debug_selector(|| "native-colour-text".into())
@@ -2425,7 +2457,7 @@ impl SearchableListItem for ColorChoice {
                 .child(self.name.clone())
         });
         let Some(swatch) = swatch else {
-            return colour_box(self.color, false, window, cx).children(text.map(Div::relative));
+            return colour_box(box_colour, false, window, cx).children(text.map(Div::relative));
         };
         // From the left in both directions, as `KColorComboDelegate::paint`
         // draws it (kde-more.md K214).
@@ -2441,7 +2473,7 @@ impl SearchableListItem for ColorChoice {
                 })
         });
         let inset = px(swatch.row_inset);
-        let filled = self.color.map(|colour| {
+        let filled = box_colour.map(|colour| {
             div()
                 .debug_selector(|| "native-colour-box-row".into())
                 .absolute()
@@ -2849,7 +2881,12 @@ fn themed(
     let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
     let resting = r.combo_box.field(WidgetState::NONE);
     let bands = inside(&resting, "combo_box.field");
-    let [top, right, bottom, left] = crate::padding_of(&resting).map(Option::unwrap_or_default);
+    // A side the theme leaves unstated is as wide as component's `Select`
+    // pads its trigger (`select.rs`, `input_px` at `Size::Medium`).
+    let [top, right, bottom, left] = crate::padding_of(&resting);
+    let across = |side: Option<f32>| side.unwrap_or(f32::from(Size::Medium.input_px()));
+    let (right, left) = (across(right), across(left));
+    let (top, bottom) = (top.unwrap_or_default(), bottom.unwrap_or_default());
     // The room the label's line is centred in: the field's least height
     // inside its paddings and lines; none stated, the line's own.
     let least =
@@ -3039,7 +3076,7 @@ fn panel<D: SearchableListDelegate>(
                 side(PartStated::MARGIN_LEFT, m.left),
             ];
             let bands = inside(part, home);
-            let padding = crate::padding_of(part).map(Option::unwrap_or_default);
+            let padding = crate::padding_of(part).map(|side| side.unwrap_or(LIST_INSET));
             let inset = [
                 bands[0] + padding[0],
                 bands[1] + padding[1],
@@ -3048,7 +3085,7 @@ fn panel<D: SearchableListDelegate>(
             ];
             (margin, inset)
         }
-        _ => ([0.0; 4], [0.0; 4]),
+        _ => ([0.0; 4], [LIST_INSET; 4]),
     };
     let [mt, mr, mb, ml] = margin;
     let width = px((f32::from(bounds.size.width) - ml - mr).max(0.));

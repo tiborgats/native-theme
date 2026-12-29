@@ -20,6 +20,7 @@ use native_theme::{
 use super::frame::{FramePointer, RoundClip, pointer_area};
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
+    at_opacity, item_icon_opacity, item_opacity, item_own_colours,
 };
 use crate::Mapped;
 use crate::icons::OwnColours;
@@ -28,6 +29,10 @@ use crate::icons::OwnColours;
 /// unstated: the `gap_x_1` of gpui-component's `ListItem`
 /// (`list/list_item.rs`).
 const ICON_GAP: Rems = rems(0.25);
+
+/// A row's side padding where `list.row(NONE)` states none: the `px_3` of
+/// gpui-component's `ListItem` (`list/list_item.rs`).
+const PADDING_X: Rems = rems(0.75);
 
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";
@@ -48,7 +53,8 @@ pub(crate) struct ListRowLook {
     /// `list.item_label`'s colour at the row's state under the pointer.
     hover_text: Option<Hsla>,
     /// `geometry::list_item`: the row's height, padding and font, all
-    /// from rest, so no state changes the row's size.
+    /// from rest, so no state changes the row's size; [`PADDING_X`] on a
+    /// side where the theme states no padding.
     row: StyleRefinement,
     /// `list.container`'s fill at the row's state, what a row in a
     /// `ListItem` covers that item's own fills with.
@@ -59,6 +65,8 @@ pub(crate) struct ListRowLook {
     /// ([`super::TableParts::stripes`]) tells it which rows to mark
     /// ([`ListRow::alternate`]).
     pub(crate) alternates: bool,
+    /// What dims the label ([`item_opacity`]).
+    opacity: Option<f32>,
 }
 
 impl ListRowLook {
@@ -87,18 +95,25 @@ impl ListRowLook {
             .then(|| crate::fill_of(&r.list.row(query), "list.row"))
             .transpose()?
             .flatten();
-        let label = |s: WidgetState| {
+        let style = |s: WidgetState| {
             let mut asked = query;
             asked.state = s;
-            crate::text_color_of(&r.list.item_label(asked))
+            r.list.item_label(asked)
         };
+        let label = |s: WidgetState| crate::text_color_of(&style(s));
         Ok(Self {
+            opacity: item_opacity(r, query.state, style),
             margin: margin_of(&highlight.rest),
             highlight,
             stripe,
             text: label(query.state),
             hover_text: label(query.state | WidgetState::HOVER),
-            row: crate::geometry::list_item(r)?,
+            row: {
+                let mut row = crate::geometry::list_item(r)?;
+                row.padding.left.get_or_insert(PADDING_X.into());
+                row.padding.right.get_or_insert(PADDING_X.into());
+                row
+            },
             ground: crate::fill_of(&r.list.container(query.state), "list.container")?,
             alternates: r.list.alternate_rows == Some(true),
         })
@@ -115,11 +130,21 @@ struct RowIcon {
     room: Pixels,
     /// `list.item_icon` at the row's state, and under the pointer.
     icons: [IconStyle; 2],
+    /// What dims it ([`item_icon_opacity`]).
+    opacity: Option<f32>,
+    /// How one in its own colours is drawn ([`item_own_colours`]).
+    own: OwnColours,
 }
 
 impl RowIcon {
-    fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
+    /// The icon of a row at `query` whose label `opacity` dims.
+    fn of(r: &ResolvedTheme, query: ListQuery, opacity: Option<f32>) -> Mapped<Self> {
         let l = &r.list;
+        let icon = |s: WidgetState| {
+            let mut asked = query;
+            asked.state = s;
+            l.item_icon(asked)
+        };
         let mut hovered = query;
         hovered.state |= WidgetState::HOVER;
         Ok(Self {
@@ -133,6 +158,8 @@ impl RowIcon {
             )?,
             room: l.icon_room.and_then(super::length).unwrap_or_default(),
             icons: [l.item_icon(query), l.item_icon(hovered)],
+            opacity: item_icon_opacity(opacity, query.state, icon),
+            own: item_own_colours(r, opacity, query.state, icon),
         })
     }
 
@@ -218,7 +245,10 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// A disabled row ([`ListRow::disabled`]) is drawn at `DISABLED`, never
 /// selected; a row of a disabled view ([`ListRow::view_disabled`]) at
 /// `DISABLED`, the selected one with `SELECTED`. Both take `HOVER` while
-/// the pointer is on them, as Qt's do.
+/// the pointer is on them, as Qt's do. Where the theme states the label's
+/// colour with `DISABLED` as without it, `colors.disabled_opacity` dims the
+/// label and the icon; where it states another, that colour dims the label
+/// and an icon of a single colour, the opacity one in colours of its own.
 ///
 /// gpui-component's `Tree` takes a `ListItem` for a row: a [`ListRow`]
 /// turns into one that draws it alone (`ListItem::from`), over the list's
@@ -474,7 +504,7 @@ impl RenderOnce for ListRow {
             return self.fallback();
         };
         let with_icon = match &self.icon {
-            Some(_) => match source.look(|r| RowIcon::of(r, query)) {
+            Some(_) => match source.look(|r| RowIcon::of(r, query, look.opacity)) {
                 Some(icon) => Some(icon),
                 None => return self.fallback(),
             },
@@ -622,7 +652,7 @@ impl RenderOnce for ListRow {
             }
             None => None,
         };
-        let label = div()
+        let label = at_opacity(div(), look.opacity)
             .id("label")
             .flex_row_dir(cx)
             .items_center()
@@ -645,9 +675,8 @@ impl RenderOnce for ListRow {
             let line = at.line.line_height.to_pixels(at.line.size.into(), rem);
             let high = px(f32::from(line.max(size)) + f32::from(at.room));
             let (colour, hovered) = (at.colour(0, text), at.colour(1, hover_text));
-            let own = at.icons.first().map(OwnColours::of).unwrap_or_default();
             let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
-            div()
+            at_opacity(div(), at.opacity)
                 .debug_selector(|| "native-list-row-icon".into())
                 .flex()
                 .flex_none()
@@ -657,7 +686,7 @@ impl RenderOnce for ListRow {
                 .map(|icon| if rtl { icon.ml(gap) } else { icon.mr(gap) })
                 .text_color(colour)
                 .group_hover(ROW_GROUP, move |style| style.text_color(hovered))
-                .child(icon.drawn_as(size, own, on_selection))
+                .child(icon.drawn_as(size, at.own, on_selection))
         });
         let check_lead = check.as_ref().map(|(_, place, _, _)| place.leading);
         let check_high = check.as_ref().and_then(|(_, place, _, _)| place.high);

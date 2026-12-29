@@ -41,8 +41,12 @@ use super::button::bands_inside;
 use super::frame::{Fade, Motion, padding_inside};
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
-use super::{A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
+use super::{
+    A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
+    item_icon_opacity, item_opacity, item_own_colours, keys,
+};
 use crate::Mapped;
+use crate::icons::OwnColours;
 
 /// What a checkable row shows: a check box or a radio button, checked or
 /// not.
@@ -82,7 +86,9 @@ pub struct RowIconPaint {
     /// as `native_theme::icons::lightened` gives it (the icon states
     /// `Lightened`, K268).
     pub lightened: bool,
-    /// The opacity an icon in its own colours is drawn at, where stated.
+    /// The opacity an icon in its own colours is drawn at, where stated; in
+    /// a disabled row whose label the theme dims by its colour alone,
+    /// `colors.disabled_opacity`, which that colour does not give it.
     pub opacity: Option<f32>,
     /// `menu.icon` at the row's state; the default style without a theme.
     pub style: IconStyle,
@@ -90,9 +96,9 @@ pub struct RowIconPaint {
 
 impl RowIconPaint {
     /// The paint of `style` at `size`, an icon of one colour taking `text`
-    /// where `style` states no colour.
-    fn of(style: IconStyle, size: Pixels, text: Option<Hsla>) -> Self {
-        let own = crate::icons::OwnColours::of(&style);
+    /// where `style` states no colour, one in its own colours drawn as
+    /// `own` says.
+    fn of(style: IconStyle, own: OwnColours, size: Pixels, text: Option<Hsla>) -> Self {
         let colour = icon_colour(&style)
             .or_else(|| text.map(|text| crate::mapping::at_icon_opacity(&style, text)));
         Self {
@@ -766,6 +772,36 @@ struct RowState {
     shortcut: Option<Hsla>,
     arrow: Option<Hsla>,
     icon: IconStyle,
+    /// How an icon in its own colours is drawn ([`item_own_colours`]).
+    own: OwnColours,
+    /// The opacity of the label and of a check mark in its colour, of the
+    /// shortcut, of the arrow and of the icon ([`item_opacity`],
+    /// [`item_icon_opacity`]).
+    opacity: RowOpacity,
+}
+
+/// The opacities that dim a row's parts ([`RowState::opacity`]), `None`
+/// where nothing is to dim.
+#[derive(Clone, Copy, Debug, Default)]
+struct RowOpacity {
+    text: Option<f32>,
+    shortcut: Option<f32>,
+    arrow: Option<f32>,
+    icon: Option<f32>,
+}
+
+impl RowOpacity {
+    /// `r`'s for a row at `state`.
+    fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
+        let m = &r.menu;
+        let text = item_opacity(r, state, |s| m.item_label(s));
+        Self {
+            text,
+            shortcut: item_opacity(r, state, |s| m.shortcut(s)),
+            arrow: item_icon_opacity(text, state, |s| m.submenu_arrow(s)),
+            icon: item_icon_opacity(text, state, |s| m.icon(s)),
+        }
+    }
 }
 
 /// What a [`Menu`] paints under a 0.8.0 theme, read from `menu.*`.
@@ -946,12 +982,17 @@ impl MenuLook {
         let m = &r.menu;
         let panel = part_over(&m.panel(WidgetState::NONE), &r.popover.panel);
         PartFrame::new(&panel, "menu.panel")?;
-        let rows = ROW_STATES.map(|s| RowState {
-            frame: m.item(s),
-            text: crate::text_color_of(&m.item_label(s)),
-            shortcut: crate::text_color_of(&m.shortcut(s)),
-            arrow: icon_colour(&m.submenu_arrow(s)),
-            icon: m.icon(s),
+        let rows = ROW_STATES.map(|s| {
+            let opacity = RowOpacity::of(r, s);
+            RowState {
+                frame: m.item(s),
+                text: crate::text_color_of(&m.item_label(s)),
+                shortcut: crate::text_color_of(&m.shortcut(s)),
+                arrow: icon_colour(&m.submenu_arrow(s)),
+                icon: m.icon(s),
+                own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),
+                opacity,
+            }
         });
         for row in &rows {
             PartFrame::new(&row.frame, "menu.item")?;
@@ -2994,11 +3035,14 @@ impl RowParts<'_> {
     /// The row in `look` under `r`.
     fn themed(&self, look: &MenuLook, r: &ResolvedTheme, cx: &App) -> gpui::Stateful<gpui::Div> {
         let state = look.row(self.state).or_else(|| look.row(0));
-        let danger = self.item.danger && !look.native;
+        // A disabled row takes the theme's disabled look, danger or not, as
+        // without a theme.
+        let danger = self.item.danger && !look.native && !self.item.disabled;
         let text = match state.and_then(|s| s.text) {
             _ if danger => Some(cx.theme().danger),
             text => text,
         };
+        let opacity = state.map(|s| s.opacity).unwrap_or_default();
         let [top, right, bottom, left] = look.padding;
         let [top_line, right_line, bottom_line, left_line] = look.bands;
         let kit_padding = f32::from(self.rem) * KIT_ROW_PADDING;
@@ -3087,9 +3131,7 @@ impl RowParts<'_> {
                 })
         };
         let drop = look.label_drop(beside);
-        let label = look
-            .font
-            .text()
+        let label = at_opacity(look.font.text(), opacity.text)
             .debug_selector(self.selector("label"))
             .flex_1()
             .min_w_0()
@@ -3100,8 +3142,7 @@ impl RowParts<'_> {
                 None => self.label.clone().into_any_element(),
             });
         let shortcut = self.shortcut.clone().map(|keys| {
-            look.font
-                .text()
+            at_opacity(look.font.text(), opacity.shortcut)
                 .relative()
                 .flex_none()
                 .debug_selector(self.selector("shortcut"))
@@ -3129,7 +3170,10 @@ impl RowParts<'_> {
             })
             .zip(at.check)
             .map(|(check, x)| {
-                at_leading(div(), x, self.rtl)
+                // A check box or a radio button dims as its own control does.
+                let own = look.check_style == Some(MenuCheckStyle::Indicator);
+                let opacity = opacity.text.filter(|_| !own);
+                at_leading(at_opacity(div(), opacity), x, self.rtl)
                     .debug_selector(self.selector("check"))
                     .child(check)
                     .into_any_element()
@@ -3142,8 +3186,9 @@ impl RowParts<'_> {
             .zip(icon_size)
             .map(|((icon, x), size)| {
                 let style = state.map(|s| s.icon.clone()).unwrap_or_default();
-                let paint = RowIconPaint::of(style, px(size), text);
-                at_leading(div(), x, self.rtl)
+                let own = state.map(|s| s.own).unwrap_or_default();
+                let paint = RowIconPaint::of(style, own, px(size), text);
+                at_leading(at_opacity(div(), opacity.icon), x, self.rtl)
                     .child(icon.at(&paint))
                     .into_any_element()
             });
@@ -3171,6 +3216,7 @@ impl RowParts<'_> {
             .and_then(|s| s.arrow)
             .or(text)
             .unwrap_or(cx.theme().foreground);
+        let opacity = state.map(|s| s.opacity).unwrap_or_default().arrow;
         let way = if self.rtl {
             Placement::Left
         } else {
@@ -3190,7 +3236,7 @@ impl RowParts<'_> {
         };
         match look.arrow_column {
             Some([from, width]) => {
-                let column = div()
+                let column = at_opacity(div(), opacity)
                     .absolute()
                     .top_0()
                     .bottom_0()
@@ -3207,7 +3253,7 @@ impl RowParts<'_> {
                 }
                 .into_any_element()
             }
-            None => div()
+            None => at_opacity(div(), opacity)
                 .flex_none()
                 .debug_selector(self.selector("arrow"))
                 .child(mark)
@@ -3256,7 +3302,12 @@ impl RowParts<'_> {
             })
             .when_some(self.item.icon.clone(), |row, icon| {
                 let size = px(f32::from(self.rem) * KIT_ICON);
-                row.child(icon.at(&RowIconPaint::of(IconStyle::default(), size, Some(text))))
+                row.child(icon.at(&RowIconPaint::of(
+                    IconStyle::default(),
+                    OwnColours::default(),
+                    size,
+                    Some(text),
+                )))
             })
             .child(
                 div()
@@ -3313,9 +3364,11 @@ impl BarMenu {
 /// A menu bar: `menu_bar.bar`'s fill, a title per menu in `menu_bar.item`
 /// and `menu_bar.item_label` (in the menus' font, `menu.item_label`'s, where
 /// the theme states none for the titles; at rest, under the pointer, and `OPEN` while
-/// its menu is open, under the pointer too; where the theme states no fill
-/// under the pointer or `OPEN`, gpui-component's own, as its `AppMenuBar`
-/// draws a title) `menu_bar.item_gap` apart, inside `menu_bar.bar`'s
+/// its menu is open, under the pointer too; where the theme states no fill,
+/// line, corners or text colour of a title in any state, in a menu row's
+/// look, `menu.item`'s and `menu.item_label`'s; where the one it takes
+/// states no fill under the pointer or `OPEN`, gpui-component's own, as its
+/// `AppMenuBar` draws a title) `menu_bar.item_gap` apart, inside `menu_bar.bar`'s
 /// padding, each opening its [`Menu`] under it, `menu_bar.menu_offset` from
 /// it where the theme states that (kde-more.md K809, K810). A title at rest
 /// or disabled whose colour the theme leaves unstated is lettered in the
@@ -3721,11 +3774,14 @@ impl MenuBar {
         }
     }
 
-    /// Title `ix` at `state` under `r`. Where `r` states no fill for it
-    /// hovered or open, gpui-component's own stays (0.8.0 spec §10, rule 0):
-    /// its menu titles' ghost Button's, with the text it gives each where
-    /// `r` states none (`button/button.rs`, `ButtonVariant::hovered` and
-    /// `selected`).
+    /// Title `ix` at `state` under `r`. A padding side `r` states none of for
+    /// a title is a menu row's, `menu.item(NONE)`'s, then gpui-component's.
+    /// Where `r` states no look of a title in any state, its look is a menu
+    /// row's at that state ([`titles_look_as_rows`]), dimmed as a disabled
+    /// row is. Where the one it takes states no fill hovered or open,
+    /// gpui-component's own stays (0.8.0 spec §10, rule 0): its menu titles'
+    /// ghost Button's, with the text it gives each where `r` states none
+    /// (`button/button.rs`, `ButtonVariant::hovered` and `selected`).
     fn title(
         &self,
         ix: usize,
@@ -3768,21 +3824,22 @@ impl MenuBar {
             };
             (fill, t.accent_foreground)
         };
-        let kit = div().absolute().top_0().left_0().size_full().map(|kit| {
-            let kit = kit.rounded(t.radius);
+        let filled = |fill: gpui::Background, radius: Pixels| {
+            let kit = div().absolute().top_0().left_0().size_full();
+            let kit = kit.rounded(radius);
             if open {
-                kit.bg(kit_fill)
+                kit.bg(fill)
             } else {
-                kit.group_hover(TITLE_GROUP, move |kit| kit.bg(kit_fill))
+                kit.group_hover(TITLE_GROUP, move |kit| kit.bg(fill))
             }
-        });
+        };
         let Some(r) = r else {
             return Some(
                 div()
                     .relative()
                     .px(rems(KIT_TITLE_PADDING_X))
                     .py(rems(KIT_TITLE_PADDING_Y))
-                    .when(!disabled, |title| title.child(kit))
+                    .when(!disabled, |title| title.child(filled(kit_fill, t.radius)))
                     .child(
                         text.relative()
                             .when(open, |text| text.text_color(kit_text))
@@ -3793,47 +3850,67 @@ impl MenuBar {
             );
         };
         let bar = &r.menu_bar;
+        let row = r.menu.item(WidgetState::NONE);
+        let as_row = titles_look_as_rows(r);
+        let item = |state| match as_row {
+            true => r.menu.item(state),
+            false => bar.item(state),
+        };
+        let label = |state| match as_row {
+            true => r.menu.item_label(state),
+            false => bar.item_label(state),
+        };
+        // A disabled menu row does not answer the pointer.
+        let hovered = if disabled && as_row { state } else { hovered };
         // A disabled title has no gpui-component fill to keep: its ghost
         // Button does not answer the pointer disabled.
         let stated = disabled
             || matches!(
-                crate::state_fill_of(&bar.item(hovered), "menu_bar.item"),
+                crate::state_fill_of(&item(hovered), "menu_bar.item"),
                 Ok(Some(_))
             );
+        let radius = crate::radius_of(&item(WidgetState::NONE)).map_or(t.radius, px);
         let parts = super::FrameParts {
-            rest: bar.item(state),
-            hovered: bar.item(hovered),
-            pressed: bar.item(hovered),
+            rest: item(state),
+            hovered: item(hovered),
+            pressed: item(hovered),
         };
         let frame = PartFrame::answering(("native-menu-title-frame", ix), &parts, "menu_bar.item")
             .ok()
             .map(|f| f.absolute().top_0().left_0().size_full());
-        // From rest, so that no state changes the title's size.
-        let room = [
+        // From rest, so that no state changes the title's size; a side the
+        // bar states none of is a menu row's.
+        let mut room = [
             KIT_TITLE_PADDING_Y,
             KIT_TITLE_PADDING_X,
             KIT_TITLE_PADDING_Y,
             KIT_TITLE_PADDING_X,
         ]
         .map(|side| side * f32::from(rem));
+        for (side, stated) in room.iter_mut().zip(crate::padding_of(&row)) {
+            *side = stated.unwrap_or(*side);
+        }
         let [top, right, bottom, left] =
             padding_inside(&bar.item(WidgetState::NONE), room, "menu_bar.item").map(px);
         // On gpui-component's fill, its own text unless the theme states one
-        // for the state.
+        // for the state; an open title in a menu row's look keeps its text at
+        // rest there, as a selected ghost Button does.
         let text_at = |state: WidgetState| {
-            let label = bar.item_label(state);
             if stated || state == WidgetState::NONE {
-                crate::text_color_of(&label)
-            } else {
-                crate::state_text_color_of(&label).or(Some(kit_text))
+                return crate::text_color_of(&label(state));
             }
+            let rest = || crate::text_color_of(&label(WidgetState::NONE)).filter(|_| open);
+            crate::state_text_color_of(&label(state))
+                .or_else(|| rest().filter(|_| as_row))
+                .or(Some(kit_text))
         };
         let rest_text = text_at(state);
         let hover_text = if disabled {
-            crate::state_text_color_of(&bar.item_label(hovered)).or(rest_text)
+            crate::state_text_color_of(&label(hovered)).or(rest_text)
         } else {
             text_at(hovered)
         };
+        let dim = item_opacity(r, state, label).filter(|_| as_row);
         Some(
             div()
                 .relative()
@@ -3841,10 +3918,11 @@ impl MenuBar {
                 .pb(bottom)
                 .pr(right)
                 .pl(left)
-                .when(!stated, |title| title.child(kit))
+                .when(!stated, |title| title.child(filled(kit_fill, radius)))
                 .children(frame)
                 .child(
-                    text.relative()
+                    at_opacity(text, dim)
+                        .relative()
                         .when_some(rest_text, |t, c| t.text_color(c))
                         .when_some(hover_text, |t, c| {
                             t.group_hover(TITLE_GROUP, move |s| s.text_color(c))
@@ -3857,6 +3935,28 @@ impl MenuBar {
 /// The group a title's text takes its hovered colour from.
 const TITLE_GROUP: &str = "native-menu-title";
 
+/// Whether a menu bar's titles take the look of a menu's rows, `menu.item`'s
+/// fill, line and corners and `menu.item_label`'s colour at each state:
+/// where `r` states none of these of a title in any state (a padding is no
+/// look). Where it states any, what it leaves out is one it does not know
+/// (core's `OsColors::kde_header_unread`), and no row's stands in.
+fn titles_look_as_rows(r: &ResolvedTheme) -> bool {
+    let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let bar = &r.menu_bar;
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::OPEN,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .all(|state| {
+        !bar.item(state).stated.intersects(look)
+            && crate::text_color_of(&bar.item_label(state)).is_none()
+    })
+}
+
 /// The homes of `r`'s menu-bar titles' colours it leaves unstated, which a
 /// [`MenuBar`] drawn from `r` (the installed theme, or the one
 /// [`MenuBar::inactive`] gives it in an inactive window) letters in the
@@ -3865,7 +3965,8 @@ const TITLE_GROUP: &str = "native-menu-title";
 /// `menu_bar.item_label(DISABLED).color` (core's `OsColors::kde_header_unread`,
 /// a Header text the reader could not read, and in an inactive window an
 /// inactive Header text that differs from the active one). Empty where `r`
-/// states both.
+/// states both, and where the titles take a menu row's look, whose
+/// `menu.item_label` states them.
 #[must_use]
 pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
     [
@@ -3873,7 +3974,14 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
         (WidgetState::DISABLED, "menu_bar.item_label(DISABLED).color"),
     ]
     .into_iter()
-    .filter(|&(state, _)| crate::text_color_of(&r.menu_bar.item_label(state)).is_none())
+    .filter(|&(state, _)| {
+        let label = if titles_look_as_rows(r) {
+            r.menu.item_label(state)
+        } else {
+            r.menu_bar.item_label(state)
+        };
+        crate::text_color_of(&label).is_none()
+    })
     .map(|(_, home)| crate::Unmapped(home))
     .collect()
 }

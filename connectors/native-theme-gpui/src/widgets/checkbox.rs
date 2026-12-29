@@ -549,7 +549,7 @@ impl Parts {
         match &self.written {
             Some(written) => super::mnemonic::lined(
                 written,
-                super::paragraph::laid(label, line_gap, false),
+                super::paragraph::laid(label, line_gap, false, None),
                 super::mnemonic::line_mode(cx),
                 super::mnemonic::LabelOwner::CheckBox,
             ),

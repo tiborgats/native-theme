@@ -832,13 +832,17 @@ fn normal_window() -> WindowState {
 /// of a per-side stroke ([`side_color`]): the status bar's top
 /// (`status_bar.rs`, `border_t_1`), the sidebar's right, or its left where
 /// the right draws no line (`sidebar/mod.rs`: `border_r_1` for
-/// `Side::Left`, `border_l_1` for `Side::Right`). Where the theme states none,
-/// or a per-side stroke of a field or the window, gpui-component's own
-/// colour stays (0.8.0 spec §10, rule 0; 0.8.3 spec, the gpui part, G1's
-/// first step). So does its title bar's where the theme states no fill of
-/// the title bar ([`title_bar_fill`]): a scheme colour the reader could not
-/// read (`OsColors::kde_title_bar_unread`), for which no colour stands in
-/// (core round 87).
+/// `Side::Left`, `border_l_1` for `Side::Right`). Where the theme states none
+/// of a field's, the sidebar's or the status bar's, or a per-side stroke of
+/// a field, the line is the theme's `colors.window.border`, as
+/// gpui-component gives a theme that leaves out `input`, `sidebar.border`
+/// and `status_bar.border` its own `border` (`theme/schema.rs`,
+/// `ThemeColor::apply_config`; 0.8.0 spec §10, rule 0), never the grey of
+/// gpui-component's default theme. The window's line where the theme states
+/// none gpui can draw, and the title bar's fill where it states none
+/// ([`title_bar_fill`]), stay gpui-component's own: a scheme colour the
+/// reader could not read (`OsColors::kde_title_bar_unread`), for which no
+/// colour stands in (core round 87).
 pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     let frame = r.window.frame(normal_window());
     let sidebar = r.sidebar.container(WidgetState::NONE);
@@ -846,12 +850,13 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     let link = &r.link;
     let upstream = upstream_colors(r);
     let line = |part: &PartStyle, own: Hsla| drawn_line(part).map_or(own, |(_, color)| color);
+    let border = hsla(stated(r.colors.window.border, "colors.window.border")?);
     let transparent = hsla(Color::TRANSPARENT);
     let sidebar_border = match (side_color(&sidebar, 1), side_color(&sidebar, 3)) {
         (Some(right), Some(left)) if right == transparent => left,
         (Some(right), _) => right,
         (None, Some(left)) => left,
-        (None, None) => upstream.sidebar_border,
+        (None, None) => border,
     };
     Ok(WidgetColors {
         bg: fill(&frame, "window.frame(normal).fill")?,
@@ -873,7 +878,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         selection: hsla(r.colors.text_selection.background),
         link: text_color(&link.label(WidgetState::NONE), "link.label(NONE).color")?,
-        input: line(&r.input.field(WidgetState::NONE), upstream.input),
+        input: line(&r.input.field(WidgetState::NONE), border),
         sidebar: fill(&sidebar, "sidebar.container(NONE).fill")?,
         sidebar_fg: text_color(
             &r.sidebar.item_label(WidgetState::NONE),
@@ -929,7 +934,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         separator: hsla(r.separator.color),
         status_bar: fill(&r.status_bar.bar, "status_bar.bar.fill")?,
-        status_bar_border: side_color(&r.status_bar.bar, 0).unwrap_or(upstream.status_bar_border),
+        status_bar_border: side_color(&r.status_bar.bar, 0).unwrap_or(border),
     })
 }
 
@@ -996,6 +1001,33 @@ fn button_states(tc: &mut ThemeColor) {
     tc.button_active = tc.secondary_active;
     tc.button_secondary_hover = tc.secondary_hover;
     tc.button_secondary_active = tc.secondary_active;
+}
+
+/// The fill gpui-component gives a selected button where no rule of the
+/// theme states one for `CHECKED`, as the theme's paint (gpui-component
+/// 1.1.0 `button/button.rs`, `ButtonVariant::selected`): the ghost's, a
+/// `flat` button's, is `secondary_active` ([`flat_button_states`]), the
+/// default's `button_active` ([`button_pressed_fill`]); `None` where that
+/// one leaves the button as it is at rest, or is transparent.
+#[cfg(feature = "widgets")]
+pub(crate) fn selected_fill(r: &ResolvedTheme, flat: bool) -> Option<Paint> {
+    let query = if flat {
+        ButtonQuery::flat()
+    } else {
+        ButtonQuery::default()
+    };
+    let pressed = r.button.body(query.state(WidgetState::PRESSED));
+    if pressed.from_state.contains(PartStated::FILL) {
+        let clear = fill_color_of(&pressed) == Some(Color::TRANSPARENT);
+        return (!clear).then_some(pressed.fill);
+    }
+    let own = upstream_colors(r);
+    let as_rest = !flat && own.secondary_active == own.secondary;
+    if as_rest || own.secondary_active.is_transparent() {
+        return None;
+    }
+    let gpui::Rgba { r, g, b, a } = own.secondary_active.into();
+    Some(Paint::solid(Color::new(r, g, b, a)))
 }
 
 /// The title bar's fill, `window.title_bar(normal).fill`; `None` where the
@@ -2364,6 +2396,53 @@ mod tests {
         assert_eq!(after.input, clear);
         assert_eq!(after.sidebar_border, clear);
         to_theme(&r).map(|_| ())
+    }
+
+    /// Where a theme states no line of its field or its status bar,
+    /// gpui-component's tokens for them are the theme's
+    /// `colors.window.border`, as gpui-component's own reading of a theme
+    /// gives them its `border`, not its default theme's grey: under
+    /// material-3, which states no line of its status bar (it installed
+    /// #e5e5e5 light and #262626 dark), and whose field is given a line on
+    /// one edge alone, which the token cannot hold.
+    #[test]
+    fn an_unstated_line_is_the_themes_border() -> Mapped<()> {
+        use native_theme::{
+            InputRule, PartPatch, Preset, Scheme, StrokeSide, Theme, ThemeContext, ThemePatch,
+        };
+        let edge = |width: f32, paint: Paint| StrokeSide { width, paint };
+        let bottom = Stroke::sides(
+            edge(0.0, Paint::None),
+            edge(0.0, Paint::None),
+            edge(1.0, Paint::Solid(RED)),
+            edge(0.0, Paint::None),
+            StrokeAlign::Inside,
+        );
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            let mut r = Theme::preset(Preset::Material3)
+                .resolve(&ThemeContext::default().with_scheme(scheme));
+            assert!(
+                !r.status_bar.bar.stated.contains(PartStated::STROKE),
+                "precondition: material-3 states no status bar stroke"
+            );
+            r.apply_patch(
+                &ThemePatch::new()
+                    .input(InputRule::new().field(PartPatch::new().stroke(bottom.clone()))),
+            );
+            let border = hsla(stated(r.colors.window.border, "colors.window.border")?);
+            assert_ne!(
+                border,
+                upstream_colors(&r).border,
+                "{scheme:?}: the default theme's grey could not be told"
+            );
+            let colors = widget_colors(&r)?;
+            assert_eq!(
+                [colors.input, colors.status_bar_border],
+                [border; 2],
+                "{scheme:?}: input, status_bar_border"
+            );
+        }
+        Ok(())
     }
 
     /// `button.body(HOVER).stroke.color`: without a rule for `HOVER` it is unset,

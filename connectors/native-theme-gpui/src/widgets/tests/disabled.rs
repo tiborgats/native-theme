@@ -1433,6 +1433,39 @@ fn without_qtitemview_a_disabled_view_keeps_its_tab_stop(cx: &mut TestAppContext
     assert_eq!(at(cx), Some(1), "Tab reaches it");
 }
 
+/// An icon's box is as large as [`Button::icon_sized`] says: under
+/// material-3, which states no `button.icon` size, a button is wider by what
+/// that passes gpui-component's 1 rem by, which it is laid at without it.
+#[gpui::test]
+fn an_icons_box_is_the_size_the_application_gives(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
+    let query = native_theme::ButtonQuery::default();
+    let stated = r.button.icon(query).stated;
+    assert!(
+        !stated.contains(native_theme::IconStated::SIZE),
+        "precondition"
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            let button = |id: &'static str| Button::new(id).icon(square("#232629", ""));
+            div()
+                .flex()
+                .items_start()
+                .child(button("rem"))
+                .child(button("same").icon_sized(px(16.)))
+                .child(button("large").icon_sized(px(24.)))
+                .into_any_element()
+        }),
+    );
+    let rem = cx.update(|window, _| window.rem_size());
+    assert_eq!(rem, px(16.), "precondition");
+    let [rem, same, large] = ["rem", "same", "large"].map(|name| bounds(cx, name).size.width);
+    assert_eq!(same, rem);
+    assert_eq!(large, rem + px(8.));
+}
+
 /// An icon alone takes no least width, a label does: the frame's, and the
 /// margin round it (kde-more.md K262: a box 84, its frame 82).
 #[gpui::test]

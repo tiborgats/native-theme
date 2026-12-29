@@ -15,7 +15,9 @@ use gpui::{
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::icons::{IconData, IconSet};
-use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{
+    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, WidgetState,
+};
 
 use super::frame::Fading;
 use super::own_icon::OwnIcon;
@@ -281,9 +283,9 @@ impl ButtonLook {
     }
 }
 
-/// The body at `query`: `toolbar.button` at its state for a toolbar's
-/// button, else `button.body`.
-fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
+/// The body the theme gives at `query`: `toolbar.button` at its state for a
+/// toolbar's button, else `button.body`.
+fn stated_body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
     if toolbar {
         r.toolbar.button(query.state)
     } else {
@@ -306,6 +308,61 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
         r.toolbar.button_icon(query.state)
     } else {
         r.button.icon(query)
+    }
+}
+
+/// The body at `query` as it is drawn, the theme's ([`stated_body_at`]) with
+/// what stands where it states none: a toolbar's button has the push
+/// button's padding and corners, `button.body(NONE)`'s, side by side; one
+/// that is on, in a look no rule fills for `CHECKED`, has gpui-component's
+/// own selected fill ([`crate::mapping::selected_fill`]), under the pointer
+/// and pressed too, as a selected Button answers neither there
+/// (gpui-component 1.1.0 `button/button.rs`, `RenderOnce for Button`).
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
+    let mut part = stated_body_at(r, query, toolbar);
+    if toolbar {
+        padded_and_rounded_as(&mut part, &r.button.body(WidgetState::NONE));
+    }
+    let variant = query.variant.variant;
+    let flat = toolbar || variant == ButtonVariant::Flat;
+    if query.state.contains(WidgetState::CHECKED)
+        && !query.state.contains(WidgetState::DISABLED)
+        && (flat || variant == ButtonVariant::Standard)
+        && !stated_body_at(r, query.state(WidgetState::CHECKED), toolbar)
+            .from_state
+            .contains(PartStated::FILL)
+        && let Some(fill) = crate::mapping::selected_fill(r, flat)
+    {
+        part.fill = fill;
+        part.stated |= PartStated::FILL;
+        part.from_state |= PartStated::FILL;
+    }
+    part
+}
+
+/// Gives `part` each padding side and the corners of `under` that `under`
+/// states and `part` does not.
+fn padded_and_rounded_as(part: &mut PartStyle, under: &PartStyle) {
+    let lacks = |part: &PartStyle, bit| under.stated.contains(bit) && !part.stated.contains(bit);
+    if lacks(part, PartStated::PADDING_TOP) {
+        part.padding.top = under.padding.top;
+        part.stated |= PartStated::PADDING_TOP;
+    }
+    if lacks(part, PartStated::PADDING_RIGHT) {
+        part.padding.right = under.padding.right;
+        part.stated |= PartStated::PADDING_RIGHT;
+    }
+    if lacks(part, PartStated::PADDING_BOTTOM) {
+        part.padding.bottom = under.padding.bottom;
+        part.stated |= PartStated::PADDING_BOTTOM;
+    }
+    if lacks(part, PartStated::PADDING_LEFT) {
+        part.padding.left = under.padding.left;
+        part.stated |= PartStated::PADDING_LEFT;
+    }
+    if lacks(part, PartStated::CORNERS) {
+        part.corners = under.corners;
+        part.stated |= PartStated::CORNERS;
     }
 }
 
@@ -627,9 +684,12 @@ impl Button {
         self
     }
 
-    /// Its icon at `size` in place of the one its part states: a tool button
-    /// outside a toolbar.
-    pub(super) fn icon_sized(mut self, size: Pixels) -> Self {
+    /// Its icon at `size` in place of the one its part states, or of
+    /// gpui-component's 1 rem where it states none: a tool button outside a
+    /// toolbar, or an icon the application sizes itself, laid in a box of
+    /// that size.
+    #[must_use]
+    pub fn icon_sized(mut self, size: Pixels) -> Self {
         self.icon_size = Some(size);
         self
     }
@@ -1170,6 +1230,7 @@ impl Button {
         // A toolbar's button showing its label alone keeps
         // `toolbar.button_label_spaces` advances of the space beside it
         // (kde-more.md K258).
+        let even = !toolbar && r.button.even_label_box == Some(true);
         let label = label.map(|label| {
             colours(
                 look.label,
@@ -1188,17 +1249,18 @@ impl Button {
                     .whitespace_nowrap()
                     .relative(),
             )
-            // A push button's box is even where the theme says so (K180).
+            // A push button's box is even where the theme says so (K180);
+            // the label's bounds are then its text's, inside that box.
             .child({
-                let even = !toolbar && r.button.even_label_box == Some(true);
+                let text_box = observer.clone().filter(|_| even).map(|o| (o, Part::Label));
                 match (&written, &rect) {
                     (Some(written), Some(rect)) => super::mnemonic::lined(
                         written,
-                        super::paragraph::laid(label, font.line_gap, even),
+                        super::paragraph::laid(label, font.line_gap, even, text_box),
                         super::mnemonic::line_mode(cx),
                         super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
-                    _ if even => super::paragraph::even_paragraph(label, font.line_gap),
+                    _ if even => super::paragraph::even_paragraph(label, font.line_gap, text_box),
                     _ => super::paragraph::paragraph(label, font.line_gap),
                 }
             })
@@ -1206,6 +1268,7 @@ impl Button {
             .children(
                 observer
                     .as_ref()
+                    .filter(|_| !even)
                     .map(|o| super::part_bounds(Part::Label, o, px(0.))),
             )
         });

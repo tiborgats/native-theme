@@ -15,6 +15,8 @@ use gpui::{
 };
 use native_theme::TextStyle;
 
+use super::{Part, PartBounds};
+
 /// The gap `text` states between two lines, where it parts them.
 pub(super) fn line_gap(text: &TextStyle) -> Option<Pixels> {
     let gap = text.line_gap.filter(|gap| gap.is_finite() && *gap != 0.0);
@@ -30,28 +32,37 @@ pub(super) fn paragraph(text: SharedString, gap: Option<Pixels>) -> AnyElement {
 }
 
 /// [`paragraph`] of a push button, whose lines do not wrap, in a box of an
-/// even width and height.
-pub(super) fn even_paragraph(text: SharedString, gap: Option<Pixels>) -> AnyElement {
+/// even width and height; `text_box` is handed the box of the text inside
+/// it, as its part, where given.
+pub(super) fn even_paragraph(
+    text: SharedString,
+    gap: Option<Pixels>,
+    text_box: Option<(PartBounds, Part)>,
+) -> AnyElement {
     let mut paragraph = Paragraph::new(text, gap.unwrap_or_default());
     paragraph.even = true;
+    paragraph.text_box = text_box;
     paragraph.into_any_element()
 }
 
 /// [`paragraph`], or [`even_paragraph`] where `even`, as the element that
 /// lays `text` and the layout it lays it in, and whether it centres the text
-/// in its box itself.
+/// in its box itself; `text_box` is handed the box of the text, as its part,
+/// where given.
 pub(super) fn laid(
     text: SharedString,
     gap: Option<Pixels>,
     even: bool,
+    text_box: Option<(PartBounds, Part)>,
 ) -> (AnyElement, TextLayout, bool) {
-    if !even && gap.is_none() {
+    if !even && gap.is_none() && text_box.is_none() {
         let text = StyledText::new(text);
         let shaped = text.layout().clone();
         return (text.into_any_element(), shaped, false);
     }
     let mut paragraph = Paragraph::new(text, gap.unwrap_or_default());
     paragraph.even = even;
+    paragraph.text_box = text_box;
     let shaped = paragraph.styled.layout().clone();
     (paragraph.into_any_element(), shaped, even)
 }
@@ -64,6 +75,10 @@ struct Paragraph {
     /// Whether the box of all its lines is rounded up to an even number of
     /// logical pixels in both directions, the text centred in it.
     even: bool,
+    /// What is handed the text's own box, as the part it is: in an even box
+    /// as wide as gpui lays the text out and as high as its lines, centred
+    /// in it, else the box.
+    text_box: Option<(PartBounds, Part)>,
 }
 
 impl Paragraph {
@@ -73,6 +88,7 @@ impl Paragraph {
             text,
             gap,
             even: false,
+            text_box: None,
         }
     }
 
@@ -107,8 +123,9 @@ fn even_up(length: f32) -> f32 {
 }
 
 impl Element for Paragraph {
-    /// How far below the box's top the first line's own box begins.
-    type RequestLayoutState = Pixels;
+    /// How far below the box's top the first line's own box begins, and in
+    /// an even box the size of the text's own.
+    type RequestLayoutState = (Pixels, Option<Size<f32>>);
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
@@ -125,7 +142,7 @@ impl Element for Paragraph {
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, Pixels) {
+    ) -> (LayoutId, (Pixels, Option<Size<f32>>)) {
         let style = window.text_style();
         let size = style.font_size.to_pixels(window.rem_size());
         let stated = style.line_height.to_pixels(size.into(), window.rem_size());
@@ -150,6 +167,7 @@ impl Element for Paragraph {
         let lines = window.request_layout(lines, [text], cx);
         let mut all = column();
         let mut drop = px(0.);
+        let mut text_size = None;
         if self.even {
             // The box from the stated line, as the line put on a device pixel
             // may pass it by up to one; the text, laid by that line, centred
@@ -159,8 +177,12 @@ impl Element for Paragraph {
             all.size.width = px(even_up(extent.width)).into();
             all.size.height = px(height).into();
             drop = px((height - self.height(line)) / 2.);
+            text_size = Some(Size {
+                width: extent.width,
+                height: self.height(line),
+            });
         }
-        (window.request_layout(all, [lines], cx), drop)
+        (window.request_layout(all, [lines], cx), (drop, text_size))
     }
 
     fn prepaint(
@@ -168,7 +190,7 @@ impl Element for Paragraph {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        drop: &mut Pixels,
+        (drop, text_size): &mut (Pixels, Option<Size<f32>>),
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -179,6 +201,19 @@ impl Element for Paragraph {
             ..bounds
         };
         self.styled.prepaint(None, None, at, &mut (), window, cx);
+        if let Some((observer, part)) = &self.text_box {
+            let text = match text_size {
+                Some(text) => Bounds {
+                    origin: point(
+                        bounds.origin.x + (bounds.size.width - px(text.width)) / 2.,
+                        bounds.origin.y + *drop,
+                    ),
+                    size: gpui::size(px(text.width), px(text.height)),
+                },
+                None => bounds,
+            };
+            observer(*part, text, window, cx);
+        }
     }
 
     fn paint(
@@ -186,7 +221,7 @@ impl Element for Paragraph {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _: &mut Pixels,
+        _: &mut (Pixels, Option<Size<f32>>),
         (): &mut (),
         window: &mut Window,
         cx: &mut App,
