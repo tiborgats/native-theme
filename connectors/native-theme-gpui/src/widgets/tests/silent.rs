@@ -1,0 +1,1712 @@
+//! What a widget draws of a part whose property the theme leaves unstated:
+//! what the connector drew there before it had the widget, a constant of its
+//! showcase or gpui-component's own look, never nothing. [`SILENT`] lists
+//! every such property of the parts the widgets lay out; the tests after it
+//! read each one drawn. Expected values are literals, or gpui-component's
+//! token by its name. Shadows and letters are read in the GPUI Fast form
+//! alone ([`scene_read::scene_shadows`], [`scene_read::scene_glyphs`]).
+
+use std::collections::BTreeSet;
+
+use gpui::{Half as _, Hsla, ScrollHandle, SharedString, size};
+use gpui_component::input::{Editor, EditorState, InputState};
+use gpui_component::searchable_list::SearchableVec;
+use gpui_component::{ActiveTheme as _, Colorize as _, IndexPath, StyleSized as _};
+use native_theme::{ButtonQuery, ButtonVariant, PartStated, PartStyle, ResolvedTheme};
+
+use super::overlay::settle;
+use super::*;
+use crate::widgets::{
+    Button, CodeEditor, DateField, DateFieldState, DropDown, DropDownState, Menu, MenuItem,
+    Sidebar, SidebarItem, TableParts, TextField, scroll_area,
+};
+
+const NONE: WidgetState = WidgetState::NONE;
+const HOVER: WidgetState = WidgetState::HOVER;
+const PRESSED: WidgetState = WidgetState::PRESSED;
+const SELECTED: WidgetState = WidgetState::SELECTED;
+
+/// Every preset but kde-breeze, whose parts are measured whole.
+const OTHERS: &[Preset] = &[
+    Preset::Adwaita,
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::Windows11,
+    Preset::Material3,
+    Preset::Ios13,
+];
+
+// ---------------------------------------------------------------------------
+// The matrix: which properties are unstated, and where
+// ---------------------------------------------------------------------------
+
+type PartOf = fn(&ResolvedTheme) -> PartStyle;
+
+/// The parts the widgets draw, each with the properties its widget reads of
+/// it.
+const HOMES: &[(&str, PartOf, &[&str])] = &[
+    (
+        "popover.panel",
+        |r| r.popover.panel.clone(),
+        &["fill", "line", "corners", "shadow"],
+    ),
+    (
+        "menu.panel",
+        |r| r.menu.panel(NONE),
+        &["fill", "line", "corners", "shadow", "padding"],
+    ),
+    (
+        "menu.separator",
+        |r| r.menu.separator(NONE),
+        &["fill", "thickness", "margin"],
+    ),
+    (
+        "tooltip.panel",
+        |r| r.tooltip.panel.clone(),
+        &["fill", "line", "corners", "shadow"],
+    ),
+    (
+        "dialog.panel",
+        |r| r.dialog.panel.clone(),
+        &["fill", "line", "corners", "shadow"],
+    ),
+    (
+        "card.container",
+        |r| r.card.container(NONE),
+        &["fill", "line", "corners", "shadow"],
+    ),
+    (
+        "calendar.popup",
+        |r| r.calendar.popup.clone(),
+        &["fill", "shadow"],
+    ),
+    (
+        "combo_box.list",
+        |r| r.combo_box.list(NONE),
+        &["fill", "shadow"],
+    ),
+    (
+        "list.highlight, hovered",
+        |r| r.list.highlight(HOVER),
+        &["fill", "corners"],
+    ),
+    (
+        "list.highlight, selected",
+        |r| r.list.highlight(SELECTED),
+        &["fill", "corners"],
+    ),
+    ("list.header", |r| r.list.header(NONE), &["fill"]),
+    (
+        "list.header_separator",
+        |r| r.list.header_separator(NONE),
+        &["fill"],
+    ),
+    (
+        "menu.item, hovered",
+        |r| r.menu.item(HOVER),
+        &["fill", "corners"],
+    ),
+    (
+        "sidebar.item, hovered",
+        |r| r.sidebar.item(HOVER),
+        &["fill", "corners"],
+    ),
+    (
+        "sidebar.item, selected",
+        |r| r.sidebar.item(SELECTED),
+        &["fill", "corners"],
+    ),
+    (
+        "scrollbar.thumb, at rest",
+        |r| r.scrollbar.thumb(NONE),
+        &["fill", "corners"],
+    ),
+    (
+        "scrollbar.thumb, hovered",
+        |r| r.scrollbar.thumb(HOVER),
+        &["fill", "corners"],
+    ),
+];
+
+/// The unstated properties of [`HOMES`], each with the presets that leave it
+/// so, light and dark, and what is drawn there.
+const SILENT: &[(&str, &str, &[Preset], &str)] = &[
+    // gpui-component's popover's, `styled.rs`, `popover_shadow`.
+    (
+        "popover.panel",
+        "shadow",
+        OTHERS,
+        "SURFACES, as the menu, the drop-down, the calendar and the toast",
+    ),
+    ("menu.panel", "line", OTHERS, "popover.panel's"),
+    (
+        "menu.panel",
+        "corners",
+        &[
+            Preset::Adwaita,
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::Windows11,
+            Preset::Ios13,
+        ],
+        "popover.panel's",
+    ),
+    ("menu.panel", "shadow", OTHERS, "SURFACES"),
+    (
+        "menu.panel",
+        "padding",
+        OTHERS,
+        "popover.panel's, else 0.25 rem",
+    ),
+    (
+        "menu.separator",
+        "thickness",
+        OTHERS,
+        "separator.thickness, a device pixel at least",
+    ),
+    (
+        "menu.separator",
+        "margin",
+        OTHERS,
+        "none, the rows' gap alone",
+    ),
+    (
+        "tooltip.panel",
+        "shadow",
+        &[
+            Preset::Adwaita,
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::Windows11,
+            Preset::Ios13,
+        ],
+        "SURFACES",
+    ),
+    ("dialog.panel", "shadow", OTHERS, "SURFACES"),
+    (
+        "card.container",
+        "shadow",
+        &[
+            Preset::Adwaita,
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::Material3,
+            Preset::Ios13,
+        ],
+        "SURFACES, as the sheet",
+    ),
+    (
+        "calendar.popup",
+        "fill",
+        OTHERS,
+        "gpui-component's popover, padded 0.75 rem",
+    ),
+    (
+        "calendar.popup",
+        "shadow",
+        OTHERS,
+        "gpui-component's popover's",
+    ),
+    ("combo_box.list", "fill", OTHERS, "popover.panel's"),
+    ("combo_box.list", "shadow", OTHERS, "SURFACES"),
+    (
+        "list.highlight, hovered",
+        "corners",
+        OTHERS,
+        "a day's: layout.corner_radius; a drop-down's row's: 4 px less",
+    ),
+    (
+        "list.highlight, selected",
+        "corners",
+        OTHERS,
+        "as the hovered one's",
+    ),
+    (
+        "list.header_separator",
+        "fill",
+        OTHERS,
+        "list.grid_color, none where list.grid_shown is false",
+    ),
+    (
+        "menu.item, hovered",
+        "corners",
+        OTHERS,
+        "layout.corner_radius less 0.25 rem",
+    ),
+    (
+        "sidebar.item, hovered",
+        "corners",
+        OTHERS,
+        "layout.corner_radius",
+    ),
+    (
+        "sidebar.item, selected",
+        "corners",
+        OTHERS,
+        "as the hovered one's",
+    ),
+    (
+        "scrollbar.thumb, at rest",
+        "fill",
+        &[Preset::MacosMonterey, Preset::MacosTahoe],
+        "gpui-component's scrollbar_thumb",
+    ),
+    (
+        "scrollbar.thumb, at rest",
+        "corners",
+        OTHERS,
+        "layout.corner_radius",
+    ),
+    (
+        "scrollbar.thumb, hovered",
+        "corners",
+        OTHERS,
+        "as the resting one's",
+    ),
+];
+
+/// Whether `part` leaves `property` unstated.
+fn unstated(part: &PartStyle, property: &str) -> bool {
+    let sides = |sides: [PartStated; 4]| !sides.iter().any(|side| part.stated.contains(*side));
+    match property {
+        "fill" => !part.stated.contains(PartStated::FILL),
+        "line" => !part.stated.contains(PartStated::STROKE),
+        "corners" => !part.stated.contains(PartStated::CORNERS),
+        "shadow" => !part.stated.contains(PartStated::SHADOWS),
+        "padding" => sides([
+            PartStated::PADDING_TOP,
+            PartStated::PADDING_RIGHT,
+            PartStated::PADDING_BOTTOM,
+            PartStated::PADDING_LEFT,
+        ]),
+        "margin" => sides([
+            PartStated::MARGIN_TOP,
+            PartStated::MARGIN_RIGHT,
+            PartStated::MARGIN_BOTTOM,
+            PartStated::MARGIN_LEFT,
+        ]),
+        "thickness" => {
+            let [_, thickness] = part.min_size;
+            thickness.is_none()
+        }
+        _ => false,
+    }
+}
+
+/// `presets`' themes, light and dark, by name.
+fn themes(presets: &[Preset]) -> Vec<(String, Preset, ResolvedTheme)> {
+    let mut themes = Vec::new();
+    for &preset in presets {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let name = format!("{preset:?} {:?}", ctx.scheme);
+            themes.push((name, preset, preset_resolved(preset, &ctx)));
+        }
+    }
+    themes
+}
+
+/// The properties the bundled presets leave unstated are [`SILENT`]'s, no
+/// more and no fewer.
+#[test]
+fn every_unstated_property_is_listed() {
+    let mut found = BTreeSet::new();
+    let mut listed = BTreeSet::new();
+    for (name, preset, theme) in themes(Preset::ALL) {
+        for (home, part, properties) in HOMES {
+            let part = part(&theme);
+            for property in *properties {
+                if unstated(&part, property) {
+                    found.insert(format!("{home}, {property}: {name}"));
+                }
+            }
+        }
+        for (home, property, presets, _) in SILENT {
+            if presets.contains(&preset) {
+                listed.insert(format!("{home}, {property}: {name}"));
+            }
+        }
+    }
+    let unlisted: Vec<_> = found.difference(&listed).collect();
+    let stated: Vec<_> = listed.difference(&found).collect();
+    assert!(
+        unlisted.is_empty() && stated.is_empty(),
+        "not listed: {unlisted:#?}\nlisted but stated: {stated:#?}"
+    );
+}
+
+/// The presets with no rule for the fill of a button under the pointer nor
+/// pressed, which is then gpui-component's
+/// ([`a_button_without_a_pointers_rule_answers_as_components`]): every other
+/// button's fill has a rule for both.
+#[test]
+fn the_presets_without_a_pointers_rule_are_listed() {
+    let toolbars = &[Preset::Material3, Preset::Ios13];
+    let homes: [(&str, StateOf, &[Preset]); 4] = [
+        ("Standard", |r, s| r.button.body(s), &[]),
+        (
+            "Flat",
+            |r, s| r.button.body(ButtonQuery::flat().state(s)),
+            &[],
+        ),
+        (
+            "Primary",
+            |r, s| r.button.body(ButtonQuery::primary().state(s)),
+            OTHERS,
+        ),
+        ("a toolbar's", |r, s| r.toolbar.button(s), toolbars),
+    ];
+    let mut faults = Vec::new();
+    for (name, preset, theme) in themes(Preset::ALL) {
+        for (home, part, silent) in homes {
+            for state in [HOVER, PRESSED] {
+                let ruled = part(&theme, state).from_state.contains(PartStated::FILL);
+                if ruled == silent.contains(&preset) {
+                    faults.push(format!("{name}, {home} at {state:?}: a rule: {ruled}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A part at a state.
+type StateOf = fn(&ResolvedTheme, WidgetState) -> PartStyle;
+
+/// No preset has a rule of its own for these variants of a button, which
+/// are then gpui-component's ([`a_variant_without_a_rule_is_components`]).
+#[test]
+fn no_preset_states_these_button_variants() {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        for state in [NONE, HOVER, PRESSED] {
+            let body = |variant| {
+                theme
+                    .button
+                    .body(ButtonQuery::from(variant).state(state))
+                    .fill
+            };
+            for variant in [
+                ButtonVariant::Secondary,
+                ButtonVariant::Destructive,
+                ButtonVariant::Outlined,
+                ButtonVariant::Glass,
+                ButtonVariant::Link,
+            ] {
+                if body(variant) != body(ButtonVariant::Standard) {
+                    faults.push(format!("{name}: {variant:?} is stated at {state:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// The windows
+// ---------------------------------------------------------------------------
+
+/// A 1000 by 800 window under `theme` drawing `build` in gpui-component's
+/// `Root`, as an application's, whose rem is the theme's font size.
+fn window(cx: &mut TestAppContext, theme: &ResolvedTheme, build: Build) -> VisualTestContext {
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        cx.set_reduce_motion(true);
+        crate::apply(theme, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let page = cx.new(|_| Harness { build });
+        gpui_component::Root::new(page, window, cx)
+    });
+    let mut cx = VisualTestContext::from_window(handle.into(), cx);
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    draw(&mut cx);
+    cx
+}
+
+/// The window drawn anew until what one frame asks of the next is drawn.
+fn draw(cx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        cx.run_until_parked();
+        repaint(cx);
+    }
+}
+
+/// Presses the control named `selector`.
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    if let Some(at) = cx.debug_bounds(selector) {
+        cx.simulate_click(at.center(), Modifiers::default());
+    }
+    settle(cx);
+    draw(cx);
+}
+
+/// A menu of two rows, a separator and a row.
+fn menu(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+    let slot: Rc<RefCell<Option<Entity<Menu>>>> = Rc::default();
+    let held = slot.clone();
+    let mut cx = window(
+        cx,
+        theme,
+        Box::new(move |_, _| {
+            div()
+                .size_full()
+                .p(px(40.))
+                .flex()
+                .items_start()
+                .children(held.borrow().clone())
+                .into_any_element()
+        }),
+    );
+    let menu = cx.update(|window, cx| {
+        Menu::build(window, cx, |b| {
+            b.item(MenuItem::new("Open"))
+                .item(MenuItem::new("Save"))
+                .separator()
+                .item(MenuItem::new("Quit"))
+        })
+    });
+    *slot.borrow_mut() = Some(menu);
+    draw(&mut cx);
+    settle(&mut cx);
+    draw(&mut cx);
+    cx
+}
+
+/// An open drop-down of two rows, the first chosen.
+fn drop_down(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+    let mut cx = window(
+        cx,
+        theme,
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("choices", cx, |window, cx| {
+                let items = ["One", "Two"].map(SharedString::from).to_vec();
+                let chosen = vec![IndexPath::default()];
+                DropDownState::new(SearchableVec::new(items), chosen, window, cx)
+            });
+            div()
+                .p(px(40.))
+                .child(DropDown::new(&state).id("dd"))
+                .into_any_element()
+        }),
+    );
+    click(&mut cx, "dd");
+    cx
+}
+
+/// The calendar of a date field at 16 December 2020.
+fn calendar(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+    let mut cx = window(
+        cx,
+        theme,
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("date", cx, |window, cx| {
+                DateFieldState::new(window, cx).with_date(jiff::civil::date(2020, 12, 16))
+            });
+            div()
+                .p(px(40.))
+                .child(DateField::new(&state).id("date"))
+                .into_any_element()
+        }),
+    );
+    click(&mut cx, "date");
+    cx
+}
+
+// ---------------------------------------------------------------------------
+// What is read of a frame
+// ---------------------------------------------------------------------------
+
+/// `a` and `b` are one colour to a step of 8 bits.
+fn same(a: Hsla, b: Hsla) -> bool {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(a, b)| (a - b).abs() <= 1.0 / 255.0)
+}
+
+fn hex(colour: Hsla) -> String {
+    let c = colour.to_rgb();
+    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    format!("#{r:02x}{g:02x}{b:02x} at {:.3}", c.a)
+}
+
+/// `a` is `b` to a device pixel of the test window, half a logical one.
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 0.51
+}
+
+/// A quad painted, in logical pixels.
+#[derive(Clone, Copy, Debug)]
+struct Painted {
+    bounds: Bounds<Pixels>,
+    fill: Option<Hsla>,
+    line: Option<Hsla>,
+    /// The top left corner's radius.
+    radius: f32,
+}
+
+fn quads(cx: &mut VisualTestContext) -> Vec<Painted> {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let logical = |v: gpui::ScaledPixels| px(v.0 / scale);
+        part_quads(window)
+            .into_iter()
+            .map(|quad| {
+                let w = &quad.border_widths;
+                let lined = [w.top, w.right, w.bottom, w.left].iter().any(|w| w.0 > 0.0);
+                Painted {
+                    bounds: Bounds {
+                        origin: point(logical(quad.bounds.origin.x), logical(quad.bounds.origin.y)),
+                        size: size(
+                            logical(quad.bounds.size.width),
+                            logical(quad.bounds.size.height),
+                        ),
+                    },
+                    fill: quad.background.as_solid().filter(|c| c.a > 0.0),
+                    line: Some(quad.border_color).filter(|c| lined && c.a > 0.0),
+                    radius: quad.corner_radii.top_left.0 / scale,
+                }
+            })
+            .collect()
+    })
+}
+
+/// The smallest filled quad round the element named `inner`: the panel it
+/// lies in.
+fn panel_round(cx: &mut VisualTestContext, inner: &'static str) -> Option<Bounds<Pixels>> {
+    let inner = cx.debug_bounds(inner)?;
+    let slack = px(0.51);
+    quads(cx)
+        .into_iter()
+        .filter(|quad| {
+            let b = quad.bounds;
+            quad.fill.is_some()
+                && b.left() <= inner.left() + slack
+                && b.top() <= inner.top() + slack
+                && b.right() >= inner.right() - slack
+                && b.bottom() >= inner.bottom() - slack
+        })
+        .map(|quad| quad.bounds)
+        .min_by(|a, b| {
+            let area = |b: &Bounds<Pixels>| f32::from(b.size.width) * f32::from(b.size.height);
+            area(a).total_cmp(&area(b))
+        })
+}
+
+// ---------------------------------------------------------------------------
+// Shadows
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "gpui-fast")]
+mod shadows {
+    use super::*;
+    use crate::widgets::{
+        DialogButton, Shown, Toast, Tooltip, open_dialog, open_sheet, show_toast,
+    };
+
+    fn empty() -> Build {
+        Box::new(|_, _| div().into_any_element())
+    }
+
+    fn tooltip(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+        window(
+            cx,
+            theme,
+            Box::new(|window, cx| {
+                div()
+                    .p(px(40.))
+                    .child(Tooltip::new("Saves the file").build(window, cx))
+                    .into_any_element()
+            }),
+        )
+    }
+
+    fn toast(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+        let mut cx = window(cx, theme, empty());
+        let shown = cx.update(|window, cx| show_toast(Toast::new("Saved"), window, cx));
+        assert_eq!(shown, Shown::Ours);
+        draw(&mut cx);
+        settle(&mut cx);
+        draw(&mut cx);
+        cx
+    }
+
+    fn dialog(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+        let mut cx = window(cx, theme, empty());
+        let shown = cx.update(|window, cx| {
+            open_dialog(window, cx, |dialog, _, _| {
+                dialog
+                    .title("Title")
+                    .child(div().w(px(300.)).h(px(40.)))
+                    .buttons(DialogButton::new("OK"), DialogButton::new("Cancel"))
+            })
+        });
+        assert_eq!(shown, Shown::Ours);
+        draw(&mut cx);
+        settle(&mut cx);
+        draw(&mut cx);
+        cx
+    }
+
+    fn sheet(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+        let mut cx = window(cx, theme, empty());
+        let shown = cx.update(|window, cx| {
+            open_sheet(gpui_base::Placement::Right, window, cx, |sheet, _, _| {
+                sheet.title("Sheet")
+            })
+        });
+        assert_eq!(shown, Shown::Ours);
+        draw(&mut cx);
+        settle(&mut cx);
+        draw(&mut cx);
+        cx
+    }
+
+    /// A layer: how far down it lies, its blur as gpui takes it, how far it
+    /// spreads.
+    type Layer = (f32, f32, f32);
+
+    /// The two layers of gpui-component's popover without its ring, which
+    /// stands for the edge a panel with a stated line has of its own
+    /// (`styled.rs`, `popover_shadow`).
+    const POPOVER: &[Layer] = &[(4.0, 3.0, -1.0), (2.0, 2.0, -2.0)];
+
+    /// gpui's `shadow_md`, which the connector's tooltip had.
+    const TOOLTIP: &[Layer] = &[(4.0, 6.0, -1.0), (2.0, 4.0, -2.0)];
+
+    /// gpui-component's `styled.rs`, `toast_shadow`.
+    const TOAST: &[Layer] = &[(10.0, 7.5, -3.0), (4.0, 3.0, -4.0)];
+
+    /// gpui's `shadow_xl`, gpui-component's sheet's and, in its own list, its
+    /// dialog's (`dialog/dialog.rs`, `dialog_shadow`).
+    const MODAL: &[Layer] = &[(20.0, 25.0, -5.0), (8.0, 10.0, -6.0)];
+
+    /// What a shadow is inked with.
+    #[derive(Clone, Copy, Debug)]
+    enum Ink {
+        /// `colors.shadow`.
+        Theme,
+        /// Black at 0.1, gpui-component's `SURFACE_SHADOW_INK`.
+        Component,
+    }
+
+    struct Surface {
+        name: &'static str,
+        open: fn(&mut TestAppContext, &ResolvedTheme) -> VisualTestContext,
+        /// An element that lies in the panel, or on it.
+        inner: &'static str,
+        layers: &'static [Layer],
+        ink: Ink,
+        /// Ours where the theme leaves the shadow unstated; elsewhere none is
+        /// drawn, as stated.
+        silent: &'static [Preset],
+    }
+
+    const SURFACES: &[Surface] = &[
+        Surface {
+            name: "menu",
+            open: menu,
+            inner: "native-menu-row-0-0",
+            layers: POPOVER,
+            ink: Ink::Theme,
+            silent: OTHERS,
+        },
+        Surface {
+            name: "drop-down",
+            open: drop_down,
+            inner: "native-drop-down-rows",
+            layers: POPOVER,
+            ink: Ink::Component,
+            silent: OTHERS,
+        },
+        Surface {
+            name: "tooltip",
+            open: tooltip,
+            inner: "native-tooltip-text",
+            layers: TOOLTIP,
+            ink: Ink::Theme,
+            silent: &[
+                Preset::Adwaita,
+                Preset::MacosMonterey,
+                Preset::MacosTahoe,
+                Preset::Windows11,
+                Preset::Ios13,
+            ],
+        },
+        Surface {
+            name: "toast",
+            open: toast,
+            inner: "native-toast",
+            layers: TOAST,
+            ink: Ink::Component,
+            silent: OTHERS,
+        },
+        Surface {
+            name: "dialog",
+            open: dialog,
+            inner: "native-dialog-title",
+            layers: MODAL,
+            ink: Ink::Component,
+            silent: OTHERS,
+        },
+        Surface {
+            name: "sheet",
+            open: sheet,
+            inner: "native-sheet",
+            layers: MODAL,
+            ink: Ink::Component,
+            silent: &[
+                Preset::Adwaita,
+                Preset::MacosMonterey,
+                Preset::MacosTahoe,
+                Preset::Material3,
+                Preset::Ios13,
+            ],
+        },
+    ];
+
+    /// The shadows cast by a box on `panel`, as `(layer, colour)`.
+    fn shadows_of_box(cx: &mut VisualTestContext, panel: Bounds<Pixels>) -> Vec<(Layer, Hsla)> {
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let centre = panel.center();
+            scene_read::scene_shadows(window)
+                .into_iter()
+                .filter_map(|shadow| {
+                    let shape = shadow.shape_bounds;
+                    let at = shape.center();
+                    let spread = |shape: gpui::ScaledPixels, panel: Pixels| {
+                        (shape.0 / scale - f32::from(panel)) / 2.0
+                    };
+                    let across = spread(shape.size.width, panel.size.width);
+                    let down = spread(shape.size.height, panel.size.height);
+                    let ours = near(at.x.0 / scale, f32::from(centre.x)) && near(across, down);
+                    let y = at.y.0 / scale - f32::from(centre.y);
+                    ours.then_some(((y, shadow.blur_radius.0 / scale, across), shadow.color))
+                })
+                .collect()
+        })
+    }
+
+    /// A surface whose theme leaves the shadow unstated casts gpui-component's,
+    /// and one whose theme states none casts none.
+    #[gpui::test]
+    fn a_surface_without_a_stated_shadow_casts_components(cx: &mut TestAppContext) {
+        let mut faults = Vec::new();
+        for (name, preset, theme) in themes(OTHERS) {
+            for surface in SURFACES {
+                let what = format!("{name}, {}", surface.name);
+                let mut cx = (surface.open)(cx, &theme);
+                let Some(panel) = panel_round(&mut cx, surface.inner) else {
+                    faults.push(format!("{what}: no panel is painted"));
+                    continue;
+                };
+                let ink = match surface.ink {
+                    Ink::Theme => crate::hsla(theme.colors.shadow),
+                    Ink::Component => gpui::black().opacity(0.1),
+                };
+                let want: &[Layer] = if surface.silent.contains(&preset) {
+                    surface.layers
+                } else {
+                    &[]
+                };
+                let cast = shadows_of_box(&mut cx, panel);
+                let has = |want: &Layer| {
+                    cast.iter().any(|(layer, colour)| {
+                        near(layer.0, want.0)
+                            && (layer.1 - want.1).abs() < 0.01
+                            && near(layer.2, want.2)
+                            && same(*colour, ink)
+                    })
+                };
+                if cast.len() != want.len() || !want.iter().all(has) {
+                    let got: Vec<_> = cast.iter().map(|(l, c)| (l, hex(*c))).collect();
+                    faults.push(format!(
+                        "{what}: want {want:?} in {}, cast {got:?}",
+                        hex(ink)
+                    ));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+
+/// A button's fill and its label's colour, by gpui-component's tokens
+/// (`button/button.rs`, `ButtonVariant::normal` and `hovered`).
+type Tokens = fn(&gpui_component::Theme) -> (Option<Hsla>, Hsla);
+
+/// Each variant no preset states, at rest and under the pointer.
+const VARIANTS: [(ButtonVariant, Tokens, Tokens); 3] = [
+    (
+        ButtonVariant::Destructive,
+        |t| (Some(t.button_danger), t.button_danger_foreground),
+        |t| (Some(t.button_danger_hover), t.button_danger_foreground),
+    ),
+    (
+        ButtonVariant::Outlined,
+        |t| (Some(t.input_background()), t.button_foreground),
+        |t| {
+            let fill = t.input.mix_oklab(gpui::transparent_black(), 0.5);
+            (Some(fill), t.button_foreground)
+        },
+    ),
+    (
+        ButtonVariant::Link,
+        |t| (None, t.link),
+        |t| (None, t.link_hover),
+    ),
+];
+
+/// A window with the button `build` makes, named "b", its glyphs painted
+/// where the core lets them be read.
+fn button_window(
+    base: &TestAppContext,
+    theme: &ResolvedTheme,
+    build: fn() -> Button,
+) -> VisualTestContext {
+    let mut app = lettered(base);
+    window(
+        &mut app,
+        theme,
+        Box::new(move |_, _| div().p(px(40.)).flex().child(build()).into_any_element()),
+    )
+}
+
+/// A test app whose glyphs are painted, on the core a glyph is read from.
+fn lettered(base: &TestAppContext) -> TestAppContext {
+    #[cfg(feature = "gpui-fast")]
+    {
+        TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        )
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        base.clone()
+    }
+}
+
+/// The colours of the letters and marks painted.
+#[cfg(feature = "gpui-fast")]
+fn inks(cx: &mut VisualTestContext) -> Vec<Hsla> {
+    cx.update(|window, _| {
+        let glyphs = scene_read::scene_glyphs(window).into_iter().map(|(_, c)| c);
+        let paths = scene_read::scene_paths(window)
+            .into_iter()
+            .filter_map(|(_, c)| c);
+        glyphs.chain(paths).filter(|c| c.a > 0.0).collect()
+    })
+}
+
+/// A variant the theme has no rule for is not the standard button: it takes
+/// gpui-component's colours, at rest and under the pointer.
+#[gpui::test]
+fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        for (variant, rest, hovered) in VARIANTS {
+            let build: fn() -> Button = match variant {
+                ButtonVariant::Destructive => || {
+                    Button::new("b")
+                        .label("Go")
+                        .variant(ButtonVariant::Destructive)
+                },
+                ButtonVariant::Outlined => || {
+                    Button::new("b")
+                        .label("Go")
+                        .variant(ButtonVariant::Outlined)
+                },
+                _ => || Button::new("b").label("Go").variant(ButtonVariant::Link),
+            };
+            let mut cx = button_window(cx, &theme, build);
+            for (state, tokens) in [("at rest", rest), ("hovered", hovered)] {
+                let what = format!("{name}, {variant:?} {state}");
+                let Some(b) = cx.debug_bounds("b") else {
+                    faults.push(format!("{what}: not laid out"));
+                    continue;
+                };
+                if state == "hovered" {
+                    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                    settle(&mut cx);
+                    draw(&mut cx);
+                }
+                let (fill, label) = cx.update(|_, cx| tokens(cx.theme()));
+                let on: Vec<Hsla> = quads(&mut cx)
+                    .into_iter()
+                    .filter(|q| {
+                        b.contains(&q.bounds.center())
+                            && f32::from(q.bounds.size.width) > f32::from(b.size.width) / 2.0
+                    })
+                    .filter_map(|q| q.fill)
+                    .collect();
+                let got: Vec<_> = on.iter().map(|c| hex(*c)).collect();
+                match fill.filter(|c| c.a > 0.0) {
+                    Some(want) if !on.iter().any(|c| same(*c, want)) => {
+                        faults.push(format!("{what}: want {}, filled {got:?}", hex(want)));
+                    }
+                    None if !on.is_empty() => {
+                        faults.push(format!("{what}: want no fill, filled {got:?}"));
+                    }
+                    _ => {}
+                }
+                #[cfg(feature = "gpui-fast")]
+                {
+                    let drawn = inks(&mut cx);
+                    if drawn.is_empty() || !drawn.iter().all(|c| same(*c, label)) {
+                        let got: Vec<_> = drawn.iter().map(|c| hex(*c)).collect();
+                        faults.push(format!("{what}: want {}, lettered {got:?}", hex(label)));
+                    }
+                }
+                #[cfg(not(feature = "gpui-fast"))]
+                let _ = label;
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Disabled, a variant the theme has no rule for is in the look the theme
+/// states for a disabled button, where it states one, else its own colour is
+/// dimmed once by `button.disabled_opacity`.
+#[gpui::test]
+fn a_disabled_variant_without_a_rule_is_dimmed_once(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let query = ButtonQuery::from(ButtonVariant::Destructive);
+        let stated = theme.button.body(query.state(WidgetState::DISABLED));
+        let mut cx = button_window(cx, &theme, || {
+            Button::new("b")
+                .label("Go")
+                .variant(ButtonVariant::Destructive)
+                .disabled(true)
+        });
+        let danger = cx.update(|_, cx| cx.theme().button_danger);
+        let own = if stated.fill == theme.button.body(query).fill {
+            let share = theme.button.disabled_opacity.expect("a stated opacity");
+            Some(danger.opacity(share))
+        } else {
+            crate::fill_color(&stated)
+        };
+        let (Some(want), Some(b)) = (own, cx.debug_bounds("b")) else {
+            faults.push(format!("{name}: no fill, or not laid out"));
+            continue;
+        };
+        let on: Vec<Hsla> = quads(&mut cx)
+            .into_iter()
+            .filter(|q| {
+                b.contains(&q.bounds.center())
+                    && f32::from(q.bounds.size.width) > f32::from(b.size.width) / 2.0
+            })
+            .filter_map(|q| q.fill)
+            .collect();
+        // windows-11 states a transparent one.
+        let clear = want.a <= 0.0 && on.is_empty();
+        if !clear && !on.iter().any(|c| same(*c, want)) {
+            let got: Vec<_> = on.iter().map(|c| hex(*c)).collect();
+            faults.push(format!("{name}: want {}, filled {got:?}", hex(want)));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A primary button and a toolbar's are filled under the pointer and
+/// pressed as gpui-component's (`button/button.rs`, `hovered` and `active`
+/// of `ButtonVariant`; a toolbar's a ghost one, `prepare_for_toolbar`)
+/// where the theme has no rule for that.
+#[gpui::test]
+fn a_button_without_a_pointers_rule_answers_as_components(cx: &mut TestAppContext) {
+    type Fills = fn(&gpui_component::Theme) -> [Hsla; 2];
+    let primary: (_, fn() -> Button, Fills) = (
+        OTHERS,
+        || Button::new("b").label("Go").variant(ButtonVariant::Primary),
+        |t| [t.button_primary_hover, t.button_primary_active],
+    );
+    let toolbar: (&[Preset], fn() -> Button, Fills) = (
+        &[Preset::Material3, Preset::Ios13],
+        || Button::new("b").label("Go").toolbar(),
+        |t| {
+            let share = if t.mode.is_dark() { 0.5 } else { 1.0 };
+            [t.accent.opacity(share), t.button_active]
+        },
+    );
+    let mut faults = Vec::new();
+    for (word, (presets, build, tokens)) in [("primary", primary), ("toolbar's", toolbar)] {
+        for (name, _, theme) in themes(presets) {
+            let mut cx = button_window(cx, &theme, build);
+            let Some(b) = cx.debug_bounds("b") else {
+                faults.push(format!("{name}, {word}: not laid out"));
+                continue;
+            };
+            let fills = cx.update(|_, cx| tokens(cx.theme()));
+            for (state, want) in ["hovered", "pressed"].into_iter().zip(fills) {
+                if state == "hovered" {
+                    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                } else {
+                    let left = gpui::MouseButton::Left;
+                    cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+                }
+                settle(&mut cx);
+                draw(&mut cx);
+                let on: Vec<Hsla> = quads(&mut cx)
+                    .into_iter()
+                    .filter(|q| {
+                        b.contains(&q.bounds.center())
+                            && f32::from(q.bounds.size.width) > f32::from(b.size.width) / 2.0
+                    })
+                    .filter_map(|q| q.fill)
+                    .collect();
+                if !on.iter().any(|c| same(*c, want)) {
+                    let got: Vec<_> = on.iter().map(|c| hex(*c)).collect();
+                    faults.push(format!(
+                        "{name}, {word} {state}: want {}, filled {got:?}",
+                        hex(want)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A link button's label is underlined, 1 px thick, as gpui-component's
+/// (`button/button.rs`, `ButtonVariant::underline`).
+#[gpui::test]
+fn a_link_button_is_underlined(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let mut cx = button_window(cx, &theme, || {
+            Button::new("b").label("Go").variant(ButtonVariant::Link)
+        });
+        let link = cx.update(|_, cx| cx.theme().link);
+        let lines = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            scene_read::scene_underlines(window)
+                .into_iter()
+                .map(|line| (line.thickness.0 / scale, line.color))
+                .collect::<Vec<_>>()
+        });
+        let [(thickness, colour)] = lines.as_slice() else {
+            faults.push(format!("{name}: {} underlines", lines.len()));
+            continue;
+        };
+        if !near(*thickness, 1.0) || !same(*colour, link) {
+            faults.push(format!("{name}: {thickness} thick in {}", hex(*colour)));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The spinner of a loading primary button is drawn in the button's icon's
+/// colour, its label's where the icon states none, not in `spinner.fill`,
+/// which is the accent on the accent.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_loading_buttons_spinner_is_in_the_buttons_colour(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let query = ButtonQuery::from(ButtonVariant::Primary);
+        let icon = theme.button.icon(query);
+        let want = if icon.stated.contains(native_theme::IconStated::COLOR) {
+            crate::icon_color(&icon)
+        } else {
+            let Some(label) = crate::text_color_of(&theme.button.label(query)) else {
+                faults.push(format!("{name}: no label colour"));
+                continue;
+            };
+            label
+        };
+        // Without a label: every mark painted is the spinner's.
+        let mut cx = button_window(cx, &theme, || {
+            Button::new("b")
+                .accessibility_label("Go")
+                .variant(ButtonVariant::Primary)
+                .spinner_icons(None, None)
+                .loading(true)
+        });
+        let drawn = inks(&mut cx);
+        // An arc fades out along itself: its colour at any share.
+        if drawn.is_empty() || !drawn.iter().all(|c| same(c.alpha(want.a), want)) {
+            let got: Vec<_> = drawn.iter().map(|c| hex(*c)).collect();
+            faults.push(format!("{name}: want {}, painted {got:?}", hex(want)));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// The table's header
+// ---------------------------------------------------------------------------
+
+/// A header of two titles, 90 wide each and 30 high, the first sortable and
+/// not sorted, the second not sortable.
+fn table(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+    window(
+        cx,
+        theme,
+        Box::new(|_, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::Medium);
+            let head = div()
+                .id("head")
+                .debug_selector(|| "head".into())
+                .flex()
+                .h(px(30.))
+                .w(px(180.));
+            let sortable = parts.head_cell(0, "Name").on_sort(|_, _, _| {});
+            // gpui-component's header cell pads what it holds.
+            let cell = || {
+                div()
+                    .w(px(90.))
+                    .h_full()
+                    .table_cell_size(gpui_component::Size::Medium)
+            };
+            parts
+                .header(head)
+                .child(cell().debug_selector(|| "first".into()).child(sortable))
+                .child(cell().child(parts.head_cell(1, "Size")))
+                .into_any_element()
+        }),
+    )
+}
+
+/// Where the theme states no line between the titles, one of
+/// `table_row_border` ends the first title and one of `border` runs under
+/// the header, as gpui-component's table draws them (`table/state.rs`);
+/// adwaita, which shows no grid (`list.grid_shown`, GN-49), has neither.
+#[gpui::test]
+fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, preset, theme) in themes(OTHERS) {
+        let mut cx = table(cx, &theme);
+        let (Some(head), Some(first)) = (cx.debug_bounds("head"), cx.debug_bounds("first")) else {
+            faults.push(format!("{name}: no header"));
+            continue;
+        };
+        let (grid, border) = cx.update(|_, cx| (cx.theme().table_row_border, cx.theme().border));
+        let painted = quads(&mut cx);
+        let has = |want: Hsla, fits: &dyn Fn(Bounds<Pixels>) -> bool| {
+            painted
+                .iter()
+                .any(|q| fits(q.bounds) && q.fill.is_some_and(|c| same(c, want)))
+        };
+        let close = |a: Pixels, b: Pixels| near(f32::from(a), f32::from(b));
+        let between = has(grid, &|b| {
+            close(b.right(), first.right()) && close(b.size.width, px(1.))
+        });
+        let under = has(border, &|b| {
+            close(b.bottom(), head.bottom())
+                && close(b.size.height, px(1.))
+                && close(b.size.width, head.size.width)
+        });
+        let want = preset != Preset::Adwaita;
+        if between != want {
+            faults.push(format!("{name}: a line between the titles: {between}"));
+        }
+        if under != want {
+            faults.push(format!("{name}: a line under the header: {under}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A sortable title not yet sorted ends with gpui-component's icon
+/// (`table/state.rs`, `render_sort_icon`) where the theme states no sort
+/// arrow; under kde-breeze, which states one, with none.
+#[gpui::test]
+fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, preset, theme) in themes(Preset::ALL) {
+        let mut cx = table(cx, &theme);
+        let icon = cx.debug_bounds("native-sort-arrow");
+        let first = cx.debug_bounds("first");
+        let inside = icon
+            .zip(first)
+            .is_some_and(|(icon, first)| first.contains(&icon.center()));
+        if inside != (preset != Preset::KdeBreeze) {
+            faults.push(format!("{name}: {icon:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// The scroll bar
+// ---------------------------------------------------------------------------
+
+/// A scroll handle without stated corners is rounded by
+/// `layout.corner_radius`, and keeps as far from the groove's ends as from
+/// its sides, at either end of its way, as gpui-base's
+/// (`gpui-base/src/scrollbar.rs`, `ThumbGeometry`).
+#[gpui::test]
+fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let handle = ScrollHandle::new();
+        let tracked = handle.clone();
+        let mut cx = window(
+            cx,
+            &theme,
+            Box::new(move |_, _| {
+                div()
+                    .size(px(200.))
+                    .child(
+                        scroll_area("area", &tracked, div().w_full().h(px(600.)))
+                            .mode(gpui_base::ScrollbarMode::Always),
+                    )
+                    .into_any_element()
+            }),
+        );
+        for (end, offset) in [("top", 0.0), ("bottom", -400.0)] {
+            let what = format!("{name}, at the {end}");
+            handle.set_offset(point(px(0.), px(offset)));
+            draw(&mut cx);
+            let track = cx.debug_bounds("native-scroll-bar-vertical-track");
+            let thumb = cx.debug_bounds("native-scroll-bar-vertical-thumb");
+            let (Some(track), Some(thumb)) = (track, thumb) else {
+                faults.push(format!("{what}: no bar"));
+                continue;
+            };
+            let beside = f32::from(thumb.left() - track.left());
+            let beyond = f32::from(match end {
+                "top" => thumb.top() - track.top(),
+                _ => track.bottom() - thumb.bottom(),
+            });
+            if !near(beside, beyond) {
+                faults.push(format!("{what}: {beside} beside, {beyond} beyond"));
+            }
+            let drawn = quads(&mut cx)
+                .into_iter()
+                .filter(|q| q.fill.is_some())
+                .find(|q| {
+                    near(f32::from(q.bounds.left()), f32::from(thumb.left()))
+                        && near(f32::from(q.bounds.top()), f32::from(thumb.top()))
+                        && near(f32::from(q.bounds.size.width), f32::from(thumb.size.width))
+                });
+            let radius = drawn.map(|q| q.radius);
+            // The stated colour, or gpui-component's own where none is.
+            let fill = cx.update(|_, cx| cx.theme().scrollbar_thumb);
+            let filled = drawn.and_then(|q| q.fill);
+            if !filled.is_some_and(|c| same(c, fill)) {
+                let got = filled.map(hex);
+                faults.push(format!("{what}: want {}, filled {got:?}", hex(fill)));
+            }
+            let across = f32::from(thumb.size.width);
+            let want = theme.layout.corner_radius.min(across / 2.0);
+            if !radius.is_some_and(|radius| near(radius, want)) {
+                faults.push(format!("{what}: want a radius of {want}, drawn {radius:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// The menu's room
+// ---------------------------------------------------------------------------
+
+/// Where the theme states no padding above and below a menu's rows, they lie
+/// 0.125 rem apart, the separator among them with no margin of its own, as
+/// gpui-component's (`menu/popup_menu.rs`, `gap_y_0p5`).
+#[gpui::test]
+fn a_menus_rows_lie_an_eighth_of_a_rem_apart(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let mut cx = menu(cx, &theme);
+        let gap = cx.update(|window, _| f32::from(window.rem_size()) * 0.125);
+        let boxes = [
+            "native-menu-row-0-0",
+            "native-menu-row-0-1",
+            "native-menu-separator",
+            "native-menu-row-0-3",
+        ]
+        .map(|selector| cx.debug_bounds(selector));
+        for pair in boxes.windows(2) {
+            let [Some(above), Some(below)] = pair else {
+                faults.push(format!("{name}: a row is not laid out"));
+                continue;
+            };
+            let got = f32::from(below.top() - above.bottom());
+            if !near(got, gap) {
+                faults.push(format!("{name}: want {gap} between rows, laid {got}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The separator is `separator.thickness` thick, a device pixel at least,
+/// where `menu.separator` states no thickness.
+#[gpui::test]
+fn a_menus_separator_is_as_thick_as_any(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let mut cx = menu(cx, &theme);
+        let pixel = cx.update(|window, _| 1.0 / window.scale_factor());
+        let line = cx
+            .debug_bounds("native-menu-separator")
+            .map(|b| f32::from(b.size.height));
+        let want = theme.separator.thickness.max(pixel);
+        if !line.is_some_and(|line| (line - want).abs() < 0.26) {
+            faults.push(format!("{name}: want {want}, laid {line:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Where neither `menu.panel` nor `popover.panel` states a padding, a menu's
+/// rows lie 0.25 rem inside its line, as gpui-component's
+/// (`menu/popup_menu.rs`, `p_1`).
+#[gpui::test]
+fn a_menu_without_a_stated_padding_has_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(&[Preset::MacosMonterey, Preset::MacosTahoe, Preset::Ios13]) {
+        let mut cx = menu(cx, &theme);
+        let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.25);
+        let row = cx.debug_bounds("native-menu-row-0-0");
+        let panel = panel_round(&mut cx, "native-menu-row-0-0");
+        let (Some(row), Some(panel)) = (row, panel) else {
+            faults.push(format!("{name}: no menu"));
+            continue;
+        };
+        let line = crate::stroke_width_of(&theme.popover.panel).unwrap_or(0.0);
+        for (side, got) in [
+            ("above", row.top() - panel.top()),
+            ("before", row.left() - panel.left()),
+        ] {
+            let got = f32::from(got);
+            if !near(got, room + line) {
+                faults.push(format!("{name}: want {} {side}, laid {got}", room + line));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// Highlights
+// ---------------------------------------------------------------------------
+
+/// The radius of the quad filled with the selected highlight whose centre
+/// lies in `within`, and the largest it can have.
+fn highlight_radius(
+    cx: &mut VisualTestContext,
+    theme: &ResolvedTheme,
+    within: Bounds<Pixels>,
+) -> Option<(f32, f32)> {
+    radius_in(cx, &theme.list.highlight(SELECTED), within)
+}
+
+/// The radius of the quad filled as `part` whose centre lies in `within`,
+/// and the largest it can have.
+fn radius_in(
+    cx: &mut VisualTestContext,
+    part: &PartStyle,
+    within: Bounds<Pixels>,
+) -> Option<(f32, f32)> {
+    let fill = crate::fill_color(part)?;
+    quads(cx)
+        .into_iter()
+        .find(|q| q.fill.is_some_and(|c| same(c, fill)) && within.contains(&q.bounds.center()))
+        .map(|q| {
+            let side = f32::from(q.bounds.size.width.min(q.bounds.size.height));
+            (q.radius, side / 2.0)
+        })
+}
+
+/// A menu's row under the pointer is rounded as gpui-component's, 0.25 rem
+/// inside the panel's corners (`menu/popup_menu.rs`, `concentric_radius`),
+/// and a side bar's chosen item by the theme's radius (`sidebar/menu.rs`),
+/// where the theme states no corners of theirs. The side bar is
+/// gpui-component's own where the theme states nothing of a resting item, as
+/// most presets do, so each is made to state it has no line.
+#[gpui::test]
+fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let mut shown = menu(cx, &theme);
+        if let Some(row) = shown.debug_bounds("native-menu-row-0-0") {
+            shown.simulate_mouse_move(row.center(), None, Modifiers::default());
+            settle(&mut shown);
+            draw(&mut shown);
+            let own = shown.update(|window, cx| {
+                let room = f32::from(window.rem_size()) * 0.25;
+                (f32::from(cx.theme().radius) - room).max(0.0)
+            });
+            let radius = radius_in(&mut shown, &theme.menu.item(HOVER), row);
+            if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+                faults.push(format!("{name}, a row: want {own}, drawn {radius:?}"));
+            }
+        } else {
+            faults.push(format!("{name}: no row"));
+        }
+
+        let mut theme = theme;
+        let bare = native_theme::PartPatch::new().stroke(native_theme::Stroke::None);
+        let rule = native_theme::SidebarRule::new().item(bare);
+        theme.apply_patch(&native_theme::ThemePatch::new().sidebar(rule));
+        let mut shown = window(
+            cx,
+            &theme,
+            Box::new(|_, _| {
+                let side = Sidebar::new("side").item(SidebarItem::new("One").selected(true));
+                div().h(px(200.)).child(side).into_any_element()
+            }),
+        );
+        let Some(item) = shown.debug_bounds("native-sidebar-item-0") else {
+            faults.push(format!("{name}: no item"));
+            continue;
+        };
+        let own = shown.update(|_, cx| f32::from(cx.theme().radius));
+        let radius = radius_in(&mut shown, &theme.sidebar.item(SELECTED), item);
+        if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+            faults.push(format!("{name}, an item: want {own}, drawn {radius:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The chosen day of a calendar is rounded by `layout.corner_radius` where
+/// `list.highlight` states no corners, as gpui-component's
+/// (`time/calendar.rs`, `rounded(cx.theme().radius)`), and the calendar lies
+/// 0.75 rem inside its popup (`time/date_picker.rs`, `p_3`). The year's
+/// field, in a menu's panel, lies in it as a menu's rows do.
+#[gpui::test]
+fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let mut cx = calendar(cx, &theme);
+        let Some(day) = cx.debug_bounds("native-day-2020-12-16") else {
+            faults.push(format!("{name}: no calendar"));
+            continue;
+        };
+        let radius = highlight_radius(&mut cx, &theme, day);
+        let own = theme.layout.corner_radius;
+        if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+            faults.push(format!("{name}: want a radius of {own}, drawn {radius:?}"));
+        }
+        let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.75);
+        let grid = cx.debug_bounds("native-calendar-grid");
+        let panel = panel_round(&mut cx, "native-calendar-grid");
+        let (Some(grid), Some(panel)) = (grid, panel) else {
+            faults.push(format!("{name}: no panel"));
+            continue;
+        };
+        let got = f32::from(grid.left() - panel.left());
+        if !near(got, room) {
+            faults.push(format!("{name}: want {room} beside the days, laid {got}"));
+        }
+        let stated = |part: &PartStyle| crate::padding_of(part)[3];
+        if stated(&theme.menu.panel(NONE)).is_some() || stated(&theme.popover.panel).is_some() {
+            continue;
+        }
+        click(&mut cx, "native-year");
+        let entry = cx.debug_bounds("date-year-entry");
+        let panel = cx.debug_bounds("date-year-field");
+        let (Some(entry), Some(panel)) = (entry, panel) else {
+            faults.push(format!("{name}: no year's field"));
+            continue;
+        };
+        let line = crate::stroke_width_of(&theme.popover.panel).unwrap_or(0.0);
+        let (got, want) = (f32::from(entry.left() - panel.left()), room / 3.0 + line);
+        if !near(got, want) {
+            faults.push(format!("{name}: want {want} beside the year, laid {got}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+// ---------------------------------------------------------------------------
+// The number field's steps and the editor's search panel
+// ---------------------------------------------------------------------------
+
+/// A step button whose `input.step_arrow` states no colour is lettered in
+/// `button.label`'s and filled under the pointer with the field's line's
+/// colour at 0.4, pressed at 0.6, as gpui-component's
+/// (`input/number_input.rs`, `button_hover` and `button_active`), whose
+/// `input` the field's line is. The presets letter a button and a field
+/// alike, so each is made to letter its button red.
+#[gpui::test]
+fn a_step_button_without_a_stated_arrow_is_components(base: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, mut theme) in themes(OTHERS) {
+        let red = native_theme::TextPatch::new().color(native_theme::Color::rgb(0.9, 0.1, 0.1));
+        let rule = native_theme::ButtonRule::new().label(red);
+        theme.apply_patch(&native_theme::ThemePatch::new().button(rule));
+        let arrow = theme.input.step_arrow(NONE);
+        if arrow.stated.contains(native_theme::IconStated::COLOR) {
+            faults.push(format!("{name}: the arrow's colour is stated"));
+        }
+        let line = crate::stroke_color_of(&theme.input.field(NONE));
+        let label = crate::text_color_of(&theme.button.label(NONE));
+        let (Some(line), Some(label)) = (line, label) else {
+            faults.push(format!("{name}: no line or label colour"));
+            continue;
+        };
+        let inks = crate::widgets::text_field::step_inks(&theme);
+        if !inks.iter().all(|c| c.is_some_and(|c| same(c, label))) {
+            let got = inks.map(|c| c.map(hex));
+            faults.push(format!("{name}: want {}, lettered {got:?}", hex(label)));
+        }
+        let mut cx = window(
+            base,
+            &theme,
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("number", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("5")
+                });
+                div()
+                    .p(px(40.))
+                    .child(TextField::number(&state))
+                    .into_any_element()
+            }),
+        );
+        for selector in ["native-step-up", "native-step-down"] {
+            let Some(step) = cx.debug_bounds(selector) else {
+                faults.push(format!("{name}: no {selector}"));
+                continue;
+            };
+            cx.simulate_mouse_move(step.center(), None, Modifiers::default());
+            for (state, share) in [("hovered", 0.4), ("pressed", 0.6)] {
+                if state == "pressed" {
+                    let left = gpui::MouseButton::Left;
+                    cx.simulate_mouse_down(step.center(), left, Modifiers::default());
+                }
+                draw(&mut cx);
+                let want = line.opacity(share);
+                let on: Vec<Hsla> = quads(&mut cx)
+                    .into_iter()
+                    .filter(|q| {
+                        step.contains(&q.bounds.center())
+                            && near(f32::from(q.bounds.size.width), f32::from(step.size.width))
+                    })
+                    .filter_map(|q| q.fill)
+                    .collect();
+                if !on.iter().any(|c| same(*c, want)) {
+                    let got: Vec<_> = on.iter().map(|c| hex(*c)).collect();
+                    faults.push(format!(
+                        "{name}, {selector} {state}: want {}, filled {got:?}",
+                        hex(want)
+                    ));
+                }
+            }
+            let left = gpui::MouseButton::Left;
+            cx.simulate_mouse_up(step.center(), left, Modifiers::default());
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// No theme has a part for the editor's search panel, so its ground is
+/// gpui-component's (`input/search.rs`, `Render for SearchPanel`): filled
+/// with `popover`, a line of `border` along its foot, corners half the
+/// theme's radius, its rows 0.75 rem inside its sides.
+#[gpui::test]
+fn the_search_panels_ground_is_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let held: Rc<RefCell<Option<Entity<EditorState>>>> = Rc::default();
+        let kept = held.clone();
+        let mut cx = window(
+            cx,
+            &theme,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("code", cx, |window, cx| {
+                    EditorState::new(window, cx)
+                        .default_value("one\ntwo")
+                        .searchable(true)
+                });
+                *kept.borrow_mut() = Some(state.clone());
+                div()
+                    .w(px(700.))
+                    .child(CodeEditor::new(&state, Editor::new(&state)).height(px(300.)))
+                    .into_any_element()
+            }),
+        );
+        let state = held.borrow().clone();
+        cx.update(|window, cx| {
+            if let Some(state) = &state {
+                state.update(cx, |state, cx| state.focus(window, cx));
+            }
+        });
+        draw(&mut cx);
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-f"
+        } else {
+            "ctrl-f"
+        });
+        settle(&mut cx);
+        draw(&mut cx);
+        let panel = cx.debug_bounds("native-search-panel");
+        let close = cx.debug_bounds("search-close");
+        let (Some(panel), Some(close)) = (panel, close) else {
+            faults.push(format!("{name}: no panel"));
+            continue;
+        };
+        let (fill, line, radius) = cx.update(|_, cx| {
+            let t = cx.theme();
+            (t.popover, t.border, f32::from(t.radius.half()))
+        });
+        let on: Vec<Painted> = quads(&mut cx)
+            .into_iter()
+            .filter(|q| {
+                let edges = [
+                    (q.bounds.left(), panel.left()),
+                    (q.bounds.top(), panel.top()),
+                    (q.bounds.right(), panel.right()),
+                    (q.bounds.bottom(), panel.bottom()),
+                ];
+                edges
+                    .into_iter()
+                    .all(|(a, b)| near(f32::from(a), f32::from(b)))
+            })
+            .collect();
+        let filled = on
+            .iter()
+            .any(|q| q.fill.is_some_and(|c| same(c, fill)) && near(q.radius, radius));
+        let lined = on.iter().any(|q| q.line.is_some_and(|c| same(c, line)));
+        if !filled || !lined {
+            faults.push(format!(
+                "{name}: want {} rounded {radius} over {}, painted {on:?}",
+                hex(fill),
+                hex(line)
+            ));
+        }
+        let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.75);
+        let got = f32::from(panel.right() - close.right());
+        if !near(got, room) {
+            faults.push(format!("{name}: want {room} beside the rows, laid {got}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The chosen row of a drop-down's list is rounded 4 px less than
+/// gpui-component's radius where `list.highlight` states no corners, as
+/// gpui-component's (`searchable_list/item.rs`: `DROPDOWN_LIST_PADDING`
+/// inside the popup's corners).
+#[gpui::test]
+fn a_drop_downs_row_is_rounded_as_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(OTHERS) {
+        let mut cx = drop_down(cx, &theme);
+        let Some(rows) = cx.debug_bounds("native-drop-down-rows") else {
+            faults.push(format!("{name}: no list"));
+            continue;
+        };
+        let own = cx.update(|_, cx| (f32::from(cx.theme().radius) - 4.0).max(0.0));
+        // The first row alone: the two rows' halves share the list's centre.
+        let first = Bounds::new(rows.origin, size(rows.size.width, rows.size.height / 2.));
+        let radius = highlight_radius(&mut cx, &theme, first);
+        if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+            faults.push(format!("{name}: want a radius of {own}, drawn {radius:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

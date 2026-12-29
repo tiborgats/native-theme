@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, Focusable as _, HighlightStyle, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, RenderOnce,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Refineable as _, RenderOnce,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
     prelude::FluentBuilder as _, px, relative,
 };
@@ -607,6 +607,44 @@ struct Steps {
     fades: Option<Tint>,
     /// How a disabled field's chevron of several colours is drawn.
     own: OwnColours,
+    /// Where the arrow states no colour.
+    ground: Option<StepGround>,
+}
+
+/// What component's step button is filled with (`input/number_input.rs`,
+/// `RenderOnce for NumberInput`): its `input`, which the field's line is, at
+/// [`STEP_HOVER`] under the pointer and [`STEP_ACTIVE`] pressed, its outer
+/// corner inside the field's.
+struct StepGround {
+    line: Hsla,
+    radius: Pixels,
+}
+
+const STEP_HOVER: f32 = 0.4;
+const STEP_ACTIVE: f32 = 0.6;
+
+impl StepGround {
+    fn of(r: &ResolvedTheme) -> Option<Self> {
+        let stated = |state| r.input.step_arrow(state).stated;
+        if stated(WidgetState::NONE).contains(IconStated::COLOR) {
+            return None;
+        }
+        let field = r.input.field(WidgetState::NONE);
+        let radius = crate::radius_of(&field).filter(|radius| radius.is_finite());
+        let line = crate::stroke_width_of(&field).filter(|width| width.is_finite());
+        Some(Self {
+            line: crate::stroke_color_of(&field)?,
+            radius: px((radius? - line?).max(0.0)),
+        })
+    }
+}
+
+/// The colours of a step's arrow under `r` at rest, hovered and pressed. The
+/// tests' read: a chevron is a picture their windows have no assets for.
+#[cfg(test)]
+pub(super) fn step_inks(r: &ResolvedTheme) -> [Option<Hsla>; 3] {
+    let steps = Steps::of(r, WidgetState::NONE);
+    [steps.rest, steps.hovered, steps.pressed]
 }
 
 /// The most component's chevron is drawn at in a step button under `r`:
@@ -671,9 +709,13 @@ impl Steps {
         };
         let colour = |extra: WidgetState| {
             let icon = arrow(r, state | extra);
-            // The field's text's, where the arrow has none: a field's at
-            // rest does not answer the pointer on an arrow.
-            let text = || kind.ink(r, state | (extra & WidgetState::DISABLED));
+            // component's button's, where the arrow has none: a button's at
+            // rest does not answer the pointer on its label.
+            let text = || {
+                let at = (state | extra) & WidgetState::DISABLED;
+                let dim = Dim::by(r.button.disabled_opacity);
+                crate::text_color_of(&dim.text(at, |s| r.button.label(s)))
+            };
             icon.stated
                 .contains(IconStated::COLOR)
                 .then(|| crate::icon_color(&icon))
@@ -702,6 +744,7 @@ impl Steps {
                 .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
                 .map(Tint::disabled_by_text),
             own,
+            ground: StepGround::of(r),
         }
     }
 
@@ -769,11 +812,28 @@ impl Steps {
             .items_center()
             .justify_center()
             .when_some(rest, |button, colour| button.text_color(colour))
-            .when_some(hovered, |button, colour| {
-                button.hover(move |style| style.text_color(colour))
+            .map(|button| {
+                let fill = |share| self.ground.as_ref().map(|own| own.line.opacity(share));
+                let (under, down) = (fill(STEP_HOVER), fill(STEP_ACTIVE));
+                button
+                    .when_some(hovered, |button, colour| {
+                        button.hover(move |style| match under {
+                            Some(fill) => style.text_color(colour).bg(fill),
+                            None => style.text_color(colour),
+                        })
+                    })
+                    .when_some(pressed, |button, colour| {
+                        button.active(move |style| match down {
+                            Some(fill) => style.text_color(colour).bg(fill),
+                            None => style.text_color(colour),
+                        })
+                    })
             })
-            .when_some(pressed, |button, colour| {
-                button.active(move |style| style.text_color(colour))
+            .when_some(self.ground.as_ref(), |button, own| match (to, rtl) {
+                (Placement::Top, false) => button.rounded_tr(own.radius),
+                (Placement::Top, true) => button.rounded_tl(own.radius),
+                (_, false) => button.rounded_br(own.radius),
+                (_, true) => button.rounded_bl(own.radius),
             })
             .when_some(bound, |button, colour| {
                 button.styles(move |styles| styles.disabled(|style| style.text_color(colour)))

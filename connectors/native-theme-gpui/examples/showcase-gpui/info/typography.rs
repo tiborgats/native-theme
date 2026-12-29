@@ -490,7 +490,8 @@ pub fn editor(t: &Theme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drawn_search(info: WidgetInfo) -> WidgetInfo {
     info.instance("search", "Ctrl+F (Cmd+F on macOS) opens the connector's search panel over the text, Ctrl+H (Cmd+Shift+F) with its replacing row, before gpui-component's own panel would open (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
-        .config("search panel drawn by", "native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("search panel", "gpui-component's own panel's ground, no theme having a part for it: popover filled, a 1px line in border under it, 0.5rem of padding above and below and 0.75rem at the sides, rounded by half the theme's radius (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
+        .config("search panel drawn by","native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
         .config("between the search panel's parts", "layout.widget_gap (native-theme-gpui/widgets/code_editor.rs, drawn)")
         .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
 }

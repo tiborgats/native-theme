@@ -636,7 +636,7 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
     };
     info.config("step arrows", mark)
         .config("step column", column)
-        .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); the field's text colour where a state states none")
+        .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
         .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
         .config("typing", "judged as Qt's QSpinBox judges it: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)")
         .config("keys", "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)")
@@ -2831,7 +2831,7 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
             ))
         }
     } else {
-        info.config("rows", "the theme states nothing on combo_box.item, so the rows are a list's, widgets::ListRow (native-theme-gpui/widgets/drop_down.rs, DropRow)")
+        info.config("rows", "the theme states nothing on combo_box.item, so the rows are a list's, widgets::ListRow, rounded by the theme's radius less 4px, gpui-component's own row's, where list.highlight(SELECTED) states no corners (native-theme-gpui/widgets/drop_down.rs, DropRow)")
     })
 }
 
@@ -3584,6 +3584,16 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let metric = |v: Option<f32>, home: &str, own: &str| match v {
         Some(v) => format!("{home}, {}px", px_text(v)),
         None => format!("{own}: {home} is not stated"),
+    };
+    let info = if r
+        .list
+        .highlight(WidgetState::SELECTED)
+        .stated
+        .contains(native_theme::PartStated::CORNERS)
+    {
+        info
+    } else {
+        info.config("highlight's corners", "layout.corner_radius, as gpui-component's calendar rounds its days: the theme states no list.highlight(SELECTED).corners (native-theme-gpui/widgets/date_field.rs, CalendarLook::of)")
     };
     let info = info
         .config("row height", metric(r.calendar.cell_min_height, "calendar.cell_min_height", "a list row's"))

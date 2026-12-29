@@ -24,7 +24,9 @@ use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
 use super::drop_down::{Trigger, dressed};
-use super::frame::{FramePointer, device_scale, pointer_area, round_half_toward_zero, snapped};
+use super::frame::{
+    FramePointer, device_scale, or_rounded, pointer_area, round_half_toward_zero, snapped,
+};
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
@@ -1376,7 +1378,11 @@ impl CalendarLook {
             r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable);
         let query = |s: WidgetState| ListQuery::new(s);
         let home = "list.highlight";
-        let parts = |s: WidgetState| FrameParts::of(s, |s| r.list.highlight(query(s)));
+        // Where the theme states no corners, gpui-component's day's
+        // (`time/calendar.rs`, `rounded(cx.theme().radius)`).
+        let radius = r.layout.corner_radius;
+        let parts =
+            |s: WidgetState| FrameParts::of(s, |s| or_rounded(r.list.highlight(query(s)), radius));
         let (day, chosen) = (parts(WidgetState::NONE), parts(WidgetState::SELECTED));
         PartFrame::answering("day", &day, home)?;
         PartFrame::answering("chosen", &chosen, home)?;

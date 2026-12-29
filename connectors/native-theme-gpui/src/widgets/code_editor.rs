@@ -3,9 +3,9 @@
 //! part, G12, 2990 and *Open* 5).
 
 use gpui::{
-    App, AppContext as _, Context, ElementId, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce, SharedString, Styled,
-    Subscription, Window, div, prelude::FluentBuilder as _, relative,
+    App, AppContext as _, Context, ElementId, Entity, Focusable as _, Half as _,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels, RenderOnce,
+    SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder as _, relative,
 };
 use gpui_base::LayoutDirection;
 use gpui_base::LogicalStyledExt as _;
@@ -397,7 +397,14 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
         .flex_none()
         .w_full()
         .gap(gap)
-        .pb(gap)
+        // component's ground (`input/search.rs`, `Render for SearchPanel`),
+        // no theme having a part for it.
+        .py_2()
+        .px_3()
+        .bg(cx.theme().popover)
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .rounded(cx.theme().radius.half())
         // The fields' own keys, which they pass on.
         .on_action(move |enter: &Enter, window, cx| {
             if enter.shift {

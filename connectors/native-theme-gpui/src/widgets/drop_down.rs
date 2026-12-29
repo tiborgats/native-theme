@@ -1354,9 +1354,17 @@ impl DropRow {
             // Its `Select`'s rows' side padding, which is not its `ListItem`'s:
             // `Size::list_px` (`src/sizing.rs`), which is private.
             let side = px(f32::from(Size::Medium.input_px()) + 1. - LIST_INSET);
+            // Where the theme states no corners, component's row's, as far
+            // inside the popup's as it lies (`searchable_list/item.rs`).
+            let square = r.is_some_and(|r| {
+                let part = r.list.highlight(WidgetState::SELECTED);
+                !part.stated.contains(PartStated::CORNERS)
+            });
+            let radius = f32::from(cx.theme().radius) - LIST_INSET;
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
+                .when(square, |row| row.rounded(px(radius.max(0.0))))
                 .when(left.is_none(), |row| row.pl(side))
                 .when(right.is_none(), |row| row.pr(side))
                 .when_some(r.and_then(|r| row_padding(r, self.swatch)), |row, p| {

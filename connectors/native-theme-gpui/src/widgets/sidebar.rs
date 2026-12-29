@@ -18,7 +18,7 @@ use native_theme::{
 
 use super::button::bands_inside;
 use super::dim::Dim;
-use super::frame::{FramePointer, padding_inside, pointer_area};
+use super::frame::{FramePointer, or_rounded, padding_inside, pointer_area};
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
 use super::{
@@ -536,10 +536,13 @@ struct ItemLook {
 impl ItemLook {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
+        // Where the theme states no corners, gpui-component's item's
+        // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
+        let item = |at| or_rounded(s.item(at), r.layout.corner_radius);
         let parts = if state.contains(WidgetState::DISABLED) {
-            FrameParts::inert(state, |at| Dim::of(r).part(at, |at| s.item(at)))
+            FrameParts::inert(state, |at| Dim::of(r).part(at, item))
         } else {
-            FrameParts::pointed(state, |at| s.item(at))
+            FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");

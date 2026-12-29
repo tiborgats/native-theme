@@ -57,6 +57,7 @@ mod rounding;
 mod scroll_bars;
 mod second_homes;
 mod segmented;
+mod silent;
 mod sliders;
 mod splitter;
 mod status;
