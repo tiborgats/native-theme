@@ -1630,6 +1630,25 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no list of the drop-down, its rows are a menu's,
+/// padded on a side `menu.item(NONE)` leaves unstated as the field is, as
+/// iced's `PickList` hands its menu its own padding (iced_widget 0.14.2
+/// `src/pick_list.rs`, `overlay`): material-3 states a menu's row 16 at its
+/// sides and nothing above and below, where its field has 15 inside a line
+/// of 1.
+#[test]
+fn a_menu_row_of_the_list_is_padded_as_the_field_where_unstated() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let list = r.combo_box.list(WidgetState::NONE);
+    assert!(list.stated.is_empty(), "the preset states the list");
+    let item = crate::padding_of(&r.menu.item(WidgetState::NONE));
+    assert_eq!(item, [None, Some(16.0), None, Some(16.0)]);
+    let rows = drop_down_look(&r)?.list.row_padding;
+    assert_eq!([rows.top, rows.bottom], [16.0, 16.0], "the field's");
+    assert_eq!([rows.left, rows.right], [16.0, 16.0], "the menu row's");
+    Ok(())
+}
+
 /// kde-breeze states the combo box's list: the panel is
 /// `combo_box.list(NONE)`, as wide as the field, ten rows at most. adwaita
 /// states none: the menu's panel and items, all rows, as wide as the widest

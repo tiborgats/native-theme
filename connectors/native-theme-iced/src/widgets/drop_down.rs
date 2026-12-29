@@ -604,10 +604,10 @@ const MENU_ROW_HOMES: [&str; 3] = [
 /// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
 /// none, as wide as its widest row; rows `menu.item(q)`, their text
-/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s, iced's
-/// `button::DEFAULT_PADDING` on each side it does not state. iced's
-/// `PickList` hands its menu that padding. The first row's padding `combo_box.first_row_padding`
-/// where stated (K982), else the rows'.
+/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s, on each side it
+/// does not state the field's ([`DropDownLook::padding`]), which iced's
+/// `PickList` hands its menu. The first row's padding
+/// `combo_box.first_row_padding` where stated (K982), else the rows'.
 fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let c = &r.combo_box;
     let list = c.list(WidgetState::NONE);
@@ -658,7 +658,10 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let row_padding = match c.row_padding {
         Some(edges) => padding_of(edges),
         None if stated => iced_row,
-        None => padding_with(&r.menu.item(WidgetState::NONE), 0.0, iced_row),
+        None => {
+            let field = padding_inside(&c.field(WidgetState::NONE), iced_row);
+            padding_with(&r.menu.item(WidgetState::NONE), 0.0, field)
+        }
     };
     let first_row_padding = c.first_row_padding.map_or(row_padding, padding_of);
     let label = if stated {
