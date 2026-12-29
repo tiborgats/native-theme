@@ -7,20 +7,20 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{Modifiers, MouseButton};
-use native_theme::{ButtonQuery, ButtonVariant};
+use native_theme::{ButtonQuery, ButtonVariant, PartStated};
 
 use super::disabled_icons::{ink, inked_in};
 use super::scene_read::{scene_quad_pieces, scene_quads};
 use super::*;
 use crate::widgets::{Button, ButtonLook};
 
-/// The variants every state is drawn in.
-const VARIANTS: [ButtonVariant; 5] = [
+/// The variants the theme has a rule for, which every state is drawn in; the
+/// others are gpui-component's (`silent.rs`,
+/// `a_variant_without_a_rule_is_components`).
+const VARIANTS: [ButtonVariant; 3] = [
     ButtonVariant::Standard,
     ButtonVariant::Primary,
     ButtonVariant::Flat,
-    ButtonVariant::Link,
-    ButtonVariant::Destructive,
 ];
 
 /// The states set by the builder: at rest, disabled, checked and default.
@@ -56,12 +56,10 @@ impl Held {
 
 /// The debug selector of the button of the `v`th variant in the `h`th state.
 fn selector(v: usize, h: usize) -> &'static str {
-    const NAMES: [[&str; 4]; 5] = [
+    const NAMES: [[&str; 4]; 3] = [
         ["b00", "b01", "b02", "b03"],
         ["b10", "b11", "b12", "b13"],
         ["b20", "b21", "b22", "b23"],
-        ["b30", "b31", "b32", "b33"],
-        ["b40", "b41", "b42", "b43"],
     ];
     NAMES
         .get(v)
@@ -343,10 +341,11 @@ fn every_button_state_draws_its_body(cx: &mut TestAppContext) {
 /// trigger shows for such a focus.
 #[gpui::test]
 fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
-    const IDS: [&str; 5] = ["v0", "v1", "v2", "v3", "v4"];
+    const IDS: [&str; 3] = ["v0", "v1", "v2"];
     for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
+            let own = crate::mapping::theme_color(&r).expect("the preset's colours are mapped");
             let cx = window_with_resolved(
                 cx,
                 preset,
@@ -369,7 +368,26 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
             away(cx);
             for (id, variant) in IDS.iter().zip(VARIANTS) {
                 let q = ButtonQuery::from(variant);
-                let at = |s: WidgetState| r.button.body(q.state(s));
+                // The pointer's fills, gpui-component's where no rule states
+                // them: a primary button's under all but kde-breeze.
+                let at = |s: WidgetState| {
+                    let part = r.button.body(q.state(s));
+                    let pointed = s & (WidgetState::HOVER | WidgetState::PRESSED);
+                    let ruled = r.button.body(q.state(pointed)).from_state;
+                    if pointed == WidgetState::NONE || ruled.contains(PartStated::FILL) {
+                        return part;
+                    }
+                    let fill = if s.contains(WidgetState::PRESSED) {
+                        own.button_primary_active
+                    } else {
+                        own.button_primary_hover
+                    };
+                    let fill = gpui::Rgba::from(fill);
+                    let fill = native_theme::Color::new(fill.r, fill.g, fill.b, fill.a);
+                    let mut part = part;
+                    part.fill = native_theme::Paint::Solid(fill);
+                    part
+                };
                 let what = format!("{preset:?} {:?} {variant:?}", ctx.scheme);
                 let b = bounds(cx, id);
                 cx.simulate_mouse_move(b.center(), None, Modifiers::default());

@@ -204,9 +204,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &[
             "toolbar.button(NONE).fill",
             "toolbar.button(NONE).stroke.color",
-            "toolbar.button(HOVER).fill",
             "toolbar.button(HOVER).stroke.color",
-            "toolbar.button(PRESSED).fill",
             "toolbar.button(PRESSED).stroke.color",
             "toolbar.button(CHECKED).stroke.color",
             "toolbar.button(HOVER|CHECKED).stroke.color",
@@ -215,6 +213,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "toolbar.button(DISABLED).fill",
         ],
         BODY_IN_STATE,
+    ),
+    (
+        "",
+        &["toolbar.button(HOVER).fill", "toolbar.button(PRESSED).fill"],
+        "gpui: widgets::Button's fill in the state, where a rule states it for that state; else not drawn, the button filled as gpui-component's own toolbar button, in accent under the pointer, half as opaque in dark, and in button_active pressed (native-theme-gpui widgets/button/variant.rs, pointed_fill)",
     ),
     (
         "",
@@ -423,7 +426,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(NONE).stroke.color",
             "button.body(HOVER).stroke.color",
             "button.body(PRESSED).stroke.color",
-            "button.body(PRESSED).fill",
             "button.body(FOCUS_VISIBLE).stroke.color",
             "button.body(NONE).corners",
             "button.body(NONE).shadows",
@@ -431,6 +433,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.label(PRESSED).color",
         ],
         "gpui: through DEFAULT alone where a rule states button.body(DEFAULT).fill, else through the primary variant alone: widgets::Button draws the state's look with DEFAULT added, or at variant Primary, which is this one only where no rule states another for it (demo::dialog_default_button; ButtonLook::of)",
+    ),
+    (
+        "basic.buttons.dialog_default",
+        &["button.body(PRESSED).fill"],
+        "gpui: through DEFAULT alone where a rule states button.body(DEFAULT).fill: widgets::Button's fill with DEFAULT added; else not drawn, the button being the primary one, pressed in gpui-component's own button_primary_active where no rule states that one's (demo::dialog_default_button; native-theme-gpui widgets/button/variant.rs, pointed_fill)",
     ),
     (
         "basic.buttons.toggle_on",

@@ -4,6 +4,8 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
+mod variant;
+
 use std::rc::Rc;
 
 use gpui::{
@@ -28,6 +30,7 @@ use super::{
 };
 use crate::icons::OwnColours;
 use crate::{Mapped, text_color};
+use variant::{Kit, pointed_fill};
 
 /// A button's icon where `button.icon(state).size` states none:
 /// gpui-component's medium icon, 1 rem (`icon.rs`, `RenderOnce for Icon`,
@@ -227,12 +230,13 @@ impl ButtonLook {
     /// [`PartFrame`] cannot draw. [`Button`] renders gpui-component's own in
     /// its place then.
     pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
-        Self::dimmed(r, query, toolbar, Dim::by(None))
+        let kind = Kind::of(r, query.variant.variant, toolbar);
+        Self::dimmed(r, query, kind, Dim::by(None))
     }
 
     /// [`ButtonLook::of`], a disabled button's parts dimmed by `dim`.
-    fn dimmed(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool, dim: Dim) -> Mapped<Self> {
-        let homes = if toolbar {
+    fn dimmed(r: &ResolvedTheme, query: ButtonQuery, kind: Kind, dim: Dim) -> Mapped<Self> {
+        let homes = if kind.toolbar {
             Homes {
                 body: "toolbar.button",
                 label: "toolbar.button_label",
@@ -244,14 +248,14 @@ impl ButtonLook {
             }
         };
         let body = FrameParts::of(query.state, |s| {
-            dim.part(s, |s| body_at(r, query.state(s), toolbar))
+            dim.part(s, |s| body_at(r, query.state(s), kind))
         });
         PartFrame::answering("look", &body, homes.body)?;
         let label = |extra| {
             dim.text_beside(
                 query.state | extra,
-                |s| label_at(r, query.state(s), toolbar),
-                |s| label_at(r, s.into(), toolbar),
+                |s| label_at(r, query.state(s), kind),
+                |s| label_at(r, s.into(), kind),
             )
         };
         let label_colors = ButtonColors {
@@ -259,7 +263,7 @@ impl ButtonLook {
             hovered: text_color(&label(WidgetState::HOVER), homes.label)?,
             pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
         };
-        let stated_icon = |s| icon_at(r, query.state(s), toolbar);
+        let stated_icon = |s| icon_at(r, query.state(s), kind);
         let icon = |extra| dim.icon(query.state | extra, stated_icon);
         let icon_colour = |extra, label: Hsla| {
             let icon = icon(extra);
@@ -310,20 +314,43 @@ fn stated_body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartS
 }
 
 /// The label at `query`, as [`body_at`].
-fn label_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::TextStyle {
-    if toolbar {
-        r.toolbar.button_label(query.state)
-    } else {
-        r.button.label(query)
+fn label_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::TextStyle {
+    if kind.toolbar {
+        return r.toolbar.button_label(query.state);
     }
+    let mut text = r.button.label(query);
+    if let Some(kit) = &kind.kit {
+        kit.label(r, query, &mut text);
+    }
+    text
 }
 
 /// The icon at `query`, as [`body_at`].
-fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::IconStyle {
-    if toolbar {
-        r.toolbar.button_icon(query.state)
-    } else {
-        r.button.icon(query)
+fn icon_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::IconStyle {
+    if kind.toolbar {
+        return r.toolbar.button_icon(query.state);
+    }
+    let mut icon = r.button.icon(query);
+    if let Some(kit) = &kind.kit {
+        kit.icon(&mut icon);
+    }
+    icon
+}
+
+/// What a button's parts are read of.
+#[derive(Clone, Copy, Debug)]
+struct Kind {
+    /// The toolbar's, `toolbar.*`, not `button.*`.
+    toolbar: bool,
+    /// gpui-component's colours, of a variant the theme has no rule for.
+    kit: Option<Kit>,
+}
+
+impl Kind {
+    /// Of a button of `variant` under `r`, a toolbar's where `toolbar`.
+    fn of(r: &ResolvedTheme, variant: ButtonVariant, toolbar: bool) -> Self {
+        let kit = if toolbar { None } else { Kit::of(r, variant) };
+        Self { toolbar, kit }
     }
 }
 
@@ -333,9 +360,15 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme
 /// that is on, in a look no rule fills for `CHECKED`, has gpui-component's
 /// own selected fill ([`crate::mapping::selected_fill`]), under the pointer
 /// and pressed too, as a selected Button answers neither there
-/// (gpui-component 1.1.0 `button/button.rs`, `RenderOnce for Button`).
-fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
+/// (gpui-component 1.1.0 `button/button.rs`, `RenderOnce for Button`); one
+/// of a variant the theme has no rule for is in gpui-component's colours; a
+/// primary one and a toolbar's answer the pointer as gpui-component's where
+/// no rule does ([`pointed_fill`]).
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -> PartStyle {
     let mut part = stated_body_at(r, query, toolbar);
+    if let Some(kit) = kit {
+        kit.body(r, query, &mut part);
+    }
     if toolbar {
         padded_and_rounded_as(&mut part, &r.button.body(WidgetState::NONE));
     }
@@ -349,6 +382,12 @@ fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
             .contains(PartStated::FILL)
         && let Some(fill) = crate::mapping::selected_fill(r, flat)
     {
+        part.fill = fill;
+        part.stated |= PartStated::FILL;
+        part.from_state |= PartStated::FILL;
+    }
+    let stated = |state| stated_body_at(r, query.state(state), toolbar);
+    if let Some(fill) = pointed_fill(r, query, toolbar, stated) {
         part.fill = fill;
         part.stated |= PartStated::FILL;
         part.from_state |= PartStated::FILL;
@@ -400,15 +439,9 @@ impl ButtonIcon {
         icon: &native_theme::IconStyle,
         label: Hsla,
     ) -> Hsla {
-        if own.opacity.is_none() || !matches!(self.source, IconSource::Element(_)) {
-            return drawn;
-        }
-        let mut icon = icon.clone();
-        icon.stated = icon.stated.difference(IconStated::OPACITY);
-        if icon.stated.contains(IconStated::COLOR) {
-            crate::icon_color(&icon)
-        } else {
-            crate::at_icon_opacity(&icon, label)
+        match self.source {
+            IconSource::Element(_) => picture_ink(own, drawn, icon, label),
+            _ => drawn,
         }
     }
 
@@ -445,6 +478,20 @@ impl ButtonIcon {
             return self.drawn_as(size, rest, false);
         };
         in_states(size, [at_rest, under, down])
+    }
+}
+
+/// [`ButtonIcon::ink`] of a picture, which `own`'s opacity dims whole.
+fn picture_ink(own: OwnColours, drawn: Hsla, icon: &native_theme::IconStyle, label: Hsla) -> Hsla {
+    if own.opacity.is_none() {
+        return drawn;
+    }
+    let mut icon = icon.clone();
+    icon.stated = icon.stated.difference(IconStated::OPACITY);
+    if icon.stated.contains(IconStated::COLOR) {
+        crate::icon_color(&icon)
+    } else {
+        crate::at_icon_opacity(&icon, label)
     }
 }
 
@@ -582,7 +629,7 @@ pub(super) fn icon_button_height(
     icon: f32,
 ) -> Option<f32> {
     let query = ButtonQuery::default();
-    let rest = body_at(r, query, toolbar);
+    let rest = body_at(r, query, Kind { toolbar, kit: None });
     let [margin_top, _, margin_bottom, _] = match (toolbar, bare) {
         (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES).ok()?,
         (true, true) => [0.0; 4],
@@ -593,7 +640,7 @@ pub(super) fn icon_button_height(
     } else {
         "button.body"
     };
-    let [band_top, _, band_bottom, _] = bands_inside(&body_at(r, query, toolbar), home);
+    let [band_top, _, band_bottom, _] = bands_inside(&rest, home);
     let [top, _, bottom, _] = crate::padding_of(&rest);
     if rest.min_size[1].is_none() && top.is_none() && bottom.is_none() {
         return None;
@@ -1101,22 +1148,23 @@ impl Button {
         } else {
             RingHomes::BUTTON
         };
+        let kind = Kind::of(r, self.variant, toolbar);
         let resting = self.query(WidgetState::NONE);
         let shown = seen.map_or(WidgetState::NONE, |by_key| {
             super::shown_focus(
                 r,
                 by_key,
                 OwnTrigger::KeyboardOnly,
-                |r, s| body_at(r, resting.state(resting.state | s), toolbar),
+                |r, s| body_at(r, resting.state(resting.state | s), kind),
                 homes,
             )
         });
         let query = self.query(shown);
         let dim = Dim::by(r.button.disabled_opacity);
-        let Ok(look) = ButtonLook::dimmed(r, query, toolbar, dim) else {
+        let Ok(look) = ButtonLook::dimmed(r, query, kind, dim) else {
             return Err(self.fallback(menu));
         };
-        let rest = body_at(r, resting, toolbar);
+        let rest = body_at(r, resting, kind);
         // The resting part's margin, of the button's variant and its lasting
         // states, as its padding and least size.
         let margin = match (toolbar, self.bare) {
@@ -1148,7 +1196,7 @@ impl Button {
         } else if held {
             PartFrame::answering(
                 (self.id.clone(), "body"),
-                &FrameParts::held(query.state, |s| body_at(r, query.state(s), toolbar)),
+                &FrameParts::held(query.state, |s| body_at(r, query.state(s), kind)),
                 home,
             )
         } else {
@@ -1162,7 +1210,7 @@ impl Button {
         } else {
             query.state
         };
-        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), toolbar);
+        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), kind);
         let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
         let frame = frame.fading(fading);
         let at = resting.state;
@@ -1171,7 +1219,7 @@ impl Button {
             ThemeSource::of(cx)?.ring(
                 by_key,
                 OwnTrigger::KeyboardOnly,
-                move |r, s| body_at(r, ButtonQuery::from(variant).state(s | at), toolbar),
+                move |r, s| body_at(r, ButtonQuery::from(variant).state(s | at), kind),
                 homes,
             )
         });
@@ -1186,7 +1234,7 @@ impl Button {
             (Some(text), None, Some(count), None) if !self.loading => Some((
                 count,
                 text.clone(),
-                label_at(r, query, toolbar),
+                label_at(r, query, kind),
                 r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics),
             )),
             _ => None,
@@ -1239,13 +1287,18 @@ impl Button {
                     .group_active(GROUP, |s| s.text_color(colours.pressed))
             })
         };
+        // The enabled label's colour and the icon at `extra`, for a picture.
+        let undimmed = |extra: WidgetState, drawn: Hsla| {
+            let at = query.state | extra;
+            let on = query.state(at.difference(WidgetState::DISABLED));
+            let label = crate::text_color_of(&label_at(r, on, kind)).unwrap_or(drawn);
+            (icon_at(r, query.state(at), kind), label)
+        };
         let icon_colours = match &icon {
             Some(icon) if !loading => {
                 let ink = |extra: WidgetState, own: OwnColours, drawn: Hsla| {
-                    let at = query.state | extra;
-                    let on = query.state(at.difference(WidgetState::DISABLED));
-                    let label = crate::text_color_of(&label_at(r, on, toolbar)).unwrap_or(drawn);
-                    icon.ink(own, drawn, &icon_at(r, query.state(at), toolbar), label)
+                    let (part, label) = undimmed(extra, drawn);
+                    icon.ink(own, drawn, &part, label)
                 };
                 let [rest, hovered, pressed] = look.own;
                 ButtonColors {
@@ -1257,15 +1310,21 @@ impl Button {
             _ => look.icon,
         };
         let icon = if loading {
+            // In the icon's colour, as gpui-component's; a picture, which
+            // the icon's opacity dims whole.
+            let [own, ..] = look.own;
+            let (part, label) = undimmed(WidgetState::NONE, look.icon.rest);
+            let ink = picture_ink(own, look.icon.rest, &part, label);
             Some(
                 super::Spinner::new((id.clone(), "loading"))
                     .with_size(gpui_component::Size::Size(icon_size))
+                    .tinted(ink)
                     .when_some(spinner_icons, |spinner, (set, theme)| {
                         spinner.icon_set(set).icon_theme(theme)
                     })
                     .into_any_element(),
             )
-            .map(|spinner| match dim.at(query.state) {
+            .map(|spinner| match own.opacity {
                 Some(opacity) => div()
                     .flex()
                     .flex_none()
@@ -1308,6 +1367,14 @@ impl Button {
                             .px(px(room / 2.0))
                             .when_some(width, |text, width| text.w(px(width + room)))
                     })
+                    // As gpui-component underlines a link button, enabled
+                    // and not selected (`button/button.rs`, `RenderOnce for
+                    // Button`).
+                    .when(
+                        kind.kit.is_some_and(|kit| kit.link)
+                            && !(disabled || query.state.contains(WidgetState::CHECKED)),
+                        Styled::text_decoration_1,
+                    )
                     .id((id.clone(), "label"))
                     .debug_selector({
                         let id = id.clone();
@@ -1345,7 +1412,7 @@ impl Button {
         // line or a flat look never changes the box (the 0.8.3 spec, S §2,
         // "Sizes and states"; K180).
         let bands = bands_inside(
-            &body_at(r, ButtonQuery::default(), toolbar),
+            &body_at(r, ButtonQuery::default(), Kind { toolbar, kit: None }),
             if toolbar {
                 "toolbar.button"
             } else {

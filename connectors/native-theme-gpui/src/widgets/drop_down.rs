@@ -2505,7 +2505,7 @@ impl SearchableListItem for ColorChoice {
 }
 
 /// `colour` at eight bits a channel, as a `QColor` is compared.
-fn eight_bits(colour: Hsla) -> [u8; 4] {
+pub(super) fn eight_bits(colour: Hsla) -> [u8; 4] {
     let c = colour.to_rgb();
     Color::new(c.r, c.g, c.b, c.a).to_srgb8()
 }

@@ -31254,20 +31254,67 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:308");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:317");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:326");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:306");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:312");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:321");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:333");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:310");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:315",
+        "native-theme-gpui/widgets/button.rs:319",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:324",
+        "native-theme-gpui/widgets/button.rs:331",
     );
     const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
     const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
+    // gpui-component's of a variant the theme has no rule for.
+    const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:47");
+    const DANGER: Leaf = (
+        "button_danger",
+        "native-theme-gpui/widgets/button/variant.rs:51",
+    );
+    const DANGER_HOVER: Leaf = (
+        "button_danger_hover",
+        "native-theme-gpui/widgets/button/variant.rs:52",
+    );
+    const DANGER_PRESSED: Leaf = (
+        "button_danger_active",
+        "native-theme-gpui/widgets/button/variant.rs:53",
+    );
+    const DANGER_LABEL: Leaf = (
+        "button_danger_foreground",
+        "native-theme-gpui/widgets/button/variant.rs:56",
+    );
+    const LINK: Leaf = ("link", "native-theme-gpui/widgets/button/variant.rs:61");
+    const LINK_HOVER: Leaf = (
+        "link_hover",
+        "native-theme-gpui/widgets/button/variant.rs:61",
+    );
+    const LINK_PRESSED: Leaf = (
+        "link_active",
+        "native-theme-gpui/widgets/button/variant.rs:61",
+    );
+    const GROUND: Leaf = (
+        "background",
+        "native-theme-gpui/widgets/button/variant.rs:70",
+    );
+    /// A link button's fill: none, which no claim names.
+    const UNFILLED: Leaf = ("", "");
+    // And of a button no rule fills under the pointer or pressed.
+    const TOOL_PRESSED: Leaf = (
+        "button_active",
+        "native-theme-gpui/widgets/button/variant.rs:157",
+    );
+    const TOOL_HOVER: Leaf = ("accent", "native-theme-gpui/widgets/button/variant.rs:159");
+    const PRIMARY_PRESSED: Leaf = (
+        "button_primary_active",
+        "native-theme-gpui/widgets/button/variant.rs:160",
+    );
+    const PRIMARY_HOVER: Leaf = (
+        "button_primary_hover",
+        "native-theme-gpui/widgets/button/variant.rs:161",
+    );
     // How many buttons take the theme's pressed fill as their selected one.
     let mut as_pressed = 0usize;
     let mut wrong = Vec::new();
@@ -31326,13 +31373,58 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                 } else {
                     r.button.body(query.state(state))
                 };
-                let flat = toolbar || query.variant.variant == ButtonVariant::Flat;
-                match (drawn_fill(drawn) == drawn_fill(&theirs), flat) {
-                    (true, _) => body,
-                    (false, true) => OWN_FLAT,
-                    (false, false) => OWN_PUSH,
+                let variant = query.variant.variant;
+                let flat = toolbar || variant == ButtonVariant::Flat;
+                let on = state.contains(WidgetState::CHECKED);
+                let [hovered, pressed] = [WidgetState::HOVER, WidgetState::PRESSED]
+                    .map(|pointer| !on && state.contains(pointer));
+                if drawn_fill(drawn) == drawn_fill(&theirs) {
+                    return body;
+                }
+                match variant {
+                    _ if toolbar && hovered => TOOL_HOVER,
+                    _ if toolbar && pressed => TOOL_PRESSED,
+                    ButtonVariant::Primary if hovered => PRIMARY_HOVER,
+                    ButtonVariant::Primary if pressed => PRIMARY_PRESSED,
+                    ButtonVariant::Destructive if hovered => DANGER_HOVER,
+                    ButtonVariant::Destructive if pressed || on => DANGER_PRESSED,
+                    ButtonVariant::Destructive => DANGER,
+                    ButtonVariant::Outlined if !(on || hovered || pressed || r.is_dark()) => GROUND,
+                    ButtonVariant::Outlined => OUTLINED,
+                    ButtonVariant::Link => UNFILLED,
+                    _ if flat => OWN_FLAT,
+                    _ => OWN_PUSH,
                 }
             };
+            // The label of a variant no rule of the theme's states, which its
+            // icon is then in without a claim of its own.
+            let lettered = |shown: gpui::Hsla, pointer: WidgetState| {
+                let state = query.state | pointer;
+                let stated = r.button.label(query.state(state));
+                let on = state.contains(WidgetState::CHECKED);
+                let variant = query.variant.variant;
+                let kit = matches!(variant, ButtonVariant::Destructive | ButtonVariant::Link);
+                if toolbar || !kit || native_theme_gpui::text_color_of(&stated) == Some(shown) {
+                    return (label, true);
+                }
+                let leaf = match variant {
+                    ButtonVariant::Destructive => DANGER_LABEL,
+                    _ if on || state.contains(WidgetState::PRESSED) => LINK_PRESSED,
+                    _ if state.contains(WidgetState::HOVER) => LINK_HOVER,
+                    _ => LINK,
+                };
+                (leaf, false)
+            };
+            let [
+                (text, own_icon),
+                (hovered_text, hovered_icon),
+                (pressed_text, pressed_icon),
+            ] = [
+                (look.label.rest, WidgetState::NONE),
+                (look.label.hovered, WidgetState::HOVER),
+                (look.label.pressed, WidgetState::PRESSED),
+            ]
+            .map(|(shown, pointer)| lettered(shown, pointer));
             let mut want = vec![
                 (
                     "fill",
@@ -31340,8 +31432,8 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                     fill(&b.rest, WidgetState::NONE),
                 ),
                 ("border", edge(&b.rest), body),
-                ("text", Some(look.label.rest), label),
-                ("icon", Some(look.icon.rest), icon),
+                ("text", Some(look.label.rest), text),
+                ("icon", own_icon.then_some(look.icon.rest), icon),
             ];
             if !query.state.contains(WidgetState::DISABLED) {
                 want.extend([
@@ -31357,12 +31449,21 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                         fill(&b.pressed, WidgetState::PRESSED),
                     ),
                     ("pressed border", edge(&b.pressed), body),
-                    ("hovered text", Some(look.label.hovered), label),
-                    ("pressed text", Some(look.label.pressed), label),
-                    ("hovered icon", Some(look.icon.hovered), icon),
-                    ("pressed icon", Some(look.icon.pressed), icon),
+                    ("hovered text", Some(look.label.hovered), hovered_text),
+                    ("pressed text", Some(look.label.pressed), pressed_text),
+                    (
+                        "hovered icon",
+                        hovered_icon.then_some(look.icon.hovered),
+                        icon,
+                    ),
+                    (
+                        "pressed icon",
+                        pressed_icon.then_some(look.icon.pressed),
+                        icon,
+                    ),
                 ]);
             }
+            want.retain(|(_, _, leaf)| *leaf != UNFILLED);
             let whose = format!("{name}, {query:?}, toolbar {toolbar}");
             wrong.extend(look_findings(&whose, &info, &want, &["focus ring"]));
             // The line on a selected fill the theme does not state names the
@@ -32940,73 +33041,37 @@ fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut Tes
             "{mode:?}: the patch leaves macos-tahoe's hovered toolbar fill stated, so this test \
              proves nothing"
         );
-        // The theme-drawn toolbar Button takes the hovered look the theme
-        // resolves, the rest fill the patch restates, and claims it; no
-        // colour of gpui-component's.
-        #[cfg(feature = "widgets")]
-        {
-            let hovered = crate::support::drawn_fill(&r.toolbar.button(WidgetState::HOVER));
-            assert_eq!(
-                hovered,
-                crate::support::drawn_fill(&r.toolbar.button(WidgetState::NONE)),
-                "{mode:?}: the hovered toolbar button does not resolve to its rest fill"
-            );
-            let at = bounds_of(&mut cx, button).center();
-            hover(&mut cx, at);
-            pass_transitions(&mut cx);
-            assert_eq!(
-                painted_fill(&mut cx, button),
-                hovered.filter(|fill| !fill.is_transparent()),
-                "{mode:?}: a hovered tool button is not filled with the hovered look the theme resolves"
-            );
-            let info = settle_on(&mut cx, &showcase, button);
-            assert_eq!(
-                info.as_ref()
-                    .and_then(|info| claim_by_role(info, "hovered fill"))
-                    .map(|c| c.value),
-                hovered,
-                "{mode:?}: the tool button's info does not claim its hovered fill: {info:?}"
-            );
-            assert!(
-                info.as_ref()
-                    .is_some_and(|info| claim_of(info, "accent").is_none()),
-                "{mode:?}: the tool button's info claims gpui-component's ghost: {info:?}"
-            );
-            hover(&mut cx, point(px(4.), px(4.)));
-            draw(&mut cx);
-        }
-        #[cfg(not(feature = "widgets"))]
-        {
-            let (own, flat) = cx.update(|_w, cx| {
-                let t = Theme::global(cx);
-                let own = if t.mode.is_dark() {
-                    t.accent.opacity(0.5)
-                } else {
-                    t.accent
-                };
-                (own, t.secondary_hover)
-            });
-            assert_ne!(
-                own, flat,
-                "{mode:?}: the ghost's hover is the flat button's, so this test proves nothing"
-            );
-            let at = bounds_of(&mut cx, button).center();
-            hover(&mut cx, at);
-            draw(&mut cx);
-            assert_eq!(
-                painted_fill(&mut cx, button),
-                Some(own),
-                "{mode:?}: a hovered tool button is not filled as gpui-component's own toolbar button"
-            );
-            let info = settle_on(&mut cx, &showcase, button);
-            assert_eq!(
-                info.as_ref().and_then(|info| claim_of(info, "accent")),
-                Some(own),
-                "{mode:?}: the tool button's info does not claim the ghost's accent: {info:?}"
-            );
-            hover(&mut cx, point(px(4.), px(4.)));
-            draw(&mut cx);
-        }
+        let (own, flat) = cx.update(|_w, cx| {
+            let t = Theme::global(cx);
+            let own = if t.mode.is_dark() {
+                t.accent.opacity(0.5)
+            } else {
+                t.accent
+            };
+            (as_rgba(own), as_rgba(t.secondary_hover))
+        });
+        assert_ne!(
+            own, flat,
+            "{mode:?}: the ghost's hover is the flat button's, so this test proves nothing"
+        );
+        let at = bounds_of(&mut cx, button).center();
+        hover(&mut cx, at);
+        pass_transitions(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, button).map(as_rgba),
+            Some(own),
+            "{mode:?}: a hovered tool button is not filled as gpui-component's own toolbar button"
+        );
+        let info = settle_on(&mut cx, &showcase, button);
+        assert_eq!(
+            info.as_ref()
+                .and_then(|info| claim_of(info, "accent"))
+                .map(as_rgba),
+            Some(own),
+            "{mode:?}: the tool button's info does not claim the ghost's accent: {info:?}"
+        );
+        hover(&mut cx, point(px(4.), px(4.)));
+        draw(&mut cx);
     }
 }
 

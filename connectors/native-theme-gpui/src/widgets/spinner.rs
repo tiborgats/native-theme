@@ -475,6 +475,8 @@ pub struct Spinner {
     icons: IconChoice,
     size: Size,
     running: bool,
+    /// [`Spinner::tinted`]'s.
+    tint: Option<Hsla>,
 }
 
 impl Spinner {
@@ -487,7 +489,15 @@ impl Spinner {
             icons: IconChoice::System,
             size: Size::Medium,
             running: true,
+            tint: None,
         }
+    }
+
+    /// Drawn in `tint` in place of the theme's colours, the colour of the
+    /// control it stands in.
+    pub(super) fn tinted(mut self, tint: Hsla) -> Self {
+        self.tint = Some(tint);
+        self
     }
 
     /// Whether it runs. A spinner that stops fades out over the theme's
@@ -546,24 +556,31 @@ impl Sizable for Spinner {
 
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some((fill, text, look, scheme, fade)) = ThemeSource::of(cx).and_then(|t| {
-            t.look(|r| {
-                Ok((
-                    rgba(r.spinner.color),
-                    rgba(crate::stated(
-                        r.colors.window.foreground,
-                        "colors.window.foreground",
-                    )?),
-                    SpinnerLook::of_size(r, self.size)?,
-                    IconColors::from_theme(r),
-                    r.spinner.fade,
-                ))
+        let Some((mut fill, mut text, mut look, scheme, fade)) =
+            ThemeSource::of(cx).and_then(|t| {
+                t.look(|r| {
+                    Ok((
+                        rgba(r.spinner.color),
+                        rgba(crate::stated(
+                            r.colors.window.foreground,
+                            "colors.window.foreground",
+                        )?),
+                        SpinnerLook::of_size(r, self.size)?,
+                        IconColors::from_theme(r),
+                        r.spinner.fade,
+                    ))
+                })
             })
-        }) else {
+        else {
             return div()
                 .child(gpui_component::spinner::Spinner::new().with_size(self.size))
                 .into_any_element();
         };
+        if let Some(tint) = self.tint {
+            look.color = tint;
+            fill = super::drop_down::eight_bits(tint);
+            text = fill;
+        }
         let reduce = cx.reduce_motion();
         let (set, icon_theme) = match self.icons {
             IconChoice::System => (Some(system_icon_set()), None),
