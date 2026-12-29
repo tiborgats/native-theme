@@ -1985,7 +1985,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu.",
         &["menu.item(NONE).min_size[1]"],
-        "gpui: menu.item(NONE).min_size[1], the row's least height, the content growing past it (widgets::MenuBar; MenuLook::of)",
+        "gpui: menu.item(NONE).min_size[1], the row's least height, the content growing past it; not read where max_size[1] states the exact one (widgets::MenuBar; MenuLook::of)",
     ),
     (
         "chrome.menu.",
@@ -2035,7 +2035,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["menu.item(NONE).max_size[1]"],
-        "not read: a row of widgets::MenuBar is menu.item(NONE).min_size[1] high where stated, its content growing past it (MenuLook::of)",
+        "gpui: menu.item(NONE).max_size[1], the row's exact height at a text scale of 1 or less, its least above 1 (widgets::MenuBar; MenuLook::of)",
     ),
     (
         "",

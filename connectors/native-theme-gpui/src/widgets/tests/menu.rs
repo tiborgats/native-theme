@@ -364,6 +364,44 @@ fn beside_a_tall_icon_the_label_is_centred_in_the_laid_row(cx: &mut TestAppConte
     assert_eq!(at, want, "the label in a row {high} high, line {line}");
 }
 
+/// A row is as high as `menu.item(NONE).max_size[1]` states it, an exact
+/// height, in a menu and its submenu, checked or not (material-3's 48 states
+/// no least height beside it); at a text scale above 1 at least that high.
+#[gpui::test]
+fn a_row_is_as_high_as_the_theme_states_it(cx: &mut TestAppContext) {
+    let mut exact = Vec::new();
+    for &preset in Preset::ALL {
+        for text_scale in [1.0, 2.0] {
+            let ctx = ThemeContext::light().with_text_scale(text_scale);
+            let r = preset_resolved(preset, &ctx);
+            let Some(height) = r.menu.item(WidgetState::NONE).max_size[1] else {
+                continue;
+            };
+            let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+            open(cx, &stage, rows(stage.pinged.clone()));
+            let more = centre(row(cx, 0, MORE));
+            move_and_wait(cx, more, 1000);
+            assert!(panel(cx, 1).is_some(), "{preset:?}: no submenu is open");
+            for (depth, ix) in [(0, OPEN), (0, WRAP), (0, GONE), (0, MORE), (1, 0)] {
+                let high = f32::from(row(cx, depth, ix).size.height);
+                let as_stated = if text_scale > 1.0 {
+                    high >= height
+                } else {
+                    high == height
+                };
+                assert!(
+                    as_stated,
+                    "{preset:?} at {text_scale}: row {depth}-{ix} is {high} high, not {height}"
+                );
+            }
+            exact.push((preset, height));
+        }
+    }
+    for want in [(Preset::Material3, 48.0), (Preset::Adwaita, 32.0)] {
+        assert!(exact.contains(&want), "{want:?} not among {exact:?}");
+    }
+}
+
 /// 2102: the panel draws `menu.panel`'s line, not `popover.panel`'s.
 #[gpui::test]
 fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {

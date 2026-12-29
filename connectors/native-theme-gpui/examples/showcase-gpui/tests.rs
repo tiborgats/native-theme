@@ -28783,6 +28783,29 @@ fn the_open_theme_menu_is_dumped_with_its_rows(cx: &mut TestAppContext) {
     );
 }
 
+/// The open Theme menu's rows are as high as the preset states them, as the
+/// layout dump gives them: material-3's 48, adwaita's 32, kde-breeze's 29.
+#[gpui::test]
+fn the_open_theme_menus_rows_have_the_presets_height(cx: &mut TestAppContext) {
+    for (preset, want) in [("material-3", 48.), ("adwaita", 32.), ("kde-breeze", 29.)] {
+        let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+        use_preset(&mut cx, &showcase, preset);
+        let opened = cx.update(|window, cx| {
+            let menus = showcase.read(cx).menus.clone();
+            menus.update(cx, |m, cx| m.open_named("theme", false, window, cx))
+        });
+        assert!(opened.is_ok(), "{preset}: the Theme menu does not open");
+        cx.run_until_parked();
+        draw(&mut cx);
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        let row = drawn.get("chrome.menu.theme.light").copied();
+        let high = row.map(|bounds| f32::from(bounds.size.height));
+        assert_eq!(high, Some(want), "{preset}: the row's height");
+    }
+}
+
 /// The macOS presets state no fill for the scroll thumb at rest, so the
 /// List's scroll bar and its thumb route their rest fills to what gpui draws
 /// there, gpui-component's own `scrollbar_thumb`, as the Theme Map's

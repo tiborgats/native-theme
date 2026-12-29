@@ -821,9 +821,14 @@ pub struct MenuLook {
     /// `menu.item(NONE)`'s line, as deep as it lies inside each side, inside
     /// which its padding starts; 0 where none.
     bands: [f32; 4],
-    /// `menu.item(NONE).min_size[1]`, the row's least height.
+    /// `menu.item(NONE).max_size[1]`, the row's exact height, else
+    /// `min_size[1]`, its least.
     height: Option<f32>,
     /// `menu.item(NONE)`'s margin.
+    /// Whether [`height`](Self::height) is exact: `max_size[1]` is stated,
+    /// and no text scale above 1 makes the text grow past it
+    /// (`crate::geometry`, the control-height rule).
+    exact: bool,
     margin: [Option<f32>; 4],
     font: LabelFont,
     icon_size: Option<f32>,
@@ -1026,7 +1031,8 @@ impl MenuLook {
             panel,
             padding: crate::padding_of(&rest),
             bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
-            height: rest.min_size[1],
+            height: rest.max_size[1].or(rest.min_size[1]),
+            exact: rest.max_size[1].is_some() && r.context.text_scale <= 1.0,
             margin: margin_of(&rest),
             font: LabelFont::of(&m.item_label(WidgetState::NONE), line, "menu.item_label")?,
             icon_size: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
@@ -1066,8 +1072,19 @@ impl MenuLook {
     }
 
     /// Where `menu.label_centring` is `OddPixelBelow`, how far below the
+    /// The height of a row whose content and padding are `content` high: the
+    /// exact one the theme states, else the greater of its least and
+    /// `content`.
+    fn row_height(&self, content: f32) -> f32 {
+        match self.height {
+            Some(height) if self.exact => height,
+            Some(least) => least.max(content),
+            None => content,
+        }
+    }
+
     /// row's top padding its label and shortcut stand: the row `H` high as
-    /// it is laid, its least height or the tallest of its line `L`, its icon
+    /// it is laid, its stated height or the tallest of its line `L`, its icon
     /// and its check box (`beside`, the taller of the two) plus its padding,
     /// the room `H` less the top padding `t` at each end, so
     /// `floor((H − 2t − L) / 2)` (the field's doc, kde-more.md K181). `None`
@@ -1080,7 +1097,7 @@ impl MenuLook {
                 let bottom = self.padding[2].unwrap_or_default() + self.bands[2];
                 let line = self.font.line_px()?;
                 let content = line.max(beside);
-                let high = self.height.unwrap_or_default().max(content + top + bottom);
+                let high = self.row_height(content + top + bottom);
                 Some(((high - 2.0 * top - line) / 2.0).floor().max(0.0))
             }
             _ => None,
@@ -3085,10 +3102,7 @@ impl RowParts<'_> {
             top.unwrap_or_default() + top_line,
             bottom.unwrap_or_default() + bottom_line,
         );
-        let least = look
-            .height
-            .unwrap_or_default()
-            .max(beside + pad_top + pad_bottom);
+        let height = px(look.row_height(beside + pad_top + pad_bottom));
         let row = div()
             .id(("native-menu-row", self.ix))
             .relative()
@@ -3098,8 +3112,12 @@ impl RowParts<'_> {
             .w_full()
             .pt(px(pad_top))
             .pb(px(pad_bottom))
-            .when(look.height.is_some() || beside > 0.0, |row| {
-                row.min_h(px(least))
+            .map(|row| {
+                if look.exact {
+                    row.flex_none().h(height)
+                } else {
+                    row.min_h(height)
+                }
             });
         let row = if self.rtl {
             row.pl(px(trail)).pr(px(at.label))
