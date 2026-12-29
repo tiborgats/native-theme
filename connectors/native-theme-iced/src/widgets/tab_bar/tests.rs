@@ -245,6 +245,158 @@ fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
     Ok(())
 }
 
+/// The colours of the row the bar's line lies in, from one before the bar's
+/// box to one past it.
+fn line_row(window: &mut Window<'_>) -> Vec<Option<[u8; 3]>> {
+    let (bar, _) = nodes(window);
+    let shot = window.shot(1.0);
+    let y = bar.y + bar.height - 0.5;
+    (0..=bar.width as u32 + 1)
+        .map(|i| px(window, &shot, bar.x - 1.0 + i as f32, y))
+        .collect()
+}
+
+/// K814: under kde-breeze the line under the tabs starts at x 1, as the
+/// page's frame does, the bar's first pixel the ground, and runs to the
+/// bar's end; from right to left the same from the right. Of a bar standing
+/// alone, whose padding is not laid, it runs from edge to edge.
+#[test]
+fn the_bars_line_starts_where_the_pages_frame_does() -> TestResult {
+    use native_theme::Direction::{Ltr, Rtl};
+    let line = Color::from_rgb8(0xc6, 0xc8, 0xc9);
+    for (direction, alone) in [(Ltr, false), (Rtl, false), (Ltr, true), (Rtl, true)] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let mut bar = TabBar::new(&r, vec![label("A")], 1, |_| ())?.width(Length::Fixed(200.0));
+        if alone {
+            bar = bar.alone();
+        }
+        let mut window = Window::new(framed(bar, None), SIZE)?;
+        let row = line_row(&mut window);
+        let lined = |i: usize| near(row.get(i).copied().flatten(), line, 1.0);
+        // the bar's first pixel is 1, its last 200
+        let ends = [
+            lined(0),
+            lined(1),
+            lined(2),
+            lined(199),
+            lined(200),
+            lined(201),
+        ];
+        let want = match (direction, alone) {
+            (_, true) => [false, true, true, true, true, false],
+            (Rtl, _) => [false, true, true, true, false, false],
+            _ => [false, false, true, true, true, false],
+        };
+        // From right to left the lone tab covers the right end.
+        let covered = if direction == Rtl { 3..5 } else { 1..3 };
+        for (i, (got, want)) in ends.iter().zip(want).enumerate() {
+            if alone && covered.contains(&i) {
+                continue;
+            }
+            assert_eq!(*got, want, "{direction:?}, alone {alone}, {i}: {ends:?}");
+        }
+    }
+    Ok(())
+}
+
+/// `TabLayout::QTabBar`, K249: a kde-breeze bar standing alone is as high as
+/// its tabs, 30, its first tab at its leading edge, its line in the tabs'
+/// last row, where it shows past them and a tab's fill covers it; under a
+/// theme that states no such layout (adwaita, material-3) it is the bar it
+/// is without.
+#[test]
+fn a_bar_alone_is_its_tabs() -> TestResult {
+    let line = Color::from_rgb8(0xc6, 0xc8, 0xc9);
+    let bar =
+        |r: &ResolvedTheme, alone: bool| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+            let labels = vec![label("A"), label("B")];
+            let mut bar = TabBar::new(r, labels, 0, |_| ())?.width(Length::Fixed(240.0));
+            if alone {
+                bar = bar.alone();
+            }
+            Ok(Window::new(framed(bar, None), SIZE)?)
+        };
+    let mut window = bar(&kde(), true)?;
+    let (at, tabs) = nodes(&window);
+    let first = *tabs.first().ok_or("no tab")?;
+    assert_eq!((at.height, first.height), (30.0, 30.0));
+    assert_eq!((first.x, first.y), (at.x, at.y));
+    let row = line_row(&mut window);
+    let past = row.get(200).copied().flatten();
+    assert!(near(past, line, 1.0), "past the tabs: {past:?}");
+    let fill = crate::fill_of(&kde().tab.tab(WidgetState::SELECTED), "fill")?.ok_or("no fill")?;
+    let open = row.get(41).copied().flatten();
+    assert!(near(open, fill, 1.0), "the open tab: {open:?}");
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(
+            nodes(&bar(&r, true)?),
+            nodes(&bar(&r, false)?),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// `TabBar::alone_shrink_width` is the width a bar alone is laid at, and
+/// `TabBar::shrink_width` the one a bar over its pages is, under every
+/// preset.
+#[test]
+fn the_shrink_widths_are_the_widths_laid() -> TestResult {
+    let sides = [16.0, 120.0];
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        for alone in [false, true] {
+            let labels = sides.map(|side| El::new(Swatch(side))).into();
+            let mut bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Shrink);
+            let want = if alone {
+                bar = bar.alone();
+                TabBar::<(), iced::Renderer>::alone_shrink_width(&r, sides)?
+            } else {
+                TabBar::<(), iced::Renderer>::shrink_width(&r, sides)?
+            };
+            let window = Window::new(framed(bar, None), Size::new(600.0, 200.0))?;
+            let (laid, _) = nodes(&window);
+            assert!(
+                (laid.width - want).abs() < 0.01,
+                "{preset:?}, alone {alone}: {} laid, {want} given",
+                laid.width
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Under every preset, light and dark, no tab's label and no focus of a bar
+/// is cut by another layer's clip on wgpu, as a list's rows
+/// (`list::tests::no_row_of_a_list_is_cut_by_anothers_layer`), a bar of one
+/// open tab too.
+#[test]
+fn no_tab_is_cut_by_anothers_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for (count, open, scale) in [(1, 0, 1.0), (1, 1, 1.0), (3, 1, 1.25), (3, 3, 0.75)] {
+                let labels = LABELS.iter().take(count).map(|t| label(t)).collect();
+                let (mut window, _) =
+                    bar_of(&r, labels, open, Length::Fixed(400.0), Some(label("Menu")))?;
+                window.focus(ID);
+                let moved = window.moved_clips(scale)?;
+                if !moved.is_empty() {
+                    faults.push(format!(
+                        "{preset:?} {:?}, {count} tabs, {open} open at {scale}: {moved:?}",
+                        r.context.scheme
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
+}
+
 /// A tab's label stands its padding in from the selected tab's line's inner
 /// edge, under every preset (S §2), in every tab, so the selected tab's box
 /// is the resting one's: under kde-breeze the padding 6.999 and the line
@@ -607,6 +759,41 @@ fn gaps_at_the_sides(
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// The page's line lies whole under the resting tabs where the bar's foot is
+/// a fraction of a pixel into the line's: material-3's page tabs end at
+/// 142.02 in the showcase, and their fill, the window's, reached over the
+/// line's whole row.
+#[test]
+fn a_resting_tab_covers_nothing_of_its_pages_line() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    for off in [0.0_f32, 0.02, 0.3] {
+        let labels = LABELS.iter().map(|text| label(text)).collect();
+        let bar = TabBar::new(&r, labels, 1, drop)?
+            .width(Length::Fill)
+            .page_line(1.0);
+        let rule = iced_widget::container(iced_widget::Space::new().height(1.0))
+            .width(Length::Fill)
+            .style(|_| iced_widget::container::background(Color::BLACK));
+        let page = iced_widget::container(iced_widget::column![bar, rule])
+            .padding(iced_core::Padding::ZERO.top(off));
+        let mut window = Window::new(crate::widgets::window_scale(Some(1.0), page), SIZE)?;
+        let bar = Layout::new(&window.node)
+            .children()
+            .next()
+            .and_then(|column| column.children().next())
+            .ok_or("no bar")?;
+        let foot = (bar.bounds().y + bar.bounds().height).floor() as u32;
+        let resting = bar.children().next().ok_or("no tab")?.bounds();
+        let shot = window.shot(1.0);
+        let found = window.pixel(&shot, 1.0, resting.center_x() as u32, foot);
+        let Some([red, ..]) = found else {
+            return Err("no pixel".into());
+        };
+        assert!(red < 128, "{off}: {found:?} in the line's row");
     }
     Ok(())
 }

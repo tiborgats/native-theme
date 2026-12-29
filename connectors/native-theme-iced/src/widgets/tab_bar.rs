@@ -134,6 +134,18 @@ pub(crate) struct TabBarLook {
     /// the leading end, K814); under `tab.layout` `GtkNotebook` the bottom
     /// line takes no room, the tabs standing over its row (adwaita, GN-46).
     pub(crate) inset: Padding,
+    /// [`Self::inset`] of a bar standing alone ([`TabBar::alone`]): none
+    /// under `tab.layout` `QTabBar` (kde-breeze), the bar as high as its
+    /// tabs and its first tab at its leading edge, its line on the tabs'
+    /// last row (`native_theme::TabLayout::QTabBar`, K249); elsewhere
+    /// [`Self::inset`], those layouts having no such bar.
+    pub(crate) alone_inset: Padding,
+    /// How far in from the bar's left and right edge its bottom line runs:
+    /// under `tab.layout` `QTabBar` `tab.bar(NONE)`'s stated padding, where
+    /// the page's frame starts (kde-breeze's from x 1, K814), none for a
+    /// bar standing alone; elsewhere none, the line across the whole bar
+    /// (GN-46).
+    line_in: [f32; 2],
     /// Each tab state of [`tab_states`]: `tab.tab` and `tab.label`, the
     /// selected tab rounded on its top corners alone.
     pub(crate) tabs: Vec<TabLook>,
@@ -368,6 +380,17 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let notebook_layout = t.layout == Some(native_theme::TabLayout::GtkNotebook);
     // GTK's notebook lays its tabs over its line's row (GN-46).
     let bottom = if notebook_layout { 0.0 } else { bottom };
+    let inset = Padding {
+        top: padding.top + top,
+        right: padding.right + right,
+        bottom: padding.bottom + bottom,
+        left: padding.left + left,
+    };
+    let (alone_inset, line_in) = if t.layout == Some(native_theme::TabLayout::QTabBar) {
+        (Padding::ZERO, [padding.left, padding.right])
+    } else {
+        (inset, [0.0; 2])
+    };
     let notebook = match t.scroll_button(always).min_size[0] {
         Some(width) if notebook_layout && width.is_finite() && width > 0.0 => {
             let states = SCROLL_STATES
@@ -399,12 +422,9 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             },
             None,
         )?,
-        inset: Padding {
-            top: padding.top + top,
-            right: padding.right + right,
-            bottom: padding.bottom + bottom,
-            left: padding.left + left,
-        },
+        inset,
+        alone_inset,
+        line_in,
         tabs,
         fades: FadedPart::of(
             r,
@@ -643,7 +663,8 @@ fn reveal_start(
 /// as the highest, `tab.item_gap` apart. The tabs and the trailing element
 /// stand inside `tab.bar(NONE)`'s line and padding, and the bar's bottom
 /// line is open under a selected tab open to its page (kde-breeze: the
-/// line under the tabs, 1 in from the bar's leading end, K813, K814). From right to left (the theme's
+/// line under the tabs, 1 in from the bar's leading end, K813, K814; a bar
+/// standing alone, [`TabBar::alone`], lays neither). From right to left (the theme's
 /// context) the first tab stands right-most and the trailing element at the
 /// left end.
 ///
@@ -829,6 +850,28 @@ where
         self
     }
 
+    /// Stands alone, with no pages under it, where it stands over its pages
+    /// without this, as a `QTabWidget` holds its bar. Under `tab.layout`
+    /// `QTabBar` (kde-breeze) the bar is then as high as its tabs and its
+    /// first tab stands at its leading edge, the bar's padding not laid;
+    /// its line, drawn before the tabs, lies on their last row, where the
+    /// tabs' fills cover it and it shows beside them (kde-more.md K249,
+    /// K814; `native_theme::TabLayout::QTabBar`). Not drawn as stated: the
+    /// line is as thick as the bar's stroke states, not one device pixel
+    /// at every scale. Under `tab.layout` `GtkNotebook` and under no stated
+    /// layout it changes nothing.
+    #[must_use]
+    pub fn alone(mut self) -> Self {
+        self.looks = self.looks.map(|look| {
+            Arc::new(TabBarLook {
+                inset: look.alone_inset,
+                line_in: [0.0; 2],
+                ..(*look).clone()
+            })
+        });
+        self
+    }
+
     /// The bar's id, by which iced's focus operations find it.
     #[must_use]
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
@@ -847,6 +890,20 @@ where
         let look = tab_bar_look(r, true)?;
         let widths: Vec<f32> = labels.into_iter().map(|w| look.tab_width(w)).collect();
         Ok(look.strip_width(&widths) + look.inset.x())
+    }
+
+    /// [`TabBar::shrink_width`] of a bar standing alone ([`TabBar::alone`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`TabBar::new`].
+    pub fn alone_shrink_width(
+        r: &ResolvedTheme,
+        labels: impl IntoIterator<Item = f32>,
+    ) -> Mapped<f32> {
+        let look = tab_bar_look(r, true)?;
+        let widths: Vec<f32> = labels.into_iter().map(|w| look.tab_width(w)).collect();
+        Ok(look.strip_width(&widths) + look.alone_inset.x())
     }
 }
 
@@ -1808,7 +1865,16 @@ where
         let count = self.labels.len();
         // What the bar paints is cut to its box below scale 1 (CHILD).
         let _widget = crate::scale::widget_drawn(layout.bounds());
-        paint_part(renderer, layout.bounds(), &look.bar);
+        let bar = layout.bounds();
+        let [left, right] = look.line_in;
+        match look.bar.bottom_line_alone() {
+            Some(line) if left > 0.0 || right > 0.0 => {
+                paint_part(renderer, bar, &look.bar.clone().without_bottom_line().0);
+                let run = bar.shrink(Padding::ZERO.left(left).right(right));
+                paint_part(renderer, run, &line);
+            }
+            _ => paint_part(renderer, bar, &look.bar),
+        }
         // As the last frame's update saw the pointer, whose state the fades
         // are at.
         let hovered = match state.shown {
@@ -1838,7 +1904,11 @@ where
                     footed(bounds, foot > 0.0)
                 } else {
                     let touches = look.gap <= 0.0;
-                    let bounds = footed(bounds, self.page_line > 0.0);
+                    let bounds = if self.page_line > 0.0 {
+                        above_the_page_line(bounds, layout.bounds())
+                    } else {
+                        bounds
+                    };
                     let last = count.saturating_sub(1);
                     // The sides towards the tab before it and the one after.
                     let (before, after) = (touches && i > 0, touches && i < last);
@@ -1901,14 +1971,18 @@ where
                         && (under - look.inset.bottom).abs() < 0.01
                 })
                 .map(|under| under + self.page_line);
-            renderer.with_layer(clip, |renderer| {
+            let strip = (look.flares.zip(selected))
+                .and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
+            // No layer where the open tab, drawn in the next one, is the only
+            // one: an empty layer can take what is drawn under another clip
+            // ([`Look::draws`]).
+            let any = count > usize::from(foot.is_some()) || strip.is_some();
+            let tabs_drawn = |renderer: &mut Renderer| {
                 for i in (0..count).filter(|i| *i != self.selected) {
                     draw_tab(renderer, i, 0.0, clip);
                 }
                 let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
-                if let (Some(flares), Some(tab)) = (look.flares, selected)
-                    && let Some(strip) = flares.strip(tab)
-                {
+                if let Some((flares, strip)) = strip {
                     let strip = |renderer: &mut Renderer| {
                         renderer.fill_quad(
                             Quad {
@@ -1924,7 +1998,10 @@ where
                         strip(renderer);
                     }
                 }
-            });
+            };
+            if any {
+                renderer.with_layer(clip, tabs_drawn);
+            }
             let grown = |foot: f32| {
                 let grown = Rectangle {
                     height: view.height + foot,
@@ -2070,6 +2147,23 @@ where
             viewport,
             translation,
         )
+    }
+}
+
+/// `bounds` of a resting tab of a `bar` that stands on its page's line,
+/// [`footed`], but no further than the physical pixel nearest to the bar's
+/// foot, where iced snaps the line's top: neither the ground shows between
+/// the tab and the line nor the tab lies over the line.
+fn above_the_page_line(bounds: Rectangle, bar: Rectangle) -> Rectangle {
+    let Some(scale) = scale::stated() else {
+        return bounds;
+    };
+    let moved = scale::scrolled();
+    let line = ((bar.y + bar.height - moved) * scale).round() / scale + moved;
+    let tab = footed(bounds, true);
+    Rectangle {
+        height: tab.height.min(line - tab.y),
+        ..tab
     }
 }
 
