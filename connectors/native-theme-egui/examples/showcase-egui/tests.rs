@@ -7179,29 +7179,45 @@ fn icons_placeholder_button_fill() -> Result<(), String> {
 
 /// Parity items 19 and 21: the command palette and About are the widgets crate's `Dialog`s,
 /// titled, in the theme's scrim; under kde-breeze, whose dialogs state one, the title row's close
-/// button closes them, and they leave over `dialog.exit_transition`, at once where the desktop
-/// asks for no motion.
+/// button closes them, and they leave over `dialog.exit_transition`, at once under less motion
+/// than full, which the desktop or Preferences' Reduce motion asks for.
 #[test]
 fn the_palette_and_about_are_dialogs() -> Result<(), String> {
-    for (action, title) in [
+    for ((action, title), reduce) in [
         (Action::OpenCommandPalette, "Command Palette"),
         (Action::OpenAbout, "About"),
-    ] {
-        // installed through the Theme row's path, as `--theme` takes no other platform's preset
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    ]
+    .into_iter()
+    .flat_map(|dialog| [(dialog, false), (dialog, true)])
+    {
+        // installed through the Theme row's path, as `--theme` takes no other platform's preset;
+        // the second time with Preferences' Reduce motion on
+        let mut harness = open_page(Page::Basic, egui::Theme::Light);
+        if reduce {
+            let mut prefs = harness.state().atlas.asked().clone();
+            prefs.reduce_motion = true;
+            harness.state_mut().settings.prefs = Some(prefs);
+        }
+        install_under(&mut harness, egui::Theme::Light, "kde-breeze");
         harness.run_steps(SETTLE);
         // Where the desktop asks for no motion (Windows with its animations off, as on CI's
-        // runner: `MotionPreference::None`), kde-breeze's transitions are 0 ms, and the dialog
-        // leaves at once.
+        // runner: `MotionPreference::None`), kde-breeze's transitions are 0 ms. Under less
+        // motion than full, `Reduced` too (Reduce motion, or macOS's
+        // `accessibilityDisplayShouldReduceMotion`, as on CI's macOS runner), the dialog leaves
+        // at once whatever the theme states (`native_theme_egui::fades::Motion::of`).
         let (scrim, moves) = {
             let r = harness.state().atlas.resolved(egui::Theme::Light);
             let r = r.ok_or("no theme")?;
             let exit = r.dialog.exit_transition.ok_or("no exit")?;
-            let moves = r.context.motion != native_theme::MotionPreference::None;
-            if moves {
-                assert!((1..250).contains(&exit.duration_ms), "{exit:?}");
-            } else {
+            let motion = r.context.motion;
+            if reduce {
+                assert_ne!(motion, native_theme::MotionPreference::Full, "{title}");
+            }
+            let moves = motion == native_theme::MotionPreference::Full;
+            if motion == native_theme::MotionPreference::None {
                 assert_eq!(exit.duration_ms, 0, "no motion: {exit:?}");
+            } else {
+                assert!((1..250).contains(&exit.duration_ms), "{motion:?}: {exit:?}");
             }
             let scrim = r.colors.scrim.ok_or("no scrim")?;
             (native_theme_egui::convert::to_color32(scrim.into()), moves)
