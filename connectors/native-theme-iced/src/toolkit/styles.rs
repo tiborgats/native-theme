@@ -53,9 +53,10 @@ pub fn composite_over(layer: Color, base: Color) -> Color {
 /// A platform dims a disabled widget by its disabled colours or by fading the
 /// whole widget, and the data makes the one it does not use an identity
 /// (`docs/platform-facts.md` §2.1.6: 1.0 on KDE and Windows, no disabled
-/// colours of its own on GNOME). The styles of a button, a text field and a
-/// link apply both; a widget of `widgets` fades only a part whose disabled
-/// look is the one at rest, as a theme may state both (ios-13). iced has
+/// colours of its own on GNOME). The styles of a push button, a text field
+/// and a link apply both; the flat button's (`button_flat`) and a widget of
+/// `widgets` fade only a part whose disabled look is the one at rest, as a
+/// theme may state both (ios-13). iced has
 /// no widget opacity: each colour a disabled style emits has its alpha
 /// multiplied by the opacity instead. A non-finite opacity fades nothing.
 pub(crate) fn faded(color: Color, opacity: f32) -> Color {

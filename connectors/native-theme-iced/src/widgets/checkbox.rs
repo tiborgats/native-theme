@@ -126,9 +126,16 @@ impl StateLook {
         };
         let inside = on(self.container.fill(), backdrop);
         let under = on(self.indicator.fill(), inside);
-        let ground = |as_rest: bool, under: Color| if as_rest { backdrop } else { under };
-        let around = ground(self.container == rest.container, inside);
-        let on_box = ground(self.indicator == rest.indicator, under);
+        let around = if self.container == rest.container {
+            backdrop
+        } else {
+            inside
+        };
+        let on_box = if self.indicator == rest.indicator {
+            around
+        } else {
+            under
+        };
         Self {
             container: self
                 .container
