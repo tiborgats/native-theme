@@ -129,7 +129,7 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
             .filter(|q| {
                 q.background.as_solid() == Some(color)
                     && q.bounds.intersects(&tab1)
-                    && q.bounds.bottom() > label_top
+                    && shown(q).bottom() > label_top
             })
             .map(|q| q.bounds)
             .collect();
@@ -279,6 +279,12 @@ fn fifth_share(points: f32) -> (native_theme::ResolvedTheme, gpui::Hsla) {
         panic!("kde-breeze states the tab's underline");
     };
     (r, crate::hsla(color).opacity(0.2))
+}
+
+/// The part of `quad`'s box its content mask shows: the selected tab's
+/// indicator is the tab's shape, shown on the line's rows alone.
+fn shown(quad: &gpui::Quad) -> Bounds<ScaledPixels> {
+    quad.bounds.intersect(&quad.content_mask.bounds)
 }
 
 /// The painted quads of `colour`, read from `window`'s last frame.
@@ -510,7 +516,7 @@ fn at_a_fifth_a_dialogs_tab_bar_draws_its_line_over_the_dialog(base: &mut TestAp
             let at = line.bounds.center();
             scene_quads(window)
                 .into_iter()
-                .filter(|q| q.bounds.contains(&at) && !q.background.is_transparent())
+                .filter(|q| shown(q).contains(&at) && !q.background.is_transparent())
                 .max_by_key(|q| q.order)
                 .map(|q| (q.bounds, q.background))
         });
@@ -1021,7 +1027,7 @@ fn the_tabs_line_follows_k252_at_every_size(base: &mut TestAppContext) {
                     .filter(|q| {
                         q.background.as_solid() == Some(color)
                             && q.bounds.intersects(&tab)
-                            && q.bounds.bottom() > label_top
+                            && shown(q).bottom() > label_top
                     })
                     .map(|q| q.bounds)
                     .collect()

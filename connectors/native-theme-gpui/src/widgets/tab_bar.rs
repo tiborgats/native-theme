@@ -803,24 +803,36 @@ struct TabReads {
 
 /// The selected tab's indicator: a strip `line.width` thick across the tab's
 /// outer edge on `line.side`, over its outline, as Breeze fills its strip
-/// from the tab's frame rectangle (kde-more.md K164: its rows 0 to 2); on top,
-/// rounded as the tab's top corners are. `bottom` is the width of the tab's
-/// bottom border, which it has none of where the tab curves out at its feet.
-fn indicator(line: TabIndicator, look: &TabLook, bottom: Pixels) -> gpui::Div {
+/// from the tab's frame rectangle (kde-more.md K164, K249: its rows 0 to 2).
+/// On top it is the tab's own shape, its least height high with its round
+/// top corners, of which the strip shows its rows: gpui rounds a box no
+/// further than half its height, so the strip itself could not take them.
+/// `bottom` is the width of the tab's bottom border, which it has none of
+/// where the tab curves out at its feet; `inked` finishes what is filled.
+fn indicator<E: IntoElement>(
+    line: TabIndicator,
+    look: &TabLook,
+    bottom: Pixels,
+    inked: impl FnOnce(gpui::Div) -> E,
+) -> gpui::Div {
     let outside = px(-f32::from(look.border_width));
     let strip = div()
         .absolute()
         .left(outside)
         .right(outside)
         .h(line.width)
-        .bg(line.color)
+        .overflow_hidden()
         .debug_selector(|| "native-tab-indicator".into());
+    let ink = div().absolute().top_0().left_0().right_0().bg(line.color);
     match line.side {
-        TabIndicatorSide::Top => strip
-            .top(outside)
-            .rounded_tl(look.radius)
-            .rounded_tr(look.radius),
-        TabIndicatorSide::Bottom => strip.bottom(px(-f32::from(bottom))),
+        TabIndicatorSide::Top => strip.top(outside).child(inked(
+            ink.h(look.min_height)
+                .rounded_tl(look.radius)
+                .rounded_tr(look.radius),
+        )),
+        TabIndicatorSide::Bottom => strip
+            .bottom(px(-f32::from(bottom)))
+            .child(inked(ink.bottom_0())),
     }
 }
 
@@ -845,16 +857,24 @@ fn state_indicator(
     };
     let rest = look.idle_indicator;
     let base = rest.or(hover).or(pressed)?;
-    let strip = indicator(base, look, bottom)
-        .id(("native-tab-state-line", ix))
-        .debug_selector(move || format!("native-tab-state-indicator-{ix}"))
-        .when(rest.is_none(), |strip| strip.bg(transparent_black()))
-        .when_some(hover, |strip, line| {
-            strip.group_hover(TAB_GROUP, move |style| style.bg(line.color).h(line.width))
-        })
-        .when_some(pressed, |strip, line| {
-            strip.group_active(TAB_GROUP, move |style| style.bg(line.color).h(line.width))
-        });
+    let strip = indicator(base, look, bottom, |ink| {
+        ink.id(("native-tab-state-ink", ix))
+            .when(rest.is_none(), |ink| ink.bg(transparent_black()))
+            .when_some(hover, |ink, line| {
+                ink.group_hover(TAB_GROUP, move |style| style.bg(line.color))
+            })
+            .when_some(pressed, |ink, line| {
+                ink.group_active(TAB_GROUP, move |style| style.bg(line.color))
+            })
+    })
+    .id(("native-tab-state-line", ix))
+    .debug_selector(move || format!("native-tab-state-indicator-{ix}"))
+    .when_some(hover, |strip, line| {
+        strip.group_hover(TAB_GROUP, move |style| style.h(line.width))
+    })
+    .when_some(pressed, |strip, line| {
+        strip.group_active(TAB_GROUP, move |style| style.h(line.width))
+    });
     Some(strip.into_any_element())
 }
 
@@ -1077,10 +1097,12 @@ impl TabBar {
     /// and the bar lays its stated padding (kde-more.md K249, K813, K814,
     /// K1008; [`TabPages`]). Under `tab.layout` `GtkNotebook` it changes
     /// nothing: a `GtkNotebook`'s bar is the one over its pages, its line
-    /// taking no room (native-theme `TabLayout::GtkNotebook`). Under no
-    /// stated layout the bar draws no line: what parts it from its pages,
-    /// a [`Separator`](super::Separator) under it or nothing, is the
-    /// application's.
+    /// taking no room (native-theme `TabLayout::GtkNotebook`). Where the
+    /// theme leaves `tab.layout` unstated (`ResolvedTheme`'s `tab.layout` is
+    /// `None`: every bundled theme but kde-breeze and adwaita), and only
+    /// there, the bar then draws no line, and the application draws what
+    /// parts it from its pages, a [`Separator`](super::Separator) under it
+    /// as native-theme's showcase does.
     #[must_use]
     pub fn over_pages(mut self, pages: TabPages) -> Self {
         self.pages = Some(pages);
@@ -1851,12 +1873,28 @@ impl RenderOnce for TabBar {
                                         .bottom(edge(bottom)),
                                     )
                                 }
-                                None => tab
+                                // Behind the tab's parts: gpui draws a box's
+                                // own border over its children, here the
+                                // indicator (kde-more.md K249).
+                                None => {
+                                    let outline = super::edged(
+                                        div().absolute(),
+                                        look.border_width,
+                                        look.border_sides,
+                                    )
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom))
                                     .bg(look.active)
                                     .border_color(look.border)
                                     .rounded_tl(look.radius)
                                     .rounded_tr(look.radius)
-                                    .when(curves_out, |tab| tab.border_b(px(0.))),
+                                    .when(curves_out, |outline| outline.border_b(px(0.)));
+                                    tab.border_color(transparent_black())
+                                        .when(curves_out, |tab| tab.border_b(px(0.)))
+                                        .child(outline)
+                                }
                             };
                             tab.text_color(look.active_text)
                                 .when(chosen_fading.is_some(), |tab| {
@@ -1941,7 +1979,8 @@ impl RenderOnce for TabBar {
                         ))
                     })
                     .when_some(look.indicator.filter(|_| is_selected), |tab, line| {
-                        tab.relative().child(indicator(line, &look, bottom))
+                        tab.relative()
+                            .child(indicator(line, &look, bottom, |ink| ink))
                     })
                     .when_some(
                         (!is_selected)
