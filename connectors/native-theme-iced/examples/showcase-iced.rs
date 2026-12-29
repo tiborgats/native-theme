@@ -578,7 +578,6 @@ struct Tagged<'a> {
     texts: Vec<(&'static str, MeasuredText, PartOrigin<'a>)>,
     root: bool,
     loose: bool,
-    tall: bool,
     /// The element that clips this one, where one does: the rectangle is
     /// recorded as the part of it inside that element's.
     within: Option<&'static str>,
@@ -668,7 +667,6 @@ fn tagged<'a>(id: &'static str, content: impl Into<Element<'a, Message>>) -> Tag
         texts: Vec::new(),
         root: false,
         loose: false,
-        tall: false,
         within: None,
         margin: None,
         holds_window: false,
@@ -703,14 +701,6 @@ impl<'a> Tagged<'a> {
     /// is, rather than squeezed.
     fn loose(mut self) -> Self {
         self.loose = true;
-        self
-    }
-
-    /// The element laid out at its own height even where that is higher than
-    /// the room it is given, so it reaches out of it rather than being
-    /// squeezed.
-    fn tall(mut self) -> Self {
-        self.tall = true;
         self
     }
 
@@ -978,12 +968,10 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for Tagged<'_> {
         renderer: &iced::Renderer,
         limits: &iced::advanced::layout::Limits,
     ) -> iced::advanced::layout::Node {
-        if self.loose || self.tall {
-            let own = |own: bool, room: f32| if own { f32::INFINITY } else { room };
-            let max = limits.max();
+        if self.loose {
             let room = iced::advanced::layout::Limits::new(
                 iced::Size::ZERO,
-                iced::Size::new(own(self.loose, max.width), own(self.tall, max.height)),
+                iced::Size::new(f32::INFINITY, limits.max().height),
             );
             return self.content.as_widget_mut().layout(tree, renderer, &room);
         }
@@ -4611,7 +4599,8 @@ mod system_menu {
 /// offers no way to open one otherwise (iced_aw 0.14.1
 /// `src/widget/menu/menu_bar.rs:430-470`, `MenuBarTask::OpenOnClick`), so on
 /// the first redraw this delivers a press and a release of the primary button
-/// at the centre of the title `root` (the bar's roots are its layout's first
+/// at the centre of the title `root` (the bar, in the box
+/// `widgets::menu::bar` lays it in, has its roots as its layout's first
 /// child's children, `menu_bar.rs:400`). The open menu is an overlay, which
 /// iced hands the window's own pointer and events; [`HeldOverlay`] hands it
 /// none, so the real pointer, wherever it is, neither closes it nor hovers a
@@ -4728,7 +4717,7 @@ impl iced::advanced::Widget<Message, Theme, iced::Renderer> for HeldMenu<'_> {
                 event,
                 iced::Event::Window(iced::window::Event::RedrawRequested(_))
             )
-            && let Some(title) = node_at(layout, &[0, self.root])
+            && let Some(title) = node_at(layout, &[0, 0, self.root])
         {
             let at = iced::mouse::Cursor::Available(title.bounds().center());
             for click in [
@@ -6060,15 +6049,33 @@ fn menu_row(
     }
 }
 
-/// A menu bar's title (platform-facts §2.6): no fill at rest, its label
-/// `menu.item_label(NONE).color`; under the pointer
-/// `menu_bar.item(HOVER).fill`, else `menu.item(HOVER).fill`, lettered
-/// `menu_bar.item_label(HOVER).color`, else `menu.item_label(HOVER).color`;
-/// while its menu is `open` or the title is pressed
-/// `menu_bar.item(OPEN).fill`, else the hover fill, lettered
-/// `menu_bar.item_label(OPEN).color`, else `menu.item_label(HOVER).color`;
-/// `menu_bar.item_label(DISABLED).color` disabled, a menu bar's title's,
-/// none standing in where the theme leaves it unstated; rounded by
+/// Whether the theme states a look of its menu bar's titles in any state, a
+/// fill, a line, corners or a label colour, as `widgets::menu::bar` asks it;
+/// a padding is no look.
+fn titles_stated(r: &native_theme::ResolvedTheme) -> bool {
+    let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::OPEN,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .any(|state| {
+        r.menu_bar.item(state).stated.intersects(look)
+            || native_theme_iced::text_color_of(&r.menu_bar.item_label(state)).is_some()
+    })
+}
+
+/// A menu bar's title (platform-facts §2.6), its look one theme's word, as
+/// `widgets::menu::bar`'s titles': where the theme states a look of a title
+/// ([`titles_stated`]), from `menu_bar.item` and `menu_bar.item_label`
+/// alone, else from `menu.item` and `menu.item_label` as a menu's row: no
+/// fill at rest, its label in `NONE`'s colour; under the pointer in
+/// `HOVER`'s fill and label colour; while its menu is `open` or the title is
+/// pressed in `OPEN`'s, else `HOVER`'s; disabled in `DISABLED`'s label
+/// colour; rounded by the item's corners at rest, a row's by
 /// [`menu_item_radius`], with no outline. Each property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). The
 /// open title is the bar's current item, drawn so whether or not the
@@ -6083,18 +6090,27 @@ fn menu_title(
     open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let (m, b) = (&r.menu, &r.menu_bar);
-    let label = native_theme_iced::text_color_of(&m.item_label(WidgetState::NONE));
-    let hover = drawn_state_fill(&b.item(WidgetState::HOVER))
-        .or_else(|| drawn_state_fill(&m.item(WidgetState::HOVER)));
-    let open_fill = drawn_state_fill(&b.item(WidgetState::OPEN)).or(hover);
-    let menu_lit = native_theme_iced::state_text_color_of(&m.item_label(WidgetState::HOVER));
-    let hover_label =
-        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::HOVER)).or(menu_lit);
-    let open_label =
-        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
-    let disabled_label =
-        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::DISABLED));
-    let radius = menu_item_radius(m);
+    let own = titles_stated(r);
+    let label_in = |state| {
+        if own {
+            b.item_label(state)
+        } else {
+            m.item_label(state)
+        }
+    };
+    let fill_in = |state| drawn_state_fill(&if own { b.item(state) } else { m.item(state) });
+    let label = native_theme_iced::text_color_of(&label_in(WidgetState::NONE));
+    let lettered = |state| native_theme_iced::state_text_color_of(&label_in(state));
+    let hover = fill_in(WidgetState::HOVER);
+    let open_fill = fill_in(WidgetState::OPEN).or(hover);
+    let hover_label = lettered(WidgetState::HOVER);
+    let open_label = lettered(WidgetState::OPEN).or(hover_label);
+    let disabled_label = lettered(WidgetState::DISABLED);
+    let radius = if own {
+        native_theme_iced::radius_of(&b.item(WidgetState::NONE))
+    } else {
+        menu_item_radius(m)
+    };
     move |theme, status| {
         let shown = match status {
             button::Status::Disabled => status,
@@ -7082,10 +7098,10 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
                 ..container::Style::default()
             }),
     )
-    .node("chrome.menu_bar.file", &[0, 0, 0])
-    .node("chrome.menu_bar.view", &[0, 0, 1])
-    .node("chrome.menu_bar.theme", &[0, 0, 2])
-    .node("chrome.menu_bar.help", &[0, 0, 3])
+    .node("chrome.menu_bar.file", &[0, 0, 0, 0])
+    .node("chrome.menu_bar.view", &[0, 0, 0, 1])
+    .node("chrome.menu_bar.theme", &[0, 0, 0, 2])
+    .node("chrome.menu_bar.help", &[0, 0, 0, 3])
     .into()
 }
 
@@ -8476,16 +8492,7 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             Some(first_leaf(layout).bounds())
         });
     }
-    if r.tab.layout != Some(native_theme::TabLayout::QTabBar) {
-        return menu.into();
-    }
-    // The bar is as high as its tabs and its line (kde-more.md K249): the
-    // menu, centred on the tabs, adds no height, reaching out of a box one
-    // high, the least a `container` draws.
-    container(menu.tall())
-        .height(1.0)
-        .align_y(iced::alignment::Vertical::Center)
-        .into()
+    menu.into()
 }
 
 /// The part that frames a menu's panel: the menu's own,
@@ -11685,8 +11692,8 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
                 .to_owned()
         }
         "separator.thickness" if !head.stated.contains(PartStated::STROKE) => {
-            "widgets::Table: the width of the line between two headers and of the one under them, \
-             separator.thickness"
+            "widgets::Table: the width of the line between two columns, their headers too, and of \
+             the one under the headers, separator.thickness"
                 .to_owned()
         }
         "separator.thickness" if header || l.grid_shown.is_none() => {
@@ -12098,11 +12105,7 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
             "widgets::menu::mnemonic_bar: the titles' spacing, menu_bar.item_gap where stated"
                 .to_owned()
         }
-        "menu.item(NONE).corners" | "menu.panel(NONE).corners"
-            if title
-                && !(r.menu_bar.item(WidgetState::HOVER).stated.is_empty()
-                    && r.menu_bar.item_label(WidgetState::HOVER).stated.is_empty()) =>
-        {
+        "menu.item(NONE).corners" | "menu.panel(NONE).corners" if title && titles_stated(r) => {
             "not drawn: the theme states its menu bar's titles, and widgets::menu::bar rounds a \
              title by menu_bar.item(NONE).corners, iced's own flat button's where unstated"
                 .to_owned()
@@ -24498,12 +24501,14 @@ fn aw_menu_info(state: &State) -> String {
                  menu.item(PRESSED).fill pressed, outlined by the state's \
                  stroke where a rule states it; menu.item_label(DISABLED).color \
                  disabled; iced's own flat button's where a state is unstated; \
-                 a title menu_title, menu_bar.item(HOVER).fill (else \
-                 menu.item(HOVER).fill) under the pointer and while iced_aw \
-                 marks its menu open, lettered menu_bar.item_label(HOVER).color \
-                 (else menu.item_label(HOVER).color), with no outline, \
+                 a title menu_title, menu_bar.item(HOVER).fill under the \
+                 pointer and while iced_aw marks its menu open, lettered \
+                 menu_bar.item_label(HOVER).color, with no outline, \
                  menu_bar.item_label(DISABLED).color disabled, iced's own \
-                 where unstated",
+                 where unstated; where the theme states no look of a title, \
+                 a menu's row's: menu.item(HOVER).fill, \
+                 menu.item_label(HOVER).color and \
+                 menu.item_label(DISABLED).color",
             ),
             (
                 "title padding",
@@ -34724,10 +34729,10 @@ mod tests {
                     }
                     native_theme::Stroke::None => 0.0,
                 };
-                let grid = match l.grid_shown {
-                    Some(true) => next.separator.thickness,
-                    Some(false) => 0.0,
-                    None => 1.0,
+                let grid = if l.grid_shown == Some(true) {
+                    next.separator.thickness
+                } else {
+                    0.0
                 };
                 let header_line = line_box(&next.typography, &l.header_label(none));
                 let item_line = line_box(&next.typography, &l.item_label(none));
@@ -43763,7 +43768,8 @@ mod tests {
     /// the context menu's first entry, the connector's row
     /// (`widgets::menu::context`), are alike: no fill at rest, where a
     /// patch of `button.body(NONE).fill` filled it; a label that
-    /// `menu.item_label(NONE).color` moves; under the pointer a fill of
+    /// `menu.item_label(NONE).color` moves, the title's
+    /// `menu_bar.item_label(NONE).color`; under the pointer a fill of
     /// `menu.item(HOVER).fill` and a label `menu.item_label(HOVER).color`
     /// moves. The File menu's panel reaches [`menu_popup_padding`] round its
     /// rows, which a patch of `menu.panel(NONE).padding` moves, and lies
@@ -43794,6 +43800,7 @@ mod tests {
         };
         let push_fill = home_toml("button.body(NONE).fill", fill_hex)?;
         let rest_label = home_toml("menu.item_label(NONE).color", label_hex)?;
+        let title_label = home_toml("menu_bar.item_label(NONE).color", label_hex)?;
         let panel_toml = home_toml("menu.panel(NONE).fill", panel_hex)?;
 
         // The File title at rest.
@@ -43802,7 +43809,7 @@ mod tests {
         patched(&mut state, &theirs, &push_fill)?;
         let (image, _, _) = extra_frame(&state, |_| {});
         faults.extend(unfilled(&image, scale, "the File title", title));
-        patched(&mut state, &theirs, &rest_label)?;
+        patched(&mut state, &theirs, &title_label)?;
         let (image, _, _) = extra_frame(&state, |_| {});
         let title_moved = pixels_in(&image, title, scale) != pixels_in(&base, title, scale);
 
@@ -44031,7 +44038,7 @@ mod tests {
         for (moved, what) in [
             (
                 title_moved,
-                "menu.item_label(NONE).color does not move the File title's label",
+                "menu_bar.item_label(NONE).color does not move the File title's label",
             ),
             (
                 row_moved,
@@ -47021,9 +47028,10 @@ mod tests {
     /// A disabled title of the Extra page's menu bar ([`menu_title`]) is
     /// lettered in `menu_bar.item_label(DISABLED).color`, a menu bar's
     /// title's: under kde-breeze light with it patched to #2468ac, in
-    /// #2468ac, open or not; under adwaita light, which states no title
-    /// label, in iced's own flat button's disabled colour, a menu row's
-    /// disabled label patched to #f0a014 not standing in.
+    /// #2468ac, open or not; with that label's colour alone left unstated,
+    /// in iced's own flat button's disabled colour, a menu row's not standing
+    /// in, as the theme states a title's look; under adwaita light, which
+    /// states none, in a menu row's disabled label, patched to #f0a014.
     #[test]
     fn a_disabled_menu_title_is_lettered_as_a_titles() -> Result<(), String> {
         let disabled = button::Status::Disabled;
@@ -47041,23 +47049,33 @@ mod tests {
                 failures.push(format!("kde-breeze, open {open}: {}", color_to_hex(text)));
             }
         }
+        // A Header set KDE's reader could not read: kde-breeze then states
+        // its titles' fills and no disabled label.
+        let mut colors = native_theme::OsColors::default();
+        colors.kde_header_unread = [false, true];
+        let mut system = native_theme::SystemOverrides::default();
+        system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+        let unread = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&native_theme::ThemeContext::light());
         let adwaita = loaded("adwaita", false);
         let theme = &adwaita.current_theme;
-        let r = with_home(
-            adwaita.shown(),
-            "menu.item_label(DISABLED).color",
-            "#f0a014",
-        )
-        .ok_or("no patch reaches menu.item_label(DISABLED)")?;
-        if native_theme_iced::text_color_of(&r.menu_bar.item_label(WidgetState::DISABLED)).is_some()
-        {
-            return Err("adwaita states a disabled title label".into());
-        }
-        let own = button::text(theme, disabled).text_color;
-        for open in [false, true] {
-            let text = menu_title(&r, open)(theme, disabled).text_color;
-            if text != own {
-                failures.push(format!("adwaita, open {open}: {}", color_to_hex(text)));
+        let own = color_to_hex(button::text(theme, disabled).text_color);
+        for (what, shown, want) in [
+            ("kde-breeze, its Header set unread", &unread, own.as_str()),
+            ("adwaita", adwaita.shown(), "#f0a014"),
+        ] {
+            let r = with_home(shown, "menu.item_label(DISABLED).color", "#f0a014")
+                .ok_or("no patch reaches menu.item_label(DISABLED)")?;
+            let label = r.menu_bar.item_label(WidgetState::DISABLED);
+            if native_theme_iced::text_color_of(&label).is_some() {
+                return Err(format!("{what} states a disabled title label"));
+            }
+            for open in [false, true] {
+                let text = color_to_hex(menu_title(&r, open)(theme, disabled).text_color);
+                if text != want {
+                    failures.push(format!("{what}, open {open}: {text}"));
+                }
             }
         }
         if failures.is_empty() {
