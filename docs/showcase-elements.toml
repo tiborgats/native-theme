@@ -359,7 +359,7 @@ id = "chrome.menu_bar"
 name = "Menu bar"
 parent = "chrome.window"
 # homes: menu_bar.* not toolbar.*: the menu bar.
-homes = ["menu_bar.bar(NONE).fill", "menu_bar.bar(NONE).padding.top", "menu_bar.bar(NONE).padding.right", "menu_bar.bar(NONE).padding.bottom", "menu_bar.bar(NONE).padding.left", "menu_bar.item_gap", "layout.container_margin"]
+homes = ["menu_bar.bar(NONE).fill", "menu_bar.bar(NONE).stroke.width", "menu_bar.bar(NONE).stroke.color", "menu_bar.bar(NONE).padding.top", "menu_bar.bar(NONE).padding.right", "menu_bar.bar(NONE).padding.bottom", "menu_bar.bar(NONE).padding.left", "menu_bar.item_gap", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [1.0, 0.5, -2.5, 0.0] }
 
