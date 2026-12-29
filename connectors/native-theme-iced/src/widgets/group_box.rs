@@ -59,7 +59,7 @@ use crate::{Mapped, Unmapped};
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a box the painter cannot draw
-/// ([`part_box`]) or a side of the title this version does not know.
+/// ([`super::part_box`]) or a side of the title this version does not know.
 pub fn group_box<'a, Message, Renderer>(
     r: &ResolvedTheme,
     state: WidgetState,
