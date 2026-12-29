@@ -725,6 +725,42 @@ fn content_keeps_the_caller_s_style_and_ring() {
     assert_eq!(pass(true), pass(false));
 }
 
+/// The contents fade out at an edge with more beyond it as the caller's `Ui` says: not at all
+/// where it turned egui's fade off, under a theme that states nothing of it.
+#[test]
+fn content_fades_at_an_edge_as_the_caller_says() {
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.layout.scroll_edge_fade, None, "the premise");
+    let ctx = installed(&r);
+    let fades = |strength: Option<f32>| {
+        let mut meshes = 0;
+        for _ in 0..4 {
+            let input = egui::RawInput {
+                focused: true,
+                screen_rect: Some(VIEW),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                if let Some(strength) = strength {
+                    ui.spacing_mut().scroll.fade.strength = strength;
+                }
+                ui.native_scroll(ScrollArea::vertical(), true, |ui| {
+                    ui.allocate_space(vec2(50.0, 900.0));
+                });
+            });
+            out.textures_delta.clear();
+            meshes = out
+                .shapes
+                .iter()
+                .filter(|s| matches!(s.shape, Shape::Mesh(_)))
+                .count();
+        }
+        meshes
+    };
+    assert_eq!(fades(None), 1, "egui's own fade");
+    assert_eq!(fades(Some(0.0)), 0, "the caller's");
+}
+
 /// What a widget's own `ScrollArea` shows between [`ScrollBars::begin`] and
 /// [`ScrollBars::paint`] is drawn alike, and is told from what else it holds.
 #[test]

@@ -164,9 +164,10 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// Its place, its length and its input are egui's.
     ///
     /// The contents keep this `Ui`'s own style, and the focus ring round a widget in them its
-    /// corners. A press on a bar does not focus anything by itself: ask
-    /// [`scroll_bar_focuses_view`](crate::scroll_bar_focuses_view) with the output's `id` for it,
-    /// where the view takes the focus. With no atlas installed it is
+    /// corners; they fade out at an edge and move on after a drag as this `Ui`'s
+    /// `spacing.scroll.fade` and `spacing.scroll.kinetic` say. A press on a bar does not focus
+    /// anything by itself: ask [`scroll_bar_focuses_view`](crate::scroll_bar_focuses_view) with
+    /// the output's `id` for it, where the view takes the focus. With no atlas installed it is
     /// `area.show(self, add_contents)`.
     ///
     /// From right to left a vertical bar stays at the right, as egui's `ScrollArea` has no
@@ -273,6 +274,11 @@ impl NativeThemeUiExt for egui::Ui {
             carry_name_keys(&caller, styles.cell(Role::Scrollbar, RoleVariant::Normal)),
             atlas.text_size_cap(),
         );
+        // how the content moves and fades is this `Ui`'s, the bar alone the theme's
+        let own = caller.spacing.scroll;
+        let scroll = &mut Arc::make_mut(&mut style).spacing.scroll;
+        scroll.fade = own.fade;
+        scroll.kinetic = own.kinetic;
         if style.spacing.scroll.floating {
             // one colour for every state, so the opacity egui paints a floating handle at is
             // its alpha's share of that colour's (`scroll::shown_at`)
