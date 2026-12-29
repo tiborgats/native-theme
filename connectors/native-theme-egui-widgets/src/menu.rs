@@ -22,6 +22,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
+use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::{look, marks, reads, scope, text};
@@ -167,7 +168,9 @@ impl<'a> Item<'a> {
         }
     }
 
-    /// The icon before the text, in `menu.icon`'s size where the theme states one.
+    /// The icon before the text, in `menu.icon`'s size where the theme states one, in its own
+    /// shape in the middle of that size's square, so the labels of items whose icons are no
+    /// squares start where the others' do.
     pub fn icon(mut self, icon: egui::Image<'a>) -> Self {
         self.row.icon = Some(icon);
         self
@@ -1652,9 +1655,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         let picture = reads::picture(picture, (icon_disabled.filter(|_| !enabled), None), &icon);
         let tint = picture.image_options().tint;
         let picture = picture.tint(dim(own_icon, tint));
+        // in its own shape in the middle of its square, as a `QMenu` reserves the icon's square
         let picture = match icon_size(&icon) {
-            Some(side) => picture.fit_to_exact_size(egui::Vec2::splat(side)),
-            None => picture,
+            Some(side) => in_icon_square(picture.fit_to_exact_size(egui::Vec2::splat(side)), side),
+            None => egui::Atom::from(picture),
         };
         contents.push_right(picture);
     }

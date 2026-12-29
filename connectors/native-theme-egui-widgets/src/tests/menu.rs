@@ -2530,6 +2530,92 @@ fn a_menu_without_icons_starts_its_text_at_the_label_inset() {
     }
 }
 
+/// An image loader for the tests: an image whose URI ends in `wide` served wider than it is
+/// tall, one ending in `tall` taller than wide, any other square, each as [`Shaped`] serves it.
+struct ShapedByName;
+
+impl ShapedByName {
+    fn of(uri: &str) -> Shaped {
+        let wide = if uri.ends_with("wide") {
+            Some(true)
+        } else if uri.ends_with("tall") {
+            Some(false)
+        } else {
+            None
+        };
+        Shaped { wide }
+    }
+}
+
+impl egui::load::ImageLoader for ShapedByName {
+    fn id(&self) -> &'static str {
+        "native_theme_egui_widgets::tests::menu::ShapedByName"
+    }
+
+    fn load(
+        &self,
+        ctx: &egui::Context,
+        uri: &str,
+        hint: egui::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        egui::load::ImageLoader::load(&Self::of(uri), ctx, uri, hint)
+    }
+
+    fn forget(&self, _uri: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+/// An item lays its icon in the square of `menu.icon`'s size, the picture in its own shape in the
+/// middle of it, as a `QMenu` reserves the icon's square: items with a square icon, one wider
+/// than it is tall and one taller than wide ([`ShapedByName`]) are one size, their labels start
+/// at one place, and each picture keeps the shape served, centred where the square one is. egui
+/// lays an image in the size it fits to, so the label of an item whose icon is no square, an SF
+/// Symbol's raster, started where that shape ended. Under kde-breeze, the items laid one under
+/// the other as wide as the menu, as egui lays a menu's.
+#[test]
+fn an_items_icon_keeps_its_shape_in_its_square() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    ctx.add_image_loader(std::sync::Arc::new(ShapedByName));
+    let names = ["Square", "Wide", "Tall"];
+    let boxes = Cell::new([egui::Rect::NOTHING; 3]);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(300.0);
+        let layout = egui::Layout::top_down_justified(egui::Align::Min);
+        ui.with_layout(layout, |ui| {
+            let mut rects = [egui::Rect::NOTHING; 3];
+            for (rect, name) in rects.iter_mut().zip(names) {
+                let uri = format!("test://{}", name.to_lowercase());
+                *rect = ui.add(Item::new(name).icon(egui::Image::new(uri))).rect;
+            }
+            boxes.set(rects);
+        })
+        .response
+    };
+    let _ = response(&ctx, at(0.0), add);
+    let _ = response(&ctx, at(0.1), add);
+    let (out, _) = response(&ctx, at(0.2), add);
+    let boxes = boxes.get();
+    let mut misses = Vec::new();
+    let starts = names.map(|name| text_left(&out, name));
+    for (name, start) in names.iter().zip(starts) {
+        match (start, starts[0]) {
+            (Some(start), Some(square)) if (start - square).abs() < 0.01 => {}
+            _ => misses.push(format!("{name}: the label at {start:?}, {starts:?}")),
+        }
+    }
+    let pictures = boxes.map(|rect| pictures_in(&out, rect));
+    let [square, wide, tall] = &pictures;
+    misses.extend(keeps_its_shape("item", boxes, [square, wide, tall]));
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// An item's and a heading's text stated above the atlas's text size cap is drawn at the cap, as
 /// every other text the atlas draws.
 #[test]
