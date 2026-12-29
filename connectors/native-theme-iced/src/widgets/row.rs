@@ -17,6 +17,13 @@ use crate::{Mapped, text_color_of};
 /// The ellipsis a shortened label ends in.
 const ELLIPSIS: &str = "\u{2026}";
 
+/// The pointer's and the focus's flags.
+const PASSING: WidgetState = WidgetState::HOVER
+    .union(WidgetState::HOVER_WITHIN)
+    .union(WidgetState::PRESSED)
+    .union(WidgetState::FOCUSED)
+    .union(WidgetState::FOCUS_VISIBLE);
+
 /// What [`paint_row`] draws of a row in one state, read once from its part
 /// ([`RowLook::of`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +65,14 @@ impl RowLook {
             corners: part.stated.contains(PartStated::CORNERS),
             text: label.and_then(text_color_of),
         })
+    }
+
+    /// This row's highlight drawn at `opacity` ([`part_opacity`]).
+    pub(crate) fn at_opacity(self, opacity: f32) -> Self {
+        Self {
+            look: self.look.at_opacity(opacity),
+            ..self
+        }
     }
 
     /// The label's colour, where its style states one.
@@ -142,6 +157,19 @@ impl Dim {
         }
     }
 
+    /// [`Self::of`] for an icon alone, beside a label its widget dims itself:
+    /// one in that label's colour is dimmed with it.
+    pub(crate) fn of_icon(
+        r: &ResolvedTheme,
+        always: WidgetState,
+        icon: impl Fn(WidgetState) -> IconStyle,
+    ) -> Self {
+        Self {
+            label: None,
+            ..Self::of(r, always, |_| TextStyle::default(), icon)
+        }
+    }
+
     /// `color`, the label's, dimmed.
     pub(crate) fn ink(self, color: Color) -> Color {
         self.label.map_or(color, |dim| color.scale_alpha(dim))
@@ -155,6 +183,77 @@ impl Dim {
         let as_label = !own_colors && paint.color.is_none();
         paint.dimmed(self.icon.filter(|_| !as_label || self.label.is_some()))
     }
+}
+
+/// The colour of a text of a widget asked with `always` beside its own flags,
+/// `label` its style by state: the stated one, dimmed in a disabled widget as
+/// [`Dim`] says, the window's text, which iced letters it in, where the
+/// style states none; `None` where it states none and nothing dims it.
+pub(crate) fn label_color(
+    r: &ResolvedTheme,
+    always: WidgetState,
+    label: impl Fn(WidgetState) -> TextStyle,
+) -> Option<Color> {
+    let stated = text_color_of(&label(always));
+    let dim = Dim::of(r, always, label, |_| IconStyle::default());
+    match dim.label {
+        Some(_) => stated
+            .or_else(|| r.colors.window.foreground.map(crate::to_color))
+            .map(|color| dim.ink(color)),
+        None => stated,
+    }
+}
+
+/// The opacity a part in `state` of a widget asked with `always` beside its
+/// own flags is drawn at, `part` its style by state:
+/// `colors.disabled_opacity` where `always` holds `DISABLED` and the part
+/// disabled looks as it does enabled, the rule [`Dim`] has for a label; else
+/// 1, the look the theme states for the disabled part being the dimmed one.
+/// The pointer and the focus change nothing in it.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn part_opacity(
+    r: &ResolvedTheme,
+    always: WidgetState,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+    home: &'static str,
+) -> Mapped<f32> {
+    if !always.contains(WidgetState::DISABLED) {
+        return Ok(1.0);
+    }
+    let base = state.difference(PASSING).difference(WidgetState::DISABLED);
+    let rest = Look::of(&part(base), home, None)?;
+    let off = Look::of(&part(base | WidgetState::DISABLED), home, None)?;
+    Ok(if off == rest {
+        r.colors.disabled_opacity
+    } else {
+        1.0
+    })
+}
+
+/// The opacity a line of a widget asked with `always` beside its own flags is
+/// drawn at, `color` its colour by state, as [`part_opacity`] gives a
+/// part's.
+///
+/// # Errors
+///
+/// As `color` says.
+pub(crate) fn line_opacity(
+    r: &ResolvedTheme,
+    always: WidgetState,
+    color: impl Fn(WidgetState) -> Mapped<Option<Color>>,
+) -> Mapped<f32> {
+    let off = always.contains(WidgetState::DISABLED);
+    Ok(
+        if off && color(WidgetState::NONE)? == color(WidgetState::DISABLED)? {
+            r.colors.disabled_opacity
+        } else {
+            1.0
+        },
+    )
 }
 
 /// The inside of the frame `bounds` whose line on each side is `lines`, top,
@@ -545,6 +644,14 @@ impl Fitted {
             look: Look::of(part, home, None)?,
             corners: part.stated.contains(PartStated::CORNERS),
         })
+    }
+
+    /// This part drawn at `opacity` ([`part_opacity`]).
+    pub(crate) fn at_opacity(self, opacity: f32) -> Self {
+        Self {
+            look: self.look.at_opacity(opacity),
+            ..self
+        }
     }
 
     /// Whether the part is a fill alone, with no corners of its own, no

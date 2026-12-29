@@ -23,7 +23,7 @@ use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row,
+    Dim, Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row, part_opacity,
 };
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
@@ -933,8 +933,9 @@ pub(crate) struct FrameLook {
 }
 
 impl FrameLook {
-    /// The frame of `r` in the states of [`FRAME`], the part `part` gives
-    /// for each, at `homes`, with its fades at `fades`.
+    /// The frame of `r` in the states of [`FRAME`], each asked with `always`
+    /// beside it, the part `part` gives for each, at `homes`, with its fades
+    /// at `fades`; dimmed in a disabled view as [`part_opacity`] says.
     ///
     /// # Errors
     ///
@@ -942,21 +943,25 @@ impl FrameLook {
     /// cannot draw ([`Look::of`]).
     pub(crate) fn of(
         r: &ResolvedTheme,
+        always: WidgetState,
         homes: [&'static str; 4],
         fades: &'static str,
         part: impl Fn(WidgetState) -> native_theme::PartStyle,
     ) -> crate::Mapped<Self> {
         let [rest, hovered, focused, both] = homes;
         let [s0, s1, s2, s3] = FRAME;
-        let at_rest = part(s0);
+        let dim = part_opacity(r, always, s0, &part, rest)?;
+        let look = |state: WidgetState, home: &'static str| {
+            Look::of(&part(state | always), home, None).map(|look| look.at_opacity(dim))
+        };
         Ok(Self {
             looks: [
-                Look::of(&at_rest, rest, None)?,
-                Look::of(&part(s1), hovered, None)?,
-                Look::of(&part(s2), focused, None)?,
-                Look::of(&part(s3), both, None)?,
+                look(s0, rest)?,
+                look(s1, hovered)?,
+                look(s2, focused)?,
+                look(s3, both)?,
             ],
-            runs: FlagRuns::of(r, at_rest.stated_fades(), fades, MIXED),
+            runs: FlagRuns::of(r, part(s0 | always).stated_fades(), fades, MIXED),
         })
     }
 
@@ -2328,7 +2333,7 @@ where
         self.view.ground.set(
             frame_look
                 .fill()
-                .filter(|_| crate::opacity::current() >= 1.0),
+                .filter(|_| crate::opacity::current() * frame_look.opacity() >= 1.0),
         );
         let frame = |renderer: &mut Renderer| {
             crate::scale::with_widget(bounds, || {

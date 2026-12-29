@@ -1521,6 +1521,7 @@ moves = [
 leaves = ["defaults.text_color"]
 moves = [
   { row = "crate::Spinner (freedesktop currentColor)" },
+  { row = "crate::widgets::ProgressBar (text, disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "extended.background.base.text" },
   { row = "extended.background.weak.text" },
   { row = "palette.text" },
@@ -4478,6 +4479,9 @@ homes = ["progress_bar.fill(NONE).fill"]
 
 [rows."crate::widgets::ProgressBar (groove)"]
 homes = ["progress_bar.track(NONE).fill", "progress_bar.track(NONE).stroke.color"]
+
+[rows."crate::widgets::ProgressBar (text, disabled)"]
+homes = ["colors.window.foreground"]
 
 [rows."crate::widgets::ProgressBar (value unknown)"]
 homes = ["progress_bar.fill(INDETERMINATE).fill"]

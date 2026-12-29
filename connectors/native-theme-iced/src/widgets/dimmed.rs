@@ -1,0 +1,738 @@
+//! Every widget that can be disabled as a whole, drawn enabled and disabled:
+//! each visible part is dimmed once, by `colors.disabled_opacity` where the
+//! theme states its look at rest for `DISABLED` too, else by the look it
+//! states.
+
+use std::collections::BTreeMap;
+
+use iced_core::time::Instant;
+use iced_core::{Element, Length, Size, Theme, svg};
+use iced_widget::text_editor::Content;
+use native_theme::{Preset, ResolvedTheme, ThemeContext, WidgetState};
+
+use super::text_field::tests::{El, Swatch, TestResult, Window};
+use super::*;
+use crate::Mapped;
+
+const SIZE: Size = Size::new(300.0, 160.0);
+const SCALE: f32 = 2.0;
+const OPTIONS: &[&str] = &["Alpha", "Beta"];
+/// How far a channel may lie from the colour worked out, each layer rounded
+/// on its own.
+const NEAR: f32 = 2.5;
+/// A colour of fewer pixels at [`SCALE`] is the edge of a part.
+const EDGE: usize = 100;
+
+type Rgb = [u8; 3];
+type Text = Content<iced::Renderer>;
+type Make = for<'a> fn(&ResolvedTheme, bool, &'a Text) -> Mapped<El<'a>>;
+
+const INK: Rgb = [0x2e, 0x34, 0x36];
+const ACCENT: Rgb = [0x35, 0x84, 0xe4];
+const DANGER: Rgb = [0xe0, 0x1b, 0x24];
+const SUCCESS: Rgb = [0x2e, 0xc2, 0x7e];
+const WARNING: Rgb = [0xe5, 0xa5, 0x0a];
+const WHITE: Rgb = [0xff; 3];
+const RED: Rgb = [0xd4, 0x22, 0x35];
+const FIELD: Rgb = [0xe6, 0xe6, 0xe7];
+const LINE: Rgb = [0xdc, 0xdc, 0xdd];
+const TAB_LINE: Rgb = [0xdb, 0xdb, 0xdd];
+const GROOVE: Rgb = [0x92; 3];
+const SIDE_BAR: Rgb = [0xeb, 0xeb, 0xed];
+
+/// A part of an enabled widget under adwaita light: its colour, and how the
+/// disabled one is drawn.
+struct Part {
+    name: &'static str,
+    enabled: Rgb,
+    /// The enabled colours of the parts it lies on, the lowest first, where
+    /// each is faded by itself; none where the widget is faded as one.
+    over: &'static [Rgb],
+    /// What a share of it lies on beside [`Self::over`].
+    partly_over: Option<Rgb>,
+    /// The colour stated for `DISABLED`, another than at rest.
+    stated: Option<Rgb>,
+    /// The opacity stated for `DISABLED`, in place of the theme's.
+    opacity: Option<f32>,
+}
+
+const fn part(name: &'static str, enabled: Rgb) -> Part {
+    Part {
+        name,
+        enabled,
+        over: &[],
+        partly_over: None,
+        stated: None,
+        opacity: None,
+    }
+}
+
+impl Part {
+    const fn over(self, over: &'static [Rgb]) -> Self {
+        Self { over, ..self }
+    }
+
+    const fn partly_over(self, under: Rgb) -> Self {
+        Self {
+            partly_over: Some(under),
+            ..self
+        }
+    }
+
+    const fn stated(self, color: Rgb) -> Self {
+        Self {
+            stated: Some(color),
+            ..self
+        }
+    }
+
+    const fn at(self, opacity: f32) -> Self {
+        Self {
+            opacity: Some(opacity),
+            ..self
+        }
+    }
+
+    /// The colours of the disabled part, on `ground`, each part dimmed once
+    /// by `dim`: on [`Self::over`] and on [`Self::partly_over`] too.
+    fn disabled(&self, ground: Rgb, dim: f32) -> [[f32; 3]; 2] {
+        let ground = ground.map(f32::from);
+        let under = (self.over.iter()).fold(ground, |under, on| mixed(under, *on, dim));
+        let partly = (self.partly_over).map_or(under, |on| mixed(under, on, dim));
+        let color = self.stated.unwrap_or(self.enabled);
+        [under, partly].map(|under| mixed(under, color, self.opacity.unwrap_or(dim)))
+    }
+}
+
+fn mixed(under: [f32; 3], on: Rgb, share: f32) -> [f32; 3] {
+    let [r, g, b] = under;
+    let [on_r, on_g, on_b] = on.map(f32::from);
+    [(r, on_r), (g, on_g), (b, on_b)].map(|(under, on)| under + (on - under) * share)
+}
+
+fn near(got: Rgb, want: [f32; 3]) -> bool {
+    got.iter()
+        .zip(want)
+        .all(|(got, want)| (f32::from(*got) - want).abs() <= NEAR)
+}
+
+/// A square of one colour, the whole of its view box.
+fn picture() -> svg::Handle {
+    svg::Handle::from_memory(
+        br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##
+            .as_slice(),
+    )
+}
+
+/// A picture as large as [`picture`] that shows nothing.
+fn blank() -> svg::Handle {
+    svg::Handle::from_memory(
+        br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"/>"##.as_slice(),
+    )
+}
+
+fn swatch() -> El<'static> {
+    Element::new(Swatch(16.0))
+}
+
+fn empty() -> El<'static> {
+    iced_widget::space().width(16.0).height(16.0).into()
+}
+
+fn rows() -> Vec<ListRow<'static, (), iced::Renderer>> {
+    vec![
+        ListRow::new(swatch()).icon(Icon::in_text_color(picture())),
+        ListRow::new(swatch()).icon(Icon::in_own_colors(picture())),
+        ListRow::new(swatch()),
+    ]
+}
+
+fn state_of_view(on: bool) -> WidgetState {
+    if on {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    }
+}
+
+/// A button of `kind` with a label.
+fn labelled(r: &ResolvedTheme, on: bool, kind: ButtonKind) -> Mapped<El<'static>> {
+    Ok(Button::new(r, kind, swatch())?
+        .on_press_maybe(on.then_some(()))
+        .into())
+}
+
+/// A tool button showing `icon` alone.
+fn tool(r: &ResolvedTheme, on: bool, icon: Icon, checked: bool) -> Mapped<El<'static>> {
+    Ok(Button::icon_only(r, ButtonKind::Toolbar, icon)?
+        .checked(checked)
+        .on_press_maybe(on.then_some(()))
+        .into())
+}
+
+/// Every widget with a switch that disables all of it, and its parts under
+/// adwaita light.
+fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
+    let mut cases: Vec<(&'static str, Make, Vec<Part>)> = vec![
+        (
+            "push button",
+            |r, on, _| labelled(r, on, ButtonKind::Plain),
+            vec![part("fill", FIELD), part("label", INK).over(&[FIELD])],
+        ),
+        (
+            "primary button",
+            |r, on, _| labelled(r, on, ButtonKind::Primary),
+            vec![part("fill", ACCENT), part("label", WHITE).over(&[ACCENT])],
+        ),
+        (
+            "default button",
+            |r, on, _| labelled(r, on, ButtonKind::Default),
+            vec![part("fill", ACCENT), part("label", WHITE).over(&[ACCENT])],
+        ),
+        (
+            "danger button",
+            |r, on, _| labelled(r, on, ButtonKind::Danger),
+            vec![part("fill", DANGER), part("label", WHITE).over(&[DANGER])],
+        ),
+        (
+            "success button",
+            |r, on, _| labelled(r, on, ButtonKind::Success),
+            vec![part("fill", SUCCESS), part("label", WHITE).over(&[SUCCESS])],
+        ),
+        (
+            "warning button",
+            |r, on, _| labelled(r, on, ButtonKind::Warning),
+            vec![part("fill", WARNING), part("label", INK).over(&[WARNING])],
+        ),
+        (
+            "link button",
+            |r, on, _| labelled(r, on, ButtonKind::Link),
+            vec![part("label", [0x1b, 0x6a, 0xcb])],
+        ),
+        (
+            "flat button",
+            |r, on, _| labelled(r, on, ButtonKind::Flat),
+            vec![part("label", INK)],
+        ),
+        (
+            "tool button, checked",
+            |r, on, _| tool(r, on, Icon::in_own_colors(picture()), true),
+            vec![part("fill", FIELD), part("own icon", RED).over(&[FIELD])],
+        ),
+        (
+            "tool button",
+            |r, on, _| tool(r, on, Icon::in_text_color(picture()), false),
+            vec![part("text icon", INK)],
+        ),
+        (
+            "check box, off",
+            |r, on, _| {
+                Ok(Checkbox::new(r, swatch(), Checked::Off)?
+                    .on_toggle_maybe(on.then_some(|_| ()))
+                    .into())
+            },
+            vec![
+                part("fill", WHITE),
+                part("frame", [0xe0, 0xe0, 0xe1]),
+                part("label", INK),
+            ],
+        ),
+        (
+            "check box, on",
+            |r, on, _| {
+                Ok(Checkbox::new(r, swatch(), Checked::On)?
+                    .on_toggle_maybe(on.then_some(|_| ()))
+                    .into())
+            },
+            vec![
+                part("fill", ACCENT),
+                part("mark", WHITE),
+                part("label", INK),
+            ],
+        ),
+        (
+            "radio button, on",
+            |r, on, _| {
+                Ok(Radio::new(r, swatch(), true)?
+                    .on_press_maybe(on.then_some(()))
+                    .into())
+            },
+            vec![
+                part("fill", ACCENT),
+                part("mark", WHITE),
+                part("label", INK),
+            ],
+        ),
+        (
+            "check row",
+            |r, on, _| {
+                Ok(CheckRow::new(r, "Label", true)?
+                    .enabled(on)
+                    .on_toggle(|_| ())
+                    .into())
+            },
+            vec![
+                part("fill", ACCENT),
+                part("mark", WHITE),
+                part("label", INK),
+            ],
+        ),
+        (
+            "combo box",
+            |r, on, _| {
+                let field = ComboBox::new(r, OPTIONS, "Alpha", |_| ())?;
+                Ok(if on {
+                    field.on_input(|_| ()).into()
+                } else {
+                    field.into()
+                })
+            },
+            vec![
+                part("field", FIELD),
+                part("text and arrow", INK).over(&[FIELD]),
+            ],
+        ),
+        (
+            "drop-down",
+            |r, on, _| {
+                Ok(DropDown::new(r, OPTIONS, Some(&"Alpha"), |_| ())?
+                    .enabled(on)
+                    .into())
+            },
+            vec![part("field", FIELD), part("text and arrow", INK)],
+        ),
+        (
+            "list",
+            |r, on, _| Ok(List::new(r, rows(), Some(2), |_| ())?.enabled(on).into()),
+            vec![
+                part("frame", LINE),
+                part("selection", ACCENT),
+                part("label and text icon", INK),
+                part("own icon", RED),
+                part("selected label", WHITE).over(&[ACCENT]).stated(INK),
+            ],
+        ),
+        (
+            "side bar",
+            |r, on, _| {
+                Ok(SideBar::new(r, rows(), 2, |_| ())?
+                    .section(0, swatch())
+                    .width(120.0)
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("fill", SIDE_BAR),
+                part("line", LINE).over(&[SIDE_BAR]),
+                part("selection", ACCENT).over(&[SIDE_BAR]),
+                part("header, label and text icon", INK).over(&[SIDE_BAR]),
+                part("own icon", RED).over(&[SIDE_BAR]),
+                part("selected label", WHITE).over(&[SIDE_BAR, ACCENT]),
+            ],
+        ),
+        (
+            "table",
+            |r, on, _| {
+                let columns = vec![
+                    Column::new(swatch())
+                        .width(60.0)
+                        .sort(Some(Sort::Ascending)),
+                    Column::new(swatch()).width(60.0),
+                ];
+                let rows = (0..6)
+                    .map(|row| match row {
+                        1 => vec![empty(), empty()],
+                        _ => vec![swatch(), swatch()],
+                    })
+                    .collect();
+                Ok(Table::new(r, columns, rows, Some(1), |_| ())?
+                    .grid(true)
+                    .stripes(true)
+                    .height(100.0)
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("header", WHITE),
+                part("frame and grid", LINE),
+                part("selection", ACCENT),
+                part("titles and labels", INK),
+                part("scroll handle", GROOVE),
+            ],
+        ),
+        (
+            "number field",
+            |r, on, _| {
+                Ok(NumberField::new(r, 5, 0..=9, |_| ())?
+                    .width(100.0)
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("field", FIELD),
+                part("text and steps", INK).over(&[FIELD]),
+            ],
+        ),
+        (
+            "progress bar",
+            |r, on, _| {
+                Ok(ProgressBar::new(r, Some(0.5))?
+                    .label("50 %")
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("groove", GROOVE),
+                part("fill", ACCENT).over(&[GROOVE]),
+                part("label", INK),
+            ],
+        ),
+        (
+            "busy progress bar",
+            |r, on, _| Ok(ProgressBar::new(r, None)?.enabled(on).into()),
+            vec![part("fill", ACCENT).over(&[GROOVE])],
+        ),
+        (
+            "segmented control",
+            |r, on, _| {
+                Ok(
+                    Segmented::new(r, vec![swatch(), swatch(), swatch()], 0, |_| ())?
+                        .enabled(on)
+                        .into(),
+                )
+            },
+            vec![
+                part("fill", FIELD),
+                part("chosen segment", WHITE),
+                part("separator", [0xca, 0xca, 0xcc]),
+                part("label", INK),
+                part("chosen label", [0x33, 0x33, 0x38]),
+            ],
+        ),
+        (
+            "slider",
+            |r, on, _| {
+                Ok(Slider::new(r, 0.0..=10.0, 5.0, |_| ())?
+                    .ticks([0.0, 5.0, 10.0], TickSide::Below)
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("groove", GROOVE),
+                part("fill", ACCENT),
+                part("handle", WHITE),
+            ],
+        ),
+        (
+            "tab bar",
+            |r, on, _| {
+                Ok(TabBar::new(r, vec![swatch(), swatch()], 0, |_| ())?
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("line", TAB_LINE),
+                part("indicator", ACCENT).partly_over(TAB_LINE),
+                part("label", INK),
+            ],
+        ),
+        (
+            "tab bar, scrolling",
+            |r, on, _| {
+                Ok(
+                    TabBar::new(r, (0..12).map(|_| swatch()).collect(), 6, |_| ())?
+                        .scroll_arrows(
+                            Some(Icon::in_text_color(picture())),
+                            Some(Icon::in_text_color(picture())),
+                        )
+                        .enabled(on)
+                        .into(),
+                )
+            },
+            vec![
+                part("line", TAB_LINE),
+                part("indicator", ACCENT).partly_over(TAB_LINE),
+                part("label", INK),
+                // The arrow's own opacity while disabled (GN-77).
+                part("scroll arrow", [0x32, 0x32, 0x37]).at(0.3),
+            ],
+        ),
+        (
+            "text field",
+            |r, on, _| {
+                let field = TextField::new(r, "", "Value")?.width(120.0);
+                Ok(if on {
+                    field.on_input(|_| ()).into()
+                } else {
+                    field.into()
+                })
+            },
+            vec![part("field", FIELD), part("text", INK).over(&[FIELD])],
+        ),
+        (
+            "empty text field",
+            |r, on, _| {
+                let field = TextField::new(r, "Value", "")?.width(120.0);
+                Ok(if on {
+                    field.on_input(|_| ()).into()
+                } else {
+                    field.into()
+                })
+            },
+            vec![
+                part("field", FIELD),
+                part("placeholder", [0x92, 0x95, 0x95]).over(&[FIELD]),
+            ],
+        ),
+        (
+            "text area",
+            |r, on, content| {
+                let area = TextArea::new(r, content)?.width(120.0);
+                Ok(if on {
+                    area.on_action(|_| ()).into()
+                } else {
+                    area.into()
+                })
+            },
+            vec![part("field", FIELD), part("text", INK).over(&[FIELD])],
+        ),
+        (
+            "scroll area",
+            |r, on, _| {
+                let tall = iced_widget::space().width(60.0).height(400.0);
+                Ok(scroll(r, state_of_view(on), Scroll::Vertical, tall)?
+                    .height(80.0)
+                    .into())
+            },
+            vec![part("handle", GROOVE)],
+        ),
+    ];
+    #[cfg(feature = "iced_aw")]
+    cases.extend([
+        (
+            "group box",
+            (|r, on, _| {
+                let inside = iced_widget::space().width(60.0).height(30.0);
+                group_box(r, state_of_view(on), Some("Title"), inside)
+            }) as Make,
+            vec![part("frame", [0xb1; 3]), part("title", INK)],
+        ),
+        (
+            "menu bar",
+            |r, on, _| {
+                if on {
+                    menu::bar(r, vec![(swatch(), vec![menu::separator(r)])])
+                } else {
+                    menu::bar_disabled(r, vec![swatch()])
+                }
+            },
+            vec![part("line", LINE), part("title", INK)],
+        ),
+        (
+            "mnemonic menu bar",
+            |r, on, _| {
+                if on {
+                    menu::mnemonic_bar(r, vec![("File", vec![menu::separator(r)])])
+                } else {
+                    menu::mnemonic_bar_disabled(r, vec!["File"])
+                }
+            },
+            vec![part("line", LINE), part("title", INK)],
+        ),
+    ]);
+    cases
+}
+
+/// `element` drawn on the window's colours of `r`, red, green and blue by
+/// pixel, after one frame: an iced widget knows it is enabled only then.
+fn shot(r: &ResolvedTheme, element: El<'_>) -> Result<Vec<Rgb>, String> {
+    let window = &r.colors.window;
+    let (Some(ground), Some(ink)) = (window.background, window.foreground) else {
+        return Err("no window colours".into());
+    };
+    let [ground, ink] = [ground, ink].map(crate::to_color);
+    let element = iced_widget::container(element)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(20)
+        .style(move |_: &Theme| iced_widget::container::Style {
+            text_color: Some(ink),
+            background: Some(iced_core::Background::Color(ground)),
+            ..Default::default()
+        });
+    let mut window = Window::new(element.into(), SIZE)?;
+    let _ = window.redraw_at(Instant::now());
+    let shot = window.shot(SCALE);
+    Ok(shot
+        .chunks(4)
+        .filter_map(|pixel| pixel.first_chunk::<3>().copied())
+        .collect())
+}
+
+fn shown(r: &ResolvedTheme, make: Make, on: bool) -> Result<Vec<Rgb>, String> {
+    let content = Text::with_text("Value");
+    let element = make(r, on, &content).map_err(|e| format!("{e:?}"))?;
+    shot(r, element)
+}
+
+/// `preset`'s theme, its scroll bars shown at rest, its lists with an icon's
+/// size.
+fn theme(preset: Preset, ctx: &ThemeContext) -> ResolvedTheme {
+    let mut r = native_theme::Theme::preset(preset).resolve(ctx);
+    r.scrollbar.overlay_mode = false;
+    r.list.icon_size = r.list.icon_size.or(Some(16.0));
+    r.list.icon_text_gap = r.list.icon_text_gap.or(Some(8.0));
+    r
+}
+
+/// Under adwaita, whose disabled parts look as at rest, each part of a
+/// disabled widget is the enabled one's at `colors.disabled_opacity` once,
+/// over the parts below it drawn so too, whether the widget fades each part
+/// or all of it as one; a tab bar's scroll arrow, which states an opacity of
+/// its own, is at that alone. No part is left out of the table, and nothing
+/// shows in the disabled widget alone.
+#[test]
+fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
+    let r = theme(Preset::Adwaita, &ThemeContext::light());
+    let dim = r.colors.disabled_opacity;
+    assert_eq!(dim, 0.5);
+    let mut wrong = Vec::new();
+    for (widget, make, parts) in cases() {
+        let (on, off) = (shown(&r, make, true)?, shown(&r, make, false)?);
+        let ground = *on.first().ok_or("no pixel")?;
+        let mut seen: BTreeMap<Rgb, BTreeMap<Rgb, usize>> = BTreeMap::new();
+        for (on, off) in on.iter().zip(&off) {
+            *seen.entry(*on).or_default().entry(*off).or_default() += 1;
+        }
+        for part in &parts {
+            let want = part.disabled(ground, dim);
+            let drawn = seen.remove(&part.enabled).unwrap_or_default();
+            let all: usize = drawn.values().sum();
+            let right: usize = (drawn.iter())
+                .filter_map(|(off, n)| want.iter().any(|want| near(*off, *want)).then_some(n))
+                .sum();
+            // A pixel in twenty may lie at an edge the two draw apart.
+            if all == 0 || right < all - all.div_ceil(20) {
+                wrong.push(format!(
+                    "{widget}: {}: {:02x?} is {:02x?}, not {:02x?}",
+                    part.name,
+                    part.enabled,
+                    drawn.iter().max_by_key(|(_, n)| **n),
+                    want.map(|color| color.map(|channel| channel.round() as u8)),
+                ));
+            }
+        }
+        for (on, drawn) in seen {
+            for (off, n) in drawn.into_iter().filter(|(_, n)| *n > EDGE) {
+                let far = |color: Rgb| -> f32 {
+                    (color.iter().zip(ground))
+                        .map(|(channel, ground)| f32::from(channel.abs_diff(ground)))
+                        .fold(0.0, f32::max)
+                };
+                let dimmed = far(off) / far(on).max(1.0);
+                let fine = if on == ground {
+                    off == ground
+                } else {
+                    (0.4..=0.6).contains(&dimmed)
+                };
+                if !fine {
+                    wrong.push(format!(
+                        "{widget}: {n} pixels in no part: {on:02x?} is {off:02x?}, {dimmed:.2}",
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under kde-breeze, which states another look for every disabled part, the
+/// opacity of the theme is 1, and were it another it would dim nothing, but
+/// for a link, which [`crate::styles::button_link`] fades by the opacity
+/// whatever its stated colour.
+#[test]
+fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
+    let mut wrong = Vec::new();
+    for (scheme, ctx) in [
+        ("light", ThemeContext::light()),
+        ("dark", ThemeContext::dark()),
+    ] {
+        let r = theme(Preset::KdeBreeze, &ctx);
+        assert_eq!(r.colors.disabled_opacity, 1.0);
+        let mut faint = r.clone();
+        faint.colors.disabled_opacity = 0.5;
+        for (widget, make, _) in (cases().into_iter()).filter(|(name, ..)| *name != "link button") {
+            let (own, dimmed) = (shown(&r, make, false)?, shown(&faint, make, false)?);
+            let mut seen: BTreeMap<(Rgb, Rgb), usize> = BTreeMap::new();
+            for (own, dimmed) in own.into_iter().zip(dimmed).filter(|(a, b)| a != b) {
+                *seen.entry((own, dimmed)).or_default() += 1;
+            }
+            if let Some((colors, n)) = seen.iter().max_by_key(|(_, n)| **n) {
+                wrong.push(format!("{widget}, {scheme}: {n} pixels {colors:02x?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A disabled control's icon under kde-breeze, in both schemes, by its drawn
+/// pixels: the grey of each of its own at half over what lies under it
+/// (kde-more.md K224), an icon of one colour the grey of the enabled text's,
+/// or of the tool bar's own disabled text's on a tool bar.
+#[test]
+fn a_disabled_icon_is_its_grey_at_half() -> TestResult {
+    type Shown = fn(&ResolvedTheme, Icon) -> Mapped<El<'static>>;
+    let cases: [(&str, Shown); 5] = [
+        ("push button", |r, icon| {
+            Ok(Button::icon_only(r, ButtonKind::Plain, icon)?.into())
+        }),
+        ("flat button", |r, icon| {
+            Ok(Button::icon_only(r, ButtonKind::Flat, icon)?.into())
+        }),
+        ("tool button", |r, icon| tool(r, false, icon, false)),
+        ("list row", |r, icon| {
+            let rows = vec![ListRow::new(empty()).icon(icon)];
+            Ok(List::new(r, rows, None, |_| ())?.enabled(false).into())
+        }),
+        ("side bar row", |r, icon| {
+            let rows = vec![ListRow::new(empty()), ListRow::new(empty()).icon(icon)];
+            Ok(SideBar::new(r, rows, 0, |_| ())?
+                .width(120.0)
+                .enabled(false)
+                .into())
+        }),
+    ];
+    for (scheme, ctx, text, tool_bar) in [
+        ("light", ThemeContext::light(), 37, 150),
+        ("dark", ThemeContext::dark(), 252, 110),
+    ] {
+        let r = theme(Preset::KdeBreeze, &ctx);
+        for (what, make) in cases {
+            let under = shot(&r, make(&r, Icon::in_own_colors(blank()))?)?;
+            let one_colour = if what == "tool button" {
+                tool_bar
+            } else {
+                text
+            };
+            for (kind, icon, grey) in [
+                ("one colour", Icon::in_text_color(picture()), one_colour),
+                // `qGray(0xd4, 0x22, 0x35)`.
+                ("red", Icon::in_own_colors(picture()), 98),
+            ] {
+                let drawn = shot(&r, make(&r, icon)?)?;
+                let pixels: Vec<_> = (drawn.iter().zip(&under)).filter(|(a, b)| a != b).collect();
+                assert!(pixels.len() >= 1024, "{what}, {scheme}: {kind}: no icon");
+                for (got, under) in pixels {
+                    let want = mixed(under.map(f32::from), [grey; 3], 0.5);
+                    assert!(
+                        near(*got, want),
+                        "{what}, {scheme}: {kind}: {got:02x?}, not {want:?}",
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

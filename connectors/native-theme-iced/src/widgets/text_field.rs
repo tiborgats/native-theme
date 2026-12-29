@@ -17,12 +17,14 @@ use iced_core::{
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
-    CaretDirectionMark, CaretTyping, ResolvedTheme, ShadowLayer, TextStated, WidgetState,
+    CaretDirectionMark, CaretTyping, IconStyle, ResolvedTheme, ShadowLayer, TextStated, TextStyle,
+    WidgetState,
 };
 
 use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
+use super::row::Dim;
 use super::tab_moves::TabFocus;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
@@ -30,7 +32,7 @@ use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
 use crate::paint::{Look, paint_part};
 use crate::widgets::button::line_align_of;
-use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, to_color};
+use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
 /// `src/text_input.rs`, `draw`; `src/text_editor.rs`, `draw`): the width a
@@ -338,6 +340,31 @@ fn box_align(
     }
 }
 
+/// A disabled field's placeholder: the colour the theme states for it, and
+/// what dims it where that is the one at rest ([`Dim`]).
+#[derive(Clone, Copy)]
+pub(crate) struct DisabledHint {
+    stated: Option<Color>,
+    dim: Dim,
+}
+
+impl DisabledHint {
+    /// The hint of a field of `r` whose placeholder's style by state is
+    /// `placeholder`.
+    pub(crate) fn of(r: &ResolvedTheme, placeholder: impl Fn(WidgetState) -> TextStyle) -> Self {
+        let off = WidgetState::DISABLED;
+        Self {
+            stated: text_color_of(&placeholder(off)),
+            dim: Dim::of(r, off, placeholder, |_| IconStyle::default()),
+        }
+    }
+
+    /// The colour to draw it in, `rest` the one at rest.
+    pub(crate) fn over(self, rest: Color) -> Color {
+        self.dim.ink(self.stated.unwrap_or(rest))
+    }
+}
+
 /// The message of a change of a field's text.
 type OnInput<'a, Message> = Rc<dyn Fn(String) -> Message + 'a>;
 
@@ -465,7 +492,18 @@ where
     /// [`Unmapped`] where the theme states the field, its caret width or
     /// its focus ring in a form iced cannot draw.
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
-        let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
+        let own = crate::styles::text_input(r)?;
+        let hint = DisabledHint::of(r, |state| r.input.placeholder(state));
+        let style: StyleFn<'a> = Rc::new(move |theme, status| {
+            let own = own(theme, status);
+            match status {
+                Status::Disabled => text_input::Style {
+                    placeholder: hint.over(own.placeholder),
+                    ..own
+                },
+                _ => own,
+            }
+        });
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
         let fades = FieldFades::input(r);
         Ok(Self {
@@ -510,13 +548,22 @@ where
         (self.style)(&Theme::Light, Status::Active).placeholder
     }
 
-    /// This field with its placeholder in `color` in every state, where
-    /// set, in place of `input.placeholder`'s.
-    pub(crate) fn placeholder_color(mut self, color: Option<iced_core::Color>) -> Self {
-        if let Some(color) = color {
+    /// This field with its placeholder in `placeholder`'s colour by state,
+    /// dimmed in a disabled field ([`DisabledHint`]), where it states one at
+    /// rest, in place of `input.placeholder`'s.
+    pub(crate) fn placeholder_in(
+        mut self,
+        r: &ResolvedTheme,
+        placeholder: impl Fn(WidgetState) -> TextStyle,
+    ) -> Self {
+        if let Some(rest) = text_color_of(&placeholder(WidgetState::NONE)) {
+            let hint = DisabledHint::of(r, placeholder);
             let style = Rc::clone(&self.style);
             self.style = Rc::new(move |theme, status| text_input::Style {
-                placeholder: color,
+                placeholder: match status {
+                    Status::Disabled => hint.over(rest),
+                    _ => rest,
+                },
                 ..style(theme, status)
             });
             self.remake();

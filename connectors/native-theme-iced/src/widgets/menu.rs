@@ -42,7 +42,7 @@ use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
 use super::mnemonic::mnemonic_key;
-use super::row::Dim;
+use super::row::{Dim, part_opacity};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
@@ -2182,7 +2182,9 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// windows-11, the macOS presets, material-3, ios-13), as a menu's row, from
 /// `menu.item` and `menu.item_label` in the same states, a disabled title
 /// alike under the pointer and away from it, rounded by
-/// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. Each property
+/// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. A disabled
+/// title whose stated colour is the one at rest is lettered in it at
+/// `colors.disabled_opacity`. Each property
 /// a status leaves unstated is iced's own flat button's (`button::text`).
 fn title_style(
     r: &ResolvedTheme,
@@ -2233,7 +2235,15 @@ fn title_style(
     } else {
         off
     };
-    let disabled = [off, off_pointed];
+    // Lettered as at rest, a disabled title is dimmed by the theme's opacity.
+    let disabled = [off, off_pointed].map(|(fill, text)| {
+        let as_enabled = off.1 == label;
+        let dim = |text: Color| text.scale_alpha(r.colors.disabled_opacity);
+        (
+            fill,
+            text.map(|text| if as_enabled { dim(text) } else { text }),
+        )
+    });
     Ok(move |theme: &Theme, status: Status| {
         let shown = match status {
             Status::Disabled => status,
@@ -2471,7 +2481,8 @@ where
         enabled: true,
         look: Some(look),
     });
-    lined(part, "menu_bar.bar(NONE)", in_its_row(titles, style, row))
+    let titles = in_its_row(titles, style, row);
+    lined(part, "menu_bar.bar(NONE)", 1.0, titles)
 }
 
 /// The end of its row the bar `part` has its titles at, where it is as wide
@@ -2728,12 +2739,12 @@ where
         let title = title_button(r, (index, &pointed), title, false)?;
         roots.push(Item::new(title));
     }
+    let (off, home) = (WidgetState::DISABLED, "menu_bar.bar(DISABLED)");
+    let dim = part_opacity(r, off, off, |state| r.menu_bar.bar(state), home)?;
+    let part = r.menu_bar.bar(off);
     let mut source = crate::mapping::styles::aw::menu_source(r)?;
-    source.bar = crate::fill_of(
-        &r.menu_bar.bar(WidgetState::DISABLED),
-        "menu_bar.bar(DISABLED).fill",
-    )?;
-    let part = r.menu_bar.bar(WidgetState::DISABLED);
+    source.bar =
+        crate::fill_of(&part, "menu_bar.bar(DISABLED).fill")?.map(|fill| fill.scale_alpha(dim));
     let row = row_of(&part, look.rtl);
     let style = crate::toolkit::styles::aw::menu_from(&source);
     let bar = MenuBar::new(roots).style(under_the_titles(style.clone(), row));
@@ -2749,19 +2760,16 @@ where
         enabled: false,
         look: None,
     });
-    lined(
-        part,
-        "menu_bar.bar(DISABLED)",
-        in_its_row(titles, style, row),
-    )
+    lined(part, home, dim, in_its_row(titles, style, row))
 }
 
 /// `bar`, a menu bar, with the rest of its part `part` that `iced_aw`'s
 /// bar, which draws the fill alone, leaves out: its stroke on each side it
 /// states (adwaita's line along the bottom, GN-48), drawn inside the bar
-/// and over its fill ([`crate::paint::part_over`]); its outer shadows
-/// round it, drawn under the bar ([`crate::paint::part_box`] with no fill
-/// and no stroke). No preset states a shadow on `menu_bar.bar`.
+/// and over its fill ([`crate::paint::look_over`]); its outer shadows
+/// round it, drawn under the bar ([`crate::paint::look_box`] with no fill
+/// and no stroke), both at `opacity`. No preset states a shadow on
+/// `menu_bar.bar`.
 ///
 /// # Errors
 ///
@@ -2771,6 +2779,7 @@ where
 pub(super) fn lined<'a, Message, Renderer>(
     part: PartStyle,
     home: &'static str,
+    opacity: f32,
     bar: Element<'a, Message, Theme, Renderer>,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
@@ -2791,7 +2800,8 @@ where
     line.stated = (line.stated)
         .difference(PartStated::FILL)
         .difference(PartStated::SHADOWS);
-    let lined = crate::paint::part_over(&line, home, bar)?;
+    let line = Look::of(&line, home, None)?.at_opacity(opacity);
+    let lined = crate::paint::look_over(line, bar);
     if shadows.is_none() {
         return Ok(lined);
     }
@@ -2801,7 +2811,8 @@ where
     under.stated = (under.stated)
         .difference(PartStated::FILL)
         .difference(PartStated::STROKE);
-    crate::paint::part_box(&under, home, None, lined)
+    let under = Look::of(&under, home, None)?.at_opacity(opacity);
+    Ok(crate::paint::look_box(under, lined))
 }
 
 /// A menu bar that tells its titles which one has its menu open.

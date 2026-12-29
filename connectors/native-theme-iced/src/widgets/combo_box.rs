@@ -124,9 +124,7 @@ where
         let field = TextField::new(r, "", value)?
             .with_rings(rings)
             .in_theme_text(r, padding)
-            .placeholder_color(crate::text_color_of(
-                &r.combo_box.placeholder(WidgetState::NONE),
-            ));
+            .placeholder_in(r, |state| r.combo_box.placeholder(state));
         // `combo_box.edit_height`, where stated, the whole field: the text's
         // line what the padding leaves of it.
         let field = match r.combo_box.edit_height {

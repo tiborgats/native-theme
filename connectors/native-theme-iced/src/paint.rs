@@ -48,6 +48,9 @@ pub(crate) struct Look {
     /// The stroke's colour is the one iced is handed, already laid over the
     /// fill ([`Look::of_style`]): a translucent one lies on no fill.
     given: bool,
+    /// The opacity the whole part is drawn at ([`Look::at_opacity`]): 1 but
+    /// for a disabled part its theme dims.
+    opacity: f32,
 }
 
 /// A part's stroke as the painter draws it.
@@ -117,8 +120,21 @@ impl Look {
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
+            opacity: 1.0,
         }
         .held())
+    }
+
+    /// This look drawn at `opacity`, its fill, its stroke and its shadows as
+    /// one part ([`paint_part`], [`crate::opacity::with_opacity`]); its
+    /// content is not dimmed by it.
+    pub(crate) fn at_opacity(self, opacity: f32) -> Self {
+        Self { opacity, ..self }
+    }
+
+    /// The opacity the part is drawn at.
+    pub(crate) fn opacity(&self) -> f32 {
+        self.opacity
     }
 
     /// This look without a per-side line its corners cannot hold: one that
@@ -210,6 +226,7 @@ impl Look {
             shadows,
             text: None,
             given: true,
+            opacity: 1.0,
         }
     }
 
@@ -952,15 +969,18 @@ pub(crate) fn paint_part_layered<Renderer: iced_core::Renderer>(
 /// in the mask are kept ([`body`]), and a line iced draws as a quad's
 /// border is drawn whole in a layer cut to the mask ([`stroke`]); the
 /// shadows are not cut (K217, K449, K734 to K738: a table cell's pen of 1 on
-/// its edge leaves its inner half).
+/// its edge leaves its inner half). A look with an opacity of its own
+/// ([`Look::at_opacity`]) is drawn at it.
 fn paint_part_in<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     look: &Look,
     layers: Option<Rectangle>,
 ) -> bool {
-    crate::scale::with_clip(look.clip.then_some(bounds), || {
-        paint_part_cut(renderer, bounds, look, layers)
+    crate::opacity::with_opacity(look.opacity, || {
+        crate::scale::with_clip(look.clip.then_some(bounds), || {
+            paint_part_cut(renderer, bounds, look, layers)
+        })
     })
 }
 
@@ -3216,28 +3236,24 @@ where
     }))
 }
 
-/// `content` with `part` drawn over it, where [`part_box`] draws it under:
-/// for a widget that paints its own ground, which would cover a line drawn
-/// under it (`iced_aw`'s menu bar, which draws its fill alone).
-///
-/// # Errors
-///
-/// As [`part_box`].
+/// `content` with a part looking as `look` drawn over it, where
+/// [`look_box`] draws it under: for a widget that paints its own ground,
+/// which would cover a line drawn under it (`iced_aw`'s menu bar, which
+/// draws its fill alone).
 #[cfg(feature = "iced_aw")]
-pub(crate) fn part_over<'a, Message, Renderer>(
-    part: &PartStyle,
-    home: &'static str,
+pub(crate) fn look_over<'a, Message, Renderer>(
+    look: Look,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
-) -> Mapped<Element<'a, Message, Theme, Renderer>>
+) -> Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(Element::new(PartBox {
-        look: Look::of(part, home, None)?,
+    Element::new(PartBox {
+        look,
         content: content.into(),
         over: true,
-    }))
+    })
 }
 
 /// `content` on a box drawn as `look`, as [`part_box`] draws a part: a
@@ -3258,11 +3274,11 @@ where
     })
 }
 
-/// The widget [`part_box`] and `part_over` (feature `iced_aw`) return.
+/// The widget [`part_box`] and `look_over` (feature `iced_aw`) return.
 struct PartBox<'a, Message, Renderer> {
     look: Look,
     content: Element<'a, Message, Theme, Renderer>,
-    /// Whether the part is drawn over `content` (`part_over`), else under
+    /// Whether the part is drawn over `content` (`look_over`), else under
     /// it.
     over: bool,
 }

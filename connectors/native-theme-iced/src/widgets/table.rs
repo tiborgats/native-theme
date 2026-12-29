@@ -25,8 +25,8 @@ use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, on_device_rows,
-    over_the_parts, paint_cell, paint_row,
+    Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
+    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -234,7 +234,10 @@ fn halved_bottom(
         return (Cow::Borrowed(part), None);
     }
     let (look, line) = part.look.clone().without_bottom_line();
-    let line = line.and_then(|(width, color)| Some((bottom_line_at(drawn, width, cut)?, color)));
+    let line = line.and_then(|(width, color)| {
+        let color = color.scale_alpha(look.opacity());
+        Some((bottom_line_at(drawn, width, cut)?, color))
+    });
     let part = Fitted {
         look,
         corners: part.corners,
@@ -623,9 +626,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     };
     let frame = FrameLook::of(
         r,
+        always,
         frame_homes,
         "list.container(NONE; table).fades",
-        |flags| l.container(q(flags | always)),
+        |flags| l.container(q(flags)),
     )?;
     let (inset, inner_radius) = frame_room(
         &l.container(q(WidgetState::NONE)),
@@ -660,14 +664,19 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         .zip(row_homes.into_iter().flatten())
         .zip(highlight_homes.into_iter().flatten())
         .map(|(((flags, alternate, _), row_home), highlight_home)| {
+            let row = |state| l.row(table_query(state, alternate));
+            let under_dim = part_opacity(r, always, flags, row, row_home)?;
+            let highlight = |state| l.highlight(table_query(state, alternate));
+            let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let query = table_query(flags | always, alternate);
             Ok(RowPaint {
-                under: row_under(&l.row(query), row_home)?,
+                under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
                     &l.highlight(query),
                     highlight_home,
                     Some(&l.item_label(query)),
-                )?,
+                )?
+                .at_opacity(highlight_dim),
                 dim: Dim::of(
                     r,
                     always,
@@ -702,24 +711,29 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let separator = |state, home| fill_of(&l.header_separator(q(state)), home);
+    let grid_at = |state| header_grid(l, q(state)).map(crate::to_color);
+    let line_at = |state, home| Ok(separator(state, home)?.or_else(|| grid_at(state)));
+    let separators = "list.header_separator(..; table).fill";
+    let line_dim = line_opacity(r, always, |state| line_at(state, separators))?;
+    let rest_dim = line_opacity(r, always, |state| separator(state, separators))?;
+    let grid_dim = line_opacity(r, always, |state| Ok(grid_at(state)))?;
+    let header_part = |state| l.header(q(state));
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
+            let dim = part_opacity(r, always, flags, header_part, home)?;
             let flags = flags | always;
             Ok(HeaderPaint {
-                part: Fitted::of(&l.header(q(flags)), home)?,
+                part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
-                line: fill_of(&l.header_separator(q(flags)), separator_home)?
-                    .or_else(|| header_grid(l, q(flags)).map(crate::to_color)),
+                line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
-    let rest_line = fill_of(
-        &l.header_separator(q(always)),
-        "list.header_separator(..; table).fill",
-    )?;
+    let rest_line = separator(always, separators)?.map(|line| line.scale_alpha(rest_dim));
     let header_dim = Dim::of(
         r,
         always,
@@ -731,7 +745,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let header_look = Look::of(&header, "list.header(NONE)", None)?;
     let [line_top, line_right, line_bottom, line_left] = header_look.line_sides();
     let header_foot = (!header.stated.contains(PartStated::STROKE))
-        .then(|| header_grid(l, q(always)).map(crate::to_color))
+        .then(|| grid_at(always).map(|grid| grid.scale_alpha(grid_dim)))
         .flatten()
         .map(|grid| rest_line.unwrap_or(grid));
     let line_bottom = match header_foot {
@@ -771,10 +785,19 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             })
         }
     };
-    let grid_color = l
-        .grid_color_disabled
-        .filter(|_| !enabled)
-        .unwrap_or(l.grid_color);
+    let rest_home = if enabled {
+        "list.header_rest(NONE; table)"
+    } else {
+        "list.header_rest(DISABLED; table)"
+    };
+    let beside_the_header = |state| header_rest(l, q(state));
+    let beside_dim = part_opacity(r, always, WidgetState::NONE, beside_the_header, rest_home)?;
+    let grid_color = |state: WidgetState| {
+        let off = state.contains(WidgetState::DISABLED);
+        let own = l.grid_color_disabled.filter(|_| off);
+        crate::to_color(own.unwrap_or(l.grid_color))
+    };
+    let cell_dim = line_opacity(r, always, |state| Ok(Some(grid_color(state))))?;
     let grid_width = match l.grid_width {
         Some(width) if width.is_finite() && width >= 0.0 => width,
         Some(_) => return Err(Unmapped("list.grid_width")),
@@ -799,7 +822,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             },
         },
         grid_width,
-        grid_color: crate::to_color(grid_color),
+        grid_color: grid_color(always).scale_alpha(cell_dim),
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column == Some(false),
         stripes: l.alternate_rows.unwrap_or(false),
@@ -810,7 +833,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             &header,
             ("list.header(NONE; table).fades", MIXED),
             &HEADER_FLAGS,
-            |flags| Look::of(&l.header(q(flags | always)), "list.header(..; table)", None),
+            |flags| {
+                let home = "list.header(..; table)";
+                let dim = part_opacity(r, always, flags, header_part, home)?;
+                let look = Look::of(&header_part(flags | always), home, None)?;
+                Ok(look.at_opacity(dim))
+            },
         )?,
         header_padding: Padding {
             top: stated.top + line_top,
@@ -833,14 +861,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         rest_line,
         header_foot,
         header_dim,
-        rest: Fitted::of(
-            &header_rest(l, q(always)),
-            if enabled {
-                "list.header_rest(NONE; table)"
-            } else {
-                "list.header_rest(DISABLED; table)"
-            },
-        )?,
+        rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
         arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
         align: l.header_align,

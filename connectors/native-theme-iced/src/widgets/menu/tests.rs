@@ -210,35 +210,49 @@ fn opened(r: &ResolvedTheme) -> Result<(Window<'static>, Vec<Rectangle>, Open), 
 /// A disabled row's icon is drawn in its grey at half its alpha: in dark,
 /// one in the text's colour as measured of Breeze 6.8.4 (#8c8e8f on
 /// #1c1f22, kde-more.md K224), a red one in its own colours in the red's
-/// grey, 98, at half over the same panel; an enabled row's stays red.
+/// grey, 98, at half over the same panel; in light, the text's grey there,
+/// 37, and the red's at half over the panel; an enabled row's stays red.
 #[test]
 fn a_disabled_rows_icon_is_its_grey_at_half() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
     let square = svg::Handle::from_memory(
         br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##
             .as_slice(),
     );
-    let entries = vec![
-        Entry::new(&r, "On")
-            .icon(Icon::in_own_colors(square.clone()))
-            .on_press_maybe(Some(())),
-        Entry::new(&r, "Text").icon(Icon::in_text_color(square.clone())),
-        Entry::new(&r, "Own").icon(Icon::in_own_colors(square)),
-    ];
-    let mut window = bar_of(&r, entries)?;
-    let file = *titles(&window).first().ok_or("no title")?;
-    let _ = click(&mut window, file.center());
-    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
-    let shot = shot(&mut window, mouse::Cursor::Unavailable);
-    for (row, want) in
-        menu.rows
-            .iter()
-            .zip([[0xd4, 0x22, 0x35], [0x8c, 0x8e, 0x8f], [0x3f, 0x41, 0x42]])
-    {
-        // kde-breeze's icon starts 12 in from the row (K41): 20 is inside.
-        let (x, y) = (row.x as u32 + 20, row.center_y() as u32);
-        let got = window.pixel(&shot, 1.0, x, y).ok_or("no pixel")?;
-        assert!(near(got, want), "{got:02x?}, not {want:02x?}");
+    for (context, measured) in [
+        (
+            ThemeContext::dark(),
+            Some([[0x8c, 0x8e, 0x8f], [0x3f, 0x41, 0x42]]),
+        ),
+        (ThemeContext::light(), None),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let entries = vec![
+            Entry::new(&r, "On")
+                .icon(Icon::in_own_colors(square.clone()))
+                .on_press_maybe(Some(())),
+            Entry::new(&r, "Text").icon(Icon::in_text_color(square.clone())),
+            Entry::new(&r, "Own").icon(Icon::in_own_colors(square.clone())),
+        ];
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let shot = shot(&mut window, mouse::Cursor::Unavailable);
+        let [on, text, own] = menu.rows.as_slice() else {
+            return Err("not three rows".into());
+        };
+        // kde-breeze's icon starts 12 in from the row (K41): 20 is inside,
+        // 8 the panel beside it.
+        let pixel = |row: &Rectangle, x: u32| {
+            window.pixel(&shot, 1.0, row.x as u32 + x, row.center_y() as u32)
+        };
+        let panel = pixel(text, 8).ok_or("no panel")?;
+        let half = |grey: u8| panel.map(|under| u8::midpoint(under, grey));
+        let [text_grey, own_grey] = measured.unwrap_or([half(37), half(98)]);
+        for (row, want) in [(on, [0xd4, 0x22, 0x35]), (text, text_grey), (own, own_grey)] {
+            let got = pixel(row, 20).ok_or("no pixel")?;
+            assert!(near(got, want), "{got:02x?}, not {want:02x?}");
+        }
     }
     Ok(())
 }
@@ -1606,7 +1620,13 @@ fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
                     state_text_color_of(&r.menu.item_label(WidgetState::DISABLED)),
                 ),
             ] {
-                if let Some(label) = label {
+                if let Some(mut label) = label {
+                    // Adwaita states one ink for both: the theme's opacity
+                    // dims the disabled title.
+                    if status == Status::Disabled && preset == Preset::Adwaita {
+                        assert_eq!(r.colors.disabled_opacity, 0.5, "{what}");
+                        label = label.scale_alpha(0.5);
+                    }
                     let got = quiet(&Theme::Light, status).text_color;
                     assert_eq!(got, label, "{what} {status:?}");
                 }
@@ -1668,7 +1688,14 @@ fn the_bar_draws_its_stated_line_along_the_bottom() -> TestResult {
         let x = (shown.x + shown.width - 2.0) as u32;
         let foot = (shown.y + shown.height) as u32;
         let under = over(Color::WHITE, fill);
-        let lined = over(under, crate::to_color(line));
+        // The disabled line is stated as at rest: the theme's opacity dims
+        // it.
+        let dim = if state == WidgetState::DISABLED {
+            r.colors.disabled_opacity
+        } else {
+            1.0
+        };
+        let lined = over(under, crate::to_color(line).scale_alpha(dim));
         for (y, want, what) in [
             (foot - 1, lined, "the bottom row"),
             (foot - 2, under, "the row above it"),
@@ -1784,7 +1811,7 @@ fn the_bars_stated_outer_shadow_is_drawn_and_an_inner_one_unmapped() -> TestResu
         ..native_theme::ShadowLayer::default()
     };
     let foot_pixel = |part: PartStyle| -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
-        let element = lined(part, "menu_bar.bar(NONE)", El::new(Swatch(16.0)))?;
+        let element = lined(part, "menu_bar.bar(NONE)", 1.0, El::new(Swatch(16.0)))?;
         let mut window = Window::new(framed(element, None), SIZE)?;
         let shown = Layout::new(&window.node)
             .children()
@@ -1819,7 +1846,7 @@ fn the_bars_stated_outer_shadow_is_drawn_and_an_inner_one_unmapped() -> TestResu
     }]));
     inner.stated |= PartStated::SHADOWS;
     assert!(matches!(
-        lined::<(), iced::Renderer>(inner, "menu_bar.bar(NONE)", El::new(Swatch(16.0))),
+        lined::<(), iced::Renderer>(inner, "menu_bar.bar(NONE)", 1.0, El::new(Swatch(16.0))),
         Err(crate::Unmapped("menu_bar.bar(NONE)"))
     ));
     Ok(())

@@ -902,7 +902,8 @@ fn state_border(
 /// `button.label(HOVER; variant=Flat).color` under the pointer,
 /// `button.body(PRESSED; variant=Flat).fill` and
 /// `button.label(PRESSED; variant=Flat).color` while pressed;
-/// `button.label(DISABLED; variant=Flat).color` disabled. Outlined hovered
+/// `button.label(DISABLED; variant=Flat).color` disabled, faded by
+/// `button.disabled_opacity` as [`button`]'s. Outlined hovered
 /// by `button.body(HOVER; variant=Flat).stroke` and pressed by
 /// `button.body(PRESSED; variant=Flat).stroke` where a rule states it for
 /// the state (Breeze's Highlight pen), laid over that state's fill as its
@@ -958,7 +959,11 @@ pub fn button_flat(
     let disabled_label = state_text_color(
         &b.label(flat(WidgetState::DISABLED)),
         "button.label(DISABLED; variant=Flat).color",
-    )?;
+    )?
+    .map(|label| match b.disabled_opacity {
+        Some(opacity) => old::faded(label, opacity),
+        None => label,
+    });
     let checked_part = b.body(flat(WidgetState::CHECKED));
     let checked_fill = state_fill_of(&checked_part, "button.body(CHECKED; variant=Flat).fill")?;
     let checked_label = state_text_color(

@@ -24,6 +24,8 @@ mod check_row;
 mod checkbox;
 mod combo_box;
 mod dialog;
+#[cfg(test)]
+mod dimmed;
 mod drop_down;
 #[cfg(feature = "iced_aw")]
 mod frames;

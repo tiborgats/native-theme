@@ -1,6 +1,8 @@
 //! [`group_box`]: content under a title in the theme's group box,
 //! `group_box.*`.
 
+#[cfg(feature = "iced_aw")]
+use iced_core::Background;
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree};
 use iced_core::{
@@ -14,15 +16,20 @@ use native_theme::{PartStated, TextStated};
 
 use super::MnemonicLine;
 use super::mnemonic::Owner;
+use super::row::{label_color, part_opacity};
 use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
-use crate::paint::part_box;
-use crate::{Mapped, Unmapped, text_color_of};
+use crate::paint::{Look, look_box};
+#[cfg(feature = "iced_aw")]
+use crate::toolkit::styles::faded_as_one;
+use crate::{Mapped, Unmapped};
 
 /// `content` in the theme's group box as it looks in `state`
 /// (`WidgetState::NONE`, or `DISABLED` where its controls are):
 /// `group_box.container(state)`'s box, the `title` on one line inside it at
-/// its top, in `group_box.title(state)`'s font, size, line and colour, at the
+/// its top, in `group_box.title(state)`'s font, size, line and colour, the
+/// box and the title of a `DISABLED` one each at `colors.disabled_opacity`
+/// where the theme states no other look for it than at rest, at the
 /// side `group_box.title_align` names, `group_box.title_padding` in from the
 /// line, shortened with "…" where it is wider than its room; the content
 /// `title_padding.bottom` under the title, in the container's padding at its
@@ -64,11 +71,8 @@ where
     Renderer: text::Renderer<Font = iced_core::Font> + 'a,
 {
     let style = r.group_box.title(state);
-    let label = title.map(|title| {
-        TextLine::new(r, &style, title)
-            .color_maybe(text_color_of(&style))
-            .into()
-    });
+    let color = label_color(r, state, |state| r.group_box.title(state));
+    let label = title.map(|title| TextLine::new(r, &style, title).color_maybe(color).into());
     titled(r, state, label, content.into())
 }
 
@@ -101,7 +105,7 @@ where
 {
     let style = r.group_box.title(state);
     let line = MnemonicLine::new(r, &style, title);
-    let line = match text_color_of(&style) {
+    let line = match label_color(r, state, |state| r.group_box.title(state)) {
         Some(color) => line.color(color),
         None => line,
     };
@@ -132,7 +136,25 @@ where
     if is_unstated(g) {
         let label = label.unwrap_or_else(|| iced_widget::text("").into());
         let frame = iced_aw::widget::LabeledFrame::new(label, content);
-        return Ok(super::labeled_frame(r, frame)?.into());
+        let dim = part_opacity(r, state, state, |state| g.container(state), "group_box")?;
+        let style = crate::styles::aw::labeled_frame(r)?;
+        // `iced_aw` draws the frame as lines that lie over each other at its
+        // corners, where a translucent one shows twice: the dimmed line is
+        // the colour it has on the window's background.
+        let window = r.colors.window.background.map(crate::to_color);
+        let frame = super::labeled_frame(r, frame)?.style(move |theme| {
+            let own = style(theme);
+            iced_aw::widget::labeled_frame::Style {
+                color: match (own.color, window) {
+                    (Background::Color(line), Some(window)) if dim < 1.0 => {
+                        Background::Color(faded_as_one(window, window, line, dim))
+                    }
+                    (line, _) => line.scale_alpha(dim),
+                },
+                ..own
+            }
+        });
+        return Ok(frame.into());
     }
     let line = line_width(&part);
     let padding = padding_inside(&part, Padding::new(line));
@@ -171,7 +193,8 @@ where
     } else {
         "group_box.container(NONE)"
     };
-    part_box(&part, home, None, laid)
+    let dim = part_opacity(r, state, state, |state| g.container(state), home)?;
+    Ok(look_box(Look::of(&part, home, None)?.at_opacity(dim), laid))
 }
 
 /// Whether the theme states nothing of its group box.

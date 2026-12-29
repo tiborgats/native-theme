@@ -22,7 +22,7 @@ use native_theme::{
     StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
-use super::row::{at_a_frames_corner, fill_inside, over_the_parts, paint_inside};
+use super::row::{at_a_frames_corner, fill_inside, over_the_parts, paint_inside, part_opacity};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
@@ -361,15 +361,20 @@ fn scroll_look_with(
         (WidgetState::NONE, homes, "scrollbar.track(NONE)")
     };
     let bar = |orientation: Orientation| -> Mapped<BarLook> {
-        let q = |flags: WidgetState| StyleQuery::new(always | flags).orientation(orientation);
+        let along = |flags: WidgetState| StyleQuery::new(flags).orientation(orientation);
+        let q = |flags: WidgetState| along(always | flags);
         let vertical = orientation == Orientation::Vertical;
         let across = |[width, height]: [Option<f32>; 2]| if vertical { width } else { height };
         let track = s.track(q(WidgetState::NONE));
         let [rest, groove, handle, held] = homes;
         let thumb = |flags: WidgetState, home: &'static str| {
-            Look::of(&s.thumb(q(view | flags)), home, None)
+            let flags = view | flags;
+            let dim = part_opacity(r, always, flags, |state| s.thumb(along(state)), home)?;
+            Look::of(&s.thumb(q(flags)), home, None).map(|look| look.at_opacity(dim))
         };
-        let track_look = Look::of(&track, track_home, None)?;
+        let track_at = |state| s.track(along(state));
+        let track_dim = part_opacity(r, always, WidgetState::NONE, track_at, track_home)?;
+        let track_look = Look::of(&track, track_home, None)?.at_opacity(track_dim);
         let inside = if track_look.draws_line() {
             line_inside(&track, vertical)
         } else {
@@ -1417,6 +1422,7 @@ where
                     .framed
                     .as_ref()
                     .map_or((corner, 0.0), |(frame, radius)| (frame.get(), *radius));
+                let fill = fill.scale_alpha(v_look.track.opacity());
                 fill_inside(renderer, corner, area, frame, radius, fill);
             }
         };

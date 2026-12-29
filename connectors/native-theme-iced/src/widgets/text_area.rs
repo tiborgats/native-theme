@@ -25,7 +25,8 @@ use super::caret_flag::{
     line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::{
-    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+    DisabledHint, FieldFades, TextLook, field_rings, field_state, field_status, state_mut,
+    state_of, text_look,
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
@@ -683,6 +684,9 @@ where
     source: Rc<InputSource>,
     look: TextLook,
     enabled: bool,
+    /// Whether the editor's style is asked for the disabled look: `!enabled`,
+    /// told to the style function the editor was given before a message.
+    shown_disabled: Rc<Cell<bool>>,
     padding: Padding,
     /// The selection's fill while the window is in the background; iced's
     /// style's own while it is not.
@@ -741,6 +745,9 @@ where
         let fades = FieldFades::text_area(r);
         let faded = fades.faded();
         let style = text_editor_from(&source);
+        let hint = DisabledHint::of(r, |state| r.text_area.placeholder(state));
+        let shown_disabled = Rc::new(Cell::new(true));
+        let disabled = Rc::clone(&shown_disabled);
         let fill = Rc::clone(&selection);
         // The value colours iced's caret alone, since every byte of the
         // text has the highlighter's colour, and iced's caret is kept hidden
@@ -802,13 +809,26 @@ where
                 })
             })
             .style(move |theme, status| {
+                // iced's editor with no message tells its style no
+                // `Status::Disabled` (iced_widget 0.14.2
+                // `src/text_editor.rs`, `update`, which returns before it
+                // takes the status).
+                let status = if disabled.get() {
+                    Status::Disabled
+                } else {
+                    status
+                };
                 let own = style(theme, status);
                 let (background, border) = faded((own.background, own.border));
+                let placeholder = match status {
+                    Status::Disabled => hint.over(own.placeholder),
+                    _ => own.placeholder,
+                };
                 text_editor::Style {
                     background,
                     border,
                     value,
-                    placeholder: ink(own.placeholder),
+                    placeholder: ink(placeholder),
                     selection: ink(fill.get().unwrap_or(own.selection)),
                 }
             })
@@ -830,6 +850,7 @@ where
             source,
             look,
             enabled: false,
+            shown_disabled,
             padding: Padding::new(ICED_EDITOR_PADDING),
             selection,
             fades,
@@ -1464,6 +1485,7 @@ where
     #[must_use]
     pub fn on_action(mut self, on_action: impl Fn(text_editor::Action) -> Message + 'a) -> Self {
         self.enabled = true;
+        self.shown_disabled.set(false);
         let on_action: Rc<dyn Fn(text_editor::Action) -> Message + 'a> = Rc::new(on_action);
         self.on_action = Some(Rc::clone(&on_action));
         let press_to = Rc::clone(&self.press_to);

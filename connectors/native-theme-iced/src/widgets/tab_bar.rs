@@ -24,6 +24,7 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
+use super::row::{Dim, line_opacity, part_opacity};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
@@ -127,6 +128,8 @@ pub(crate) enum TabFocus {
 pub(crate) struct TabBarLook {
     /// `tab.bar(NONE)`, drawn over the whole bar.
     pub(crate) bar: Look,
+    /// What dims a disabled bar's labels and scroll arrows.
+    dim: Dim,
     /// The room between the bar's edge and its tabs and trailing element:
     /// on each side `tab.bar(NONE)`'s stated padding, none where unstated,
     /// plus its line there, the model's padding counting from the stroke's
@@ -313,9 +316,12 @@ impl TabBarLook {
 pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
     let t = &r.tab;
     let always = asked(enabled);
+    let tab_opacity = |flags| part_opacity(r, always, flags, |state| t.tab(state), "tab.tab(..)");
     let tab = |flags: WidgetState| -> Mapped<Look> {
+        let opacity = tab_opacity(flags)?;
         let flags = flags | always;
         let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;
+        let look = look.at_opacity(opacity);
         Ok(if flags.contains(WidgetState::SELECTED) {
             let [top_left, top_right, _, _] = look.radii();
             look.with_radii([top_left, top_right, 0.0, 0.0])
@@ -326,13 +332,37 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let tabs = tab_states()
         .into_iter()
         .map(|(flags, _)| {
+            let base = if flags.contains(WidgetState::SELECTED) {
+                WidgetState::SELECTED
+            } else {
+                WidgetState::NONE
+            };
+            let line = |state| crate::mapping::tab_indicator_look_in(r, state);
+            let line_dim = line_opacity(r, always, |state| {
+                Ok(line(base | state)?.map(|line| line.color))
+            })?;
             Ok(TabLook {
                 look: tab(flags)?,
                 label: text_color_of(&t.label(flags | always)),
-                indicator: crate::mapping::tab_indicator_look_in(r, flags | always)?,
+                indicator: line(flags | always)?.map(|line| IndicatorLook {
+                    color: line.color.scale_alpha(line_dim),
+                    ..line
+                }),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let dim = Dim::of(
+        r,
+        always,
+        |state| t.label(state),
+        |state| t.scroll_arrow(state),
+    );
+    let flares_dim = tab_opacity(WidgetState::SELECTED)?;
+    let flares = crate::tab_flares_look(r, enabled)?.map(|flares| FlareLook {
+        fill: flares.fill.scale_alpha(flares_dim),
+        outline: flares.outline.scale_alpha(flares_dim),
+        ..flares
+    });
     let selected = tab(WidgetState::SELECTED)?;
     let [_, _, foot, _] = selected.line_sides();
     let room = t
@@ -401,11 +431,14 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             let states = SCROLL_STATES
                 .iter()
                 .map(|flags| {
+                    let home = "tab.scroll_button(..)";
+                    let button = |state| t.scroll_button(state);
+                    let button_dim = part_opacity(r, always, *flags, button, home)?;
                     let flags = *flags | always;
                     let arrow = t.scroll_arrow(flags);
                     Ok((
-                        Look::of(&t.scroll_button(flags), "tab.scroll_button(..)", None)?,
-                        MarkPaint::of(&arrow),
+                        Look::of(&button(flags), home, None)?.at_opacity(button_dim),
+                        dim.icon(MarkPaint::of(&arrow), true),
                         arrow
                             .stated
                             .contains(IconStated::SIZE)
@@ -417,16 +450,15 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         }
         _ => None,
     };
+    let bar_home = if enabled {
+        "tab.bar(NONE)"
+    } else {
+        "tab.bar(DISABLED)"
+    };
+    let bar_dim = part_opacity(r, always, WidgetState::NONE, |state| t.bar(state), bar_home)?;
     Ok(TabBarLook {
-        bar: Look::of(
-            &bar,
-            if enabled {
-                "tab.bar(NONE)"
-            } else {
-                "tab.bar(DISABLED)"
-            },
-            None,
-        )?,
+        bar: Look::of(&bar, bar_home, None)?.at_opacity(bar_dim),
+        dim,
         inset,
         alone_inset,
         line_in,
@@ -450,7 +482,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
         room,
-        flares: crate::tab_flares_look(r, enabled)?,
+        flares,
         open: selected.line_width() > 0.0 && foot == 0.0,
         focus,
         rtl: r.context.direction == Direction::Rtl,
@@ -1956,7 +1988,8 @@ where
                                 renderer,
                                 theme,
                                 &renderer::Style {
-                                    text_color: tab.label.map_or(style.text_color, ink),
+                                    text_color: (look.dim)
+                                        .ink(tab.label.map_or(style.text_color, ink)),
                                 },
                                 content,
                                 cursor,

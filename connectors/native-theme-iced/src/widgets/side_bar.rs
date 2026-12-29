@@ -10,9 +10,10 @@ use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::{Dim, RowLook};
+use super::row::{Dim, RowLook, part_opacity};
 use super::rows::{
-    Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame, focus_homes,
+    FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
+    focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
@@ -92,10 +93,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             super::rows::row_homes!("sidebar.item", "|DISABLED"),
         )
     };
-    let frame =
-        super::rows::FrameLook::of(r, frame_homes, "sidebar.container(NONE).fades", |flags| {
-            s.container(flags | always)
-        })?;
+    let fades = "sidebar.container(NONE).fades";
+    let frame = FrameLook::of(r, always, frame_homes, fades, |flags| s.container(flags))?;
     let (inset, inner_radius) =
         frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -109,10 +108,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .into_iter()
         .zip(item_homes)
         .map(|((flags, _), home)| {
+            let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
             let flags = flags | always;
             Ok(RowPaint {
                 under: None,
-                look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?,
+                look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
+                    .at_opacity(item_dim),
                 dim,
                 icon: MarkPaint::of(&s.item_icon(flags)),
             })

@@ -30,6 +30,7 @@ use native_theme::{
 use self::even::EvenBox;
 use super::mark::MarkPaint;
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
+use super::row::{Dim, part_opacity};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
@@ -295,6 +296,12 @@ pub(crate) struct ButtonLook {
     /// Unchecked and checked, each at rest, hovered, pressed and disabled
     /// ([`status_index`]).
     pub(crate) states: [[StateLook; 4]; 2],
+    /// What dims a disabled button's icon.
+    icon_dim: Dim,
+    /// The opacity a disabled button's body is drawn at, unchecked and
+    /// checked: 1 where its style function dims it, which a toolbar's
+    /// button's ([`crate::styles::toolbar_button`]) does not.
+    body_dim: [f32; 2],
     /// The icon's size, where the theme states one.
     pub(crate) icon_size: Option<f32>,
     /// The focus ring for a focus that followed no key and for one that
@@ -338,6 +345,8 @@ impl ButtonLook {
         };
         Self {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
+            icon_dim: Dim::default(),
+            body_dim: [1.0; 2],
             icon_size: None,
             rings: (None, None),
             takes_focus: false,
@@ -593,8 +602,21 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             0.0,
         )
     };
+    let off = WidgetState::DISABLED;
+    let body_opacity = |state| match source {
+        Source::Button(..) => Ok(1.0),
+        Source::Toolbar => {
+            let body = |state| source.body(r, state, WidgetState::NONE);
+            part_opacity(r, off, state, body, homes.body)
+        }
+    };
     Ok(ButtonLook {
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
+        icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
+        body_dim: [
+            body_opacity(WidgetState::NONE)?,
+            body_opacity(WidgetState::CHECKED)?,
+        ],
         icon_size: rest.stated.contains(IconStated::SIZE).then_some(rest.size),
         rings: (
             ring(WidgetState::FOCUSED)?,
@@ -1450,6 +1472,12 @@ fn body_look(
 ) -> Look {
     let status = status_of(state);
     let drawn = style(theme, status);
+    let [unchecked_dim, checked_dim] = look.body_dim;
+    let opacity = match status {
+        Status::Disabled if checked => checked_dim,
+        Status::Disabled => unchecked_dim,
+        _ => 1.0,
+    };
     let look = look.state(checked, status);
     let mut border = drawn.border;
     let mut align = look.map_or(LineAlign::Inside, |look| look.align);
@@ -1463,6 +1491,7 @@ fn body_look(
     let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
     Look::of_style(drawn.background, border, shadows, align)
         .with_inset(look.and_then(|look| look.inset))
+        .at_opacity(opacity)
 }
 
 /// The status iced's button is drawn in for a body at `state`.
@@ -1871,7 +1900,10 @@ where
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };
         self.icon.set(ButtonPaint {
-            paint: look.icon,
+            paint: match status {
+                Status::Disabled => self.look.icon_dim.icon(look.icon, own_colors),
+                _ => look.icon,
+            },
             own_colors,
             over,
         });

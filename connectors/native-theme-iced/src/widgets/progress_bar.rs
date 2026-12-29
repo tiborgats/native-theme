@@ -11,11 +11,13 @@ use iced_core::{
 };
 use native_theme::{Direction, MotionPreference, ResolvedTheme, WidgetState};
 
+use super::row::{label_color, line_opacity, part_opacity};
+use super::scroll::asked;
 use super::text_line::TextLine;
 use super::{state_mut, state_of};
 use crate::fade::{Fade, Motion};
 use crate::paint::{Look, paint_part};
-use crate::{Mapped, Unmapped, padding_of, text_color_of, to_color};
+use crate::{Mapped, Unmapped, padding_of, to_color};
 
 /// The text Breeze measures the room of the value's text by
 /// (`progress_bar.label`): the box is as wide as the wider of the two.
@@ -64,28 +66,38 @@ pub(crate) struct ProgressBarLook {
 /// draw.
 pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<ProgressBarLook> {
     let bar = &r.progress_bar;
-    let state = if enabled {
-        WidgetState::NONE
-    } else {
-        WidgetState::DISABLED
-    };
+    let state = asked(enabled);
     let track = bar.track(state);
     let fill = bar.fill(state);
-    let busy = bar.fill(state | WidgetState::INDETERMINATE);
     let label = bar.label(state);
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
-    let busy = Look::of(&busy, "progress_bar.fill", None)?;
+    let filled = |flags: WidgetState| -> Mapped<Look> {
+        let home = "progress_bar.fill";
+        let dim = part_opacity(r, state, flags, |state| bar.fill(state), home)?;
+        Ok(Look::of(&bar.fill(state | flags), home, None)?.at_opacity(dim))
+    };
+    let groove = "progress_bar.track";
+    let track_dim = part_opacity(
+        r,
+        state,
+        WidgetState::NONE,
+        |state| bar.track(state),
+        groove,
+    )?;
+    let text = label_color(r, state, |state| bar.label(state));
+    let busy = filled(WidgetState::INDETERMINATE)?;
     let stripes = match &bar.indeterminate_stripes {
         Some(stripes) => {
             if !(stripes.width.is_finite() && stripes.width > 0.0) {
                 return Err(Unmapped("progress_bar.indeterminate_stripes"));
             }
-            let color = match stripes.disabled_color {
-                Some(color) if !enabled => color,
-                _ => stripes.color,
+            let color = |state: WidgetState| {
+                let off = state.contains(WidgetState::DISABLED);
+                to_color((stripes.disabled_color.filter(|_| off)).unwrap_or(stripes.color))
             };
-            let second = busy.clone().with_fill(to_color(color));
+            let dim = line_opacity(r, state, |state| Ok(Some(color(state))))?;
+            let second = busy.clone().with_fill(color(state)).at_opacity(dim);
             let moves = bar.indeterminate_ignores_motion == Some(true)
                 || r.context.motion == MotionPreference::Full;
             let period = bar
@@ -110,17 +122,17 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
                 "progress_bar.fill(NONE).fades",
             ),
         ),
-        fill: Look::of(&fill, "progress_bar.fill", None)?,
+        fill: filled(WidgetState::NONE)?,
         busy,
         stripes,
-        label: TextLine::new(r, &label, "").color_maybe(text_color_of(&label)),
+        label: TextLine::new(r, &label, "").color_maybe(text),
         label_room: [bar.label_gap, bar.label_end_inset]
             .map(|length| stated(length).unwrap_or_default()),
         min_width,
         height: height.unwrap_or(iced_widget::ProgressBar::<Theme>::DEFAULT_GIRTH),
         padding: padding_of(&track).map(Option::unwrap_or_default),
         rtl: r.context.direction == Direction::Rtl,
-        track: Look::of(&track, "progress_bar.track", None)?,
+        track: Look::of(&track, groove, None)?.at_opacity(track_dim),
         qt_label: matches!(
             bar.label_layout,
             Some(native_theme::ProgressLabelLayout::QProgressBar)

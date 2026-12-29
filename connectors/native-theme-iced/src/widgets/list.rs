@@ -8,7 +8,7 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
-use super::row::{Dim, Fitted, RowLook};
+use super::row::{Dim, Fitted, RowLook, part_opacity};
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -148,9 +148,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             super::rows::row_homes!("list.highlight", "|DISABLED"),
         )
     };
-    let frame = FrameLook::of(r, frame_homes, "list.container(NONE).fades", |flags| {
-        l.container(flags | always)
-    })?;
+    let fades = "list.container(NONE).fades";
+    let frame = FrameLook::of(r, always, frame_homes, fades, |flags| l.container(flags))?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -165,14 +164,18 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .zip(row_homes)
         .zip(highlight_homes)
         .map(|(((flags, _), row_home), highlight_home)| {
+            let under_dim = part_opacity(r, always, flags, |state| l.row(state), row_home)?;
+            let highlight = |state| l.highlight(state);
+            let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let flags = flags | always;
             Ok(RowPaint {
-                under: row_under(&l.row(flags), row_home)?,
+                under: row_under(&l.row(flags), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
                     &l.highlight(flags),
                     highlight_home,
                     Some(&l.item_label(flags)),
-                )?,
+                )?
+                .at_opacity(highlight_dim),
                 dim,
                 icon: MarkPaint::of(&l.item_icon(flags)),
             })
