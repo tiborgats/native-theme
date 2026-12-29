@@ -426,10 +426,11 @@ scope lays text at the single-line field's line (`input.text(NONE).line_height`,
 kde-breeze's font height, as Qt lays a line edit's text); call
 `text_area_line(ui, theme)` in a text area's scope, before its
 `TextEdit::multiline`, so that its lines are `text_area.text(NONE).line_height`
-apart, the text line Qt lays a plain text edit's blocks at. A line lies inside
-its box whatever its `StrokeAlign`, which says where the fill ends under it:
-`fill_insets_of` gives how far in, side by side, for a box the application
-fills itself. A side panel's
+apart, the text line Qt lays a plain text edit's blocks at (where the theme
+states none, the font's size times `typography.line_height_multiplier`). A
+line lies inside its box whatever its `StrokeAlign`, which says where the fill
+ends under it: `fill_insets_of` gives how far in, side by side, for a box the
+application fills itself. A side panel's
 width is the application's in egui (`Panel::default_size`); open it at the
 theme's where it states one:
 

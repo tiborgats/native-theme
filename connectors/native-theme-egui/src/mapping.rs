@@ -1939,25 +1939,35 @@ pub fn text_area_frame(
 /// ([`text_area_frame`]): `Spacing::extra_text_line_spacing` is that line less
 /// epaint's row of the font a `TextEdit` in `ui` is drawn in, floored at `0.0`
 /// (spec §6.15). Call it in the text area's scope, before the
-/// `TextEdit::multiline`. Where the theme states no such line, `ui` keeps the
-/// line its scope lays text at.
+/// `TextEdit::multiline`. Where the theme states no such line, the line is
+/// that font's size times `typography.line_height_multiplier`, the line the
+/// model gives a text whose source states none (`Typography`'s documentation),
+/// in place of the line the scope lays a single-line field's text at.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `text_area.text(NONE).line_height` where the stated line
-/// is not finite; `ui` then keeps its scope's line.
+/// is not finite, and at `typography.line_height_multiplier` where no line is
+/// stated and the multiplier gives no finite line above zero; `ui` then keeps
+/// its scope's line.
 pub fn text_area_line(ui: &mut egui::Ui, r: &ResolvedTheme) -> Mapped<()> {
     let text = r.text_area.text(WidgetState::NONE);
-    if !text.stated.contains(TextStated::LINE_HEIGHT) {
-        return Ok(());
-    }
-    if !text.line_height.is_finite() {
-        return Err(Unmapped("text_area.text(NONE).line_height"));
-    }
     let font = egui::FontSelection::default().resolve(ui.style());
+    let line = if text.stated.contains(TextStated::LINE_HEIGHT) {
+        if !text.line_height.is_finite() {
+            return Err(Unmapped("text_area.text(NONE).line_height"));
+        }
+        text.line_height
+    } else {
+        let line = font.size * r.typography.line_height_multiplier;
+        if !(line.is_finite() && line > 0.0) {
+            return Err(Unmapped("typography.line_height_multiplier"));
+        }
+        line
+    };
     let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
     ui.spacing_mut().extra_text_line_spacing =
-        crate::style::base::line_spacing(text.line_height, 1.0, Some(row));
+        crate::style::base::line_spacing(line, 1.0, Some(row));
     Ok(())
 }
 

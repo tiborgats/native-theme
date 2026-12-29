@@ -2981,8 +2981,10 @@ mod t18_accessors {
     /// T18 (b), the multi-line field's line: in a `Role::Input` scope, which lays text at the
     /// single-line field's line, `text_area_line` sets `extra_text_line_spacing` to
     /// `text_area.text(NONE).line_height` less epaint's row of the scope's Body font, floored at
-    /// 0, where the theme states that line, and leaves the scope's where it states none; each
-    /// case on some preset.
+    /// 0, where the theme states that line, and to that font's size times
+    /// `typography.line_height_multiplier` less the row where it states none (`Typography`'s
+    /// documentation: a text whose source states no line takes the multiplier); each case on
+    /// some preset.
     #[test]
     fn t18_b_text_area_line_is_the_text_areas() -> TestResult {
         let (mut stated, mut unstated) = (0, 0);
@@ -2995,14 +2997,13 @@ mod t18_accessors {
             let mut got = None;
             let _ = pass(&ctx, egui::RawInput::default(), |ui| {
                 ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                    let scope = ui.spacing().extra_text_line_spacing;
                     let font = egui::TextStyle::Body.resolve(ui.style());
                     let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
                     let done = crate::text_area_line(ui, &t);
-                    got = Some((scope, row, done, ui.spacing().extra_text_line_spacing));
+                    got = Some((font.size, row, done, ui.spacing().extra_text_line_spacing));
                 });
             });
-            let (scope, row, done, spacing) = got.ok_or("the pass ran")?;
+            let (size, row, done, spacing) = got.ok_or("the pass ran")?;
             done?;
             if line.stated.contains(TextStated::LINE_HEIGHT) {
                 stated += 1;
@@ -3014,7 +3015,12 @@ mod t18_accessors {
                 );
             } else {
                 unstated += 1;
-                assert_eq!(spacing, scope, "{preset:?}: the scope's line");
+                let line = size * t.typography.line_height_multiplier;
+                assert_eq!(
+                    spacing,
+                    (line - row).max(0.0),
+                    "{preset:?}: the multiplier's line {line}, row {row}"
+                );
             }
         }
         assert!(
