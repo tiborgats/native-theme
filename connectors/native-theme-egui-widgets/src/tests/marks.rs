@@ -801,6 +801,91 @@ fn a_grayscale_icon_is_the_grey_of_its_colour() -> TestResult {
     Ok(())
 }
 
+/// The colour a drop-down's arrow is painted in under `theme`, drawn `dark` or light: at rest,
+/// with the focus and no pointer on it, and disabled.
+fn drop_down_arrow(theme: &NtTheme, dark: bool) -> Result<[egui::Color32; 3], String> {
+    let ctx = installed_still(theme);
+    if dark {
+        ctx.set_theme(egui::Theme::Dark);
+    }
+    let shown = |enabled: bool, focused: bool| {
+        let mut arrow = None;
+        for _ in 0..3 {
+            let (out, combo) = response(&ctx, idle(), |ui| {
+                crate::combo_box::ComboBox::from_id_salt(("fruit", enabled))
+                    .selected_text("Apple")
+                    .enabled(enabled)
+                    .show_ui(ui, |ui| ui.label("Banana"))
+                    .response
+            });
+            if focused {
+                combo.request_focus();
+            }
+            let at = Parts::of(&combo).and_then(|parts| parts.get("arrow"));
+            // the pen's ends and its feather reach a little out of the arrow's square
+            arrow = at.map(|at| at.expand(2.0)).and_then(|at| {
+                flat(&out.shapes).iter().find_map(|shape| match shape {
+                    egui::Shape::Mesh(mesh) if at.contains_rect(mesh.calc_bounds()) => {
+                        // the pen's core, the feather's edge being clear
+                        let colors = mesh.vertices.iter().map(|vertex| vertex.color);
+                        colors.max_by_key(|color| color.a())
+                    }
+                    // the crate's own chevron, where the theme states no arrow
+                    egui::Shape::Path(path) if path.points.len() == 3 => match path.stroke.color {
+                        egui::epaint::ColorMode::Solid(color) => Some(color),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            });
+        }
+        arrow.ok_or_else(|| format!("no arrow, enabled {enabled}, focused {focused}"))
+    };
+    Ok([
+        shown(true, false)?,
+        shown(true, true)?,
+        shown(false, false)?,
+    ])
+}
+
+/// The drop-down's arrow is in the colour `combo_box.chevron` states for its state: kde-breeze's
+/// ButtonText mixed 15 % towards Button at rest, WindowText with the focus and no pointer on it,
+/// the Disabled group's mix disabled (kde-more.md K44); that last one takes no fade over it.
+/// Where the theme states no colour it is the label's (adwaita).
+#[test]
+fn the_drop_down_arrow_is_in_the_stated_colour() -> TestResult {
+    use egui::Color32;
+    use native_theme_egui::native_theme::WidgetState as S;
+    let gray = |r, g, b| Color32::from_rgb(r, g, b);
+    let faded = patched_theme(Preset::KdeBreeze, "[colors]\ndisabled_opacity = 0.5\n");
+    for (theme, name) in [
+        (NtTheme::preset(Preset::KdeBreeze), "kde-breeze"),
+        (faded, "kde-breeze at a disabled opacity of 0.5"),
+    ] {
+        for (dark, rest, focused) in [
+            (false, gray(0x44, 0x46, 0x49), gray(0x23, 0x26, 0x29)),
+            (true, gray(0xdc, 0xdd, 0xdd), gray(0xfc, 0xfc, 0xfc)),
+        ] {
+            let context = if dark {
+                ThemeContext::dark()
+            } else {
+                ThemeContext::light()
+            };
+            let off = theme.resolve(&context).combo_box.chevron(S::DISABLED);
+            let off = crate::reads::icon(&off).ok_or("a stated disabled arrow")?;
+            assert_ne!(off, rest);
+            let drawn = drop_down_arrow(&theme, dark)?;
+            assert_eq!(drawn, [rest, focused, off], "{name}, dark {dark}");
+        }
+    }
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    assert_eq!(crate::reads::icon(&r.combo_box.chevron(S::NONE)), None);
+    let label = crate::reads::text_color_of(&r.combo_box.label(S::NONE)).ok_or("a label")?;
+    assert_eq!(drop_down_arrow(&theme, false)?[0], label);
+    Ok(())
+}
+
 /// O7: whether epaint mitres K42's and K36's corners, both right angles, at every turn. epaint
 /// cuts a corner whose mitre normal's squared length is below 0.5 (`tessellator.rs`,
 /// `Path::add_open_points`, "sharper_than_a_right_angle"), a right angle's exactly, so the

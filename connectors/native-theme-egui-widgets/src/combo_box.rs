@@ -39,7 +39,8 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 ///   paints the theme's arrow (`marks.arrow`, [`crate::marks::shape`]) in a
 ///   square of `combo_box.chevron(NONE)`'s size at its stroke width where the
 ///   theme states one, else a chevron over the rectangle egui's triangle
-///   spans, in the interaction state's `fg_stroke`. egui makes the arrow's box square and the
+///   spans, in the colour `combo_box.chevron` states for the interaction state, else in that
+///   state's `fg_stroke`. egui makes the arrow's box square and the
 ///   content as tall as the taller of the text and that box, so where the
 ///   theme's arrow size is taller than the selected text's line, the box is
 ///   that line's height and the spacing before it grows by the difference: the
@@ -462,6 +463,12 @@ impl ComboBox {
                 let text_size = selected_text
                     .into_galley(ui, Some(wrap_mode), room, font)
                     .size();
+                let mut state = pass::pass_state(ui, button_id);
+                if open {
+                    state |= WidgetState::OPEN;
+                }
+                let resolved = atlas.resolved(ui.ctx());
+                let ink = resolved.and_then(|r| Ink::of(ui, button_id, r, state));
                 let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
                 let painted = std::rc::Rc::clone(&arrow_box);
                 combo = combo.icon(move |ui, rect, visuals, _open| {
@@ -470,17 +477,13 @@ impl ComboBox {
                     let edge = rect.right() + margin.right;
                     let centre = sides.and_then(|s| s.column_centre(edge, border));
                     let at = text::next_shape(ui);
-                    let place = paint_chevron(ui, rect, visuals, grow, (centre, mark.as_ref()));
+                    let arrow = (mark.as_ref(), ink);
+                    let place = paint_chevron(ui, rect, visuals, grow, (centre, arrow));
                     painted.set(Some((place, at)));
                 });
                 let vertical = ui.layout().vertical_align();
                 // the field's outer layers under it, in the state egui draws it in (the 0.8.3 spec,
                 // E10)
-                let mut state = pass::pass_state(ui, button_id);
-                if open {
-                    state |= WidgetState::OPEN;
-                }
-                let resolved = atlas.resolved(ui.ctx());
                 let field = resolved.map(|r| r.combo_box.field(state));
                 let mut look = look;
                 if let Some((r, field)) = resolved.zip(field.as_ref()) {
@@ -1474,7 +1477,8 @@ impl Sides {
 }
 
 /// An open arrow in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
-/// its `paint_default_icon`) of the stated arrow size, stroked in the state's `fg_stroke`:
+/// its `paint_default_icon`) of the stated arrow size, stroked in the colour `combo_box.chevron`
+/// states for the state ([`Ink`]), else in the state's `fg_stroke`:
 /// the glyph KDE, GNOME and Windows draw (`docs/platform-facts.md` §2.24, `arrow_icon_size`),
 /// where egui fills a triangle. The theme's `marks.arrow` in a square of
 /// `combo_box.chevron(NONE)`'s size at its stroke width where it states one ([`Arrow`]), else
@@ -1488,7 +1492,7 @@ fn paint_chevron(
     rect: egui::Rect,
     visuals: &egui::style::WidgetVisuals,
     grow: f32,
-    (column_centre, arrow): (Option<f32>, Option<&Arrow>),
+    (column_centre, (arrow, ink)): (Option<f32>, (Option<&Arrow>, Option<Ink>)),
 ) -> egui::Rect {
     let side = egui::vec2(rect.width() + grow, rect.height() + grow);
     let centre = egui::pos2(
@@ -1496,9 +1500,43 @@ fn paint_chevron(
         rect.center().y,
     );
     let place = egui::Rect::from_center_size(centre, side);
-    ui.painter().add(match arrow {
-        Some(arrow) => arrow.shape(ui.ctx(), place, 0.0, visuals.fg_stroke),
-        None => marks::chevron(place, 0.0, visuals.fg_stroke),
+    let mut painter = ui.painter().clone();
+    let mut stroke = visuals.fg_stroke;
+    if let Some(ink) = ink {
+        stroke.color = ink.color;
+        if let Some((_, before)) = fade::outer_fade(ui).filter(|_| ink.own_disabled) {
+            painter.set_opacity(before);
+        }
+    }
+    painter.add(match arrow {
+        Some(arrow) => arrow.shape(ui.ctx(), place, 0.0, stroke),
+        None => marks::chevron(place, 0.0, stroke),
     });
     place
+}
+
+/// The colour `combo_box.chevron` states for the arrow in one state.
+#[derive(Clone, Copy)]
+struct Ink {
+    color: egui::Color32,
+    /// Whether it is a disabled look of its own, which takes no fade over it.
+    own_disabled: bool,
+}
+
+impl Ink {
+    /// The arrow's of the drop-down `button` in `state`; `None` where `r` states no colour.
+    fn of(
+        ui: &egui::Ui,
+        button: egui::Id,
+        r: &NtResolvedTheme,
+        state: WidgetState,
+    ) -> Option<Self> {
+        let look = |q: WidgetState| r.combo_box.chevron(q);
+        let own = reads::icon(&look(state))?;
+        let id = button.with("chevron");
+        Some(Self {
+            color: marks::color(ui.ctx(), id, r, state, look, own),
+            own_disabled: !ui.is_enabled() && fade::own_disabled_icon(state, look),
+        })
+    }
 }
