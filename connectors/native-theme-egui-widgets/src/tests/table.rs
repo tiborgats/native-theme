@@ -477,6 +477,22 @@ fn the_rows_and_the_header_are_the_stated_heights() -> TestResult {
     Ok(())
 }
 
+/// A header the theme states neither a height nor a padding for is a row, as in 0.8.2: windows-11
+/// states a row's 40 alone, and the title's cell is as high as a row's.
+#[test]
+fn a_header_without_a_height_is_a_row() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let ctx = installed(&theme);
+    let (_, d) = drawn_at(&ctx, idle(), true, None);
+    let row = d.rows.first().ok_or("a row")?.rect.height();
+    let title = d.titles.first().ok_or("a title")?.rect.height();
+    assert_eq!(row, 40.0, "a row");
+    // the header holds the line under it, a separator's where the theme states nothing of a grid
+    let line = light(&theme).separator.thickness;
+    assert_eq!(title + line, row, "the header");
+    Ok(())
+}
+
 /// The header starts at the frame's inside, its line and its padding below where the table is
 /// added, and nothing lies between them.
 #[test]

@@ -1,6 +1,9 @@
 //! [`fade_as_one`]: a disabled control faded as one widget over what lies under it.
 
 use native_theme_egui::egui;
+use native_theme_egui::native_theme::{IconStated, IconStyle, TextStyle};
+
+use crate::reads;
 
 /// Disables `ui` for a control faded as one widget over `ground`, the colour under it, as a
 /// platform that dims by opacity fades it: libadwaita's `filter: Opacity(..)` on the whole
@@ -53,6 +56,53 @@ pub(crate) fn fade_as_one_under(
     fade_cells(visuals, ground, alpha);
     visuals.disabled_alpha = alpha;
     ui.set_opacity(opacity);
+}
+
+/// Whether the theme gives a disabled item's label a colour of its own, `disabled` against the
+/// resting item's `rest`: that colour is final, and the row it is in keeps no fade over it; where
+/// it is the resting one, or none is stated, the fade is what dims the row
+/// (`docs/platform-facts.md` §2.1.6: a platform dims by one of the two).
+pub(crate) fn own_disabled_label(rest: &TextStyle, disabled: &TextStyle) -> bool {
+    let own = reads::text_color_of(disabled);
+    own.is_some() && own != reads::text_color_of(rest)
+}
+
+/// The opacity a disabled row's icon takes in a row that keeps no fade ([`unfaded`]): `alpha`,
+/// the fade's, where the theme draws the `disabled` icon as the resting one's `rest`, and 1 where
+/// it dims the icon itself, by a colour, an opacity or its greys.
+pub(crate) fn icon_alpha(rest: &IconStyle, disabled: &IconStyle, alpha: f32) -> f32 {
+    let white = egui::Color32::WHITE;
+    let look = |i: &IconStyle| {
+        let mode = i.stated.contains(IconStated::RENDERING_MODE);
+        let mode = mode.then_some(i.rendering_mode);
+        (reads::icon(i), reads::at_icon_opacity(white, i), mode)
+    };
+    if look(rest) == look(disabled) {
+        alpha
+    } else {
+        1.0
+    }
+}
+
+/// `add`, an item row laid in `ui`, painted at the opacity `ui` had before the fade its
+/// [`outer_fade`] `taken` tells, which no widget in the row adds again; `add` is handed that
+/// fade's alpha, for a part the theme dims by nothing else, and 1 where `taken` is `None`, `ui`
+/// then left as it is.
+pub(crate) fn unfaded<R>(
+    ui: &mut egui::Ui,
+    taken: Option<(f32, f32)>,
+    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+) -> R {
+    let Some((alpha, before)) = taken else {
+        return add(ui, 1.0);
+    };
+    let (opacity, own) = (ui.opacity(), ui.visuals().disabled_alpha());
+    ui.set_opacity(before);
+    ui.visuals_mut().disabled_alpha = 1.0;
+    let shown = add(ui, alpha);
+    ui.visuals_mut().disabled_alpha = own;
+    ui.set_opacity(opacity);
+    shown
 }
 
 /// The resting cells' colours composed over what lies under them and faded by `alpha` over

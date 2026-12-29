@@ -8,9 +8,9 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
-use super::{Current, current_key, current_row, item_label, list_row};
+use super::{Current, current_key, current_row, disabled_fade, item_label, list_row};
 use crate::highlight::Highlight;
-use crate::{reads, text};
+use crate::{fade, reads, text};
 
 /// A row of a colour's drop-down, `color` its colour and `selected` whether it is the chosen one
 /// ([`ComboBox::selected_color`](super::ComboBox::selected_color)).
@@ -70,8 +70,23 @@ pub(super) fn draw(
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let response = match r.and_then(|r| Some((r, r.combo_box.swatch?))) {
-        Some((r, swatch)) => swatch_row(ui, r, &swatch, selected, words, color),
-        None => plain_row(ui, r, keyed, selected, words, color),
+        Some((r, swatch)) => {
+            let label = |state| r.list.item_label(state);
+            let own =
+                fade::own_disabled_label(&label(WidgetState::NONE), &label(WidgetState::DISABLED));
+            // over a colour the words are in the one read best on it, which no state changes
+            let taken = fade::outer_fade(ui).filter(|_| own && color.is_none());
+            fade::unfaded(ui, taken, |ui, _| {
+                swatch_row(ui, r, &swatch, selected, words, color)
+            })
+        }
+        None => {
+            let taken = r.and_then(|r| disabled_fade(ui, r));
+            fade::unfaded(ui, taken, |ui, alpha| {
+                let color = color.map(|color| color.gamma_multiply(alpha));
+                plain_row(ui, r, keyed, selected, words, color)
+            })
+        }
     };
     response.widget_info(|| {
         let name = match color {

@@ -36,7 +36,7 @@ use native_theme_egui::{
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
-use crate::{layers, marks, motion, reads, scope, text, views};
+use crate::{fade, layers, marks, motion, reads, scope, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -447,6 +447,7 @@ impl<'a> Table<'a> {
             sort_indicator,
             selection,
             list,
+            fade: fade::outer_fade(ui),
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -502,6 +503,8 @@ struct Given {
     selection: Option<Selection>,
     /// [`Table::list_view`].
     list: bool,
+    /// The fade the disabled `Ui` the table is in gave its painter ([`fade::outer_fade`]).
+    fade: Option<(f32, f32)>,
 }
 
 impl Given {
@@ -1968,6 +1971,7 @@ fn show_themed<R>(
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
+            fade: given.fade.filter(|_| own_disabled_label(r)),
             row_height: row_height(ui, r),
             header_height: header.0,
             header_overrun: header.1,
@@ -3278,11 +3282,17 @@ fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
 }
 
 /// [`Look::header_height`] and [`Look::header_overrun`] in the table's scope `ui`: a stated
-/// height holds the line under the header, a padding does not.
+/// height holds the line under the header, a padding does not. A header that states neither a
+/// height nor a padding above and below is a row (windows-11: 40).
 fn header_height(ui: &egui::Ui, r: &ResolvedTheme) -> (f32, f32) {
     let q = query(WidgetState::NONE, false);
     let rule = ui.visuals().table.header_stroke.width;
-    inner_height(ui, r, &r.list.header(q), &r.list.header_label(q), rule)
+    let mut header = r.list.header(q);
+    if let ([None, _, None, _], None) = (native_theme_egui::padding_of(&header), header.min_size[1])
+    {
+        header.min_size[1] = r.list.row(q).min_size[1];
+    }
+    inner_height(ui, r, &header, &r.list.header_label(q), rule)
 }
 
 /// What a themed table reads once.
@@ -3398,6 +3408,9 @@ impl Themed {
 /// The look a [`Table`]'s titles and rows are drawn in, handed to [`Table::show`]'s closure.
 pub struct Look {
     themed: Option<Themed>,
+    /// The fade [`Look::body`] takes back from the rows of a table in a disabled `Ui`: where the
+    /// theme states the disabled label another colour ([`own_disabled_label`]).
+    fade: Option<(f32, f32)>,
     row_height: f32,
     header_height: f32,
     header_overrun: f32,
@@ -3802,6 +3815,7 @@ impl Look {
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
             themed: None,
+            fade: None,
             row_height: own,
             header_height: own,
             header_overrun: 0.0,
@@ -4243,7 +4257,8 @@ impl Look {
     }
 
     /// The inner height of the header, for `TableBuilder::header`: `list.header`'s stated
-    /// height less the cell margin and the line under the header, else its label's line box
+    /// height, or `list.row`'s where the header states neither a height nor a padding above and
+    /// below, less the cell margin and the line under the header; else its label's line box
     /// with its own padding less the margin. Without an atlas, `interact_size.y`.
     #[must_use]
     pub fn header_height(&self) -> f32 {
@@ -4888,6 +4903,10 @@ impl Look {
         let mut view = WidgetState::NONE;
         if !ui.is_enabled() {
             view = view.union(WidgetState::DISABLED);
+        }
+        if let Some((_, opacity)) = self.fade {
+            ui.set_opacity(opacity);
+            ui.visuals_mut().disabled_alpha = 1.0;
         }
         if !self.focused {
             view = view.union(WidgetState::UNFOCUSED_VIEW);
@@ -5538,9 +5557,15 @@ impl Rows<'_> {
         let text = r.and_then(|r| {
             reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
         });
+        let own = r.is_some_and(own_disabled_label);
         let look = self.look;
         let mut response = self.lay(row, false, true, |row| {
-            add(&mut DisabledRow { row, text, look });
+            add(&mut DisabledRow {
+                row,
+                text,
+                own,
+                look,
+            });
         });
         for flag in [
             Flags::ENABLED,
@@ -6557,6 +6582,9 @@ pub struct DisabledRow<'r, 'a, 'b> {
     row: &'r mut TableRow<'a, 'b>,
     /// `list.item_label(DISABLED)`'s colour, where stated.
     text: Option<egui::Color32>,
+    /// Whether that colour is not the resting label's, so that nothing fades over it
+    /// ([`own_disabled_label`]).
+    own: bool,
     /// The table's look, which reads from right to left or not and measures the cells.
     look: &'r Look,
 }
@@ -6572,18 +6600,32 @@ impl DisabledRow<'_, '_, '_> {
     }
 
     /// The next cell, as `TableRow::col`, `add`'s widgets disabled and its text in
-    /// `list.item_label(DISABLED)`'s colour.
+    /// `list.item_label(DISABLED)`'s colour, dimmed once: by that colour where it is not the
+    /// resting label's, else by egui's fade (`Visuals::disabled_alpha`), the cell's own or, in a
+    /// table in a disabled `Ui`, that `Ui`'s.
     pub fn col(&mut self, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {
-        let text = self.text;
+        let (text, own) = (self.text, self.own);
         self.row.col(|ui| {
             if let Some(text) = text {
                 let entry = &mut ui.visuals_mut().widgets.noninteractive;
                 entry.fg_stroke.color = text;
             }
-            ui.disable();
+            if ui.is_enabled() {
+                if own {
+                    ui.visuals_mut().disabled_alpha = 1.0;
+                }
+                ui.disable();
+            }
             add(ui);
         })
     }
+}
+
+/// Whether a plain row's disabled label has a colour of its own ([`fade::own_disabled_label`]).
+fn own_disabled_label(r: &ResolvedTheme) -> bool {
+    let [rest, disabled] =
+        [WidgetState::NONE, WidgetState::DISABLED].map(|q| r.list.item_label(query(q, false)));
+    fade::own_disabled_label(&rest, &disabled)
 }
 
 /// A row's AccessKit node, on the first cell's: a row, selected or not, disabled where the

@@ -176,6 +176,12 @@
 //! `SelectedDisabled` scope: where the theme states no disabled fill for the
 //! checked circle (`radio.indicator`), it is its checked self, the checked fill
 //! and its dot, faded.
+//!
+//! A disabled item row, a [`menu::Item`], a [`list::CheckRow`], a table's or a list's, a side
+//! bar's or a drop-down's, is dimmed exactly once: where the theme gives the disabled label
+//! another colour than the resting one's, the label is that colour and the fade is taken back
+//! from the row, which leaves it on an icon the theme states no other look for; where it gives
+//! the resting colour, the fade alone dims the row, in a disabled view as in an enabled one.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]

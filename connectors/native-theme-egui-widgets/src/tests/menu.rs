@@ -139,7 +139,7 @@ fn menu_item_states_take_each_look() -> TestResult {
 }
 
 /// The texture and tint of the one image of 16 points painted in a pass.
-fn picture(out: &egui::FullOutput) -> Option<(egui::TextureId, egui::Color32)> {
+pub(super) fn picture(out: &egui::FullOutput) -> Option<(egui::TextureId, egui::Color32)> {
     rects(out).into_iter().find_map(|s| {
         let texture = s.brush.as_ref()?.fill_texture_id;
         (texture != egui::TextureId::default()).then_some((texture, s.fill))
@@ -2254,7 +2254,7 @@ fn one_row_of_a_menu_is_highlighted() -> TestResult {
 }
 
 /// The colour the first letter of the text `text` is painted in, with the opacity of its painter.
-fn ink(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
+pub(super) fn ink(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
     flat(&out.shapes).into_iter().find_map(|s| match s {
         egui::Shape::Text(t) if t.galley.text() == text => {
             let row = t.galley.rows.first()?;

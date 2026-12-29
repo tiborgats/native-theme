@@ -43,6 +43,8 @@ mod dialog;
 mod dialog_keys;
 mod dialog_measure;
 mod dialog_width;
+#[cfg(feature = "tables")]
+mod disabled_rows;
 mod drawn;
 mod edges;
 mod field_escape;

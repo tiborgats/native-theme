@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{ThemeAtlas, padding_of};
 
 use crate::highlight::Highlight;
-use crate::{menu, reads, text};
+use crate::{fade, menu, reads, text};
 
 /// A row of a list whose item can be checked: a check box before its text, as a `QListView`
 /// draws a checkable item.
@@ -149,20 +149,37 @@ fn own(ui: &egui::Ui, state: WidgetState) -> Highlight {
 
 impl egui::Widget for CheckRow<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let CheckRow {
-            checked,
-            text,
-            selected,
-            view_focused,
-        } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let themed = atlas
             .as_ref()
             .and_then(|atlas| atlas.resolved(ui.ctx()))
             .and_then(|r| Place::of(r, query(WidgetState::NONE)).map(|place| (r, place)));
         let Some((r, place)) = themed else {
-            return ui.checkbox(checked, text);
+            return ui.checkbox(self.checked, self.text);
         };
+        let [rest, disabled] =
+            [WidgetState::NONE, WidgetState::DISABLED].map(|q| r.list.item_label(query(q)));
+        let own = fade::own_disabled_label(&rest, &disabled);
+        let taken = fade::outer_fade(ui).filter(|_| own);
+        fade::unfaded(ui, taken, |ui, alpha| self.themed(ui, r, place, alpha))
+    }
+}
+
+impl CheckRow<'_> {
+    /// The row under `r`, its box in `place`, faded by `alpha`.
+    fn themed(
+        self,
+        ui: &mut egui::Ui,
+        r: &ResolvedTheme,
+        place: Place,
+        alpha: f32,
+    ) -> egui::Response {
+        let CheckRow {
+            checked,
+            text,
+            selected,
+            view_focused,
+        } = self;
         let rtl = r.context.direction == Direction::Rtl;
         let enabled = ui.is_enabled();
         let rest = query(WidgetState::NONE);
@@ -238,7 +255,10 @@ impl egui::Widget for CheckRow<'_> {
         } else {
             WidgetState::NONE
         };
+        let opacity = ui.opacity();
+        ui.multiply_opacity(alpha);
         menu::paint_check_box(ui, r, box_rect, (box_state, *checked));
+        ui.set_opacity(opacity);
         let words = r.list.item_label(query(state));
         let ink = reads::text_color_of(&words)
             .or_else(|| reads::text_color_of(&label))
