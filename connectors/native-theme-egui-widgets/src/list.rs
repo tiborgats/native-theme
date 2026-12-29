@@ -157,23 +157,13 @@ impl egui::Widget for CheckRow<'_> {
         let Some((r, place)) = themed else {
             return ui.checkbox(self.checked, self.text);
         };
-        let [rest, disabled] =
-            [WidgetState::NONE, WidgetState::DISABLED].map(|q| r.list.item_label(query(q)));
-        let own = fade::own_disabled_label(&rest, &disabled);
-        let taken = fade::outer_fade(ui).filter(|_| own);
-        fade::unfaded(ui, taken, |ui, alpha| self.themed(ui, r, place, alpha))
+        self.themed(ui, r, place)
     }
 }
 
 impl CheckRow<'_> {
-    /// The row under `r`, its box in `place`, faded by `alpha`.
-    fn themed(
-        self,
-        ui: &mut egui::Ui,
-        r: &ResolvedTheme,
-        place: Place,
-        alpha: f32,
-    ) -> egui::Response {
+    /// The row under `r`, its box in `place`.
+    fn themed(self, ui: &mut egui::Ui, r: &ResolvedTheme, place: Place) -> egui::Response {
         let CheckRow {
             checked,
             text,
@@ -255,10 +245,7 @@ impl CheckRow<'_> {
         } else {
             WidgetState::NONE
         };
-        let opacity = ui.opacity();
-        ui.multiply_opacity(alpha);
         menu::paint_check_box(ui, r, box_rect, (box_state, *checked));
-        ui.set_opacity(opacity);
         let words = r.list.item_label(query(state));
         let ink = reads::text_color_of(&words)
             .or_else(|| reads::text_color_of(&label))
@@ -286,7 +273,11 @@ impl CheckRow<'_> {
         )
         .unwrap_or(centred);
         let name = galley.text().to_owned();
-        ui.painter_at(rect).galley(egui::pos2(x, y), galley, ink);
+        let own = fade::own_disabled_label(state, |q| r.list.item_label(query(q)));
+        let taken = fade::outer_fade(ui).filter(|_| own.is_some());
+        fade::unfaded(ui, taken, |ui| {
+            ui.painter_at(rect).galley(egui::pos2(x, y), galley, ink);
+        });
         let on_now = *checked;
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, enabled, on_now, &name)

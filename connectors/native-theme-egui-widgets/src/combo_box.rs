@@ -746,7 +746,7 @@ fn list_row<'a>(
         // egui's `Button` puts its content where the `Ui`'s layout does
         scope = scope.layout(ui.layout().with_cross_align(egui::Align::Max));
     }
-    let taken = r.and_then(|r| disabled_fade(ui, r));
+    let outer = fade::outer_fade(ui);
     ui.scope_builder(scope, |ui| {
         // The id egui's `Button::atom_ui` gives the row: the scope's next.
         let id = ui.next_auto_id();
@@ -788,31 +788,32 @@ fn list_row<'a>(
         look.lay(ui.visuals_mut());
         let icon = r.list.item_icon(state);
         let words = item_label(r, state);
-        fade::unfaded(ui, taken, |ui, alpha| {
-            let dimmed = fade::icon_alpha(&r.list.item_icon(WidgetState::NONE), &icon, alpha);
-            let mut atoms = atoms.into_atoms();
-            atoms.map_images(|image| {
-                let image = reads::picture(image, (None, None), &icon);
-                let tint = image.image_options().tint;
-                image.tint(tint.gamma_multiply(dimmed))
-            });
-            if rtl {
-                button::from_right(&mut atoms);
+        let own_icon = fade::own_disabled_icon(state, |q| r.list.item_icon(q));
+        // the tints of the images the theme dims itself, which take no fade
+        let mut tints = Vec::new();
+        let mut atoms = atoms.into_atoms();
+        atoms.map_images(|image| {
+            let image = reads::picture(image, (None, None), &icon);
+            if own_icon {
+                tints.push(image.image_options().tint);
             }
-            let button =
-                egui::Button::selectable(selected, atoms).frame_when_inactive(qt && is_current);
-            reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
-        })
+            image
+        });
+        if rtl {
+            button::from_right(&mut atoms);
+        }
+        let button =
+            egui::Button::selectable(selected, atoms).frame_when_inactive(qt && is_current);
+        let first = text::next_shape(ui);
+        let response = text::settled(ui, Some(&words), |ui| ui.add(button));
+        if let Some((_, before)) = outer {
+            let label = fade::own_disabled_label(state, |q| item_label(r, q));
+            let opacity = (ui.opacity(), before);
+            fade::lift(ui.painter(), first, opacity, label, &tints);
+        }
+        reveal(response)
     })
     .inner
-}
-
-/// The fade to take back from a row of the open list in the disabled `ui`
-/// ([`fade::outer_fade`]): where the theme states its disabled label another colour
-/// ([`fade::own_disabled_label`]), `None` elsewhere.
-fn disabled_fade(ui: &egui::Ui, r: &NtResolvedTheme) -> Option<(f32, f32)> {
-    let [rest, disabled] = [WidgetState::NONE, WidgetState::DISABLED].map(|q| item_label(r, q));
-    fade::outer_fade(ui).filter(|_| fade::own_disabled_label(&rest, &disabled))
 }
 
 /// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the

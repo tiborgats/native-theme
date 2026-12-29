@@ -178,10 +178,12 @@
 //! and its dot, faded.
 //!
 //! A disabled item row, a [`menu::Item`], a [`list::CheckRow`], a table's or a list's, a side
-//! bar's or a drop-down's, is dimmed exactly once: where the theme gives the disabled label
-//! another colour than the resting one's, the label is that colour and the fade is taken back
-//! from the row, which leaves it on an icon the theme states no other look for; where it gives
-//! the resting colour, the fade alone dims the row, in a disabled view as in an enabled one.
+//! bar's or a drop-down's, is dimmed exactly once, part by part: where the theme gives the
+//! disabled label another colour than the resting one's, the label is that colour with no fade
+//! over it, and so an icon the theme dims itself; every other part takes the fade, and the label
+//! too where the theme gives it the resting colour, in a disabled view as in an enabled one. In a
+//! table's or a list's cell the label is the text in that colour, and an image and a text in
+//! another colour take the fade, in a disabled view the rows' fills and the grid's lines too.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]

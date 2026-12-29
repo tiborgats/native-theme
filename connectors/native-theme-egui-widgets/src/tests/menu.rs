@@ -2312,6 +2312,14 @@ fn a_disabled_item_is_dimmed_once() -> TestResult {
             }
         }
     }
+
+    // a disabled item's fill takes the fade beside a label of its own colour too
+    let red = egui::Color32::from_rgb(0xff, 0, 0);
+    let filled = "[[widgets.menu.rules]]\nstates = [\"disabled\"]\nitem.fill = \"#ff0000\"\n";
+    let ctx = installed(&patched_theme(Preset::Ios13, filled));
+    let (out, item) = response(&ctx, at(0.0), |ui| ui.add(Item::new("Open").enabled(false)));
+    let fill = fill_over(&out, item.rect).map(|s| s.fill);
+    assert_eq!(fill, Some(red.gamma_multiply(0.3)));
     Ok(())
 }
 

@@ -1610,12 +1610,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let mut frame = egui::Frame::new().inner_margin(margin);
     let fill = reads::fill(&part, "menu.item.fill", &mut unmapped);
     if let Some(fill) = fill {
-        frame = frame.fill(fill);
+        frame = frame.fill(dim(false, fill));
     }
     // the line inside the paddings, as egui's `ButtonStyle` lays one: a line that comes with a
     // hover moves nothing (`Frame::apply_stroke_and_expansion_without_layout_shift`)
     if let Some((width, color)) = reads::stroke_width_of(&part).zip(reads::stroke_color_of(&part)) {
-        let color = stroke_color_over(&part, color, fill);
+        let color = dim(false, stroke_color_over(&part, color, fill));
         frame = frame
             .apply_stroke_and_expansion_without_layout_shift(egui::Stroke::new(width, color), 0.0);
     }

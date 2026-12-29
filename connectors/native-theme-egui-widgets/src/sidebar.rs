@@ -60,8 +60,8 @@ impl<'a> SidebarItem<'a> {
         }
     }
 
-    /// The icon before the text, in `sidebar.item_icon`'s size where the theme states one, and its
-    /// colour as egui's tint where it states one.
+    /// The icon before the text, in `sidebar.item_icon`'s size where the theme states one, its
+    /// colour as egui's tint where it states one, and at its opacity.
     #[must_use]
     pub fn icon(mut self, icon: egui::Image<'a>) -> Self {
         self.icon = Some(icon);
@@ -414,13 +414,10 @@ impl<'a> Sidebar<'a> {
         // the view's `Ui` is no wrapping row: [`Sidebar::show`] wraps the view by `widest`
         let (laid, widest) = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
-                let [rest, disabled] =
-                    [WidgetState::NONE, WidgetState::DISABLED].map(|q| r.sidebar.item_label(q));
-                let own = fade::own_disabled_label(&rest, &disabled);
-                let taken = fade::outer_fade(ui).filter(|_| own);
+                let outer = fade::outer_fade(ui);
                 // its rows one under another, also in a row, in a vertical child
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
-                    let metrics = Metrics::of(ui, &lengths, r, taken);
+                    let metrics = Metrics::of(ui, &lengths, r, outer);
                     let at = (shown, current);
                     let laid = ui.vertical(|ui| bar.painted(ui, id, (atlas, r), &metrics, at));
                     let widest = metrics.widest.get();
@@ -571,10 +568,8 @@ impl<'a> Sidebar<'a> {
                 }
                 Entry::Item(item) => {
                     let ring = current == Some(index);
-                    let response = fade::unfaded(ui, metrics.fade, |ui, alpha| {
-                        let at = (view, ring, alpha);
-                        metrics.item(ui, (atlas, r), id.with(index), item, at)
-                    });
+                    let at = (view, ring);
+                    let response = metrics.item(ui, (atlas, r), id.with(index), item, at);
                     let animation = ui.style().scroll_animation;
                     laid.item(index, &response, (ui.clip_rect(), spacing, animation));
                     index = index.saturating_add(1);
@@ -1056,15 +1051,15 @@ struct Metrics {
     /// The widest row's least width laid so far: its contents with each text on one line, not
     /// cut short, and its paddings and margins.
     widest: std::cell::Cell<f32>,
-    /// The fade taken back from the items of a side bar in a disabled `Ui`
-    /// ([`fade::unfaded`]): where the theme states the disabled label another colour.
+    /// The fade of the side bar's disabled `Ui` ([`fade::outer_fade`]), taken back from an item's
+    /// label and from its icon, each where the theme states it a disabled look of its own.
     fade: Option<(f32, f32)>,
 }
 
 impl Metrics {
     /// `lengths` in `ui`: an unstated margin, least height or icon room adds nothing; an unstated
-    /// padding, icon size, icon gap or gap between rows is egui's own. `fade` is the one its
-    /// items take back.
+    /// padding, icon size, icon gap or gap between rows is egui's own. `fade` is the
+    /// calling `Ui`'s.
     fn of(ui: &egui::Ui, lengths: &Lengths, r: &ResolvedTheme, fade: Option<(f32, f32)>) -> Self {
         let own = ui.spacing();
         let p = lengths.padding;
@@ -1189,15 +1184,14 @@ impl Metrics {
         rect
     }
 
-    /// The item `item`, the row `id` in the side bar's `view`, the current one where `current`,
-    /// its icon dimmed by `alpha` where the theme dims a disabled one by nothing else.
+    /// The item `item`, the row `id` in the side bar's `view`, the current one where `current`.
     fn item(
         &self,
         ui: &mut egui::Ui,
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         id: egui::Id,
         item: SidebarItem<'_>,
-        (view, current, alpha): (View, bool, f32),
+        (view, current): (View, bool),
     ) -> egui::Response {
         let q = row_state(ui, id, item.selected, view);
         let s = &r.sidebar;
@@ -1263,14 +1257,15 @@ impl Metrics {
                 let style = s.item_icon(q);
                 let icon = match reads::icon(&style) {
                     Some(color) => icon.tint(color),
-                    None => icon,
+                    None => reads::picture(icon, (None, None), &style),
                 };
-                let enabled = s.item_icon(q.difference(WidgetState::DISABLED));
-                let tint = icon.image_options().tint;
-                let dimmed = tint.gamma_multiply(fade::icon_alpha(&enabled, &style, alpha));
-                icon.tint(dimmed).paint_at(ui, at);
+                let own = fade::own_disabled_icon(q, |q| s.item_icon(q));
+                fade::unfaded(ui, self.fade.filter(|_| own), |ui| icon.paint_at(ui, at));
             }
-            self.letter(ui, (fill, from), galley, &style);
+            let own = fade::own_disabled_label(q, |q| s.item_label(q)).is_some();
+            fade::unfaded(ui, self.fade.filter(|_| own), |ui| {
+                self.letter(ui, (fill, from), galley, &style);
+            });
         }
         speak(&response, &item.text, item.selected);
         response

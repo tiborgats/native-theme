@@ -1,7 +1,7 @@
 //! [`fade_as_one`]: a disabled control faded as one widget over what lies under it.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{IconStated, IconStyle, TextStyle};
+use native_theme_egui::native_theme::{IconStated, IconStyle, TextStyle, WidgetState};
 
 use crate::reads;
 
@@ -58,51 +58,114 @@ pub(crate) fn fade_as_one_under(
     ui.set_opacity(opacity);
 }
 
-/// Whether the theme gives a disabled item's label a colour of its own, `disabled` against the
-/// resting item's `rest`: that colour is final, and the row it is in keeps no fade over it; where
-/// it is the resting one, or none is stated, the fade is what dims the row
+/// The colour a disabled item's label, `label` at `state`, has of its own: that colour is final,
+/// and the label takes no fade over it. `None` where it is the resting label's or the enabled
+/// one's of the same state, or where none is stated: the fade is then what dims it
 /// (`docs/platform-facts.md` §2.1.6: a platform dims by one of the two).
-pub(crate) fn own_disabled_label(rest: &TextStyle, disabled: &TextStyle) -> bool {
-    let own = reads::text_color_of(disabled);
-    own.is_some() && own != reads::text_color_of(rest)
+pub(crate) fn own_disabled_label(
+    state: WidgetState,
+    label: impl Fn(WidgetState) -> TextStyle,
+) -> Option<egui::Color32> {
+    let color = |q| reads::text_color_of(&label(q));
+    let enabled = state.difference(WidgetState::DISABLED);
+    color(state).filter(|&own| {
+        [WidgetState::NONE, enabled]
+            .into_iter()
+            .all(|q| color(q) != Some(own))
+    })
 }
 
-/// The opacity a disabled row's icon takes in a row that keeps no fade ([`unfaded`]): `alpha`,
-/// the fade's, where the theme draws the `disabled` icon as the resting one's `rest`, and 1 where
-/// it dims the icon itself, by a colour, an opacity or its greys.
-pub(crate) fn icon_alpha(rest: &IconStyle, disabled: &IconStyle, alpha: f32) -> f32 {
-    let white = egui::Color32::WHITE;
-    let look = |i: &IconStyle| {
+/// Whether the theme dims a disabled item's icon, `icon` at `state`, itself, by a colour, an
+/// opacity or its greys: the icon then takes no fade over it. Decided apart from the label's
+/// ([`own_disabled_label`]).
+pub(crate) fn own_disabled_icon(
+    state: WidgetState,
+    icon: impl Fn(WidgetState) -> IconStyle,
+) -> bool {
+    let look = |q| {
+        let i = icon(q);
         let mode = i.stated.contains(IconStated::RENDERING_MODE);
         let mode = mode.then_some(i.rendering_mode);
-        (reads::icon(i), reads::at_icon_opacity(white, i), mode)
+        let opacity = reads::at_icon_opacity(egui::Color32::WHITE, &i);
+        (reads::icon(&i), opacity, mode)
     };
-    if look(rest) == look(disabled) {
-        alpha
-    } else {
-        1.0
-    }
+    let (own, enabled) = (look(state), state.difference(WidgetState::DISABLED));
+    own != look(WidgetState::NONE) && own != look(enabled)
 }
 
-/// `add`, an item row laid in `ui`, painted at the opacity `ui` had before the fade its
-/// [`outer_fade`] `taken` tells, which no widget in the row adds again; `add` is handed that
-/// fade's alpha, for a part the theme dims by nothing else, and 1 where `taken` is `None`, `ui`
-/// then left as it is.
+/// `add`, a part of a disabled row with a disabled look of its own, painted in `ui` at the
+/// opacity `ui` had before the fade its [`outer_fade`] `taken` tells; where `taken` is `None`
+/// at the opacity `ui` has.
 pub(crate) fn unfaded<R>(
     ui: &mut egui::Ui,
     taken: Option<(f32, f32)>,
-    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+    add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let Some((alpha, before)) = taken else {
-        return add(ui, 1.0);
-    };
-    let (opacity, own) = (ui.opacity(), ui.visuals().disabled_alpha());
-    ui.set_opacity(before);
-    ui.visuals_mut().disabled_alpha = 1.0;
-    let shown = add(ui, alpha);
-    ui.visuals_mut().disabled_alpha = own;
+    let opacity = ui.opacity();
+    if let Some((_, before)) = taken {
+        ui.set_opacity(before);
+    }
+    let shown = add(ui);
     ui.set_opacity(opacity);
     shown
+}
+
+/// Takes the fade back from the parts of a disabled row that have a disabled look of their own,
+/// in the shapes painted on `painter`'s layer from `first` on at the opacity `faded`, which
+/// would be `before` without it: the text in the colour `label` ([`own_disabled_label`]) and the
+/// images in one of the tints `pictures` ([`own_disabled_icon`]). Every other shape keeps it, a
+/// text in another colour, an image, a fill and a line. For what is painted by the application
+/// or by an egui widget as a whole, whose painter fades every part alike; [`unfaded`] is for a
+/// part painted by itself.
+pub(crate) fn lift(
+    painter: &egui::Painter,
+    first: egui::layers::ShapeIdx,
+    (faded, before): (f32, f32),
+    label: Option<egui::Color32>,
+    pictures: &[egui::Color32],
+) {
+    let back = |color: egui::Color32| (color.gamma_multiply(faded), color.gamma_multiply(before));
+    let label = label.map(back);
+    let pictures: Vec<_> = pictures.iter().copied().map(back).collect();
+    if faded == before || (label.is_none() && pictures.is_empty()) {
+        return;
+    }
+    painter.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(painter.layer_id());
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                lift_shape(&mut drawn.shape, label, &pictures);
+            });
+        }
+    });
+}
+
+/// [`lift`] of one shape, each colour given as painted and as it is without the fade.
+fn lift_shape(
+    shape: &mut egui::Shape,
+    label: Option<(egui::Color32, egui::Color32)>,
+    pictures: &[(egui::Color32, egui::Color32)],
+) {
+    let picture = |tint: egui::Color32| pictures.iter().copied().find(|(faded, _)| *faded == tint);
+    let part = match shape {
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                lift_shape(shape, label, pictures);
+            }
+            None
+        }
+        egui::Shape::Text(_) => label,
+        egui::Shape::Rect(rect) if rect.brush.is_some() => picture(rect.fill),
+        egui::Shape::Mesh(mesh) => mesh.vertices.first().and_then(|v| picture(v.color)),
+        _ => None,
+    };
+    if let Some((faded, own)) = part {
+        egui::epaint::shape_transform::adjust_colors(shape, move |color| {
+            if *color == faded {
+                *color = own;
+            }
+        });
+    }
 }
 
 /// The resting cells' colours composed over what lies under them and faded by `alpha` over

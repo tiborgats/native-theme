@@ -1971,7 +1971,7 @@ fn show_themed<R>(
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
-            fade: given.fade.filter(|_| own_disabled_label(r)),
+            fade: given.fade,
             row_height: row_height(ui, r),
             header_height: header.0,
             header_overrun: header.1,
@@ -3408,8 +3408,8 @@ impl Themed {
 /// The look a [`Table`]'s titles and rows are drawn in, handed to [`Table::show`]'s closure.
 pub struct Look {
     themed: Option<Themed>,
-    /// The fade [`Look::body`] takes back from the rows of a table in a disabled `Ui`: where the
-    /// theme states the disabled label another colour ([`own_disabled_label`]).
+    /// The fade of a disabled calling `Ui` ([`fade::outer_fade`]), which a row's label with a
+    /// disabled colour of its own does not take ([`Rows::lift_label`]).
     fade: Option<(f32, f32)>,
     row_height: f32,
     header_height: f32,
@@ -4904,10 +4904,6 @@ impl Look {
         if !ui.is_enabled() {
             view = view.union(WidgetState::DISABLED);
         }
-        if let Some((_, opacity)) = self.fade {
-            ui.set_opacity(opacity);
-            ui.visuals_mut().disabled_alpha = 1.0;
-        }
         if !self.focused {
             view = view.union(WidgetState::UNFOCUSED_VIEW);
         }
@@ -4936,8 +4932,16 @@ impl Look {
         let start = ui
             .ctx()
             .graphics_mut(|graphics| graphics.entry(layer).next_idx());
+        // a disabled cell's opacity and the one it would have enabled
+        let opacity = ui.opacity();
+        let faded = match self.fade {
+            Some((_, before)) => (opacity, before),
+            None if ui.is_enabled() => (opacity * ui.visuals().disabled_alpha(), opacity),
+            None => (opacity, opacity),
+        };
         Rows {
             start,
+            faded,
             row_lines: !ui.visuals().table.row_stroke.is_empty(),
             scroll: (spacing, ui.style().scroll_animation),
             above: Cell::new(None),
@@ -4966,6 +4970,11 @@ impl Look {
             return;
         };
         let layer = painter.layer_id();
+        // the line between two columns as the body's painter draws it, faded in a disabled `Ui`
+        let column = egui::Stroke::new(
+            self.column.width,
+            self.column.color.gamma_multiply(painter.opacity()),
+        );
         let shift = self.shift.get();
         let rise = self.rise.get();
         let ppp = (painter.pixels_per_point(), qt_raster(r));
@@ -5084,7 +5093,7 @@ impl Look {
                         };
                         let ([from, to], stroke) = (*points, *stroke);
                         let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
-                        if from.x == to.x && stroke == self.column && across_row {
+                        if from.x == to.x && stroke == column && across_row {
                             let rows = laid_rows;
                             let x = (from.x - shift.x, Rise::default());
                             drawn.shape = grid_line(x, rows, stroke, true, ppp);
@@ -5348,6 +5357,8 @@ pub struct Rows<'l> {
     /// The body's painter, under the scroll area's clip.
     painter: egui::Painter,
     disabled: bool,
+    /// The opacity a disabled row's cells are painted at, and the one they would be enabled.
+    faded: (f32, f32),
     /// The table's columns (`TableBody::widths`).
     columns: usize,
     /// What a row of a table without columns answers: an empty place at the body's start.
@@ -5557,15 +5568,9 @@ impl Rows<'_> {
         let text = r.and_then(|r| {
             reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
         });
-        let own = r.is_some_and(own_disabled_label);
         let look = self.look;
         let mut response = self.lay(row, false, true, |row| {
-            add(&mut DisabledRow {
-                row,
-                text,
-                own,
-                look,
-            });
+            add(&mut DisabledRow { row, text, look });
         });
         for flag in [
             Flags::ENABLED,
@@ -5581,6 +5586,26 @@ impl Rows<'_> {
             response.flags.set(flag, false);
         }
         response
+    }
+
+    /// Takes the fade back from the label of a disabled row, `selected` or not, its shapes those
+    /// from `first` on: the text in the colour the theme states for the disabled label, where
+    /// that is its own ([`fade::own_disabled_label`]). The rest of the row, an image or a text in
+    /// another colour, and in a disabled view its fills and the grid's lines, keeps it, as the
+    /// header does.
+    fn lift_label(&self, first: egui::layers::ShapeIdx, selected: bool) {
+        let Some(r) = self.look.themed.as_ref().and_then(Themed::theme) else {
+            return;
+        };
+        let mut state = WidgetState::DISABLED;
+        if selected {
+            state |= WidgetState::SELECTED;
+            if !self.look.focused {
+                state |= WidgetState::UNFOCUSED_VIEW;
+            }
+        }
+        let label = fade::own_disabled_label(state, |q| r.list.item_label(query(q, false)));
+        fade::lift(&self.painter, first, self.faded, label, &[]);
     }
 
     /// [`Rows::row`], of a disabled view or a `disabled` row of an enabled one.
@@ -5625,6 +5650,9 @@ impl Rows<'_> {
                 return self.no_cell.clone();
             }
             let _ = row.col(|_| {});
+        }
+        if disabled {
+            self.lift_label(slot, selected);
         }
         let index = row.index();
         let mut response = row.response();
@@ -6582,9 +6610,6 @@ pub struct DisabledRow<'r, 'a, 'b> {
     row: &'r mut TableRow<'a, 'b>,
     /// `list.item_label(DISABLED)`'s colour, where stated.
     text: Option<egui::Color32>,
-    /// Whether that colour is not the resting label's, so that nothing fades over it
-    /// ([`own_disabled_label`]).
-    own: bool,
     /// The table's look, which reads from right to left or not and measures the cells.
     look: &'r Look,
 }
@@ -6600,32 +6625,23 @@ impl DisabledRow<'_, '_, '_> {
     }
 
     /// The next cell, as `TableRow::col`, `add`'s widgets disabled and its text in
-    /// `list.item_label(DISABLED)`'s colour, dimmed once: by that colour where it is not the
-    /// resting label's, else by egui's fade (`Visuals::disabled_alpha`), the cell's own or, in a
-    /// table in a disabled `Ui`, that `Ui`'s.
+    /// `list.item_label(DISABLED)`'s colour, dimmed once: the text in that colour by it alone
+    /// where it is not the resting label's; everything else, an image or a text in another
+    /// colour, by egui's fade (`Visuals::disabled_alpha`), the cell's own or, in a table in a
+    /// disabled `Ui`, that `Ui`'s.
     pub fn col(&mut self, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {
-        let (text, own) = (self.text, self.own);
+        let text = self.text;
         self.row.col(|ui| {
             if let Some(text) = text {
                 let entry = &mut ui.visuals_mut().widgets.noninteractive;
                 entry.fg_stroke.color = text;
             }
             if ui.is_enabled() {
-                if own {
-                    ui.visuals_mut().disabled_alpha = 1.0;
-                }
                 ui.disable();
             }
             add(ui);
         })
     }
-}
-
-/// Whether a plain row's disabled label has a colour of its own ([`fade::own_disabled_label`]).
-fn own_disabled_label(r: &ResolvedTheme) -> bool {
-    let [rest, disabled] =
-        [WidgetState::NONE, WidgetState::DISABLED].map(|q| r.list.item_label(query(q, false)));
-    fade::own_disabled_label(&rest, &disabled)
 }
 
 /// A row's AccessKit node, on the first cell's: a row, selected or not, disabled where the
