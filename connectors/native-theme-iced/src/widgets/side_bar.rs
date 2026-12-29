@@ -10,7 +10,7 @@ use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::RowLook;
+use super::row::{Dim, RowLook};
 use super::rows::{
     Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame, focus_homes,
 };
@@ -99,6 +99,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let (inset, inner_radius) =
         frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
+    let dim = Dim::of(
+        r,
+        always,
+        |state| s.item_label(state),
+        |state| s.item_icon(state),
+    );
     let rows = row_states()
         .into_iter()
         .zip(item_homes)
@@ -107,6 +113,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?,
+                dim,
                 icon: MarkPaint::of(&s.item_icon(flags)),
             })
         })
@@ -132,7 +139,14 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     };
     let padding = crate::padding_with(&item, 0.0, DEFAULT_PADDING);
     let icon = s.item_icon(WidgetState::NONE);
-    let header = s.section_header(always);
+    // The header's style, an item's where it states no colour.
+    let header = |state: WidgetState| {
+        let header = s.section_header(state);
+        match text_color_of(&header) {
+            Some(_) => header,
+            None => s.item_label(state),
+        }
+    };
     let ring =
         |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
     let qt = matches!(
@@ -159,7 +173,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             icon_gap: s.icon_text_gap.unwrap_or_default(),
             icon_room: s.icon_room.unwrap_or_default(),
             gap: s.item_gap.unwrap_or_default(),
-            header: text_color_of(&header).or_else(|| text_color_of(&s.item_label(always))),
+            header: text_color_of(&header(always)),
+            header_dim: Dim::of(r, always, header, |state| s.item_icon(state)),
             ring: (
                 ring(WidgetState::FOCUSED)?,
                 ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,

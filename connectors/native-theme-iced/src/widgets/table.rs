@@ -25,8 +25,8 @@ use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{
-    Fitted, RowLook, at_a_frames_corner, fill_inside, inside, on_device_rows, over_the_parts,
-    paint_cell, paint_edge_rows, paint_row,
+    Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, on_device_rows,
+    over_the_parts, paint_cell, paint_row,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -437,7 +437,7 @@ fn header_index(selected: bool, pointer: usize) -> Option<usize> {
 /// What a column header draws in one state: its part, its title's colour,
 /// its sort arrow's paint and the line on its last column,
 /// `list.header_separator`'s fill in that state where stated (K152: over a
-/// hovered section's own fill).
+/// hovered section's own fill), else [`header_grid`]'s.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeaderPaint {
     pub(crate) part: Fitted,
@@ -508,12 +508,14 @@ pub(crate) struct TableLook {
     /// The headers' fades, where the theme states them.
     header_fades: Option<FadedPart>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
-    /// padding, none on a side it leaves unstated, plus its line on each
-    /// side.
+    /// padding, on a side it leaves unstated `list.row(NONE)`'s, else none,
+    /// plus its line on each side.
     pub(crate) header_padding: Padding,
-    /// The width of the header's bottom line.
+    /// The width of the header's bottom line, `separator.thickness` for
+    /// [`Self::header_foot`].
     pub(crate) header_line: f32,
-    /// `list.header(NONE).min_size[1]`, where stated.
+    /// `list.header(NONE).min_size[1]`, where stated; `list.row(NONE)`'s
+    /// where the header states neither it nor a side of its padding.
     pub(crate) min_header: Option<f32>,
     /// `list.header_min_section_size`, where stated: the least width of a
     /// header section sized to its contents (K1117, K1146).
@@ -523,6 +525,16 @@ pub(crate) struct TableLook {
     /// `list.header_separator(NONE).min_size[0]` (kde-breeze 1, K818), else
     /// `separator.thickness`.
     pub(crate) section_line: f32,
+    /// The colour of the line after the last section:
+    /// `list.header_separator`'s fill at rest, no line where unstated, as
+    /// the grid of such a theme has none after the last column.
+    rest_line: Option<Color>,
+    /// The colour of the line along the headers' foot, the empty rest's
+    /// too, where `list.header(NONE)` states no line: the grid's
+    /// ([`header_grid`]).
+    header_foot: Option<Color>,
+    /// What dims a disabled table's titles and sort arrows.
+    header_dim: Dim,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
@@ -640,6 +652,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     highlight_home,
                     Some(&l.item_label(query)),
                 )?,
+                dim: Dim::of(
+                    r,
+                    always,
+                    |state| l.item_label(table_query(state, alternate)),
+                    |state| l.item_icon(table_query(state, alternate)),
+                ),
                 icon: MarkPaint::default(),
             })
         })
@@ -677,14 +695,32 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 part: Fitted::of(&l.header(q(flags)), home)?,
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
-                line: fill_of(&l.header_separator(q(flags)), separator_home)?,
+                line: fill_of(&l.header_separator(q(flags)), separator_home)?
+                    .or_else(|| header_grid(l, q(flags)).map(crate::to_color)),
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    let rest_line = fill_of(
+        &l.header_separator(q(always)),
+        "list.header_separator(..; table).fill",
+    )?;
+    let header_dim = Dim::of(
+        r,
+        always,
+        |state| l.header_label(q(state)),
+        |state| l.sort_arrow(q(state)),
+    );
     let row = l.row(q(WidgetState::NONE));
-    let header = l.header(q(WidgetState::NONE));
+    let header = header_room(l);
     let header_look = Look::of(&header, "list.header(NONE)", None)?;
     let [line_top, line_right, line_bottom, line_left] = header_look.line_sides();
+    let header_foot = (!header.stated.contains(PartStated::STROKE))
+        .then(|| header_grid(l, q(always)).map(crate::to_color))
+        .flatten();
+    let line_bottom = match header_foot {
+        Some(_) => r.separator.thickness,
+        None => line_bottom,
+    };
     let stated = crate::padding_with(&header, 0.0, Padding::ZERO);
     let arrows = match l.ascending_arrow_up {
         None => None,
@@ -770,6 +806,9 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             Some(_) => return Err(Unmapped("list.header_separator(NONE).min_size")),
             None => r.separator.thickness,
         },
+        rest_line,
+        header_foot,
+        header_dim,
         rest: Fitted::of(
             &header_rest(l, q(always)),
             if enabled {
@@ -825,6 +864,27 @@ pub(crate) fn edge_tint(
         | POINTER.get(chosen.pointer).copied()?
         | VIEW.get(chosen.view).copied()?;
     list.selected_edge_fill(table_query(flags, chosen.alternate), scale, edge, cover)
+}
+
+/// The colour of a header's lines the theme does not state: the grid's, but
+/// where the theme says its tables show no grid.
+fn header_grid(l: &ListWidget, query: ListQuery) -> Option<native_theme::Color> {
+    let disabled = query.state.contains(WidgetState::DISABLED);
+    let color = l.grid_color_disabled.filter(|_| disabled);
+    (l.grid_shown != Some(false)).then_some(color.unwrap_or(l.grid_color))
+}
+
+/// The table's header at rest as it is laid out: `list.header(NONE)`, what
+/// it does not state of its room taken from the rows, over whose columns it
+/// stands: a side of its padding from `list.row(NONE)`, its least height
+/// too where it states no side of a padding of its own.
+fn header_room(l: &ListWidget) -> PartStyle {
+    let mut header = l.header(table_query(WidgetState::NONE, false));
+    let row = l.row(table_query(WidgetState::NONE, false));
+    if header.min_size[1].is_none() && crate::padding_of(&header) == [None; 4] {
+        header.min_size[1] = row.min_size[1];
+    }
+    crate::mapping::padded_as(header, &row)
 }
 
 /// `list.header_rest` at `query`, with the header's fill and stroke at
@@ -1055,7 +1115,11 @@ where
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
 /// `separator.thickness`, stands on each header's last column but the
-/// last one's. A header is at least
+/// last one's. Of what the theme does not state of a header, its padding is
+/// `list.row(NONE)`'s and, unless it states a padding, its least height too;
+/// its foot's line, `separator.thickness` wide, and the lines between two
+/// titles are in the grid's colour where the theme does not hide the grid.
+/// A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
 /// sends [`Table::on_sort`]'s message (KDE's header flips its sort only
@@ -3152,11 +3216,14 @@ where
                         // The line between two sections stands over the
                         // first's bottom line, the one after the last over
                         // the rest's.
-                        let foot = above_bottom_line(
-                            if inner { part } else { &look.rest },
-                            section.y + section.height,
-                            look.qt_lines,
-                        );
+                        let foot = match look.header_foot {
+                            Some(_) => look.header_line,
+                            None => above_bottom_line(
+                                if inner { part } else { &look.rest },
+                                section.y + section.height,
+                                look.qt_lines,
+                            ),
+                        };
                         // The lines are placed where the window shows them,
                         // the header scrolled with the cells: their pixels
                         // are the window's.
@@ -3176,12 +3243,10 @@ where
                         part.paint(renderer, drawn, clip, frame, look.inner_radius);
                         // The line after the last section is the empty
                         // rest's own, in the rest's state (F5, K429).
-                        let color = if inner {
-                            paint.line
-                        } else {
-                            look.headers.first().and_then(|rest| rest.line)
-                        };
-                        let text = paint.text.map_or(style.text_color, ink);
+                        let color = if inner { paint.line } else { look.rest_line };
+                        let undimmed = paint.text.map_or(style.text_color, ink);
+                        let text = look.header_dim.ink(undimmed);
+                        let arrow_paint = look.header_dim.icon(paint.arrow, false);
                         let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
                             (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
                             (Some(Sort::Descending), Some(arrows)) => Some(&arrows.descending),
@@ -3246,8 +3311,8 @@ where
                                 arrow.draw(
                                     renderer,
                                     Point::new(x, y),
-                                    paint.arrow.over(text),
-                                    paint.arrow.opacity,
+                                    arrow_paint.over(undimmed),
+                                    arrow_paint.opacity,
                                     clip,
                                 );
                             }
@@ -3257,7 +3322,15 @@ where
                     // rest's bottom line (K163: device 599 and 600 on rows
                     // 57 and 58 at 2), over the rest's fill as a section's
                     // lines stand over its own.
-                    if let Some((line, color)) = rest_line {
+                    let header_foot = look.header_foot.map(|color| {
+                        let line = Rectangle {
+                            y: whole.y + (whole.height - look.header_line).max(0.0),
+                            height: look.header_line,
+                            ..whole
+                        };
+                        (line, color)
+                    });
+                    for (line, color) in rest_line.into_iter().chain(header_foot) {
                         renderer.with_layer(clip, |renderer| {
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         });
@@ -3423,10 +3496,13 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
         let cornered = at_a_frames_corner(laid, clip, frame, look.inner_radius);
         if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
-            over_the_parts(renderer, cornered, clip, |renderer| {
-                paint_edge_rows(renderer, inside, view, scale, |edge, cover| {
-                    edge_tint(look, chosen, scale, edge, cover)
-                });
+            let rows = edge_rows(inside, view, scale, |edge, cover| {
+                edge_tint(look, chosen, scale, edge, cover)
+            });
+            over_the_parts(renderer, cornered && !rows.is_empty(), clip, |renderer| {
+                for (quad, color) in rows {
+                    renderer.fill_quad(quad, color);
+                }
             });
         }
         cornered
@@ -3802,26 +3878,27 @@ where
                 });
                 let cornered =
                     self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
-                over_the_parts(renderer, cornered, clip, |renderer| {
-                    if let (Some((element, child)), Some(content)) =
-                        (content, column.children().next())
-                    {
+                let content = content.zip(column.children().next());
+                let focus = current
+                    .filter(|(row, at, _)| (*row, *at) == (r, c))
+                    .and_then(|(_, _, key)| cell_focus_index(alternate, chosen, pointer, key))
+                    .and_then(|i| row_look.focus.get(i)?.as_ref());
+                let any = content.is_some() || focus.is_some() || self.grid.is_some();
+                over_the_parts(renderer, cornered && any, clip, |renderer| {
+                    if let Some(((element, child), content)) = content {
                         element.as_widget().draw(
                             child,
                             renderer,
                             theme,
                             &renderer::Style {
-                                text_color: paint.look.text().map_or(style.text_color, ink),
+                                text_color: paint.label(style.text_color),
                             },
                             content,
                             cursor,
                             &clip,
                         );
                     }
-                    if let Some((_, _, key)) = current.filter(|(row, at, _)| (*row, *at) == (r, c))
-                        && let Some(Some(focus)) = cell_focus_index(alternate, chosen, pointer, key)
-                            .and_then(|i| row_look.focus.get(i))
-                    {
+                    if let Some(focus) = focus {
                         paint_row(renderer, inside, clip, frame, look.inner_radius, focus);
                     }
                     if let Some(line) = self.grid {

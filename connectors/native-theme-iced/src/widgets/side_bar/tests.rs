@@ -10,7 +10,9 @@ use native_theme::{Preset, Stroke, ThemeContext};
 use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
-use crate::widgets::list::tests::{clicked_in_turn, press_at, release_at, wait_of};
+use crate::widgets::list::tests::{
+    assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, wait_of,
+};
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
@@ -68,6 +70,31 @@ fn three(
         selected,
         None,
     )
+}
+
+/// Under every preset, light and dark, every row's label of a side bar keeps
+/// its own clip on wgpu, as a list's rows do
+/// (`no_row_of_a_list_is_cut_by_anothers_layer`).
+#[test]
+fn no_row_of_a_side_bar_is_cut_by_anothers_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for (selected, scale) in [(0, 1.0), (1, 1.25), (2, 0.75)] {
+                let (mut window, _) = three(&r, selected)?;
+                let moved = window.moved_clips(scale)?;
+                if !moved.is_empty() {
+                    faults.push(format!(
+                        "{preset:?} {:?}, {selected} selected at {scale}: {moved:?}",
+                        r.context.scheme
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
 }
 
 /// The side bar's box and each node of its rows and headers.
@@ -1145,6 +1172,85 @@ fn a_disabled_side_bar_asks_every_part_so() -> TestResult {
     let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
     assert!(!window.event(down, at(first)).captured);
     assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
+/// A disabled row's label is dimmed once, as a list's
+/// (`list::tests::a_disabled_row_is_dimmed_once`), in an enabled side bar
+/// and in a disabled one, the selected row too; an icon in its own colours
+/// likewise, where the theme states no look for it.
+#[test]
+fn a_disabled_row_is_dimmed_once() -> TestResult {
+    for (what, r, dim) in dimming() {
+        for enabled in [true, false] {
+            let rows = (0..3).map(|i| {
+                ListRow::new(Element::new(Swatch(16.0)))
+                    .icon(Icon::in_own_colors(square()))
+                    .enabled(i != 1)
+            });
+            let bar = SideBar::new(&r, rows, 0, |_| ())?.enabled(enabled);
+            let mut window = Window::new(bar.into(), SIZE)?;
+            let places: Vec<Vec<Rectangle>> = (nodes(&window).1.iter())
+                .map(|row| row.children().map(|part| part.bounds()).collect())
+                .collect();
+            let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+            for (i, parts) in places.iter().enumerate() {
+                let what = format!("{what}, the side bar enabled {enabled}, row {i}");
+                let mut flags = WidgetState::UNFOCUSED_VIEW;
+                if i == 0 {
+                    flags |= WidgetState::SELECTED;
+                }
+                let disabled = !enabled || i == 1;
+                if disabled {
+                    flags |= WidgetState::DISABLED;
+                }
+                let dim = dim.filter(|_| disabled);
+                let [label, icon] = parts.as_slice() else {
+                    return Err("no label or icon".into());
+                };
+                let color =
+                    crate::text_color_of(&r.sidebar.item_label(flags)).ok_or("no label colour")?;
+                let drawn = (&window, shot.as_slice());
+                let text = (*icon, *label);
+                assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
+                if MarkPaint::of(&r.sidebar.item_icon(flags)) == MarkPaint::default() {
+                    let paint = (Color::BLACK, dim);
+                    assert_dimmed_once(drawn, (*icon, *icon), paint, &format!("{what}: icon"))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A section header of a disabled side bar is dimmed once, as its rows are,
+/// and one of an enabled side bar is not.
+#[test]
+fn a_disabled_side_bars_header_is_dimmed_once() -> TestResult {
+    for (what, r, dim) in dimming() {
+        for enabled in [true, false] {
+            let rows = (0..2).map(|_| ListRow::new(Element::new(Swatch(16.0))));
+            let bar = SideBar::new(&r, rows, 1, |_| ())?
+                .section(0, Element::new(Swatch(16.0)))
+                .enabled(enabled);
+            let mut window = Window::new(bar.into(), SIZE)?;
+            let title = (nodes(&window).1.get(2))
+                .and_then(|header| header.children().next())
+                .ok_or("no header")?
+                .bounds();
+            let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+            let mut flags = WidgetState::UNFOCUSED_VIEW;
+            if !enabled {
+                flags |= WidgetState::DISABLED;
+            }
+            let color = crate::text_color_of(&r.sidebar.section_header(flags))
+                .or_else(|| crate::text_color_of(&r.sidebar.item_label(flags)))
+                .ok_or("no header colour")?;
+            let dim = dim.filter(|_| !enabled);
+            let what = format!("{what}, the side bar enabled {enabled}: its header");
+            assert_dimmed_once((&window, &shot), (title, title), (color, dim), &what)?;
+        }
+    }
     Ok(())
 }
 

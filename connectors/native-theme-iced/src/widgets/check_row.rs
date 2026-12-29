@@ -11,14 +11,16 @@ use iced_core::{
 };
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
-use super::checkbox::{Checkbox, Checked, Control, IndicatorFades, ToggleLook, draw_indicator};
+use super::checkbox::{
+    Checkbox, Checked, Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window,
+    toggle_look,
+};
 use super::list::list_look;
 use super::marked::TextLook;
 use super::row::paint_list_row;
 use super::rows::{RowPaint, index_of};
 use super::text_field::{state_mut, state_of};
 use crate::Mapped;
-use crate::opacity::ink;
 
 /// A row of a list whose item can be checked: a check box before its text,
 /// as a `QListView` draws a checkable item.
@@ -235,11 +237,13 @@ impl CheckLook {
             return Ok(None);
         };
         let row = r.list.row(WidgetState::NONE);
+        let toggle = toggle_look(r, Control::Checkbox)?;
+        fade_needs_window(&toggle)?;
         Ok(Some(Self {
             place,
             rows: list_look(r, true)?.rows,
             disabled: list_look(r, false)?.rows,
-            toggle: super::checkbox::toggle_look(r, Control::Checkbox)?,
+            toggle,
             text: TextLook::of(r, &r.list.item_label(WidgetState::NONE)),
             least: row.min_size[1].filter(|h| h.is_finite() && *h > 0.0),
             padding: crate::padding_of(&row).map(Option::unwrap_or_default),
@@ -510,14 +514,14 @@ where
                 (&paint.look, None),
             );
         }
-        let color = (paint.and_then(|paint| paint.look.text())).map_or(style.text_color, ink);
+        let color = paint.map_or(style.text_color, |paint| paint.label(style.text_color));
         let toggle = &look.toggle;
         draw_indicator(
             renderer,
             look.box_at(bounds),
             (toggle, Control::Checkbox),
             (row.box_state(over), &IndicatorFades::default()),
-            |state| toggle.at(state).cloned(),
+            |state| toggle.faded_at(state, None),
             color,
             viewport,
         );

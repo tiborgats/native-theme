@@ -10,7 +10,9 @@ use super::*;
 use crate::widgets::drop_down::tests::{
     key_event, near, not_static_noto_sans, over, send, send_told,
 };
-use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wait_of, wheel_by};
+use crate::widgets::list::tests::{
+    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, wait_of, wheel_by,
+};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
     assert_focus_fades_from_the_hovered_line, kde, lined,
@@ -1413,6 +1415,47 @@ fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         "the last row's part shown: {last:?} in {view:?}"
     );
     assert_label_shown(&mut cut, radius, "cut")
+}
+
+/// Under every preset, light and dark, with the grid and without, whole and
+/// cut by a view of a fractional height, every header, cell and grid line of
+/// a table keeps its own clip on wgpu, as a list's rows do
+/// (`no_row_of_a_list_is_cut_by_anothers_layer`).
+#[test]
+fn no_cell_of_a_table_is_cut_by_anothers_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for (selected, grid, height, scale) in [
+                (Some(1), None, Length::Shrink, 1.0),
+                (Some(0), Some(true), Length::Shrink, 1.25),
+                (Some(2), Some(false), Length::Shrink, 0.75),
+                (None, Some(true), Length::Shrink, 1.5),
+                (Some(1), None, Length::Fixed(71.3), 1.0),
+                (Some(1), Some(true), Length::Fixed(71.3), 1.25),
+            ] {
+                let spec = Spec {
+                    selected,
+                    grid,
+                    height,
+                    disabled_rows: vec![2],
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                let moved = window.moved_clips(scale)?;
+                if !moved.is_empty() {
+                    faults.push(format!(
+                        "{preset:?} {:?}, {selected:?} selected, grid {grid:?}, {height:?} at \
+                         {scale}: {moved:?}",
+                        r.context.scheme
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
 }
 
 /// Where the frame's rounded inside touches the headers and the cells,
@@ -5288,6 +5331,165 @@ fn a_disabled_rows_cells_are_drawn_as_a_disabled_tables() -> TestResult {
         return Err("three tables".into());
     };
     crate::widgets::list::tests::assert_same_ink(off, disabled, enabled)
+}
+
+/// The cells of a disabled row are dimmed once, as a list's row
+/// (`list::tests::a_disabled_row_is_dimmed_once`), in an enabled table and
+/// in a disabled one, the selected row too.
+#[test]
+fn a_disabled_rows_cells_are_dimmed_once() -> TestResult {
+    for (what, r, dim) in dimming() {
+        for enabled in [true, false] {
+            let rows = (0..3)
+                .map(|_| vec![El::new(Swatch(16.0)), El::new(Swatch(16.0))])
+                .collect();
+            let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+            let table = Table::new(&r, columns, rows, Some(0), |_| ())?
+                .enabled(enabled)
+                .stripes(false)
+                .disabled_rows([1]);
+            let mut window = Window::new(table.into(), SIZE)?;
+            let (_, _, rows) = nodes(&window);
+            let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+            for (i, cells) in rows.iter().enumerate() {
+                let mut flags = WidgetState::UNFOCUSED_VIEW;
+                if i == 0 {
+                    flags |= WidgetState::SELECTED;
+                }
+                let disabled = !enabled || i == 1;
+                if disabled {
+                    flags |= WidgetState::DISABLED;
+                }
+                let color = text_color_of(&r.list.item_label(flags)).ok_or("no label colour")?;
+                for (column, cell) in cells.iter().enumerate() {
+                    let row = r.list.row(WidgetState::NONE);
+                    let [_, _, _, left] = crate::padding_of(&row);
+                    let at = Rectangle {
+                        x: cell.x + left.unwrap_or_default(),
+                        y: cell.center_y() - 8.0,
+                        width: 16.0,
+                        height: 16.0,
+                    };
+                    let what = format!("{what}, the table enabled {enabled}, ({i}, {column})");
+                    let dim = dim.filter(|_| disabled);
+                    assert_dimmed_once((&window, &shot), (at, at), (color, dim), &what)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The titles of a disabled table are dimmed once, as its cells are, and
+/// those of an enabled one are not.
+#[test]
+fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
+    for (what, r, dim) in dimming() {
+        for enabled in [true, false] {
+            let swatch = || El::new(Swatch(16.0));
+            let columns = vec![Column::new(swatch()), Column::new(swatch())];
+            let rows = vec![vec![label("Longer"), label("Longer")]];
+            let table = Table::new(&r, columns, rows, None, |_| ())?.enabled(enabled);
+            let mut window = Window::new(table.into(), SIZE)?;
+            let titles: Vec<Rectangle> = Layout::new(&window.node)
+                .children()
+                .take(2)
+                .filter_map(|header| Some(header.children().next()?.bounds()))
+                .collect();
+            assert_eq!(titles.len(), 2);
+            let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+            let mut flags = WidgetState::UNFOCUSED_VIEW;
+            if !enabled {
+                flags |= WidgetState::DISABLED;
+            }
+            let color = text_color_of(&r.list.header_label(q(flags))).ok_or("no title colour")?;
+            let dim = dim.filter(|_| !enabled);
+            // the second one, whose leading pixels lie in the header whatever
+            // the padding
+            let title = *titles.get(1).ok_or("no second title")?;
+            let what = format!("{what}, the table enabled {enabled}: its title");
+            assert_dimmed_once((&window, &shot), (title, title), (color, dim), &what)?;
+        }
+    }
+    Ok(())
+}
+
+/// A header stands over its column where the theme states nothing for it
+/// (windows-11, the macOS presets, material-3): its title begins where the
+/// cells' text does, `list.row(NONE).padding` in, it is no lower than a row
+/// may be, and the grid's lines run on through it, one between two titles
+/// and one along its foot, in `list.grid_color`.
+#[test]
+fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
+    let mut padded = Vec::new();
+    for preset in [
+        Preset::Windows11,
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::Material3,
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            let header = r.list.header(q(WidgetState::NONE));
+            assert_eq!(crate::padding_of(&header), [None; 4], "{what}");
+            assert!(!header.stated.contains(PartStated::STROKE), "{what}");
+            assert_eq!(r.list.grid_shown, None, "{what}");
+            let columns = ["Name", "Size"].map(|title| Column::new(label(title)).width(80.0));
+            let columns = columns.into();
+            let row = || vec![label("Longer"), label("Longer")];
+            let table = Table::new(&r, columns, vec![row(), row()], None, |_| ())?;
+            let mut window = Window::new(table.into(), SIZE)?;
+            let (_, headers, rows) = nodes(&window);
+            let title = Layout::new(&window.node)
+                .children()
+                .next()
+                .and_then(|header| Some(header.children().next()?.bounds()))
+                .ok_or("no title")?;
+            let (first, cell) = (
+                *headers.first().ok_or("no header")?,
+                *rows.first().and_then(|row| row.first()).ok_or("no cell")?,
+            );
+            let part = r.list.row(q(WidgetState::NONE));
+            let [_, _, _, left] = crate::padding_of(&part);
+            let left = left.unwrap_or_default();
+            assert_eq!(first.x, cell.x, "{what}");
+            // a title the theme aligns to the centre stands in the middle of
+            // the same room
+            if r.list.header_align != Some(TitleAlign::Center) {
+                assert!(
+                    (title.x - first.x - left).abs() < 1e-3,
+                    "{what}: the title {title:?} in {first:?}, the rows' padding {left}"
+                );
+            }
+            if left > 0.0 {
+                padded.push(preset);
+            }
+            if let Some(least) = part.min_size[1] {
+                assert!(first.height >= least, "{what}: {first:?} under {least}");
+            }
+            // at 2, where a line of half a pixel, the macOS presets', is one
+            const SCALE: f32 = 2.0;
+            let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
+            let device = |x: f32, y: f32| {
+                let (x, y) = ((x * SCALE).floor(), (y * SCALE).floor());
+                window.pixel(&shot, SCALE, x as u32, y as u32)
+            };
+            let ground = device(first.x + 2.0, first.center_y()).ok_or("no ground")?;
+            let [red, green, blue] = ground;
+            let grid = over(
+                Color::from_rgb8(red, green, blue),
+                crate::to_color(r.list.grid_color),
+            );
+            assert!(!near(Some(ground), grid, 2.0), "{what}: no line to see");
+            let between = device(first.x + first.width - 0.25, first.center_y());
+            assert!(near(between, grid, 2.0), "{what}: {between:?} between");
+            let under = device(first.center_x(), first.y + first.height - 0.25);
+            assert!(near(under, grid, 2.0), "{what}: {under:?} at the foot");
+        }
+    }
+    assert!(padded.contains(&Preset::Windows11), "{padded:?}");
+    Ok(())
 }
 
 /// K276 (1): with (2, 1) current a press on a column header changes

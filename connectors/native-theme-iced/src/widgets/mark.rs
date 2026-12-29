@@ -404,6 +404,16 @@ impl MarkPaint {
         }
     }
 
+    /// This paint at `dim` times its opacity, `dim` alone where it states
+    /// none; as it is where nothing dims it.
+    pub(crate) fn dimmed(self, dim: Option<f32>) -> Self {
+        let opacity = match (self.opacity, dim) {
+            (Some(own), Some(dim)) => Some(own * dim),
+            (own, dim) => own.or(dim),
+        };
+        Self { opacity, ..self }
+    }
+
     /// The colour to draw in now: the stated one at the opacity drawn at
     /// now, else `text`, which has that opacity already, in its grey or
     /// lightened as the paint says.

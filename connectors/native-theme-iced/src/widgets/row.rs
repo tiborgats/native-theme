@@ -5,8 +5,11 @@
 use iced_core::renderer::Quad;
 use iced_core::text::{self, Difference, paragraph};
 use iced_core::{Border, Color, Rectangle, border};
-use native_theme::{PartStated, PartStyle, RowEdge, TextStyle};
+use native_theme::{
+    IconStyle, PartStated, PartStyle, ResolvedTheme, RowEdge, TextStyle, WidgetState,
+};
 
+use super::mark::MarkPaint;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, text_color_of};
@@ -100,6 +103,60 @@ impl RowLook {
     }
 }
 
+/// What dims an item row's label and its icon: `colors.disabled_opacity`, a
+/// row having no opacity of its own; `None` where nothing does. A platform
+/// dims by one mechanism (platform-facts.md §2.1.6: GNOME by its opacity
+/// alone, its disabled label the colour at rest), so a look the theme states
+/// for the disabled label or icon, another than at rest, is the dimmed one
+/// and takes no opacity.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Dim {
+    /// The label's.
+    pub(crate) label: Option<f32>,
+    /// The icon's.
+    icon: Option<f32>,
+}
+
+impl Dim {
+    /// What dims the rows of a widget asked with `always` beside their own
+    /// flags, `label` and `icon` their styles by state: one answer for every
+    /// row, a selected one too; nothing where `always` holds no `DISABLED`.
+    /// A label that states no colour is taken in the body text's.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        always: WidgetState,
+        label: impl Fn(WidgetState) -> TextStyle,
+        icon: impl Fn(WidgetState) -> IconStyle,
+    ) -> Self {
+        if !always.contains(WidgetState::DISABLED) {
+            return Self::default();
+        }
+        let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED];
+        let color =
+            |state| text_color_of(&label(state)).or_else(|| text_color_of(&r.typography.body));
+        let paint = |state| MarkPaint::of(&icon(state));
+        let opacity = Some(r.colors.disabled_opacity);
+        Self {
+            label: opacity.filter(|_| color(off) == color(rest)),
+            icon: opacity.filter(|_| paint(off) == paint(rest)),
+        }
+    }
+
+    /// `color`, the label's, dimmed.
+    pub(crate) fn ink(self, color: Color) -> Color {
+        self.label.map_or(color, |dim| color.scale_alpha(dim))
+    }
+
+    /// `paint`, the icon's, dimmed, for an icon in its `own_colors` or in the
+    /// label's colour undimmed. One in the label's colour, the theme stating
+    /// none for it, is dimmed as the label is: a disabled label's own colour
+    /// is the icon's too.
+    pub(crate) fn icon(self, paint: MarkPaint, own_colors: bool) -> MarkPaint {
+        let as_label = !own_colors && paint.color.is_none();
+        paint.dimmed(self.icon.filter(|_| !as_label || self.label.is_some()))
+    }
+}
+
 /// The inside of the frame `bounds` whose line on each side is `lines`, top,
 /// right, bottom, left.
 pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
@@ -178,13 +235,17 @@ pub(crate) fn paint_inside<Renderer: iced_core::Renderer>(
 /// Paints `drawn`, a square part's look with its corners rounded by
 /// `radii`, on `bounds`. iced draws a part no rounder than half its shorter
 /// side: a fill alone, with no line and no shadow, that needs more is drawn
-/// [`roomier`] and cut to `bounds`.
+/// [`roomier`] and cut to `bounds`. A look that draws nothing makes no layer
+/// ([`Look::draws`]).
 fn paint_square<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
     drawn: Look,
 ) {
+    if !drawn.draws() {
+        return;
+    }
     let fill_alone = !drawn.draws_line() && !drawn.has_shadows();
     match roomier(bounds, radii).filter(|_| fill_alone) {
         Some(roomier) => {
@@ -427,45 +488,39 @@ pub(crate) fn on_device_rows(bounds: Rectangle, scale: f32) -> Rectangle {
     }
 }
 
-/// Paints, over a selected row's `cell` drawn as its highlight, each of its
-/// two edge device rows ([`edge_row`]) in the colour `tint` gives for its
+/// What stands over a selected row's `cell` drawn as its highlight: each of
+/// its two edge device rows ([`edge_row`]) in the colour `tint` gives for its
 /// edge and cover, none where it gives none; inside `view`, along x on the
 /// cell's device span below scale 1 ([`crate::scale::on_span`]).
-pub(crate) fn paint_edge_rows<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
+pub(crate) fn edge_rows(
     cell: Rectangle,
     view: Rectangle,
     scale: f32,
     tint: impl Fn(RowEdge, f32) -> Option<native_theme::Color>,
-) {
+) -> Vec<(Quad, Color)> {
     let span = crate::scale::on_span(cell, scale);
-    for (edge, y) in [
+    [
         (RowEdge::Top, cell.y),
         (RowEdge::Bottom, cell.y + cell.height),
-    ] {
-        let Some(row) = edge_row(y, scale, edge) else {
-            continue;
-        };
-        let Some(color) = tint(edge, row.cover) else {
-            continue;
-        };
+    ]
+    .into_iter()
+    .filter_map(|(edge, y)| {
+        let row = edge_row(y, scale, edge)?;
+        let color = tint(edge, row.cover)?;
         let bounds = Rectangle {
             x: span.x,
             y: row.top,
             width: span.width,
             height: row.height,
         };
-        if let Some(bounds) = bounds.intersection(&view) {
-            renderer.fill_quad(
-                Quad {
-                    bounds,
-                    snap: false,
-                    ..Quad::default()
-                },
-                ink(crate::to_color(color)),
-            );
-        }
-    }
+        let quad = Quad {
+            bounds: bounds.intersection(&view)?,
+            snap: false,
+            ..Quad::default()
+        };
+        Some((quad, ink(crate::to_color(color))))
+    })
+    .collect()
 }
 
 /// A part drawn in a framed view beside its rows' highlights: a row's own

@@ -304,6 +304,26 @@ impl ToggleLook {
         self.states.get(check)?.get(pointer)?.get(focus)
     }
 
+    /// The look at `state`, a disabled one faded as one over `backdrop`, the
+    /// opaque colour under it, the window's where `None`, where the theme
+    /// states an opacity.
+    pub(crate) fn faded_at(
+        &self,
+        state: WidgetState,
+        backdrop: Option<Color>,
+    ) -> Option<StateLook> {
+        let look = self.at(state)?;
+        match self.fade {
+            Some((opacity, window)) if state.contains(WidgetState::DISABLED) => {
+                Some(match backdrop.or(window) {
+                    Some(backdrop) => look.faded_over(backdrop, opacity),
+                    None => look.clone(),
+                })
+            }
+            _ => Some(look.clone()),
+        }
+    }
+
     /// The passes that paint the indicator's fill and line at `state`, its
     /// fades and its check where `fades` left them.
     pub(crate) fn passes(&self, fades: &IndicatorFades, state: WidgetState) -> Vec<IndicatorPass> {
@@ -606,7 +626,7 @@ fn iced_checkbox_size() -> f32 {
 
 /// `Unmapped` at the window's colour where the look fades a disabled
 /// control and the theme states no window to fade it over.
-fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
+pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
     if look.fade.is_some_and(|(_, window)| window.is_none()) {
         Err(crate::Unmapped("colors.window.background"))
     } else {
@@ -920,16 +940,7 @@ impl<Message, Renderer> Toggle<'_, Message, Renderer> {
     /// The look at `state`, a disabled one faded where the theme states an
     /// opacity.
     fn look_at(&self, state: WidgetState) -> Option<StateLook> {
-        let look = self.look.at(state)?;
-        match self.look.fade {
-            Some((opacity, window)) if state.contains(WidgetState::DISABLED) => {
-                Some(match self.backdrop.or(window) {
-                    Some(backdrop) => look.faded_over(backdrop, opacity),
-                    None => look.clone(),
-                })
-            }
-            _ => Some(look.clone()),
-        }
+        self.look.faded_at(state, self.backdrop)
     }
 }
 

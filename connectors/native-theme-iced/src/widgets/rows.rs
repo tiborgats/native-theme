@@ -22,7 +22,9 @@ use native_theme::{ResolvedTheme, WidgetState};
 use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
-use super::row::{Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row};
+use super::row::{
+    Dim, Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row,
+};
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
     unfocus_disabled,
@@ -1183,7 +1185,22 @@ impl<'a, Message, Renderer> From<Element<'a, Message, Theme, Renderer>>
 pub(crate) struct RowPaint {
     pub(crate) under: Option<Fitted>,
     pub(crate) look: RowLook,
+    /// What dims the label and the icon.
+    pub(crate) dim: Dim,
     pub(crate) icon: MarkPaint,
+}
+
+impl RowPaint {
+    /// The label's colour at the opacity drawn at now, undimmed: the stated
+    /// one, else `text`, which has that opacity already.
+    pub(crate) fn ink(&self, text: Color) -> Color {
+        self.look.text().map_or(text, ink)
+    }
+
+    /// [`Self::ink`] dimmed: the colour the label is drawn in.
+    pub(crate) fn label(&self, text: Color) -> Color {
+        self.dim.ink(self.ink(text))
+    }
 }
 
 /// How far a row's last pixel row stands above its foot, which Page Up
@@ -1249,6 +1266,8 @@ pub(crate) struct RowsLook {
     pub(crate) gap: f32,
     /// A section header's colour, where stated.
     pub(crate) header: Option<Color>,
+    /// What dims the section headers of a disabled view.
+    pub(crate) header_dim: Dim,
     /// The ring round the frame for a focus a pointer gave and one a key
     /// gave.
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
@@ -1655,6 +1674,9 @@ pub(crate) fn paint_ring<Renderer: iced_core::Renderer>(
             .into_iter()
             .flatten()
             .collect();
+        if quads.is_empty() {
+            return;
+        }
         renderer.with_layer(viewport, |renderer| {
             for (quad, background) in quads {
                 renderer.fill_quad(quad, background);
@@ -2843,7 +2865,7 @@ where
                     (&paint.look, None),
                 );
             });
-            let color = paint.look.text().map_or(style.text_color, ink);
+            let color = paint.ink(style.text_color);
             let cornered = at_a_frames_corner(bounds, clip, frame, look.inner_radius);
             over_the_parts(renderer, cornered, clip, |renderer| {
                 let mut parts = node.children();
@@ -2853,7 +2875,9 @@ where
                         child,
                         renderer,
                         theme,
-                        &renderer::Style { text_color: color },
+                        &renderer::Style {
+                            text_color: paint.label(style.text_color),
+                        },
                         label,
                         cursor,
                         &clip,
@@ -2861,9 +2885,13 @@ where
                 }
                 if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
                     let text = (!icon.own_colors).then_some(color);
-                    paint
-                        .icon
-                        .draw_icon(renderer, &icon.handle, text, at.bounds(), clip);
+                    paint.dim.icon(paint.icon, icon.own_colors).draw_icon(
+                        renderer,
+                        &icon.handle,
+                        text,
+                        at.bounds(),
+                        clip,
+                    );
                 }
                 if let Some(focus) = self.focus_frame(state, i, hovered) {
                     let item = label.map_or(bounds, |label| {
@@ -2887,7 +2915,7 @@ where
             });
         }
         let header_style = renderer::Style {
-            text_color: look.header.map_or(style.text_color, ink),
+            text_color: (look.header_dim).ink(look.header.map_or(style.text_color, ink)),
         };
         for ((_, header), (node, child)) in self.headers.iter().zip(nodes.zip(children)) {
             if let Some(content) = node.children().next() {

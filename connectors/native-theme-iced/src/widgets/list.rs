@@ -8,7 +8,7 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
-use super::row::{Fitted, RowLook};
+use super::row::{Dim, Fitted, RowLook};
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -17,6 +17,12 @@ use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks}
 use super::selection::Selection;
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
+
+/// A row's padding on a side `list.row(NONE)` leaves unstated: iced has no
+/// list, and this is what `iced_aw` gives the rows of its `SelectionList`
+/// built without one (`SelectionList::new`, iced_aw 0.14.1
+/// `src/widget/selection_list.rs`), which it keeps in no constant.
+const AW_ROW_PADDING: f32 = 5.0;
 
 /// The pointer's states a list row is read in: at rest, hovered, and
 /// pressed while hovered.
@@ -148,6 +154,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
+    let dim = Dim::of(
+        r,
+        always,
+        |state| l.item_label(state),
+        |state| l.item_icon(state),
+    );
     let rows = row_states()
         .into_iter()
         .zip(row_homes)
@@ -161,6 +173,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
                     highlight_home,
                     Some(&l.item_label(flags)),
                 )?,
+                dim,
                 icon: MarkPaint::of(&l.item_icon(flags)),
             })
         })
@@ -188,7 +201,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         inner_radius,
         rows,
         focus,
-        content: crate::padding_with(&row, 0.0, Padding::ZERO),
+        content: crate::padding_with(&row, 0.0, Padding::new(AW_ROW_PADDING)),
         min_height: row.min_size[1],
         icon_x: l.icon_inset,
         icon_size: l.icon_size,
@@ -196,6 +209,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         icon_room: l.icon_room.unwrap_or_default(),
         gap: 0.0,
         header: None,
+        header_dim: Dim::default(),
         ring: (
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
@@ -230,7 +244,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// together, so the theme's rules decide. A row's label is drawn in
 /// `list.item_label`'s colour for its state; a text with its own colour
 /// keeps it, and the font and size are the caller's. Its content lies
-/// inside `list.row(NONE)`'s padding (none on a side it leaves unstated),
+/// inside `list.row(NONE)`'s padding (`iced_aw`'s 5 on a side it leaves unstated),
 /// centred down the row, which is at least `list.row(NONE).min_size[1]`
 /// high where stated. A row's icon ([`ListRow::icon`]) stands
 /// `list.icon_inset` from the row's side where stated (else at the

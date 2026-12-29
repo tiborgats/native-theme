@@ -1260,13 +1260,18 @@ fn a_half_scrolled_row_is_cut_by_the_view() -> TestResult {
     Ok(())
 }
 
-/// An ios-13 list's selected first row, its top at the view's, the
-/// frame's, as high as its label's line, 18, under the frame's corners of
-/// 9.5, is filled in a layer of its own and shows its label over the fill:
-/// the label's rows past the corner's arc are not the fill alone.
+/// An ios-13 list's selected first row, stated to have no padding, its top
+/// at the view's, the frame's, as high as its label's line, 18, under the
+/// frame's corners of 9.5, is filled in a layer of its own and shows its
+/// label over the fill: the label's rows past the corner's arc are not the
+/// fill alone.
 #[test]
 fn a_row_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let bare = native_theme::PartPatch::new().padding(native_theme::Edges::all(0.0));
+    let bare = native_theme::ThemePatch::new().list(native_theme::ListRule::new().row(bare));
+    let r = native_theme::Theme::preset(Preset::Ios13)
+        .with_patch(bare)
+        .resolve(&ThemeContext::light());
     let look = list_look(&r, true)?;
     // The list holds no focus: a selected row in a view without it.
     let paint = (crate::widgets::rows::index_of(true, 0, 1))
@@ -1308,6 +1313,47 @@ fn a_row_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         "the fill alone in {title:?}: {:?}",
         pixels.first()
     );
+    Ok(())
+}
+
+/// The parity run of 0.8.3: under material-3 the disabled last row of a list,
+/// at the frame's rounded foot, showed no label on wgpu. Its row and the
+/// first one state no fill, and the layer each opened for the fill it lacks
+/// was the one iced moved the labels into, which cut the last row's to the
+/// first row. Under every preset, light and dark, whole and cut by a view of
+/// a fractional height, every row's label, icon and highlight keeps its own
+/// clip.
+#[test]
+fn no_row_of_a_list_is_cut_by_anothers_layer() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            for (selected, height, scale) in [
+                (Some(1), Length::Shrink, 1.0),
+                (Some(0), Length::Shrink, 1.25),
+                (Some(2), Length::Shrink, 0.75),
+                (None, Length::Shrink, 1.5),
+                (Some(1), Length::Fixed(43.3), 1.0),
+                (Some(1), Length::Fixed(43.3), 1.25),
+            ] {
+                let rows = ["Item 1", "Item 2", "Item 3"]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, text)| ListRow::new(label(text)).enabled(i < 2))
+                    .collect();
+                let (mut window, _) = list_of(&r, rows, selected, height)?;
+                let moved = window.moved_clips(scale)?;
+                if !moved.is_empty() {
+                    faults.push(format!(
+                        "{preset:?} {:?}, {selected:?} selected, {height:?} at {scale}: {moved:?}",
+                        r.context.scheme
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     Ok(())
 }
 
@@ -3129,6 +3175,183 @@ fn a_disabled_rows_icon_is_qts_disabled_icon() -> TestResult {
         assert!(apart(got, Some(want)) <= 1, "{what}: the icon {got:?}");
     }
     Ok(())
+}
+
+/// The themes a disabled row is looked at under, each named, in light and
+/// dark, with what dims its text: adwaita's `colors.disabled_opacity`, its
+/// disabled text the colour at rest (platform-facts.md §2.1.6), nothing under
+/// kde-breeze and material-3, whose disabled text has a colour of its own.
+pub(crate) fn dimming() -> Vec<(String, ResolvedTheme, Option<f32>)> {
+    let mut themes = Vec::new();
+    for (preset, by_opacity) in [
+        (Preset::Adwaita, true),
+        (Preset::KdeBreeze, false),
+        (Preset::Material3, false),
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let dim = by_opacity.then_some(r.colors.disabled_opacity);
+            assert!(dim.is_none_or(|dim| dim < 1.0), "{preset:?} dims");
+            themes.push((format!("{preset:?} {:?}", r.context.scheme), r, dim));
+        }
+    }
+    themes
+}
+
+/// That the middle of `at` in `shot` is `color`, dimmed by `dim` once, over
+/// the row's ground two pixels before `first`, the row's leading part.
+pub(crate) fn assert_dimmed_once(
+    (window, shot): (&Window<'_>, &[u8]),
+    (first, at): (Rectangle, Rectangle),
+    (color, dim): (Color, Option<f32>),
+    what: &str,
+) -> TestResult {
+    let [r, g, b] = px(window, shot, first.x - 2.0, at.center_y()).ok_or("no ground")?;
+    let color = dim.map_or(color, |dim| color.scale_alpha(dim));
+    let want = over(Color::from_rgb8(r, g, b), color);
+    let got = px(window, shot, at.center_x(), at.center_y());
+    assert!(near(got, want, 2.0), "{what}: {got:?}, not {want:?}");
+    Ok(())
+}
+
+/// How far in from its first row's leading and top edge the first label of
+/// a list of `r` starts, and that row's height.
+fn first_label_at(r: &ResolvedTheme) -> Result<(f32, f32, f32), Box<dyn std::error::Error>> {
+    let (window, _) = rows_of(r, 1, None, Length::Shrink)?;
+    let row = *nodes(&window).1.first().ok_or("no row")?;
+    let label = row.children().next().ok_or("no label")?.bounds();
+    let row = row.bounds();
+    Ok((label.x - row.x, label.y - row.y, row.height))
+}
+
+/// Where the theme states no padding of a row, macos-tahoe, its text starts
+/// 5 in from the row's edge, as `iced_aw` pads the rows of a list built
+/// without one (iced_aw 0.14.1 `src/widget/selection_list.rs`,
+/// `SelectionList::new`, `padding: 5.0.into()`), iced having no list.
+#[test]
+fn a_row_the_theme_does_not_pad_is_padded_as_iced_aws() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let row = r.list.row(WidgetState::NONE);
+    assert_eq!(crate::padding_of(&row), [None; 4], "the preset states it");
+    let (left, top, height) = first_label_at(&r)?;
+    assert_eq!(left, 5.0);
+    assert!(top >= 5.0, "the label {top} from the row's top");
+    assert!(height >= 5.0 + 18.0 + 5.0, "a row of {height}");
+    Ok(())
+}
+
+/// Where the theme states it, windows-11's 16, the text starts there.
+#[test]
+fn a_row_the_theme_pads_starts_at_its_padding() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let [_, _, _, left] = crate::padding_of(&r.list.row(WidgetState::NONE));
+    assert_eq!(left, Some(16.0));
+    assert_eq!(first_label_at(&r)?.0, 16.0);
+    Ok(())
+}
+
+/// A disabled row's label and its icon are dimmed once: by the opacity
+/// under adwaita, whose disabled label and icon have their looks at rest,
+/// and by their colours alone, no opacity on top, under kde-breeze and
+/// material-3; a row of a disabled list, the selected one too, as a disabled
+/// row of an enabled list. The icon, in its own colours, is looked at where
+/// the theme states no look for it, 16 px and 8 from its label where the
+/// theme states no size and gap for it.
+#[test]
+fn a_disabled_row_is_dimmed_once() -> TestResult {
+    let off = WidgetState::DISABLED;
+    for (what, mut r, dim) in dimming() {
+        r.list.icon_size.get_or_insert(16.0);
+        r.list.icon_text_gap.get_or_insert(8.0);
+        for enabled in [true, false] {
+            let rows = (0..3).map(|i| {
+                ListRow::new(Element::new(Swatch(16.0)))
+                    .icon(Icon::in_own_colors(square()))
+                    .enabled(i != 1)
+            });
+            let list = List::new(&r, rows, Some(0), |_| ())?.enabled(enabled);
+            let mut window = Window::new(list.into(), SIZE)?;
+            let places: Vec<Vec<Rectangle>> = (nodes(&window).1.iter())
+                .map(|row| row.children().map(|part| part.bounds()).collect())
+                .collect();
+            let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+            for (i, parts) in places.iter().enumerate() {
+                let what = format!("{what}, the list enabled {enabled}, row {i}");
+                let mut flags = WidgetState::UNFOCUSED_VIEW;
+                if i == 0 {
+                    flags |= WidgetState::SELECTED;
+                }
+                let disabled = !enabled || i == 1;
+                if disabled {
+                    flags |= off;
+                }
+                let dim = dim.filter(|_| disabled);
+                let [label, icon] = parts.as_slice() else {
+                    return Err("no label or icon".into());
+                };
+                let color =
+                    crate::text_color_of(&r.list.item_label(flags)).ok_or("no label colour")?;
+                let drawn = (&window, shot.as_slice());
+                let text = (*icon, *label);
+                assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
+                if MarkPaint::of(&r.list.item_icon(flags)) == MarkPaint::default() {
+                    let paint = (Color::BLACK, dim);
+                    assert_dimmed_once(drawn, (*icon, *icon), paint, &format!("{what}: icon"))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The label and the icon are each dimmed as the theme states them: under
+/// adwaita with a colour of its own for the disabled label alone, the label
+/// is that colour and an icon in the label's colour too, neither at the
+/// opacity, an icon in its own colours at the opacity; with an opacity of its
+/// own for the disabled icon alone, the icon is at that one and the label at
+/// the theme's.
+#[test]
+fn a_disabled_label_and_icon_are_dimmed_each_on_its_own() {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let off = WidgetState::DISABLED;
+    let theme = Some(r.colors.disabled_opacity);
+    let label = |state| r.list.item_label(state);
+    let icon = |state| r.list.item_icon(state);
+    let colored = |state: WidgetState| {
+        let mut style = label(state);
+        if state.contains(off) {
+            style.color = native_theme::Color::rgb(1.0, 0.0, 0.0);
+        }
+        style
+    };
+    let faint = |state: WidgetState| {
+        let mut style = icon(state);
+        if state.contains(off) {
+            style.opacity = 0.25;
+            style.stated |= native_theme::IconStated::OPACITY;
+        }
+        style
+    };
+    let opacity = |dim: Dim, own_colors, at: &dyn Fn(WidgetState) -> native_theme::IconStyle| {
+        dim.icon(MarkPaint::of(&at(off)), own_colors).opacity
+    };
+    let plain = Dim::of(&r, off, label, icon);
+    assert_eq!(plain.label, theme);
+    assert_eq!(opacity(plain, true, &icon), theme);
+    assert_eq!(opacity(plain, false, &icon), theme);
+    let by_color = Dim::of(&r, off, colored, icon);
+    assert_eq!(by_color.label, None);
+    assert_eq!(opacity(by_color, false, &icon), None);
+    assert_eq!(opacity(by_color, true, &icon), theme);
+    let own = Dim::of(&r, off, label, faint);
+    assert_eq!(own.label, theme);
+    assert_eq!(opacity(own, true, &faint), Some(0.25));
+    assert_eq!(opacity(own, false, &faint), Some(0.25));
+    assert_eq!(
+        Dim::of(&r, WidgetState::NONE, label, icon),
+        Dim::default(),
+        "enabled"
+    );
 }
 
 /// The largest difference of a channel between two pixels.
