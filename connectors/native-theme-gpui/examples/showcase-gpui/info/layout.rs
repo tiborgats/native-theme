@@ -2562,7 +2562,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         ))
         .config(
             "track and handle",
-            "the track scrollbar.track(NONE; orientation=Vertical), its line on the side the theme states, scrollbar.track(NONE; orientation=Vertical).min_size[0] wide; the handle scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide, centred, the track's length times the view over the content and at least scrollbar.min_thumb_length long, with no inset off its ends; its corners and pen as scrollbar.thumb states them, its colours mixed over its transition (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar)",
+            "the track scrollbar.track(NONE; orientation=Vertical), its line on the side the theme states, scrollbar.track(NONE; orientation=Vertical).min_size[0] wide; the handle scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide, centred, the track's length times the view over the content and at least scrollbar.min_thumb_length long, with no inset off its ends where the theme states its corners, else rounded by layout.corner_radius and drawn as far from the track's ends as from its sides, gpui-base's own; its corners and pen as scrollbar.thumb states them, gpui-component's own scrollbar_thumb where the theme fills none at rest, its colours mixed over its transition (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar)",
         )
         .config("room", room)
         .config(

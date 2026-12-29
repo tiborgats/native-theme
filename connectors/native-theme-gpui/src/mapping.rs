@@ -608,7 +608,7 @@ fn focus_band_of(r: &ResolvedTheme) -> Mapped<bool> {
 /// When the widgets are ported, the connector sets the bit from the view's
 /// real focus instead. Where the theme leaves the fill unstated, it is
 /// gpui-component's own ([`rest_thumb_fill`]).
-fn thumb_at_rest(r: &ResolvedTheme) -> Mapped<Hsla> {
+pub(crate) fn thumb_at_rest(r: &ResolvedTheme) -> Mapped<Hsla> {
     rest_thumb_fill(
         &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW),
         &upstream_colors(r),

@@ -23,10 +23,10 @@ use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
     ScrollbarMode, StyledExt as _,
 };
-use native_theme::{Orientation, ResolvedTheme, StyleQuery, WidgetState};
+use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::dim::Dim;
-use super::frame::Fading;
+use super::frame::{Fading, or_filled, or_rounded};
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
@@ -52,7 +52,9 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// the theme resolved right to left puts on the track's right). The handle
 /// is `scrollbar.thumb` at its full share of the track: the track's length
 /// times the view over the content, at least `min_thumb_length`, with no
-/// inset taken off its ends. It is asked `UNFOCUSED_VIEW` unless the view
+/// inset taken off its ends but where the theme states no corners of it:
+/// it is then gpui-base's, `layout.corner_radius` round and as far from the
+/// track's ends as from its sides. It is asked `UNFOCUSED_VIEW` unless the view
 /// has the focus ([`ScrollBar::focused`], [`ScrollBar::of_view`]),
 /// `HOVER_WITHIN` while the pointer is on the bar, `HOVER` too while the
 /// pointer is on it, and `PRESSED` from a press until the button is up,
@@ -237,6 +239,10 @@ struct Metrics {
     groove: Pixels,
     thumb: Pixels,
     least: Pixels,
+    /// Whether the handle keeps as far from the groove's ends as from its
+    /// sides, gpui-base's (`scrollbar.rs`, `ThumbGeometry`), where the theme
+    /// states no corners of it.
+    inset: bool,
 }
 
 impl Metrics {
@@ -249,8 +255,10 @@ impl Metrics {
             Axis::Horizontal => height,
         };
         let groove = across(s.track(query(WidgetState::NONE, axis)).min_size);
-        let thumb = across(s.thumb(query(WidgetState::NONE, axis)).min_size);
+        let handle = s.thumb(query(WidgetState::NONE, axis));
+        let thumb = across(handle.min_size);
         Ok(Self {
+            inset: !handle.stated.contains(PartStated::CORNERS),
             groove: finite(
                 length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
                 "scrollbar.track.min_size",
@@ -533,7 +541,11 @@ impl Bar {
         let dim = Dim::of(r);
         let track = dim.part(view | on_track, |state| s.track(query(state, axis)));
         let track = PartFrame::new(&track, "scrollbar.track")?;
-        let part = |state| dim.part(state, |state| s.thumb(query(state, axis)));
+        // Where the theme states neither, gpui-component's own colour and the
+        // corners gpui-base's handle takes of the theme.
+        let (fill, radius) = (crate::mapping::thumb_at_rest(r)?, r.layout.corner_radius);
+        let or_own = move |part| or_rounded(or_filled(part, fill), radius);
+        let part = |state| dim.part(state, |state| or_own(s.thumb(query(state, axis))));
         // Under `QScrollBar` a held handle keeps its hover wherever the
         // pointer is (K206, K922); gpui-base draws a dragged handle in its
         // active style alone, the pressed one.
@@ -546,7 +558,7 @@ impl Bar {
         };
         let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
         let fading = Fading::of(r, rest, move |r, state| {
-            dim.part(state, |state| r.scrollbar.thumb(query(state, axis)))
+            dim.part(state, |state| or_own(r.scrollbar.thumb(query(state, axis))))
         })
         .map(|fading| fading.handle(s.idle_line_weight));
         Ok((track, thumb.fading(fading)))
@@ -680,15 +692,22 @@ impl Element for Bar {
         let thumb_across = metrics.thumb.min(thickness);
         let inset = less(thickness, thumb_across) / 2.;
         let (left, top) = (f32::from(region.left()), f32::from(region.top()));
-        let start_at = f32::from(start);
+        // The handle travels at its whole length and is drawn shorter.
+        let ends = if metrics.inset {
+            inset.clamp(0., f32::from(length) / 2.)
+        } else {
+            0.
+        };
+        let start_at = f32::from(start) + ends;
+        let drawn = px(f32::from(length) - ends - ends);
         let thumb_bounds = match axis {
             Axis::Vertical => Bounds::new(
                 point(px(left + inset), px(top + start_at)),
-                size(thumb_across, length),
+                size(thumb_across, drawn),
             ),
             Axis::Horizontal => Bounds::new(
                 point(px(left + start_at), px(top + inset)),
-                size(length, thumb_across),
+                size(drawn, thumb_across),
             ),
         };
         memory.set(bar);

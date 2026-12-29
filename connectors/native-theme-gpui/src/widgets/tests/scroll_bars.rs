@@ -158,10 +158,12 @@ fn the_handle_is_its_full_share() {
 }
 
 /// Painted, on a 21 px track (kde-breeze) and a 12 px one (adwaita): the
-/// handle is the track's length times the view over the content.
+/// handle is the track's length times the view over the content, on adwaita,
+/// which states no corners of it, drawn 2 px shorter at each end, as far as
+/// it lies from the track's sides, as gpui-base's.
 #[gpui::test]
 fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+    for (preset, ends) in [(Preset::KdeBreeze, 0.), (Preset::Adwaita, 2.)] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let groove = r
             .scrollbar
@@ -185,12 +187,12 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
         );
         assert_eq!(
             thumb.size.height,
-            px(SIDE * SIDE / CONTENT),
+            px(SIDE * SIDE / CONTENT - ends * 2.),
             "{preset:?}: the handle's length"
         );
         assert_eq!(
             thumb.top(),
-            track.top(),
+            track.top() + px(ends),
             "{preset:?}: the handle at the start"
         );
     }
