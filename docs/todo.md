@@ -2753,6 +2753,12 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       toggle as the widgets crate's flat button, which lays its image in egui's button alike. The fix is the Basic
       page's (f82d33c0b): each icon in the middle of its square (`demo::in_icon_square`), tested with an image
       loader of its own (`tests.rs`, `Unsquare`).
+      *2026-12-29:* the theme error's card, where the theme states no `message` (`chrome.rs`,
+      `theme_error_banner`), shows `IconRole::DialogError` alike, `ui.add` of `role_image`'s image fitted to
+      `icons.sizes.small` square, so its text starts where a non-square icon's shape ends; v0.8.2's
+      `theme_error_banner` drew it the same way. The message drawn where the theme states one (`chrome::message`,
+      new in 0.8.3) lays its icon in its square (`Ui::add_sized`, tested by
+      `the_messages_icon_keeps_its_shape_in_its_square`); the card takes the same fix.
 
 #### The batch measurement's rows decided, not built yet (kde-more.md, 2026-12-23)
 
