@@ -22078,12 +22078,16 @@ fn the_tab_rows_stand_from_their_widgets_place_and_the_bars_padding() -> Result<
 /// outside it, in the middle of the tabs' row, which it makes no higher (kde-more.md K249, K813:
 /// 31 with the line), and the line under the tabs from the first tab's edge to the bar's end
 /// (K814: `tabRect(0)` at x 1); under material-3, which states a padding of 24 and a least
-/// height of 40, 64 x 40 about its icon of 16.
+/// height of 40, 64 x 40 about its icon of 16. The icon is the bundled Material set's, for the
+/// button reads "Pages" where the chosen icon theme has none.
+#[cfg(feature = "material-icons")]
 #[test]
 fn the_page_menu_is_a_flat_button_beside_the_tabs() -> Result<(), String> {
     use native_theme::{ButtonQuery, WidgetState};
     let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.state_mut().settings.icon = IconSetChoice::Material;
+    harness.run_steps(SETTLE);
     let r = harness
         .state()
         .atlas
