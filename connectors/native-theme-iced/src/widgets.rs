@@ -57,6 +57,8 @@ mod segmented;
 mod selection;
 mod side_bar;
 #[cfg(test)]
+mod silent;
+#[cfg(test)]
 mod sizes;
 mod slider;
 mod steps;

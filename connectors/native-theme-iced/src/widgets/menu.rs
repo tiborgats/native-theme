@@ -37,6 +37,7 @@ use super::button::{Button, Icon};
 use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
 };
+use super::drop_down::in_panel_corners;
 use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
@@ -405,14 +406,7 @@ fn aw_own() -> iced_aw::style::menu_bar::Style {
 pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let m = &r.menu;
     let row = |state: WidgetState, home: &'static str| {
-        let mut part = m.item(state);
-        if !part.stated.contains(PartStated::CORNERS)
-            && let Some(radius) = radius_of(&m.panel(WidgetState::NONE))
-        {
-            part.corners = Corners::uniform(radius);
-            part.stated |= PartStated::CORNERS;
-        }
-        Look::of(&part, home, None)
+        Look::of(&in_panel_corners(m, m.item(state)), home, None)
     };
     let rows = [
         row(WidgetState::NONE, "menu.item(NONE)")?,

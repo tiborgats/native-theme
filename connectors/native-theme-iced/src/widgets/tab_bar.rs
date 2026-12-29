@@ -30,7 +30,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::{faded, ink};
-use crate::paint::{Look, paint_part, paint_part_layered};
+use crate::paint::{Look, aw_lined, lineless, paint_part, paint_part_layered};
 use crate::scale;
 use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
@@ -158,6 +158,10 @@ pub(crate) struct TabBarLook {
     pub(crate) tabs: Vec<TabLook>,
     /// The tabs' fades, where the theme states them.
     fades: Option<FadedPart>,
+    /// [`Self::tabs`] and [`Self::fades`] of a bar standing alone
+    /// ([`TabBar::alone`]) where the theme states no stroke for a tab: each
+    /// in the line of `iced_aw`'s own `TabBar` ([`aw_lined`]).
+    pub(crate) alone_tabs: Option<(Vec<TabLook>, Option<FadedPart>)>,
     /// A tab's padding round its label.
     pub(crate) padding: Padding,
     /// A tab's least width and height, where stated.
@@ -317,10 +321,15 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let t = &r.tab;
     let always = asked(enabled);
     let tab_opacity = |flags| part_opacity(r, always, flags, |state| t.tab(state), "tab.tab(..)");
-    let tab = |flags: WidgetState| -> Mapped<Look> {
+    let tab_of = |flags: WidgetState, alone: bool| -> Mapped<Look> {
         let opacity = tab_opacity(flags)?;
         let flags = flags | always;
-        let look = Look::of(&t.tab(flags), "tab.tab(..)", Some(&t.label(flags)))?;
+        let part = if alone {
+            aw_lined(t.tab(flags))
+        } else {
+            t.tab(flags)
+        };
+        let look = Look::of(&part, "tab.tab(..)", Some(&t.label(flags)))?;
         let look = look.at_opacity(opacity);
         Ok(if flags.contains(WidgetState::SELECTED) {
             let [top_left, top_right, _, _] = look.radii();
@@ -329,28 +338,46 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             look
         })
     };
-    let tabs = tab_states()
-        .into_iter()
-        .map(|(flags, _)| {
-            let base = if flags.contains(WidgetState::SELECTED) {
-                WidgetState::SELECTED
-            } else {
-                WidgetState::NONE
-            };
-            let line = |state| crate::mapping::tab_indicator_look_in(r, state);
-            let line_dim = line_opacity(r, always, |state| {
-                Ok(line(base | state)?.map(|line| line.color))
-            })?;
-            Ok(TabLook {
-                look: tab(flags)?,
-                label: text_color_of(&t.label(flags | always)),
-                indicator: line(flags | always)?.map(|line| IndicatorLook {
-                    color: line.color.scale_alpha(line_dim),
-                    ..line
-                }),
+    let tab = |flags| tab_of(flags, false);
+    let tabs_of = |alone: bool| -> Mapped<(Vec<TabLook>, Option<FadedPart>)> {
+        let states = tab_states()
+            .into_iter()
+            .map(|(flags, _)| {
+                let base = if flags.contains(WidgetState::SELECTED) {
+                    WidgetState::SELECTED
+                } else {
+                    WidgetState::NONE
+                };
+                let line = |state| crate::mapping::tab_indicator_look_in(r, state);
+                let line_dim = line_opacity(r, always, |state| {
+                    Ok(line(base | state)?.map(|line| line.color))
+                })?;
+                Ok(TabLook {
+                    look: tab_of(flags, alone)?,
+                    label: text_color_of(&t.label(flags | always)),
+                    indicator: line(flags | always)?.map(|line| IndicatorLook {
+                        color: line.color.scale_alpha(line_dim),
+                        ..line
+                    }),
+                })
             })
-        })
-        .collect::<Mapped<Vec<_>>>()?;
+            .collect::<Mapped<Vec<_>>>()?;
+        let fades = FadedPart::of(
+            r,
+            &t.tab(WidgetState::NONE),
+            ("tab.tab(NONE).fades", MIXED.union(PartStated::FOCUS)),
+            &FLAGS,
+            |flags| tab_of(flags, alone),
+        )?;
+        Ok((states, fades))
+    };
+    let (tabs, fades) = tabs_of(false)?;
+    let lines = tab_states().into_iter().map(|(flags, _)| flags);
+    let alone_tabs = if lineless(lines, |state| t.tab(state)) {
+        Some(tabs_of(true)?)
+    } else {
+        None
+    };
     let dim = Dim::of(
         r,
         always,
@@ -464,13 +491,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         line_in,
         as_high_as_tabs,
         tabs,
-        fades: FadedPart::of(
-            r,
-            &t.tab(WidgetState::NONE),
-            ("tab.tab(NONE).fades", MIXED.union(PartStated::FOCUS)),
-            &FLAGS,
-            tab,
-        )?,
+        fades,
+        alone_tabs,
         padding: crate::padding_with_sides(
             &t.tab(WidgetState::NONE),
             stroke_sides(
@@ -901,17 +923,24 @@ where
     /// K814; `native_theme::TabLayout::QTabBar`). Not drawn as stated: the
     /// line is as thick as the bar's stroke states, not one device pixel
     /// at every scale. Under `tab.layout` `GtkNotebook` and under no stated
-    /// layout it changes nothing. A [`TabBar::page_line`] set beside it
+    /// layout the bar is laid out no other way. Where the theme states no
+    /// stroke for its tabs (the macos presets, ios-13) each is outlined 1 px
+    /// in grey, as `iced_aw`'s own `TabBar` outlines them. A [`TabBar::page_line`] set beside it
     /// stays as set: the application's line under the bar, which the open
     /// tab runs on over; a bar with no pages under it sets none.
     #[must_use]
     pub fn alone(mut self) -> Self {
         self.looks = self.looks.map(|look| {
-            Arc::new(TabBarLook {
+            let mut alone = TabBarLook {
                 inset: look.alone_inset,
                 line_in: [0.0; 2],
                 ..(*look).clone()
-            })
+            };
+            if let Some((tabs, fades)) = alone.alone_tabs.take() {
+                alone.tabs = tabs;
+                alone.fades = fades;
+            }
+            Arc::new(alone)
         });
         self
     }

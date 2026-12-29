@@ -302,6 +302,20 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             vec![part("field", FIELD), part("text and arrow", INK)],
         ),
         (
+            "drop-down, nothing chosen",
+            |r, on, _| {
+                Ok(DropDown::new(r, OPTIONS, None, |_| ())?
+                    .placeholder("Value")
+                    .enabled(on)
+                    .into())
+            },
+            vec![
+                part("field", FIELD),
+                part("placeholder", [0x92, 0x95, 0x95]),
+                part("arrow", INK),
+            ],
+        ),
+        (
             "list",
             |r, on, _| Ok(List::new(r, rows(), Some(2), |_| ())?.enabled(on).into()),
             vec![
@@ -324,6 +338,9 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             vec![
                 part("fill", SIDE_BAR),
                 part("line", LINE).over(&[SIDE_BAR]),
+                part("outlines", [0xb3; 3])
+                    .over(&[SIDE_BAR])
+                    .partly_over(ACCENT),
                 part("selection", ACCENT).over(&[SIDE_BAR]),
                 part("header, label and text icon", INK).over(&[SIDE_BAR]),
                 part("own icon", RED).over(&[SIDE_BAR]),
@@ -648,11 +665,26 @@ fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
 }
 
 /// Under kde-breeze, which states another look for every disabled part, the
-/// opacity of the theme is 1, and were it another it would dim nothing, but
-/// for a link, which [`crate::styles::button_link`] fades by the opacity
-/// whatever its stated colour.
+/// theme's opacity and those of its widgets are 1, and were they another
+/// they would dim nothing, but for a link, which
+/// [`crate::styles::button_link`] fades by the opacity whatever its stated
+/// colour, and the buttons and fields that [`crate::styles::button`] and
+/// [`crate::styles::text_input`] style, which fade so by `button`'s and
+/// `input`'s, as they did in 0.8.2.
 #[test]
 fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
+    const STYLED: [&str; 10] = [
+        "push button",
+        "primary button",
+        "default button",
+        "danger button",
+        "success button",
+        "warning button",
+        "combo box",
+        "number field",
+        "text field",
+        "empty text field",
+    ];
     let mut wrong = Vec::new();
     for (scheme, ctx) in [
         ("light", ThemeContext::light()),
@@ -662,14 +694,105 @@ fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
         assert_eq!(r.colors.disabled_opacity, 1.0);
         let mut faint = r.clone();
         faint.colors.disabled_opacity = 0.5;
+        for of_its_own in [
+            &mut faint.combo_box.disabled_opacity,
+            &mut faint.checkbox.disabled_opacity,
+            &mut faint.radio.disabled_opacity,
+            &mut faint.slider.disabled_opacity,
+            &mut faint.segmented_control.disabled_opacity,
+        ] {
+            assert_eq!(*of_its_own, Some(1.0));
+            *of_its_own = Some(0.5);
+        }
+        let styled = faint.clone();
+        for of_its_own in [
+            &mut faint.button.disabled_opacity,
+            &mut faint.input.disabled_opacity,
+        ] {
+            assert_eq!(*of_its_own, Some(1.0));
+            *of_its_own = Some(0.5);
+        }
         for (widget, make, _) in (cases().into_iter()).filter(|(name, ..)| *name != "link button") {
-            let (own, dimmed) = (shown(&r, make, false)?, shown(&faint, make, false)?);
+            let faint = if STYLED.contains(&widget) {
+                &styled
+            } else {
+                &faint
+            };
+            let (own, dimmed) = (shown(&r, make, false)?, shown(faint, make, false)?);
             let mut seen: BTreeMap<(Rgb, Rgb), usize> = BTreeMap::new();
             for (own, dimmed) in own.into_iter().zip(dimmed).filter(|(a, b)| a != b) {
                 *seen.entry((own, dimmed)).or_default() += 1;
             }
             if let Some((colors, n)) = seen.iter().max_by_key(|(_, n)| **n) {
                 wrong.push(format!("{widget}, {scheme}: {n} pixels {colors:02x?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under ios-13, which states colours for disabled parts and an opacity
+/// (0.3) for each widget beside them, a part with a colour of its own is
+/// drawn in that alone; the placeholder, stated for no state, is at the
+/// opacity over the field's own disabled fill.
+#[test]
+fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
+    type Stack = fn(&ResolvedTheme) -> Mapped<Vec<Option<iced_core::Color>>>;
+    const OFF: WidgetState = WidgetState::DISABLED;
+    let field: Stack = |r| Ok(vec![crate::fill_of(&r.combo_box.field(OFF), "field")?]);
+    let table: [(&str, &str, Stack); 7] = [
+        ("flat button", "label", |r| {
+            let flat = native_theme::ButtonQuery::flat().state(OFF);
+            Ok(vec![crate::text_color_of(&r.button.label(flat))])
+        }),
+        ("drop-down", "field", field),
+        ("drop-down", "text and arrow", |r| {
+            let fill = crate::fill_of(&r.combo_box.field(OFF), "field")?;
+            Ok(vec![fill, crate::text_color_of(&r.combo_box.label(OFF))])
+        }),
+        ("drop-down, nothing chosen", "placeholder", |r| {
+            let fill = crate::fill_of(&r.combo_box.field(OFF), "field")?;
+            let ink = crate::text_color_of(&r.input.placeholder(OFF));
+            Ok(vec![fill, ink.map(|ink| ink.scale_alpha(0.3))])
+        }),
+        ("slider", "groove", |r| {
+            Ok(vec![crate::fill_of(&r.slider.track(OFF), "track")?])
+        }),
+        ("slider", "filled part", |r| {
+            let groove = crate::fill_of(&r.slider.track(OFF), "track")?;
+            let fill = crate::fill_of(&r.slider.active_track(OFF), "fill")?;
+            Ok(vec![groove, fill])
+        }),
+        ("slider", "handle", |r| {
+            Ok(vec![crate::fill_of(&r.slider.thumb(OFF), "thumb")?])
+        }),
+    ];
+    let mut wrong = Vec::new();
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = theme(Preset::Ios13, &ctx);
+        for opacity in [
+            r.button.disabled_opacity,
+            r.combo_box.disabled_opacity,
+            r.slider.disabled_opacity,
+        ] {
+            assert_eq!(opacity, Some(0.3));
+        }
+        for (widget, name, stack) in &table {
+            let (_, make, _) = (cases().into_iter())
+                .find(|(of, ..)| of == widget)
+                .ok_or("no such widget")?;
+            let drawn = shown(&r, make, false)?;
+            let ground = drawn.first().ok_or("no pixel")?.map(f32::from);
+            let mut want = ground;
+            for color in stack(&r).map_err(|e| format!("{e:?}"))? {
+                let color = color.ok_or("a part states no colour")?;
+                let [red, green, blue, _] = color.into_rgba8();
+                want = mixed(want, [red, green, blue], color.a);
+            }
+            let found = (drawn.iter()).filter(|pixel| near(**pixel, want)).count();
+            if near(ground.map(|channel| channel as u8), want) || found < EDGE {
+                wrong.push(format!("{widget}, {name}: {found} pixels of {want:?}"));
             }
         }
     }

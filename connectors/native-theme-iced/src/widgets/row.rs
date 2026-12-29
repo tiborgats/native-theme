@@ -18,7 +18,7 @@ use crate::{Mapped, text_color_of};
 const ELLIPSIS: &str = "\u{2026}";
 
 /// The pointer's and the focus's flags.
-const PASSING: WidgetState = WidgetState::HOVER
+pub(super) const PASSING: WidgetState = WidgetState::HOVER
     .union(WidgetState::HOVER_WITHIN)
     .union(WidgetState::PRESSED)
     .union(WidgetState::FOCUSED)
@@ -90,6 +90,12 @@ impl RowLook {
             && self.look.fill().is_some()
             && !self.look.draws_line()
             && !self.look.has_shadows()
+    }
+
+    /// The highlight.
+    #[cfg(test)]
+    pub(crate) fn highlight(&self) -> &Look {
+        &self.look
     }
 
     /// `row` inset by the margin on each side the part states one, as wide
@@ -301,10 +307,12 @@ fn radii_within(part: Rectangle, frame: Rectangle, radius: f32) -> [f32; 4] {
 /// Paints `look` on `bounds`, a part of a scroll bar of a view whose frame's
 /// inside is `frame`, its corners rounded by `inner_radius`: each corner as
 /// round as the part's own and at least as keeps it inside
-/// ([`radii_within`]).
+/// ([`radii_within`]). What it draws in a layer of its own is cut to
+/// `view`, what shows of the scroll area.
 pub(crate) fn paint_inside<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
+    view: Rectangle,
     frame: Rectangle,
     inner_radius: f32,
     look: &Look,
@@ -314,13 +322,7 @@ pub(crate) fn paint_inside<Renderer: iced_core::Renderer>(
         paint_part(renderer, bounds, look);
         return;
     }
-    let own = look.radii();
-    if own == [0.0; 4] {
-        let drawn = look.clone().with_radii(needed);
-        paint_square(renderer, bounds, needed, drawn);
-        return;
-    }
-    let [a, b, c, d] = own;
+    let [a, b, c, d] = look.radii();
     let [top_left, top_right, bottom_right, bottom_left] = needed;
     let radii = [
         a.max(top_left),
@@ -328,30 +330,115 @@ pub(crate) fn paint_inside<Renderer: iced_core::Renderer>(
         c.max(bottom_right),
         d.max(bottom_left),
     ];
-    paint_part(renderer, bounds, &look.clone().with_radii(radii));
+    let drawn = look.clone().with_radii(radii);
+    paint_square(renderer, bounds, view, needed, drawn);
 }
 
-/// Paints `drawn`, a square part's look with its corners rounded by
-/// `radii`, on `bounds`. iced draws a part no rounder than half its shorter
+/// Paints `drawn`, a part's look, on `bounds`, its corners at least as
+/// round as `needed`. iced draws a part no rounder than half its shorter
 /// side: a fill alone, with no line and no shadow, that needs more is drawn
-/// [`roomier`] and cut to `bounds`. A look that draws nothing makes no layer
-/// ([`Look::draws`]).
+/// [`roomier`] and cut to `bounds` and to `view`, but for the strip of the
+/// other side's corners, where those are round too ([`far_strip`]). A look
+/// that draws nothing makes no layer ([`Look::draws`]), and none is made
+/// outside `view`.
 fn paint_square<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
-    radii: [f32; 4],
+    view: Rectangle,
+    needed: [f32; 4],
     drawn: Look,
 ) {
     if !drawn.draws() {
         return;
     }
     let fill_alone = !drawn.draws_line() && !drawn.has_shadows();
-    match roomier(bounds, radii).filter(|_| fill_alone) {
-        Some(roomier) => {
-            renderer.with_layer(bounds, |renderer| paint_part(renderer, roomier, &drawn));
+    let Some(roomier) = roomier(bounds, needed).filter(|_| fill_alone) else {
+        paint_part(renderer, bounds, &drawn);
+        return;
+    };
+    let mut cut = |part: Rectangle, drawn_on: Rectangle| {
+        if let Some(clip) = part.intersection(&view) {
+            renderer.with_layer(clip, |renderer| paint_part(renderer, drawn_on, &drawn));
         }
-        None => paint_part(renderer, bounds, &drawn),
+    };
+    match far_strip(bounds, roomier, needed, drawn.radii()) {
+        Some([near, strip, shape]) => {
+            cut(near, roomier);
+            cut(strip, shape);
+        }
+        None => cut(bounds, roomier),
     }
+}
+
+/// `bounds`, a part drawn on `roomier`, cut in two: what is drawn on
+/// `roomier`; the strip along the side `roomier` grew at, as wide as the
+/// corners `radii` rounds there; and the rectangle that strip is drawn on,
+/// `bounds` shortened at each end to where the arc of `needed` there meets
+/// the strip, so the strip's round corner goes on from the arc. `None` where
+/// that side is square or needs corners itself, and where `roomier` grew at
+/// two sides: there all of the part is drawn on `roomier`, square at the
+/// sides it grew at.
+fn far_strip(
+    bounds: Rectangle,
+    roomier: Rectangle,
+    needed: [f32; 4],
+    radii: [f32; 4],
+) -> Option<[Rectangle; 3]> {
+    let (wider, taller) = (roomier.width > bounds.width, roomier.height > bounds.height);
+    if wider == taller {
+        return None;
+    }
+    if taller {
+        let turned = |r: Rectangle| Rectangle {
+            x: r.y,
+            y: r.x,
+            width: r.height,
+            height: r.width,
+        };
+        let corners = |[top_left, top_right, bottom_right, bottom_left]: [f32; 4]| {
+            [top_left, bottom_left, bottom_right, top_right]
+        };
+        return far_strip(
+            turned(bounds),
+            turned(roomier),
+            corners(needed),
+            corners(radii),
+        )
+        .map(|parts| parts.map(turned));
+    }
+    let at_left = roomier.x < bounds.x;
+    // The two corners at the side grown at, then the two at the other.
+    let sides = |[top_left, top_right, bottom_right, bottom_left]: [f32; 4]| {
+        let (left, right) = ([top_left, bottom_left], [top_right, bottom_right]);
+        if at_left {
+            [left, right]
+        } else {
+            [right, left]
+        }
+    };
+    let [far, near] = sides(needed);
+    let [own, _] = sides(radii);
+    let width = (own.into_iter().fold(0.0, f32::max)).min(bounds.width / 2.0);
+    if far != [0.0; 2] || width <= 0.0 {
+        return None;
+    }
+    let rest = bounds.width - width;
+    let [top, bottom] = near.map(|radius| {
+        let past = (radius - rest).max(0.0);
+        radius - (radius * radius - past * past).max(0.0).sqrt()
+    });
+    let part = |x: f32, width: f32| Rectangle { x, width, ..bounds };
+    let (near, strip) = if at_left {
+        (part(bounds.x + width, rest), part(bounds.x, width))
+    } else {
+        (part(bounds.x, rest), part(bounds.x + rest, width))
+    };
+    let shape = Rectangle {
+        y: bounds.y + top,
+        height: (bounds.height - top - bottom).max(0.0),
+        ..bounds
+    };
+    Some([near, strip, shape])
 }
 
 /// Fills the part of `bounds` that `view` shows with `color`, a square part
@@ -743,7 +830,7 @@ fn paint_fitted<Renderer: iced_core::Renderer>(
     let radii = radii_within(shown, frame, inner_radius);
     let drawn = look.clone().with_radii(radii);
     let bounds = past_the_cut(shown, bounds, drawn.line_width());
-    paint_square(renderer, bounds, radii, drawn);
+    paint_square(renderer, bounds, view, radii, drawn);
 }
 
 /// The longest start of `text`'s content, cut at a character's boundary,

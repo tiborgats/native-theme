@@ -15,7 +15,7 @@ use iced_core::{
     Widget, keyboard, mouse, touch, window,
 };
 use native_theme::{
-    Corners, Direction, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState,
+    Direction, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
 };
 use num_traits::FromPrimitive;
 
@@ -23,7 +23,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part, thin_pen};
+use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
@@ -95,16 +95,25 @@ pub(crate) struct PartsLook {
 }
 
 impl PartsLook {
-    /// These parts faded by `opacity` as one slider over `backdrop`
-    /// ([`Look::faded_over`]).
-    fn faded_over(&self, backdrop: Color, opacity: f32) -> Self {
+    /// These parts, a disabled slider's, faded by `opacity` as one slider
+    /// over `backdrop`, each where it is drawn as at `rest`
+    /// ([`Look::dimmed_over`]).
+    fn dimmed_over(&self, rest: &Self, backdrop: Color, opacity: f32) -> Self {
+        let dimmed = |look: &Look, rest: &Look| look.clone().dimmed_over(rest, backdrop, opacity);
+        let [past, reached] = self.ticks;
+        let [rest_past, rest_reached] = rest.ticks;
+        let tick = |tick: Option<Color>, rest: Option<Color>| {
+            if tick == rest {
+                tick.map(|tick| faded_as_one(backdrop, backdrop, tick, opacity))
+            } else {
+                tick
+            }
+        };
         Self {
-            track: self.track.clone().faded_over(backdrop, opacity),
-            active_track: self.active_track.clone().faded_over(backdrop, opacity),
-            thumb: self.thumb.clone().faded_over(backdrop, opacity),
-            ticks: self
-                .ticks
-                .map(|tick| tick.map(|tick| faded_as_one(backdrop, backdrop, tick, opacity))),
+            track: dimmed(&self.track, &rest.track),
+            active_track: dimmed(&self.active_track, &rest.active_track),
+            thumb: dimmed(&self.thumb, &rest.thumb),
+            ticks: [tick(past, rest_past), tick(reached, rest_reached)],
         }
     }
 }
@@ -146,7 +155,8 @@ pub(crate) struct SliderLook {
     /// else round the whole slider.
     ring_on_handle: bool,
     /// `slider.disabled_opacity` where it is below 1, by which the disabled
-    /// slider is faded as one, and the window's colour it is faded over
+    /// slider is faded as one, but for a part the theme states another
+    /// look for than at rest ([`PartsLook::dimmed_over`]), and the window's colour it is faded over
     /// where the theme states one.
     fade: Option<(f32, Option<Color>)>,
     /// A horizontal slider in a right-to-left context: its start is its
@@ -165,8 +175,9 @@ pub(crate) struct SliderLook {
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
 /// asked with the orientation: in each state the track's, the filled
 /// part's and the handle's look ([`Look::of`]: a per-side line
-/// meeting a rounded corner drawn as none; a handle whose corners the
-/// theme leaves unstated is round, as `styles::slider` draws it) and the
+/// meeting a rounded corner drawn as none; where the theme leaves the
+/// corners unstated a handle is round and the track and its filled part
+/// have those of iced's own rail, as `styles::slider` draws them) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
@@ -226,18 +237,18 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     } else {
         [tick.margin.top, tick.margin.bottom]
     };
-    let thumb = |flags: WidgetState| {
-        let mut thumb = s.thumb(q(flags));
-        if !thumb.stated.contains(PartStated::CORNERS) {
-            thumb.corners = Corners::uniform(radius);
-            thumb.stated |= PartStated::CORNERS;
-        }
-        thumb
+    let thumb = |flags: WidgetState| rounded_or(s.thumb(q(flags)), radius);
+    let rail = |part: PartStyle, home: &'static str| {
+        Look::of(
+            &rounded_or(part, iced.rail.border.radius.top_left),
+            home,
+            None,
+        )
     };
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
         Ok(PartsLook {
-            track: Look::of(&s.track(q(flags)), "slider.track", None)?,
-            active_track: Look::of(&s.active_track(q(flags)), "slider.active_track", None)?,
+            track: rail(s.track(q(flags)), "slider.track")?,
+            active_track: rail(s.active_track(q(flags)), "slider.active_track")?,
             thumb: Look::of(&thumb(flags), "slider.thumb", None)?,
             ticks: [
                 fill_of(&s.tick(q(flags)), "slider.tick.fill")?,
@@ -1294,9 +1305,10 @@ where
             };
             (parts.clone(), thumb)
         } else {
+            let [[rest, ..], ..] = &look.states;
             let disabled = match look.fade {
                 Some((opacity, window)) => match self.backdrop.or(window) {
-                    Some(backdrop) => look.disabled.faded_over(backdrop, opacity),
+                    Some(backdrop) => look.disabled.dimmed_over(rest, backdrop, opacity),
                     None => look.disabled.clone(),
                 },
                 None => look.disabled.clone(),

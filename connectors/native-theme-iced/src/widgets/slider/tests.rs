@@ -1627,21 +1627,34 @@ fn a_mark_s_thickness_is_its_size_on_the_slider_s_axis() -> TestResult {
     Ok(())
 }
 
-/// Where `slider.disabled_opacity` is below 1, a disabled slider is faded
-/// as one over the window's colour, or over the backdrop it is given; its
-/// handle's fill mixed towards it by the opacity.
+/// Where `slider.disabled_opacity` is below 1, a disabled slider whose
+/// handle is stated as at rest (adwaita) is faded as one over the window's
+/// colour, or over the backdrop it is given, its handle's fill mixed towards
+/// it by the opacity; a handle stated another for `DISABLED` (kde-breeze)
+/// stays as stated.
 #[test]
 fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
     let patch = ThemePatch::new()
         .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
-    let r = native_theme::Theme::preset(Preset::KdeBreeze)
-        .with_patch(patch)
-        .resolve(&ThemeContext::light());
+    let r = |preset| {
+        native_theme::Theme::preset(preset)
+            .with_patch(patch.clone())
+            .resolve(&ThemeContext::light())
+    };
     let seen = Rc::new(Cell::new(5.0));
-    let thumb = fill(&r.slider.thumb(WidgetState::DISABLED))?;
-    let window_colour = to_color(r.colors.window.background.ok_or("no window colour")?);
     let backdrop = Color::from_rgb(0.2, 0.4, 0.6);
-    for (given, under) in [(None, window_colour), (Some(backdrop), backdrop)] {
+    for (preset, given) in [
+        (Preset::Adwaita, None),
+        (Preset::Adwaita, Some(backdrop)),
+        (Preset::KdeBreeze, None),
+        (Preset::KdeBreeze, Some(backdrop)),
+    ] {
+        let r = r(preset);
+        let thumb = fill(&r.slider.thumb(WidgetState::DISABLED))?;
+        let same = r.slider.thumb(WidgetState::DISABLED) == r.slider.thumb(WidgetState::NONE);
+        assert_eq!(same, preset == Preset::Adwaita);
+        let window_colour = to_color(r.colors.window.background.ok_or("no window colour")?);
+        let under = given.unwrap_or(window_colour);
         let mut ours = slider(&r, 5.0, &seen)?.enabled(false);
         if let Some(given) = given {
             ours = ours.backdrop(given);
@@ -1651,10 +1664,14 @@ fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
         redraw(&mut window, mouse::Cursor::Unavailable);
         let shot = window.shot(1.0);
         let centre = window.pixel(&shot, 1.0, (b.x + 110.0) as u32, b.center_y() as u32);
-        let want = faded_as_one(under, under, thumb, 0.5);
+        let want = if same {
+            faded_as_one(under, under, thumb, 0.5)
+        } else {
+            thumb
+        };
         assert!(
             near(centre, over(Color::WHITE, want), 2.0),
-            "{given:?}: {centre:?}"
+            "{preset:?}, {given:?}: {centre:?}"
         );
     }
     Ok(())

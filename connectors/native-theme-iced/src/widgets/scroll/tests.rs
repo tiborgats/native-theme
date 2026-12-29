@@ -1084,6 +1084,112 @@ fn a_nested_floating_bar_ends_at_the_outer_area() -> TestResult {
     Ok(())
 }
 
+/// A list in an outer area, its head and its handle there out of the outer
+/// one's view, and a table with both bars at their ends, its foot out of
+/// it: nothing of the bars, of the square between them or of the frame is
+/// drawn past the outer area, with standing bars and with floating ones, by
+/// every preset, whether the frame is rounded (each part then cut to its
+/// corners in a layer of its own) or square.
+#[test]
+fn a_nested_framed_views_bars_end_at_the_outer_area() -> TestResult {
+    use crate::widgets::{Column, List, ListRow, Table};
+    const OUTER: f32 = 120.0;
+    const EDGE: f32 = 40.0;
+    let mut rounded = 0;
+    for preset in Preset::ALL {
+        for overlay in [false, true] {
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+            r.scrollbar.overlay_mode = overlay;
+            for (head, turned) in [(true, -20.0), (false, 0.0)] {
+                let what = format!("{preset:?}, overlay {overlay}, head {head}");
+                let cell = || Space::new().width(20.0).height(20.0);
+                let view: El<'_> = if head {
+                    List::new(&r, (0..40).map(|_| ListRow::new(cell())), None, |_| ())?
+                        .height(Length::Fixed(200.0))
+                        .into()
+                } else {
+                    Table::new(
+                        &r,
+                        (0..2)
+                            .map(|_| Column::new(cell()).width(Length::Fixed(200.0)))
+                            .collect(),
+                        (0..40)
+                            .map(|_| vec![cell().into(), cell().into()])
+                            .collect(),
+                        None,
+                        |_| (),
+                    )?
+                    .height(Length::Fixed(OUTER + 10.0))
+                    .into()
+                };
+                let view = iced_widget::container(view).width(180.0);
+                rounded += usize::from(
+                    Look::of(
+                        &r.list.container(crate::widgets::table::table_query(
+                            WidgetState::NONE,
+                            false,
+                        )),
+                        "list.container",
+                        None,
+                    )?
+                    .radius()
+                        > 0.0,
+                );
+                let outer = scroll(
+                    &r,
+                    WidgetState::UNFOCUSED_VIEW,
+                    Scroll::Vertical,
+                    iced_widget::column![view, Space::new().width(100.0).height(300.0)],
+                )?
+                .width(220.0)
+                .height(OUTER)
+                .id("outer");
+                let framed = iced_widget::container(outer).padding(EDGE);
+                let mut window = Window::new(framed.into(), WINDOW)?;
+                let over = at(EDGE + 60.0, EDGE + 60.0);
+                // Over the outer area alone, beside the list; the table to
+                // its end both ways.
+                let (delta, by) = if head {
+                    ((0.0, turned), at(EDGE + 190.0, EDGE + 60.0))
+                } else {
+                    ((-9000.0, -9000.0), over)
+                };
+                let _ = window.event(
+                    Event::Mouse(mouse::Event::WheelScrolled {
+                        delta: mouse::ScrollDelta::Pixels {
+                            x: delta.0,
+                            y: delta.1,
+                        },
+                    }),
+                    by,
+                );
+                assert_eq!(
+                    offset(&mut window, "outer"),
+                    Some(Vector::new(0.0, -turned)),
+                    "{what}"
+                );
+                let _ = redraw(&mut window, over);
+                let shot = window.shot_under(1.0, over);
+                let row = |y: f32| -> Vec<_> {
+                    (0..WINDOW.width as u32)
+                        .map(|x| window.pixel(&shot, 1.0, x, y as u32))
+                        .collect()
+                };
+                let white = vec![Some([255; 3]); WINDOW.width as usize];
+                for past in 0..EDGE as u32 {
+                    let past = past as f32;
+                    assert_eq!(row(past), white, "{what}: {past}, over the outer area");
+                    let under = EDGE + OUTER + past;
+                    assert_eq!(row(under), white, "{what}: {under}, under it");
+                }
+                assert_ne!(row(EDGE + 60.0), white, "{what}: the view");
+            }
+        }
+    }
+    assert!(rounded > 0, "no preset rounds the table's frame");
+    Ok(())
+}
+
 /// Under the pointer, an area whose content fits it has no floating bar to
 /// draw and makes no layer for one, which would stay empty and cut away
 /// what the window draws after the area ([`Look::draws`]).

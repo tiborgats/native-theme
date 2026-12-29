@@ -15,8 +15,8 @@ use iced_core::{
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, svg, touch, window,
 };
 use native_theme::{
-    ColorSwatch, Direction, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle,
-    WidgetState,
+    ColorSwatch, Direction, Edges, IconStated, MenuWidget, PartStated, PartStyle, ResolvedTheme,
+    TextStated, TextStyle, WidgetState,
 };
 
 use super::appear::{Appear, Comings, overlay_index};
@@ -29,8 +29,8 @@ use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::mapping::{padding_inside, padding_with};
 use crate::opacity::{ink, with_opacity};
-use crate::paint::{Look, paint_part};
-use crate::toolkit::styles::faded_as_one;
+use crate::paint::{Look, paint_part, rounded_or};
+use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
 pub(crate) mod bounding;
@@ -44,21 +44,42 @@ pub(crate) struct FieldLook {
     pub(crate) field: Look,
     /// `combo_box.label(q).color`, where stated.
     pub(crate) label: Option<Color>,
+    /// `combo_box.placeholder(q).color` (kde-breeze #707d8a, K820), else
+    /// `input.placeholder(q).color`, where stated: `NONE`'s, and
+    /// `DISABLED`'s in a disabled field (kde-breeze #c2c8ce light, #42464a
+    /// dark, K896).
+    pub(crate) placeholder: Option<Color>,
     /// `combo_box.chevron(q)`'s colour and opacity, where stated.
     pub(crate) arrow: MarkPaint,
 }
 
 impl FieldLook {
-    /// This look faded by `opacity` as one over `backdrop`.
-    fn faded_over(&self, backdrop: Color, opacity: f32) -> Self {
-        let under = self.field.fill().unwrap_or(backdrop);
-        let fade = |color: Color| faded_as_one(backdrop, under, color, opacity);
+    /// This look, a disabled field's, faded by `opacity` as one over
+    /// `backdrop`, each part where it is drawn as at `rest`: another look
+    /// is the one the theme states for the disabled part, which no opacity
+    /// dims, and a faded label or arrow on such a field is faded over it.
+    fn dimmed_over(&self, rest: &Self, backdrop: Color, opacity: f32) -> Self {
+        let under = (self.field.fill()).map_or(backdrop, |fill| composite_over(fill, backdrop));
+        let ground = if self.field == rest.field {
+            backdrop
+        } else {
+            under
+        };
+        let fade = |color: Color| faded_as_one(ground, under, color, opacity);
+        let ink = |own: Option<Color>, rest: Option<Color>| {
+            if own == rest { own.map(fade) } else { own }
+        };
         Self {
-            field: self.field.clone().faded_over(backdrop, opacity),
-            label: self.label.map(fade),
-            arrow: MarkPaint {
-                color: self.arrow.color.map(fade),
-                ..self.arrow
+            field: (self.field.clone()).dimmed_over(&rest.field, backdrop, opacity),
+            label: ink(self.label, rest.label),
+            placeholder: ink(self.placeholder, rest.placeholder),
+            arrow: if self.arrow == rest.arrow {
+                MarkPaint {
+                    color: self.arrow.color.map(fade),
+                    ..self.arrow
+                }
+            } else {
+                self.arrow
             },
         }
     }
@@ -135,9 +156,6 @@ pub(crate) struct DropDownLook {
     pub(crate) states: [[[FieldLook; 3]; 3]; 2],
     /// `DISABLED`.
     pub(crate) disabled: FieldLook,
-    /// `combo_box.placeholder(NONE).color` (kde-breeze #707d8a, K820), else
-    /// `input.placeholder(NONE).color`, where stated.
-    pub(crate) placeholder: Option<Color>,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The room between the field's edge and its text.
@@ -424,9 +442,16 @@ pub(crate) fn field_margin(r: &ResolvedTheme) -> Mapped<Padding> {
 pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     let c = &r.combo_box;
     let field_state = |flags: WidgetState| -> Mapped<FieldLook> {
+        let off = if flags.contains(WidgetState::DISABLED) {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
         Ok(FieldLook {
             field: Look::of(&c.field(flags), "combo_box.field", None)?,
             label: text_color_of(&c.label(flags)),
+            placeholder: text_color_of(&c.placeholder(off))
+                .or_else(|| text_color_of(&r.input.placeholder(off))),
             arrow: MarkPaint::of(&c.chevron(flags)),
         })
     };
@@ -471,8 +496,6 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             by_pointer(WidgetState::OPEN)?,
         ],
         disabled: field_state(WidgetState::DISABLED)?,
-        placeholder: text_color_of(&r.combo_box.placeholder(WidgetState::NONE))
-            .or_else(|| text_color_of(&r.input.placeholder(WidgetState::NONE))),
         rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
         padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
         margin: Padding::ZERO,
@@ -594,6 +617,16 @@ const MENU_ROW_HOMES: [&str; 3] = [
     "menu.item(HOVER|PRESSED)",
 ];
 
+/// `item`, one of the menu `m`'s, in the corners of its panel where it
+/// states none (material-3's), as [`crate::styles::menu`] rounds the row
+/// under the pointer; without any where the panel states none either.
+pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
+    match crate::radius_of(&m.panel(WidgetState::NONE)) {
+        Some(radius) => rounded_or(item, radius),
+        None => item,
+    }
+}
+
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
 /// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
 /// text `combo_box.item_label(q)` alone, as the popup's rows are no list
@@ -603,7 +636,8 @@ const MENU_ROW_HOMES: [&str; 3] = [
 /// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else
 /// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
-/// none, as wide as its widest row; rows `menu.item(q)`, their text
+/// none, as wide as its widest row; rows `menu.item(q)`
+/// ([`in_panel_corners`]), their text
 /// `menu.item_label(q)`, their padding `menu.item(NONE)`'s, on each side it
 /// does not state the field's ([`DropDownLook::padding`]), which iced's
 /// `PickList` hands its menu. The first row's padding
@@ -649,7 +683,8 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         if stated {
             RowLook::of(&c.item(flags), home, Some(&c.item_label(flags)))
         } else {
-            RowLook::of(&r.menu.item(flags), home, Some(&r.menu.item_label(flags)))
+            let item = in_panel_corners(&r.menu, r.menu.item(flags));
+            RowLook::of(&item, home, Some(&r.menu.item_label(flags)))
         }
     };
     let [rest, current, pressed] = ROW;
@@ -708,9 +743,10 @@ impl DropDownLook {
         backdrop: Option<Color>,
     ) -> Option<FieldLook> {
         if !enabled {
+            let [[[rest, ..], ..], ..] = &self.states;
             return Some(match (self.fade, backdrop) {
                 (Some((opacity, window)), own) => match own.or(window) {
-                    Some(backdrop) => self.disabled.faded_over(backdrop, opacity),
+                    Some(backdrop) => self.disabled.dimmed_over(rest, backdrop, opacity),
                     None => self.disabled.clone(),
                 },
                 (None, _) => self.disabled.clone(),
@@ -2193,7 +2229,8 @@ where
 
     /// The text shown while nothing is chosen, in
     /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
-    /// else `input.placeholder(NONE)`'s.
+    /// else `input.placeholder(NONE)`'s; in a disabled drop-down in
+    /// `DISABLED`'s, which is dimmed where it is the one at rest.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
@@ -2560,7 +2597,7 @@ where
         let pad = self.look.padding;
         let column = self.look.column_in(bounds, size);
         let chosen = self.selected.is_some_and(|i| i < self.texts.len());
-        let text = match (chosen, look.label, self.look.placeholder) {
+        let text = match (chosen, look.label, look.placeholder) {
             (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };

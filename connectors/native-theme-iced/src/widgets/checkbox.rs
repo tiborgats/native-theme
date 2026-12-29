@@ -16,17 +16,18 @@ use iced_core::{
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    Corners, Direction, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle,
-    WidgetState, indicator_passes,
+    Direction, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle, WidgetState,
+    indicator_passes,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
+use super::row::PASSING;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_indicator, paint_part, paint_part_at};
+use crate::paint::{Look, paint_indicator, paint_part, paint_part_at, rounded_or};
 use crate::scale::on_pixels;
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
@@ -115,34 +116,53 @@ pub(crate) struct StateLook {
 }
 
 impl StateLook {
-    /// This state faded by `opacity` as one control over `backdrop`.
-    fn faded_over(&self, backdrop: Color, opacity: f32) -> Self {
+    /// This state, a disabled control's, faded by `opacity` as one control
+    /// over `backdrop`, each part where it is drawn as at `rest`: another
+    /// look is the one the theme states for the disabled part, which no
+    /// opacity dims, and a faded part on such a one is faded over it.
+    fn dimmed_over(&self, rest: &Self, backdrop: Color, opacity: f32) -> Self {
         let on = |fill: Option<Color>, ground: Color| {
             fill.map_or(ground, |fill| composite_over(fill, ground))
         };
         let inside = on(self.container.fill(), backdrop);
         let under = on(self.indicator.fill(), inside);
+        let ground = |as_rest: bool, under: Color| if as_rest { backdrop } else { under };
+        let around = ground(self.container == rest.container, inside);
+        let on_box = ground(self.indicator == rest.indicator, under);
         Self {
-            container: self.container.clone().faded_over(backdrop, opacity),
-            indicator: self
-                .indicator
+            container: self
+                .container
                 .clone()
-                .filled_over(inside)
-                .faded_over(backdrop, opacity),
-            mark: MarkPaint {
-                color: self
-                    .mark
-                    .color
-                    .map(|color| faded_as_one(backdrop, under, color, opacity)),
-                ..self.mark
+                .dimmed_over(&rest.container, backdrop, opacity),
+            indicator: if self.indicator == rest.indicator {
+                self.indicator
+                    .clone()
+                    .filled_over(inside)
+                    .faded_over(around, opacity)
+            } else {
+                self.indicator.clone()
             },
-            dot: self
-                .dot
-                .clone()
-                .map(|dot| dot.faded_over(backdrop, opacity)),
-            label: self
-                .label
-                .map(|color| faded_as_one(backdrop, inside, color, opacity)),
+            mark: if self.mark == rest.mark {
+                MarkPaint {
+                    color: self
+                        .mark
+                        .color
+                        .map(|color| faded_as_one(on_box, under, color, opacity)),
+                    ..self.mark
+                }
+            } else {
+                self.mark
+            },
+            dot: match (&self.dot, &rest.dot) {
+                (Some(dot), Some(rest)) => Some(dot.clone().dimmed_over(rest, on_box, opacity)),
+                (dot, _) => dot.clone(),
+            },
+            label: if self.label == rest.label {
+                self.label
+                    .map(|color| faded_as_one(around, inside, color, opacity))
+            } else {
+                self.label
+            },
             check: self.check,
         }
     }
@@ -304,9 +324,9 @@ impl ToggleLook {
         self.states.get(check)?.get(pointer)?.get(focus)
     }
 
-    /// The look at `state`, a disabled one faded as one over `backdrop`, the
+    /// The look at `state`, a disabled one faded over `backdrop`, the
     /// opaque colour under it, the window's where `None`, where the theme
-    /// states an opacity.
+    /// states an opacity ([`StateLook::dimmed_over`]).
     pub(crate) fn faded_at(
         &self,
         state: WidgetState,
@@ -315,8 +335,10 @@ impl ToggleLook {
         let look = self.at(state)?;
         match self.fade {
             Some((opacity, window)) if state.contains(WidgetState::DISABLED) => {
+                let enabled = state.difference(WidgetState::DISABLED);
+                let rest = self.at(enabled.difference(PASSING))?;
                 Some(match backdrop.or(window) {
-                    Some(backdrop) => look.faded_over(backdrop, opacity),
+                    Some(backdrop) => look.dimmed_over(rest, backdrop, opacity),
                     None => look.clone(),
                 })
             }
@@ -483,13 +505,6 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     };
     let [own_dot, _] = r.radio.dot(WidgetState::NONE).min_size;
     let dot = own_dot.unwrap_or(size / 2.0);
-    let rounded = |mut part: PartStyle, radius: f32| {
-        if !part.stated.contains(PartStated::CORNERS) {
-            part.corners = Corners::uniform(radius);
-            part.stated |= PartStated::CORNERS;
-        }
-        part
-    };
     let (home, check_home, ring_homes) = match control {
         Control::Checkbox => (
             "checkbox.indicator",
@@ -506,7 +521,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         let (indicator, label) = parts(r, control, q);
         Ok(StateLook {
             check: Motion::of(r, indicator.transition, check_home),
-            indicator: Look::of(&rounded(indicator, own_corners), home, None)?,
+            indicator: Look::of(&rounded_or(indicator, own_corners), home, None)?,
             mark: match control {
                 Control::Checkbox => MarkPaint::of(&r.checkbox.checkmark(q)),
                 Control::Radio => MarkPaint::default(),
@@ -514,7 +529,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             dot: match control {
                 Control::Checkbox => None,
                 Control::Radio => Some(Look::of(
-                    &rounded(r.radio.dot(q), dot / 2.0),
+                    &rounded_or(r.radio.dot(q), dot / 2.0),
                     "radio.dot",
                     None,
                 )?),
@@ -541,7 +556,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let (focused_part, _) = parts(r, control, WidgetState::FOCUSED);
     let ring_on_indicator = focused_part.stated.contains(PartStated::FOCUS);
     let ring_radius = if ring_on_indicator {
-        Look::of(&rounded(focused_part, own_corners), home, None)?.radius()
+        Look::of(&rounded_or(focused_part, own_corners), home, None)?.radius()
     } else {
         0.0
     };
@@ -657,7 +672,8 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// button): off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
-/// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]).
+/// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]),
+/// but for a part the theme states another look for while disabled.
 ///
 /// Between off and on or mixed, the checked fill and line fade by
 /// `checkbox.indicator`'s `transition`, `marks.mixed` standing at its end

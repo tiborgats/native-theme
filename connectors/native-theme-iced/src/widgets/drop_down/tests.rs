@@ -347,15 +347,17 @@ fn the_placeholder_is_the_combo_boxs() -> TestResult {
     ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
         let want = crate::to_color(native_theme::Color::from_srgb8(hex.0, hex.1, hex.2, 0xff));
-        assert_eq!(drop_down_look(&r)?.placeholder, Some(want));
+        let [[[rest, ..], ..], ..] = drop_down_look(&r)?.states;
+        assert_eq!(rest.placeholder, Some(want));
     }
     let mut r = kde();
     r.combo_box = native_theme::Theme::preset(Preset::Adwaita)
         .resolve(&ThemeContext::light())
         .combo_box;
     assert!(crate::text_color_of(&r.combo_box.placeholder(WidgetState::NONE)).is_none());
+    let [[[rest, ..], ..], ..] = drop_down_look(&r)?.states;
     assert_eq!(
-        drop_down_look(&r)?.placeholder,
+        rest.placeholder,
         crate::text_color_of(&r.input.placeholder(WidgetState::NONE))
     );
     Ok(())

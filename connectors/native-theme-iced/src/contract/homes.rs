@@ -1467,6 +1467,14 @@ impl Reading {
         // its placeholder and ring; the editable box's arrow; the open
         // list's panel and its rows at rest, current and pressed.
         let drop_down = crate::widgets::drop_down_look(r);
+        let field = |enabled: bool, open: bool, pointer: usize, focus: usize| {
+            let look = drop_down.as_ref().map(|look| {
+                let mut field = look.field(enabled, open, pointer, focus, None)?;
+                let placeholder = field.placeholder.take();
+                Some((field, placeholder))
+            });
+            look.map(|look| look.map_or((None, None), |(field, hint)| (Some(field), hint)))
+        };
         for (open, open_name) in ["closed", "open"].into_iter().enumerate() {
             for (pointer, pointer_name) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
                 for (focus, focus_name) in ["", ", focused", ", focused by key"]
@@ -1477,22 +1485,22 @@ impl Reading {
                         &format!(
                             "crate::widgets::DropDown (field, {open_name}, {pointer_name}{focus_name})"
                         ),
-                        drop_down
-                            .as_ref()
-                            .map(|look| look.field(true, open == 1, pointer, focus, None)),
+                        field(true, open == 1, pointer, focus).map(|(field, _)| field),
                     );
                 }
             }
         }
         x.accessor(
             "crate::widgets::DropDown (field, disabled)",
-            drop_down
-                .as_ref()
-                .map(|look| look.field(false, false, 0, 0, None)),
+            field(false, false, 0, 0).map(|(field, _)| field),
         );
         x.accessor(
             "crate::widgets::DropDown (placeholder)",
-            drop_down.as_ref().map(|look| look.placeholder),
+            field(true, false, 0, 0).map(|(_, placeholder)| placeholder),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (placeholder, disabled)",
+            field(false, false, 0, 0).map(|(_, placeholder)| placeholder),
         );
         x.accessor(
             "crate::widgets::DropDown (ring)",

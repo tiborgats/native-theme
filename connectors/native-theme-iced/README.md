@@ -567,7 +567,9 @@ let controls: Column<'_, Message> = column![
   apart and at least
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
-  first tab 1 in, K813, K814). It is one Tab stop; a press on a tab
+  first tab 1 in, K813, K814). A bar with no pages under it (`alone`) outlines
+  each tab in `iced_aw`'s own `TabBar`'s grey line where the theme states a
+  tab's line for no state. It is one Tab stop; a press on a tab
   chooses it without taking the focus, and where the theme states
   `tab.interaction` `QTabBar` (kde-breeze, K231) Left and Right move the
   selection (swapped from right to left), as Qt's `QTabBar`; under
@@ -610,7 +612,9 @@ let controls: Column<'_, Message> = column![
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, each row in its
-  state with its corners and line, an icon at `sidebar.icon_inset`, the
+  state with its corners and line (where the theme states a row's line for no
+  state, `iced_aw`'s own `Sidebar`'s grey one), an icon at
+  `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
@@ -1098,13 +1102,18 @@ let controls: Column<'_, Message> = column![
   on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
   marks on one side, 26 with both, the end marks 10 inside); with marks
   above (left of) the groove alone, the groove lies 1 px nearer them and the
-  slider's edge cuts them, as Breeze draws them. Where `slider.disabled_opacity` is below 1 a disabled slider fades over the
-  window's colour or `backdrop`'s.
+  slider's edge cuts them, as Breeze draws them. Where
+  the theme states no corners for the groove or the filled part, they are
+  iced's own. Where `slider.disabled_opacity` is below 1 a disabled slider
+  fades over the window's colour or `backdrop`'s, but for a part the theme
+  states another look for while disabled.
 - `widgets::scroll` (`Scroll`, `ScrollArea`) — iced's `Scrollable` with bars
   of the theme's look: the groove (`scrollbar.track`, kde-breeze's line on
   its inner edge, at the left from right to left), the handle at least
   `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
-  on the groove, on the handle and held, beside the content or, under
+  on the groove, on the handle and held, each in iced's own corners and the
+  handle in iced's own colour where the theme states none, beside the
+  content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, a press on the
@@ -1119,7 +1128,9 @@ let controls: Column<'_, Message> = column![
   at its end in `progress_bar.label`, centred in the room of "100%" or its
   own where the theme states `progress_bar.label_layout` `QProgressBar`
   (K237), else in its own, `label_gap` from the groove and `label_end_inset` from the bar's edge;
-  `enabled(false)` draws the parts as stated with `DISABLED`. A filled part
+  `enabled(false)` draws the parts as stated with `DISABLED`. Where the theme
+  states no corners for `progress_bar.fill`, the filled part takes the
+  groove's. A filled part
   shorter than the bar is high is, where the theme states
   `progress_bar.short_fill` `BreezeCut` (kde-breeze, K924), the end of one
   that long cut at the value, else one part of its own length, as iced's

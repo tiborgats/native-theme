@@ -9,14 +9,14 @@ use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Widget, mouse, window,
 };
-use native_theme::{Direction, MotionPreference, ResolvedTheme, WidgetState};
+use native_theme::{Direction, MotionPreference, PartStated, ResolvedTheme, WidgetState};
 
 use super::row::{label_color, line_opacity, part_opacity};
 use super::scroll::asked;
 use super::text_line::TextLine;
 use super::{state_mut, state_of};
 use crate::fade::{Fade, Motion};
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, rounded_or};
 use crate::{Mapped, Unmapped, padding_of, to_color};
 
 /// The text Breeze measures the room of the value's text by
@@ -58,7 +58,10 @@ pub(crate) struct ProgressBarLook {
     short_cut: bool,
 }
 
-/// The [`ProgressBarLook`] of a theme `r`'s bar, `enabled` or not.
+/// The [`ProgressBarLook`] of a theme `r`'s bar, `enabled` or not. Corners
+/// `progress_bar.fill` leaves unstated are the groove's, iced's own bar's
+/// where the theme states none for it either, as
+/// [`crate::styles::progress_bar`] rounds both.
 ///
 /// # Errors
 ///
@@ -72,12 +75,24 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let label = bar.label(state);
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
+    let groove = "progress_bar.track";
+    let own = iced_widget::progress_bar::primary(&Theme::Light).border;
+    let track_look = Look::of(
+        &rounded_or(track.clone(), own.radius.top_left),
+        groove,
+        None,
+    )?;
     let filled = |flags: WidgetState| -> Mapped<Look> {
         let home = "progress_bar.fill";
         let dim = part_opacity(r, state, flags, |state| bar.fill(state), home)?;
-        Ok(Look::of(&bar.fill(state | flags), home, None)?.at_opacity(dim))
+        let part = bar.fill(state | flags);
+        let look = Look::of(&part, home, None)?.at_opacity(dim);
+        Ok(if part.stated.contains(PartStated::CORNERS) {
+            look
+        } else {
+            look.with_radii(track_look.radii())
+        })
     };
-    let groove = "progress_bar.track";
     let track_dim = part_opacity(
         r,
         state,
@@ -132,7 +147,7 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         height: height.unwrap_or(iced_widget::ProgressBar::<Theme>::DEFAULT_GIRTH),
         padding: padding_of(&track).map(Option::unwrap_or_default),
         rtl: r.context.direction == Direction::Rtl,
-        track: Look::of(&track, groove, None)?.at_opacity(track_dim),
+        track: track_look.at_opacity(track_dim),
         qt_label: matches!(
             bar.label_layout,
             Some(native_theme::ProgressLabelLayout::QProgressBar)

@@ -186,7 +186,8 @@ pub(crate) struct SegmentedLook {
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
 /// stated, every segment's part and label at each position and state
 /// ([`Look::of`]), a disabled one faded by `disabled_opacity` over the
-/// window where that is below 1; else today's track, its padding inside its
+/// window where that is below 1, its part and its label each where the
+/// theme states it as enabled; else today's track, its padding inside its
 /// outline and the separators' width. The segment's padding is its stated
 /// sides, plus its line where the segments draw their own, iced's button
 /// padding where unstated; the ring of `segmented_control.segment` at
@@ -214,26 +215,30 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                 table_states()
                     .into_iter()
                     .map(|(flags, _)| {
-                        let query = StyleQuery::new(flags).position(position);
-                        let label = sc.label(query);
-                        let mut look = Look::of(
-                            &sc.segment(query),
-                            "segmented_control.segment(..)",
-                            Some(&label),
-                        )?;
-                        let mut label = text_color_of(&label);
+                        let at = |flags| StyleQuery::new(flags).position(position);
+                        let segment = |flags| {
+                            let home = "segmented_control.segment(..)";
+                            Look::of(&sc.segment(at(flags)), home, None)
+                        };
+                        let ink = |flags| text_color_of(&sc.label(at(flags)));
+                        let (mut look, mut label) = (segment(flags)?, ink(flags));
                         if flags.contains(WidgetState::DISABLED)
                             && let (Some(opacity), Some(backdrop)) = (opacity, backdrop)
                         {
+                            let enabled = flags.difference(WidgetState::DISABLED);
+                            let rest = segment(enabled)?;
                             let under = look.fill().map_or(backdrop, |fill| {
                                 crate::toolkit::styles::composite_over(fill, backdrop)
                             });
-                            look = look.faded_over(backdrop, opacity);
-                            label = label.map(|color| {
-                                crate::toolkit::styles::faded_as_one(
-                                    backdrop, under, color, opacity,
-                                )
-                            });
+                            let ground = if look == rest { backdrop } else { under };
+                            if label == ink(enabled) {
+                                label = label.map(|color| {
+                                    crate::toolkit::styles::faded_as_one(
+                                        ground, under, color, opacity,
+                                    )
+                                });
+                            }
+                            look = look.dimmed_over(&rest, backdrop, opacity);
                         }
                         Ok(SegmentLook { look, label })
                     })

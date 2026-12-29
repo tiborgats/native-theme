@@ -13,8 +13,8 @@ use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scr
 use iced_core::widget::operation::{Focusable, TextInput};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
-    Widget, keyboard, mouse, overlay, text, touch, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
+    Theme, Vector, Widget, keyboard, mouse, overlay, text, touch, window,
 };
 use iced_widget::scrollable::{self, Scrollable, Scrollbar, Viewport};
 use native_theme::{
@@ -26,7 +26,7 @@ use super::row::{at_a_frames_corner, fill_inside, over_the_parts, paint_inside, 
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, rounded_or};
 use crate::scale::with_scrolled;
 use crate::{Mapped, Unmapped};
 
@@ -278,6 +278,39 @@ impl ScrollLook {
     }
 }
 
+/// The fill of iced's own scroller at rest, which
+/// [`crate::styles::scrollable`] too draws a handle in where the theme
+/// states none (the macos presets' off the handle).
+fn iced_scroller(theme: &Theme) -> Option<Color> {
+    match iced_rail(theme).scroller.background {
+        Background::Color(color) => Some(color),
+        Background::Gradient(_) => None,
+    }
+}
+
+/// iced's own rail at rest.
+fn iced_rail(theme: &Theme) -> scrollable::Rail {
+    let at_rest = scrollable::Status::Active {
+        is_horizontal_scrollbar_disabled: false,
+        is_vertical_scrollbar_disabled: false,
+    };
+    scrollable::default(theme, at_rest).vertical_rail
+}
+
+/// The look of `part` at `home`, its corners rounded by `radius`, iced's
+/// own, where the theme states none; but square where a line it states on
+/// some of the sides alone would end in a round corner (kde-breeze's
+/// groove), which leaves that line undrawn.
+fn rail_look(part: PartStyle, radius: f32, home: &'static str) -> Mapped<Look> {
+    let square = Look::of(&part, home, None)?;
+    let round = Look::of(&rounded_or(part, radius), home, None)?;
+    Ok(if round.draws_line() == square.draws_line() {
+        round
+    } else {
+        square
+    })
+}
+
 /// [`BarLook::inside`] of the groove `track` of a bar, vertical or not: its
 /// line lies inside its edge, whatever its alignment.
 fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
@@ -309,7 +342,8 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 /// drawn on the sides the theme states (KDE: the inner edge); its handle
 /// `scrollbar.thumb` with the orientation and the view, off the bar, on the
 /// groove (`HOVER_WITHIN`), on the handle (`HOVER` with it) and held
-/// (`PRESSED` with both), drawn by its fades where the theme states them.
+/// (`PRESSED` with both), drawn by its fades where the theme states them;
+/// each in iced's own corners where the theme states none ([`rail_look`]).
 /// The groove's thickness and the handle's are their least sizes across
 /// the bar, iced's own 10 where unstated (`Scrollbar::default`); the
 /// handle at least `scrollbar.min_thumb_length` long; the bars float where
@@ -360,6 +394,9 @@ fn scroll_look_with(
     } else {
         (WidgetState::NONE, homes, "scrollbar.track(NONE)")
     };
+    let iced = iced_rail(&Theme::Light);
+    let [track_radius, thumb_radius] =
+        [iced.border, iced.scroller.border].map(|border| border.radius.top_left);
     let bar = |orientation: Orientation| -> Mapped<BarLook> {
         let along = |flags: WidgetState| StyleQuery::new(flags).orientation(orientation);
         let q = |flags: WidgetState| along(always | flags);
@@ -370,11 +407,11 @@ fn scroll_look_with(
         let thumb = |flags: WidgetState, home: &'static str| {
             let flags = view | flags;
             let dim = part_opacity(r, always, flags, |state| s.thumb(along(state)), home)?;
-            Look::of(&s.thumb(q(flags)), home, None).map(|look| look.at_opacity(dim))
+            rail_look(s.thumb(q(flags)), thumb_radius, home).map(|look| look.at_opacity(dim))
         };
         let track_at = |state| s.track(along(state));
         let track_dim = part_opacity(r, always, WidgetState::NONE, track_at, track_home)?;
-        let track_look = Look::of(&track, track_home, None)?.at_opacity(track_dim);
+        let track_look = rail_look(track.clone(), track_radius, track_home)?.at_opacity(track_dim);
         let inside = if track_look.draws_line() {
             line_inside(&track, vertical)
         } else {
@@ -388,7 +425,7 @@ fn scroll_look_with(
                 &s.thumb(q(WidgetState::NONE)),
                 ("scrollbar.thumb(NONE).fades", MIXED),
                 &THUMB_FLAGS,
-                |flags| Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None),
+                |flags| rail_look(s.thumb(q(flags)), thumb_radius, "scrollbar.thumb"),
             )?,
         };
         Ok(BarLook {
@@ -1385,10 +1422,17 @@ where
         let Some(bars) = self.bars_at(layout, state.offset) else {
             return;
         };
+        // What shows of the area: iced cuts a layer to its own bounds
+        // alone, not to the area round this one.
+        let Some(view) = area.intersection(viewport) else {
+            return;
+        };
         let look = self.look_now();
         let [v_look, _] = &*look.bars;
         let part = |renderer: &mut Renderer, bounds: Rectangle, look: &Look| match &self.framed {
-            Some((frame, radius)) => paint_inside(renderer, bounds, frame.get(), *radius, look),
+            Some((frame, radius)) => {
+                paint_inside(renderer, bounds, view, frame.get(), *radius, look);
+            }
             None => paint_part(renderer, bounds, look),
         };
         let paint = |renderer: &mut Renderer| {
@@ -1405,14 +1449,21 @@ where
                 // its painting to.
                 crate::scale::with_widget(bar.groove, || {
                     part(renderer, bar.groove, &bar_look.track);
-                    let Some(thumb) = look.thumb(bar_look, at, fades) else {
+                    let (Some(thumb), Some(shown)) = (
+                        look.thumb(bar_look, at, fades),
+                        bar.groove.intersection(&view),
+                    ) else {
                         return;
+                    };
+                    let thumb = match (thumb.fill(), iced_scroller(theme)) {
+                        (None, Some(own)) => thumb.with_fill(own),
+                        _ => thumb,
                     };
                     let cornered = self.framed.as_ref().is_some_and(|(frame, radius)| {
                         bar_look.track.draws()
                             && at_a_frames_corner(bar.groove, bar.groove, frame.get(), *radius)
                     });
-                    over_the_parts(renderer, cornered, bar.groove, |renderer| {
+                    over_the_parts(renderer, cornered, shown, |renderer| {
                         part(renderer, bar.handle, &thumb);
                     });
                 });
@@ -1423,17 +1474,12 @@ where
                     .as_ref()
                     .map_or((corner, 0.0), |(frame, radius)| (frame.get(), *radius));
                 let fill = fill.scale_alpha(v_look.track.opacity());
-                fill_inside(renderer, corner, area, frame, radius, fill);
+                fill_inside(renderer, corner, view, frame, radius, fill);
             }
         };
         if self.look.overlay {
-            // What shows of the area: iced cuts a layer to its own bounds
-            // alone, not to the area round this one.
-            let clip = area
-                .intersection(viewport)
-                .filter(|_| bars.vertical.is_some() || bars.horizontal.is_some());
-            if let Some(clip) = clip {
-                renderer.with_layer(clip, paint);
+            if bars.vertical.is_some() || bars.horizontal.is_some() {
+                renderer.with_layer(view, paint);
             }
         } else {
             paint(renderer);

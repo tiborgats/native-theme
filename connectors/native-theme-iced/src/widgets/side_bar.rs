@@ -16,6 +16,7 @@ use super::rows::{
     focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use crate::paint::{aw_lined, lineless};
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
 
 #[cfg(test)]
@@ -76,7 +77,9 @@ pub(crate) struct SideBarLook {
 /// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
 /// where not `enabled`, the current row's frame too, which a disabled row
 /// of an enabled side bar draws; the room it lays its rows in is the
-/// enabled side bar's.
+/// enabled side bar's. Where the theme states no stroke for a row in any
+/// state (all presets but kde-breeze), each is outlined as `iced_aw`'s own
+/// `Sidebar` outlines its items ([`aw_lined`]).
 ///
 /// # Errors
 ///
@@ -104,16 +107,22 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         |state| s.item_label(state),
         |state| s.item_icon(state),
     );
+    let states = row_states().into_iter().map(|(flags, _)| flags);
+    let aws_line = lineless(states, |state| s.item(state));
     let rows = row_states()
         .into_iter()
         .zip(item_homes)
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
             let flags = flags | always;
+            let item = if aws_line {
+                aw_lined(s.item(flags))
+            } else {
+                s.item(flags)
+            };
             Ok(RowPaint {
                 under: None,
-                look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
-                    .at_opacity(item_dim),
+                look: RowLook::of(&item, home, Some(&s.item_label(flags)))?.at_opacity(item_dim),
                 dim,
                 icon: MarkPaint::of(&s.item_icon(flags)),
             })
@@ -202,7 +211,9 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// is over it. Each row is `sidebar.item` in its state, selected, hovered
 /// and pressed together, so the theme's rules decide, read `UNFOCUSED_VIEW`
 /// while the side bar lacks the focus, as a list's rows are; its highlight
-/// inset by the item's margin and drawn by the crate's row painter; its
+/// inset by the item's margin and drawn by the crate's row painter, in the
+/// grey 1 px outline of `iced_aw`'s own `Sidebar` where the theme states no
+/// stroke for an item in any state (all presets but kde-breeze); its
 /// label in `sidebar.item_label`'s colour. A row's content lies inside the
 /// item's margin and padding (iced's button padding on a side it leaves
 /// unstated); an icon at `sidebar.icon_inset` from the margin where stated

@@ -1455,7 +1455,8 @@ moves = [
 [homes."colors.window.background"]
 leaves = ["defaults.background_color"]
 moves = [
-  { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "palette.background" },
   { row = "styles::aw::color_picker.bar_border_color", statuses = ["Focused"] },
   { row = "styles::aw::color_picker.border_color", statuses = ["Focused"] },
@@ -1579,6 +1580,7 @@ moves = [
 leaves = ["combo_box.disabled_background"]
 moves = [
   { row = "crate::widgets::DropDown (field, disabled)" },
+  { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
 ]
 
 [homes."combo_box.field(HOVER).fill"]
@@ -4410,6 +4412,9 @@ homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
 
 [rows."crate::widgets::DropDown (placeholder)"]
 homes = ["input.placeholder(NONE).color"]
+
+[rows."crate::widgets::DropDown (placeholder, disabled)"]
+homes = ["colors.window.background", "combo_box.field(DISABLED).fill"]
 
 [rows."crate::widgets::DropDown (ring)"]
 homes = ["focus_ring.stroke.color"]

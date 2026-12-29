@@ -13,8 +13,8 @@ use iced_core::{
     Theme, Vector, mouse, overlay, renderer,
 };
 use native_theme::{
-    CornerRadius, IndicatorFill, IndicatorPass, Paint, PartStated, PartStyle, ShadowLayer, Stroke,
-    TextStyle, WidgetState,
+    CornerRadius, Corners, IndicatorFill, IndicatorPass, Paint, PartStated, PartStyle, ShadowLayer,
+    Stroke, StrokeAlign, TextStyle, WidgetState,
 };
 
 use crate::fade::{looks, mix_colors};
@@ -504,6 +504,17 @@ impl Look {
         }
     }
 
+    /// This look, a disabled part's, [`Self::faded_over`] `backdrop` where
+    /// the part at rest is drawn as `rest`, the same; another is the look
+    /// the theme states for the disabled part, which no opacity dims.
+    pub(crate) fn dimmed_over(self, rest: &Self, backdrop: Color, opacity: f32) -> Self {
+        if self == *rest {
+            self.faded_over(backdrop, opacity)
+        } else {
+            self
+        }
+    }
+
     /// This look faded by `opacity` as one with the widget it is part of
     /// over `backdrop`, the opaque colour under the widget: the fill mixed
     /// towards the backdrop, the stroke's colour too, its alpha kept, which
@@ -559,6 +570,47 @@ impl Look {
             ..self
         }
     }
+}
+
+/// `part` with its corners rounded by `radius` where it states none: a
+/// toolkit's own in the theme's silence.
+pub(crate) fn rounded_or(mut part: PartStyle, radius: f32) -> PartStyle {
+    if !part.stated.contains(PartStated::CORNERS) {
+        part.corners = Corners::uniform(radius);
+        part.stated |= PartStated::CORNERS;
+    }
+    part
+}
+
+/// The width and the grey of the line `iced_aw` draws round each tab of its
+/// `TabBar` and each item of its `Sidebar` (iced_aw 0.14.1
+/// `src/style/tab_bar.rs` and `src/style/sidebar.rs`, `Style::default`),
+/// which the widgets that stand for them draw without its feature too.
+pub(crate) const AW_TAB_LINE: (f32, native_theme::Color) =
+    (1.0, native_theme::Color::new(0.7, 0.7, 0.7, 1.0));
+
+/// `part`, a tab or an item of a side bar, with [`AW_TAB_LINE`] inside its
+/// edge in place of its stroke.
+pub(crate) fn aw_lined(mut part: PartStyle) -> PartStyle {
+    let (width, color) = AW_TAB_LINE;
+    part.stroke = Stroke::Uniform {
+        width,
+        color,
+        align: StrokeAlign::Inside,
+    };
+    part.stated |= PartStated::STROKE;
+    part
+}
+
+/// Whether the theme states no stroke for a part in any of `states`,
+/// `part` its style by state: one it states for some state alone, as
+/// kde-breeze a side bar's hovered and chosen item's, is its word that the
+/// others have none.
+pub(crate) fn lineless(
+    states: impl IntoIterator<Item = WidgetState>,
+    part: impl Fn(WidgetState) -> PartStyle,
+) -> bool {
+    (states.into_iter()).all(|state| !part(state).stated.contains(PartStated::STROKE))
 }
 
 /// How far inside its edge `part` states its stroke's centre line lies
