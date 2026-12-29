@@ -6726,6 +6726,64 @@ fn a_tables_rows_and_grid_end_at_its_last_column() {
     }
 }
 
+/// Where a table's columns fill its view the grid's line at the last column's far edge lies on
+/// that column's last pixel inside the view, as Breeze's on a column's last pixel (kde-more.md
+/// K256: x 239 of three columns of 80), not beyond it in the frame's padding, from left to right
+/// and from right to left.
+#[test]
+fn a_far_line_lies_inside_a_view_the_columns_fill() {
+    use native_theme_egui::native_theme::Direction;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |c| {
+            c.with_direction(direction)
+        }));
+        let mut row = egui::Rect::NOTHING;
+        let mut show = |ui: &mut egui::Ui| {
+            ui.set_max_width(300.0);
+            Table::new(ui).show(|builder, look| {
+                let first = tables::Column::exact(80.0);
+                look.columns(builder.vscroll(false), [first, tables::Column::remainder()])
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |r| {
+                            row = rows
+                                .row(r, false, |r| {
+                                    look.each_col(r, 2, |r, _| {
+                                        r.col(|_| {});
+                                    });
+                                })
+                                .rect;
+                        });
+                    });
+            });
+        };
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), &mut show);
+        }
+        let out = pass(&ctx, idle(), &mut show);
+        let mut upright: Vec<f32> = flat(&out.shapes)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x => Some(a.x),
+                _ => None,
+            })
+            .collect();
+        upright.sort_by(f32::total_cmp);
+        upright.dedup();
+        let (far, other) = if direction == Direction::Rtl {
+            (row.left() + 0.5, upright.last().copied())
+        } else {
+            (row.right() - 0.5, upright.first().copied())
+        };
+        assert_eq!(upright.len(), 2, "{direction:?}: {upright:?} in {row:?}");
+        assert!(
+            upright.contains(&far),
+            "{direction:?}: {upright:?}, {row:?}"
+        );
+        assert_ne!(other, Some(far), "{direction:?}: the line between the two");
+    }
+}
+
 /// K256's line at the last column's far edge is drawn where the theme states
 /// `list.grid_line_after_last_column` `Some(true)`, as kde-breeze does: a theme that leaves it
 /// unstated, as the other presets do, or states `false` keeps egui_extras' own, the lines
