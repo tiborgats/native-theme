@@ -2409,6 +2409,50 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     navigation_buttons(true)
 }
 
+/// The year's and the month's steps and the button that goes to today lay their icon in the
+/// square of the icon's side (`icons.sizes.small`), the picture in its own shape in the middle of
+/// it: with every image served square, then wider than it is tall and taller than wide
+/// ([`Shaped`]), each button is one size and its picture keeps the shape served. egui lays an
+/// image in the size it fits to, so a button of an icon that is no square was as high and as
+/// wide as that shape. Under kde-breeze light, the icon themes fixtures in a child process
+/// ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn the_steps_and_todays_icons_keep_their_shape_in_their_square() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str =
+        "tests::date_picker::the_steps_and_todays_icons_keep_their_shape_in_their_square";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    let labels = crate::date_picker::Labels::default();
+    let names = [
+        labels.previous_year,
+        labels.previous_month,
+        labels.next_month,
+        labels.next_year,
+        labels.today,
+    ];
+    let mut misses = Vec::new();
+    for name in names {
+        let mut boxes = [egui::Rect::NOTHING; 3];
+        let mut pictures: [Vec<egui::Rect>; 3] = Default::default();
+        for (i, wide) in [None, Some(true), Some(false)].into_iter().enumerate() {
+            let ctx = installed_still(&breeze());
+            ctx.set_theme(egui::Theme::Light);
+            ctx.add_image_loader(std::sync::Arc::new(Shaped { wide }));
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            boxes[i] = picker.named(&name)?;
+            pictures[i] = pictures_in(&picker.out, boxes[i].expand(1.0));
+        }
+        let [square, wide, tall] = &pictures;
+        misses.extend(keeps_its_shape(&name, boxes, [square, wide, tall]));
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// [`the_navigation_buttons_are_tool_buttons`]'s lines, fills and text where no icon is loaded
 /// and so no host's icon read: on Windows and macOS, and on Linux without `system-icons`; the
 /// year's and the month's steps (egui_extras' own text), the month's name and the year.

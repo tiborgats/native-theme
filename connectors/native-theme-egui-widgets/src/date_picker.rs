@@ -12,7 +12,7 @@ use native_theme_egui::{
     NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup, role_modifier,
 };
 
-use crate::button::{Button, ButtonKind};
+use crate::button::{Button, ButtonKind, in_icon_square};
 use crate::combo_box::ComboBox;
 use crate::{dialog, field, menu, popups, scope, text};
 
@@ -602,12 +602,13 @@ impl Parts<'_, '_> {
     /// The icon `name` of the atlas's set, at the size of a stand-alone tool button's,
     /// `icons.sizes.small` (K272 and K812 read the steps' icons 16 square, tool buttons outside
     /// any tool bar; a tool bar's take `icons.sizes.toolbar`, 22), egui's `icon_width` where
-    /// unstated, and whether its button
+    /// unstated, in its own shape in the middle of that size's square ([`in_icon_square`]), and
+    /// whether its button
     /// tints it ([`Button::image_tint_follows_icon_color`]): an icon drawn in one colour loaded
     /// white for the tint, a freedesktop icon whose own stylesheet sets its colour (Breeze's
     /// `current-color-scheme`) too (`icons::custom_icon_to_image_in`); another in its own
     /// colours, untinted, as a dialog's button loads it.
-    fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<(egui::Image<'static>, bool)> {
+    fn icon(&self, ui: &egui::Ui, name: &'static str) -> Option<(egui::Atom<'static>, bool)> {
         use native_theme_egui::icons::custom_icon_to_image_in;
         let (atlas, r) = self.themed?;
         let icon = r.button.icon(WidgetState::NONE);
@@ -624,11 +625,12 @@ impl Parts<'_, '_> {
         let named = dialog::Named(name);
         if let Some(white) = custom_icon_to_image_in(ctx, &named, &key, egui::Color32::WHITE) {
             let image = white.fit_to_exact_size(egui::Vec2::splat(size));
-            return Some((image, true));
+            return Some((in_icon_square(image, size), true));
         }
         let ink = crate::reads::icon_ink_or(&icon, ui.visuals().text_color());
         let key = IconKey::name(name, atlas.icon_set());
-        dialog::load(ui, atlas, &named, key, (size, ink)).map(|image| (image, false))
+        dialog::load(ui, atlas, &named, key, (size, ink))
+            .map(|image| (in_icon_square(image, size), false))
     }
 
     /// The button that makes `step`, an auto-raised tool button as `KDatePicker`'s (kde-more.md
