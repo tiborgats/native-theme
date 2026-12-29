@@ -709,7 +709,9 @@ pub(crate) fn side_panel(app: &Showcase, cx: &Context<Showcase>) -> impl IntoEle
 
 /// The content panel's TabBar (showcase-layout S3): a tab per page, the shown one
 /// selected, and a click shows its page. It is inset by the installed
-/// layout's `container_margin` (`demo::tab_bar`).
+/// layout's `container_margin` where the theme states no `tab.layout`; where
+/// it states one the bar starts at the panel's edge, with `tab.bar`'s own
+/// padding (`demo::tab_bar`).
 pub(crate) fn page_tabs(app: &Showcase, cx: &App) -> impl IntoElement {
     demo::tab_bar(
         &app.info_ui,

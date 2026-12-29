@@ -1692,7 +1692,13 @@ pub fn native_tab_bar_padding(r: &NtTheme, pages: bool, margin: Option<Pixels>) 
             "the tab widget stands in the side panel's content margin, {}px of layout.container_margin at the left and the right, where its container's layout puts it, the bar's line and padding inside that margin",
             px_text(margin.as_f32())
         ),
-        None => "the tab widget stands where the side panel's own padding puts it, with no layout margin of its own".to_string(),
+        None if native_theme_gpui::padding_of(&r.sidebar.container(WidgetState::NONE))
+            .iter()
+            .any(Option::is_some) =>
+        {
+            "the tab widget stands where the side panel's own padding puts it, with no layout margin of its own".to_string()
+        }
+        None => "the tab widget stands at the side panel's edge: the theme states no padding of sidebar.container and no layout.container_margin".to_string(),
     };
     let sides = |query: TabQuery, home: &str| {
         let [_, right, _, left] = native_theme_gpui::padding_of(&r.tab.bar(query));

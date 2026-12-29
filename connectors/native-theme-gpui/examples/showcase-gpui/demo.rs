@@ -2539,11 +2539,14 @@ pub(crate) fn panel_toggle(
         // `button.icon(state).size` where stated, else the chrome's small
         // icon, `icons.sizes.small`, as the other showcases size it; the
         // Button's own 1 rem only where neither is.
-        let size = widgets::ButtonLook::of(r, query, false)
+        let stated = widgets::ButtonLook::of(r, query, false)
             .ok()
             .and_then(|look| look.icon_size)
-            .map(Size::Size)
-            .or_else(|| native_theme_gpui::geometry::icon_size_small(r).ok());
+            .map(Size::Size);
+        let small = native_theme_gpui::geometry::icon_size_small(r)
+            .ok()
+            .filter(|_| stated.is_none());
+        let size = stated.or(small);
         let glyph =
             glyph.map(|glyph| listed_icon(ui, glyph_at(glyph, size), elements::icon_of(id)));
         let dispatched = action.boxed_clone();
@@ -2576,6 +2579,18 @@ pub(crate) fn panel_toggle(
         )
         .instance("action", about)
         .instance("state", state);
+        if let (Some(side), Some(note)) = (
+            size_px(small),
+            button_info
+                .config
+                .iter_mut()
+                .find(|note| note.what == "icon size"),
+        ) {
+            note.text = format!(
+                "{}px, icons.sizes.small: the theme states no button.icon size, and the toggle asks for it (native_theme_gpui::widgets::Button::icon_sized)",
+                info::px_text(side.as_f32())
+            );
+        }
         if styled {
             button_info = button_info.geometry("tooltip");
         }

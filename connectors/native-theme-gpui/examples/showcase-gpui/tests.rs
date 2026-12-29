@@ -8858,6 +8858,18 @@ fn the_panel_toggles_icon_is_the_small_icon_size(cx: &mut TestAppContext) {
         small.map(|s| (s, s)),
         "the toggle's icon is not icons.sizes.small square"
     );
+    #[cfg(feature = "widgets")]
+    if let Some(small) = small {
+        let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+        let line = info
+            .as_ref()
+            .and_then(|info| note_of(&info.config, "icon size"));
+        let want = format!("{}px, icons.sizes.small:", crate::info::px_text(small));
+        assert!(
+            line.is_some_and(|text| text.starts_with(&want)),
+            "the toggle's icon size line does not start with {want:?}: {line:?}"
+        );
+    }
 }
 
 /// The side panel's hint is dumped as its text's box, as wide as its widest
@@ -31221,6 +31233,8 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     );
     const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
     const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
+    // How many buttons take the theme's pressed fill as their selected one.
+    let mut as_pressed = 0usize;
     let mut wrong = Vec::new();
     let mut checked = 0usize;
     for (name, r, _) in every_next_variant() {
@@ -31314,14 +31328,40 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                     ("pressed icon", Some(look.icon.pressed), icon),
                 ]);
             }
-            wrong.extend(look_findings(
-                &format!("{name}, {query:?}, toolbar {toolbar}"),
-                &info,
-                &want,
-                &["focus ring"],
-            ));
+            let whose = format!("{name}, {query:?}, toolbar {toolbar}");
+            wrong.extend(look_findings(&whose, &info, &want, &["focus ring"]));
+            // The line on a selected fill the theme does not state names the
+            // pressed fill where a rule gives that, and only there.
+            let flat = toolbar || query.variant.variant == ButtonVariant::Flat;
+            let pressed = r.button.body(if flat {
+                ButtonQuery::flat().state(WidgetState::PRESSED)
+            } else {
+                ButtonQuery::default().state(WidgetState::PRESSED)
+            });
+            let ruled = pressed.from_state.contains(native_theme::PartStated::FILL);
+            if let Some(line) = note_of(&info.config, "selected fill") {
+                as_pressed += usize::from(ruled);
+                if line.starts_with("button.body(PRESSED") != ruled
+                    || (ruled && drawn_fill(&b.rest) != drawn_fill(&pressed))
+                {
+                    wrong.push(format!("{whose}: selected fill: {line}"));
+                }
+            }
+            let own_padding = native_theme_gpui::padding_of(&r.toolbar.button(query.state));
+            let names_it = note_of(&info.config, "size")
+                .and_then(|line| line.split(';').next())
+                .is_some_and(|padding| padding.contains("toolbar.button("));
+            if toolbar && names_it != own_padding.iter().any(Option::is_some) {
+                wrong.push(format!(
+                    "{whose}: the size line names a padding: {names_it}"
+                ));
+            }
         }
     }
+    assert!(
+        as_pressed > 0,
+        "no preset fills a selected button as pressed"
+    );
     assert!(checked > 0, "no bundled theme gives a ButtonLook");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -35441,9 +35481,10 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 left.is_none() || right.is_none(),
                 "{preset} {selector}: upstream's px_2p5 is named against the stated padding:\n{note}"
             );
-            assert!(
+            assert_eq!(
                 note.contains(&format!("{home}({at}).padding")),
-                "{preset} {selector}: the size note does not name {home}({at})'s padding:\n{note}"
+                home == "button.body" || own.iter().any(Option::is_some),
+                "{preset} {selector}: the size note names {home}({at})'s padding only where it states a side:\n{note}"
             );
         }
     }

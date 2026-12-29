@@ -1212,7 +1212,8 @@ pub fn native_page_tab_row(
     ruled: bool,
 ) -> WidgetInfo {
     let info = tab_row_info(t, r, variant, true);
-    if crate::demo::tab_bar_draws_its_line(r) {
+    // gpui-component's bar, drawn where the look cannot be, has its line.
+    if crate::demo::tab_bar_draws_its_line(r) || TabLook::of(r).is_err() {
         return info;
     }
     if ruled {

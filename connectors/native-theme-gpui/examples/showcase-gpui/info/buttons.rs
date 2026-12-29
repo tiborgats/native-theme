@@ -2304,7 +2304,12 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         });
     }
     let [top, right, bottom, left] = sides;
-    let padding = named.join(", ");
+    let mut padding = named.join(", ");
+    // Named only where it gives a side: most themes state a toolbar's
+    // button none.
+    if !toolbar || padding_of(&rest).iter().any(Option::is_some) {
+        padding = format!("{padding}, {home}({at}).padding");
+    }
     let corners = if toolbar
         && !rest.stated.contains(PartStated::CORNERS)
         && push.stated.contains(PartStated::CORNERS)
@@ -2343,7 +2348,7 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         None => String::new(),
     };
     format!(
-        "padding {padding}, {home}({at}).padding; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
+        "padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
     )
 }
 
@@ -2441,9 +2446,25 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
     ]
     .map(|(pointer, part)| ButtonFill::of(r, query, toolbar, pointer, part));
     let info = if rest != ButtonFill::Stated {
+        let (as_pressed, home) = if rest == ButtonFill::SecondaryActive {
+            (
+                ButtonQuery::flat(),
+                "button.body(PRESSED; variant=Flat).fill",
+            )
+        } else {
+            (ButtonQuery::default(), "button.body(PRESSED).fill")
+        };
+        let pressed = r.button.body(as_pressed.state(WidgetState::PRESSED));
+        let from = if pressed.from_state.contains(PartStated::FILL) {
+            format!("{home}, as gpui-component fills a selected Button as a pressed one")
+        } else {
+            format!("gpui-component's own of a selected Button, the theme stating no {home} either")
+        };
         info.config(
             "selected fill",
-            "gpui-component's own of a selected Button: the theme states no fill for CHECKED; the same under the pointer and pressed, as a selected Button answers neither there (gpui-component/button/button.rs, ButtonVariant::selected; native-theme-gpui/widgets/button.rs, body_at)",
+            format!(
+                "{from}: the theme states no fill for CHECKED; the same under the pointer and pressed, as a selected Button answers neither there (gpui-component/button/button.rs, ButtonVariant::selected; native-theme-gpui/mapping.rs, selected_fill; native-theme-gpui/widgets/button.rs, body_at)"
+            ),
         )
     } else {
         info
