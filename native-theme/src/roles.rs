@@ -206,10 +206,11 @@ pub struct ColorRoles {
     pub disabled_text: Color,
     /// The shadow colour.
     pub shadow: Color,
-    /// The opacity of a disabled element of custom application UI; 1.0
-    /// where the platform dims by colour alone. Not to be applied again on
-    /// a widget part queried with `DISABLED`.
-    pub disabled_opacity: f32, // 1.0 where the platform dims by colour alone; for custom app UI (do not double-apply on `DISABLED` widget parts)
+    /// The opacity of a disabled element; 1.0 where the platform dims by
+    /// colour alone. Applied once: on custom application UI, and on a widget
+    /// part whose look queried with `DISABLED` is its look at rest. A part
+    /// that states another look there, a colour or an opacity, is dimmed.
+    pub disabled_opacity: f32, // 1.0 where the platform dims by colour alone; not on a part whose `DISABLED` look already differs
     // Always-present concrete status roles
     /// The error role.
     pub error: StatusColors,
