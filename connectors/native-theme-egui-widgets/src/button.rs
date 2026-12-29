@@ -13,7 +13,7 @@ use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
 use crate::menu::mnemonic::{self, Keep, Marked};
-use crate::{dialog, keys, layers, look, motion, reads, scope, text};
+use crate::{dialog, fade, keys, layers, look, motion, reads, scope, text};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -558,6 +558,7 @@ impl egui::Widget for Button<'_> {
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
         // (`Look::noted`)
         let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
+        let caller = fade::Caller::of(ui);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
                 if cut {
@@ -639,17 +640,20 @@ impl egui::Widget for Button<'_> {
                     let disabled = state.contains(WidgetState::DISABLED);
                     let mut grey = image_disabled.filter(|_| disabled);
                     let mut lit = image_lightened.filter(|_| !disabled);
+                    let mut tints = Vec::new();
                     map_images(&mut atoms, &mut |image, nested| {
                         let follows =
                             image_tint_follows_icon_color && image.image_options().tint == white;
-                        match ink {
+                        let image = match ink {
                             Some(ink) if follows => image.tint(ink),
                             // egui tints the button's own images alone in the colour it letters
                             // the label in (`Button::image_tint_follows_text_color`)
                             None if follows && nested => image.tint(lettered),
                             None if follows => image,
                             _ => reads::picture(image, (grey.take(), lit.take()), &icon),
-                        }
+                        };
+                        tints.push(image.image_options().tint);
+                        image
                     });
                     // a marked label laid as Qt lays it while its line shows: split at its mark
                     // and centred on the pieces' width (K637, K707)
@@ -759,6 +763,26 @@ impl egui::Widget for Button<'_> {
                                 ),
                             );
                             marked.underline_in_button(ui, r, (first, galley), button);
+                        }
+                    }
+                    if disabled {
+                        let own = Look::own_disabled(r, kind, state);
+                        let v = ui.visuals();
+                        let frame = if on {
+                            v.selection.bg_fill
+                        } else {
+                            v.widgets.inactive.weak_bg_fill
+                        };
+                        let taken = caller.taken(ui);
+                        let colors = [
+                            own.fill.then_some(frame),
+                            own.line.then_some(v.widgets.inactive.bg_stroke.color),
+                            own.label.then_some(lettered),
+                        ];
+                        fade::settle(ui, first, taken, colors);
+                        if let Some((_, before)) = taken.filter(|_| own.icon) {
+                            let faded = (ui.opacity(), before);
+                            fade::lift(ui.painter(), first, faded, None, &tints);
                         }
                     }
                     if let Some(marked) = &marked {
@@ -1096,6 +1120,15 @@ pub(crate) struct Look {
     pub(crate) icon: Option<egui::Color32>,
 }
 
+/// Which parts of a disabled button the theme dims by a look of their own ([`Look::own_disabled`]).
+#[derive(Clone, Copy, Debug)]
+struct OwnDisabled {
+    fill: bool,
+    line: bool,
+    label: bool,
+    icon: bool,
+}
+
 /// A pen as the theme states it: its colour and width; no colour where its width is not
 /// positive, which draws no line; `(None, None)` where it states neither in a form egui can
 /// draw as one stroke ([`reads::stroke_color_of`], [`reads::stroke_width_of`]).
@@ -1123,13 +1156,45 @@ impl Look {
         };
         match kind {
             ButtonKind::Push | ButtonKind::Default => of(ButtonQuery::new(state)),
-            ButtonKind::Primary => of(ButtonQuery::primary().state(state)),
+            ButtonKind::Primary => {
+                let (body, mut label, icon) = of(ButtonQuery::primary().state(state));
+                // a disabled rule that names no variant answers for the primary button too: the
+                // plain button's resting label from it is no disabled look, and the primary
+                // button keeps its own for the fade to dim (`docs/platform-facts.md` §2.1.6)
+                let enabled = state.difference(WidgetState::DISABLED);
+                if enabled != state
+                    && reads::text_color_of(&label)
+                        == reads::text_color_of(&b.label(WidgetState::NONE))
+                {
+                    label.color = b.label(ButtonQuery::primary().state(enabled)).color;
+                }
+                (body, label, icon)
+            }
             ButtonKind::Flat => of(ButtonQuery::flat().state(state)),
             ButtonKind::Tool => {
                 let t = &r.toolbar;
                 let q = StyleQuery::new(state).asking(asked);
                 (t.button(q), t.button_label(q), t.button_icon(q))
             }
+        }
+    }
+
+    /// The parts the theme gives a disabled look of their own in a button of `kind` at `state`
+    /// ([`fade::own_disabled`]).
+    fn own_disabled(r: &NtResolvedTheme, kind: ButtonKind, state: WidgetState) -> OwnDisabled {
+        let body = |q| Self::parts(r, kind, q, WidgetState::NONE).0;
+        let label = |q| Self::parts(r, kind, q, WidgetState::NONE).1;
+        let icon = |q| {
+            let (_, _, icon) = Self::parts(r, kind, q, WidgetState::NONE);
+            icon
+        };
+        let (home, _) = Self::homes(kind, state.contains(WidgetState::CHECKED));
+        let fill = |q| reads::fill_of(&body(q), home).ok().flatten();
+        OwnDisabled {
+            fill: fade::own_disabled(state, fill).is_some(),
+            line: fade::own_disabled(state, |q| pen_of(&body(q)).0).is_some(),
+            label: fade::own_disabled_label(state, label).is_some(),
+            icon: fade::own_disabled_icon(state, icon),
         }
     }
 

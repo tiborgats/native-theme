@@ -1,0 +1,864 @@
+//! A widget disabled as a whole is dimmed exactly once in every part (`docs/platform-facts.md`
+//! §2.1.6): by the look the theme states for the disabled part, else by the fade.
+
+use super::*;
+
+use crate::check_box::CheckBox;
+use crate::group_box::group_box;
+use crate::line_field::LineField;
+use crate::list::{CheckRow, List};
+use crate::sidebar::{Sidebar, SidebarItem};
+use crate::slider::{RangeSlider, TickSide};
+use crate::table::{Sort, Table};
+use crate::{menu, reads};
+use native_theme_egui::native_theme::{
+    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStyle, TextStyle,
+    WidgetState as S,
+};
+
+type Color = egui::Color32;
+
+/// How a part is painted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    /// The text of these words.
+    Text(&'static str),
+    /// An image, its colour the tint.
+    Image,
+    /// A fill, a line or a mark.
+    Shape,
+}
+
+/// A part of a widget as the theme states it.
+#[derive(Clone, Copy, Debug)]
+struct Part {
+    name: &'static str,
+    kind: Kind,
+    /// Its colour in the enabled widget.
+    rest: Color,
+    /// The colour the theme gives the disabled part of its own, no fade over it; `None` where it
+    /// states the enabled one or the resting one of a plain widget for it.
+    own: Option<Color>,
+    /// The colour the fade dims where it has none of its own.
+    faded: Color,
+}
+
+/// A part of the colour `color` gives in a state, in a widget `held` in one; none where the theme
+/// states none or a transparent one.
+fn part(
+    name: &'static str,
+    kind: Kind,
+    held: S,
+    color: impl Fn(S) -> Option<Color>,
+) -> Option<Part> {
+    let shown = |state| color(state).filter(|c| *c != Color::TRANSPARENT);
+    let rest = shown(held)?;
+    let own = shown(held | S::DISABLED).filter(|own| *own != rest && Some(*own) != shown(S::NONE));
+    Some(Part {
+        name,
+        kind,
+        rest,
+        own,
+        faded: rest,
+    })
+}
+
+fn text(
+    words: &'static str,
+    held: S,
+    style: impl Fn(S) -> TextStyle,
+    unstated: Option<Color>,
+) -> Option<Part> {
+    part("label", Kind::Text(words), held, |state| {
+        reads::text_color_of(&style(state)).or(unstated)
+    })
+}
+
+fn fill_at(style: &PartStyle) -> Option<Color> {
+    reads::fill_of(style, "").ok().flatten()
+}
+
+fn fill(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<Part> {
+    part(name, Kind::Shape, held, |state| fill_at(&style(state)))
+}
+
+/// A part's line over its fill, or over `ground` where it has none.
+fn line(
+    name: &'static str,
+    held: S,
+    ground: Color,
+    style: impl Fn(S) -> PartStyle,
+) -> Option<Part> {
+    part(name, Kind::Shape, held, |state| {
+        let style = style(state);
+        let width = reads::stroke_width_of(&style)?;
+        let color = reads::stroke_color_of(&style).filter(|_| width > 0.0)?;
+        Some(ground.blend(fill_at(&style).unwrap_or(ground)).blend(color))
+    })
+}
+
+/// An icon in one colour, `unstated` where the theme states none.
+fn mark(
+    name: &'static str,
+    held: S,
+    style: impl Fn(S) -> IconStyle,
+    unstated: impl Fn(S) -> Option<Color>,
+) -> Option<Part> {
+    part(name, Kind::Shape, held, |state| {
+        let style = style(state);
+        reads::icon(&style).or_else(|| Some(reads::at_icon_opacity(unstated(state)?, &style)))
+    })
+}
+
+/// An icon in its own colours: white, the tint that changes none, at the stated opacity.
+fn icon(held: S, style: impl Fn(S) -> IconStyle) -> Option<Part> {
+    part("icon", Kind::Image, held, |state| {
+        Some(reads::at_icon_opacity(Color::WHITE, &style(state)))
+    })
+}
+
+type Add = Box<dyn Fn(&mut egui::Ui, bool)>;
+type Parts = Box<dyn Fn(&Resolved) -> Vec<Option<Part>>>;
+
+struct Case {
+    name: String,
+    add: Add,
+    parts: Parts,
+    /// The opacity the theme states for the widget its own switch disables, `colors`' where none.
+    opacity: fn(&Resolved) -> Option<f32>,
+    /// Whether it is faded as one widget over the window ([`crate::fade::fade_as_one`]).
+    as_one: bool,
+    /// Whether `parts` are all it draws.
+    whole: bool,
+}
+
+fn case(
+    name: impl Into<String>,
+    add: impl Fn(&mut egui::Ui, bool) + 'static,
+    parts: impl Fn(&Resolved) -> Vec<Option<Part>> + 'static,
+) -> Case {
+    Case {
+        name: name.into(),
+        add: Box::new(add),
+        parts: Box::new(parts),
+        opacity: |_| None,
+        as_one: false,
+        whole: true,
+    }
+}
+
+impl Case {
+    fn faded_by(self, opacity: fn(&Resolved) -> Option<f32>) -> Self {
+        Self { opacity, ..self }
+    }
+
+    fn faded_as_one(self) -> Self {
+        Self {
+            as_one: true,
+            ..self
+        }
+    }
+
+    /// It draws parts too that are not its own or are looked at elsewhere.
+    fn among_others(self) -> Self {
+        Self {
+            whole: false,
+            ..self
+        }
+    }
+}
+
+fn image() -> egui::Image<'static> {
+    let texture = egui::TextureId::User(1);
+    egui::Image::from_texture(egui::load::SizedTexture::new(texture, [16.0, 16.0]))
+}
+
+fn window(r: &Resolved) -> Color {
+    reads::window_background(r).unwrap_or_default()
+}
+
+fn body(r: &Resolved) -> Option<Color> {
+    reads::body_text(r)
+}
+
+fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Option<Part>> {
+    let query = |state| match kind {
+        ButtonKind::Primary => ButtonQuery::primary().state(state),
+        ButtonKind::Flat => ButtonQuery::flat().state(state),
+        _ => ButtonQuery::new(state),
+    };
+    let tool = kind == ButtonKind::Tool;
+    let mut held = if on { S::CHECKED } else { S::NONE };
+    if kind == ButtonKind::Default {
+        held |= S::DEFAULT;
+    }
+    let look = |state: S| match tool {
+        true => r.toolbar.button(state),
+        false => r.button.body(query(state)),
+    };
+    let words = |state: S| match tool {
+        true => r.toolbar.button_label(state),
+        false => r.button.label(query(state)),
+    };
+    // a rule for the disabled button that names no variant may give a primary one the plain
+    // button's label at rest: no disabled look
+    let plain = reads::text_color_of(&r.button.label(S::NONE));
+    let label = text("Word", held, words, None).map(|label| Part {
+        own: label.own.filter(|own| Some(*own) != plain),
+        ..label
+    });
+    let mut parts = vec![
+        label,
+        icon(held, |state| match tool {
+            true => r.toolbar.button_icon(state),
+            false => r.button.icon(query(state)),
+        })
+        .filter(|_| icons),
+    ];
+    if on || !matches!(kind, ButtonKind::Flat | ButtonKind::Tool) {
+        parts.push(fill("fill", held, look));
+        parts.push(line("line", held, Color::TRANSPARENT, look));
+    }
+    parts
+}
+
+fn field_parts(r: &Resolved, words: &'static str) -> Vec<Option<Part>> {
+    let field = |state| r.input.field(state);
+    // painted over the frame, not composed with its fill
+    let line = |state| {
+        let width = reads::stroke_width_of(&field(state))?;
+        reads::stroke_color_of(&field(state)).filter(|_| width > 0.0)
+    };
+    vec![
+        fill("fill", S::NONE, field),
+        part("line", Kind::Shape, S::NONE, line),
+        text(words, S::NONE, |state| r.input.text(state), None),
+    ]
+}
+
+fn cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for kind in [
+        ButtonKind::Push,
+        ButtonKind::Default,
+        ButtonKind::Primary,
+        ButtonKind::Flat,
+        ButtonKind::Tool,
+    ] {
+        for on in [false, true] {
+            // a default button that is on keeps the default one's line, which its enabled query
+            // does not answer: no matter of the disabled look
+            if on && kind == ButtonKind::Default {
+                continue;
+            }
+            let button = move |ui: &mut egui::Ui, enabled| {
+                let button = Button::new((image(), "Word")).kind(kind).selected(on);
+                ui.add(button.enabled(enabled));
+            };
+            let parts = move |r: &Resolved| button_parts(r, kind, on, true);
+            let case = case(format!("{kind:?} button, on {on}"), button, parts);
+            cases.push(match kind {
+                ButtonKind::Tool => case,
+                _ => case.faded_by(|r| r.button.disabled_opacity),
+            });
+        }
+    }
+    for (name, held) in [
+        ("off", S::NONE),
+        ("on", S::CHECKED),
+        ("mixed", S::INDETERMINATE),
+    ] {
+        let check_box = move |ui: &mut egui::Ui, enabled| {
+            let mut on = held == S::CHECKED;
+            let check_box = CheckBox::new(&mut on, "Word").indeterminate(held == S::INDETERMINATE);
+            ui.add(check_box.enabled(enabled));
+        };
+        let parts = move |r: &Resolved| {
+            let c = &r.checkbox;
+            let marked = held != S::NONE;
+            vec![
+                text("Word", held, |state| c.label(state), body(r)),
+                fill("box", held, |state| c.indicator(state)),
+                line("line", held, window(r), |state| c.indicator(state)),
+                mark("mark", held, |state| c.checkmark(state), |_| None).filter(|_| marked),
+            ]
+        };
+        cases.push(
+            case(format!("check box, {name}"), check_box, parts)
+                .faded_by(|r| r.checkbox.disabled_opacity)
+                .faded_as_one(),
+        );
+    }
+    cases.push(
+        case(
+            "check row",
+            |ui, enabled| {
+                ui.add_enabled(enabled, CheckRow::new(&mut false, "Word"));
+            },
+            |r| {
+                let kind = ListKind {
+                    variant: ListVariant::Plain,
+                    alternate: false,
+                };
+                let label = |state| r.list.item_label(ListQuery::new(state).variant(kind));
+                // without a stated box the row is egui's own check box
+                let boxed = r
+                    .list
+                    .item_check(S::NONE)
+                    .min_size
+                    .iter()
+                    .all(Option::is_some);
+                vec![text("Word", S::NONE, label, None).filter(|_| boxed)]
+            },
+        )
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "editable drop-down",
+            |ui, enabled| {
+                let mut text = "Word".to_owned();
+                let _ = ComboBox::from_id_salt("e").enabled(enabled).show_editable(
+                    ui,
+                    &mut text,
+                    1,
+                    |_| "Word",
+                );
+            },
+            |r| {
+                let mut parts = field_parts(r, "Word");
+                let own = |state| reads::text_color_of(&r.input.text(state));
+                let arrow = |state| r.combo_box.edit_chevron(state);
+                parts.push(mark("arrow", S::NONE, arrow, own));
+                parts
+            },
+        )
+        .faded_by(|r| r.input.disabled_opacity),
+    );
+    cases.push(
+        case(
+            "drop-down with an icon",
+            |ui, enabled| {
+                ComboBox::from_id_salt("i")
+                    .enabled(enabled)
+                    .selected_text("Word")
+                    .selected_image(image(), 16.0)
+                    .show_ui(ui, |_| ());
+            },
+            |r| vec![icon(S::NONE, |state| r.list.item_icon(state))],
+        )
+        .faded_by(|r| r.combo_box.disabled_opacity)
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "drop-down of colours",
+            |ui, enabled| {
+                ComboBox::from_id_salt("c")
+                    .enabled(enabled)
+                    .selected_color(Color::RED)
+                    .show_ui(ui, |_| ());
+            },
+            |_| vec![part("colour", Kind::Shape, S::NONE, |_| Some(Color::RED))],
+        )
+        .faded_by(|r| r.combo_box.disabled_opacity)
+        .among_others(),
+    );
+    #[cfg(feature = "datepicker")]
+    cases.push(
+        case(
+            "date button",
+            |ui, enabled| {
+                let mut date = jiff::civil::date(2026, 12, 29);
+                let button = crate::date_picker::DatePickerButton::new(&mut date);
+                ui.add(button.format(|_| "Word".to_owned()).enabled(enabled));
+            },
+            |r| button_parts(r, ButtonKind::Push, false, false),
+        )
+        .faded_by(|r| r.button.disabled_opacity),
+    );
+    cases.push(
+        case(
+            "line field",
+            |ui, enabled| {
+                let mut text = "Word".to_owned();
+                ui.add(LineField::new(&mut text).enabled(enabled));
+            },
+            |r| field_parts(r, "Word"),
+        )
+        .faded_by(|r| r.input.disabled_opacity),
+    );
+    cases.push(
+        case(
+            "empty line field",
+            |ui, enabled| {
+                let mut text = String::new();
+                ui.add(LineField::new(&mut text).hint_text("Word").enabled(enabled));
+            },
+            |r| {
+                let mut parts = field_parts(r, "");
+                parts.pop();
+                let hint = |state| r.input.placeholder(state);
+                parts.push(text("Word", S::NONE, hint, None));
+                parts
+            },
+        )
+        .faded_by(|r| r.input.disabled_opacity),
+    );
+    cases.push(
+        case(
+            "spin box",
+            |ui, enabled| {
+                let mut value = 5.0;
+                ui.add(SpinBox::new(&mut value, 0.0..=9.0).enabled(enabled));
+            },
+            |r| {
+                let mut parts = field_parts(r, "5");
+                let own = |state| reads::text_color_of(&r.input.text(state));
+                let arrow = |state| r.input.step_arrow(state);
+                parts.push(mark("arrows", S::NONE, arrow, own));
+                parts
+            },
+        )
+        .faded_by(|r| r.input.disabled_opacity),
+    );
+    cases.push(case(
+        "group box",
+        |ui, enabled| {
+            ui.add_enabled_ui(enabled, |ui| group_box(ui, Some("Word"), |_| ()));
+        },
+        |r| {
+            let container = |state| r.group_box.container(state);
+            vec![
+                fill("fill", S::NONE, container),
+                line("line", S::NONE, window(r), container),
+                text("Word", S::NONE, |state| r.group_box.title(state), body(r)),
+            ]
+        },
+    ));
+    cases.push(case(
+        "link in a text",
+        |ui, enabled| {
+            ui.add_enabled_ui(enabled, |ui| {
+                let link = links::text_link(ui, "Word");
+                ui.add(link);
+            });
+        },
+        |r| vec![text("Word", S::NONE, |state| r.link.label(state), None)],
+    ));
+    cases.push(
+        case(
+            "menu rows",
+            |ui, enabled| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.add(menu::Item::new("Word").icon(image()).shortcut("Ctrl"));
+                    menu::section(ui, "Section");
+                    let _ = menu::separator(ui);
+                    menu::SubMenu::new("Sub").show(ui, |_| ());
+                });
+            },
+            |r| {
+                let label = |state| r.menu.item_label(state);
+                let ink = |state| reads::text_color_of(&label(state));
+                let arrow = |state| r.menu.submenu_arrow(state);
+                vec![
+                    text("Word", S::NONE, label, None),
+                    text("Sub", S::NONE, label, None),
+                    text("Ctrl", S::NONE, |state| r.menu.shortcut(state), None),
+                    text("Section", S::NONE, |_| r.menu.section_label.clone(), None),
+                    fill("separator", S::NONE, |state| r.menu.separator(state)),
+                    icon(S::NONE, |state| r.menu.icon(state)),
+                    mark("arrow", S::NONE, arrow, ink),
+                ]
+            },
+        )
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "title of a menu bar",
+            |ui, enabled| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    menu::BarTitle::new("Word").show(ui, |_| ());
+                });
+            },
+            |r| {
+                let label = |state| r.menu_bar.item_label(state);
+                vec![text("Word", S::NONE, label, None)]
+            },
+        )
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "text of a progress bar",
+            |ui, enabled| {
+                ui.add_enabled(enabled, ProgressBar::new(0.5).show_percentage());
+            },
+            |r| {
+                let label = |state| r.progress_bar.label(state);
+                vec![text("50%", S::NONE, label, None)]
+            },
+        )
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "busy bar",
+            |ui, enabled| {
+                ui.add_enabled(enabled, ProgressBar::busy());
+            },
+            |r| {
+                let track = |state| r.progress_bar.track(state);
+                vec![fill("track", S::INDETERMINATE, track)]
+            },
+        )
+        .among_others(),
+    );
+    cases.push(case(
+        "side bar",
+        |ui, enabled| {
+            ui.set_max_width(300.0);
+            ui.add_enabled_ui(enabled, |ui| {
+                Sidebar::new("side")
+                    .section("Section")
+                    .item(SidebarItem::new("Word"))
+                    .item(SidebarItem::new("Chosen").selected(true))
+                    .show(ui);
+            });
+        },
+        |r| {
+            let s = &r.sidebar;
+            let label = |state| s.item_label(state);
+            let header = |state| {
+                let header = s.section_header(state);
+                match reads::text_color_of(&header) {
+                    Some(_) => header,
+                    None => label(state),
+                }
+            };
+            let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
+            vec![
+                text("Section", S::NONE, header, None),
+                text("Word", S::NONE, label, None),
+                text("Chosen", chosen, label, None),
+                fill("highlight", chosen, |state| s.item(state)),
+            ]
+        },
+    ));
+    cases.push(
+        case(
+            "range slider",
+            |ui, enabled| {
+                let (mut low, mut high) = (3.0, 7.0);
+                let slider = RangeSlider::new(&mut low, &mut high, 0.0..=10.0).label("Word");
+                let slider = slider.ticks([0.0, 5.0, 10.0], TickSide::Below);
+                ui.add(slider.enabled(enabled));
+            },
+            |r| {
+                let s = &r.slider;
+                let label = |state: S| match state.contains(S::DISABLED) {
+                    true => Some(reads::disabled_text_color(r)),
+                    false => body(r),
+                };
+                // no mark where the theme states no width for one
+                let ticks = s.tick(S::NONE).min_size[0].is_some();
+                vec![
+                    part("label", Kind::Text("Word"), S::NONE, label),
+                    fill("mark", S::NONE, |state| s.tick(state)).filter(|_| ticks),
+                    fill("passed mark", S::CHECKED, |state| s.tick(state)).filter(|_| ticks),
+                    // over the track, which alone is seen where a disabled slider has none (kde.md D2)
+                    part("stretch", Kind::Shape, S::NONE, |state| {
+                        let track = fill_at(&s.track(state))?;
+                        Some(track.blend(fill_at(&s.active_track(state)).unwrap_or_default()))
+                    }),
+                    fill("track", S::NONE, |state| s.track(state)),
+                    fill("knob", S::NONE, |state| s.thumb(state)),
+                    line("knob's line", S::NONE, window(r), |state| s.thumb(state)),
+                ]
+            },
+        )
+        .faded_by(|r| r.slider.disabled_opacity)
+        .faded_as_one()
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "table",
+            |ui, enabled| {
+                ui.set_max_width(300.0);
+                ui.add_enabled_ui(enabled, table);
+            },
+            |r| {
+                let of = |state| view(ListVariant::Table, state);
+                let title = |state| r.list.header_label(of(state));
+                let grid = |state: S| {
+                    let own = r.list.grid_color_disabled;
+                    let own = own.filter(|_| state.contains(S::DISABLED));
+                    Some(reads::to_color32(own.unwrap_or(r.list.grid_color)))
+                };
+                let arrow = |state| r.list.sort_arrow(of(state));
+                let ink = |state| reads::text_color_of(&title(state));
+                let mut parts = view_parts(r, ListVariant::Table);
+                parts.extend([
+                    fill("header", S::NONE, |state| r.list.header(of(state))),
+                    text("Kind", S::NONE, title, None),
+                    mark("sort arrow", S::NONE, arrow, ink)
+                        .filter(|_| r.list.ascending_arrow_up.is_some()),
+                    part("grid", Kind::Shape, S::NONE, grid)
+                        .filter(|_| r.list.grid_shown == Some(true)),
+                ]);
+                parts
+            },
+        )
+        .among_others(),
+    );
+    cases.push(
+        case(
+            "list",
+            |ui, enabled| {
+                ui.set_max_width(300.0);
+                ui.add_enabled_ui(enabled, |ui| {
+                    List::new(ui).selected(&[1]).show(2, |ui, row| {
+                        ui.label(if row == 1 { "Chosen" } else { "Word" });
+                    });
+                });
+            },
+            |r| view_parts(r, ListVariant::Plain),
+        )
+        .among_others(),
+    );
+    cases
+}
+
+fn view(variant: ListVariant, state: S) -> ListQuery {
+    ListQuery::new(state).variant(ListKind {
+        variant,
+        alternate: false,
+    })
+}
+
+/// The frame of a list or a table without the focus and its rows "Word" and "Chosen", the second
+/// selected.
+fn view_parts(r: &Resolved, variant: ListVariant) -> Vec<Option<Part>> {
+    let container = |state| r.list.container(view(variant, state));
+    let label = |state| r.list.item_label(view(variant, state));
+    let highlight = |state| r.list.highlight(view(variant, state));
+    let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
+    // the theme answers a selected disabled row with the resting label where its rule for
+    // `DISABLED` comes last (adwaita): that is what the fade dims
+    let off = reads::text_color_of(&label(chosen | S::DISABLED));
+    let selected = text("Chosen", chosen, label, None).map(|part| Part {
+        faded: off.unwrap_or(part.faded),
+        ..part
+    });
+    vec![
+        fill("fill", S::NONE, container),
+        line("line", S::NONE, window(r), container),
+        text("Word", S::NONE, label, None),
+        selected,
+        fill("highlight", chosen, highlight),
+    ]
+}
+
+/// A table of the columns "Name" and "Kind" and the rows "Word" and, selected, "Chosen".
+fn table(ui: &mut egui::Ui) {
+    Table::new(ui).show(|builder, look| {
+        let table = builder
+            .columns(egui_extras::Column::exact(100.0), 2)
+            .header(look.header_height(), |mut row| {
+                let _ = look.title(&mut row, "Name", Some(Sort::Ascending));
+                let _ = look.title(&mut row, "Kind", None);
+            });
+        table.body(|mut body| {
+            let rows = look.body(&mut body);
+            for (words, selected) in [("Word", false), ("Chosen", true)] {
+                body.row(look.row_height(), |row| {
+                    rows.row(row, selected, |row| {
+                        row.col(|ui| {
+                            ui.label(words);
+                        });
+                        row.col(|_| {});
+                    });
+                });
+            }
+        });
+    });
+}
+
+/// A colour painted, the words of a text and whether it is an image's.
+#[derive(Clone, Debug)]
+struct Ink {
+    words: Option<String>,
+    image: bool,
+    color: Color,
+}
+
+/// What `shape` is painted in, transparent colours and a shadow's layers left out.
+fn inks(shape: &egui::Shape) -> Vec<Ink> {
+    let ink = |color| Ink {
+        words: None,
+        image: false,
+        color,
+    };
+    let stroke = |width: f32, color| (width > 0.0).then(|| ink(color));
+    let painted = match shape {
+        egui::Shape::Text(line) => {
+            let row = line.galley.rows.first();
+            let vertex = row.and_then(|row| row.visuals.mesh.vertices.first());
+            let color = vertex.map(|vertex| match vertex.color {
+                Color::PLACEHOLDER => line.fallback_color,
+                color => color,
+            });
+            let color = line.override_text_color.or(color);
+            vec![color.map(|color| Ink {
+                words: Some(line.galley.text().to_owned()),
+                ..ink(color)
+            })]
+        }
+        egui::Shape::Rect(rect) if rect.brush.is_some() => vec![Some(Ink {
+            image: true,
+            ..ink(rect.fill)
+        })],
+        egui::Shape::Rect(rect) => vec![
+            Some(ink(rect.fill)),
+            stroke(rect.stroke.width, rect.stroke.color),
+        ],
+        egui::Shape::Circle(circle) => vec![
+            Some(ink(circle.fill)),
+            stroke(circle.stroke.width, circle.stroke.color),
+        ],
+        egui::Shape::Path(path) => vec![
+            Some(ink(path.fill)),
+            match path.stroke.color {
+                egui::epaint::ColorMode::Solid(color) => stroke(path.stroke.width, color),
+                egui::epaint::ColorMode::UV(_) => None,
+            },
+        ],
+        egui::Shape::LineSegment { stroke, .. } => vec![Some(ink(stroke.color))],
+        egui::Shape::Mesh(mesh) => {
+            let colors = mesh.vertices.iter().map(|vertex| vertex.color);
+            let color = colors.max_by_key(Color::a);
+            vec![color.filter(|c| [c.r(), c.g(), c.b()] != [0; 3]).map(ink)]
+        }
+        _ => Vec::new(),
+    };
+    let painted = painted.into_iter().flatten();
+    painted
+        .filter(|ink| ink.color != Color::TRANSPARENT)
+        .collect()
+}
+
+/// Whether `got` is `want`, but for the few roundings between them.
+fn near(got: Color, want: Color) -> bool {
+    let (got, want) = (got.to_array(), want.to_array());
+    got.iter()
+        .zip(want)
+        .all(|(got, want)| got.abs_diff(want) <= 2)
+}
+
+/// What is wrong with the widget of `case` in the theme `r` of `ctx`.
+fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
+    let draw = |enabled: bool, outer: bool| {
+        let _ = pass(ctx, idle(), |_| ());
+        let show = |ui: &mut egui::Ui| {
+            if outer {
+                ui.disable();
+            }
+            (case.add)(ui, enabled);
+        };
+        for _ in 0..2 {
+            let _ = pass(ctx, idle(), show);
+        }
+        let out = pass(ctx, idle(), show);
+        flat(&out.shapes).iter().flat_map(inks).collect::<Vec<_>>()
+    };
+    let parts: Vec<Part> = (case.parts)(r).into_iter().flatten().collect();
+    let common = r.colors.disabled_opacity;
+    let ground = window(r);
+    let resting = draw(true, false);
+    let mut faults = Vec::new();
+    for (way, enabled, outer) in [
+        ("enabled", true, false),
+        ("disabled by its switch", false, false),
+        ("in a disabled Ui", true, true),
+    ] {
+        let drawn = draw(enabled, outer);
+        let dimmed = outer || !enabled;
+        // a disabled `Ui` fades by its own opacity, whatever widget is in it
+        let opacity = match outer {
+            true => common,
+            false => (case.opacity)(r).unwrap_or(common),
+        };
+        let fade = |rest: Color| match case.as_one {
+            true => ground.lerp_to_gamma(ground.blend(rest), opacity),
+            false => rest.gamma_multiply(opacity),
+        };
+        let want = |part: &Part| match dimmed {
+            true => part.own.unwrap_or_else(|| fade(part.faded)),
+            false => part.rest,
+        };
+        let is = |part: &Part, ink: &Ink| {
+            let kind = match part.kind {
+                Kind::Text(text) => ink.words.as_deref() == Some(text),
+                Kind::Image => ink.image,
+                Kind::Shape => ink.words.is_none() && !ink.image,
+            };
+            kind && near(ink.color, want(part))
+        };
+        for part in &parts {
+            if !drawn.iter().any(|ink| is(part, ink)) {
+                let (name, want) = (part.name, want(part));
+                faults.push(format!(
+                    "{way}: the {name} is not drawn in {want:?}, {part:?}: {drawn:?}"
+                ));
+            }
+        }
+        if case.whole && dimmed {
+            // a part the theme states no look for is egui's at rest, dimmed once
+            let once = |ink: &Ink| resting.iter().any(|rest| near(ink.color, fade(rest.color)));
+            for ink in &drawn {
+                if !parts.iter().any(|part| is(part, ink)) && !once(ink) {
+                    faults.push(format!("{way}: {ink:?} is no part's"));
+                }
+            }
+        }
+    }
+    faults
+}
+
+/// Every widget new since 0.8.2 that is disabled as a whole, by its own switch and in a disabled
+/// `Ui`, light and dark: adwaita dims by its opacity alone, kde-breeze by its colours, ios-13
+/// some parts by each. The fourth theme is adwaita with an opacity of the widgets' own that is not
+/// `colors.disabled_opacity`: one its own switch disables takes its own alone.
+#[test]
+fn a_disabled_widget_is_dimmed_once_in_every_part() -> TestResult {
+    let mut patch = String::new();
+    for widget in ["button", "checkbox", "combo_box", "input", "slider"] {
+        patch.push_str(&format!("[widgets.{widget}]\ndisabled_opacity = 0.75\n"));
+    }
+    let mut found = Vec::new();
+    for (preset, theme) in [
+        ("adwaita", NtTheme::preset(Preset::Adwaita)),
+        ("kde-breeze", NtTheme::preset(Preset::KdeBreeze)),
+        ("ios-13", NtTheme::preset(Preset::Ios13)),
+        ("own", patched_theme(Preset::Adwaita, &patch)),
+    ] {
+        for dark in [false, true] {
+            let ctx = installed_still(&theme);
+            if dark {
+                ctx.set_theme(egui::Theme::Dark);
+                let _ = pass(&ctx, idle(), |_| ());
+            }
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("an atlas is installed")?;
+            let r = atlas.resolved(&ctx).ok_or("a theme is installed")?;
+            for case in cases() {
+                for fault in faults(&case, &ctx, r) {
+                    found.push(format!("{preset} dark={dark} {}: {fault}", case.name));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    Ok(())
+}

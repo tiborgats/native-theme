@@ -73,8 +73,8 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
-    /// The icon before the selected text in its square, and the square's side.
-    selected_image: Option<(egui::Atom<'static>, f32)>,
+    /// The icon before the selected text, and its square's side.
+    selected_image: Option<(egui::Image<'static>, f32)>,
     selected_color: Option<egui::Color32>,
     /// The list is one of colours.
     colors: bool,
@@ -123,11 +123,12 @@ impl ComboBox {
     /// and its text are where they are with a square one. The drop-down is at least as tall
     /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
     /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
-    /// a 16 px one changes nothing. With no atlas installed it is egui's own atom of that square
+    /// a 16 px one changes nothing. In a disabled drop-down it is dimmed as a disabled row's in the
+    /// list, by what `list.item_icon(DISABLED)` states (kde-more.md K224), else by the fade. With no atlas installed it is egui's own atom of that square
     /// before the text.
     pub fn selected_image(mut self, image: impl Into<egui::Image<'static>>, side: f32) -> Self {
         let image = image.into().fit_to_exact_size(egui::Vec2::splat(side));
-        self.selected_image = Some((button::in_icon_square(image, side), side));
+        self.selected_image = Some((image, side));
         self
     }
 
@@ -217,7 +218,9 @@ impl ComboBox {
             let mut combo = egui::ComboBox::from_id_salt(id_salt);
             if selected_color.is_none() {
                 combo = match selected_image {
-                    Some((image, _)) => combo.selected_text((image, selected_text)),
+                    Some((image, side)) => {
+                        combo.selected_text((button::in_icon_square(image, side), selected_text))
+                    }
                     None => combo.selected_text(selected_text),
                 };
             }
@@ -272,6 +275,7 @@ impl ComboBox {
             let fits = ui.available_width() - room.sum().x;
             width.min(fits.max(width - room.sum().x))
         });
+        let caller = fade::Caller::of(ui);
         button::in_margin(ui, room, |ui| {
             scope::open(ui, Role::ComboBox, enabled, |ui| {
                 // egui's id of the button: `from_id_salt` takes the salt it is given as the source
@@ -317,8 +321,24 @@ impl ComboBox {
                     )
                     .size();
                 // the icon before the text, where no colour stands in their place
+                let off = WidgetState::DISABLED;
+                let off_theme = atlas.resolved(ui.ctx()).filter(|_| !ui.is_enabled());
                 let image = selected_image.filter(|_| color.is_none());
+                let image = image.map(|(image, side)| match off_theme {
+                    Some(r) => {
+                        let icon = r.list.item_icon(off);
+                        (reads::picture(image, (None, None), &icon), side)
+                    }
+                    None => (image, side),
+                });
                 let side = image.as_ref().map(|(_, side)| *side);
+                let own_tint = image
+                    .as_ref()
+                    .filter(|_| {
+                        off_theme
+                            .is_some_and(|r| fade::own_disabled_icon(off, |q| r.list.item_icon(q)))
+                    })
+                    .map(|(image, _)| image.image_options().tint);
                 // the content egui lays, the taller of the text's line and the icon
                 let line = side.map_or(text_size.y, |side| text_size.y.max(side));
                 // The room the frame takes, as egui lays the button out by it
@@ -354,8 +374,11 @@ impl ComboBox {
                 let arrow = ui.spacing().icon_width;
                 let arrow_gap = ui.spacing().icon_spacing;
                 let combo = egui::ComboBox::from_id_salt(id_salt);
-                let mut combo = match &image {
-                    Some((image, _)) => combo.selected_text((image.clone(), selected_text.clone())),
+                let mut combo = match image {
+                    Some((image, side)) => {
+                        let image = button::in_icon_square(image, side);
+                        combo.selected_text((image, selected_text.clone()))
+                    }
                     None => combo.selected_text(selected_text.clone()),
                 };
                 // the style the open list is laid out in: the context's, which `Popup::show` gives
@@ -567,6 +590,9 @@ impl ComboBox {
                 });
                 if rtl {
                     mirror(ui, first, button);
+                }
+                if let Some((tint, (_, before))) = own_tint.zip(caller.taken(ui)) {
+                    fade::lift(ui.painter(), first, (ui.opacity(), before), None, &[tint]);
                 }
                 if let Some(list_bars) = list_bars {
                     list_bars.paint(&ctx, button_id);

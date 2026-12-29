@@ -6,13 +6,13 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas};
+use native_theme_egui::{Role, ThemeAtlas, stroke_color_over};
 
 use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
-use crate::{focus_line, keys, look, marks, reads, scope, text};
+use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -26,7 +26,9 @@ use crate::{focus_line, keys, look, marks, reads, scope, text};
 /// (`check_stroke`, which the connector writes from `checkbox.checkmark`'s colour and stroke
 /// width). The label keeps its colour (`Visuals::override_text_color`, where nothing set it,
 /// the colour egui letters it in). Layout, interaction and accessibility (`Role::CheckBox`)
-/// remain egui's. A disabled check box is faded as one widget over [`Self::backdrop`].
+/// remain egui's. A disabled check box is faded as one widget over [`Self::backdrop`], by
+/// `checkbox.disabled_opacity`, and in a disabled `Ui` by that `Ui`'s fade where the theme gives
+/// the disabled label no colour of its own.
 ///
 /// Where the theme states how the box changes between its states (`checkbox.indicator`'s
 /// transition or fades, `checked_fill_alpha`, `hover_line_over`), egui's box is made transparent
@@ -158,10 +160,13 @@ impl egui::Widget for CheckBox<'_> {
         };
         let ground = backdrop.or(reads::window_background(r));
         let selected = *checked && !indeterminate;
-        let over = |ui: &mut egui::Ui, _disabled: bool| {
+        let over = |ui: &mut egui::Ui, disabled: bool| {
             if indeterminate {
                 let scheme = ui.ctx().theme();
                 let _ = native_theme_egui::mixed_checkbox(r, scheme, ui.visuals_mut());
+                if disabled {
+                    mixed_disabled(r, ui.visuals_mut());
+                }
             }
         };
         let mark = mark_of(r, indeterminate);
@@ -171,51 +176,92 @@ impl egui::Widget for CheckBox<'_> {
             .contains(IconStated::SIZE)
             .then_some(size.size)
             .and_then(scope::length);
-        scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
-            let id = ui.next_auto_id();
-            keys::add(ui, id, keys::Enter::Passes, |ui, press| {
-                // Alt and its letter of this pass, before the box is laid: toggled and focused
-                // alone (K617), focused alone in a tie (K621)
-                let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
-                let toggled = effect == Some(MnemonicEffect::ToggleAndFocus) && ui.is_enabled();
-                if toggled {
-                    *checked = !*checked;
-                }
-                if toggled || effect == Some(MnemonicEffect::Focus) {
-                    ui.memory_mut(|m| m.request_focus(id));
-                }
-                let last = ui.ctx().read_response(id);
-                let mut held = WidgetState::PRESSED;
-                if indeterminate {
-                    held |= WidgetState::INDETERMINATE;
-                } else if *checked {
-                    held |= WidgetState::CHECKED;
-                }
-                keys::lay(&mut ui.visuals_mut().widgets, last.as_ref(), press, |v| {
-                    pressed_alone(v, &r.checkbox.indicator(held))
-                });
-                let mut state = look::pass_state(ui, id);
-                if press.held {
-                    state |= WidgetState::PRESSED;
-                }
-                let painted = Painted { r, state, ground };
-                let mut response = add_box(
-                    ui,
-                    id,
-                    (checked, atoms, indeterminate),
-                    (mark, size),
-                    (&painted, marked.as_ref()),
-                );
-                if toggled {
-                    response.mark_changed();
-                }
-                if let Some(marked) = &marked {
-                    let offered = (marked.mark(), response.enabled());
-                    mnemonic::offer(ui, response.id, offered, MnemonicControlKind::CheckBox);
-                }
-                response
+        // a check box of disabled colours in a disabled `Ui` fades as one disabled here does
+        let alpha = fade::own_disabled_label(WidgetState::DISABLED, |q| r.checkbox.label(q))
+            .and(r.checkbox.disabled_opacity);
+        fade::refaded(ui, alpha, |ui| {
+            scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
+                let id = ui.next_auto_id();
+                keys::add(ui, id, keys::Enter::Passes, |ui, press| {
+                    // Alt and its letter of this pass, before the box is laid: toggled and focused
+                    // alone (K617), focused alone in a tie (K621)
+                    let effect = marked.as_ref().and_then(|_| mnemonic::control_key(ui, id));
+                    let toggled = effect == Some(MnemonicEffect::ToggleAndFocus) && ui.is_enabled();
+                    if toggled {
+                        *checked = !*checked;
+                    }
+                    if toggled || effect == Some(MnemonicEffect::Focus) {
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    let last = ui.ctx().read_response(id);
+                    let mut held = WidgetState::PRESSED;
+                    if indeterminate {
+                        held |= WidgetState::INDETERMINATE;
+                    } else if *checked {
+                        held |= WidgetState::CHECKED;
+                    }
+                    keys::lay(&mut ui.visuals_mut().widgets, last.as_ref(), press, |v| {
+                        pressed_alone(v, &r.checkbox.indicator(held))
+                    });
+                    let mut state = look::pass_state(ui, id);
+                    if press.held {
+                        state |= WidgetState::PRESSED;
+                    }
+                    let painted = Painted { r, state, ground };
+                    let mut response = add_box(
+                        ui,
+                        id,
+                        (checked, atoms, indeterminate),
+                        (mark, size),
+                        (&painted, marked.as_ref()),
+                    );
+                    if toggled {
+                        response.mark_changed();
+                    }
+                    if let Some(marked) = &marked {
+                        let offered = (marked.mark(), response.enabled());
+                        mnemonic::offer(ui, response.id, offered, MnemonicControlKind::CheckBox);
+                    }
+                    response
+                })
             })
         })
+    }
+}
+
+/// The half-checked box of a disabled check box over `visuals`, the `Disabled` cell with
+/// [`native_theme_egui::mixed_checkbox`]'s look: the fill, the line and the mark's colour the
+/// theme gives a disabled half-checked box of its own ([`fade::own_disabled`]), and where it
+/// gives the mark none, the enabled one's, for the fade to dim.
+fn mixed_disabled(r: &ResolvedTheme, visuals: &mut egui::Visuals) {
+    let c = &r.checkbox;
+    let state = WidgetState::DISABLED | WidgetState::INDETERMINATE;
+    let part = c.indicator(state);
+    let fill = fade::own_disabled(state, |q| {
+        reads::fill_of(
+            &c.indicator(q),
+            "checkbox.indicator(DISABLED|INDETERMINATE).fill",
+        )
+        .ok()
+        .flatten()
+    });
+    let line = fade::own_disabled(state, |q| reads::stroke_color_of(&c.indicator(q)));
+    let mark = |q| reads::icon(&c.checkmark(q));
+    let mark = fade::own_disabled(state, mark).or_else(|| mark(WidgetState::INDETERMINATE));
+    let label = visuals.widgets.inactive.text_color();
+    visuals.override_text_color.get_or_insert(label);
+    let widgets = &mut visuals.widgets;
+    for cell in [&mut widgets.noninteractive, &mut widgets.inactive] {
+        if let Some(fill) = fill {
+            cell.bg_fill = fill;
+            cell.weak_bg_fill = fill;
+        }
+        if let Some(line) = line {
+            cell.bg_stroke.color = stroke_color_over(&part, line, Some(cell.bg_fill));
+        }
+        if let Some(mark) = mark {
+            cell.fg_stroke.color = mark;
+        }
     }
 }
 

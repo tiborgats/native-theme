@@ -3,7 +3,7 @@
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{IconStated, IconStyle, TextStyle, WidgetState};
 
-use crate::reads;
+use crate::{reads, text};
 
 /// Disables `ui` for a control faded as one widget over `ground`, the colour under it, as a
 /// platform that dims by opacity fades it: libadwaita's `filter: Opacity(..)` on the whole
@@ -14,7 +14,8 @@ use crate::reads;
 /// composed over what lies under it -- the fill over `ground`, the stroke and the mark over the
 /// fill, the text over `ground` -- and faded by `disabled_alpha` over `ground`; `ui` is then
 /// disabled, and its painter keeps the opacity it had. A widget of this crate added to a
-/// disabled `Ui` is faded as one too, by that `Ui`'s `disabled_alpha`.
+/// disabled `Ui` is faded as one too, by that `Ui`'s `disabled_alpha`
+/// ([`crate::check_box::CheckBox`] says where it is by its own).
 ///
 /// Call it inside a role scope's `Disabled` or `SelectedDisabled` cell, in place of
 /// `Ui::disable`, for a widget egui paints from those cells (a `Checkbox`, a `RadioButton`).
@@ -66,7 +67,14 @@ pub(crate) fn own_disabled_label(
     state: WidgetState,
     label: impl Fn(WidgetState) -> TextStyle,
 ) -> Option<egui::Color32> {
-    let color = |q| reads::text_color_of(&label(q));
+    own_disabled(state, |q| reads::text_color_of(&label(q)))
+}
+
+/// [`own_disabled_label`] of any part's colour, `color` at `state`: a fill's or a line's too.
+pub(crate) fn own_disabled(
+    state: WidgetState,
+    color: impl Fn(WidgetState) -> Option<egui::Color32>,
+) -> Option<egui::Color32> {
     let enabled = state.difference(WidgetState::DISABLED);
     color(state).filter(|&own| {
         [WidgetState::NONE, enabled]
@@ -166,6 +174,75 @@ fn lift_shape(
             }
         });
     }
+}
+
+/// The `Ui` a widget is added to, read before its scope opens: whether it is enabled, and its
+/// [`outer_fade`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Caller {
+    enabled: bool,
+    fade: Option<(f32, f32)>,
+}
+
+impl Caller {
+    pub(crate) fn of(ui: &egui::Ui) -> Self {
+        Self {
+            enabled: ui.is_enabled(),
+            fade: outer_fade(ui),
+        }
+    }
+
+    /// The fade the painter of the widget's scope `ui` took: the scope's own where the widget was
+    /// disabled in it, else the calling `Ui`'s, whose `disabled_alpha` need not be the scope's.
+    pub(crate) fn taken(self, ui: &egui::Ui) -> Option<(f32, f32)> {
+        if self.enabled {
+            outer_fade(ui)
+        } else {
+            self.fade
+        }
+    }
+}
+
+/// [`lift`] for every kind of shape: takes the fade `taken` back from each part of a disabled
+/// widget painted in `ui` from `first` on in one of the colours `own`, those the theme gives a
+/// disabled part of its own ([`own_disabled`]).
+pub(crate) fn settle<const N: usize>(
+    ui: &egui::Ui,
+    first: egui::layers::ShapeIdx,
+    taken: Option<(f32, f32)>,
+    own: [Option<egui::Color32>; N],
+) {
+    let Some((_, before)) = taken.filter(|_| own.iter().any(Option::is_some)) else {
+        return;
+    };
+    let faded = ui.opacity();
+    let back = own.map(|own| own.map(|c| (c.gamma_multiply(faded), c.gamma_multiply(before))));
+    text::each_shape(ui, first, |shape| {
+        egui::epaint::shape_transform::adjust_colors(shape, move |color| {
+            if let Some((_, own)) = back.iter().flatten().find(|(faded, _)| faded == color) {
+                *color = *own;
+            }
+        });
+    });
+}
+
+/// `add` in a disabled `ui` whose fade is by `alpha` instead of its own `disabled_alpha`: for a
+/// widget that states the opacity of its disabled look itself.
+pub(crate) fn refaded<R>(
+    ui: &mut egui::Ui,
+    alpha: Option<f32>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let Some((alpha, (_, before))) = alpha.zip(outer_fade(ui)) else {
+        return add(ui);
+    };
+    let (style, opacity) = (ui.style().clone(), ui.opacity());
+    ui.visuals_mut().disabled_alpha = alpha;
+    ui.set_opacity(before * alpha);
+    let shown = add(ui);
+    ui.set_style(style);
+    ui.set_opacity(opacity);
+    shown
 }
 
 /// The resting cells' colours composed over what lies under them and faded by `alpha` over

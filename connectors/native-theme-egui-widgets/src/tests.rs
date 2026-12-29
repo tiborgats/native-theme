@@ -45,6 +45,8 @@ mod dialog_measure;
 mod dialog_width;
 #[cfg(feature = "tables")]
 mod disabled_rows;
+#[cfg(feature = "tables")]
+mod disabled_widgets;
 mod drawn;
 mod edges;
 mod field_escape;

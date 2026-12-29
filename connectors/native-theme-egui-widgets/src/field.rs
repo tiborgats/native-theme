@@ -9,8 +9,8 @@ use native_theme_egui::{
     Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
 
-use crate::scope;
 use crate::text::{self, each_shape, next_shape};
+use crate::{fade, reads, scope};
 
 /// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
 #[derive(Clone, Copy, Debug)]
@@ -71,11 +71,16 @@ impl Field {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        let caller = fade::Caller::of(ui);
         scope::open(ui, Role::Input, self.enabled, |ui| {
             let bare = self.bare;
             let own = r
                 .filter(|_| bare.is_none())
                 .and_then(|r| input_frame(ui, self.id, r).ok());
+            let dimmed = r.filter(|_| !ui.is_enabled()).map(|r| own_disabled(r, own));
+            if let Some(hint) = dimmed.and_then(|own| own.hint) {
+                ui.visuals_mut().weak_text_color = Some(hint);
+            }
             let least = r
                 .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
                 .and_then(scope::length)
@@ -178,8 +183,56 @@ impl Field {
                 edges(ui, &response, r);
             }
             over(ui, &response, words);
+            if let Some(own) = dimmed {
+                let own = [
+                    own.fill,
+                    own.line,
+                    own.edge,
+                    own.text,
+                    own.hint,
+                    own.step_arrow,
+                    own.chevron,
+                ];
+                fade::settle(ui, first, caller.taken(ui), own);
+            }
             (response, fits)
         })
+    }
+}
+
+/// The colours the theme gives a disabled field's parts of their own ([`fade::own_disabled`]).
+#[derive(Clone, Copy, Debug)]
+struct OwnDisabled {
+    fill: Option<egui::Color32>,
+    /// Its line as the frame paints it, and as [`edges`] does.
+    line: Option<egui::Color32>,
+    edge: Option<egui::Color32>,
+    text: Option<egui::Color32>,
+    hint: Option<egui::Color32>,
+    /// A spin box's arrows and an editable drop-down's.
+    step_arrow: Option<egui::Color32>,
+    chevron: Option<egui::Color32>,
+}
+
+/// The colours `r` gives a disabled field of its own, the fill and the line where `frame` is the
+/// theme's.
+fn own_disabled(r: &ResolvedTheme, frame: Option<egui::Frame>) -> OwnDisabled {
+    let off = WidgetState::DISABLED;
+    let field = |q| r.input.field(q);
+    let fill = fade::own_disabled(off, |q| {
+        reads::fill_of(&field(q), "input.field(DISABLED).fill")
+            .ok()
+            .flatten()
+    });
+    let line = fade::own_disabled(off, |q| reads::stroke_color_of(&field(q)));
+    OwnDisabled {
+        fill: fill.and(frame).map(|frame| frame.fill),
+        line: line.and(frame).map(|frame| frame.stroke.color),
+        edge: line.filter(|_| frame.is_some()),
+        text: fade::own_disabled_label(off, |q| r.input.text(q)),
+        hint: fade::own_disabled_label(off, |q| r.input.placeholder(q)),
+        step_arrow: fade::own_disabled(off, |q| reads::icon(&r.input.step_arrow(q))),
+        chevron: fade::own_disabled(off, |q| reads::icon(&r.combo_box.edit_chevron(q))),
     }
 }
 

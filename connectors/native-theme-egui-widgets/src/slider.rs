@@ -11,8 +11,8 @@ use native_theme_egui::native_theme::{
     SliderInteraction, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
-    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_focus_shape,
-    stroke_width_of,
+    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, disabled_text_color,
+    register_focus_shape, stroke_width_of,
 };
 
 use crate::indicator::{Outline, line_inset, under_line};
@@ -379,6 +379,8 @@ struct Fade {
     /// The scope's `inactive` visuals before the fade: egui's knob outline, and egui's rail and
     /// knob fill where the theme states none.
     before: egui::style::WidgetVisuals,
+    /// The colours that take no fade: a [`RangeSlider`]'s, none of a [`Slider`]'s.
+    own: OwnDisabled,
 }
 
 impl Fade {
@@ -395,12 +397,16 @@ impl Fade {
             ground,
             alpha,
             before,
+            own: OwnDisabled::default(),
         })
     }
 
     /// `colour` over `under`, faded over the ground: exact for an opaque `colour`, and for a
-    /// translucent one where `under` is what lies beneath it.
+    /// translucent one where `under` is what lies beneath it. One of [`Self::own`] is not faded.
     fn over(&self, under: egui::Color32, colour: egui::Color32) -> egui::Color32 {
+        if self.own.holds(colour) {
+            return under.blend(colour);
+        }
         crate::fade::faded(self.ground, under.blend(colour), self.alpha)
     }
 }
@@ -545,6 +551,50 @@ impl Look {
             ),
             background: reads::window_background(r),
         }
+    }
+
+    /// The colours a disabled part has of its own, another than the enabled one's and, of a
+    /// passed tick mark, than one's not passed.
+    fn own_disabled(&self, r: &NtResolvedTheme) -> OwnDisabled {
+        let own = |off: Option<egui::Color32>, rest| off.filter(|_| off != rest);
+        let line = |q| reads::stroke_color_of(&r.slider.thumb(q));
+        OwnDisabled {
+            track: own(self.disabled_track_color, self.track_color),
+            fill: own(self.disabled_fill_color, self.fill_color),
+            thumb: own(self.disabled_thumb_color, self.thumb_color),
+            thumb_line: crate::fade::own_disabled(WidgetState::DISABLED, line),
+            tick: own(self.disabled_tick_color, self.tick_color),
+            tick_passed: own(
+                own(self.disabled_tick_passed_color, self.tick_passed_color),
+                self.tick_color,
+            ),
+        }
+    }
+}
+
+/// The colours the theme gives a slider's disabled parts of their own ([`Look::own_disabled`]),
+/// `None` where the fade is what dims the part.
+#[derive(Debug, Clone, Copy, Default)]
+struct OwnDisabled {
+    track: Option<egui::Color32>,
+    fill: Option<egui::Color32>,
+    thumb: Option<egui::Color32>,
+    thumb_line: Option<egui::Color32>,
+    tick: Option<egui::Color32>,
+    tick_passed: Option<egui::Color32>,
+}
+
+impl OwnDisabled {
+    fn holds(&self, colour: egui::Color32) -> bool {
+        let Self {
+            track,
+            fill,
+            thumb,
+            thumb_line,
+            tick,
+            tick_passed,
+        } = *self;
+        [track, fill, thumb, thumb_line, tick, tick_passed].contains(&Some(colour))
     }
 }
 
@@ -1300,10 +1350,10 @@ fn rtl(ui: &egui::Ui) -> bool {
 
 /// A slider's body, `height` high, followed by its label, a body text on its row in the middle of
 /// that height, the row's response unioned with the body's; from right to left the label is at its
-/// left.
+/// left. The label is in `ink` where given, else in the scope's text colour.
 fn labelled(
     ui: &mut egui::Ui,
-    label: Option<egui::WidgetText>,
+    (label, ink): (Option<egui::WidgetText>, Option<egui::Color32>),
     height: f32,
     body: impl FnOnce(&mut egui::Ui, Option<&str>) -> egui::Response,
 ) -> egui::Response {
@@ -1315,9 +1365,16 @@ fn labelled(
                     let atlas = ThemeAtlas::from_ctx(ui.ctx());
                     let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                     let body = r.map(|r| &r.typography.body);
+                    let scoped = ui.visuals().override_text_color;
+                    if ink.is_some() {
+                        ui.visuals_mut().override_text_color = ink;
+                    }
                     let label = text::lined(ui, label, body);
                     let label = text::several(ui, label, body, None, egui::FontSelection::Default);
                     text::settled(ui, body, |ui| ui.label(label));
+                    if ink.is_some() {
+                        ui.visuals_mut().override_text_color = scoped;
+                    }
                 };
                 // an application's own layout from the right lays the row so already
                 if rtl(ui) && !ui.layout().prefer_right_to_left() {
@@ -1395,7 +1452,7 @@ impl egui::Widget for Slider<'_> {
                 axis,
                 qt,
             };
-            labelled(ui, label, parts.height(ui), |ui, text| {
+            labelled(ui, (label, None), parts.height(ui), |ui, text| {
                 slider_ui(ui, value, &range, text, &parts)
             })
         })
@@ -1962,6 +2019,9 @@ enum Handle {
 ///   the label and "low" or "high", as egui's own.
 /// * [`Self::ticks`]' marks are [`Slider::ticks`]', the passed ones those from the low value
 ///   to the high one.
+/// * Disabled, each part is dimmed once: in the colour the theme gives it disabled where that is
+///   another than at rest, with no fade over it, the knobs' line from `slider.thumb(DISABLED)`
+///   and the label from `colors.disabled_text`; else by the fade.
 ///
 /// With no atlas installed, or a slider size that is not finite, it adds `egui::RangeSlider`
 /// without its value fields and without tick marks.
@@ -2067,19 +2127,32 @@ impl egui::Widget for RangeSlider<'_> {
             }
             return ui.add_enabled(enabled, slider);
         };
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let off = atlas
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ui.ctx()))
+            .filter(|_| !enabled || !ui.is_enabled());
+        let own = off.map(|r| sl.own_disabled(r)).unwrap_or_default();
+        let ink = off
+            .map(disabled_text_color)
+            .filter(|ink| off.and_then(reads::body_text) != Some(*ink));
+        let sl = Look {
+            thumb_border_color: own.thumb_line.or(sl.thumb_border_color),
+            ..sl
+        };
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
                 g: geometry,
                 sl: &sl,
-                fade,
+                fade: fade.map(|fade| Fade { own, ..fade }),
                 ticks: &ticks,
                 marks,
                 axis,
                 // Qt has no slider of two knobs: no `QSlider` rule reaches it
                 qt: None,
             };
-            labelled(ui, label, parts.height(ui), |ui, text| {
+            labelled(ui, (label, ink), parts.height(ui), |ui, text| {
                 let ends = Ends {
                     low,
                     high,

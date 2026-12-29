@@ -168,7 +168,7 @@ pub struct SidebarResponse {
 ///   `sidebar.icon_text_gap` after it (egui's `icon_spacing` where unstated). From right to left
 ///   (`ThemeContext::direction`) the row is mirrored.
 /// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
-///   resting item's text style; it takes no pointer and is never chosen.
+///   resting item's text style, each at `DISABLED` in a disabled `Ui`; it takes no pointer and is never chosen.
 /// - *Two models.* The keys, presses and deselection below are KDE's page list's, run where the
 ///   theme states `sidebar.interaction` `KPageView` (kde-breeze). Where it states none, and
 ///   without an atlas, the side bar is press-only: a left press on an item answers it as chosen,
@@ -1165,10 +1165,19 @@ impl Metrics {
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         words: &str,
     ) -> egui::Rect {
-        let mut style = r.sidebar.section_header(WidgetState::NONE);
-        if style.stated == TextStated::default() {
-            style = r.sidebar.item_label(WidgetState::NONE);
-        }
+        let s = &r.sidebar;
+        let of_item = s.section_header(WidgetState::NONE).stated == TextStated::default();
+        let header = |q: WidgetState| match of_item {
+            true => s.item_label(q),
+            false => s.section_header(q),
+        };
+        let enabled = ui.is_enabled();
+        let state = if enabled {
+            WidgetState::NONE
+        } else {
+            WidgetState::DISABLED
+        };
+        let style = header(state);
         let (lead, trail) = self.ends();
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
@@ -1177,10 +1186,13 @@ impl Metrics {
         let galley = text::line(ui, rich, room);
         let size = galley.size();
         let (rect, fill) = self.place(ui, (size.x, whole), size.y);
-        self.letter(ui, (fill, lead), galley, &style);
+        let own = fade::own_disabled_label(state, header).is_some();
+        fade::unfaded(ui, self.fade.filter(|_| own), |ui| {
+            self.letter(ui, (fill, lead), galley, &style);
+        });
         let response = ui.interact(rect, ui.next_auto_id(), egui::Sense::hover());
         ui.skip_ahead_auto_ids(1);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, enabled, words));
         rect
     }
 

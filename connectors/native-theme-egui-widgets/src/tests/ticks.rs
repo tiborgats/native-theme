@@ -407,8 +407,8 @@ fn range_knobs(
 
 /// Both knobs take `slider.thumb`'s fill and outline as the slider's knob does, each in its own
 /// state: at rest the rest outline; the pointer on the low knob, its hovered outline, the high
-/// one at rest; the high one focused, its focused outline; disabled, the disabled fill and the
-/// rest outline. The fill between them is `slider.active_track`'s.
+/// one at rest; the high one focused, its focused outline; disabled, the disabled fill and
+/// outline. The fill between them is `slider.active_track`'s.
 #[test]
 fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze)
@@ -480,10 +480,14 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
         "the high knob focused"
     );
     let disabled = sl.disabled_thumb_color.unwrap_or(thumb);
+    let off = native_theme_egui::native_theme::WidgetState::DISABLED;
+    let line = crate::reads::stroke_color_of(&r.slider.thumb(off));
+    let line = line.ok_or("no disabled outline")?;
+    assert_ne!(line, rest, "kde-breeze dims the outline by its colour");
     let ([a, b], _) = range_knobs(&ctx, moved(away), (&mut low, &mut high), false)?;
     for knob in [a, b] {
         assert_eq!(knob.fill, disabled, "disabled");
-        assert_eq!(knob.stroke, egui::Stroke::new(width, rest), "disabled");
+        assert_eq!(knob.stroke, egui::Stroke::new(width, line), "disabled");
     }
     Ok(())
 }

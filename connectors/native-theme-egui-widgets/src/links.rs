@@ -26,7 +26,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
-use crate::{reads, text};
+use crate::{fade, reads, text};
 
 /// The passes after a [`text_link`]'s click within which the focus is given back: the click's
 /// release pass may hold more pointer events, so the one after it too.
@@ -274,6 +274,7 @@ fn themed(
         Kind::To(url) => Some(url),
         Kind::Link | Kind::InText => None,
     };
+    let faded = fade::outer_fade(ui);
     // laid in a wrapping row by the width it takes, as the crate's other scopes
     crate::scope::in_row(ui, crate::scope::Room::Row, |ui| {
         let shown = ui.native_scope(Role::Link, RoleVariant::Normal, |ui| {
@@ -316,11 +317,16 @@ fn themed(
                 job.halign = ui.layout().horizontal_placement();
                 words = text::several(ui, job.into(), label.as_ref(), None, font);
             }
+            let first = text::next_shape(ui);
             let response = text::settled(ui, label.as_ref(), |ui| match kind {
                 Kind::To(url) => ui.add(egui::Hyperlink::from_label_and_url(words, url)),
                 Kind::Link => ui.add(egui::Link::new(words)),
                 Kind::InText => ui.add(in_text(words)),
             });
+            if let Some(r) = r.filter(|_| matches!(kind, Kind::InText)) {
+                let own = fade::own_disabled_label(WidgetState::DISABLED, |q| r.link.label(q));
+                fade::settle(ui, first, faded, [own]);
+            }
             if visited {
                 ui.ctx().accesskit_node_builder(response.id, |node| {
                     node.set_visited();
