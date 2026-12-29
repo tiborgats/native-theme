@@ -2,6 +2,7 @@
 //! `WidgetAtom`, and the companion crate's segmented control and switch.
 
 use egui::Button;
+use native_theme::WidgetState;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme_egui::icon_size;
@@ -108,13 +109,21 @@ pub(crate) fn show(
             "button (disabled)",
             |ui| ui.add_enabled(false, Button::new("Button").min_size(min)),
         );
-        // The companion crate's, its icon's greys where the theme draws a disabled one so.
+        // The companion crate's, its icon's greys where the theme draws a disabled one so, else an
+        // icon of one colour in the disabled icon's colour or the label's.
         let image = size.and_then(|size| {
             demo::role_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size)
         });
         if let (Some(image), Some(size)) = (image, size) {
+            let greyed = r.is_some_and(|r| demo::is_greyed(&r.button.icon(WidgetState::DISABLED)));
             let grey =
-                demo::gray_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size);
+                demo::gray_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size)
+                    .filter(|_| greyed);
+            let white =
+                demo::white_image(ui, IconRole::ActionSave, *set, icon_theme.as_deref(), size)
+                    .filter(|_| !greyed);
+            let tinted = white.is_some();
+            let image = white.unwrap_or(image);
             demo::widget(
                 reg,
                 ui,
@@ -124,6 +133,7 @@ pub(crate) fn show(
                 |ui| {
                     let mut button = ThemedButton::new((image, "Save"))
                         .enabled(false)
+                        .image_tint_follows_icon_color(tinted)
                         .min_size(min);
                     if let Some(grey) = grey {
                         button = button.image_disabled(grey);

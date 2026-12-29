@@ -2486,9 +2486,9 @@ fn click_menu(harness: &mut Harness<'_, App>, menu: &str) {
 /// item's effect is absent before its click — the app starts on the Text page in Dark mode, so
 /// View > Buttons and Theme > System change something, and Reload finds a selection changed
 /// behind the app's back that only an install shows — so an item wired to another's action,
-/// or to none, fails. The window is twice the showcase's height: material-3 states no margin of
-/// a menu item, so its 48-point rows stand egui's own `item_spacing.y` apart, and the View
-/// menu's last row ends below the showcase's own window (the clicks are what is tested here).
+/// or to none, fails. The window is twice the showcase's height, so that the View menu's last
+/// row, below thirteen of material-3's 48-point rows and a separator, ends above its edge (the
+/// clicks are what is tested here).
 #[test]
 fn the_menus_run_their_actions() -> Result<(), String> {
     let cli = cli(&[
@@ -28505,6 +28505,197 @@ fn checked_fill_egui_cannot_paint() -> Result<(), String> {
                 "{id} {what}: the label"
             );
         }
+    }
+    Ok(())
+}
+
+/// The first instance the page recorded of the kind `kind`: the part of it its view shows, and
+/// all of it.
+fn shown_of(harness: &Harness<'_, App>, kind: &str) -> Result<(egui::Rect, egui::Rect), String> {
+    harness
+        .state()
+        .registry
+        .records()
+        .iter()
+        .find(|r| r.info.kind == kind)
+        .map(|r| (r.rect, r.whole))
+        .ok_or_else(|| format!("no {kind} recorded"))
+}
+
+/// What is painted somewhere, each with where it stands and its colour.
+type Inked<T> = Vec<(egui::Rect, T, egui::Color32)>;
+
+/// The words painted in `place` with the colour of their ink, and the pictures there with their
+/// tint.
+fn inks_in(harness: &Harness<'_, App>, place: egui::Rect) -> (Inked<String>, Inked<()>) {
+    let (mut words, mut pictures) = (Vec::new(), Vec::new());
+    for shape in flat_shapes(harness) {
+        let at = shape.visual_bounding_rect();
+        match shape {
+            egui::Shape::Text(text) if place.contains(at.center()) => {
+                // the glyphs' own colour, which a disabled `Ui`'s fade reaches
+                let mut glyphs = text
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.visuals.mesh.vertices);
+                let own = glyphs.next().map(|v| v.color);
+                let own = own.filter(|color| *color != egui::Color32::PLACEHOLDER);
+                let ink = text.override_text_color.or(own);
+                let ink = ink.unwrap_or(text.fallback_color);
+                words.push((at, text.galley.job.text.to_string(), ink));
+            }
+            egui::Shape::Rect(rect) if rect.brush.is_some() && place.contains(at.center()) => {
+                pictures.push((rect.rect, (), rect.fill));
+            }
+            _ => {}
+        }
+    }
+    (words, pictures)
+}
+
+/// An open menu's rows touch, as 0.8.2's do, where the theme states no margin of a menu item
+/// (material-3, adwaita), and stand its `menu::row_spacing` apart where it states one
+/// (kde-breeze).
+#[test]
+fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), String> {
+    for (preset, stated) in [
+        ("material-3", false),
+        ("adwaita", false),
+        ("kde-breeze", true),
+    ] {
+        let mut harness = open_page_under(Page::Text, egui::Theme::Light, preset);
+        harness.state_mut().open_menu = Some("theme".to_string());
+        harness.run_steps(SETTLE);
+        let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
+        let between = native_theme_egui_widgets::menu::row_spacing(r);
+        assert_eq!(between.is_some(), stated, "{preset}: the case");
+        let rows: Vec<egui::Rect> = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| ["Menu item", "Separator · menu"].contains(&r.info.kind))
+            .map(|r| r.whole)
+            .collect();
+        assert!(rows.len() > 5, "{preset}: the menu is open: {rows:?}");
+        for pair in rows.windows(2) {
+            let gap = pair[1].top() - pair[0].bottom();
+            match between {
+                Some(room) => assert!((gap - room).abs() < 0.01, "{preset}: {gap}, not {room}"),
+                None => assert!(gap.abs() < 0.01, "{preset}: {gap} between two rows"),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The Data page's tables that select columns and nothing: the first cell of each lies under its
+/// title, and both tables are on the page, one beside the other.
+#[test]
+fn the_lined_tables_rows_lie_under_their_titles() -> Result<(), String> {
+    for preset in ["material-3", "adwaita", "kde-breeze"] {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        harness.run_steps(SETTLE);
+        for of in ["columns", "no selection"] {
+            let (seen, title) = shown_of(&harness, &format!("table header ({of})"))?;
+            let (_, cell) = shown_of(&harness, &format!("table cell ({of})"))?;
+            assert_eq!(
+                seen.x_range(),
+                title.x_range(),
+                "{preset}, {of}: off the page"
+            );
+            assert!(
+                cell.top() >= title.bottom() - 1.0 && title.x_range().contains(cell.left()),
+                "{preset}, {of}: the first cell {cell:?}, its title {title:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The Containers page's group box stands on the page in all its width.
+#[test]
+fn the_group_box_stands_on_the_page() -> Result<(), String> {
+    for preset in ["material-3", "adwaita", "kde-breeze", "macos-tahoe"] {
+        let mut harness = open_page_under(Page::Containers, egui::Theme::Light, preset);
+        harness.run_steps(SETTLE);
+        let (seen, whole) = shown_of(&harness, "group_box")?;
+        assert_eq!(seen.x_range(), whole.x_range(), "{preset}");
+    }
+    Ok(())
+}
+
+/// The disabled Save button's icon is in its label's colour where the theme states no other look
+/// of a disabled icon (material-3, adwaita).
+#[cfg(feature = "material-icons")]
+#[test]
+fn the_disabled_save_icon_is_in_its_labels_colour() -> Result<(), String> {
+    for (preset, theme) in [
+        ("material-3", egui::Theme::Light),
+        ("material-3", egui::Theme::Dark),
+        ("adwaita", egui::Theme::Light),
+    ] {
+        let mut harness = open_page_under(Page::Buttons, theme, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let (_, place) = shown_of(&harness, "button (disabled, icon and text)")?;
+        let (words, pictures) = inks_in(&harness, place);
+        let [(_, label, ink)] = words.as_slice() else {
+            return Err(format!("{preset}: {words:?}"));
+        };
+        let [(_, (), tint)] = pictures.as_slice() else {
+            return Err(format!("{preset}: {pictures:?}"));
+        };
+        assert_eq!((label.as_str(), tint), ("Save", ink), "{preset} {theme:?}");
+    }
+    Ok(())
+}
+
+/// The side bar's icons are in the colour of the text beside them where the theme states none for
+/// them, the selected row's too.
+#[cfg(feature = "material-icons")]
+#[test]
+fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
+    for (preset, theme) in [
+        ("adwaita", egui::Theme::Light),
+        ("adwaita", egui::Theme::Dark),
+        ("material-3", egui::Theme::Light),
+        ("kde-breeze", egui::Theme::Light),
+    ] {
+        let mut harness = open_page_under(Page::Containers, theme, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let (_, place) = shown_of(&harness, "Sidebar")?;
+        let (words, pictures) = inks_in(&harness, place);
+        assert!(!pictures.is_empty(), "{preset}: no icon drawn");
+        let mut inks = Vec::new();
+        for (icon, (), tint) in &pictures {
+            let beside = |(at, ..): &&(egui::Rect, String, egui::Color32)| {
+                at.y_range().contains(icon.center().y)
+            };
+            let (_, row, ink) = words.iter().find(beside).ok_or("no text beside an icon")?;
+            assert_eq!(tint, ink, "{preset} {theme:?}: {row}");
+            inks.push(*ink);
+        }
+        if preset == "adwaita" && theme == egui::Theme::Light {
+            assert!(inks.iter().any(|ink| *ink != inks[0]), "a selected row");
+        }
+    }
+    Ok(())
+}
+
+/// The Range page's bar shows its percentage beside its groove where the theme puts it there
+/// (kde-breeze), and none over a bar too thin for it (material-3, adwaita).
+#[test]
+fn a_thin_bar_shows_no_percentage() -> Result<(), String> {
+    for (preset, want) in [("material-3", 0), ("adwaita", 0), ("kde-breeze", 1)] {
+        let mut harness = open_page_under(Page::Range, egui::Theme::Light, preset);
+        harness.run_steps(SETTLE);
+        let kind = "ProgressBar (native-theme-egui-widgets, with its percentage)";
+        let (_, bar) = shown_of(&harness, kind)?;
+        let texts = inks_in(&harness, bar.expand(1.0)).0;
+        assert_eq!(texts.len(), want, "{preset}: {texts:?} in {bar:?}");
     }
     Ok(())
 }

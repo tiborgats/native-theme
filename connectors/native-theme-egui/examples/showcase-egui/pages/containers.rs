@@ -90,8 +90,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     caption(
         reg,
         ui,
-        "Frame in the card surface (Surface::Card, body Role::Card), beside ui.group and the \
-         group box (Surface::GroupBox)",
+        "Frame in the card surface (Surface::Card, body Role::Card) beside ui.group, and the \
+         group box (Surface::GroupBox) below",
     );
     ui.horizontal_top(|ui| {
         demo::framed(
@@ -122,16 +122,18 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             })
             .response
         });
-        let shown = group_box(ui, Some("Group box"), |ui| {
-            demo::base(reg, ui, "group box label", |ui| {
-                ui.label("native-theme-egui-widgets' group_box, its title inside")
-            });
-        });
-        let seams = vec![demo::Seam::Surface(Surface::GroupBox)];
-        // not a container alone: it answers for the title it draws
-        reg.record(&shown.response, demo::info("group_box", seams), false);
-        reg.note_last(GROUP_BOX_NOTE.0, GROUP_BOX_NOTE.1);
     });
+    // On a line of its own: beside the two it runs out of the window under a wide face
+    // (Adwaita's), and egui wraps no frame in a row.
+    let shown = group_box(ui, Some("Group box"), |ui| {
+        demo::base(reg, ui, "group box label", |ui| {
+            ui.label("native-theme-egui-widgets' group_box, its title inside")
+        });
+    });
+    let seams = vec![demo::Seam::Surface(Surface::GroupBox)];
+    // not a container alone: it answers for the title it draws
+    reg.record(&shown.response, demo::info("group_box", seams), false);
+    reg.note_last(GROUP_BOX_NOTE.0, GROUP_BOX_NOTE.1);
 
     caption(reg, ui, "Expanders (Role::Expander)");
     demo::scoped(
@@ -446,7 +448,8 @@ const SIDE_BAR_NOTE: (&str, &str) = (
     "the rows",
     "drawn by native_theme_egui_widgets::sidebar::Sidebar: sidebar.item's fill, line and corners \
      in each state (selected, hovered, pressed, a key's focus, without the focus), its margin, \
-     padding and least height at rest, sidebar.item_label, sidebar.item_icon's size and colour, \
+     padding and least height at rest, sidebar.item_label, sidebar.item_icon's size and colour \
+     (an icon of one colour in the row's text colour where the theme states none), \
      sidebar.icon_inset, icon_text_gap, icon_room and item_gap, sidebar.section_header else the \
      item's text; sidebar.item_focus of the item's state with FOCUSED (FOCUS_VISIBLE too where a \
      key gave the focus), its line, fill, corners and margin, round the current item left \
@@ -487,7 +490,10 @@ fn side_bar(
         let mut bar = Sidebar::new("containers/side-bar/rows").section("Places");
         for (i, (role, name)) in SIDE_BAR_PAGES.into_iter().enumerate() {
             let mut item = SidebarItem::new(name).selected(i == state.sidebar_page);
-            if let Some(image) = demo::role_image(ui, role, *set, icon_theme.as_deref(), size) {
+            let theme = icon_theme.as_deref();
+            if let Some(white) = demo::white_image(ui, role, *set, theme, size) {
+                item = item.icon(white).image_tint_follows_icon_color(true);
+            } else if let Some(image) = demo::role_image(ui, role, *set, theme, size) {
                 item = item.icon(image);
             }
             bar = bar.item(item);

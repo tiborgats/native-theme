@@ -774,6 +774,19 @@ pub(crate) fn widget(
     response
 }
 
+/// What `read` reads of `role`'s scope in `variant` (its spacing, its text's height), in a `Ui`
+/// that takes no room of the page and adds no widget, so records none.
+pub(crate) fn measured<R>(
+    ui: &mut egui::Ui,
+    role: Role,
+    variant: RoleVariant,
+    read: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.new_child(egui::UiBuilder::new())
+        .native_scope(role, variant, read)
+        .inner
+}
+
 /// The seam a helper applied to a `Ui` whose widgets are added straight into it — a row of
 /// tabs or links, a menu bar's buttons — handed to the closure, so each widget records that
 /// seam rather than one written a second time. A widget in a scope of its own sits in a child
@@ -1160,14 +1173,15 @@ pub(crate) fn styled_menu(
 
 /// An open menu's rows, many in a scope of their own, whose room the menu's `Ui` puts after
 /// each, so that a row's own spacing cannot set it: the widgets crate's own room between its
-/// rows (`menu::row_spacing`, kde-breeze's touch); otherwise egui's own `item_spacing.y`, as the
-/// widgets crate keeps it there (0.8.0 spec §10, rule 0).
+/// rows (`menu::row_spacing`, kde-breeze's touch); none where the theme states none, as in
+/// 0.8.2: egui's own `item_spacing.y` is no theme's.
 pub(crate) fn menu_rows(ui: &mut egui::Ui) {
     let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
     let between = atlas
         .as_ref()
         .and_then(|a| a.resolved(ui.ctx()))
         .and_then(native_theme_egui_widgets::menu::row_spacing);
+    ui.spacing_mut().item_spacing.y = 0.0;
     if let Some(between) = between {
         ui.spacing_mut().item_spacing.y = between;
     }
@@ -1302,6 +1316,20 @@ pub(crate) fn selected_image(
 ) -> Option<egui::Image<'static>> {
     let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
     icons::custom_icon_to_image(ui.ctx(), &role, &key.tint(colour).selected(true))
+        .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
+}
+
+/// [`role_image`] of an icon of one colour, loaded white for a widget that tints it
+/// (`icons::custom_icon_to_image_in`); `None` for an icon in several colours.
+pub(crate) fn white_image(
+    ui: &egui::Ui,
+    role: IconRole,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    size: f32,
+) -> Option<egui::Image<'static>> {
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
+    icons::custom_icon_to_image_in(ui.ctx(), &role, &key, egui::Color32::WHITE)
         .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
@@ -2661,7 +2689,7 @@ pub(crate) fn icon_colour(icon: &native_theme::IconStyle) -> egui::Color32 {
 }
 
 /// Whether the theme states that `icon` is drawn in the greys of its colours.
-fn is_greyed(icon: &native_theme::IconStyle) -> bool {
+pub(crate) fn is_greyed(icon: &native_theme::IconStyle) -> bool {
     use native_theme::{IconRenderingMode, IconStated};
     icon.stated.contains(IconStated::RENDERING_MODE)
         && matches!(icon.rendering_mode, IconRenderingMode::Grayscale)

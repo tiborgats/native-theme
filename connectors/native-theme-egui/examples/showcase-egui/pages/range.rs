@@ -216,15 +216,33 @@ pub(crate) fn show(
         |ui| ui.add(ProgressBar::new(state.progress).animate(true)),
     );
     // Its percentage beside the groove in the bar's own length, where the theme states its place
-    // (kde-breeze, K237); egui's own text over the bar elsewhere.
+    // (kde-breeze, K237); elsewhere egui's own text over the bar, asked for only where the bar is
+    // as high as the text.
+    let beside = demo::value(ui, |r| r.progress_bar.label_gap)
+        .flatten()
+        .is_some();
+    let shown = beside
+        || demo::measured(ui, Role::ProgressBar, normal, |ui| {
+            ui.spacing().interact_size.y >= ui.text_style_height(&egui::TextStyle::Button)
+        });
     demo::widget(
         reg,
         ui,
         Role::ProgressBar,
         normal,
         "ProgressBar (native-theme-egui-widgets, with its percentage)",
-        |ui| ui.add(ProgressBar::new(state.progress).show_percentage()),
+        |ui| {
+            let bar = ProgressBar::new(state.progress);
+            ui.add(if shown { bar.show_percentage() } else { bar })
+        },
     );
+    if !shown {
+        reg.note_last(
+            "show_percentage",
+            "not asked for: the theme states no place beside the groove for the text \
+             (progress_bar.label_gap), so it would lie over the bar, which is lower than the text",
+        );
+    }
     // The companion crate's busy bar (the 0.8.3 spec's E21): the theme's stripes over the whole
     // bar, moving in the reading direction, still under reduced motion; egui's own bar at 0
     // where the theme states no stripes.
