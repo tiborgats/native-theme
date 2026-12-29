@@ -15342,12 +15342,25 @@ fn a_chrome_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
                 && claim_by_role(info, "text").is_some()),
         "the Command Palette button with no icon of the chosen set is not a labelled toolbar Button: {info:?}"
     );
+    // A push button where the theme states
+    // `toolbar.text_button_as_push_button` (adwaita, the platform's preset
+    // where no desktop is detected, as on CI's runner), as
+    // `a_text_tool_button_is_a_push_button_where_the_theme_says` checks.
     #[cfg(not(feature = "widgets"))]
-    assert_eq!(
-        info.as_ref().map(|info| info.title()).as_deref(),
-        Some("Button · Toolbar, labelled"),
-        "the Command Palette button with no icon of the chosen set is not labelled"
-    );
+    {
+        let pushed = read(&mut cx, &showcase, |_, cx| {
+            crate::demo::text_tool_pushed(cx)
+        });
+        assert_eq!(
+            info.as_ref().map(|info| info.title()).as_deref(),
+            Some(if pushed {
+                "Button · Default"
+            } else {
+                "Button · Toolbar, labelled"
+            }),
+            "the Command Palette button with no icon of the chosen set is not labelled"
+        );
+    }
     let note = info.as_ref().and_then(|info| {
         info.instance
             .iter()
