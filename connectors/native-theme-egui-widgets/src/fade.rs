@@ -40,9 +40,13 @@ pub fn fade_as_one(ui: &mut egui::Ui, ground: egui::Color32) {
 /// where `ui` is enabled, or its alpha is not between 0 and 1, which leaves nothing to fade
 /// as one. Only one level is undone: a `Ui` disabled twice (a nested
 /// `add_enabled_ui(false, ..)`), or restyled after it was disabled, keeps the rest of its fade.
+/// egui keeps the painter's opacity alone, not what set it: one the application set itself after
+/// it disabled the `Ui` (`Ui::set_opacity`) cannot be told from egui's fade and is divided by the
+/// alpha as that is, the opacity before it never more than 1.
 pub(crate) fn outer_fade(ui: &egui::Ui) -> Option<(f32, f32)> {
     let alpha = ui.visuals().disabled_alpha();
-    (!ui.is_enabled() && alpha > 0.0 && alpha < 1.0).then(|| (alpha, ui.opacity() / alpha))
+    let before = || (ui.opacity() / alpha).min(1.0);
+    (!ui.is_enabled() && alpha > 0.0 && alpha < 1.0).then(|| (alpha, before()))
 }
 
 /// [`fade_as_one`] inside a scope whose calling `Ui` was disabled already, with its

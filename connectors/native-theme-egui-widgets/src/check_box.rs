@@ -177,8 +177,10 @@ impl egui::Widget for CheckBox<'_> {
             .then_some(size.size)
             .and_then(scope::length);
         // a check box of disabled colours in a disabled `Ui` fades as one disabled here does
-        let alpha = fade::own_disabled_label(WidgetState::DISABLED, |q| r.checkbox.label(q))
-            .and(r.checkbox.disabled_opacity);
+        let alpha = r.checkbox.disabled_opacity.filter(|_| {
+            let label = |q| r.checkbox.label(q);
+            !ui.is_enabled() && fade::own_disabled_label(WidgetState::DISABLED, label).is_some()
+        });
         fade::refaded(ui, alpha, |ui| {
             scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
                 let id = ui.next_auto_id();

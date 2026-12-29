@@ -39,7 +39,9 @@ struct Part {
     /// The colour the theme gives the disabled part of its own, no fade over it; `None` where it
     /// states the enabled one or the resting one of a plain widget for it.
     own: Option<Color>,
-    /// The colour the fade dims where it has none of its own.
+    /// The colour the fade dims where it has none of its own: the one the theme states for the
+    /// disabled part, a plain widget's at rest where its rule for `DISABLED` comes last (adwaita's
+    /// primary button and its selected row).
     faded: Color,
 }
 
@@ -53,13 +55,13 @@ fn part(
 ) -> Option<Part> {
     let shown = |state| color(state).filter(|c| *c != Color::TRANSPARENT);
     let rest = shown(held)?;
-    let own = shown(held | S::DISABLED).filter(|own| *own != rest && Some(*own) != shown(S::NONE));
+    let off = shown(held | S::DISABLED);
     Some(Part {
         name,
         kind,
         rest,
-        own,
-        faded: rest,
+        own: off.filter(|own| *own != rest && Some(*own) != shown(S::NONE)),
+        faded: off.unwrap_or(rest),
     })
 }
 
@@ -201,10 +203,15 @@ fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Op
         false => r.button.label(query(state)),
     };
     // a rule for the disabled button that names no variant may give a primary one the plain
-    // button's label at rest: no disabled look
+    // button's label at rest: drawn as stated, and dimmed by the fade; one that is on keeps the
+    // enabled one's with its fill, where the theme states no other fill for `DISABLED`: the
+    // connector's `Disabled` cell takes the pair as one
     let plain = reads::text_color_of(&r.button.label(S::NONE));
+    let same_fill = fill_at(&look(held)) == fill_at(&look(held | S::DISABLED));
+    let kept = on && kind == ButtonKind::Primary && same_fill;
     let label = text("Word", held, words, None).map(|label| Part {
         own: label.own.filter(|own| Some(*own) != plain),
+        faded: if kept { label.rest } else { label.faded },
         ..label
     });
     let mut parts = vec![
@@ -645,18 +652,11 @@ fn view_parts(r: &Resolved, variant: ListVariant) -> Vec<Option<Part>> {
     let label = |state| r.list.item_label(view(variant, state));
     let highlight = |state| r.list.highlight(view(variant, state));
     let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
-    // the theme answers a selected disabled row with the resting label where its rule for
-    // `DISABLED` comes last (adwaita): that is what the fade dims
-    let off = reads::text_color_of(&label(chosen | S::DISABLED));
-    let selected = text("Chosen", chosen, label, None).map(|part| Part {
-        faded: off.unwrap_or(part.faded),
-        ..part
-    });
     vec![
         fill("fill", S::NONE, container),
         line("line", S::NONE, window(r), container),
         text("Word", S::NONE, label, None),
-        selected,
+        text("Chosen", chosen, label, None),
         fill("highlight", chosen, highlight),
     ]
 }
@@ -827,10 +827,54 @@ fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
     faults
 }
 
-/// Every widget new since 0.8.2 that is disabled as a whole, by its own switch and in a disabled
-/// `Ui`, light and dark: adwaita dims by its opacity alone, kde-breeze by its colours, ios-13
-/// some parts by each. The fourth theme is adwaita with an opacity of the widgets' own that is not
-/// `colors.disabled_opacity`: one its own switch disables takes its own alone.
+/// kde-breeze over BreezeLight.colors' backgrounds and texts read from the system with its
+/// `[ColorEffects:Disabled]` off, `Enable=false`: its disabled colours are the enabled ones.
+fn undimmed_kde() -> NtTheme {
+    use native_theme_egui::native_theme::{
+        Color as Stated, Contrast, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
+        KdeIntensityEffect, KdeStateEffects, OsColors, OsSurfaceOverrides, Scheme, SurfaceColors,
+        SystemOverrides,
+    };
+    let set = |[r, g, b]: [u8; 3]| {
+        let background = Stated::from_srgb8(r, g, b, u8::MAX);
+        let text = Stated::from_srgb8(0x23, 0x26, 0x29, u8::MAX);
+        Some(SurfaceColors::new(
+            Some(background),
+            Some(text),
+            None,
+            None,
+            None,
+        ))
+    };
+    let mut surfaces = OsSurfaceOverrides::default();
+    surfaces.window = set([0xef, 0xf0, 0xf1]);
+    surfaces.view = set([0xff; 3]);
+    surfaces.button = set([0xfc; 3]);
+    let off = KdeStateEffects::new(
+        false,
+        KdeIntensityEffect::None,
+        0.0,
+        KdeColorEffect::None,
+        0.0,
+        Stated::from_srgb8(0, 0, 0, u8::MAX),
+        KdeContrastEffect::None,
+        0.0,
+    );
+    let mut colors = OsColors::default();
+    colors.surfaces = Some(surfaces);
+    colors.kde_effects = Some(KdeColorEffects::new(None, Some(off), false));
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colors)];
+    NtTheme::preset(Preset::KdeBreeze).with_system_overrides(system)
+}
+
+/// The widgets new since 0.8.2 that can be disabled as a whole, by their own switch and in a
+/// disabled `Ui`, light and dark: adwaita dims by its opacity alone, kde-breeze by its colours,
+/// ios-13 some parts by each. "own" is adwaita with an opacity of the widgets' own that is not
+/// `colors.disabled_opacity`: one its own switch disables takes its own alone; "undimmed" is
+/// [`undimmed_kde`]. The date picker's calendar is none of them: it opens in a popup of its own
+/// from an enabled button alone. Nor is a tab, egui's button in the application's scope, of whose
+/// label `tab::label` gives the width alone.
 #[test]
 fn a_disabled_widget_is_dimmed_once_in_every_part() -> TestResult {
     let mut patch = String::new();
@@ -843,6 +887,7 @@ fn a_disabled_widget_is_dimmed_once_in_every_part() -> TestResult {
         ("kde-breeze", NtTheme::preset(Preset::KdeBreeze)),
         ("ios-13", NtTheme::preset(Preset::Ios13)),
         ("own", patched_theme(Preset::Adwaita, &patch)),
+        ("undimmed", undimmed_kde()),
     ] {
         for dark in [false, true] {
             let ctx = installed_still(&theme);
@@ -861,4 +906,145 @@ fn a_disabled_widget_is_dimmed_once_in_every_part() -> TestResult {
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
     Ok(())
+}
+
+/// The colours `add` paints in `ctx`, the theme's motion still.
+fn drawn_by(ctx: &egui::Context, add: impl Fn(&mut egui::Ui)) -> Vec<Ink> {
+    let _ = pass(ctx, idle(), |_| ());
+    for _ in 0..2 {
+        let _ = pass(ctx, idle(), &add);
+    }
+    let out = pass(ctx, idle(), &add);
+    flat(&out.shapes).iter().flat_map(inks).collect()
+}
+
+/// Colours of disabled parts as their sources give them, not as the resolved theme does:
+/// kde-breeze's placeholder (kde-more.md K896) and a grey icon of the window's text on the window
+/// (K224), ios-13's button label (WebKit's `tertiaryLabel`, 0.298 of it), adwaita's primary
+/// button's, the plain button's at rest at a half, and the one of a scheme with no disabled
+/// effect, Breeze's ButtonText.
+#[test]
+fn disabled_parts_are_drawn_in_the_colours_of_the_facts() -> TestResult {
+    let hint = |ui: &mut egui::Ui| {
+        let mut text = String::new();
+        ui.add(LineField::new(&mut text).hint_text("Word").enabled(false));
+    };
+    let push = |ui: &mut egui::Ui| {
+        ui.add(Button::new("Word").enabled(false));
+    };
+    let primary = |ui: &mut egui::Ui| {
+        let button = Button::new("Word").kind(ButtonKind::Primary);
+        ui.add(button.enabled(false));
+    };
+    let icon = |ui: &mut egui::Ui| {
+        let button = Button::new((image(), "Word")).kind(ButtonKind::Tool);
+        ui.add(button.enabled(false));
+    };
+    type Add = fn(&mut egui::Ui);
+    let clear = Color::from_rgba_unmultiplied;
+    let (kde, ios) = (Preset::KdeBreeze, Preset::Ios13);
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let labels: [(NtTheme, bool, Add, Color); 6] = [
+        (
+            NtTheme::preset(kde),
+            false,
+            hint,
+            Color::from_rgb(0xc2, 0xc8, 0xce),
+        ),
+        (
+            NtTheme::preset(kde),
+            true,
+            hint,
+            Color::from_rgb(0x42, 0x46, 0x4a),
+        ),
+        (
+            NtTheme::preset(ios),
+            false,
+            push,
+            clear(0x3c, 0x3c, 0x43, 0x4c),
+        ),
+        (
+            NtTheme::preset(ios),
+            true,
+            push,
+            clear(0xeb, 0xeb, 0xf5, 0x4c),
+        ),
+        (adwaita, false, primary, clear(0x2e, 0x34, 0x36, 0x80)),
+        (
+            undimmed_kde(),
+            false,
+            primary,
+            Color::from_rgb(0x23, 0x26, 0x29),
+        ),
+    ];
+    let still = |theme: &NtTheme, dark: bool| {
+        let ctx = installed_still(theme);
+        if dark {
+            ctx.set_theme(egui::Theme::Dark);
+        }
+        ctx
+    };
+    for (theme, dark, add, want) in labels {
+        let drawn = drawn_by(&still(&theme, dark), add);
+        let label = drawn
+            .iter()
+            .find(|ink| ink.words.as_deref() == Some("Word"));
+        let label = label.ok_or("no label is drawn")?.color;
+        assert!(near(label, want), "{label:?}, not {want:?}");
+    }
+    let greys = [
+        (false, 37, [0xef, 0xf0, 0xf1], [0x8a, 0x8b, 0x8b]),
+        (true, 252, [0x20, 0x23, 0x26], [0x8e, 0x8f, 0x91]),
+    ];
+    for (dark, grey, [r, g, b], [to_r, to_g, to_b]) in greys {
+        let drawn = drawn_by(&still(&NtTheme::preset(kde), dark), icon);
+        let tint = drawn.iter().find(|ink| ink.image).ok_or("no icon")?.color;
+        let shown = Color::from_rgb(r, g, b).blend(Color::from_gray(grey) * tint);
+        let want = Color::from_rgb(to_r, to_g, to_b);
+        assert!(near(shown, want), "{shown:?}, not {want:?}");
+    }
+    Ok(())
+}
+
+/// An application that disables a `Ui` and sets its painter's opacity itself gets that opacity:
+/// taking egui's fade back makes no part more opaque than the theme states it.
+#[test]
+fn an_opacity_set_after_disabling_is_not_exceeded() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::Ios13));
+    let drawn = drawn_by(&ctx, |ui| {
+        ui.disable();
+        ui.set_opacity(1.0);
+        ui.add(Button::new("Word"));
+    });
+    let label = drawn
+        .iter()
+        .find(|ink| ink.words.as_deref() == Some("Word"));
+    let label = label.ok_or("no label is drawn")?.color;
+    let want = Color::from_rgba_unmultiplied(0x3c, 0x3c, 0x43, 0x4c);
+    assert!(near(label, want), "{label:?}, not {want:?}");
+    Ok(())
+}
+
+/// A check box is faded as one widget over the colours stated for `DISABLED` too: every preset
+/// that states it one of its own there states `checkbox.disabled_opacity` as 1.
+#[test]
+fn a_check_box_of_disabled_colours_states_no_fade() {
+    for preset in Preset::ALL {
+        let theme = NtTheme::preset(*preset);
+        for r in [ThemeContext::light(), ThemeContext::dark()].map(|ctx| theme.resolve(&ctx)) {
+            let c = &r.checkbox;
+            let opacity = c.disabled_opacity.unwrap_or(r.colors.disabled_opacity);
+            for held in [S::NONE, S::CHECKED, S::INDETERMINATE] {
+                let parts = [
+                    text("Word", held, |state| c.label(state), None),
+                    fill("box", held, |state| c.indicator(state)),
+                    mark("mark", held, |state| c.checkmark(state), |_| None),
+                ];
+                for part in parts.into_iter().flatten() {
+                    let once = part.own.is_none() || opacity >= 1.0;
+                    assert!(once, "{preset:?} {held:?} at {opacity}: {part:?}");
+                }
+            }
+        }
+    }
 }

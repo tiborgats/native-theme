@@ -1156,20 +1156,7 @@ impl Look {
         };
         match kind {
             ButtonKind::Push | ButtonKind::Default => of(ButtonQuery::new(state)),
-            ButtonKind::Primary => {
-                let (body, mut label, icon) = of(ButtonQuery::primary().state(state));
-                // a disabled rule that names no variant answers for the primary button too: the
-                // plain button's resting label from it is no disabled look, and the primary
-                // button keeps its own for the fade to dim (`docs/platform-facts.md` §2.1.6)
-                let enabled = state.difference(WidgetState::DISABLED);
-                if enabled != state
-                    && reads::text_color_of(&label)
-                        == reads::text_color_of(&b.label(WidgetState::NONE))
-                {
-                    label.color = b.label(ButtonQuery::primary().state(enabled)).color;
-                }
-                (body, label, icon)
-            }
+            ButtonKind::Primary => of(ButtonQuery::primary().state(state)),
             ButtonKind::Flat => of(ButtonQuery::flat().state(state)),
             ButtonKind::Tool => {
                 let t = &r.toolbar;
@@ -1190,10 +1177,15 @@ impl Look {
         };
         let (home, _) = Self::homes(kind, state.contains(WidgetState::CHECKED));
         let fill = |q| reads::fill_of(&body(q), home).ok().flatten();
+        // a rule for the disabled button that names no variant answers for a primary one too: the
+        // plain button's resting label from it is dimmed by the fade, as on the plain button
+        let plain = reads::text_color_of(&r.button.label(WidgetState::NONE))
+            .filter(|_| kind == ButtonKind::Primary);
+        let lettered = fade::own_disabled_label(state, label);
         OwnDisabled {
             fill: fade::own_disabled(state, fill).is_some(),
             line: fade::own_disabled(state, |q| pen_of(&body(q)).0).is_some(),
-            label: fade::own_disabled_label(state, label).is_some(),
+            label: lettered.is_some_and(|own| Some(own) != plain),
             icon: fade::own_disabled_icon(state, icon),
         }
     }

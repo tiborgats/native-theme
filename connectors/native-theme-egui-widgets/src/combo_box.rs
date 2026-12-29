@@ -123,9 +123,11 @@ impl ComboBox {
     /// and its text are where they are with a square one. The drop-down is at least as tall
     /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
     /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
-    /// a 16 px one changes nothing. In a disabled drop-down it is dimmed as a disabled row's in the
-    /// list, by what `list.item_icon(DISABLED)` states (kde-more.md K224), else by the fade. With no atlas installed it is egui's own atom of that square
-    /// before the text.
+    /// a 16 px one changes nothing. In a disabled drop-down it is dimmed as a disabled row's in
+    /// the list ([`row`]), at the opacity `list.item_icon(DISABLED)` states, else by the fade; the
+    /// greys of its picture (kde-more.md K224) are the caller's to give
+    /// (`native_theme::icons::gray_icon`). With no atlas installed it is egui's own atom of that
+    /// square before the text.
     pub fn selected_image(mut self, image: impl Into<egui::Image<'static>>, side: f32) -> Self {
         let image = image.into().fit_to_exact_size(egui::Vec2::splat(side));
         self.selected_image = Some((image, side));

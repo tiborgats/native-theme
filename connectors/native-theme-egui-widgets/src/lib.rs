@@ -160,10 +160,12 @@
 //! the calling `Ui`'s, which egui applied before the widget's scope opened.
 //!
 //! Where a theme does both, each part is dimmed exactly once in a [`button::Button`], a
-//! [`check_box::CheckBox`], a [`line_field::LineField`], a [`spin_box::SpinBox`], an editable
-//! [`combo_box::ComboBox`], a [`links::text_link`], a [`sidebar::Sidebar`] and a
-//! [`slider::RangeSlider`]: a part the theme gives another colour while disabled than enabled
-//! and at rest is in that colour with no fade over it, every other part takes the fade.
+//! [`line_field::LineField`], a [`spin_box::SpinBox`], an editable [`combo_box::ComboBox`], a
+//! [`links::text_link`], a [`sidebar::Sidebar`] and a [`slider::RangeSlider`]: a part the theme
+//! gives another colour while disabled than enabled and at rest is in that colour with no fade
+//! over it, every other part takes the fade. A [`check_box::CheckBox`] is faded as one widget,
+//! by `checkbox.disabled_opacity` over the colours stated for `DISABLED` too, so a theme that
+//! states such colours states that opacity as 1, as the bundled ones do.
 //!
 //! A [`switch::Switch`], [`radio_button::RadioButton`], [`slider::Slider`] or
 //! [`slider::RangeSlider`] built with `.enabled(false)` or added to a disabled `Ui` is faded as one

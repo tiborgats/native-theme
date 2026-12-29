@@ -1186,7 +1186,7 @@ impl Metrics {
         let galley = text::line(ui, rich, room);
         let size = galley.size();
         let (rect, fill) = self.place(ui, (size.x, whole), size.y);
-        let own = fade::own_disabled_label(state, header).is_some();
+        let own = !enabled && fade::own_disabled_label(state, header).is_some();
         fade::unfaded(ui, self.fade.filter(|_| own), |ui| {
             self.letter(ui, (fill, lead), galley, &style);
         });
