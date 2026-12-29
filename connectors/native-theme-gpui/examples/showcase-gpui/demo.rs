@@ -14161,6 +14161,46 @@ fn tool_icon_tinted(
     }
 }
 
+/// What an icon of one colour is drawn in on a disabled tool button that
+/// stands alone, before its opacity, where the theme greys a disabled tool
+/// button's icon (kde-breeze, kde-more.md K224): the grey of the colour it
+/// has enabled. `toolbar.button_icon(DISABLED).color` is another button's,
+/// one in a tool bar, whose icon takes the bar's own disabled text before it
+/// is greyed. `None` where the theme states no greys.
+pub(crate) fn stand_alone_disabled_grey(r: &native_theme::ResolvedTheme) -> Option<Hsla> {
+    use native_theme::{IconRenderingMode, IconStated, icons::gray};
+    let disabled = r.toolbar.button_icon(WidgetState::DISABLED);
+    if !disabled.from_state.contains(IconStated::RENDERING_MODE)
+        || disabled.rendering_mode != IconRenderingMode::Grayscale
+    {
+        return None;
+    }
+    let icon = r.toolbar.button_icon(WidgetState::NONE);
+    if icon.stated.contains(IconStated::COLOR) {
+        return Some(info::stated(gray(icon.color)));
+    }
+    let label = r.toolbar.button_label(WidgetState::NONE);
+    native_theme_gpui::text_color_of(&label).map(|_| info::stated(gray(label.color)))
+}
+
+/// The "icon colour" line of a tool button drawn in
+/// [`stand_alone_disabled_grey`]'s `grey`.
+fn stand_alone_grey_line(r: &native_theme::ResolvedTheme, grey: Hsla) -> String {
+    let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+    let opacity = if icon.stated.contains(native_theme::IconStated::OPACITY) {
+        format!(
+            ", at toolbar.button_icon(DISABLED).opacity, {}",
+            info::percent_text(icon.opacity)
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "{}, the grey of the icon's enabled colour{opacity}: the button stands alone, and toolbar.button_icon(DISABLED).color is the grey of an icon in a tool bar (kde-more.md K224)",
+        as_rgba(grey)
+    )
+}
+
 /// A toggle button reading `label`, `on` or off. Under a native theme the
 /// theme-drawn `widgets::Button`, toggled. Else, off, a plain [`button`];
 /// on, a Default Button refined by `geometry::button`, shown selected, and
@@ -14530,15 +14570,27 @@ pub(crate) fn icon_button(
         let size = widgets::ButtonLook::of(r, query, true)
             .ok()
             .and_then(|look| look.icon_size);
+        // An image keeps its own colours.
+        let grey = stand_alone_disabled_grey(r)
+            .filter(|_| disabled && icon.is_some() && !drawn.0.is_raster());
         let drawn_as = info::buttons::NativeButton {
             query,
             toolbar: true,
-            icon: icon.is_some() && !drawn.0.is_raster(),
+            icon: icon.is_some() && !drawn.0.is_raster() && grey.is_none(),
             loading: false,
         };
         let switch = on_click.is_some();
-        let glyph =
-            icon.map(|icon| listed_icon(ui, glyph_at(icon, size.map(Size::Size)), Some(listed)));
+        let glyph = icon.map(|icon| {
+            let icon = listed_icon(ui, glyph_at(icon, size.map(Size::Size)), Some(listed));
+            match grey {
+                Some(grey) => div()
+                    .flex_none()
+                    .text_color(grey)
+                    .child(icon)
+                    .into_any_element(),
+                None => icon,
+            }
+        });
         let button = widgets::Button::new(id)
             .toolbar()
             .disabled(disabled)
@@ -14559,6 +14611,8 @@ pub(crate) fn icon_button(
                         info::chrome::RASTER_ICON_COLOUR
                     ),
                 )
+            } else if let Some(grey) = grey {
+                info.instance("icon colour", stand_alone_grey_line(r, grey))
             } else {
                 info
             };
@@ -14625,13 +14679,23 @@ pub(crate) fn icon_button(
             "icon_size_toolbar",
             &mut button_info,
         );
-        tool_icon_tinted(
-            cx,
-            glyph_at(icon, size),
-            state,
-            &TOOLBAR_ICON_TINT,
-            &mut button_info,
-        )
+        let glyph = glyph_at(icon, size);
+        let greyed = resolved(cx)
+            .filter(|_| disabled && !drawn.0.is_raster())
+            .and_then(|r| stand_alone_disabled_grey(r).map(|grey| (r, grey)));
+        if let Some((r, grey)) = greyed {
+            button_info = button_info
+                .clone()
+                .instance("icon colour", stand_alone_grey_line(r, grey));
+            let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+            let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
+            return glyph.text_color(if stated {
+                grey.opacity(icon.opacity)
+            } else {
+                grey
+            });
+        }
+        tool_icon_tinted(cx, glyph, state, &TOOLBAR_ICON_TINT, &mut button_info)
     });
     let button = native_info(
         refined(

@@ -33253,6 +33253,64 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
     );
 }
 
+/// The Basic page's Save under kde-breeze: it stands alone, so its icon is
+/// drawn in the grey of its enabled colour, 37 in light and 252 in dark
+/// (kde-more.md K224), not in `toolbar.button_icon(DISABLED).color`, the
+/// grey of an icon in a tool bar; at half its opacity, laid once:
+/// `widgets::Button` lays it over the icon, an element, so the colour is
+/// opaque, and gpui-component's Button is given it in the colour. Its info
+/// says so, and claims no colour of the tool bar's for the icon.
+#[cfg(feature = "material-icons")] // the bundled Material set it chooses
+#[gpui::test]
+fn the_disabled_tool_buttons_icon_is_the_grey_of_the_enabled_one(cx: &mut TestAppContext) {
+    use native_theme::{Color, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
+    for (dark, step) in [(false, 37), (true, 252)] {
+        use_light_preset(&mut cx, &showcase, "kde-breeze");
+        if dark {
+            let to_dark = Box::new(SetColorMode(AppColorMode::Dark));
+            cx.update(|window, cx| window.dispatch_action(to_dark, cx));
+            cx.run_until_parked();
+            draw(&mut cx);
+        }
+        show(&mut cx, &showcase, Page::Basic);
+        let grey = crate::info::stated(Color::from_srgb8(step, step, step, 0xff));
+        let r = theme(&mut cx, &showcase);
+        assert_eq!(
+            r.as_ref().and_then(crate::demo::stand_alone_disabled_grey),
+            Some(grey),
+            "dark {dark}: the enabled icon's grey"
+        );
+        let in_a_bar =
+            r.map(|r| crate::info::stated(r.toolbar.button_icon(WidgetState::DISABLED).color));
+        assert_ne!(in_a_bar, Some(grey), "dark {dark}: the tool bar's grey");
+        let info = settle_on(&mut cx, &showcase, "basic-icon-save");
+        let line = info
+            .as_ref()
+            .and_then(|info| note_of(&info.instance, "icon colour"));
+        let want = format!(
+            "{}, the grey of the icon's enabled colour, at toolbar.button_icon(DISABLED).opacity, 50%:",
+            as_rgba(grey)
+        );
+        assert!(
+            line.is_some_and(|line| line.starts_with(&want)),
+            "dark {dark}: Save's icon colour line: {line:?}"
+        );
+        assert!(
+            info.as_ref()
+                .is_some_and(|info| claim_by_role(info, "icon").is_none()),
+            "dark {dark}: Save's info claims a colour for its icon: {info:?}"
+        );
+        #[cfg(feature = "widgets")]
+        assert_eq!(
+            icon_tint(&mut cx, &showcase, "basic.icons.save.icon"),
+            Some(grey),
+            "dark {dark}: the colour Save's icon is laid in"
+        );
+    }
+}
+
 /// The Basic page's Save, a disabled tool button, under kde-breeze light,
 /// material-3 light and windows-11 light, each stating
 /// `toolbar.button_label(DISABLED).color`: the refinement

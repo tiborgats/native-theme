@@ -165,6 +165,16 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["colors.window.foreground_muted", "colors.disabled_opacity"],
         "not drawn: the disabled widgets::Button takes toolbar.button_label's and toolbar.button_icon's colour for DISABLED, and button.disabled_opacity where stated (ButtonLook::of)",
     ),
+    (
+        "basic.icons.save",
+        &["toolbar.button_icon(DISABLED).color"],
+        "gpui: widgets::Button's icon colour while disabled, where stated, else its label's there (ButtonLook::of); where the theme greys a disabled tool button's icon (kde-breeze), not drawn: it is the grey of an icon in a tool bar, and Save, which stands alone, shows the grey of its enabled colour, at toolbar.button_icon(DISABLED).opacity (demo::stand_alone_disabled_grey, kde-more.md K224)",
+    ),
+    (
+        "basic.icons.save",
+        &["toolbar.button_label(NONE).color"],
+        "gpui: where the theme greys a disabled tool button's icon (kde-breeze), the colour whose grey Save's icon is drawn in, where toolbar.button_icon(NONE) states none (demo::stand_alone_disabled_grey, kde-more.md K224); else what toolbar.button_label is while disabled where the theme states no other there (ButtonLook::of)",
+    ),
     ("chrome.toolbar.", TOOL_PUSH_HOMES, TOOL_PUSH_NOT_READ),
     ("basic.icons.", TOOL_PUSH_HOMES, TOOL_PUSH_NOT_READ),
     ("chrome.toolbar.", PUSH_BOX_HOMES, TOOL_PUSH_BOX),
