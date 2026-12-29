@@ -9,6 +9,7 @@ use std::rc::Rc;
 use gpui::{Modifiers, MouseButton};
 use native_theme::{ButtonQuery, ButtonVariant};
 
+use super::disabled_icons::{ink, inked_in};
 use super::scene_read::{scene_quad_pieces, scene_quads};
 use super::*;
 use crate::widgets::{Button, ButtonLook};
@@ -761,25 +762,18 @@ fn a_disabled_buttons_icon_is_grey_at_half_its_alpha(cx: &mut TestAppContext) {
         let Ok(Some(body)) = crate::fill_of(&body, "button.body(DISABLED)") else {
             panic!("kde-breeze states the disabled button's fill");
         };
-        let drawn = Rc::new(std::cell::Cell::new(None));
-        let seen = drawn.clone();
         let cx = window_with(
             cx,
             Some((Preset::KdeBreeze, ctx)),
             Box::new(move |_, _| {
-                let seen = seen.clone();
-                let icon = gpui::canvas(
-                    |_, _, _| {},
-                    move |_, (), window, _| seen.set(Some(window.text_style().color)),
-                );
                 Button::new("b")
-                    .icon(icon.into_any_element())
+                    .icon(ink())
                     .disabled(true)
                     .into_any_element()
             }),
         );
         redraw(cx);
-        let icon = drawn.get().expect("the icon is painted").to_rgb();
+        let icon = inked_in(cx, "b-icon").to_rgb();
         let ground = body.to_rgb();
         let got = [(icon.r, ground.r), (icon.g, ground.g), (icon.b, ground.b)]
             .map(|(over, under)| ((over * icon.a + under * (1.0 - icon.a)) * 255.0).round() as u8);

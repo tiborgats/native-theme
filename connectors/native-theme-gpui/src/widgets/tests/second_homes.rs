@@ -47,6 +47,44 @@ fn a_rows_text_keeps_gpui_components_side_padding(cx: &mut TestAppContext) {
     }
 }
 
+/// A list's row under a preset that states no padding above and below it
+/// keeps the `py_1` of gpui-component's `ListItem` round its line: under
+/// material-3 28 high; and a side the theme states is the theme's.
+#[gpui::test]
+fn a_row_keeps_gpui_components_padding_above_and_below(cx: &mut TestAppContext) {
+    use native_theme::{Edges, ListRule, PartPatch, ThemePatch};
+    let plain = preset_resolved(Preset::Material3, &ThemeContext::light());
+    let part = plain.list.row(WidgetState::NONE);
+    let [top, _, bottom, _] = crate::padding_of(&part);
+    assert_eq!((top, bottom), (None, None), "precondition");
+    assert_eq!(part.min_size[1], None, "precondition");
+    let mut stated = plain.clone();
+    let row = PartPatch::new().padding(Edges::new(1.0, 2.0, 3.0, 5.0));
+    stated.apply_patch(&ThemePatch::new().list(ListRule::new().row(row)));
+    for (r, above, high) in [(plain, 4.0, 28.0), (stated, 1.0, 24.0)] {
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                let text = div().debug_selector(|| "text".into()).child("One");
+                div()
+                    .w(px(160.))
+                    .child(
+                        div()
+                            .debug_selector(|| "row".into())
+                            .child(ListRow::new("one").child(text)),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let (row, text) = (bounds(cx, "row"), bounds(cx, "text"));
+        assert_eq!(text.top() - row.top(), px(above));
+        assert_eq!(row.size.height, px(high));
+    }
+}
+
 /// A drop-down's arrow under the macOS presets, which state the field's
 /// padding on every side but the trailing one, ends where gpui-component's
 /// `Select` ends its own: 10 from the line's inner edge.

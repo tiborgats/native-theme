@@ -12,7 +12,9 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
-use native_theme::{IconStated, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{
+    IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
+};
 
 use super::button::bands_inside;
 use super::frame::{FramePointer, padding_inside, pointer_area};
@@ -411,6 +413,10 @@ struct ItemLook {
     icon_hovered: Hsla,
     /// How an icon in its own colours is drawn.
     own: OwnColours,
+    /// `sidebar.item_icon` at the state, and `sidebar.item_label`'s colour
+    /// in the enabled item and under the pointer ([`ButtonIcon::ink`]).
+    style: IconStyle,
+    enabled: [Hsla; 2],
     /// What dims the label and the icon ([`item_opacity`],
     /// [`item_icon_opacity`]).
     opacity: Option<f32>,
@@ -427,20 +433,22 @@ impl ItemLook {
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
-        let icon = s.item_icon(state);
+        let style = s.item_icon(state);
+        let on = state.difference(WidgetState::DISABLED);
+        let enabled = [colour(on)?, colour(on | WidgetState::HOVER)?];
         let (colour, hovered) = (colour(state)?, colour(state | WidgetState::HOVER)?);
         let icon = |text| {
-            if icon.stated.contains(IconStated::COLOR) {
-                crate::icon_color(&icon)
+            if style.stated.contains(IconStated::COLOR) {
+                crate::icon_color(&style)
             } else {
-                crate::at_icon_opacity(&icon, text)
+                crate::at_icon_opacity(&style, text)
             }
         };
         let opacity = item_opacity(r, state, |at| s.item_label(at));
         Ok(Self {
             parts,
             opacity,
-            icon_opacity: item_icon_opacity(opacity, state, |at| s.item_icon(at)),
+            icon_opacity: item_icon_opacity(opacity, |at| s.item_icon(at)),
             rest: s.item(WidgetState::NONE),
             icon: icon(colour),
             icon_hovered: icon(hovered),
@@ -452,6 +460,8 @@ impl ItemLook {
                 "sidebar.item_label",
             )?,
             own: item_own_colours(r, opacity, state, |at| s.item_icon(at)),
+            style,
+            enabled,
         })
     }
 }
@@ -1069,7 +1079,16 @@ impl RowContext<'_> {
         // selection's text colour, which the icon takes too.
         let on_selection = selected && self.focused;
         let hovered = look.hovered;
-        let (icon_colour, icon_hovered, own) = (look.icon, look.icon_hovered, look.own);
+        let own = look.own;
+        let ink = |drawn: Hsla, enabled: Hsla| match &icon {
+            Some((_, icon)) => icon.ink(own, drawn, &look.style, enabled),
+            None => drawn,
+        };
+        let [enabled, enabled_hovered] = look.enabled;
+        let (icon_colour, icon_hovered) = (
+            ink(look.icon, enabled),
+            ink(look.icon_hovered, enabled_hovered),
+        );
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);
         let frame = frame.map(|frame| {
@@ -1079,10 +1098,7 @@ impl RowContext<'_> {
                 .top(margin_top)
                 .right(margin_right)
                 .bottom(margin_bottom)
-                .left(margin_left)
-                .when_some(crate::radius_of(&look.rest), |frame, radius| {
-                    frame.rounded(px(radius.max(0.0)))
-                });
+                .left(margin_left);
             match ring {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,

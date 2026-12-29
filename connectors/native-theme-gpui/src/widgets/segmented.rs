@@ -538,11 +538,10 @@ impl RenderOnce for SegmentedControl {
                     }
                 })
             })
-            .child(frame);
-            let toggle = match ring {
-                Some(ring) => ring.draw(toggle, window),
-                None => toggle,
-            };
+            .child(match ring {
+                Some(ring) => ring.draw(frame, window),
+                None => frame,
+            });
             let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
             row.push(toggle.into_any_element(), Some(pointer), lifted);
         }

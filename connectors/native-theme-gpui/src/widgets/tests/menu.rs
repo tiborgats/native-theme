@@ -1908,6 +1908,81 @@ fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext)
     check(cx, 0, WidgetState::HOVER);
 }
 
+/// Where the theme states no colour of `menu.shortcut`, a row's shortcut is
+/// lettered as its label, at rest, under the pointer and disabled, its
+/// dimming with it: windows-11 and material-3, whose labels have a colour
+/// of their own in a state, and adwaita, which dims by
+/// `colors.disabled_opacity`. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_unstated_shortcut_is_lettered_as_its_label(base: &mut TestAppContext) {
+    for (preset, ctx) in [Preset::Windows11, Preset::Material3, Preset::Adwaita]
+        .into_iter()
+        .flat_map(|p| [(p, ThemeContext::light()), (p, ThemeContext::dark())])
+    {
+        let mut r = preset_resolved(preset, &ctx);
+        // The test font draws a glyph 0.65 em below the middle of its line.
+        r.typography.line_height_multiplier = 1.5;
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        app.update(|cx| {
+            let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+            let Ok(binding) = binding else {
+                panic!("ctrl-o does not parse");
+            };
+            cx.bind_keys([binding]);
+        });
+        let (cx, stage) = stage(&mut app, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, |b| {
+            b.item(MenuItem::new("Open").action(Box::new(Ping)))
+                .item(MenuItem::new("Gone").action(Box::new(Ping)).disabled(true))
+        });
+        let check = |cx: &mut VisualTestContext, ix: usize, state: WidgetState, dim: f32| {
+            let what = format!("{preset:?} {:?}, row {ix} at {state:?}", ctx.scheme);
+            assert_eq!(
+                crate::text_color_of(&r.menu.shortcut(state)),
+                None,
+                "precondition: {what}"
+            );
+            let Some(label) = crate::text_color_of(&r.menu.item_label(state)) else {
+                panic!("precondition: {what}: the theme states no label colour");
+            };
+            let at = part(cx, "shortcut", 0, ix);
+            let got: Vec<Hsla> = cx.update(|window, _| {
+                let place = at.scale(window.scale_factor());
+                let place = Bounds::new(
+                    place.origin,
+                    gpui::size(place.size.width, place.size.height * 1.25),
+                );
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(glyph, _)| place.contains(&glyph.center()))
+                    .map(|(_, colour)| colour)
+                    .collect()
+            });
+            let want = label.opacity(dim);
+            assert!(
+                !got.is_empty() && got.iter().all(|&c| c == want),
+                "{what}: want {want:?}: {got:?}"
+            );
+        };
+        let dim = if preset == Preset::Adwaita {
+            r.colors.disabled_opacity
+        } else {
+            1.0
+        };
+        check(cx, 0, WidgetState::NONE, 1.0);
+        check(cx, 1, WidgetState::DISABLED, dim);
+        let first = row(cx, 0, 0);
+        cx.simulate_mouse_move(centre(first), None, Modifiers::default());
+        redraw(cx);
+        check(cx, 0, WidgetState::HOVER, 1.0);
+    }
+}
+
 /// kde-more.md K224 (measured): a disabled row's icon of one colour is its
 /// grey at half its alpha, #8c8e8f on the dark menu's #1c1f22.
 #[gpui::test]
@@ -3829,6 +3904,59 @@ fn an_unfilled_bar_draws_no_fill(cx: &mut TestAppContext) {
                 .count()
         });
         assert_eq!(fills, painted, "unfilled {unfilled}");
+    }
+}
+
+/// A bar draws `menu_bar.bar`'s line along its whole width, outside its
+/// titles: under adwaita 1 px on its bottom row, the titles 26 high in a bar
+/// of 27 (gnome-black-box.md GN-48); and none, nor its room, where its row
+/// draws it.
+#[gpui::test]
+fn the_bar_draws_its_line_below_its_titles(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let mut r = preset_resolved(Preset::Adwaita, &ctx);
+        let part = r.menu_bar.bar(WidgetState::NONE);
+        let Ok([None, None, Some((line, width)), None]) =
+            crate::widgets::stroke_sides_of(&part, "menu_bar.bar(NONE)")
+        else {
+            panic!("precondition: adwaita states the bar's line below alone");
+        };
+        assert_eq!(width, 1.0, "precondition");
+        // GN-48's label, 18 high, whatever the font's own line.
+        r.typography.line_height_multiplier = 18.0 / r.menu.item_label(WidgetState::NONE).size_px;
+        for (unfilled, below) in [(false, 1.0), (true, 0.0)] {
+            let mut app = cx.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |window, cx| {
+                    let bar = window.use_keyed_state("bar", cx, |_, cx| {
+                        let bar = MenuBar::of(Vec::new(), cx).menu("File", |b| b);
+                        if unfilled { bar.unfilled() } else { bar }
+                    });
+                    div().w(px(300.)).child(bar).into_any_element()
+                }),
+            );
+            redraw(cx);
+            let (bar, title) = (
+                bounds(cx, "native-menu-bar"),
+                bounds(cx, "native-menu-title-0"),
+            );
+            assert_eq!(title.size.height, px(26.));
+            assert_eq!(bar.size, gpui::size(px(300.), px(26. + below)));
+            let foot = Bounds::new(
+                gpui::point(bar.left(), title.bottom()),
+                gpui::size(bar.size.width, px(1.)),
+            );
+            let drawn = cx.update(|window, _| {
+                let foot = foot.scale(window.scale_factor());
+                scene_quads(window)
+                    .iter()
+                    .filter(|q| q.bounds == foot && q.background.as_solid() == Some(line))
+                    .count()
+            });
+            assert_eq!(drawn, usize::from(!unfilled), "unfilled {unfilled}");
+        }
     }
 }
 

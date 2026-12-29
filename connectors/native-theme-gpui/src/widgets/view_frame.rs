@@ -15,7 +15,7 @@ use gpui_component::StyledExt as _;
 use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::button::bands_inside;
-use super::frame::{Fading, RoundClip, line_room, padding_inside};
+use super::frame::{Fading, RoundClip, line_room, padding_inside, rounded};
 use super::inert::keep_focus_out;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
@@ -215,17 +215,6 @@ impl ParentElement for ViewFrame {
 /// `list.container` of a list, a table or a tree alike.
 fn container(r: &ResolvedTheme, state: WidgetState) -> PartStyle {
     r.list.container(state)
-}
-
-/// `element` with the corner radii top left, top right, bottom right, bottom
-/// left.
-fn rounded<E: Styled>(element: E, radii: [f32; 4]) -> E {
-    let [top_left, top_right, bottom_right, bottom_left] = radii.map(px);
-    element
-        .rounded_tl(top_left)
-        .rounded_tr(top_right)
-        .rounded_br(bottom_right)
-        .rounded_bl(bottom_left)
 }
 
 /// `content`, its children given, whose children get no press of any button:

@@ -149,6 +149,11 @@ fn a_rows_label_is_dimmed_by_its_colour_or_by_the_opacity() {
                 let want = (same_colour(label) && opacity < 1.0).then_some(opacity);
                 assert_eq!(item_opacity(&r, OFF, label), want, "{what}");
                 assert_eq!(item_opacity(&r, WidgetState::NONE, label), None, "{what}");
+                // One answer for every row, a selected one too.
+                for state in [WidgetState::SELECTED, WidgetState::HOVER] {
+                    assert_eq!(item_opacity(&r, state, label), None, "{what}");
+                    assert_eq!(item_opacity(&r, state | OFF, label), want, "{what}");
+                }
             }
         }
     }
@@ -160,16 +165,17 @@ fn a_rows_label_is_dimmed_by_its_colour_or_by_the_opacity() {
 fn an_icon_with_its_own_dimming_takes_no_opacity_of_its_row() {
     let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let icon = |s| kde.list.item_icon(ListQuery::new(s));
-    assert_eq!(item_icon_opacity(Some(0.5), OFF, icon), None);
+    assert_eq!(item_icon_opacity(Some(0.5), icon), None);
     let plain = |_| native_theme::IconStyle::default();
-    assert_eq!(item_icon_opacity(Some(0.5), OFF, plain), Some(0.5));
-    assert_eq!(item_icon_opacity(None, OFF, plain), None);
+    assert_eq!(item_icon_opacity(Some(0.5), plain), Some(0.5));
+    assert_eq!(item_icon_opacity(None, plain), None);
 }
 
 /// A list's rows: the content and the icon of an enabled row, of a disabled
-/// one and of a disabled view's.
+/// one and of a disabled view's, unselected and selected.
 #[gpui::test]
 fn a_disabled_list_row_is_dimmed_once(cx: &mut TestAppContext) {
+    use gpui_component::Selectable as _;
     for (r, dim) in themes() {
         let mut app = cx.clone();
         let cx = window_with_preset_resolved(
@@ -182,12 +188,14 @@ fn a_disabled_list_row_is_dimmed_once(cx: &mut TestAppContext) {
                     .child(row("on"))
                     .child(row("off").disabled(true))
                     .child(row("view").view_disabled(true))
+                    .child(row("chosen").selected(true).view_disabled(true))
                     .into_any_element()
             }),
         );
         redraw(cx);
-        let icon = icon_dim(&r.list.item_icon(ListQuery::new(OFF)), dim);
-        assert_eq!(marks(cx), [1.0, 1.0, icon, dim, icon, dim]);
+        let icon = |state| icon_dim(&r.list.item_icon(ListQuery::new(state)), dim);
+        let (off, chosen) = (icon(OFF), icon(OFF | WidgetState::SELECTED));
+        assert_eq!(marks(cx), [1.0, 1.0, off, dim, off, dim, chosen, dim]);
     }
 }
 
@@ -222,19 +230,7 @@ fn a_disabled_tables_cell_is_dimmed_once(cx: &mut TestAppContext) {
             }),
         );
         redraw(cx);
-        let drawn = marks(cx);
-        assert_eq!(drawn.get(..3), Some([1.0, dim, dim].as_slice()));
-        // The selected row's label is dimmed by its own colour or once.
-        let selected = |s| {
-            let state = s | WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
-            table_label(&r, state)
-        };
-        let want = if same_colour(selected) {
-            r.colors.disabled_opacity
-        } else {
-            1.0
-        };
-        assert_eq!(drawn.get(3..), Some([want].as_slice()));
+        assert_eq!(marks(cx), [1.0, dim, dim, dim]);
     }
 }
 

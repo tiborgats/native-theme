@@ -1772,7 +1772,7 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
 fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
     let own = r.list.sort_arrow(table(view));
     let title = item_opacity(r, view, |s| r.list.header_label(table(s)));
-    let opacity = item_icon_opacity(title, view, |s| r.list.sort_arrow(table(s)));
+    let opacity = item_icon_opacity(title, |s| r.list.sort_arrow(table(s)));
     let chevron = r.combo_box.chevron(WidgetState::NONE);
     let size = |icon: &IconStyle| icon.stated.contains(IconStated::SIZE).then_some(icon.size);
     let stroke = |icon: &IconStyle| {
@@ -2136,7 +2136,9 @@ impl RenderOnce for HeadCell {
                     c.justify_start()
                 }
                 (Some(TitleAlign::Center), _) => c.justify_center().text_center(),
-                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => c.justify_end(),
+                (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => {
+                    c.justify_end().text_right()
+                }
                 _ => c,
             })
             .when(rtl && qt_lines, |c| {

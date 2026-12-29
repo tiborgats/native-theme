@@ -505,8 +505,11 @@ Separator::horizontal();
 
 Each has a `…Look` type (`CheckboxLook::of(&resolved, …)`, `TabLook::of(&resolved)`,
 …) with the values it paints, or the `Unmapped` home it lacks, for an
-application that draws something of its own alike. `TabBar` leaves the bar's
-own style (a rule under it, its inset) to the caller; a left click focuses an
+application that draws something of its own alike. A `TabBar` over its pages
+(`TabBar::over_pages`) draws the line between them where the theme states
+`tab.layout` (kde-breeze, adwaita); where it is unstated (`r.tab.layout` is
+`None`, every other bundled theme) it draws none there, and the application
+puts a `Separator` under the bar. A left click focuses an
 enabled tab and reveals it, the strip scrolling a tab the bar clips into view, with or
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
@@ -845,7 +848,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   rows' inset, gap, padding and height, and a shortcut's own colour,
   `menu.shortcut`: a row draws its key binding as a `Kbd` in the
   `muted_foreground` token in every state, where `widgets::Menu` draws it as
-  text in `menu.shortcut(state)`), `AppMenuBar`'s bar and titles, a
+  text in `menu.shortcut(state)`, in the label's colour where the theme
+  states none), `AppMenuBar`'s bar and titles, a
   hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's

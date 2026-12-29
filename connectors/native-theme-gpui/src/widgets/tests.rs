@@ -46,9 +46,11 @@ mod pagination;
 
 mod date_field;
 mod disabled;
+mod disabled_icons;
 mod part_frame;
 mod progress;
 mod radio_ring;
+mod ring_corners;
 mod root_text;
 mod rounding;
 mod scroll_bars;

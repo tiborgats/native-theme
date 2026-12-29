@@ -1350,13 +1350,14 @@ impl DropRow {
             let [_, right, _, left] = r.map_or([None; 4], |r| {
                 crate::padding_of(&r.list.row(WidgetState::NONE))
             });
+            // Its `Select`'s rows' side padding, which is not its `ListItem`'s:
+            // `Size::list_px` (`src/sizing.rs`), which is private.
+            let side = Size::Medium.input_px() + px(1.) - px(LIST_INSET);
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
-                // Its `Select`'s rows', which are not its `ListItem`'s.
-                .when(left.is_none() && right.is_none(), |row| {
-                    row.list_px(Size::Medium)
-                })
+                .when(left.is_none(), |row| row.pl(side))
+                .when(right.is_none(), |row| row.pr(side))
                 .when_some(r.and_then(|r| row_padding(r, self.swatch)), |row, p| {
                     row.pt(px(p.top))
                         .pr(px(p.right))
@@ -1574,8 +1575,9 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   where unstated), with the theme's scroll bar.
 /// * **Rows:** `combo_box.item` and `combo_box.item_label` where the theme
 ///   states the item (K132: the pointer moves the current row, a single
-///   choice shows no check), else the list's own [`ListRow`], with the side
-///   padding of component's `Select`'s rows where `list.row` states none; a
+///   choice shows no check), else the list's own [`ListRow`], as
+///   `combo_box.item`'s contract says, with component's `Select`'s rows'
+///   padding on each side `list.row` leaves unstated; a
 ///   chosen row of a multiple choice is marked by `marks.check`.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
@@ -2963,10 +2965,6 @@ fn themed(
                 f.pl(start).pr(end)
             }
         })
-        .when_some(
-            crate::radius_of(&r.combo_box.field(at | shown)),
-            |f, radius| f.rounded(px(radius.max(0.0))),
-        )
         .when_some(least, |f, h| f.min_h(px(h)))
         .child(label)
         .when(look.column.is_some(), |f| {

@@ -324,9 +324,6 @@ impl RenderOnce for Tag {
             .min_w_0()
             .flex_row_dir(cx)
             .items_center()
-            .when_some(crate::radius_of(&look.rest), |frame, radius| {
-                frame.rounded(px(radius.max(0.0)))
-            })
             .child(label)
             .children(remove);
         let frame = match ring {

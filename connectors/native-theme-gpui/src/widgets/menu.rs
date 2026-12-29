@@ -797,9 +797,12 @@ impl RowOpacity {
         let text = item_opacity(r, state, |s| m.item_label(s));
         Self {
             text,
-            shortcut: item_opacity(r, state, |s| m.shortcut(s)),
-            arrow: item_icon_opacity(text, state, |s| m.submenu_arrow(s)),
-            icon: item_icon_opacity(text, state, |s| m.icon(s)),
+            shortcut: match crate::text_color_of(&m.shortcut(state)) {
+                Some(_) => item_opacity(r, state, |s| m.shortcut(s)),
+                None => text,
+            },
+            arrow: item_icon_opacity(text, |s| m.submenu_arrow(s)),
+            icon: item_icon_opacity(text, |s| m.icon(s)),
         }
     }
 }
@@ -1223,7 +1226,8 @@ pub enum MenuEvent {
 /// A menu: its rows in `menu.panel`, each row in `menu.item` at its state
 /// (rest, highlighted by the pointer or a key, pressed, disabled), its text
 /// in `menu.item_label`'s font and colour, its shortcut in
-/// `menu.shortcut`'s colour, a submenu's arrow `marks.arrow` in
+/// `menu.shortcut`'s colour, the label's as it is drawn in that state where
+/// the theme states none, a submenu's arrow `marks.arrow` in
 /// `menu.submenu_arrow`'s, a heading in `menu.section_label` with its line,
 /// a separator in `menu.separator` with its margins. A checkable row shows
 /// its check box or radio button at `check_column` in a menu whose check
@@ -3148,7 +3152,7 @@ impl RowParts<'_> {
                 .debug_selector(self.selector("shortcut"))
                 .when_some(drop, |s, drop| s.self_start().mt(px(drop)))
                 .ml(rems(KIT_SHORTCUT_GAP))
-                .when_some(state.and_then(|s| s.shortcut), |s, colour| {
+                .when_some(state.and_then(|s| s.shortcut).or(text), |s, colour| {
                     s.text_color(colour)
                 })
                 .child(keys)
@@ -3361,7 +3365,8 @@ impl BarMenu {
     }
 }
 
-/// A menu bar: `menu_bar.bar`'s fill, a title per menu in `menu_bar.item`
+/// A menu bar: `menu_bar.bar`'s fill and its line, which runs along the
+/// bar's whole width (adwaita's, below the titles), a title per menu in `menu_bar.item`
 /// and `menu_bar.item_label` (in the menus' font, `menu.item_label`'s, where
 /// the theme states none for the titles; at rest, under the pointer, and `OPEN` while
 /// its menu is open, under the pointer too; where the theme states no fill,
@@ -3534,9 +3539,10 @@ impl MenuBar {
         super::mnemonic::offer_bar(cx.weak_entity(), window, cx);
     }
 
-    /// Draws no fill of its own, for a bar in an application's row that is
-    /// wider than its titles and draws `menu_bar.bar`'s fill itself, or in a
-    /// title bar, whose fill shows through.
+    /// Draws no fill and no line of its own and keeps no room for the line,
+    /// for a bar in an application's row that is wider than its titles and
+    /// draws `menu_bar.bar`'s fill and line itself, or in a title bar, whose
+    /// fill shows through.
     #[must_use]
     pub fn unfilled(mut self) -> Self {
         self.unfilled = true;
@@ -4116,20 +4122,29 @@ impl Render for MenuBar {
         } else {
             WidgetState::NONE
         };
-        let fill = theme.as_ref().filter(|_| !self.unfilled).and_then(|r| {
-            crate::fill_of(&r.menu_bar.bar(at), "menu_bar.bar")
-                .ok()
-                .flatten()
+        let part = theme.as_ref().map(|r| r.menu_bar.bar(at));
+        // Its fill and its line, the line outside the titles and their
+        // padding (adwaita's 1 px along the bar's bottom row, GN-48).
+        let framed = part.as_ref().filter(|_| !self.unfilled).and_then(|part| {
+            let frame = PartFrame::new(part, "menu_bar.bar").ok()?;
+            Some((frame, bands_inside(part, "menu_bar.bar")))
         });
+        let (frame, bands) = match framed {
+            Some((frame, bands)) => (Some(frame), bands),
+            None => (None, [None; 4]),
+        };
         let gap = theme.as_ref().and_then(|r| r.menu_bar.item_gap);
         // The room round the titles, each side where the theme states it
         // (`menu_bar.bar`'s padding: kde-breeze 0, the first title at the
         // bar's corner, kde-more.md K809; adwaita 0, gnome-black-box.md
-        // GN-48).
-        let [pad_top, pad_right, pad_bottom, pad_left] = theme
-            .as_ref()
-            .map(|r| crate::padding_of(&r.menu_bar.bar(at)))
-            .unwrap_or_default();
+        // GN-48), inside the line.
+        let mut room = part.as_ref().map(crate::padding_of).unwrap_or_default();
+        for (side, band) in room.iter_mut().zip(bands) {
+            if let Some(band) = band {
+                *side = Some(side.unwrap_or_default() + band);
+            }
+        }
+        let [pad_top, pad_right, pad_bottom, pad_left] = room;
         // The bar's focus, in an element of no size that a press cannot
         // reach.
         let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
@@ -4192,7 +4207,8 @@ impl Render for MenuBar {
             .when_some(pad_right, |bar, v| bar.pr(px(v)))
             .when_some(pad_bottom, |bar, v| bar.pb(px(v)))
             .when_some(pad_left, |bar, v| bar.pl(px(v)))
-            .when_some(fill, |bar, fill| bar.bg(fill))
+            .relative()
+            .children(frame.map(|frame| frame.absolute().top_0().left_0().size_full()))
             .child(recorder(move |bounds| bar_at.set(Some(bounds))))
             // A left press on the bar's empty part lets a lit title go, the
             // focus where it is; another button's changes nothing (probe

@@ -834,9 +834,9 @@ fn normal_window() -> WindowState {
 /// the right draws no line (`sidebar/mod.rs`: `border_r_1` for
 /// `Side::Left`, `border_l_1` for `Side::Right`). Where the theme states none
 /// of a field's, the sidebar's or the status bar's, or a per-side stroke of
-/// a field, the line is the theme's `colors.window.border`, as
-/// gpui-component gives a theme that leaves out `input`, `sidebar.border`
-/// and `status_bar.border` its own `border` (`theme/schema.rs`,
+/// a field, the line is the theme's `colors.window.border`, as gpui-component
+/// takes `border` for an unstated `input` and `sidebar.border`, and for a
+/// `status_bar.border` whose `title_bar.border` is too (`theme/schema.rs`,
 /// `ThemeColor::apply_config`; 0.8.0 spec §10, rule 0), never the grey of
 /// gpui-component's default theme. The window's line where the theme states
 /// none gpui can draw, and the title bar's fill where it states none

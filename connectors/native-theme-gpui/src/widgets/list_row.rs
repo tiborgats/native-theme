@@ -34,6 +34,10 @@ const ICON_GAP: Rems = rems(0.25);
 /// gpui-component's `ListItem` (`list/list_item.rs`).
 const PADDING_X: Rems = rems(0.75);
 
+/// Its padding above and below where `list.row(NONE)` states none: that
+/// `ListItem`'s `py_1`.
+const PADDING_Y: Rems = rems(0.25);
+
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";
 
@@ -53,8 +57,8 @@ pub(crate) struct ListRowLook {
     /// `list.item_label`'s colour at the row's state under the pointer.
     hover_text: Option<Hsla>,
     /// `geometry::list_item`: the row's height, padding and font, all
-    /// from rest, so no state changes the row's size; [`PADDING_X`] on a
-    /// side where the theme states no padding.
+    /// from rest, so no state changes the row's size; [`PADDING_X`] or
+    /// [`PADDING_Y`] on a side where the theme states no padding.
     row: StyleRefinement,
     /// `list.container`'s fill at the row's state, what a row in a
     /// `ListItem` covers that item's own fills with.
@@ -110,8 +114,10 @@ impl ListRowLook {
             hover_text: label(query.state | WidgetState::HOVER),
             row: {
                 let mut row = crate::geometry::list_item(r)?;
-                row.padding.left.get_or_insert(PADDING_X.into());
+                row.padding.top.get_or_insert(PADDING_Y.into());
                 row.padding.right.get_or_insert(PADDING_X.into());
+                row.padding.bottom.get_or_insert(PADDING_Y.into());
+                row.padding.left.get_or_insert(PADDING_X.into());
                 row
             },
             ground: crate::fill_of(&r.list.container(query.state), "list.container")?,
@@ -130,6 +136,8 @@ struct RowIcon {
     room: Pixels,
     /// `list.item_icon` at the row's state, and under the pointer.
     icons: [IconStyle; 2],
+    /// `list.item_label`'s colour in the enabled row, and under the pointer.
+    enabled: [Option<Hsla>; 2],
     /// What dims it ([`item_icon_opacity`]).
     opacity: Option<f32>,
     /// How one in its own colours is drawn ([`item_own_colours`]).
@@ -158,7 +166,11 @@ impl RowIcon {
             )?,
             room: l.icon_room.and_then(super::length).unwrap_or_default(),
             icons: [l.item_icon(query), l.item_icon(hovered)],
-            opacity: item_icon_opacity(opacity, query.state, icon),
+            enabled: [query, hovered].map(|mut asked| {
+                asked.state = asked.state.difference(WidgetState::DISABLED);
+                crate::text_color_of(&l.item_label(asked))
+            }),
+            opacity: item_icon_opacity(opacity, icon),
             own: item_own_colours(r, opacity, query.state, icon),
         })
     }
@@ -246,9 +258,10 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// selected; a row of a disabled view ([`ListRow::view_disabled`]) at
 /// `DISABLED`, the selected one with `SELECTED`. Both take `HOVER` while
 /// the pointer is on them, as Qt's do. Where the theme states the label's
-/// colour with `DISABLED` as without it, `colors.disabled_opacity` dims the
-/// label and the icon; where it states another, that colour dims the label
-/// and an icon of a single colour, the opacity one in colours of its own.
+/// colour at `DISABLED` as at rest, `colors.disabled_opacity` dims the label
+/// and the icon of every such row, the selected one too; where it states
+/// another, the state's colour dims the label and an icon of a single
+/// colour, the opacity one in colours of its own.
 ///
 /// gpui-component's `Tree` takes a `ListItem` for a row: a [`ListRow`]
 /// turns into one that draws it alone (`ListItem::from`), over the list's
@@ -674,7 +687,15 @@ impl RenderOnce for ListRow {
             let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
             let line = at.line.line_height.to_pixels(at.line.size.into(), rem);
             let high = px(f32::from(line.max(size)) + f32::from(at.room));
-            let (colour, hovered) = (at.colour(0, text), at.colour(1, hover_text));
+            let ink = |state: usize, text: Hsla| {
+                let drawn = at.colour(state, text);
+                let enabled = at.enabled.get(state).copied().flatten().unwrap_or(text);
+                match at.icons.get(state) {
+                    Some(style) => icon.ink(at.own, drawn, style, enabled),
+                    None => drawn,
+                }
+            };
+            let (colour, hovered) = (ink(0, text), ink(1, hover_text));
             let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
             at_opacity(div(), at.opacity)
                 .debug_selector(|| "native-list-row-icon".into())

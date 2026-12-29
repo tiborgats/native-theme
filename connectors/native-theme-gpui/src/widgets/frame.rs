@@ -687,13 +687,17 @@ impl PartFrame {
         }
     }
 
+    /// The frame of `looks`, its content's box rounded as the look at rest,
+    /// which a focus ring over the frame follows (`FocusRing::draw`).
     fn with(looks: Looks) -> Self {
+        let (Looks::One(rest) | Looks::Three { rest, .. }) = &looks;
+        let content = rounded(div(), rest.radii);
         Self {
             looks,
             told: None,
             appear: None,
             share: None,
-            content: div(),
+            content,
             hitbox: None,
             pressed: None,
             shared: None,
@@ -743,6 +747,17 @@ pub(super) fn padding_inside(part: &PartStyle, own: [f32; 4], home: &'static str
         *side = (stated.unwrap_or(own) + band.unwrap_or_default()).max(0.0);
     }
     sides
+}
+
+/// `element` with the corner radii top left, top right, bottom right, bottom
+/// left.
+pub(super) fn rounded<E: Styled>(element: E, radii: [f32; 4]) -> E {
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(|r| px(r.max(0.0)));
+    element
+        .rounded_tl(top_left)
+        .rounded_tr(top_right)
+        .rounded_br(bottom_right)
+        .rounded_bl(bottom_left)
 }
 
 impl Styled for PartFrame {

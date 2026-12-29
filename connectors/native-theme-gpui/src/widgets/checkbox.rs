@@ -1506,6 +1506,11 @@ fn look_box(look: &CheckboxLook, round: bool, still: Option<PartFrame>) -> gpui:
             look.border_sides,
         )
         .border_color(gpui::transparent_black())
+        // The corners its focus ring follows.
+        .map(|box_| match round {
+            true => box_.rounded_full(),
+            false => box_.rounded(look.radius),
+        })
         .child(
             still
                 .absolute()

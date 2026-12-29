@@ -62,13 +62,13 @@ pub(super) const GROUP: &str = "native-button";
 /// `button.icon(state)`'s colour or, where the theme draws the name in
 /// several colours, in its own; gpui-component's `Icon`, sized and tinted
 /// the same way; a picture of the application's ([`IconData`]), in its own
-/// colours; or any element, in a square of the icon's size.
-///
-/// What keeps colours of its own follows the part's icon too: its opacity,
-/// in its greys under `Grayscale` (kde-breeze's disabled control), lightened
-/// under `Lightened` (kde-breeze's hovered or pressed tool button). An
-/// element the connector cannot draw anew takes the opacity alone: give a
-/// picture as [`IconData`] instead.
+/// colours; or any element, in a square of the icon's size, taken as a
+/// picture in its own colours.
+/// What keeps its own follows the part's icon too: its opacity, its greys
+/// under `Grayscale` (kde-breeze's disabled control), lightened under
+/// `Lightened` (kde-breeze's hovered or pressed tool button); an element,
+/// which cannot be drawn anew, its opacity alone. Give an icon of one colour
+/// as gpui-component's `Icon`, a picture as [`IconData`].
 pub struct ButtonIcon {
     source: IconSource,
 }
@@ -372,6 +372,30 @@ pub(super) const POINTED: [WidgetState; 3] =
     [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
 
 impl ButtonIcon {
+    /// The text colour the icon is drawn in where its part's icon, `icon`,
+    /// is painted in `drawn`. An element is a picture `own`'s opacity dims
+    /// whole, so where there is one what it draws in that text colour takes
+    /// it before any dimming: `icon`'s stated colour without its opacity,
+    /// else `label`, the part's label's while enabled.
+    pub(super) fn ink(
+        &self,
+        own: OwnColours,
+        drawn: Hsla,
+        icon: &native_theme::IconStyle,
+        label: Hsla,
+    ) -> Hsla {
+        if own.opacity.is_none() || !matches!(self.source, IconSource::Element(_)) {
+            return drawn;
+        }
+        let mut icon = icon.clone();
+        icon.stated = icon.stated.difference(IconStated::OPACITY);
+        if icon.stated.contains(IconStated::COLOR) {
+            crate::icon_color(&icon)
+        } else {
+            crate::at_icon_opacity(&icon, label)
+        }
+    }
+
     /// The icon at `size`, what keeps colours of its own drawn as `own` says
     /// at rest, under the pointer and pressed: where those differ, a drawing
     /// for each, the one of the button's state shown (its group's hover and
@@ -1198,6 +1222,23 @@ impl Button {
                     .group_active(GROUP, |s| s.text_color(colours.pressed))
             })
         };
+        let icon_colours = match &icon {
+            Some(icon) if !loading => {
+                let ink = |extra: WidgetState, own: OwnColours, drawn: Hsla| {
+                    let at = query.state | extra;
+                    let on = query.state(at.difference(WidgetState::DISABLED));
+                    let label = crate::text_color_of(&label_at(r, on, toolbar)).unwrap_or(drawn);
+                    icon.ink(own, drawn, &icon_at(r, query.state(at), toolbar), label)
+                };
+                let [rest, hovered, pressed] = look.own;
+                ButtonColors {
+                    rest: ink(WidgetState::NONE, rest, look.icon.rest),
+                    hovered: ink(WidgetState::HOVER, hovered, look.icon.hovered),
+                    pressed: ink(WidgetState::PRESSED, pressed, look.icon.pressed),
+                }
+            }
+            _ => look.icon,
+        };
         let icon = if loading {
             Some(
                 super::Spinner::new((id.clone(), "loading"))
@@ -1212,7 +1253,7 @@ impl Button {
         };
         let icon = icon.map(|icon| {
             colours(
-                look.icon,
+                icon_colours,
                 div()
                     .id((id.clone(), "icon"))
                     .debug_selector({
@@ -1323,9 +1364,6 @@ impl Button {
             .when_some(bottom, |frame, v| frame.pb(px(v)))
             .pr(side(right))
             .pl(side(left))
-            .when_some(crate::radius_of(&rest), |frame, radius| {
-                frame.rounded(px(radius.max(0.0)))
-            })
             .map(|frame| {
                 if icon_last {
                     frame.children(label).children(icon)

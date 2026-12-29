@@ -936,30 +936,26 @@ fn disabled_opacity_of(disabled: bool, opacity: Option<f32>) -> f32 {
 /// table's, a sidebar's, a drop-down's or a menu's, `label` giving the
 /// theme's answer at a state; `None` where nothing is to dim. An item row has
 /// no `disabled_opacity` of its own, and a platform dims by one mechanism
-/// (docs/platform-facts.md §2.1.6): where the theme states another colour
-/// with `DISABLED` than without it, that colour is the dimmed one and stands
-/// as it is; where it states the same one, `colors.disabled_opacity` dims it.
+/// (docs/platform-facts.md §2.1.6), one for every row, a selected or a
+/// hovered one too: where the theme states another colour at `DISABLED` than
+/// at rest, a disabled row's colour is the dimmed one and stands as it is;
+/// where it states the same one, `colors.disabled_opacity` dims it.
 fn item_opacity(
     r: &ResolvedTheme,
     state: WidgetState,
     label: impl Fn(WidgetState) -> TextStyle,
 ) -> Option<f32> {
-    let resting = state.difference(WidgetState::DISABLED);
-    let same = resting != state
-        && crate::text_color_of(&label(resting)) == crate::text_color_of(&label(state));
+    let colour = |at| crate::text_color_of(&label(at));
+    let same = state.contains(WidgetState::DISABLED)
+        && colour(WidgetState::NONE) == colour(WidgetState::DISABLED);
     let opacity = disabled_opacity(same, r.colors.disabled_opacity);
     (opacity < 1.).then_some(opacity)
 }
 
 /// The opacity that dims such a row's icon, `row` its label's
 /// ([`item_opacity`]): `row`; `None` where the theme states the icon's own
-/// dimming, another colour, opacity or rendering with `DISABLED` than
-/// without it.
-fn item_icon_opacity(
-    row: Option<f32>,
-    state: WidgetState,
-    icon: impl Fn(WidgetState) -> IconStyle,
-) -> Option<f32> {
+/// dimming, another colour, opacity or rendering at `DISABLED` than at rest.
+fn item_icon_opacity(row: Option<f32>, icon: impl Fn(WidgetState) -> IconStyle) -> Option<f32> {
     let drawn = |state| {
         let icon = icon(state);
         let has = |bit| icon.stated.contains(bit);
@@ -969,7 +965,7 @@ fn item_icon_opacity(
             has(IconStated::RENDERING_MODE).then_some(icon.rendering_mode),
         )
     };
-    row.filter(|_| drawn(state.difference(WidgetState::DISABLED)) == drawn(state))
+    row.filter(|_| drawn(WidgetState::NONE) == drawn(WidgetState::DISABLED))
 }
 
 /// The opacity that dims what such a row's label colour does not reach, a
@@ -994,7 +990,7 @@ fn item_own_colours(
     icon: impl Fn(WidgetState) -> IconStyle,
 ) -> crate::icons::OwnColours {
     let mut own = crate::icons::OwnColours::of(&icon(state));
-    if let Some(dim) = item_icon_opacity(item_picture_opacity(r, row, state), state, icon) {
+    if let Some(dim) = item_icon_opacity(item_picture_opacity(r, row, state), icon) {
         own.opacity = Some(own.opacity.map_or(dim, |stated| stated * dim));
     }
     own

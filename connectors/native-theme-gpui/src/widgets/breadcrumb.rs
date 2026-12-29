@@ -443,9 +443,6 @@ impl RenderOnce for Crumb {
                 .pr(right)
                 .pb(bottom)
                 .pl(left)
-                .when_some(crate::radius_of(&look.rest), |frame, radius| {
-                    frame.rounded(px(radius.max(0.0)))
-                })
                 .child(label);
             match ring {
                 Some(ring) => ring.draw(frame, window),

@@ -1940,6 +1940,76 @@ fn a_selected_columns_title_is_laid_bold(cx: &mut TestAppContext) {
     }
 }
 
+/// `list.header_align` places a title whatever element it is given as, a
+/// text, a box as wide as it or one as wide as the section: in the middle
+/// under kde-breeze (kde-more.md K170), at either end where the theme says
+/// so, and at the start under material-3, which states none.
+#[gpui::test]
+fn a_title_given_as_any_element_follows_the_alignment(cx: &mut TestAppContext) {
+    use native_theme::TitleAlign;
+    const WIDE: f32 = 200.;
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let material = preset_resolved(Preset::Material3, &ThemeContext::light());
+    assert_eq!(kde.list.header_align, Some(TitleAlign::Center), "K170");
+    assert_eq!(material.list.header_align, None, "precondition");
+    let aligned = |align| {
+        let mut r = kde.clone();
+        r.list.header_align = Some(align);
+        r
+    };
+    type Title = fn() -> AnyElement;
+    let titles: [(&str, Title); 3] = [
+        ("a text's box", || div().child("Name").into_any_element()),
+        ("a full box", || {
+            div().w_full().child("Name").into_any_element()
+        }),
+        ("a truncated full box", || {
+            let title = div().w_full().min_w_0().truncate();
+            title.child("Name").into_any_element()
+        }),
+    ];
+    for (r, share) in [
+        (kde.clone(), 0.5),
+        (aligned(TitleAlign::Start), 0.),
+        (aligned(TitleAlign::End), 1.),
+        (material, 0.),
+    ] {
+        let parts = match TableParts::new(&r, gpui_component::Size::default()) {
+            Ok(parts) => parts,
+            Err(e) => panic!("the table maps: {e:?}"),
+        };
+        for (what, title) in titles {
+            let parts = parts.clone();
+            let mut app = cx.clone();
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    let head = parts.head_cell(0, title());
+                    let cell = div().w(px(WIDE)).h(px(30.)).underline().child(head);
+                    div().size_full().child(cell).into_any_element()
+                }),
+            );
+            redraw(cx);
+            let (left, width) = cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let lines = scene_read::scene_underlines(window);
+                let [line] = lines.as_slice() else {
+                    panic!("{what}: one title, not {}", lines.len());
+                };
+                let logical = |v: gpui::ScaledPixels| v.0 / scale;
+                (logical(line.bounds.left()), logical(line.bounds.size.width))
+            });
+            let want = (WIDE - width) * share;
+            let align = r.list.header_align;
+            assert!(
+                width < WIDE && (left - want).abs() <= 1.,
+                "{what} at {align:?}: the title from {left}, want {want}, {width} wide"
+            );
+        }
+    }
+}
+
 /// G7 review, should 10: a selected row's cells are lettered
 /// `list.item_label(SELECTED)`; the others keep the text colour the table
 /// gives them. GPUI Fast only.
