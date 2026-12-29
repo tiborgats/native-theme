@@ -375,11 +375,11 @@ let controls: Column<'_, Message> = column![
   (kde-breeze 14, K902; else the item's trailing padding), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
   under `style`). `bar` draws the bar's stroke on each side
-  `menu_bar.bar` states (adwaita's line along its bottom, GN-48) inside it
-  and over its fill, and the outer shadows the part states round it, under
-  it (no preset states one); an inner shadow is reported unmapped. It draws
-  its titles in `menu_bar.item` and
-  `item_label`, the open one as such while the pointer is away, none a Tab
+  `menu_bar.bar` states (adwaita's line along its bottom, on a row of its
+  own under the titles, GN-48) inside it and over its fill, and the outer
+  shadows the part states round it, under it (no preset states one); an
+  inner shadow is reported unmapped. It draws its titles in `menu_bar.item`
+  and `item_label`, the open one as such while the pointer is away, none a Tab
   stop, the bar padded by `menu_bar.bar(NONE).padding`, its titles
   `menu_bar.item_gap` apart and a title's menu `menu_bar.menu_offset`'s
   second number below its foot, each where stated (kde-breeze: 0, K809,

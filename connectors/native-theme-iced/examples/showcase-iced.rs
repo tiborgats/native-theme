@@ -12143,7 +12143,8 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
         ),
         "menu_bar.bar(NONE).stroke.width" | "menu_bar.bar(NONE).stroke.color" => {
             "widgets::menu::mnemonic_bar: the bar's stroke on each side it states, inside the \
-             bar, over its fill (adwaita's line along the bottom, GN-48); none where unstated"
+             bar and outside its padding, over its fill (adwaita's line along the bottom, under \
+             the titles, GN-48); none where unstated"
                 .to_owned()
         }
         "menu_bar.bar(NONE).padding.top"

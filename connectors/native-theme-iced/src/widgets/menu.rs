@@ -2284,10 +2284,11 @@ fn title_style(
 /// the crate's button in `menu_bar.item` and `.item_label`, padded by
 /// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
 /// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
-/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides,
-/// draws its stroke on each side it states, inside it and over its fill
-/// (adwaita's line along the bottom, GN-48), as wide as the row it stands
-/// in where it has one and as its titles where not, and its titles stand
+/// bar). The bar is padded by `menu_bar.bar(NONE).padding`'s stated sides
+/// inside its stroke, which it draws on each side it states, over its fill
+/// (adwaita's line along the bottom, under the titles, GN-48), as wide as
+/// the row it stands in where it has one and as its titles where not, and
+/// its titles stand
 /// `menu_bar.item_gap` apart, each where stated, else none, as `iced_aw`'s;
 /// a title's menu opens at its foot, lowered by
 /// `menu_bar.menu_offset`'s second number where stated (kde-breeze: 0, 0
@@ -2459,15 +2460,9 @@ where
     let row = row_of(&part, look.rtl);
     // The menus paint their panels themselves, as KDE lays a window.
     let style = style(r)?;
-    let mut bar = MenuBar::new(roots)
-        .padding(crate::padding_with(&part, 0.0, Padding::ZERO))
-        .style(under_the_titles(style.clone(), row));
-    if let Some(gap) = r.menu_bar.item_gap {
-        if !(gap.is_finite() && gap >= 0.0) {
-            return Err(crate::Unmapped("menu_bar.item_gap"));
-        }
-        bar = bar.spacing(gap);
-    }
+    let home = "menu_bar.bar(NONE)";
+    let bar =
+        spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     let titles = Element::new(Titles {
         content: bar.into(),
@@ -2482,7 +2477,41 @@ where
         look: Some(look),
     });
     let titles = in_its_row(titles, style, row);
-    lined(part, "menu_bar.bar(NONE)", 1.0, titles)
+    lined(part, home, 1.0, titles)
+}
+
+/// `bar` with its titles `menu_bar.item_gap` apart, none where unstated,
+/// `part`'s padding in from the inner edge of its line: each side the
+/// stated one, none where unstated, and the line's width there (adwaita's
+/// line on a row of its own under the titles, GN-48).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the gap, or at `home` a side of the line, is
+/// not a length of 0 or more.
+fn spaced<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    part: &PartStyle,
+    home: &'static str,
+    bar: MenuBar<'a, Message, Theme, Renderer>,
+) -> Mapped<MenuBar<'a, Message, Theme, Renderer>>
+where
+    Renderer: iced_core::Renderer,
+{
+    let sides = super::tab_bar::stroke_sides(part, home)?;
+    let [top, right, bottom, left] = sides;
+    let line = Padding {
+        top,
+        right,
+        bottom,
+        left,
+    };
+    let bar = bar.padding(crate::mapping::padding_with_sides(part, sides, line));
+    match r.menu_bar.item_gap {
+        None => Ok(bar),
+        Some(gap) if gap.is_finite() && gap >= 0.0 => Ok(bar.spacing(gap)),
+        Some(_) => Err(crate::Unmapped("menu_bar.item_gap")),
+    }
 }
 
 /// The end of its row the bar `part` has its titles at, where it is as wide
@@ -2747,7 +2776,8 @@ where
         crate::fill_of(&part, "menu_bar.bar(DISABLED).fill")?.map(|fill| fill.scale_alpha(dim));
     let row = row_of(&part, look.rtl);
     let style = crate::toolkit::styles::aw::menu_from(&source);
-    let bar = MenuBar::new(roots).style(under_the_titles(style.clone(), row));
+    let bar =
+        spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let titles = Element::new(Titles {
         content: bar.into(),
         open: pointed,

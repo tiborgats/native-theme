@@ -1748,6 +1748,33 @@ fn a_bar_with_a_line_is_as_wide_as_its_row() -> TestResult {
     Ok(())
 }
 
+/// GN-48: adwaita's line has a row of its own under the titles: the bar is
+/// as high as its titles and the line, each title at its top; the enabled
+/// bar and the disabled one alike. The title's own height is the 4 px above
+/// and under its text line, which iced leaves unrounded (17.75, where
+/// GTK's is 18).
+#[test]
+fn the_bars_line_lies_under_its_titles() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let bars = [
+        mnemonic_bar(&r, vec![("File", file_rows(&r))])?,
+        mnemonic_bar_disabled(&r, vec!["File"])?,
+    ];
+    for bar in bars {
+        let window = Window::new(framed(bar, None), SIZE)?;
+        let shown = (Layout::new(&window.node).children().next()).ok_or("no bar")?;
+        let bar = shown.bounds();
+        let title = *titles(&window).first().ok_or("no title")?;
+        assert_eq!(title.y, bar.y, "the title");
+        assert!((title.height - 25.75).abs() < 0.01, "{title:?}");
+        assert!(
+            (bar.height - title.height - 1.0).abs() < 0.01,
+            "{bar:?} round {title:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The empty part of the row adwaita's bar fills (GN-48) is no part of the
 /// bar to the pointer: a press and a release on it are left to what lies
 /// behind the bar, a window's drag area, and the pointer moved from there
