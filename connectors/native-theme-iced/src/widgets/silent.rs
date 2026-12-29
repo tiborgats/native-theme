@@ -1,6 +1,6 @@
 //! What a widget draws of a part whose corners or line the theme leaves
-//! unstated: the theme's other value for it, else iced's own or, for a tab
-//! and a side bar's item, `iced_aw`'s, as the style of iced's widget draws it.
+//! unstated: the theme's other value for it, else iced's own or, for a tab,
+//! `iced_aw`'s, as the style of iced's widget draws it.
 
 use native_theme::{Orientation, Preset, ResolvedTheme, ThemeContext, WidgetState};
 
@@ -164,10 +164,11 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
 }
 
 /// The width of the line of a part the presets leave without one in every
-/// state, `iced_aw`'s grey 1 px, as 0.8.2's `styles::aw::tab_bar` and
-/// `styles::aw::sidebar` left it: round a tab of a bar alone and a side
-/// bar's item; none round a tab over its pages, which 0.8.2's showcase drew
-/// as iced's flat buttons. `None` in the table: the theme states the line.
+/// state: `iced_aw`'s grey 1 px round a tab of a bar alone, as 0.8.2's
+/// `styles::aw::tab_bar` left it; none round a tab over its pages, which
+/// 0.8.2's showcase drew as iced's flat buttons; none round a side bar's
+/// item, which no platform outlines, `widgets::SideBar` standing for no
+/// widget of 0.8.2. `None` in the table: the theme states the line.
 #[test]
 fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
     let (width, grey) = AW_TAB_LINE;
@@ -194,7 +195,7 @@ fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
             |r| tabs(r, false, true),
             over_pages,
         ),
-        ("side bar, item", side_bar_items, [Some(width); 6]),
+        ("side bar, item", side_bar_items, [Some(0.0); 6]),
     ];
     let mut wrong = Vec::new();
     for (name, read, widths) in table {
@@ -218,7 +219,7 @@ fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
     Ok(())
 }
 
-/// [`AW_TAB_LINE`] is the line `iced_aw`'s own `TabBar` and `Sidebar` have.
+/// [`AW_TAB_LINE`] is the line `iced_aw`'s own `TabBar` has.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn the_tab_line_is_iced_aws() {
@@ -227,11 +228,6 @@ fn the_tab_line_is_iced_aws() {
     let tab = iced_aw::style::tab_bar::Style::default();
     assert_eq!(
         (tab.tab_label_border_width, tab.tab_label_border_color),
-        (width, grey)
-    );
-    let item = iced_aw::style::sidebar::Style::default();
-    assert_eq!(
-        (item.tab_label_border_width, item.tab_label_border_color),
         (width, grey)
     );
 }

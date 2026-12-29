@@ -338,9 +338,6 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             vec![
                 part("fill", SIDE_BAR),
                 part("line", LINE).over(&[SIDE_BAR]),
-                part("outlines", [0xb3; 3])
-                    .over(&[SIDE_BAR])
-                    .partly_over(ACCENT),
                 part("selection", ACCENT).over(&[SIDE_BAR]),
                 part("header, label and text icon", INK).over(&[SIDE_BAR]),
                 part("own icon", RED).over(&[SIDE_BAR]),

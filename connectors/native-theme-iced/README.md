@@ -612,9 +612,7 @@ let controls: Column<'_, Message> = column![
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, each row in its
-  state with its corners and line (where the theme states a row's line for no
-  state, `iced_aw`'s own `Sidebar`'s grey one), an icon at
-  `sidebar.icon_inset`, the
+  state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
