@@ -11864,7 +11864,10 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
         {
             format!("widgets::scroll: the handle's corners while the list {when} the focus, {home}")
         } else {
-            format!("not drawn: {home} is unstated; widgets::scroll draws the handle square")
+            format!(
+                "not drawn: {home} is unstated; widgets::scroll rounds the handle by iced's own \
+                 scroller's corners"
+            )
         }
     };
     Some(match home {
@@ -11883,7 +11886,7 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
         "scrollbar.thumb(UNFOCUSED_VIEW).corners" => corners(WidgetState::UNFOCUSED_VIEW, "lacks"),
         "layout.corner_radius" => {
             "not drawn: widgets::scroll rounds the handle by scrollbar.thumb's own corners, \
-             square where unstated"
+             iced's own scroller's where unstated"
                 .to_owned()
         }
         "scrollbar.overlay_mode" if s.overlay_mode => {
@@ -12323,6 +12326,15 @@ fn tab_element(id: &str) -> bool {
 /// margin. `None` for a home none of them reads, the colours the export
 /// routes ([`colour_home_route`]) among them.
 fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+    if home == "tab.tab(SELECTED).stroke.width"
+        && id.starts_with("basic.tabs")
+        && !(r.tab.tab(WidgetState::SELECTED).stated).contains(PartStated::STROKE)
+    {
+        return Some(format!(
+            "not drawn: {home} is unstated; widgets::TabBar, a bar alone, outlines each tab in \
+             the grey 1 px line of iced_aw's own TabBar"
+        ));
+    }
     if let Some(route) = tab_layout_route(r, home) {
         return Some(route);
     }
@@ -13221,7 +13233,8 @@ fn progress_bar_route(home: &str) -> Option<String> {
             "crate::widgets::ProgressBar: its least width, progress_bar.track(NONE).min_size[0]"
         }
         "progress_bar.track(NONE).corners" => {
-            "crate::widgets::ProgressBar: the groove's corners, progress_bar.track(NONE).corners"
+            "crate::widgets::ProgressBar: the groove's corners, progress_bar.track(NONE).corners, \
+             and the filled part's where progress_bar.fill states none"
         }
         "progress_bar.track(NONE).stroke.width" => {
             "crate::widgets::ProgressBar: the groove's line, \
@@ -28693,7 +28706,8 @@ mod tests {
     /// is (`current-color-scheme`), half in a red of its own (#d42235):
     /// under kde-breeze, light and dark, each half is drawn in its own grey
     /// at `toolbar.button_icon(DISABLED).opacity` (kde-more.md K224: 37 of
-    /// the stylesheet's #232629, 98 of the red), not in the tool bar's
+    /// the stylesheet's #232629 in the light icon theme, 252 of the dark
+    /// one's #fcfcfc, 98 of the red), not in the tool bar's
     /// disabled text, which that part's colour is;
     /// under macos-tahoe, which states a colour and no greys, both halves are
     /// drawn in it ([`disabled_tool_tint`]). The icon theme is a fixture, so
@@ -28706,17 +28720,22 @@ mod tests {
             "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey";
         const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h8v16H3z"/><path fill="#d42235" d="M11 3h8v16h-8z"/></svg>"##;
         if native_theme_test_fixtures::in_child() {
-            for (preset, mode, greys) in [
-                ("kde-breeze", AppColorMode::Light, Some([37, 98])),
-                ("kde-breeze", AppColorMode::Dark, Some([37, 98])),
-                ("macos-tahoe", AppColorMode::Light, None),
+            for (preset, mode, set, greys) in [
+                ("kde-breeze", AppColorMode::Light, "styled", Some([37, 98])),
+                (
+                    "kde-breeze",
+                    AppColorMode::Dark,
+                    "styled-dark",
+                    Some([252, 98]),
+                ),
+                ("macos-tahoe", AppColorMode::Light, "styled", None),
             ] {
                 let what = format!("{preset} {mode:?}");
                 let mut state = State::default();
                 assert!(state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), mode));
                 let _ = update(
                     &mut state,
-                    Message::IconSetSelected(IconSetChoice::Freedesktop("styled".to_owned())),
+                    Message::IconSetSelected(IconSetChoice::Freedesktop(set.to_owned())),
                 );
                 assert!(state.chrome_icons.system, "the fixture is no OS icon theme");
                 assert!(
@@ -28770,6 +28789,11 @@ mod tests {
                     icons,
                     "styled",
                     &[("document-save", STYLED)],
+                )?;
+                native_theme_test_fixtures::write_scalable_theme(
+                    icons,
+                    "styled-dark",
+                    &[("document-save", &STYLED.replace("#232629", "#fcfcfc"))],
                 )
             },
         )
