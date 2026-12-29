@@ -135,12 +135,14 @@ use crate::elements;
 use crate::elements::ListedExt as _;
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
+#[cfg(not(feature = "widgets"))]
+use crate::support::drawn_fill;
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
-    geometry, ghost_variant, inactive, metric, refined, requested_preferences, resolved,
-    toolbar_variant, value, with_gap, with_padding,
+    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_state_fill, geometry,
+    ghost_variant, inactive, metric, refined, requested_preferences, resolved, toolbar_variant,
+    value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -1024,8 +1026,9 @@ pub(crate) struct MenuBar {
 impl MenuBar {
     pub(crate) fn new(ui: Entity<InfoRegistry>, cx: &mut Context<Self>) -> Self {
         let bar = cx.new(|cx| {
-            // The row draws the bar's fill, its own padding included
-            // (`menu_bar`); in the title bar the title bar's shows through.
+            // The row draws the bar's fill and its line, its own padding
+            // included (`menu_bar`); in the title bar the title bar's fill
+            // shows through.
             let mut bar = widgets::MenuBar::of(crate::chrome::marked(crate::chrome::menus()), cx)
                 .unfilled()
                 .mnemonics();
@@ -1525,7 +1528,8 @@ pub(crate) const MENU_BAR_PADDING: Pixels = px(8.);
 /// The menu-bar row (showcase-layout S8): at the top of a window whose frame the window
 /// manager draws, the application's own row holding its menus (`app_menus`),
 /// as a KDE application places its menus, filled with the installed 0.8.0
-/// theme's `menu_bar.bar(NONE).fill` where it states one. Each side is
+/// theme's `menu_bar.bar(NONE).fill` where it states one, and, built with
+/// `widgets`, lined by its stroke. Each side is
 /// `menu_bar.bar(NONE).padding`'s where the theme states it (kde-breeze: 0,
 /// kde-more.md K809), counted once: built with `widgets`, the bar
 /// (`widgets::MenuBar`) lays it and the row none; a side it leaves unstated borrows `container_margin`,
@@ -1570,15 +1574,41 @@ pub(crate) fn menu_bar(
         Some(stated) => px(stated),
         None => borrowed,
     };
-    h_flex()
-        .pl(side(left))
-        .pr(side(right))
-        .when_some(
-            resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
-            |row, fill| row.bg(fill),
-        )
-        .child(app_menus(ui, cx, info::MenuHost::Row, menus))
-        .info(ui, "chrome-menu-bar", row_info)
+    let row = h_flex().pl(side(left)).pr(side(right)).child(app_menus(
+        ui,
+        cx,
+        info::MenuHost::Row,
+        menus,
+    ));
+    // The bar's fill and its line along the whole row, the line below the
+    // titles (GN-48), which `widgets::MenuBar` leaves to the row
+    // (`MenuBar::unfilled`).
+    #[cfg(feature = "widgets")]
+    let row = {
+        const HOME: &str = "menu_bar.bar(NONE)";
+        let part = resolved.map(|r| r.menu_bar.bar(WidgetState::NONE));
+        let sides = part
+            .as_ref()
+            .and_then(|part| widgets::stroke_sides_of(part, HOME).ok())
+            .unwrap_or_default();
+        let [top, right, bottom, left] =
+            sides.map(|side| side.map_or(px(0.), |(_, width)| px(width)));
+        let frame = part.and_then(|part| widgets::PartFrame::new(&part, HOME).ok());
+        div()
+            .relative()
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
+            .children(frame.map(|frame| frame.absolute().top_0().left_0().size_full()))
+            .child(row)
+    };
+    #[cfg(not(feature = "widgets"))]
+    let row = row.when_some(
+        resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
+        |row, fill| row.bg(fill),
+    );
+    row.info(ui, "chrome-menu-bar", row_info)
 }
 
 /// A `TitleBar` sample, refined by `native_theme_gpui::geometry::title_bar` and reading
@@ -14842,6 +14872,11 @@ struct TableLine<'a> {
     height: Option<Pixels>,
     /// The header's sections' fills; `None` for a body row.
     sections: Option<SectionFills>,
+    /// How the cells' texts stand across their cells, at the start where
+    /// `None`: `list.header_align` in the header.
+    align: Option<native_theme::TitleAlign>,
+    /// Whether the last cell has the line down its right edge too.
+    after_last: bool,
 }
 
 /// The fills a header section of [`files_table`] takes on its own, each
@@ -15095,6 +15130,12 @@ struct TableLook<'a> {
     /// last row of pixels where it is `Some(true)` (kde-more.md K75, K256);
     /// none otherwise.
     grid_shown: bool,
+    /// `list.grid_line_after_last_column`: the column line at the last
+    /// column's right edge too, in the body rows (kde-more.md K256); none
+    /// where it is unstated.
+    line_after_last: bool,
+    /// `list.header_align`, where the theme states it (kde-more.md K170).
+    header_align: Option<native_theme::TitleAlign>,
     /// `native_theme_gpui::geometry::list_header_height`; where it gives none the header
     /// is as tall as a body row is.
     header_height: Option<Pixels>,
@@ -15173,6 +15214,8 @@ impl<'a> TableLook<'a> {
             padding,
             row_height: cell.min_size[1].map(px),
             grid_shown: l.grid_shown == Some(true),
+            line_after_last: l.grid_line_after_last_column == Some(true),
+            header_align: l.header_align,
             header_height: native_theme_gpui::geometry::list_header_height(r)
                 .map_err(|unstated| unstated.home())?,
             header: (
@@ -15233,14 +15276,17 @@ impl<'a> TableLook<'a> {
 /// height, else as a row is; the header in `list.header`'s fill and
 /// `list.header_label`, at `SELECTED` where a row is selected, so that each
 /// section holds a selected cell, as a `QTableView` draws it (K248), else
-/// at rest ([`HeadState`]), each of its two sections filled on its own
+/// at rest ([`HeadState`]), its titles placed by `list.header_align`, at the
+/// start where that is unstated, each of its two sections filled on its own
 /// under the pointer and pressed where the theme states those fills
 /// (`SectionFills`); the rows in `list.item_label(NONE)`, the row at
 /// `selected` in `selection_pair`'s fill and text colour, which follow the
 /// window's state, every other row filled and lettered as
 /// [`TableLook`] says under the pointer and outlined in
 /// `list.highlight(HOVER)`'s stroke; a line inside the header's bottom edge
-/// and one down the first column's right edge through every row, each a
+/// and one down the first column's right edge through every row, and, where
+/// `list.grid_line_after_last_column` is `Some(true)`, down the last
+/// column's through the body rows (kde-more.md K256), each a
 /// `widgets::Separator` recoloured at its width ([`TableLineWidths`]), so one
 /// device pixel at least (M9-165), none at a width of 0, as each is where
 /// `list.grid_shown` is `Some(false)` and the header states no line of its
@@ -15304,16 +15350,30 @@ pub(crate) fn files_table(
                         .pb(own.bottom)
                         .pl(own.left)
                         .refine_style(&look.padding)
-                        .children(text_in(look.typography, spec.font, spec.font_home, content))
-                        .when(ix == 0 && spec.down_width > px(0.), |cell| {
-                            cell.child(
-                                div().absolute().top_0().bottom_0().right_0().flex().child(
-                                    widgets::Separator::vertical()
-                                        .thickness(spec.down_width)
-                                        .bg(spec.line),
-                                ),
-                            )
+                        .map(|cell| match spec.align {
+                            Some(native_theme::TitleAlign::Center) => cell.justify_center(),
+                            Some(native_theme::TitleAlign::End) => cell.justify_end(),
+                            _ => cell,
                         })
+                        .children(
+                            text_in(look.typography, spec.font, spec.font_home, content).map(
+                                |text| {
+                                    text.debug_selector(move || format!("{id}-{cell_id}-{ix}-text"))
+                                },
+                            ),
+                        )
+                        .when(
+                            (ix == 0 || spec.after_last) && spec.down_width > px(0.),
+                            |cell| {
+                                cell.child(
+                                    div().absolute().top_0().bottom_0().right_0().flex().child(
+                                        widgets::Separator::vertical()
+                                            .thickness(spec.down_width)
+                                            .bg(spec.line),
+                                    ),
+                                )
+                            },
+                        )
                         .children(listed.map(|listed| elements::record(ui, listed)))
                         // A header section is filled on its own, as Breeze
                         // fills one; where it meets the frame its fill is
@@ -15370,6 +15430,8 @@ pub(crate) fn files_table(
         closed: true,
         height: look.header_height.or(look.row_height),
         sections: Some(look.sections),
+        align: look.header_align,
+        after_last: false,
     })
     .rounded_tl(inner)
     .rounded_tr(inner)
@@ -15406,6 +15468,8 @@ pub(crate) fn files_table(
             closed: look.grid_shown,
             height: look.row_height,
             sections: None,
+            align: None,
+            after_last: look.line_after_last,
         })
         .id(("table-row", ix))
         .when(Some(ix) == last, |row| {

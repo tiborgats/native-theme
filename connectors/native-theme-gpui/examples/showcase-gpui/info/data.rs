@@ -729,7 +729,20 @@ pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> Widge
         HeadState::Rest => "at rest: no row is selected",
     };
     let lines = "a line inside its bottom edge, under the header, and one down the first column's right edge, laid over the header's and a section's fill; the second section, the last, has none of its own (platform-facts §2.15)";
-    let info = info.config("sections", sections).config("state", selected);
+    let titles = match r.list.header_align {
+        Some(native_theme::TitleAlign::Center) => {
+            "in the middle of their sections, list.header_align"
+        }
+        Some(native_theme::TitleAlign::End) => "at the end of their sections, list.header_align",
+        Some(_) => "at the start of their sections, list.header_align",
+        None => {
+            "at the start of their sections, as gpui-component's own: the theme states no list.header_align"
+        }
+    };
+    let info = info
+        .config("sections", sections)
+        .config("titles", titles)
+        .config("state", selected);
     let info = match fill_of(
         &r.list.header_separator(WidgetState::NONE),
         "list.header_separator(NONE).fill",
@@ -904,7 +917,12 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
             },
         }
     };
-    grid_lines(info, r, "a line down the first column's right edge")
+    let columns = if r.list.grid_line_after_last_column == Some(true) {
+        "a line down each column's right edge, the last one's too (list.grid_line_after_last_column, kde-more.md K256)"
+    } else {
+        "a line down the first column's right edge"
+    };
+    grid_lines(info, r, columns)
         .config(
             "edges",
             match r.list.grid_shown {
@@ -1480,12 +1498,7 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
             "showcase",
         ))
     };
-    let view = if unfocused {
-        WidgetState::UNFOCUSED_VIEW
-    } else {
-        WidgetState::NONE
-    };
-    let label = |s: WidgetState| text_color_of(&r.list.item_label(view | s));
+    let label = |s: WidgetState| text_color_of(&r.list.item_label(s));
     let opacity = r.colors.disabled_opacity;
     let dimmed = if label(WidgetState::DISABLED) != label(WidgetState::NONE) {
         let picture = if opacity < 1.0 {
@@ -1501,11 +1514,11 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
         )
     } else if opacity < 1.0 {
         format!(
-            "colors.disabled_opacity {}, over the label and the icon: the theme states the label's colour with DISABLED as without it (native-theme-gpui/widgets/mod.rs, item_opacity)",
+            "colors.disabled_opacity {}, over the label and the icon: the theme states the label's colour at DISABLED as at rest (native-theme-gpui/widgets/mod.rs, item_opacity)",
             super::percent_text(opacity)
         )
     } else {
-        "by nothing: the theme states the label's colour with DISABLED as without it, and colors.disabled_opacity 100%".to_string()
+        "by nothing: the theme states the label's colour at DISABLED as at rest, and colors.disabled_opacity 100%".to_string()
     };
     let info = info.config("dimmed", dimmed);
     info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")

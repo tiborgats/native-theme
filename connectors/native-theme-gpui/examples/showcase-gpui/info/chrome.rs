@@ -12,8 +12,9 @@ use native_theme_gpui::state_text_color_of;
 use native_theme_gpui::{self, fill_of, state_fill_of, text_color_of};
 
 use super::{ColorClaim, WidgetInfo, buttons::ToolSize, claim, px_text, stated_claim};
+use super::{edge_claim, stroke_color_of};
 #[cfg(not(feature = "widgets"))]
-use super::{edge_claim, radius_of, state_stroke_color_of, stroke_color_of, stroke_width_of};
+use super::{radius_of, state_stroke_color_of, stroke_width_of};
 use crate::demo::{PanelToggle, Severity, SheetSide};
 use crate::support::ChromeIcon;
 #[cfg(not(feature = "widgets"))]
@@ -472,13 +473,34 @@ pub fn menu_bar(
                 "none of its own: the view's background, which the showcase paints under the whole window, shows through",
             ),
     };
+    #[cfg(feature = "widgets")]
+    let info = info
+        .colors(edge_claim(
+            "line",
+            "menu_bar.bar(NONE).stroke.color",
+            native.and_then(|r| stroke_color_of(&r.menu_bar.bar(WidgetState::NONE))),
+            native.and_then(|r| {
+                let bar = r.menu_bar.bar(WidgetState::NONE);
+                native_theme_gpui::widgets::stroke_sides_of(&bar, "menu_bar.bar(NONE)")
+                    .ok()?
+                    .into_iter()
+                    .flatten()
+                    .map(|(_, width)| width)
+                    .max_by(f32::total_cmp)
+            }),
+            "showcase",
+        ))
+        .config(
+            "line",
+            "menu_bar.bar(NONE).stroke where the theme states one, along the row and outside the titles, its width the row's room there (adwaita: 1px below the titles, gnome-black-box.md GN-48; widgets::PartFrame)",
+        );
     info.not_themeable(
             "widget",
             "gpui-component has no menu-bar row, so this row is the application's own h_flex around its menus, filled as the model's menu_bar.bar (platform-facts §2.6)",
         )
         .not_themeable(
             "inset",
-            "the row does not read menu_bar.bar(NONE)'s padding, which no bundled preset states. It borrows layout.container_margin, the padding inside containers, so its menus start where the toolbar's buttons do wherever toolbar.bar(NONE) states no left padding of its own: the showcase's choice",
+            "a side of menu_bar.bar(NONE)'s padding the theme leaves unstated borrows layout.container_margin, the padding inside containers, so the menus start where the toolbar's buttons do wherever toolbar.bar(NONE) states no left padding of its own: the showcase's choice",
         )
         .instance("window", menu_row_window(std::env::consts::OS))
         .instance(
@@ -505,7 +527,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         .not_themeable(
             "fill",
             match host {
-                MenuHost::Row if native.is_some() => "none behind the titles: the row's, menu_bar.bar(NONE).fill where the theme states one, shows through, as the row draws it under its own padding too (MenuBar::unfilled; platform-facts §2.6, §2.13)",
+                MenuHost::Row if native.is_some() => "none behind the titles: the row's, menu_bar.bar(NONE).fill where the theme states one, shows through, as the row draws it, and the bar's line, round its own padding too (MenuBar::unfilled; platform-facts §2.6, §2.13)",
                 MenuHost::Row => "none behind the titles: the window's background shows through, as no native theme is installed",
                 MenuHost::TitleBar => "none behind the titles: the title bar's fill shows through (MenuBar::unfilled); the model's menu-bar fill, menu_bar.bar(NONE).fill, applies to the menu-bar row (platform-facts §2.6, §2.13)",
             },
@@ -1051,26 +1073,26 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3270",
+                "native-theme-gpui/widgets/menu.rs:3274",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3277",
+                "native-theme-gpui/widgets/menu.rs:3281",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2860"))
+            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2864"))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3274",
+                "native-theme-gpui/widgets/menu.rs:3278",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3278"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3282"))
             .config(
                 "look",
                 match look {
@@ -1109,13 +1131,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3042",
+                "native-theme-gpui/widgets/menu.rs:3046",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3118",
+                "native-theme-gpui/widgets/menu.rs:3122",
             ))
             .config(
                 "danger row",
@@ -1146,7 +1168,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), a submenu's arrow marks.arrow at menu.submenu_arrow(state)",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state)",
     )
     .config(
         "font",

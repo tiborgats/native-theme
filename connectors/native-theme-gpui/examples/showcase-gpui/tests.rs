@@ -6069,10 +6069,11 @@ fn the_tab_rows_draw_what_tab_states(cx: &mut TestAppContext) {
             // accent's colour: Breeze's is the selection colour.
             let line = line_width.map(|w| px(w).scale(scale));
             scene_quads(window).into_iter().any(|q| {
+                let shown = q.bounds.intersect(&q.content_mask.bounds);
                 q.background.as_solid() == Some(primary)
-                    && q.bounds.top() >= row.top()
-                    && q.bounds.bottom() <= row.bottom()
-                    && line != Some(q.bounds.size.height)
+                    && shown.top() >= row.top()
+                    && shown.bottom() <= row.bottom()
+                    && line != Some(shown.size.height)
             })
         });
         assert!(
@@ -18180,7 +18181,11 @@ fn painted_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gp
         .into_iter()
         .filter(|q| !q.background.is_transparent())
         .max_by(|a, b| {
-            let area = |q: &gpui::Quad| q.bounds.size.width.0 * q.bounds.size.height.0;
+            // The area its content mask shows.
+            let area = |q: &gpui::Quad| {
+                let shown = q.bounds.intersect(&q.content_mask.bounds).size;
+                shown.width.0 * shown.height.0
+            };
             area(a).total_cmp(&area(b))
         })
         .and_then(|q| q.background.as_solid())
@@ -19645,11 +19650,11 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         assert_eq!(
             filled(&mut cx, "basic-table-row-0", grid),
             match r.list.grid_shown {
-                Some(true) => 2,
+                Some(true) => 2 + usize::from(r.list.grid_line_after_last_column == Some(true)),
                 Some(false) => 0,
                 None => 1,
             },
-            "{preset}: the first row's column line, and its grid line where the grid is shown, are not list.grid_color"
+            "{preset}: the first row's column lines, and its grid line where the grid is shown, are not list.grid_color"
         );
     }
 }
@@ -19717,6 +19722,90 @@ fn the_basic_table_reads_a_tables_parts(cx: &mut TestAppContext) {
             usize::from(r.list.grid_shown == Some(true)),
             "{preset}: the line closing a body row {row:?}, among its lines {lines:?}"
         );
+    }
+}
+
+/// The Basic table's header titles stand as `list.header_align` says, in the
+/// middle of their sections under kde-breeze (kde-more.md K170), at the
+/// start under material-3 and adwaita, which state none; and the grid's
+/// column line lies on the last column's right edge too where
+/// `list.grid_line_after_last_column` is `Some(true)` (K256), in the body
+/// rows and not in the header.
+#[gpui::test]
+fn the_basic_table_places_its_titles_and_its_last_line(cx: &mut TestAppContext) {
+    use native_theme::TitleAlign;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "material-3", "adwaita"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let kde = preset == "kde-breeze";
+        assert_eq!(
+            (r.list.header_align, r.list.grid_line_after_last_column),
+            if kde {
+                (Some(TitleAlign::Center), Some(true))
+            } else {
+                (None, None)
+            },
+            "precondition: {preset}"
+        );
+        hover(&mut cx, point(px(1200.), px(8900.)));
+        draw(&mut cx);
+        for (section, title, cell) in [
+            (
+                "basic-table-header-0",
+                "basic-table-table-head-0-text",
+                "basic-table-table-cell-0-text",
+            ),
+            (
+                "basic-table-header-1",
+                "basic-table-table-head-1-text",
+                "basic-table-table-cell-1-text",
+            ),
+        ] {
+            let section = bounds_of(&mut cx, section);
+            let title = bounds_of(&mut cx, title);
+            let cell = bounds_of(&mut cx, cell);
+            assert!(
+                title.size.width < section.size.width - px(40.),
+                "{preset}: precondition: room beside {title:?} in {section:?}"
+            );
+            if kde {
+                let off = f32::from(title.center().x - section.center().x);
+                assert!(off.abs() <= 1., "{preset}: {title:?} in {section:?}");
+            } else {
+                assert_eq!(
+                    title.left(),
+                    cell.left(),
+                    "{preset}: over its column's text"
+                );
+            }
+        }
+        let grid = crate::info::stated(r.list.grid_color);
+        let mut last = |selector: &'static str| {
+            let row = bounds_of(&mut cx, selector);
+            let edge = cx
+                .update(|window, _| row.scale(window.scale_factor()))
+                .right();
+            quads_inside(&mut cx, selector)
+                .iter()
+                .filter(|q| {
+                    q.background.as_solid() == Some(grid)
+                        && q.bounds.size.height > q.bounds.size.width
+                        && (q.bounds.right().0 - edge.0).abs() < 0.01
+                })
+                .count()
+        };
+        let want = usize::from(kde);
+        assert_eq!(last("basic-table-row-0"), want, "{preset}: the first row's");
+        assert_eq!(
+            last("basic-table-row-1"),
+            want,
+            "{preset}: the second row's"
+        );
+        assert_eq!(last("basic-table-header"), 0, "{preset}: the header's");
     }
 }
 

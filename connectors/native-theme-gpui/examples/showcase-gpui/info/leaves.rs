@@ -2100,7 +2100,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table.frame",
         &["list.grid_line_after_last_column"],
-        "gpui: nothing to place here: demo::files_table's two columns fill the width inside the frame, its one column line between them, so no last column ends short of the view; on the Data page native_theme_gpui::widgets::TableParts draws the grid's line on each column's far edge, the last one's too, true and unstated alike, and where the grid is shown and it is false the table look is not mapped (TableLook::of)",
+        "gpui: where it is true, the grid's line down the last column's right edge too, in the body rows, which is the frame's inner edge, as demo::files_table's two columns fill the width inside it; none there where it is false or unstated (demo::files_table, TableLook); on the Data page native_theme_gpui::widgets::TableParts draws the grid's line on each column's far edge, the last one's too, true and unstated alike, and where the grid is shown and it is false the table look is not mapped (TableLook::of)",
     ),
     (
         "basic.table.",
