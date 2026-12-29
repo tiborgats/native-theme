@@ -1254,7 +1254,10 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
         when.push("focused otherwise");
     }
     if disabled {
-        when.push("disabled, faded by the scope's disabled_alpha");
+        when.push(
+            "disabled, faded by the scope's disabled_alpha unless the theme gives the disabled \
+             part a colour of its own",
+        );
     }
     let at_rest = when.is_empty();
     if at_rest {
@@ -2130,9 +2133,10 @@ pub(crate) const SAVE_DISABLED_LABEL: &str = "egui: the toolbar scope's Disabled
 
 /// Save's icon colour, per call.
 pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, at the icon's stated opacity; \
-     where the theme states the grayscale rendering mode for the icon, an icon of one colour \
-     loads in this one and the picture is its greys, an icon with colours of its own the greys \
-     of those (demo::disabled_tool_gray_image, icons::custom_icon_to_gray_image); where it \
+     where the theme states the grayscale rendering mode for the icon, not drawn: this is the \
+     grey of an icon in a tool bar, and Save stands alone, so its picture is the enabled \
+     button's in its greys, an icon of one colour loaded in the enabled one's \
+     (demo::disabled_tool_gray_image, icons::custom_icon_to_gray_image); where it \
      states none, the colour the icon loads in where a rule states it for DISABLED; else the icon loads in the scope's text colour, \
      toolbar.button_label(DISABLED).color where a rule states it, else \
      toolbar.button_label(NONE).color where stated; faded with the button by the scope's \
@@ -2147,7 +2151,10 @@ pub(crate) const SAVE_REST_LABEL: &str = "egui: where no rule states \
      toolbar.button_label(DISABLED).color, the toolbar scope's label colour, which the Disabled \
      cell keeps, faded by its disabled_alpha: the label's where the set has no icon for the \
      button, and the colour the icon loads in where no rule states \
-     toolbar.button_icon(DISABLED).color (native-theme-egui next/build.rs, ToolbarCell panel; \
+     toolbar.button_icon(DISABLED).color; where the theme states the grayscale rendering mode \
+     for the disabled icon, the colour an icon of one colour loads in before it is greyed, \
+     where no toolbar.button_icon(NONE).color is stated (demo::disabled_tool_gray_image) \
+     (native-theme-egui next/build.rs, ToolbarCell panel; \
      style/variants.rs, disabled_cell; demo::disabled_tool_icon_color, demo::role_image; \
      egui-0.37.0 src/ui.rs:523-529, Ui::disable)";
 

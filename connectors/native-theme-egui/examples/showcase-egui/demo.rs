@@ -2679,9 +2679,12 @@ fn at_icon_opacity(colour: egui::Color32, icon: &native_theme::IconStyle) -> egu
 
 /// The picture of a disabled toolbar button's icon where the installed 0.8.0 theme `r` draws it
 /// in the greys of its colours (`toolbar.button_icon(DISABLED)`'s `IconRenderingMode::Grayscale`,
-/// as KDE's icon loader does, kde-more.md K224): [`gray_image`] at the stated opacity, an icon of
-/// one colour loaded in the colour the theme states for it. `None` where the theme states no such
-/// mode or the icon has no greys.
+/// as KDE's icon loader does, kde-more.md K224): the picture the enabled button shows, an icon of
+/// one colour loaded in the enabled icon's ([`tool_icon_color`]) or else its label's, in its
+/// greys, at the stated opacity. The colour stated for `DISABLED` is not its: that is the grey of
+/// an icon in a tool bar, which KDE letters in the bar's own disabled text before it greys it, and
+/// the button this is for, the Basic page's Save, stands alone. `None` where the theme states no
+/// such mode or the icon has no greys.
 pub(crate) fn disabled_tool_gray_image(
     ui: &egui::Ui,
     r: &native_theme::ResolvedTheme,
@@ -2694,8 +2697,11 @@ pub(crate) fn disabled_tool_gray_image(
         return None;
     }
     let mut key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
-    if icon.stated.contains(native_theme::IconStated::COLOR) {
-        key = key.tint(native_theme_egui::to_color32(icon.color));
+    let label = r.toolbar.button_label(native_theme::WidgetState::NONE);
+    let enabled = tool_icon_color(Some(r), (false, false), false)
+        .or_else(|| native_theme_egui::text_color_of(&label));
+    if let Some(colour) = enabled {
+        key = key.tint(colour);
     }
     Some(
         icons::custom_icon_to_gray_image(ui.ctx(), &role, &key)?

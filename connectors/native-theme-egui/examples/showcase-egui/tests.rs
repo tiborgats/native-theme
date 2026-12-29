@@ -24270,10 +24270,11 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 /// light, a bundled Material icon: each states `toolbar.button_label(DISABLED).color`, so the
 /// toolbar's Disabled cell letters it in that
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
-/// loaded in the scope's text colour, or, where the theme states its greys (kde-breeze, kde-more.md
-/// K224), in `toolbar.button_icon(DISABLED).color` and greyed, drawn at half its strength, is painted from the texture Save's icon loaded in that colour takes (a
-/// cache hit of the same key in the same context, so an icon loaded in any other colour fails),
-/// not the label at rest.
+/// loaded in the scope's text colour, is painted from the texture Save's icon loaded in that
+/// colour takes (a cache hit of the same key in the same context, so an icon loaded in any other
+/// colour fails), not the label at rest. Where the theme states its greys (kde-breeze, light and
+/// dark), the texture is the greyed icon of the label at rest, drawn at half its strength: the
+/// enabled window text's grey, 37 and 252 (kde-more.md K224), not that of an icon in a tool bar.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
@@ -24282,8 +24283,14 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
     use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
-    for preset in ["kde-breeze", "material-3", "windows-11"] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+    let (light, dark) = (egui::Theme::Light, egui::Theme::Dark);
+    for (preset, scheme) in [
+        ("kde-breeze", light),
+        ("kde-breeze", dark),
+        ("material-3", light),
+        ("windows-11", light),
+    ] {
+        let mut harness = open_page_under(Page::Basic, scheme, preset);
         harness.state_mut().settings.icon = IconSetChoice::Material;
         harness.run_steps(SETTLE);
         harness.remove_cursor();
@@ -24303,14 +24310,21 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
         let icon = r.toolbar.button_icon(WidgetState::DISABLED);
         let own = icon.from_state.contains(IconStated::COLOR);
         assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
+        let rest = r.toolbar.button_label(WidgetState::NONE).color;
         // kde-breeze's are its greys, drawn at half their strength (K224).
         let (want, tint) = if own {
+            let grey = if scheme == dark { 252 } else { 37 };
+            assert_eq!(
+                to_color32(native_theme::icons::gray(rest)),
+                egui::Color32::from_gray(grey),
+                "{preset}'s enabled icon"
+            );
             let tint = egui::Color32::WHITE.gamma_multiply(0.5);
-            (to_color32(icon.color), tint)
+            (to_color32(rest), tint)
         } else {
             (to_color32(label.color), egui::Color32::WHITE)
         };
-        let rest = to_color32(r.toolbar.button_label(WidgetState::NONE).color);
+        let rest = to_color32(rest);
         if want == rest && !own {
             return Err(format!("{preset}: the disabled label is the label at rest"));
         }
@@ -24557,9 +24571,10 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     );
     let size = crate::demo::tool_icon_size(Some(&r)).ok_or("no toolbar icon size")?;
     let role = IconRole::ActionSave;
+    let rest = r.toolbar.button_label(WidgetState::NONE);
     let key = IconKey::role(role, set)
         .size(size)
-        .tint(to_color32(icon.color))
+        .tint(to_color32(rest.color))
         .icon_theme("styled");
     // The one picture painted at Save, the tint it is painted in, and its side in pixels: it is
     // loaded at the pixel size egui paints it at (egui-0.37.0 src/widgets/image.rs,
