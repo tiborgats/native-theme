@@ -16143,6 +16143,20 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
         quads_below(&mut cx, field, popover).is_empty(),
         "a popover fill lies under the list Input before it is focused"
     );
+    // The Input's root: the first quad painted at the field's bounds, its
+    // children's after it. gpui paints a box's fill with no border and its
+    // border after its children, in a quad of its own (gpui 0.3.0 style.rs,
+    // `Style::paint`), so the root's border is the widest one laid at the
+    // field's bounds. It is read at rest: focused, the ring the connector
+    // lays round the field lies there too, with the field's corners.
+    let border = cx.update(|window, _| {
+        let across = field.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds == across)
+            .map(|q| q.border_widths)
+            .max_by(|a, b| a.left.0.total_cmp(&b.left.0))
+    });
     click(&mut cx, crate::INPUTS_LIST_INPUT);
     press(&mut cx, "down");
     // Focused, a quad inside the field's frame is edged in the theme's
@@ -16181,24 +16195,10 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
                 && q.bounds.right() <= across.right()
                 && q.bounds.bottom() <= across.bottom()
         });
-        // The Input's root: the first quad painted at the field's bounds,
-        // its children's after it. gpui paints a box's fill with no border
-        // and its border after its children, in a quad of its own (gpui
-        // 0.3.0 style.rs, `Style::paint`), with the box's corners, so the
-        // root's border is the widest one laid at the field's bounds with the
-        // root's corners. A quad there with other corners is another
-        // element's: the focus ring the connector lays round the field
-        // (adwaita's, 2 wide with corners of 2 round a field of 9).
-        let at_field: Vec<_> = quads.into_iter().filter(|q| q.bounds == across).collect();
-        let root = at_field.iter().min_by_key(|q| q.order).cloned();
-        let root = root.map(|root| {
-            let border = at_field
-                .iter()
-                .filter(|q| q.corner_radii == root.corner_radii)
-                .map(|q| q.border_widths)
-                .max_by(|a, b| a.left.0.total_cmp(&b.left.0));
-            (root, border)
-        });
+        let root = quads
+            .into_iter()
+            .filter(|q| q.bounds == across)
+            .min_by_key(|q| q.order);
         (ringed, root, edges)
     });
     assert!(
@@ -16209,7 +16209,7 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
         root.is_some(),
         "the list Input drew no quad at its field's bounds {field:?}"
     );
-    let Some((root, border)) = root else { return };
+    let Some(root) = root else { return };
     // Upstream sets the popup to the bounds the Input's root reports in
     // prepaint (gpui-component input/list_popup.rs:430, `.w(field.size.width)`),
     // and those are its box inside its border: they come from an absolute
