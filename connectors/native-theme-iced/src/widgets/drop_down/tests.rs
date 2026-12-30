@@ -900,6 +900,49 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     Ok(())
 }
 
+/// Over all presets without a list of their own for a combo box, a row of
+/// the open list is as high as the menu's row it is drawn as
+/// (`menu.item(NONE)`: adwaita states 32 at least, material-3 48).
+#[test]
+fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
+    let mut taller = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let look = drop_down_look(&r)?;
+        if !r.combo_box.list(WidgetState::NONE).stated.is_empty() {
+            assert_eq!(look.list.row_size, [None; 2], "{preset:?}: its own list");
+            continue;
+        }
+        let size = look.list.text_size.ok_or("no row text size")?;
+        let item = r.menu.item(WidgetState::NONE);
+        let pad = &look.list.row_padding;
+        let content = look.row_line(size) + pad.top + pad.bottom;
+        let want = match (item.max_size[1], item.min_size[1]) {
+            (Some(height), _) => height,
+            (None, Some(least)) => content.max(least),
+            (None, None) => content,
+        };
+        assert_eq!(look.row_height(size), want, "{preset:?}");
+        taller += usize::from(want > content);
+        let all = options(3);
+        let picked = Picked::default();
+        let mut window = Window::new(
+            framed(drop_down(&r, &all, None, &picked)?, None),
+            Size::new(400.0, 600.0),
+        )?;
+        let at = drawn_field(&window, &r).ok_or("no field")?;
+        let _ = press(&mut window, at.center());
+        let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+        let tall = 3.0 * want + look.list.padding.y();
+        assert!(
+            (panel.height - tall).abs() < 0.01,
+            "{preset:?}: {panel:?}, rows of {want}"
+        );
+    }
+    assert!(taller > 0, "a preset states a row taller than its line");
+    Ok(())
+}
+
 /// kde-breeze's colour swatch (K133, measured on a `KColorCombo`): a
 /// field whose label room is (7, 7, 121, 18) draws the box (7, 7, 122,
 /// 18), the room and 1 px of the arrow's column; a row (0, 0, 129, 24)
