@@ -2283,8 +2283,17 @@ else
     # resolution, and the run failed and listed nothing (then gpui-pre 0.3.13,
     # 2026-11-19). gpui moves with GPUI Kit, whose own row is compared; remove
     # both when GPUI Kit stops pinning gpui exactly.
-    OUTDATED_OUT=$(cargo outdated --workspace --depth 1 --exclude zbus,gpui 2>&1)
+    #
+    # A copy of HEAD, in which Cargo.toml's [patch] names the vendored crates
+    # by absolute paths: cargo outdated resolves in a temporary folder that
+    # holds the members and no patched crate, so a relative path failed the
+    # run, which listed nothing (2026-12-30).
+    OUTDATED_DIR=$(mktemp -d)
+    git archive HEAD | tar -x -C "$OUTDATED_DIR" \
+        && sed -i.orig "s|path = \"tools/vendored/|path = \"$PWD/tools/vendored/|" "$OUTDATED_DIR/Cargo.toml"
+    OUTDATED_OUT=$(cd "$OUTDATED_DIR" && cargo outdated --workspace --depth 1 --exclude zbus,gpui 2>&1)
     OUTDATED_STATUS=$?
+    rm -rf "${OUTDATED_DIR:?}"
     set -e
     printf "${DIM}   zbus is not compared: it stays at 5, see docs/todo.md (Dependencies: zbus 6)${NC}\n"
     printf "${DIM}   gpui is not compared: GPUI Kit 1.0.0 requires it at =0.3.0${NC}\n"

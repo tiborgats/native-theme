@@ -1598,6 +1598,15 @@ model, the platform presets and the three connectors
       *0.8.2's release (2026-12-13, the full check at 0eab8d21f):* eight listed, the
       seven above and xcap 0.10.1 (0.9.11 in `Cargo.lock`), new and not looked into.
 
+      *0.8.3 (2026-12-30, at 254d4f3aa):* the vendored `gpui_platform_web`'s relative
+      `[patch]` path had failed the check, so it listed nothing; `check_release.sh` now
+      runs it in a copy of HEAD with that path absolute. Eighteen listed: the eight above
+      (notify's newest is 9.0.1, xcap's 0.11.0); GPUI Kit 1.2.0 (gpui-kit, gpui-base,
+      gpui-component, gpui-kit-assets) and GPUI Fast 0.1.25 (gpui-fast, gpui-fast-macros,
+      gpui-fast-scheduler), which 0.8.4 takes, 0.8.3 pinning 1.1.0 and 0.1.24 exactly;
+      harfrust 0.16.2 (0.15.0 is epaint 0.38.0's own requirement; the gpui connector's is
+      0.5.2); and muda 0.22.3 (0.22.2 in `Cargo.lock`, which its requirement takes).
+
 ### detect: `refined_linux_desktop_sync` stats `kdeglobals` on every call before a system read
 
 - [ ] [wish] (backlog 1934) From M4's final review (P7-1, 2026-10-13): on an unrecognised
