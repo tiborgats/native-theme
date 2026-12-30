@@ -11,7 +11,8 @@ use crate::widgets::drop_down::tests::{
     key_event, near, not_static_noto_sans, over, send, send_told,
 };
 use crate::widgets::list::tests::{
-    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, wait_of, wheel_by,
+    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, unstated_disabled, wait_of,
+    wheel_by,
 };
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -577,6 +578,74 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// Over all presets the pointer lights what a press there selects, the row,
+/// the column or, where nothing is selected, the cell, but where the theme
+/// states how the view behaves (kde-breeze, K217) the cell alone; over a
+/// disabled row of a theme that does not, nothing.
+#[test]
+fn the_pointer_lights_what_a_press_selects() -> TestResult {
+    let swatch = || Element::new(Swatch(16.0));
+    let mut seen = 0;
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let alone = r.list.interaction.is_some();
+            // A preset may state no look for a hovered row.
+            let state = WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
+            let drawn = fill(&r.list.highlight(q(state))).is_ok_and(|color| color.a > 0.0);
+            for what in ["row", "rows", "columns", "nothing"] {
+                let table: Table<'_, (), iced::Renderer> = Table::new(
+                    &r,
+                    (0..2)
+                        .map(|_| Column::new(swatch()).width(Length::Fixed(80.0)))
+                        .collect(),
+                    (0..4).map(|_| vec![swatch(), swatch()]).collect(),
+                    None,
+                    |_| (),
+                )?
+                .stripes(false)
+                .disabled_rows([3]);
+                let table = match what {
+                    "row" => table,
+                    "rows" => table.selection([], |_| ()),
+                    "columns" => table.column_selection([], true, |_| ()),
+                    _ => table.no_selection(),
+                };
+                let mut window = Window::new(table.into(), SIZE)?;
+                let (_, _, rows) = nodes(&window);
+                let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
+                for (on, enabled) in [((1, 0), true), ((3, 0), false)] {
+                    let cell = rows.get(on.0).and_then(|row| row.get(on.1));
+                    let shot = shot_at(&mut window, at(cell.ok_or("no cell")?.center()));
+                    for (i, row) in rows.iter().enumerate().take(3) {
+                        for (c, cell) in row.iter().enumerate() {
+                            let (x, y) = (cell.x + 60.0, cell.center_y());
+                            let lit = px(&window, &shot, x, y) != px(&window, &rest, x, y);
+                            let wanted = enabled
+                                && ((i, c) == on
+                                    || (!alone
+                                        && match what {
+                                            "row" | "rows" => i == on.0,
+                                            "columns" => c == on.1,
+                                            _ => false,
+                                        }));
+                            seen += usize::from(lit);
+                            assert_eq!(
+                                lit,
+                                wanted && drawn,
+                                "{preset:?} {:?} {what}, on {on:?}: cell {i}, {c}",
+                                context.scheme
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 0, "a preset lights a hovered row");
     Ok(())
 }
 
@@ -5469,7 +5538,10 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             if !enabled {
                 flags |= WidgetState::DISABLED;
             }
-            let color = text_color_of(&r.list.header_label(q(flags))).ok_or("no title colour")?;
+            let color = unstated_disabled(&r, dim, |state| r.list.header_label(q(state)))
+                .filter(|_| !enabled)
+                .or_else(|| text_color_of(&r.list.header_label(q(flags))))
+                .ok_or("no title colour")?;
             let dim = dim.filter(|_| !enabled);
             // the second one, whose leading pixels lie in the header whatever
             // the padding

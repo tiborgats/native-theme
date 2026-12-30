@@ -2614,6 +2614,9 @@ pub(crate) struct SegmentedSource {
     /// The opacity a disabled control is faded by as one widget; `None`
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
+    /// The labels of a disabled control that opacity does not fade, an
+    /// unselected segment's and the selected one's; `None` where it does.
+    pub disabled_labels: [Option<Color>; 2],
     /// The control's shadow as iced draws one; `None`, iced's own, where
     /// the theme states none.
     pub shadow: Option<Shadow>,
@@ -2637,7 +2640,10 @@ pub(crate) fn segmented_control_from(
     let fade = SegmentedFade::of(s, disabled);
 
     let group = s.background.map(|fill| fade.over_ground(fill));
-    let label = s.label.map(|label| fade.over_group(label));
+    let [own, _] = s.disabled_labels;
+    let label = own
+        .filter(|_| disabled)
+        .or_else(|| s.label.map(|label| fade.over_group(label)));
 
     // The stroke over the group fill where the theme lays it there
     // ([`Line::over`]), the pair on the window, faded with the control; a
@@ -2756,9 +2762,17 @@ pub(crate) fn segment_from(
     };
     let fade = SegmentedFade::of(s, true);
     let disabled = idle.map(|fill| fade.over_group(fill));
-    let disabled_label = label.map(|label| match idle {
-        Some(fill) => fade.over(composite_over(fill, fade.group), label),
-        None => fade.over_group(label),
+    let [unselected_off, selected_off] = s.disabled_labels;
+    let own = if selected {
+        selected_off
+    } else {
+        unselected_off
+    };
+    let disabled_label = own.or_else(|| {
+        label.map(|label| match idle {
+            Some(fill) => fade.over(composite_over(fill, fade.group), label),
+            None => fade.over_group(label),
+        })
     });
 
     // Every corner of every segment as the theme states them; else a corner
@@ -2824,6 +2838,26 @@ pub(crate) fn segment_from(
     }
 }
 
+/// What tells a disabled label from an enabled one where the theme letters
+/// both alike ([`crate::mapping::styles::faint_label`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Faint {
+    /// The theme's opacity, below 1.
+    Opacity(f32),
+    /// The theme's colour of disabled text, where its opacity dims nothing.
+    Color(Color),
+}
+
+impl Faint {
+    /// The label's colour, `color` enabled.
+    pub(crate) fn ink(self, color: Color) -> Color {
+        match self {
+            Self::Opacity(opacity) => faded(color, opacity),
+            Self::Color(disabled) => disabled,
+        }
+    }
+}
+
 /// What the expander's styles read from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExpanderSource {
@@ -2836,8 +2870,11 @@ pub(crate) struct ExpanderSource {
     /// The header's label: `None` where the theme leaves it unstated, iced's
     /// own header's (spec §10, rule 0).
     pub label: Option<Color>,
-    /// The opacity a disabled header is faded by: the expander states none
-    /// of its own, so the theme's.
+    /// A disabled header's label: the theme's for it, else the one at rest
+    /// told from it ([`Faint`]); `None` as `label` is.
+    pub disabled_label: Option<Color>,
+    /// The opacity a disabled header's outline is faded by: the expander
+    /// states none of its own, so the theme's.
     pub disabled_opacity: f32,
     /// The frame's stroke, width and corners; each property the theme
     /// leaves unstated iced's own container's.
@@ -2859,7 +2896,7 @@ pub(crate) fn expander_from(
 
     let hovered = x.hover_background;
     let pressed = x.pressed_background;
-    let label = x.label;
+    let (label, disabled_label) = (x.label, x.disabled_label);
     let opacity = x.disabled_opacity;
 
     // The header draws no outline: a stated frame is `expander_frame`'s, a
@@ -2877,7 +2914,7 @@ pub(crate) fn expander_from(
         let iced = Style::default();
         // A label the theme leaves unstated is iced's own header's,
         // `button::Style::default()`'s in every status (spec §10, rule 0).
-        let disabled_label = label.map_or(iced.text_color, |label| faded(label, opacity));
+        let disabled_label = disabled_label.unwrap_or(iced.text_color);
         let label = label.unwrap_or(iced.text_color);
         let (background, text_color, border) = match status {
             Status::Active => (None, label, border),

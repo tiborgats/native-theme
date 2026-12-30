@@ -3236,6 +3236,21 @@ pub(crate) fn dimming() -> Vec<(String, ResolvedTheme, Option<f32>)> {
     themes
 }
 
+/// The colour a disabled label takes where nothing else tells it from an
+/// enabled one: `colors.disabled_text`, `dim` being none and `label` stating
+/// no colour for `DISABLED` (a selected one's is stated for its selection).
+pub(crate) fn unstated_disabled(
+    r: &ResolvedTheme,
+    dim: Option<f32>,
+    label: impl Fn(WidgetState) -> native_theme::TextStyle,
+) -> Option<Color> {
+    let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
+    let color = native_theme::TextStated::COLOR;
+    let stated = off.from_state.contains(color) && !rest.from_state.contains(color);
+    let alike = crate::text_color_of(&off) == crate::text_color_of(&rest);
+    (dim.is_none() && alike && !stated).then(|| crate::to_color(r.colors.disabled_text))
+}
+
 /// That the middle of `at` in `shot` is `color`, dimmed by `dim` once, over
 /// the row's ground two pixels before `first`, the row's leading part.
 pub(crate) fn assert_dimmed_once(
@@ -3362,7 +3377,7 @@ fn a_disabled_label_and_icon_are_dimmed_each_on_its_own() {
         }
         style
     };
-    let faint = |state: WidgetState| {
+    let pale = |state: WidgetState| {
         let mut style = icon(state);
         if state.contains(off) {
             style.opacity = 0.25;
@@ -3374,17 +3389,18 @@ fn a_disabled_label_and_icon_are_dimmed_each_on_its_own() {
         dim.icon(MarkPaint::of(&at(off)), own_colors).opacity
     };
     let plain = Dim::of(&r, off, label, icon);
-    assert_eq!(plain.label, theme);
+    let faint = theme.map(crate::toolkit::styles::Faint::Opacity);
+    assert_eq!(plain.label, faint);
     assert_eq!(opacity(plain, true, &icon), theme);
     assert_eq!(opacity(plain, false, &icon), theme);
     let by_color = Dim::of(&r, off, colored, icon);
     assert_eq!(by_color.label, None);
     assert_eq!(opacity(by_color, false, &icon), None);
     assert_eq!(opacity(by_color, true, &icon), theme);
-    let own = Dim::of(&r, off, label, faint);
-    assert_eq!(own.label, theme);
-    assert_eq!(opacity(own, true, &faint), Some(0.25));
-    assert_eq!(opacity(own, false, &faint), Some(0.25));
+    let own = Dim::of(&r, off, label, pale);
+    assert_eq!(own.label, faint);
+    assert_eq!(opacity(own, true, &pale), Some(0.25));
+    assert_eq!(opacity(own, false, &pale), Some(0.25));
     assert_eq!(
         Dim::of(&r, WidgetState::NONE, label, icon),
         Dim::default(),

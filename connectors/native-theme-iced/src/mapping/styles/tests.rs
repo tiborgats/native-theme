@@ -2070,16 +2070,21 @@ fn a_track_with_no_stroke_and_no_separator_fill_has_no_separator_line() -> TestR
 }
 
 /// A segmented control whose theme states no disabled opacity is drawn
-/// disabled in the colours it states.
+/// disabled in the colours it states, but for its labels, which tell it from
+/// an enabled one.
 #[test]
 fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResult {
     use iced_widget::button::Status;
     for (preset, mut r) in every_preset() {
         r.segmented_control.disabled_opacity = None;
         let theme = to_theme(&r)?;
+        let [off, on] = [true, false].map(|disabled| super::segmented_control(&r, disabled));
+        let (off, on) = (off?(&theme), on?(&theme));
+        assert_ne!(off.text_color, on.text_color, "{preset:?}");
+        let text_color = on.text_color;
         assert_eq!(
-            super::segmented_control(&r, true)?(&theme),
-            super::segmented_control(&r, false)?(&theme),
+            iced_widget::container::Style { text_color, ..off },
+            on,
             "{preset:?}"
         );
         assert_eq!(
@@ -2093,7 +2098,7 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
             let disabled = segment(&theme, Status::Disabled);
             let active = segment(&theme, Status::Active);
             assert_eq!(disabled.background, active.background, "{preset:?}");
-            assert_eq!(disabled.text_color, active.text_color, "{preset:?}");
+            assert_ne!(disabled.text_color, active.text_color, "{preset:?}");
         }
     }
     Ok(())
@@ -3846,7 +3851,11 @@ fn an_expander_keeps_iceds_own_per_property() -> TestResult {
         };
         let stated_frame = expander_frame_from(&x)(&theme);
 
-        let s = ExpanderSource { label: None, ..x };
+        let s = ExpanderSource {
+            label: None,
+            disabled_label: None,
+            ..x
+        };
         for status in [Status::Active, Status::Disabled] {
             assert_eq!(
                 expander_from(&s)(&theme, status).text_color,

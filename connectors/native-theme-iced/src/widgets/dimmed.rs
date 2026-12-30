@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use iced_core::time::Instant;
-use iced_core::{Element, Length, Size, Theme, svg};
+use iced_core::{Element, Event, Layout, Length, Point, Size, Theme, mouse, svg};
 use iced_widget::text_editor::Content;
 use native_theme::{Preset, ResolvedTheme, ThemeContext, WidgetState};
 
@@ -561,6 +561,15 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
 /// `element` drawn on the window's colours of `r`, red, green and blue by
 /// pixel, after one frame: an iced widget knows it is enabled only then.
 fn shot(r: &ResolvedTheme, element: El<'_>) -> Result<Vec<Rgb>, String> {
+    let shot = on_the_ground(r, element)?.shot(SCALE);
+    Ok(shot
+        .chunks(4)
+        .filter_map(|pixel| pixel.first_chunk::<3>().copied())
+        .collect())
+}
+
+/// A window of `element` on the window's colours of `r`, one frame old.
+fn on_the_ground<'a>(r: &ResolvedTheme, element: El<'a>) -> Result<Window<'a>, String> {
     let window = &r.colors.window;
     let (Some(ground), Some(ink)) = (window.background, window.foreground) else {
         return Err("no window colours".into());
@@ -577,11 +586,7 @@ fn shot(r: &ResolvedTheme, element: El<'_>) -> Result<Vec<Rgb>, String> {
         });
     let mut window = Window::new(element.into(), SIZE)?;
     let _ = window.redraw_at(Instant::now());
-    let shot = window.shot(SCALE);
-    Ok(shot
-        .chunks(4)
-        .filter_map(|pixel| pixel.first_chunk::<3>().copied())
-        .collect())
+    Ok(window)
 }
 
 fn shown(r: &ResolvedTheme, make: Make, on: bool) -> Result<Vec<Rgb>, String> {
@@ -662,27 +667,137 @@ fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
     Ok(())
 }
 
+/// The middle of every box laid out in `window`.
+fn middles(window: &Window<'_>) -> Vec<Point> {
+    fn gather(layout: Layout<'_>, into: &mut Vec<Point>) {
+        into.push(layout.bounds().center());
+        for child in layout.children() {
+            gather(child, into);
+        }
+    }
+    let mut middles = Vec::new();
+    gather(Layout::new(&window.node), &mut middles);
+    middles
+}
+
+/// Under every preset that does not state how its lists behave
+/// (`list.interaction`), a disabled widget, and a disabled row of an enabled
+/// list, side bar and table, looks under the pointer as it does away from
+/// it, wherever the pointer stands on it.
+#[test]
+fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
+    type Rows = Vec<ListRow<'static, (), iced::Renderer>>;
+    fn off(rows: Rows) -> Rows {
+        rows.into_iter().map(|row| row.enabled(false)).collect()
+    }
+    let mut cases: Vec<(&str, Make)> = cases()
+        .into_iter()
+        .map(|(widget, make, _)| (widget, make))
+        .collect();
+    cases.extend([
+        (
+            "rows of a list",
+            (|r, _, _| Ok(List::new(r, off(rows()), Some(1), |_| ())?.into())) as Make,
+        ),
+        ("rows of a side bar", |r, _, _| {
+            Ok(SideBar::new(r, off(rows()), 1, |_| ())?.width(120.0).into())
+        }),
+        ("rows of a table", |r, _, _| {
+            let columns = vec![Column::new(swatch()), Column::new(swatch())];
+            let rows = (0..3).map(|_| vec![swatch(), swatch()]).collect();
+            Ok(Table::new(r, columns, rows, Some(1), |_| ())?
+                .stripes(true)
+                .disabled_rows(0..3)
+                .into())
+        }),
+    ]);
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            if r.list.interaction.is_some() {
+                continue;
+            }
+            for (widget, make) in &cases {
+                let content = Text::with_text("Value");
+                let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;
+                let mut window = on_the_ground(&r, element)?;
+                let rest = window.shot(1.0);
+                for at in middles(&window) {
+                    let cursor = mouse::Cursor::Available(at);
+                    let moved = mouse::Event::CursorMoved { position: at };
+                    let _ = window.event(Event::Mouse(moved), cursor);
+                    let _ = window.frame(Instant::now(), cursor);
+                    if window.shot_under(1.0, cursor) != rest {
+                        wrong.push(format!("{preset:?} {scheme}: {widget} at {at:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a disabled widget can be told from an
+/// enabled one: each is drawn otherwise, the headers of a table without rows
+/// and an expander's header too, also where the theme's opacity is 1 and it
+/// states no disabled look for the part (material-3, windows-11, the macOS
+/// presets). A progress bar without a text is none of them: the themes state
+/// no disabled look for its groove and its fill.
+#[test]
+fn a_disabled_widget_looks_disabled_under_every_preset() -> TestResult {
+    let mut cases: Vec<(&str, Make)> = cases()
+        .into_iter()
+        .filter(|(widget, ..)| !["busy progress bar", "scroll area"].contains(widget))
+        .map(|(widget, make, _)| (widget, make))
+        .collect();
+    cases.extend([
+        (
+            "headers of a table",
+            (|r, on, _| {
+                let columns = vec![Column::new(swatch()), Column::new(swatch())];
+                Ok(Table::new(r, columns, Vec::new(), None, |_| ())?
+                    .enabled(on)
+                    .into())
+            }) as Make,
+        ),
+        ("an expander's header", |r, on, _| {
+            let arrow = expander_arrow(r, false, false)?;
+            let style = crate::styles::expander(r)?;
+            Ok(Button::expander_header(r, style, arrow, swatch(), 6.0)?
+                .on_press_maybe(on.then_some(()))
+                .into())
+        }),
+    ]);
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            for (widget, make) in &cases {
+                let (on, off) = (shown(&r, *make, true)?, shown(&r, *make, false)?);
+                let other = on.iter().zip(&off).filter(|(a, b)| a != b).count();
+                if other < EDGE {
+                    wrong.push(format!("{preset:?} {scheme}: {widget}, {other} pixels"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Under kde-breeze, which states another look for every disabled part, the
 /// theme's opacity and those of its widgets are 1, and were they another
-/// they would dim nothing, but for a link, which
-/// [`crate::styles::button_link`] fades by the opacity whatever its stated
-/// colour, and the buttons and fields that [`crate::styles::button`] and
-/// [`crate::styles::text_input`] style, which fade so by `button`'s and
-/// `input`'s, as they did in 0.8.2.
+/// they would dim nothing.
 #[test]
 fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
-    const STYLED: [&str; 10] = [
-        "push button",
-        "primary button",
-        "default button",
-        "danger button",
-        "success button",
-        "warning button",
-        "combo box",
-        "number field",
-        "text field",
-        "empty text field",
-    ];
     let mut wrong = Vec::new();
     for (scheme, ctx) in [
         ("light", ThemeContext::light()),
@@ -698,25 +813,15 @@ fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
             &mut faint.radio.disabled_opacity,
             &mut faint.slider.disabled_opacity,
             &mut faint.segmented_control.disabled_opacity,
-        ] {
-            assert_eq!(*of_its_own, Some(1.0));
-            *of_its_own = Some(0.5);
-        }
-        let styled = faint.clone();
-        for of_its_own in [
             &mut faint.button.disabled_opacity,
             &mut faint.input.disabled_opacity,
+            &mut faint.text_area.disabled_opacity,
         ] {
             assert_eq!(*of_its_own, Some(1.0));
             *of_its_own = Some(0.5);
         }
-        for (widget, make, _) in (cases().into_iter()).filter(|(name, ..)| *name != "link button") {
-            let faint = if STYLED.contains(&widget) {
-                &styled
-            } else {
-                &faint
-            };
-            let (own, dimmed) = (shown(&r, make, false)?, shown(faint, make, false)?);
+        for (widget, make, _) in cases() {
+            let (own, dimmed) = (shown(&r, make, false)?, shown(&faint, make, false)?);
             let mut seen: BTreeMap<(Rgb, Rgb), usize> = BTreeMap::new();
             for (own, dimmed) in own.into_iter().zip(dimmed).filter(|(a, b)| a != b) {
                 *seen.entry((own, dimmed)).or_default() += 1;

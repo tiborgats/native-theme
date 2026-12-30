@@ -11,7 +11,7 @@ use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::list::tests::{
-    assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, wait_of,
+    assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, unstated_disabled, wait_of,
 };
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
@@ -1204,12 +1204,15 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                 if disabled {
                     flags |= WidgetState::DISABLED;
                 }
+                let own = unstated_disabled(&r, dim, |state| r.sidebar.item_label(state));
                 let dim = dim.filter(|_| disabled);
                 let [label, icon] = parts.as_slice() else {
                     return Err("no label or icon".into());
                 };
-                let color =
-                    crate::text_color_of(&r.sidebar.item_label(flags)).ok_or("no label colour")?;
+                let color = own
+                    .filter(|_| disabled)
+                    .or_else(|| crate::text_color_of(&r.sidebar.item_label(flags)))
+                    .ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
                 assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
@@ -1243,8 +1246,16 @@ fn a_disabled_side_bars_header_is_dimmed_once() -> TestResult {
             if !enabled {
                 flags |= WidgetState::DISABLED;
             }
-            let color = crate::text_color_of(&r.sidebar.section_header(flags))
-                .or_else(|| crate::text_color_of(&r.sidebar.item_label(flags)))
+            let label = |state| {
+                let own = r.sidebar.section_header(state);
+                match crate::text_color_of(&own) {
+                    Some(_) => own,
+                    None => r.sidebar.item_label(state),
+                }
+            };
+            let color = unstated_disabled(&r, dim, label)
+                .filter(|_| !enabled)
+                .or_else(|| crate::text_color_of(&label(flags)))
                 .ok_or("no header colour")?;
             let dim = dim.filter(|_| !enabled);
             let what = format!("{what}, the side bar enabled {enabled}: its header");

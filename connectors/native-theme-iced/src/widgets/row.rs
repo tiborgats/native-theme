@@ -12,6 +12,8 @@ use native_theme::{
 use super::mark::MarkPaint;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
+use crate::styles::faint_label;
+use crate::toolkit::styles::Faint;
 use crate::{Mapped, text_color_of};
 
 /// The ellipsis a shortened label ends in.
@@ -158,12 +160,15 @@ impl RowLook {
 /// dims by one mechanism (platform-facts.md §2.1.6: GNOME by its opacity
 /// alone, its disabled label the colour at rest), so a look the theme states
 /// for the disabled label or icon, another than at rest, is the dimmed one
-/// and takes no opacity.
+/// and takes no opacity. A label the theme letters as an enabled one, its
+/// opacity 1 (material-3, windows-11, the macOS presets), takes
+/// `colors.disabled_text` ([`faint_label`]), and an icon of one colour
+/// beside it, stated no disabled look, does too.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Dim {
     /// The label's.
-    pub(crate) label: Option<f32>,
-    /// The icon's.
+    pub(crate) label: Option<Faint>,
+    /// The icon's opacity.
     icon: Option<f32>,
 }
 
@@ -182,13 +187,10 @@ impl Dim {
             return Self::default();
         }
         let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED];
-        let color =
-            |state| text_color_of(&label(state)).or_else(|| text_color_of(&r.typography.body));
         let paint = |state| MarkPaint::of(&icon(state));
-        let opacity = Some(r.colors.disabled_opacity);
         Self {
-            label: opacity.filter(|_| color(off) == color(rest)),
-            icon: opacity.filter(|_| paint(off) == paint(rest)),
+            label: faint_label(r, label),
+            icon: Some(r.colors.disabled_opacity).filter(|_| paint(off) == paint(rest)),
         }
     }
 
@@ -205,9 +207,13 @@ impl Dim {
         }
     }
 
-    /// `color`, the label's, dimmed.
+    /// `color`, the label's at the opacity drawn at now, dimmed.
     pub(crate) fn ink(self, color: Color) -> Color {
-        self.label.map_or(color, |dim| color.scale_alpha(dim))
+        match self.label {
+            Some(Faint::Color(disabled)) => ink(disabled),
+            Some(faint) => faint.ink(color),
+            None => color,
+        }
     }
 
     /// `paint`, the icon's, dimmed, for an icon in its `own_colors` or in the
@@ -216,6 +222,13 @@ impl Dim {
     /// is the icon's too.
     pub(crate) fn icon(self, paint: MarkPaint, own_colors: bool) -> MarkPaint {
         let as_label = !own_colors && paint.color.is_none();
+        if let (Some(Faint::Color(disabled)), Some(_), false) = (self.label, self.icon, own_colors)
+        {
+            return MarkPaint {
+                color: Some(disabled),
+                ..paint
+            };
+        }
         paint.dimmed(self.icon.filter(|_| !as_label || self.label.is_some()))
     }
 }
@@ -230,11 +243,11 @@ pub(crate) fn label_color(
     label: impl Fn(WidgetState) -> TextStyle,
 ) -> Option<Color> {
     let stated = text_color_of(&label(always));
-    let dim = Dim::of(r, always, label, |_| IconStyle::default());
-    match dim.label {
-        Some(_) => stated
+    let off = always.contains(WidgetState::DISABLED);
+    match off.then(|| faint_label(r, label)).flatten() {
+        Some(faint) => stated
             .or_else(|| r.colors.window.foreground.map(crate::to_color))
-            .map(|color| dim.ink(color)),
+            .map(|color| faint.ink(color)),
         None => stated,
     }
 }

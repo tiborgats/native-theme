@@ -17,20 +17,20 @@ use iced_core::{
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
-    CaretDirectionMark, CaretTyping, IconStyle, ResolvedTheme, ShadowLayer, TextStated, TextStyle,
-    WidgetState,
+    CaretDirectionMark, CaretTyping, ResolvedTheme, ShadowLayer, TextStated, TextStyle, WidgetState,
 };
 
 use super::baseline::FieldText;
 use super::blink::{Blink, Typed};
 use super::caret_flag::{caret_flag, draw_flag};
-use super::row::Dim;
 use super::tab_moves::TabFocus;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
 use crate::paint::{Look, paint_part};
+use crate::styles::faint_label;
+use crate::toolkit::styles::Faint;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
@@ -341,11 +341,11 @@ fn box_align(
 }
 
 /// A disabled field's placeholder: the colour the theme states for it, and
-/// what dims it where that is the one at rest ([`Dim`]).
+/// what dims it where that is the one at rest ([`faint_label`]).
 #[derive(Clone, Copy)]
 pub(crate) struct DisabledHint {
     stated: Option<Color>,
-    dim: Dim,
+    faint: Option<Faint>,
 }
 
 impl DisabledHint {
@@ -355,13 +355,14 @@ impl DisabledHint {
         let off = WidgetState::DISABLED;
         Self {
             stated: text_color_of(&placeholder(off)),
-            dim: Dim::of(r, off, placeholder, |_| IconStyle::default()),
+            faint: faint_label(r, placeholder),
         }
     }
 
     /// The colour to draw it in, `rest` the one at rest.
     pub(crate) fn over(self, rest: Color) -> Color {
-        self.dim.ink(self.stated.unwrap_or(rest))
+        let color = self.stated.unwrap_or(rest);
+        self.faint.map_or(color, |faint| faint.ink(color))
     }
 }
 

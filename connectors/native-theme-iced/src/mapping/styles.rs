@@ -79,9 +79,9 @@ use super::{
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
-    ExpanderSource, InputSource, Layer, Line, LinkSource, MenuSource, PartOutline, PickListSource,
-    ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges, SwitchSource,
-    ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    ExpanderSource, Faint, InputSource, Layer, Line, LinkSource, MenuSource, PartOutline,
+    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
+    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
@@ -2149,6 +2149,13 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let track = s.track(WidgetState::NONE);
     let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
+    let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
+    let disabled_labels = [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
+        let label = |state| s.label(state | selected);
+        text_color_of(&label(WidgetState::DISABLED))
+            .filter(|_| !faded)
+            .map(|color| faint_label(r, label).map_or(color, |faint| faint.ink(color)))
+    });
     Ok(SegmentedSource {
         window_background: to_color(stated(
             r.colors.window.background,
@@ -2182,6 +2189,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         )?
         .map(Layer::as_given),
         disabled_opacity: s.disabled_opacity,
+        disabled_labels,
         shadow: shadow(&track),
         padding: padding_of(&track).map(|side| side.unwrap_or(Padding::ZERO.top)),
         segment_radius: if segment.stated.contains(PartStated::CORNERS) {
@@ -2213,7 +2221,8 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// separators ([`segment_separator`] with the same `disabled`), the segments
 /// and their labels ([`segment`], `Status::Disabled`), each composited over
 /// what it lies on and faded over the window. Where the opacity is 1 the
-/// colours are as stated. The flag must agree with the segments' status: a
+/// colours are as stated, and a label the theme states no other colour for
+/// is in `colors.disabled_text`. The flag must agree with the segments' status: a
 /// container styled enabled round segments built with no `on_press` draws an
 /// unfaded group under faded segments, and one styled disabled round enabled
 /// segments the reverse. The control's height is not a `Style` field: it is
@@ -2314,10 +2323,39 @@ pub fn segment(
     Ok(old::segment_from(&segmented_source(r)?, selected, position))
 }
 
+/// What tells a disabled label of `r` from an enabled one, `label` its style
+/// by state; `None` where the theme letters it in another colour, or states
+/// the same one for it and an opacity of 1, that look being the disabled one.
+/// Else a platform dims by one mechanism (platform-facts.md §2.1.6): by
+/// `colors.disabled_opacity` where that is below 1, and where it is 1 by
+/// `colors.disabled_text`, without which the label would look enabled. A
+/// label that states no colour is taken in the body text's.
+pub(crate) fn faint_label(
+    r: &ResolvedTheme,
+    label: impl Fn(WidgetState) -> native_theme::TextStyle,
+) -> Option<Faint> {
+    let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
+    // A selected label's colour is stated for its selection, not for this.
+    let stated =
+        off.from_state.contains(TextStated::COLOR) && !rest.from_state.contains(TextStated::COLOR);
+    let color = |style| text_color_of(style).or_else(|| text_color_of(&r.typography.body));
+    let opacity = r.colors.disabled_opacity;
+    if color(&off) != color(&rest) {
+        None
+    } else if opacity < 1.0 {
+        Some(Faint::Opacity(opacity))
+    } else {
+        (!stated).then(|| Faint::Color(to_color(r.colors.disabled_text)))
+    }
+}
+
 /// [`ExpanderSource`] of the 0.8.0 model.
 fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
     let x = &r.expander;
     let frame = x.container(WidgetState::NONE);
+    let label = |state| x.header_label(state);
+    let disabled_label = text_color_of(&label(WidgetState::DISABLED))
+        .map(|color| faint_label(r, label).map_or(color, |faint| faint.ink(color)));
     Ok(ExpanderSource {
         hover_background: state_layer(
             &x.header(WidgetState::HOVER),
@@ -2329,7 +2367,8 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
             "expander.header(PRESSED).fill",
         )?
         .map(Layer::as_given),
-        label: text_color_of(&x.header_label(WidgetState::NONE)),
+        label: text_color_of(&label(WidgetState::NONE)),
+        disabled_label,
         disabled_opacity: r.colors.disabled_opacity,
         border: part_outline!(frame, "expander.container(NONE)")?,
         background: fill_of(&frame, "expander.container(NONE).fill")?,
@@ -2352,7 +2391,10 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// `shadow` and `snap` come from `button::Style::default()`.
 ///
 /// A hovered or pressed header's fill where
-/// the theme states one for the state, else no fill.
+/// the theme states one for the state, else no fill. A disabled header's
+/// label is `expander.header_label(DISABLED)`'s; where that is the one at
+/// rest it is dimmed by `colors.disabled_opacity`, and where the theme dims
+/// by no opacity it is `colors.disabled_text`.
 ///
 /// # Errors
 ///
