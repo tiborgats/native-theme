@@ -76,7 +76,7 @@ const WHOLE: f32 = 100.0;
 /// `ProgressBarAnimated` off, K492), drawn at their first place with no note. egui's `ProgressBar` has no
 /// such picture: its `animate` pulses the fill and turns an arc at its end
 /// (`egui-0.38.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`). Without the stripes, or without
-/// an atlas, the busy bar is egui's own at 0, `egui::ProgressBar::new(0.0).animate(true)`. In
+/// an atlas, the busy bar is egui's own with `animate`, filled whole, its fill pulsing. In
 /// both forms its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
 /// progress, which a busy bar has not.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
@@ -352,13 +352,16 @@ impl AsOne {
 }
 
 /// The busy bar: the stripes where the installed theme states them, else egui's own animated
-/// bar at 0 with its value cleared.
+/// bar with its value cleared, filled whole as the stripes fill it: at 0 egui draws no more than
+/// its rounded ends, of a square bar nothing.
 fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
     let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
-        let response = determinate(ui, 0.0, None, desired_width, true);
+        // egui animates only a bar short of the whole (`ProgressBar::ui`)
+        let whole: f32 = 1.0;
+        let response = determinate(ui, whole.next_down(), None, desired_width, true);
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
