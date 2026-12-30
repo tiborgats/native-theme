@@ -486,8 +486,10 @@ key map (KQ-77.14, not measured) egui's own reading stands. The table's
 documentation (`Table::selection`) states each rule.
 
 `list::List` (feature `tables`) is a list view: a `Table` of one column and no
-titles, as a `QListWidget` draws and answers it, with the same selection modes
-(rows, one or several, or nothing). Tab and Shift+Tab pass the focus on, as a
+titles, every part asked as a plain list's, not a table's (kde-breeze: rows of
+24, no grid, an inset rounded highlight; K472, K75, K308), what a row holds
+centred across it, and answered as a `QListWidget` answers it, with the same
+selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the focus on, as a
 `QListWidget` takes no Tab; Home, End, PageDown and PageUp go to the first row,
 the last and a page away, nothing where that row is disabled (K271, K275,
 K277); the Menu key asks for the menu at the current row's centre (K300,

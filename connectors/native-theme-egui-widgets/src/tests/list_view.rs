@@ -365,6 +365,159 @@ fn removing_the_current_row() -> TestResult {
     Ok(())
 }
 
+/// What a list of four rows draws, the second selected and the third disabled.
+struct Shown {
+    shapes: Vec<egui::Shape>,
+    rows: Vec<egui::Rect>,
+    /// Each row's text's box.
+    texts: Vec<egui::Rect>,
+}
+
+fn four(ctx: &egui::Context) -> Shown {
+    let mut rows = Vec::new();
+    let mut show = |ui: &mut egui::Ui| {
+        ui.set_max_width(300.0);
+        let list = List::new(ui).selected(&[1]).disabled(&[2]);
+        let out = list.show(4, |ui, row| {
+            ui.label(format!("Row {row}"));
+        });
+        rows = out.rows.iter().map(|(_, r)| r.rect).collect();
+    };
+    for _ in 0..3 {
+        let _ = pass(ctx, idle(), &mut show);
+    }
+    let shapes = flat(&pass(ctx, idle(), &mut show).shapes);
+    let texts = shapes.iter().filter_map(|shape| match shape {
+        egui::Shape::Text(text) => Some(text.galley.rect.translate(text.pos.to_vec2())),
+        _ => None,
+    });
+    Shown {
+        texts: texts.collect(),
+        rows,
+        shapes,
+    }
+}
+
+/// Over every preset, light and dark, a list is drawn as the theme states a plain list, not a
+/// table: each row as high as `list.row` of that variant states (kde-breeze: 24, kde-more.md
+/// K472, a table's 30), no line of a grid between the rows, the selected row filled as its
+/// `list.highlight`, in its margin and corners (kde-breeze's inset and rounded).
+#[test]
+fn a_list_is_drawn_as_a_plain_list() -> TestResult {
+    use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
+    let q = |state| {
+        ListQuery::new(state).variant(ListKind {
+            variant: ListVariant::Plain,
+            alternate: false,
+        })
+    };
+    let (mut wrong, mut sized, mut inset) = (Vec::new(), 0, Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&NtTheme::preset(preset));
+            ctx.set_theme(scheme);
+            let shown = four(&ctx);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let case = format!("{preset:?} {scheme:?}");
+            if let Some(height) = r.list.row(q(S::NONE)).min_size[1] {
+                sized += 1;
+                let got: Vec<f32> = shown.rows.iter().map(egui::Rect::height).collect();
+                if got.iter().any(|h| (h - height).abs() > 0.01) {
+                    wrong.push(format!("{case}: rows of {got:?}, not {height}"));
+                }
+            }
+            let all = shown
+                .rows
+                .iter()
+                .fold(egui::Rect::NOTHING, |a, b| a.union(*b));
+            let lines = shown.shapes.iter().filter(|shape| {
+                let at = shape.visual_bounding_rect();
+                match shape {
+                    egui::Shape::LineSegment { stroke, .. } => {
+                        stroke.color.a() > 0 && all.shrink(1.0).intersects(at)
+                    }
+                    egui::Shape::Rect(line) => {
+                        line.fill.a() > 0
+                            && line.rect.width().min(line.rect.height()) <= 1.5
+                            && all.shrink(1.0).contains(line.rect.center())
+                    }
+                    _ => false,
+                }
+            });
+            let lines: Vec<_> = lines.collect();
+            if !lines.is_empty() {
+                wrong.push(format!("{case}: lines {lines:?}"));
+            }
+            // no key and no click has focused the list
+            let state = match r.list.interaction {
+                Some(_) => S::SELECTED | S::UNFOCUSED_VIEW,
+                None => S::SELECTED,
+            };
+            let part = r.list.highlight(q(state));
+            let fill = native_theme_egui::fill_of(&part, "list.highlight.fill")
+                .ok()
+                .flatten();
+            let Some(fill) = fill.filter(|fill| fill.a() > 0) else {
+                continue;
+            };
+            let (row, m) = (shown.rows.get(1).ok_or("the second row")?, part.margin);
+            if m.left > 0.0 {
+                inset.push(preset);
+            }
+            let want = egui::Rect::from_min_max(
+                row.min + egui::vec2(m.left, m.top),
+                row.max - egui::vec2(m.right, m.bottom),
+            );
+            let radius = native_theme_egui::radius_of(&part).unwrap_or_default();
+            let filled = shown.shapes.iter().filter_map(as_rect).any(|drawn| {
+                drawn.fill == fill
+                    && (drawn.rect.min - want.min).length() < 1.0
+                    && (drawn.rect.max - want.max).length() < 1.0
+                    && (f32::from(drawn.corner_radius.nw) - radius).abs() <= 0.5
+            });
+            if !filled {
+                wrong.push(format!(
+                    "{case}: no {fill:?} of radius {radius} in {want:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(sized > 0 && inset.contains(&Preset::KdeBreeze), "the cases");
+    Ok(())
+}
+
+/// Over every preset a list's text stands across the middle of its row, at the reading side.
+#[test]
+fn a_lists_text_is_centred_across_its_row() {
+    use native_theme_egui::native_theme::Direction;
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let theme = NtTheme::preset(preset);
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let shown = four(&ctx);
+            assert_eq!(
+                shown.texts.len(),
+                shown.rows.len(),
+                "{preset:?}: a text a row"
+            );
+            for (text, row) in shown.texts.iter().zip(&shown.rows) {
+                let off = text.center().y - row.center().y;
+                let side = match direction {
+                    Direction::Rtl => row.right() - text.right(),
+                    _ => text.left() - row.left(),
+                };
+                if off.abs() > 1.0 || !(0.0..40.0).contains(&side) {
+                    wrong.push(format!("{preset:?} {direction:?}: {text:?} in {row:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Without a selection the list reports its rows' clicks and draws the rows it is given.
 #[test]
 fn without_a_selection_the_application_selects() -> TestResult {

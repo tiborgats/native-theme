@@ -1771,7 +1771,12 @@ fn show_themed<R>(
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);
-    let container = |state| r.list.container(query(state, false));
+    let variant = if given.list {
+        ListVariant::Plain
+    } else {
+        ListVariant::Table
+    };
+    let container = |state| r.list.container(query_of(variant, state, false));
     let part = container(state);
     let (mut painted, inner) = frame_of(&part);
     let parts = (&container(WidgetState::NONE), &part);
@@ -1801,6 +1806,9 @@ fn show_themed<R>(
     let shown = frame.show(ui, |ui| {
         if !ui.is_enabled() {
             disabled(ui.visuals_mut(), r);
+        }
+        if given.list {
+            plain_list(ui.visuals_mut(), r);
         }
         let own = ui.visuals().clone();
         let table = &mut ui.visuals_mut().table;
@@ -1987,11 +1995,17 @@ fn show_themed<R>(
             title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
             fade: given.fade,
-            row_height: row_height(ui, r),
+            variant,
+            row_height: row_height(ui, r, variant),
             header_height: header.0,
             header_overrun: header.1,
             caller: (own.widgets.hovered.fg_stroke, own.widgets.active.fg_stroke),
-            own_fills: (own.table_hovered_row_fill(), own.table_selected_row_fill()),
+            // the scope's two of a table are the theme's own table rows'; a list's are egui's
+            own_fills: if given.list {
+                (own.widgets.hovered.weak_bg_fill, own.selection.bg_fill)
+            } else {
+                (own.table_hovered_row_fill(), own.table_selected_row_fill())
+            },
             stripe: own.table_stripe_fill(),
             striped: striped.unwrap_or(own.table_striped()),
             focused,
@@ -2189,6 +2203,7 @@ fn show_themed<R>(
                 // column line; where the table keeps the widths itself its own handle stands on
                 // it
                 let far_line = r.list.grid_line_after_last_column == Some(true)
+                    && !given.list
                     && !laid.widths.is_empty()
                     && bottom > laid.top
                     && (rtl || !sizes.last_resizes(laid.widths.len()));
@@ -3207,10 +3222,27 @@ fn corners(
 
 /// The query of a table's part in `state`, of an `alternate` row or not.
 fn query(state: WidgetState, alternate: bool) -> ListQuery {
-    ListQuery::new(state).variant(ListKind {
-        variant: ListVariant::Table,
-        alternate,
-    })
+    query_of(ListVariant::Table, state, alternate)
+}
+
+/// The query of a part of a view of `variant` in `state`, of an `alternate` row or not.
+fn query_of(variant: ListVariant, state: WidgetState, alternate: bool) -> ListQuery {
+    ListQuery::new(state).variant(ListKind { variant, alternate })
+}
+
+/// The visuals of a plain list in the scope's `visuals`, which the connector writes for a table:
+/// no grid, whose lines are a table's, and `list.row(NONE)`'s padding of a plain list's row as
+/// the cells' margin, egui's own where unstated.
+fn plain_list(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
+    let row = r
+        .list
+        .row(query_of(ListVariant::Plain, WidgetState::NONE, false));
+    let padding = native_theme_egui::padding_of(&row).map(|v| v.and_then(scope::length));
+    let table = &mut visuals.table;
+    table.cell_margin = to_margin(egui::style::TableStyle::default().cell_margin, padding);
+    table.row_stroke = egui::Stroke::NONE;
+    table.column_stroke = egui::Stroke::NONE;
+    table.resize_stroke = Some(egui::Stroke::NONE);
 }
 
 /// The width of the line between two column titles, `list.header_separator(NONE).min_size[0]`
@@ -3304,8 +3336,8 @@ impl MenuAnchor {
 }
 
 /// [`Look::row_height`] in the table's scope `ui`.
-fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
-    let q = query(WidgetState::NONE, false);
+fn row_height(ui: &egui::Ui, r: &ResolvedTheme, variant: ListVariant) -> f32 {
+    let q = query_of(variant, WidgetState::NONE, false);
     let rule = ui.visuals().table.row_stroke.width;
     inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), rule).0
 }
@@ -3440,6 +3472,9 @@ pub struct Look {
     /// The fade of a disabled calling `Ui` ([`fade::outer_fade`]), which a row's label with a
     /// disabled colour of its own does not take ([`Rows::lift_label`]).
     fade: Option<(f32, f32)>,
+    /// Which view's rows the theme is asked for: a list view's plain ones ([`Table::list_view`]),
+    /// else a table's.
+    variant: ListVariant,
     row_height: f32,
     header_height: f32,
     header_overrun: f32,
@@ -3826,6 +3861,11 @@ impl Look {
         })
     }
 
+    /// The query of a row's part in `state`, an `alternate` one or not, of the view's variant.
+    fn query(&self, state: WidgetState, alternate: bool) -> ListQuery {
+        query_of(self.variant, state, alternate)
+    }
+
     /// egui's own look in `ui`: egui_extras' own fills and rows `interact_size.y` tall.
     fn egui(ui: &egui::Ui, striped: Option<bool>) -> Self {
         let v = ui.visuals();
@@ -3845,6 +3885,7 @@ impl Look {
             title_strokes: RefCell::new(Vec::new()),
             themed: None,
             fade: None,
+            variant: ListVariant::Table,
             row_height: own,
             header_height: own,
             header_overrun: 0.0,
@@ -4936,11 +4977,12 @@ impl Look {
         if !self.focused {
             view = view.union(WidgetState::UNFOCUSED_VIEW);
         }
-        if !view.is_empty()
+        // the scope's is a table's focused view's
+        if (!view.is_empty() || self.variant == ListVariant::Plain)
             && let Some(r) = r
             && let Some(colour) = reads::text_color_of(
                 &r.list
-                    .item_label(query(WidgetState::SELECTED.union(view), false)),
+                    .item_label(self.query(WidgetState::SELECTED.union(view), false)),
             )
         {
             ui.visuals_mut().selection.stroke.color = colour;
@@ -5593,11 +5635,11 @@ impl Rows<'_> {
         row: TableRow<'_, '_>,
         add: impl FnOnce(&mut DisabledRow<'_, '_, '_>),
     ) -> egui::Response {
-        let r = self.look.themed.as_ref().and_then(Themed::theme);
-        let text = r.and_then(|r| {
-            reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
-        });
         let look = self.look;
+        let r = look.themed.as_ref().and_then(Themed::theme);
+        let text = r.and_then(|r| {
+            reads::text_color_of(&r.list.item_label(look.query(WidgetState::DISABLED, false)))
+        });
         let mut response = self.lay(row, false, true, |row| {
             add(&mut DisabledRow { row, text, look });
         });
@@ -5633,7 +5675,8 @@ impl Rows<'_> {
                 state |= WidgetState::UNFOCUSED_VIEW;
             }
         }
-        let label = fade::own_disabled_label(state, |q| r.list.item_label(query(q, false)));
+        let label =
+            fade::own_disabled_label(state, |q| r.list.item_label(self.look.query(q, false)));
         fade::lift(&self.painter, first, self.faded, label, &[]);
     }
 
@@ -6096,6 +6139,7 @@ impl Rows<'_> {
         // the hover on a row is its cell's under the pointer, the rest of the row as at rest, as
         // a table's in Breeze, in a disabled row too (kde-more.md K275 (1)) and on a selected row
         // (K478: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
+        let query = |state, alternate| self.look.query(state, alternate);
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let hovered_cell = pointer
             .filter(|_| hovered)
