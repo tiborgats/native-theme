@@ -733,7 +733,7 @@ What moves in an application's layout when it updates (the Changed lines give ea
 - **Development**: `tools/showcase-support`'s `ruled_style` dispatches nine more parts (`list.item_check`, `list.drop_indicator`, `menu.scroller`, `menu.scroller_arrow`, `tab.scroll_button`, `tab.scroll_arrow`, `toolbar.handle`, `toolbar.extension_button`, `toolbar.extension_arrow`).
 - **Development**: `scripts/check_release.sh` runs gpui's K323 check as "ran or was skipped": it prints the test's skip line and fails only where the test fails or did not run.
 - **Development**: `native-theme-iced`'s `examples/trial-editor.rs`: a text area of 5,000 lines against iced's `text_editor`; a test of the side bar's stated corners.
-- **Development**: the security audit accepts RUSTSEC-2026-0724 (zbus 5.19.0 and 6.6.0: a D-Bus message with an unknown header field can cut a program off from D-Bus) in `.cargo/audit.toml`, with its reason: zbus 6.9.0 alone is patched and the 5.x line has no patched release; moving native-theme to zbus 6 changes a dependency's major version, and zbus 6.9.0 needs Rust 1.89 and moves more of the lock, so the move is for 0.8.4 (`docs/todo.md`, its `[error 0.8.4]` entry).
+- **Development**: `Cargo.lock` takes zbus 5.19.2, zvariant 5.15.2 and zbus 6.10.0, which hold the fixes of RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741 (a D-Bus message that can cut a program off from D-Bus, use up its memory or cause a panic). An application with the `portal` or `watch` feature takes them with `cargo update -p zbus@5 -p zvariant`.
 
 ### Fixed
 
