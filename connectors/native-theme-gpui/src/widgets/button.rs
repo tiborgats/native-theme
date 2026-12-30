@@ -232,7 +232,7 @@ impl ButtonLook {
     /// its place then.
     pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
         let kind = Kind::of(r, query.variant.variant, toolbar);
-        Self::dimmed(r, query, kind, Dim::by(None))
+        Self::dimmed(r, query, kind, Dim::default())
     }
 
     /// [`ButtonLook::of`], a disabled button's parts dimmed by `dim`.
@@ -1174,7 +1174,7 @@ impl Button {
             )
         });
         let query = self.query(shown);
-        let dim = Dim::by(r.button.disabled_opacity);
+        let dim = Dim::by(r, r.button.disabled_opacity);
         let Ok(look) = ButtonLook::dimmed(r, query, kind, dim) else {
             return Err(self.fallback(menu));
         };

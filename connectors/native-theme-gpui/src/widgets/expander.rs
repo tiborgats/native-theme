@@ -432,9 +432,10 @@ impl RenderOnce for Expander {
             "expander.header_label(NONE)",
         );
         let t = cx.theme();
-        let [border, muted, foreground, accordion] =
-            [t.border, t.muted_foreground, t.foreground, t.accordion]
-                .map(|own| super::colour_at(own, dim.at(state)));
+        let [border, accordion] =
+            [t.border, t.accordion].map(|own| super::colour_at(own, dim.at(state)));
+        let [muted, foreground] =
+            [t.muted_foreground, t.foreground].map(|own| dim.own_label(state, own));
         let radius_lg = t.radius_lg;
         let rtl = LayoutDirection::global(cx).is_rtl();
         // The title row's own focus indicator, for a focus that followed no

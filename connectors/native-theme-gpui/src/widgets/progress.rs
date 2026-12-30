@@ -169,9 +169,8 @@ impl ValueText {
         };
         Ok(Self {
             font,
-            colour: crate::text_color_of(&label).or_else(|| {
-                crate::text_color_of(body).map(|own| super::colour_at(own, dim.at(state)))
-            }),
+            colour: crate::text_color_of(&label)
+                .or_else(|| crate::text_color_of(body).map(|own| dim.own_label(state, own))),
             gap: p.label_gap.or(r.layout.widget_gap).and_then(length),
             end_inset: p.label_end_inset.and_then(length),
         })

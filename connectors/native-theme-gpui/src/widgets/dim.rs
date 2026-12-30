@@ -14,27 +14,71 @@ use crate::icons::OwnColours;
 /// and at rest, that one is final; where it states the same, the widget's
 /// opacity dims it. Decided property by property, a part's fill apart from
 /// its line. A state without `DISABLED` is the theme's own answer, and no
-/// other look is asked for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Dim(Option<f32>);
+/// other look is asked for. A label neither dims, the theme stating it no
+/// disabled colour and no opacity, takes the theme's disabled text's colour
+/// ([`Dim::label`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Dim {
+    opacity: Option<f32>,
+    /// `colors.disabled_text`, where no opacity dims.
+    text: Option<Color>,
+}
 
 impl Dim {
     /// By `opacity`, a widget's `disabled_opacity`; by none where it is
     /// unstated, as where a platform dims by its disabled colours alone.
-    pub(super) fn by(opacity: Option<f32>) -> Self {
+    pub(super) fn by(r: &ResolvedTheme, opacity: Option<f32>) -> Self {
         let opacity = super::disabled_opacity_of(true, opacity);
-        Self((opacity < 1.).then_some(opacity))
+        let opacity = (opacity < 1.).then_some(opacity);
+        Self {
+            opacity,
+            text: opacity.is_none().then_some(r.colors.disabled_text),
+        }
     }
 
     /// Of a widget with no `disabled_opacity` of its own: by the theme's.
     pub(super) fn of(r: &ResolvedTheme) -> Self {
-        Self::by(Some(r.colors.disabled_opacity))
+        Self::by(r, Some(r.colors.disabled_opacity))
     }
 
     /// The opacity at `state`, for what no stated colour reaches: a picture,
     /// or a colour of gpui-component's in a place the theme leaves unstated.
     pub(super) fn at(self, state: WidgetState) -> Option<f32> {
-        self.0.filter(|_| state.contains(WidgetState::DISABLED))
+        self.opacity
+            .filter(|_| state.contains(WidgetState::DISABLED))
+    }
+
+    /// `own`, a label's colour of gpui-component's in a place the theme
+    /// leaves unstated, at `state`: dimmed by the opacity, else the theme's
+    /// disabled text's colour.
+    pub(super) fn own_label(self, state: WidgetState, own: gpui::Hsla) -> gpui::Hsla {
+        match self.text.filter(|_| state.contains(WidgetState::DISABLED)) {
+            Some(text) => crate::hsla(text),
+            None => super::colour_at(own, self.at(state)),
+        }
+    }
+
+    /// `text` at `state` before an opacity dims it: in the theme's disabled
+    /// text's colour where nothing else tells a disabled label from an
+    /// enabled one, the theme stating its colour no rule for `DISABLED` and
+    /// no opacity.
+    pub(super) fn label(
+        self,
+        state: WidgetState,
+        text: impl Fn(WidgetState) -> TextStyle,
+    ) -> TextStyle {
+        let mut off = text(state);
+        let Some(colour) = self.text.filter(|_| state.contains(WidgetState::DISABLED)) else {
+            return off;
+        };
+        let (disabled, enabled) = (text(WidgetState::DISABLED), text(WidgetState::NONE));
+        let ruled =
+            disabled.from_state.contains(TextStated::COLOR) || disabled.color != enabled.color;
+        if !ruled && off.stated.contains(TextStated::COLOR) {
+            off.color = colour;
+            off.from_state |= TextStated::COLOR;
+        }
+        off
     }
 
     /// `part` at `state` as it is drawn.
@@ -115,7 +159,7 @@ impl Dim {
         text: impl Fn(WidgetState) -> TextStyle,
         plain: impl Fn(WidgetState) -> TextStyle,
     ) -> TextStyle {
-        let mut off = text(state);
+        let mut off = self.label(state, &text);
         let Some(opacity) = self.at(state) else {
             return off;
         };

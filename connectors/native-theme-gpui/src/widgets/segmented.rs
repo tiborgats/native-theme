@@ -328,7 +328,7 @@ impl RenderOnce for SegmentedControl {
         let ThemeSource::Next(r) = theme;
         let t = cx.theme();
         let look = SegmentedLook::of(r);
-        let dim = Dim::by(r.segmented_control.disabled_opacity);
+        let dim = Dim::by(r, r.segmented_control.disabled_opacity);
         let whole = if self.disabled {
             WidgetState::DISABLED
         } else {
@@ -361,7 +361,7 @@ impl RenderOnce for SegmentedControl {
                 let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
                 let selected_or = |own: Option<Hsla>, upstream: Hsla| {
-                    colour_at(own.unwrap_or(upstream), dim.at(state))
+                    dim.own_label(state, own.unwrap_or(upstream))
                 };
                 let text = crate::text_color_of(&label(state)).unwrap_or(
                     if state.contains(WidgetState::SELECTED) {

@@ -68,7 +68,7 @@ impl LinkLook {
             return Err(Unmapped("link.label(NONE).decoration"));
         }
         let text = |state: WidgetState, colour: &'static str, line: &'static str| {
-            let t = l.label(state);
+            let t = super::dim::Dim::of(r).label(state, |s| l.label(s));
             let underline = match t.decoration.kind {
                 DecorationKind::Underline => {
                     t.decoration.thickness.map_or(LINK_UNDERLINE_THICKNESS, px)
@@ -172,7 +172,9 @@ impl Link {
 
     /// A disabled link is no Tab stop, ignores activation and is lettered
     /// as `link.label(DISABLED)` states; where that is the resting colour,
-    /// `colors.disabled_opacity` fades the link and what it holds.
+    /// `colors.disabled_opacity` fades the link and what it holds, and where
+    /// that is 1 and the theme states no disabled link, its label takes
+    /// `colors.disabled_text`.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;

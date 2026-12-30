@@ -477,10 +477,11 @@ impl Kind {
 
     /// What dims a disabled field's parts.
     fn dim(self, r: &ResolvedTheme) -> Dim {
-        Dim::by(match self {
+        let opacity = match self {
             Self::Line => r.input.disabled_opacity,
             Self::Area => r.text_area.disabled_opacity,
-        })
+        };
+        Dim::by(r, opacity)
     }
 
     /// [`Self::part`] as it is drawn.
@@ -734,7 +735,7 @@ impl Steps {
             // rest does not answer the pointer on its label.
             let text = || {
                 let at = (state | extra) & WidgetState::DISABLED;
-                let dim = Dim::by(r.button.disabled_opacity);
+                let dim = Dim::by(r, r.button.disabled_opacity);
                 crate::text_color_of(&dim.text(at, |s| r.button.label(s)))
             };
             icon.stated

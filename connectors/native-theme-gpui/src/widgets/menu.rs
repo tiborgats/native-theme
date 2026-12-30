@@ -1009,12 +1009,13 @@ impl MenuLook {
         let panel = panel_of(r);
         PartFrame::new(&panel, "menu.panel")?;
         let [above, _, below, _] = crate::padding_of(&m.panel(WidgetState::NONE));
+        let dim = Dim::of(r);
         let rows = ROW_STATES.map(|s| {
             let opacity = RowOpacity::of(r, s);
             RowState {
                 frame: m.item(s),
-                text: crate::text_color_of(&m.item_label(s)),
-                shortcut: crate::text_color_of(&m.shortcut(s)),
+                text: crate::text_color_of(&dim.label(s, |s| m.item_label(s))),
+                shortcut: crate::text_color_of(&dim.label(s, |s| m.shortcut(s))),
                 arrow: icon_colour(&m.submenu_arrow(s)),
                 icon: m.icon(s),
                 own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),

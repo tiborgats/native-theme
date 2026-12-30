@@ -868,7 +868,7 @@ fn themes() -> Vec<Under> {
 }
 
 /// A test app whose glyphs are painted, on the core a glyph is read from.
-fn lettered(base: &TestAppContext) -> TestAppContext {
+pub(super) fn lettered(base: &TestAppContext) -> TestAppContext {
     #[cfg(feature = "gpui-fast")]
     {
         TestAppContext::build_with_text_system(
@@ -1390,6 +1390,93 @@ fn a_disabled_fields_decoration_is_dimmed_once(cx: &mut TestAppContext) {
 /// nothing too (windows-11, macos, material-3), its disabled row is lettered
 /// in `colors.window.foreground_muted`, as gpui-component letters it. That
 /// is material-3's enabled row's colour as well.
+/// Under every preset each letter, mark and arrow of a disabled widget is
+/// told from the enabled one's: by the theme's rule for `DISABLED`, by its
+/// opacity, or where it states neither (material-3, windows-11, macos) by
+/// `colors.disabled_text`.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            r.typography.line_height_multiplier = 1.5;
+            for case in CASES {
+                // Its bar is enabled, and so its arrows: the labels alone,
+                // whose colour kde-breeze's arrows have.
+                let bar = case.widget == "breadcrumb item";
+                if bar && preset == Preset::KdeBreeze {
+                    continue;
+                }
+                let inks = case.parts.iter().filter(|part| part.kind == Kind::Ink);
+                let inks: Vec<Colours> = inks.filter_map(|part| part.colours(&r)).collect();
+                // What a disabled part of an enabled widget (a page bar's
+                // arrow at its first page) or a placeholder has already.
+                let dimmed: Vec<Hsla> = inks
+                    .iter()
+                    .filter(|c| !same(c.on, c.off))
+                    .map(|c| c.off)
+                    .chain([crate::hsla(r.colors.disabled_text)])
+                    .collect();
+                let [on, off] = [false, true].map(|off| {
+                    let scene = drawn(cx, &r, case.draw, off).into_iter();
+                    let inks = scene.filter(|(kind, _)| *kind == Kind::Ink);
+                    inks.map(|(_, colour)| colour).collect::<Vec<_>>()
+                });
+                let among = |colours: &[Hsla], c: Hsla| colours.iter().any(|x| same(*x, c));
+                let labels: Vec<Hsla> = inks.iter().map(|c| c.on).collect();
+                let mut kept: Vec<String> = on
+                    .iter()
+                    .filter(|on| among(&off, **on) && !among(&dimmed, **on))
+                    .filter(|on| !bar || among(&labels, **on))
+                    .map(|on| hex(*on))
+                    .collect();
+                kept.sort();
+                kept.dedup();
+                if on.is_empty() != off.is_empty() || !kept.is_empty() {
+                    let (widget, scheme) = (case.widget, ctx.scheme);
+                    faults.push(format!("{preset:?} {scheme:?}, {widget}: {kept:?} kept"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The chosen row of a disabled side bar that is gpui-component's own keeps
+/// the letters of its accent, faded with it, not `muted_foreground` on it.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut TestAppContext) {
+    use gpui_component::ActiveTheme as _;
+    let draw: Draw = |off, _, _| {
+        let side = Sidebar::new("side")
+            .disabled(off)
+            .item(SidebarItem::new("One").selected(true));
+        div().h(px(200.)).child(side).into_any_element()
+    };
+    let mut faded = 0;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = with_a_stock_side_bar(preset_resolved(preset, &ctx));
+            let opacity = r.colors.disabled_opacity;
+            faded += usize::from(opacity < 1.0);
+            let window =
+                window_with_preset_resolved(cx, &r, Box::new(|_, _| div().into_any_element()));
+            let accent = window.update(|_, cx| cx.theme().sidebar_accent_foreground);
+            let want = if opacity < 1.0 {
+                accent.opacity(opacity)
+            } else {
+                crate::hsla(r.colors.disabled_text)
+            };
+            let ink = shown(&drawn(cx, &r, draw, true), Kind::Ink);
+            assert_eq!(ink, [hex(want)], "{preset:?} {:?}", ctx.scheme);
+        }
+    }
+    assert!(faded > 0, "precondition: a theme fades by an opacity");
+}
+
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_disabled_stock_side_bar_has_muted_letters(cx: &mut TestAppContext) {
@@ -1406,7 +1493,10 @@ fn a_disabled_stock_side_bar_has_muted_letters(cx: &mut TestAppContext) {
                 continue;
             }
             let muted = r.colors.window.foreground_muted.map(crate::hsla);
-            let muted = muted.expect("every preset states the muted text");
+            let mut muted = muted.expect("every preset states the muted text");
+            if r.colors.disabled_opacity >= 1.0 {
+                muted = crate::hsla(r.colors.disabled_text);
+            }
             let scene = drawn(cx, &r, draw, true);
             let ink = shown(&scene, Kind::Ink);
             assert_eq!(ink, [hex(muted)], "{preset:?} {:?}", ctx.scheme);

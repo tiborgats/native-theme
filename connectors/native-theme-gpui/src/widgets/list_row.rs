@@ -105,7 +105,7 @@ impl ListRowLook {
             .transpose()?
             .flatten();
         let style = |s: WidgetState| r.list.item_label(at(s));
-        let label = |s: WidgetState| crate::text_color_of(&style(s));
+        let label = |s: WidgetState| crate::text_color_of(&dim.label(s, style));
         Ok(Self {
             opacity: item_opacity(r, query.state, style),
             margin: margin_of(&highlight.rest),
@@ -265,8 +265,8 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   leading side or before its text, the row is gpui-component's
 ///   `ListItem` with its check icon, which knows no view without the focus:
 ///   an enabled one is lettered in `list.item_label` at rest or `SELECTED`,
-///   as the highlight it paints is asked, a disabled one muted as that item
-///   mutes it. Not drawn: a partly checked box.
+///   as the highlight it paints is asked, a disabled one and its check at
+///   `DISABLED`. Not drawn: a partly checked box.
 ///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
 ///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
@@ -425,11 +425,12 @@ impl ListRow {
         self.fallback_lettered(None)
     }
 
-    /// gpui-component's own row, an enabled one lettered in `text`, the
+    /// gpui-component's own row lettered in `text`, the
     /// theme's label on the highlight the item paints, where there is one:
     /// the item keeps the window's text colour on it, which need not be
-    /// readable there. Its check stands where the item draws its own, muted
-    /// as that one is, but in the text's colour on the highlight; its place
+    /// readable there, and mutes a disabled one's. Its check stands where the
+    /// item draws its own, muted as that one is, but in the text's colour on
+    /// the highlight and in a disabled row; its place
     /// takes the press [`ListRow::on_check`] answers, checked or not.
     fn fallback_lettered(self, text: Option<Hsla>) -> AnyElement {
         let icon = self.icon.map(|icon| match icon.upstream() {
@@ -438,6 +439,8 @@ impl ListRow {
         });
         let off = self.disabled || self.view_disabled;
         let on_highlight = text.is_some() && self.selected && !off;
+        // The item sets a disabled one's colour after its style.
+        let off_text = text.filter(|_| off);
         let on_check = self.on_check.filter(|_| !off);
         let item = ListItem::new(self.id)
             .selected(self.selected)
@@ -454,7 +457,7 @@ impl ListRow {
                         .self_stretch()
                         .w_5()
                         .when(!on_highlight, |place| {
-                            place.text_color(cx.theme().muted_foreground)
+                            place.text_color(off_text.unwrap_or(cx.theme().muted_foreground))
                         })
                         .when(checked, |place| {
                             place.child(Icon::new(IconName::Check).small())
@@ -469,14 +472,18 @@ impl ListRow {
             })
             .when_some(text, |item, text| item.text_color(text))
             .refine_style(&self.style);
-        match icon {
-            Some(icon) => item.child(
+        match (icon, off_text) {
+            (Some(icon), _) => item.child(
                 h_flex()
                     .gap_x(ICON_GAP)
+                    .when_some(off_text, |row, text| row.text_color(text))
                     .child(icon)
                     .child(div().flex_1().min_w_0().children(self.children)),
             ),
-            None => item.children(self.children),
+            (None, Some(text)) => {
+                item.child(div().w_full().text_color(text).children(self.children))
+            }
+            (None, None) => item.children(self.children),
         }
         .into_any_element()
     }
@@ -601,15 +608,21 @@ impl RenderOnce for ListRow {
         let check = match self.check {
             Some(checked) => {
                 let ThemeSource::Next(r) = source;
-                // The item fills a selected row as in a focused view.
+                // The item fills a selected row as in a focused view, and a
+                // disabled one not at all.
                 let item_text = || {
-                    let state = if selected {
+                    let state = if off {
+                        WidgetState::DISABLED
+                    } else if selected {
                         WidgetState::SELECTED
                     } else {
                         WidgetState::NONE
                     };
-                    let asked = ListQuery::new(state).alternate(self.alternate);
-                    crate::text_color_of(&r.list.item_label(asked))
+                    let label = |state| {
+                        let asked = ListQuery::new(state).alternate(self.alternate);
+                        r.list.item_label(asked)
+                    };
+                    crate::text_color_of(&Dim::of(r).text(state, label))
                 };
                 let Some(place) = CheckPlace::of(r, query, rtl) else {
                     let text = item_text();

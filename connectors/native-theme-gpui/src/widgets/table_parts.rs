@@ -266,7 +266,7 @@ impl HeadTitle {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
         let label = |state| r.list.header_label(table(state));
         let opacity = item_opacity(r, state, label);
-        let text = label(state);
+        let text = Dim::of(r).label(state, label);
         Self {
             colour: crate::text_color_of(&text).map(|colour| colour_at(colour, opacity)),
             weight: text
@@ -467,6 +467,7 @@ impl TableLook {
             crate::fill_of(&highlight(state | WidgetState::HOVER), "list.highlight")
         };
         let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
+        let text = |state| crate::text_color_of(&dim.label(state, |s| l.item_label(table(s))));
         let selected = |focus: WidgetState| {
             let state = view | WidgetState::SELECTED | focus;
             Ok::<_, crate::Unmapped>(RowLook {
@@ -498,7 +499,7 @@ impl TableLook {
         };
         let off = OffRows {
             ground: ground(off_state)?,
-            text: crate::text_color_of(&l.item_label(table(off_state))),
+            text: text(off_state),
             opacity: opacity(off_state),
             hover_text: off_hover.map(|state| crate::text_color_of(&l.item_label(table(state)))),
             hover: [cell_hover(off_state)?, cell_hover(off_state | unfocused)?],
@@ -508,7 +509,7 @@ impl TableLook {
             Ok::<_, crate::Unmapped>(DisabledRows {
                 ground: crate::fill_of(&container, "list.container")?,
                 alternate: crate::fill_of(&alternate, "list.row")?,
-                text: crate::text_color_of(&l.item_label(table(view))),
+                text: text(view),
                 opacity: opacity(view),
             })
         });

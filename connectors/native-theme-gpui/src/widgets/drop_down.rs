@@ -74,7 +74,8 @@ pub struct DropDownLook {
     /// `input.placeholder(state).color`.
     placeholder: Option<Hsla>,
     /// `combo_box.chevron(state).color`; `None` where unstated, for the
-    /// toolkit's `muted_foreground`.
+    /// toolkit's `muted_foreground`, or the label's colour in a disabled
+    /// trigger no opacity dims.
     chevron: Option<Hsla>,
     /// `combo_box.chevron(state | HOVER).color`.
     hover_chevron: Option<Hsla>,
@@ -110,7 +111,7 @@ impl DropDownLook {
     /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        Self::dimmed(r, state, Dim::by(None))
+        Self::dimmed(r, state, Dim::default())
     }
 
     /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
@@ -219,6 +220,13 @@ fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle,
     } else {
         (own, "combo_box.item_label")
     }
+}
+
+/// [`row_text`] as a row is lettered in it, before an opacity dims it
+/// ([`Dim::label`]).
+fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
+    let (_, home) = row_text(r, state, colours);
+    (Dim::of(r).label(state, |s| row_text(r, s, colours).0), home)
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its
@@ -1295,7 +1303,7 @@ impl DropRow {
                 .child(div().w_full().h(height).child(self.content))
                 .into_any_element();
         };
-        let (text, home) = row_text(r, state, true);
+        let (text, home) = row_label(r, state, true);
         let label = match LabelFont::of(&text, r.typography.line_height_multiplier, home) {
             Ok(font) => font.text(),
             Err(_) => div(),
@@ -1409,7 +1417,7 @@ impl DropRow {
                 .child(self.content)
                 .into_any_element();
         };
-        let (text, home) = row_text(r, state, self.swatch);
+        let (text, home) = row_label(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
         let colour = crate::text_color_of(&text);
         // The check mark is lettered as the row's text and dims with it.
@@ -2144,11 +2152,10 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         // Component fades its own field's suffix.
         let framed = theme.is_some_and(|r| super::TextField::frames(r, false));
-        let dim = Dim::by(
-            theme
-                .and_then(|r| r.input.disabled_opacity)
-                .filter(|_| framed),
-        );
+        let dim = theme
+            .filter(|_| framed)
+            .map(|r| Dim::by(r, r.input.disabled_opacity))
+            .unwrap_or_default();
         let arrow = edit_arrow(theme, at, dim, &id, cx);
         let column = theme.and_then(|r| {
             r.combo_box
@@ -2379,9 +2386,7 @@ fn edit_arrow(
     }
     let disabled = at.contains(WidgetState::DISABLED);
     column
-        .text_color(
-            colour(at).unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
-        )
+        .text_color(colour(at).unwrap_or_else(|| dim.own_label(at, cx.theme().muted_foreground)))
         .when(!disabled, |c| {
             c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
                 c.hover(move |s| s.text_color(hover))
@@ -2886,7 +2891,7 @@ fn themed(
         )
     });
     let disabled = at.contains(WidgetState::DISABLED);
-    let dim = Dim::by(r.combo_box.disabled_opacity);
+    let dim = Dim::by(r, r.combo_box.disabled_opacity);
     let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
@@ -2957,10 +2962,11 @@ fn themed(
         .flex_none()
         .items_center()
         .justify_center()
-        .text_color(
-            look.chevron
-                .unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
-        )
+        .text_color(look.chevron.unwrap_or_else(|| match dim.at(at) {
+            // Dimmed by its colours alone: the disabled label's.
+            None if disabled => look.label,
+            by => colour_at(cx.theme().muted_foreground, by),
+        }))
         .when(!disabled, |a| {
             a.when_some(look.hover_chevron, |a, c| {
                 a.group_hover(GROUP, move |s| s.text_color(c))
