@@ -28,7 +28,8 @@ use iced_widget::graphics::text::cosmic_text::{self, fontdb};
 /// it draws, the nearest it holds ([`drawable_in`]). A family the database
 /// holds only at weights iced cannot ask for is drawn in iced's generic
 /// family ([`drawable_in`]). A font of a family the database does not hold,
-/// or of a generic family, is `asked` as it is.
+/// or of a generic family, is `asked` as it is, but for "SF Mono"
+/// ([`in_fixed_width`]).
 pub(crate) fn drawable(asked: Font) -> Font {
     use cosmic_text::Fallback as _;
     let mut system = iced_widget::graphics::text::font_system()
@@ -45,7 +46,7 @@ pub(crate) fn drawable(asked: Font) -> Font {
 /// asked for only at weights iced cannot ask for, iced's generic family,
 /// which cosmic-text draws in its place: monospace for a monospaced family,
 /// else sans-serif ([`in_sans_serif`]); as asked where it holds no face of
-/// the family at that width.
+/// the family at that width, but for "SF Mono" ([`in_fixed_width`]).
 pub(crate) fn drawable_in(
     db: &mut fontdb::Database,
     fallbacks: &[&'static str],

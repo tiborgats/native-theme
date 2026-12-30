@@ -624,6 +624,57 @@ fn without_a_gap_the_control_is_as_today() -> TestResult {
     Ok(())
 }
 
+/// Today's separators at a scale below 1, where one is narrower than a
+/// pixel, are one physical pixel each in their whole colour, wherever the
+/// control lies, whichever segment is chosen, in both directions: no
+/// segment's fill covers one.
+#[test]
+fn a_separator_below_a_pixel_is_not_covered() -> TestResult {
+    use native_theme::{Direction, Paint, PartPatch, SegmentedControlRule, ThemePatch};
+    let red = Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let patch = ThemePatch::new()
+        .segmented_control(SegmentedControlRule::new().separator(PartPatch::new().fill(red)));
+    let scale = 0.8_f32;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(patch.clone())
+            .resolve(&ThemeContext::light().with_direction(direction));
+        assert_eq!(r.segmented_control.separator_width, 1.0);
+        for selected in 0..LABELS.len() {
+            for step in 0..8_u8 {
+                let left = 20.0 + f32::from(step) / 4.0;
+                let labels = LABELS.iter().map(|t| whole(t)).collect();
+                let control: El<'static> = Segmented::new(&r, labels, selected, |_| {})?.into();
+                let placed = iced_widget::container(control)
+                    .padding(iced_core::Padding::new(20.0).left(left));
+                let mut window =
+                    Window::new(crate::widgets::window_scale(Some(scale), placed), SIZE)?;
+                let shot = window.shot(scale);
+                let width = (SIZE.width * scale) as u32;
+                let height = (SIZE.height * scale) as u32;
+                let reds = |y: u32| {
+                    (0..width)
+                        .filter(|x| {
+                            let at = window.pixel(&shot, scale, *x, y);
+                            matches!(at, Some([r, g, b]) if r > 250 && g < 5 && b < 5)
+                        })
+                        .count()
+                };
+                // Every row that shows one separator shows them all: beside a
+                // segment's rounded corner its fill covers nothing.
+                let rows: Vec<usize> = (0..height).map(reds).filter(|n| *n > 0).collect();
+                let what = format!("{direction:?}, {selected} chosen, {left} from the left");
+                assert!(!rows.is_empty(), "{what}");
+                assert!(
+                    rows.iter().all(|n| *n == LABELS.len() - 1),
+                    "{what}: {rows:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Today's track draws its shadow with the spread of the theme's first
 /// outer layer of `segmented_control.track`, which iced's `Shadow` does
 /// not hold: under every preset, light and dark (none states a spread

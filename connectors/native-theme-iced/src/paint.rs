@@ -2805,8 +2805,8 @@ pub(crate) fn pen_line(
 /// `line`, a straight line a pen draws in `color`, upright or not, as
 /// [`pen_line`] draws it, placed by `at`, at the scale drawn at now where
 /// it is narrower than a physical pixel, else as it is: its bounds and
-/// colour. Without Qt's raster rule a line so narrow takes the whole pixel
-/// it starts on ([`on_its_pixel`]).
+/// colour. Without Qt's raster rule a line so narrow has a pixel of its own
+/// ([`on_its_pixel`]).
 pub(crate) fn pen_drawn(
     line: Rectangle,
     upright: bool,
@@ -2816,35 +2816,58 @@ pub(crate) fn pen_drawn(
     let scale = crate::scale::current();
     match pen_line(line, upright, at, scale) {
         Some((thin, share)) => (thin, color.scale_alpha(share)),
-        None => (on_its_pixel(line, upright, scale), color),
+        None => (on_its_pixel(line, upright, false), color),
     }
 }
 
-/// `line`, a straight line in the window, upright or not, on the whole
-/// physical pixel it starts on where it is narrower than one at `scale`;
-/// else as it is. iced snaps each side of a quad to the nearest pixel edge
-/// (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so that a
-/// line half a pixel wide (the macOS presets' `separator.thickness`) that
-/// ends on a pixel's edge would be drawn on none.
-pub(crate) fn on_its_pixel(line: Rectangle, upright: bool, scale: f32) -> Rectangle {
-    let width = if upright { line.width } else { line.height };
-    let thin = width > 0.0 && width * scale < 1.0;
-    if !thin || !scale.is_finite() || crate::scale::qt_raster() {
+/// `line`, a straight line in the window, upright or not, where it is drawn
+/// on a pixel of its own although it is narrower than one; any other line,
+/// and every line under Qt's raster rule, as it is.
+///
+/// iced snaps each side of a quad to the nearest pixel edge (iced_wgpu
+/// 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so that a line half a
+/// pixel wide (the macOS presets' `separator.thickness`) whose two sides
+/// snap to one edge is drawn on no pixel. Such a line is moved to the pixel
+/// before that edge, the last of the part it ends, or, `leading`, to the
+/// one after it, the first of the part it begins; one iced gives a pixel
+/// keeps it. Where a [`window_scale`](crate::widgets::window_scale) states
+/// the scale the line fills its pixel. Where none does the scale may be any,
+/// so the line keeps its width, and one half a pixel wide or wider lies
+/// where it has one pixel at 1 and at 2.
+pub(crate) fn on_its_pixel(line: Rectangle, upright: bool, leading: bool) -> Rectangle {
+    let scale = crate::scale::current();
+    let moved = crate::scale::scrolled();
+    let (at, width) = if upright {
+        (line.x, line.width)
+    } else {
+        (line.y - moved, line.height)
+    };
+    if !(width > 0.0 && width * scale < 1.0) || crate::scale::qt_raster() {
         return line;
     }
-    // As the shader, which takes a side this near a pixel's edge as on it.
-    let pixel = |start: f32| (start * scale + 0.001).floor() / scale;
+    // The shader's rounding, which takes a side 0.001 below a half as on it.
+    let edge = |v: f32| (v * scale + 0.501).floor();
+    let first = edge(at);
+    let kept = edge(at + width) > first;
+    let (at, width) = match (kept, crate::scale::stated().is_some()) {
+        (true, false) => return line,
+        (false, false) if leading => (first / scale, width.max(0.5 / scale)),
+        // The start rounds to the pixel before, the end to the edge; 33/64,
+        // which an `f32` holds beside a scroll of 100 000 pixels too.
+        (false, false) => ((first - 0.515_625) / scale, width),
+        (_, true) if kept || leading => (first / scale, 1.0 / scale),
+        (_, true) => ((first - 1.0) / scale, 1.0 / scale),
+    };
     if upright {
         Rectangle {
-            x: pixel(line.x),
-            width: 1.0 / scale,
+            x: at,
+            width,
             ..line
         }
     } else {
-        let moved = crate::scale::scrolled();
         Rectangle {
-            y: pixel(line.y - moved) + moved,
-            height: 1.0 / scale,
+            y: at + moved,
+            height: width,
             ..line
         }
     }
@@ -3155,7 +3178,9 @@ fn pen_line_sides(
 /// One quad for each side of `bands`, its width and the share of its alpha
 /// it is drawn at ([`band`]), in `colors` at that share, top, right,
 /// bottom, left, inside `outer`: the top and bottom bands across the whole
-/// width, the left and right between them, so no two overlap.
+/// width, the left and right between them, so no two overlap; one narrower
+/// than a pixel on one of its own ([`on_its_pixel`]), where it may cross
+/// another at a corner.
 fn sides(
     outer: Rectangle,
     bands: [(f32, f32); 4],
@@ -3163,31 +3188,35 @@ fn sides(
 ) -> Vec<(Rectangle, Color)> {
     let [top, right, bottom, left] = bands.map(|(width, _)| width);
     let inner = grown(outer, [-top, -right, -bottom, -left]);
+    let top = Rectangle {
+        x: outer.x,
+        y: outer.y,
+        width: outer.width,
+        height: top,
+    };
+    let right = Rectangle {
+        x: inner.x + inner.width,
+        y: inner.y,
+        width: right,
+        height: inner.height,
+    };
+    let bottom = Rectangle {
+        x: outer.x,
+        y: inner.y + inner.height,
+        width: outer.width,
+        height: bottom,
+    };
+    let left = Rectangle {
+        x: outer.x,
+        y: inner.y,
+        width: left,
+        height: inner.height,
+    };
     let quads = [
-        Rectangle {
-            x: outer.x,
-            y: outer.y,
-            width: outer.width,
-            height: top,
-        },
-        Rectangle {
-            x: inner.x + inner.width,
-            y: inner.y,
-            width: right,
-            height: inner.height,
-        },
-        Rectangle {
-            x: outer.x,
-            y: inner.y + inner.height,
-            width: outer.width,
-            height: bottom,
-        },
-        Rectangle {
-            x: outer.x,
-            y: inner.y,
-            width: left,
-            height: inner.height,
-        },
+        on_its_pixel(top, false, true),
+        on_its_pixel(right, true, false),
+        on_its_pixel(bottom, false, false),
+        on_its_pixel(left, true, true),
     ];
     let mut lines = Vec::with_capacity(4);
     for ((side, (width, share)), color) in quads.into_iter().zip(bands).zip(colors) {

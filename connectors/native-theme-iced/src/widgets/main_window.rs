@@ -295,6 +295,7 @@ where
                 && let Some((width, color)) = look.line
                 && let Some(line) = tools_line_at(bounds, look.placement, foot, width)
             {
+                let line = crate::paint::on_its_pixel(line, false, false);
                 renderer.fill_quad(plain(line), crate::opacity::ink(color));
             }
             part.as_widget()

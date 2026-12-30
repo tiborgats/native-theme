@@ -3378,7 +3378,7 @@ where
                             height: look.header_line,
                             ..whole
                         };
-                        (line, color)
+                        pen_drawn(line, false, PenAt::Drawn, color)
                     });
                     for (line, color) in rest_line.into_iter().chain(header_foot) {
                         renderer.with_layer(clip, |renderer| {
@@ -3900,6 +3900,13 @@ where
             let cells_look = &row_look.cells;
             let mut cells = row.iter();
             let last = node.children().count().saturating_sub(1);
+            // A line between two columns narrower than a pixel may stand on
+            // one the next cell's fill reaches (right to left always, where
+            // it has none of its own), so the lines are drawn when every
+            // fill of the row is; Qt's each with its cell.
+            let lines_last = !crate::scale::qt_raster();
+            let mut lines = Vec::new();
+            let mut lines_cornered = false;
             for (c, column) in node.children().enumerate() {
                 let chosen = selects(c);
                 let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
@@ -3940,9 +3947,23 @@ where
                     } else {
                         cell.x + cell.width - line
                     };
-                    let far =
-                        Rectangle::new(Point::new(side, cell.y), Size::new(line, cell.height));
-                    pen_drawn(far, true, PenAt::Middle, look.grid_color)
+                    // Placed where it is seen, as the header's is; Qt's by
+                    // its place among the cells.
+                    let moved = if lines_last {
+                        self.shared.scrolled.get().x
+                    } else {
+                        0.0
+                    };
+                    let far = Rectangle::new(
+                        Point::new(side - moved, cell.y),
+                        Size::new(line, cell.height),
+                    );
+                    let (far, color) = pen_drawn(far, true, PenAt::Middle, look.grid_color);
+                    let far = Rectangle {
+                        x: far.x + moved,
+                        ..far
+                    };
+                    (far, color)
                 });
                 let foot = self.grid.foot.map(|line| {
                     let foot = Rectangle::new(
@@ -3952,6 +3973,13 @@ where
                     pen_drawn(foot, false, PenAt::Middle, look.grid_color)
                 });
                 let [far, foot] = [far, foot].map(|line| line.filter(|(_, color)| color.a > 0.0));
+                let far = if lines_last {
+                    lines.extend(far);
+                    lines_cornered |= cornered;
+                    None
+                } else {
+                    far
+                };
                 let any = content.is_some() || focus.is_some() || far.is_some() || foot.is_some();
                 over_the_parts(renderer, cornered && any, clip, |renderer| {
                     if let Some(((element, child), content)) = content {
@@ -3988,6 +4016,13 @@ where
                     view,
                 });
                 self.draw_rest(renderer, rest, (clip, frame), paint, selected);
+            }
+            if !lines.is_empty() {
+                over_the_parts(renderer, lines_cornered, clip, |renderer| {
+                    for (bounds, color) in lines {
+                        fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
+                    }
+                });
             }
         }
     }

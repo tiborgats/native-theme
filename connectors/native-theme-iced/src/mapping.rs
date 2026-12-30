@@ -2496,7 +2496,9 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 /// filed where a variable face of it covers the weight stated. A family
 /// the database does not hold is asked for as it is,
 /// and iced draws it as it draws any family it lacks, in cosmic-text's own
-/// fallback.
+/// fallback; "SF Mono", the macOS themes' monospaced font, is asked for as
+/// the first monospaced family of that fallback, Menlo on macOS, where the
+/// platform's has one.
 ///
 /// # Errors
 ///

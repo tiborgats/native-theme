@@ -62,6 +62,9 @@ struct Spec {
     /// The scale a [`crate::widgets::window_scale`] round the table states,
     /// where one does.
     scale: Option<f32>,
+    /// How far down the window the table lies, in a container of its own
+    /// where above 0.
+    above: f32,
 }
 
 impl Default for Spec {
@@ -82,6 +85,7 @@ impl Default for Spec {
             disabled_rows: Vec::new(),
             keys: None,
             scale: None,
+            above: 0.0,
         }
     }
 }
@@ -130,9 +134,15 @@ fn table_of(
     if spec.deselect {
         table = table.on_deselect(());
     }
+    let table: Element<'static, (), Theme, iced::Renderer> = if spec.above > 0.0 {
+        let above = Padding::ZERO.top(spec.above);
+        iced_widget::container(table).padding(above).into()
+    } else {
+        table.into()
+    };
     let element: Element<'static, (), Theme, iced::Renderer> = match spec.scale {
         Some(scale) => crate::widgets::window_scale(Some(scale), table),
-        None => table.into(),
+        None => table,
     };
     Ok((Window::new(element, SIZE)?, log))
 }
@@ -5556,6 +5566,7 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
 /// rows too, as wide.
 #[test]
 fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
+    const SCALE: f32 = 2.0;
     for preset in [
         Preset::Windows11,
         Preset::MacosTahoe,
@@ -5584,26 +5595,22 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
                 let (_, _, rows) = nodes(&window);
                 let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
                 heights.push(cell.height);
-                // At scale 1 the macOS presets' line is half a pixel wide.
-                for scale in [1.0_f32, 2.0] {
-                    let shot = window.shot_under(scale, mouse::Cursor::Unavailable);
-                    let device = |x: f32, y: f32| {
-                        let (x, y) = ((x * scale).floor(), (y * scale).floor());
-                        window.pixel(&shot, scale, x as u32, y as u32)
-                    };
-                    let [red, green, blue] =
-                        device(cell.x + 2.0, cell.y + 2.0).ok_or("no ground")?;
-                    let ground = Color::from_rgb8(red, green, blue);
-                    let line = over(ground, crate::to_color(r.list.grid_color));
-                    let between = device(cell.x + cell.width - 0.25, cell.center_y());
-                    let foot = device(cell.x + 2.0, cell.y + cell.height - 0.25);
-                    for (at, got, drawn) in [
-                        ("between", between, grid != Some(false)),
-                        ("under a row", foot, grid == Some(true)),
-                    ] {
-                        let want = if drawn { line } else { ground };
-                        assert!(near(got, want, 2.0), "{what} at {scale}, {at}: {got:?}");
-                    }
+                let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
+                let device = |x: f32, y: f32| {
+                    let (x, y) = ((x * SCALE).floor(), (y * SCALE).floor());
+                    window.pixel(&shot, SCALE, x as u32, y as u32)
+                };
+                let [red, green, blue] = device(cell.x + 2.0, cell.y + 2.0).ok_or("no ground")?;
+                let ground = Color::from_rgb8(red, green, blue);
+                let line = over(ground, crate::to_color(r.list.grid_color));
+                let between = device(cell.x + cell.width - 0.25, cell.center_y());
+                let foot = device(cell.x + 2.0, cell.y + cell.height - 0.25);
+                for (at, got, drawn) in [
+                    ("between", between, grid != Some(false)),
+                    ("under a row", foot, grid == Some(true)),
+                ] {
+                    let want = if drawn { line } else { ground };
+                    assert!(near(got, want, 2.0), "{what}, {at}: {got:?}");
                 }
             }
             let [without, unstated, whole] = heights[..] else {
@@ -5611,6 +5618,118 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
             };
             assert_eq!(unstated, without, "{what}: no line's room");
             assert!(whole >= unstated, "{what}: {heights:?}");
+        }
+    }
+    Ok(())
+}
+
+/// The macOS presets' lines, half a logical pixel wide, are one physical
+/// pixel each in their whole colour, in both directions, at every scale
+/// stated and at 2 where none is: the one between two columns in a selected
+/// row, whose cells' fills do not cover it, and the one at the header's
+/// foot, wherever the table lies.
+#[test]
+fn a_half_pixel_line_is_one_pixel() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&context);
+        assert_eq!(r.separator.thickness, 0.5);
+        r.list.grid_color = native_theme::Color::rgb(1.0, 0.0, 0.0);
+        let spec = |scale, above| Spec {
+            widths: vec![Length::Fixed(80.0), Length::Fixed(80.0)],
+            selected: Some(1),
+            scale,
+            above,
+            ..Spec::default()
+        };
+        let (window, _) = table_of(&r, spec(None, 0.0))?;
+        let (_, headers, rows) = nodes(&window);
+        let header = *headers.first().ok_or("no header")?;
+        let row = rows.get(1).ok_or("no second row")?;
+        let from = row.iter().map(|cell| cell.x).fold(f32::INFINITY, f32::min);
+        let y = row.first().ok_or("no cell")?.center_y();
+        for (stated, scale) in [
+            (None, 2.0_f32),
+            (Some(0.8), 0.8),
+            (Some(1.0), 1.0),
+            (Some(1.25), 1.25),
+            (Some(1.5), 1.5),
+            (Some(2.0), 2.0),
+        ] {
+            // The tests' renderer, iced_tiny_skia, does not snap a quad: a
+            // line the painter does not lay on the pixels has to lie on them.
+            let places: &[f32] = match stated {
+                Some(_) => &[0.0, 0.4, 0.5, 0.9],
+                None => &[0.0, 0.5],
+            };
+            for &above in places {
+                let what = format!("{direction:?} at {scale}, stated {stated:?}, {above} down");
+                let (mut window, _) = table_of(&r, spec(stated, above))?;
+                let shot = window.shot_under(scale, mouse::Cursor::Unavailable);
+                let red = |x: f32, y: f32, rest: u8| {
+                    let at = window.pixel(&shot, scale, x as u32, y as u32);
+                    matches!(at, Some([r, g, b]) if r > 250 - rest && g < 5 + rest && b < 5 + rest)
+                };
+                let width = (160.0 * scale) as u16;
+                let between = (0..width)
+                    .filter(|x| red(from * scale + f32::from(*x), (y + above) * scale, 0))
+                    .count();
+                assert_eq!(between, 1, "{what}: between the columns");
+                // The header's own clip, not snapped here, may cut the
+                // line's pixel: up to half of its colour goes.
+                let high = ((header.height + 4.0) * scale) as u16;
+                let foot = (0..high)
+                    .filter(|y| red((header.x + 3.0) * scale, f32::from(*y), 128))
+                    .count();
+                assert_eq!(foot, 1, "{what}: at the header's foot");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// In a table scrolled sideways the macOS presets' line between two columns
+/// stands on one window pixel in the header and in the rows.
+#[test]
+fn a_scrolled_half_pixel_line_is_one_line_with_the_headers() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    r.list.grid_color = red;
+    for scale in [0.8_f32, 1.25, 1.5] {
+        for by in [1.0_f32, 2.0, 3.0, 4.0] {
+            let what = format!("at {scale}, scrolled {by}");
+            let spec = Spec {
+                widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+                selected: Some(1),
+                scale: Some(scale),
+                ..Spec::default()
+            };
+            let (mut window, _) = table_of(&r, spec)?;
+            let (table, headers, rows) = nodes(&window);
+            let header = *headers.first().ok_or("no header")?;
+            let row = rows.get(1).ok_or("no second row")?;
+            let cell = *row.first().ok_or("no cell")?;
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x: -by, y: 0.0 },
+                }),
+                at(table.center()),
+            );
+            assert_eq!(scrolled(&window), Some(by), "{what}");
+            let shot = window.shot_under(scale, mouse::Cursor::Unavailable);
+            let lines = |y: f32| -> Vec<u16> {
+                let y = (y * scale) as u32;
+                (0..(SIZE.width * scale) as u16)
+                    .filter(|x| {
+                        let at = window.pixel(&shot, scale, u32::from(*x), y);
+                        matches!(at, Some([r, g, b]) if r > 250 && g < 5 && b < 5)
+                    })
+                    .collect()
+            };
+            let between = lines(cell.center_y());
+            assert_eq!(between.len(), 1, "{what}: {between:?}");
+            assert_eq!(lines(header.center_y()), between, "{what}: the header's");
         }
     }
     Ok(())

@@ -1233,34 +1233,122 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
     );
 }
 
-/// Without Qt's raster rule a line narrower than a physical pixel takes the
-/// whole pixel it starts on, in its own colour, wherever it starts: the
-/// macOS presets' 0.5 at scale 1 that ends on a pixel's edge, which iced's
-/// snapped quad would draw on none, too. A line a pixel wide or wider, and
-/// one of no width, stay as they are.
+/// Without Qt's raster rule a line narrower than a physical pixel has one
+/// pixel, wherever it starts, scrolled too, by the rounding of iced's
+/// shader: the one iced gives it, else, where both its sides snap to one
+/// edge, the one before that edge, or after it where the line leads. Where
+/// a scale is stated it fills the pixel; where none is it has one pixel at
+/// 1 and at 2, at 2, where it does not lead, the one iced gives it where it
+/// ends on a whole pixel, else that or the one before.
+/// A line a pixel wide or wider, and one of no width, stay as they are.
 #[test]
-fn a_thin_line_without_a_raster_rule_takes_a_whole_pixel() {
-    let ink = Color::BLACK;
-    let drawn = |start: f32, width: f32, upright: bool| {
-        let line = if upright {
+fn a_thin_line_without_a_raster_rule_has_one_pixel() {
+    let line = |start: f32, width: f32, upright: bool| {
+        if upright {
             Rectangle::new(Point::new(start, 3.0), Size::new(width, 20.0))
         } else {
             Rectangle::new(Point::new(3.0, start), Size::new(20.0, width))
-        };
-        let (line, color) = pen_drawn(line, upright, PenAt::Drawn, ink);
-        assert_eq!(color, ink);
-        if upright {
-            (line.x, line.width)
-        } else {
-            (line.y, line.height)
         }
     };
-    for upright in [true, false] {
-        for (start, pixel) in [(10.0, 10.0), (10.25, 10.0), (10.5, 10.0), (10.9995, 11.0)] {
-            assert_eq!(drawn(start, 0.5, upright), (pixel, 1.0), "{start}");
+    let sides = |line: Rectangle, upright: bool| {
+        if upright {
+            (line.x, line.x + line.width)
+        } else {
+            (line.y, line.y + line.height)
         }
-        assert_eq!(drawn(10.5, 1.0, upright), (10.5, 1.0));
-        assert_eq!(drawn(10.5, 0.0, upright), (10.5, 0.0));
+    };
+    // iced_wgpu 0.14.0's `solid_vs_main`: round(v + 0.001).
+    let edge = |v: f32, scale: f32| (v * scale + 0.501).floor();
+    let pixels = |(from, to): (f32, f32), moved: f32, scale: f32| {
+        (edge(from - moved, scale), edge(to - moved, scale))
+    };
+    let mut lost = 0;
+    for upright in [true, false] {
+        for step in 0..40_u8 {
+            let start = 80.0 + f32::from(step) / 8.0;
+            let own = line(start, 0.5, upright);
+            for leading in [false, true] {
+                for scale in [0.75_f32, 0.8, 0.9, 1.0, 1.25, 1.5, 1.75] {
+                    let moved = if upright { 0.0 } else { 7.0 };
+                    let what = format!("{start}, upright {upright}, {leading}, {scale}");
+                    let drawn = crate::scale::with_scale(Some(scale), || {
+                        crate::scale::with_scrolled(moved, || on_its_pixel(own, upright, leading))
+                    });
+                    let (from, to) = pixels(sides(drawn, upright), moved, scale);
+                    assert_eq!(to, from + 1.0, "{what}: one pixel");
+                    let (left, right) = sides(drawn, upright);
+                    assert!(((right - left) * scale - 1.0).abs() < 1e-3, "{what}: whole");
+                    let (iced_from, iced_to) = pixels(sides(own, upright), moved, scale);
+                    let want = if iced_to > iced_from || leading {
+                        iced_from
+                    } else {
+                        iced_from - 1.0
+                    };
+                    lost += u32::from(iced_to == iced_from);
+                    assert_eq!(from, want, "{what}");
+                }
+                let drawn = sides(on_its_pixel(own, upright, leading), upright);
+                for scale in [1.0, 2.0] {
+                    let (from, to) = pixels(drawn, 0.0, scale);
+                    let what = format!("{start}, upright {upright}, {leading}, unstated {scale}");
+                    assert_eq!(to, from + 1.0, "{what}");
+                    if scale == 2.0 && !leading {
+                        let (iced, _) = pixels(sides(own, upright), 0.0, scale);
+                        let whole = (start + 0.5).fract() == 0.0;
+                        assert!(from == iced || (!whole && from == iced - 1.0), "{what}");
+                    }
+                }
+            }
+        }
+        for width in [1.0, 0.0] {
+            let own = line(10.5, width, upright);
+            assert_eq!(on_its_pixel(own, upright, false), own);
+        }
+        let own = line(80.5, 0.5, upright);
+        let qt = crate::scale::with_qt_scale(Some(1.0), || on_its_pixel(own, upright, false));
+        assert_eq!(qt, own);
+    }
+    assert!(lost > 0, "a line iced draws on no pixel");
+}
+
+/// A box's sides narrower than a physical pixel, without Qt's raster rule,
+/// are each the outermost pixel of the box iced's shader fills: the top and
+/// left the first, the bottom and right the last.
+#[test]
+fn thin_sides_are_the_boxs_outermost_pixels() {
+    // iced_wgpu 0.14.0's `solid_vs_main`: round(v + 0.001).
+    let edge = |v: f32, scale: f32| (v * scale + 0.501).floor();
+    for step in 0..16_u8 {
+        let at = 20.0 + f32::from(step) / 8.0;
+        let outer = Rectangle::new(Point::new(at, at), Size::new(60.0, 30.0));
+        for scale in [0.8_f32, 1.0, 1.25, 1.5] {
+            let drawn = crate::scale::with_scale(Some(scale), || {
+                sides(outer, [(0.5, 1.0); 4], [Some(Color::BLACK); 4])
+            });
+            let pixels: Vec<(f32, f32)> = drawn
+                .iter()
+                .enumerate()
+                .map(|(i, (line, _))| {
+                    // Top, right, bottom, left.
+                    let (from, to) = if i % 2 == 0 {
+                        (line.y, line.y + line.height)
+                    } else {
+                        (line.x, line.x + line.width)
+                    };
+                    (edge(from, scale), edge(to, scale))
+                })
+                .collect();
+            let first = edge(at, scale);
+            let right = edge(at + 60.0, scale);
+            let bottom = edge(at + 30.0, scale);
+            let want = [
+                (first, first + 1.0),
+                (right - 1.0, right),
+                (bottom - 1.0, bottom),
+                (first, first + 1.0),
+            ];
+            assert_eq!(pixels, want, "{at} at {scale}");
+        }
     }
 }
 

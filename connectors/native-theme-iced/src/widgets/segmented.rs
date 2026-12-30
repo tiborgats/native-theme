@@ -963,10 +963,15 @@ where
                     paint_track(renderer, layout.bounds(), &track(theme), today.spread);
                 }
                 let line = today.separator.get(disabled).map(|line| line(theme));
+                let line = line.and_then(|l| l.background);
                 let width = self.look.track.separator;
-                if let Some(Background::Color(color)) = line.and_then(|l| l.background)
-                    && width > 0.0
-                {
+                // One narrower than a pixel has none of its own between two
+                // segments: it is drawn over their fills, not under them.
+                let thin = width * crate::scale::current() < 1.0 && !crate::scale::qt_raster();
+                let separators = |renderer: &mut Renderer| {
+                    let Some(Background::Color(color)) = line.filter(|_| width > 0.0) else {
+                        return;
+                    };
                     for pair in segments.windows(2) {
                         let [a, b] = pair else { continue };
                         let x = if self.look.rtl {
@@ -989,6 +994,9 @@ where
                             ink(color),
                         );
                     }
+                };
+                if !thin {
+                    separators(renderer);
                 }
                 for (i, bounds) in segments.iter().enumerate() {
                     let status = match flags.get(i) {
@@ -1014,6 +1022,9 @@ where
                     }
                     paint_part(renderer, *bounds, &look);
                     draw_label(renderer, i, ink(drawn.text_color));
+                }
+                if thin {
+                    separators(renderer);
                 }
             }
             (None, None) => {}
