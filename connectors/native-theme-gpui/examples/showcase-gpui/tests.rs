@@ -17463,6 +17463,58 @@ fn line_glyph_colours(cx: &mut VisualTestContext, selector: &'static str) -> Vec
     })
 }
 
+/// The Overlays page's framed parts letter their names in the colour of the
+/// text the theme puts on each: under adwaita light the tooltip's panel is
+/// dark, and the window's text on it could not be read. Read in the GPUI
+/// Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
+#[gpui::test]
+fn a_framed_part_is_lettered_in_its_own_texts_colour(base: &mut TestAppContext) {
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    install_next(&mut cx, &r);
+    show(&mut cx, &showcase, Page::Overlays);
+    for (id, name, text) in [
+        (
+            "overlays-frame-button",
+            "button.body",
+            r.button.label(WidgetState::NONE),
+        ),
+        (
+            "overlays-frame-popover",
+            "popover.panel",
+            r.popover.text.clone(),
+        ),
+        (
+            "overlays-frame-tooltip",
+            "tooltip.panel",
+            r.tooltip.text.clone(),
+        ),
+    ] {
+        let color = native_theme_gpui::text_color_of(&text);
+        assert!(
+            color.is_some(),
+            "adwaita states no colour for {name}'s text"
+        );
+        let Some(color) = color else { continue };
+        assert_eq!(
+            line_glyph_colours(&mut cx, id),
+            vec![color; name.chars().count()],
+            "{name}"
+        );
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
 /// The Typography page's `Kbd::label` (spec §4.6) paints its text, a glyph
 /// for each of its characters, in `muted_foreground`, the colour its info
 /// claims (gpui-component kbd.rs:286). Read in the GPUI Fast form, which

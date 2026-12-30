@@ -7,10 +7,10 @@ use gpui::{AnyElement, App, Div, Entity, Window, div, prelude::*, px};
 use gpui_component::h_flex;
 use native_theme::{
     IconStated, IconStyle, MarkShape, PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke,
-    StrokeAlign, WidgetState,
+    StrokeAlign, TextStyle, WidgetState,
 };
 use native_theme_gpui::widgets::{FrameParts, Mark, PartFrame, hosted_tooltip};
-use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of};
+use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of, text_color_of};
 
 use crate::info::{
     InfoExt as _, InfoRegistry, WidgetInfo, edge_claim, icon_color_of, stated_claim,
@@ -67,6 +67,18 @@ fn part_of(r: &ResolvedTheme, framed: &Framed) -> PartStyle {
         "popover.panel" => r.popover.panel.clone(),
         "card.container" => r.card.container(WidgetState::NONE),
         _ => r.tooltip.panel.clone(),
+    }
+}
+
+/// The text on the part at `home`, whose colour the home's name is drawn
+/// in: the tooltip's panel may be dark in a light window. `None` for the
+/// card, whose text is the window's.
+fn text_on(r: &ResolvedTheme, home: &str) -> Option<TextStyle> {
+    match home {
+        "button.body" => Some(r.button.label(WidgetState::NONE)),
+        "popover.panel" => Some(r.popover.text.clone()),
+        "tooltip.panel" => Some(r.tooltip.text.clone()),
+        _ => None,
     }
 }
 
@@ -162,7 +174,13 @@ fn frame(
         Err(_) => info,
     };
     let element = match made {
-        Ok(frame) => sized(frame, &part).child(framed.home).into_any_element(),
+        Ok(frame) => {
+            let color = text_on(r, framed.home).and_then(|text| text_color_of(&text));
+            let name = div()
+                .when_some(color, |e, color| e.text_color(color))
+                .child(framed.home);
+            sized(frame, &part).child(name).into_any_element()
+        }
         Err(unmapped) => div()
             .child(format!("{}: {unmapped}", framed.home))
             .into_any_element(),
@@ -172,7 +190,11 @@ fn frame(
     } else {
         element
     };
-    div().child(element).info(ui, framed.id, info)
+    let id = framed.id;
+    div()
+        .debug_selector(move || id.into())
+        .child(element)
+        .info(ui, id, info)
 }
 
 /// An element with a tooltip of the window's host.
@@ -275,6 +297,12 @@ fn colour_claims(info: WidgetInfo, r: &ResolvedTheme, home: &str) -> WidgetInfo 
                 stroke_color_of(&r.button.body(WidgetState::NONE)),
                 stroke_width_of(&r.button.body(WidgetState::NONE)),
                 "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "button.label(NONE).color",
+                text_color_of(&r.button.label(WidgetState::NONE)),
+                "showcase",
             )),
         "popover.panel" => info
             .colors(stated_claim(
@@ -288,6 +316,12 @@ fn colour_claims(info: WidgetInfo, r: &ResolvedTheme, home: &str) -> WidgetInfo 
                 "popover.panel.stroke.color",
                 stroke_color_of(&r.popover.panel),
                 stroke_width_of(&r.popover.panel),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "popover.text.color",
+                text_color_of(&r.popover.text),
                 "showcase",
             )),
         "card.container" => info
@@ -319,6 +353,12 @@ fn colour_claims(info: WidgetInfo, r: &ResolvedTheme, home: &str) -> WidgetInfo 
                 "tooltip.panel.stroke.color",
                 stroke_color_of(&r.tooltip.panel),
                 stroke_width_of(&r.tooltip.panel),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "tooltip.text.color",
+                text_color_of(&r.tooltip.text),
                 "showcase",
             )),
     }
