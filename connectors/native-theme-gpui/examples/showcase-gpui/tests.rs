@@ -13310,6 +13310,27 @@ fn the_native_sidebar_chooses_an_item(cx: &mut TestAppContext) {
     assert_eq!(choice(&mut cx), 1);
 }
 
+/// The Layout page's `widgets::Sidebar` is as wide as the theme states,
+/// and as the page says where it states no width.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut stated = 0;
+    for preset in ["kde-breeze", "adwaita", "windows-11"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Layout);
+        let width = cx.update(|_, cx| crate::support::resolved(cx).and_then(|r| r.sidebar.width));
+        stated += usize::from(width.is_some());
+        assert_eq!(
+            bounds_of(&mut cx, crate::LAYOUT_NATIVE_SIDEBAR).size.width,
+            width.map_or(crate::pages::layout::NATIVE_SIDEBAR_WIDTH, px),
+            "{preset}"
+        );
+    }
+    assert!(stated > 0, "precondition: a preset states a width");
+}
+
 /// Under kde-breeze the titled GroupBox in the theme's frame claims its
 /// line and its title's colour, and the one without a title no title's.
 #[gpui::test]

@@ -82,6 +82,11 @@ const SIDEBAR_HEADER: &str = "Workspace";
 /// grows with the text as the rows do (`h_7`, sidebar/menu.rs:828).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
+/// How wide the connector's Sidebar sample is where the theme states no
+/// `sidebar.width`: the showcase's own.
+#[cfg(feature = "widgets")]
+pub(crate) const NATIVE_SIDEBAR_WIDTH: gpui::Pixels = px(220.);
+
 /// The toolkits native-theme has a connector for, as `(toolkit, crate)`:
 /// the workspace's `connectors/` members less the widget crate beside one
 /// (native-theme-egui-widgets, beside native-theme-egui), which a test holds
@@ -137,6 +142,9 @@ impl Showcase {
                 })
                 .ok();
         };
+        let width = crate::support::resolved(cx)
+            .and_then(|r| r.sidebar.width)
+            .map_or(NATIVE_SIDEBAR_WIDTH, px);
         vec![
             demo::heading(
                 ui,
@@ -154,7 +162,7 @@ impl Showcase {
                     (label, icon, drawn)
                 }),
                 self.sidebar_choice,
-                gpui::size(px(220.).into(), SIDEBAR_HEIGHT.into()),
+                gpui::size(width.into(), SIDEBAR_HEIGHT.into()),
                 std::rc::Rc::new(on_choose),
             )
             .into_any_element(),
