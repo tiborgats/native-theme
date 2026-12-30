@@ -1323,19 +1323,41 @@ struct Shown {
     labels: Vec<SharedString>,
 }
 
-/// The strip's width as last laid out, taken into `current` by a click or a
-/// press that scrolls the strip itself: what it scrolls to is not undone by
-/// the render after it taking a width gpui's layout alone changed since the
-/// last render, which no entity tells the bar of (GPUI Fast draws a view
-/// from its last render until it is notified) and which would scroll back
-/// to the current tab.
-fn width_taken(current: &gpui::Entity<Option<Shown>>, scroll: &ScrollHandle, cx: &mut App) {
-    let width = scroll.bounds().size.width;
-    current.update(cx, |shown, _| {
-        if let Some(shown) = shown {
-            shown.width = width;
-        }
-    });
+/// A box of no size, laid after the strip, that reads the strip's width as
+/// this frame lays it out (`scroll`'s bounds, set as the strip is
+/// prepainted): where it differs from the width `current` last took, it
+/// takes it and scrolls the current tab `selected` just into view in the
+/// next frame, which it asks for (`wrap`: a bar that wraps does not
+/// scroll). A render reads the bounds of the frame before it, so a width
+/// gpui's layout alone changed would else be seen first by whatever render
+/// comes next, a wheel over the strip or a fade among them, and the strip
+/// would jump back to the current tab then.
+fn width_probe(
+    current: gpui::Entity<Option<Shown>>,
+    scroll: ScrollHandle,
+    selected: usize,
+    total: usize,
+    wrap: bool,
+) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let width = scroll.bounds().size.width;
+            let changed = current.update(cx, |shown, _| match shown {
+                Some(shown) if shown.width != width => {
+                    shown.width = width;
+                    true
+                }
+                _ => false,
+            });
+            if changed && !wrap && selected < total {
+                scroll.scroll_to_item(selected);
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size(px(0.))
 }
 
 impl RenderOnce for TabBar {
@@ -1417,18 +1439,21 @@ impl RenderOnce for TabBar {
         super::inert::keep_focus_out(&row_focus, disabled, window, cx);
         let focused = focused.filter(|_| !disabled);
         // The bar first shown, a change of the current tab, from anywhere,
-        // of the strip's width or of the tabs scrolls the current tab just
-        // into view, as `QTabBar` keeps its current tab visible (not
-        // measured); the focus moved to
-        // a tab in the same frame scrolls to that tab after it, the strip's
-        // first width being taken while it is laid out.
+        // or of the tabs scrolls the current tab just into view, as
+        // `QTabBar` keeps its current tab visible (not measured); a change
+        // of the strip's width does so from the frame that lays it out
+        // (`width_probe`). The focus moved to a tab in the same frame
+        // scrolls to that tab after it.
         let selected = self.selected;
+        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         let shown = Shown {
             selected,
-            width: scroll.bounds().size.width,
+            width: current
+                .read(cx)
+                .as_ref()
+                .map_or_else(|| scroll.bounds().size.width, |shown: &Shown| shown.width),
             labels: self.tabs.iter().map(|tab| tab.label.clone()).collect(),
         };
-        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         if current.read(cx).as_ref() != Some(&shown) {
             current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() {
@@ -1721,7 +1746,6 @@ impl RenderOnce for TabBar {
                 let written = written.get(ix).cloned().flatten();
                 let on_click = self.on_click.clone();
                 let scroll = scroll.clone();
-                let shown = current.clone();
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
                 // so nothing is inset from its bottom side.
@@ -2035,7 +2059,6 @@ impl RenderOnce for TabBar {
                     .when_some(on_click, |tab, on_click| {
                         tab.on_click(move |_, window, cx| {
                             scroll.scroll_to_item(ix);
-                            width_taken(&shown, &scroll, cx);
                             cx.notify(view);
                             on_click(&ix, window, cx)
                         })
@@ -2276,13 +2299,7 @@ impl RenderOnce for TabBar {
                     shown.then(|| buttons.room()),
                     overflowed,
                 );
-                let stepped: Rc<dyn Fn(&mut App)> = {
-                    let (current, scroll) = (current.clone(), scroll.clone());
-                    Rc::new(move |cx: &mut App| {
-                        width_taken(&current, &scroll, cx);
-                        cx.notify(view);
-                    })
-                };
+                let stepped: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| cx.notify(view));
                 let element = shown.then(|| {
                     scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, stepped)
                 });
@@ -2311,6 +2328,7 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
@@ -2334,6 +2352,7 @@ impl RenderOnce for TabBar {
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
             .children(overflow_probe)
+            .child(width_check)
             .into_any_element()
     }
 }
