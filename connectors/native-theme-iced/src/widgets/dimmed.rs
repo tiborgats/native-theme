@@ -398,14 +398,14 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("groove", GROOVE),
-                part("fill", ACCENT).over(&[GROOVE]),
+                part("fill", ACCENT),
                 part("label", INK),
             ],
         ),
         (
             "busy progress bar",
             |r, on, _| Ok(ProgressBar::new(r, None)?.enabled(on).into()),
-            vec![part("fill", ACCENT).over(&[GROOVE])],
+            vec![part("fill", ACCENT)],
         ),
         (
             "segmented control",

@@ -82,16 +82,26 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         groove,
         None,
     )?;
-    let filled = |flags: WidgetState| -> Mapped<Look> {
-        let home = "progress_bar.fill";
-        let dim = part_opacity(r, state, flags, |state| bar.fill(state), home)?;
+    // The filled part is dimmed over the window, not over the groove it lies
+    // on, which would show through it.
+    let window = r.colors.window.background.map(to_color);
+    let dimmed = |look: Look, dim: f32| match window {
+        Some(window) => look.faded_over(window, dim),
+        None => look.at_opacity(dim),
+    };
+    let own = |flags: WidgetState| -> Mapped<Look> {
         let part = bar.fill(state | flags);
-        let look = Look::of(&part, home, None)?.at_opacity(dim);
+        let look = Look::of(&part, "progress_bar.fill", None)?;
         Ok(if part.stated.contains(PartStated::CORNERS) {
             look
         } else {
             look.with_radii(track_look.radii())
         })
+    };
+    let filled = |flags: WidgetState| -> Mapped<Look> {
+        let home = "progress_bar.fill";
+        let dim = part_opacity(r, state, flags, |state| bar.fill(state), home)?;
+        Ok(dimmed(own(flags)?, dim))
     };
     let track_dim = part_opacity(
         r,
@@ -112,7 +122,8 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
                 to_color((stripes.disabled_color.filter(|_| off)).unwrap_or(stripes.color))
             };
             let dim = line_opacity(r, state, |state| Ok(Some(color(state))))?;
-            let second = busy.clone().with_fill(color(state)).at_opacity(dim);
+            let second = own(WidgetState::INDETERMINATE)?.with_fill(color(state));
+            let second = dimmed(second, dim);
             let moves = bar.indeterminate_ignores_motion == Some(true)
                 || r.context.motion == MotionPreference::Full;
             let period = bar
