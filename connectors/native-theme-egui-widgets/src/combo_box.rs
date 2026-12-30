@@ -1476,6 +1476,29 @@ impl Sides {
     }
 }
 
+/// The box egui lays a drop-down's arrow in under the installed theme, its width, and the spacing
+/// it keeps before it: the `Role::ComboBox` scope's `icon_width` (`combo_box.chevron`'s size) and
+/// `icon_spacing`. For the arrows of a field whose theme states no column for them.
+pub(crate) fn arrow_box(ui: &egui::Ui) -> (f32, f32) {
+    let mut style = (**ui.style()).clone();
+    if let Some(own) = native_theme_egui::role_modifier(ui, Role::ComboBox, RoleVariant::Normal) {
+        own.apply(&mut style);
+    }
+    (style.spacing.icon_width, style.spacing.icon_spacing)
+}
+
+/// The text field's padding with its line at the end the reading ends at, where an arrow stands
+/// whose place the theme does not state; egui's `button_padding.x`, its `TextEdit`'s, where the
+/// theme's cannot be laid.
+pub(crate) fn field_end(ui: &egui::Ui, r: Option<&NtResolvedTheme>) -> f32 {
+    let end = r.and_then(|r| {
+        let margin = native_theme_egui::input_margin(r).ok()?;
+        let rtl = r.context.direction == Direction::Rtl;
+        Some(f32::from(if rtl { margin.left } else { margin.right }))
+    });
+    end.unwrap_or(ui.spacing().button_padding.x)
+}
+
 /// An open arrow in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
 /// its `paint_default_icon`) of the stated arrow size, stroked in the colour `combo_box.chevron`
 /// states for the state ([`Ink`]), else in the state's `fg_stroke`:

@@ -8,8 +8,8 @@ use native_theme_egui::{
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{
-    ComboBox, EndRoom, Sides, forget_rows, list_role, popup_id, q_combo_box, qt_list_inside,
-    qt_rows, rows_width, shown_height,
+    ComboBox, EndRoom, Sides, arrow_box, field_end, forget_rows, list_role, popup_id, q_combo_box,
+    qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
@@ -118,7 +118,7 @@ impl ComboBox {
             id,
             width: Some(width.unwrap_or(ui.spacing().text_edit_width)),
             enabled: self.enabled,
-            trailing: column.distance + column.width,
+            trailing: column.distance + column.width + column.gap,
             bare: None,
             // the whole widget, which an editable combo box's field is (kde-more.md K254)
             least: r
@@ -244,11 +244,15 @@ impl ComboBox {
 /// The column the arrow stands in, at the field's trailing end: `combo_box.arrow_area_width`
 /// wide, `combo_box.edit_arrow_inset` from the edge
 /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K160), else where the plain
-/// drop-down's ends ([`Sides`]), else an icon's width inside egui's padding.
+/// drop-down's ends ([`Sides`]), else as wide as the plain drop-down's arrow ([`arrow_box`]) with
+/// egui's spacing before it, at the drop-down's padding, or the field's where it states none
+/// ([`field_end`]).
 #[derive(Clone, Copy, Debug)]
 struct Column {
     distance: f32,
     width: f32,
+    /// The room kept between the text and the column: none where the theme states the column.
+    gap: f32,
 }
 
 impl Column {
@@ -258,19 +262,28 @@ impl Column {
             Some(Self {
                 distance: c.edit_arrow_inset.and_then(scope::length)?,
                 width: c.arrow_area_width.and_then(scope::length)?,
+                gap: 0.0,
             })
         });
         let own = || {
-            let sides = r.and_then(Sides::of)?;
-            Some(Self {
-                distance: sides.right? + sides.border.unwrap_or_default(),
-                width: sides.column?,
-            })
+            let sides = r.and_then(Sides::of);
+            let end = sides.and_then(|s| Some(s.right? + s.border.unwrap_or_default()));
+            let distance = end.unwrap_or_else(|| field_end(ui, r));
+            let (width, gap) = arrow_box(ui);
+            match sides.and_then(|sides| sides.column) {
+                Some(width) => Self {
+                    distance,
+                    width,
+                    gap: 0.0,
+                },
+                None => Self {
+                    distance,
+                    width,
+                    gap,
+                },
+            }
         };
-        field.or_else(own).unwrap_or(Self {
-            distance: ui.spacing().button_padding.x,
-            width: ui.spacing().icon_width,
-        })
+        field.unwrap_or_else(own)
     }
 
     /// Its place in `field`, all of the height.

@@ -903,6 +903,74 @@ fn under_adwaita_the_arrows_stand_in_the_field() -> TestResult {
     Ok(())
 }
 
+/// Over every preset that states no `step_column`, from left to right and from right to left, the
+/// arrows' column ends at the field's own padding with its line, the drop-down's arrow wide, not
+/// at the button's padding a check box wide; an editable drop-down's arrow stands as far from its
+/// field's edge as the plain one's from its own, or where that states no padding at the field's.
+/// The room the text keeps free holds the column and egui's spacing before it.
+#[test]
+fn the_arrows_stand_at_the_fields_own_padding() -> TestResult {
+    use crate::combo_box::Sides;
+    let (mut unstated, mut wrong) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let theme = NtTheme::preset(preset);
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            if r.input.step_column.is_some() {
+                continue;
+            }
+            unstated += 1;
+            let rtl = direction == Direction::Rtl;
+            let from_edge = |field: egui::Rect, column: egui::Rect| match rtl {
+                true => column.left() - field.left(),
+                false => field.right() - column.right(),
+            };
+            let mut spacing = None;
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.native_scope(Role::ComboBox, RoleVariant::Normal, |ui| {
+                    spacing = Some(ui.spacing().clone());
+                });
+            });
+            let spacing = spacing.ok_or("no scope")?;
+            let margin = native_theme_egui::input_margin(r)?;
+            let padding = f32::from(if rtl { margin.left } else { margin.right });
+            let number = Number::of(ctx.clone(), 5.0);
+            let up = number.arrow("up")?;
+            let case = format!("{preset:?} {direction:?}");
+            let got = [from_edge(number.field, up), up.width()];
+            if (got[0] - padding).abs() > 0.01 || (got[1] - spacing.icon_width).abs() > 0.01 {
+                let want = [padding, spacing.icon_width];
+                wrong.push(format!("{case}: the number field's {got:?}, not {want:?}"));
+            }
+
+            let sides = Sides::of(r).ok_or("no sides")?;
+            let padding = match (sides.right, sides.border) {
+                (Some(right), border) => right + border.unwrap_or_default(),
+                _ => padding,
+            };
+            let mut text = "Apple".to_owned();
+            let mut show = |ui: &mut egui::Ui| {
+                let combo = ComboBox::from_id_salt("fruits").width(150.0);
+                combo.show_editable(ui, &mut text, 1, |_| "Apple").response
+            };
+            let _ = response(&ctx, idle(), &mut show);
+            let (_, field) = response(&ctx, idle(), &mut show);
+            let arrow = ctx
+                .read_response(field.id.with("arrow"))
+                .ok_or("no arrow")?;
+            let got = from_edge(field.rect, arrow.rect);
+            if (got - padding).abs() > 0.01 {
+                wrong.push(format!("{case}: the drop-down's {got}, not {padding}"));
+            }
+        }
+    }
+    assert!(unstated > 0, "every preset states the column");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Where the theme states no `marks.arrow` each arrow is the crate's chevron in a square of its
 /// half's shorter side, not one drawn over the whole half.
 #[test]
