@@ -240,6 +240,10 @@ impl Showcase {
             this.collapsible_open = !this.collapsible_open;
             cx.notify();
         });
+        let toggle_accordion = cx.listener(|this, open: &[bool; 3], _w, cx| {
+            this.accordion_open = *open;
+            cx.notify();
+        });
         let pick_step = cx.listener(|this, step: &usize, _w, cx| {
             this.step = *step;
             cx.notify();
@@ -458,6 +462,8 @@ impl Showcase {
                         )),
                     ),
                 ],
+                self.accordion_open,
+                toggle_accordion,
             ))
             .child(demo::heading(
                 ui,

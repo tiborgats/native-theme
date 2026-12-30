@@ -642,6 +642,8 @@ pub(crate) struct Showcase {
 
     // Layout page
     pub(crate) collapsible_open: bool,
+    /// Whether each item of the Layout page's Accordion is open.
+    pub(crate) accordion_open: [bool; 3],
     pub(crate) carousel_state: Entity<CarouselState>,
     /// The `Stepper`'s current step, written by its `on_click`.
     pub(crate) step: usize,
@@ -2329,6 +2331,7 @@ impl Showcase {
             slider_value: 65.0,
             rating_value: 3,
             collapsible_open: true,
+            accordion_open: [true, false, false],
             carousel_state,
             step: 1,
             folder_tab: 0,

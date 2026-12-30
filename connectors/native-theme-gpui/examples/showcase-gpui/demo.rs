@@ -11371,14 +11371,17 @@ pub(crate) fn scroll_area(
 }
 
 /// The Accordion of the Layout page: an item per `(title, answer id,
-/// answer)`, the first open, their title rows refined by
-/// `native_theme_gpui::geometry::accordion_title`. Each answer is a small Label that
+/// answer)`, open as `open` says, their title rows refined by
+/// `native_theme_gpui::geometry::accordion_title`; a click on a title hands
+/// `on_toggle` which are open after it. Each answer is a small Label that
 /// reports itself.
 pub(crate) fn accordion(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     items: [(&'static str, &'static str, SharedString); 3],
+    open: [bool; 3],
+    on_toggle: impl Fn(&[bool; 3], &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     // Which of the title rows and the edges the builders refine, where a
     // 0.8.0 theme is installed.
@@ -11388,8 +11391,7 @@ pub(crate) fn accordion(
             native_theme_gpui::geometry::accordion(r).is_ok(),
         )
     });
-    let mut accordion_info =
-        info::layout::accordion(cx.theme(), cx.reduce_motion(), items.len(), parts);
+    let mut accordion_info = info::layout::accordion(cx.theme(), cx.reduce_motion(), open, parts);
     // `AccordionItem::title_style` takes a refinement rather than being one.
     let title_style = native_info(
         StyleRefinement::default(),
@@ -11407,7 +11409,7 @@ pub(crate) fn accordion(
     );
     items
         .into_iter()
-        .enumerate()
+        .zip(open)
         .fold(
             // The edge colour lands on the Accordion's card and on each
             // item's line (accordion.rs:116-122, :406-410).
@@ -11417,13 +11419,16 @@ pub(crate) fn accordion(
                 native_theme_gpui::geometry::accordion,
                 "accordion",
                 &mut accordion_info,
-            ),
-            |accordion, (ix, (title, answer_id, answer))| {
+            )
+            .on_toggle_click(move |open, window, cx| {
+                on_toggle(&[0, 1, 2].map(|ix| open.contains(&ix)), window, cx)
+            }),
+            |accordion, ((title, answer_id, answer), open)| {
                 accordion.item(|item| {
                     let item = refined(item, edge.as_ref())
                         .title_style(title_style.clone())
                         .title(title)
-                        .open(ix == 0)
+                        .open(open)
                         .child(label(ui, cx, answer_id, answer));
                     match hover.clone() {
                         Some(hover) => item.hover(move |_| hover),

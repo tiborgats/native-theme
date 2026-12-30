@@ -16506,7 +16506,10 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
             "Marker spinner",
             feedback::marker(&t, MarkerKind::Spinner, "text", false, None),
         ),
-        ("Accordion", layout::accordion(&t, false, 3, None)),
+        (
+            "Accordion",
+            layout::accordion(&t, false, [true, false, false], None),
+        ),
         ("Carousel", layout::carousel(&t, false)),
         (
             "Breadcrumb",
@@ -32837,7 +32840,7 @@ fn the_accordions_info_claims_upstreams_colours_where_a_builder_lacks_one() {
         (Some((false, true)), true, false),
         (Some((true, true)), true, true),
     ] {
-        let info = crate::info::layout::accordion(&t, false, 3, refined);
+        let info = crate::info::layout::accordion(&t, false, [false; 3], refined);
         let claimed = roles(&info);
         for role in edges {
             assert_eq!(
@@ -39286,6 +39289,31 @@ fn marks_after_click_and_tab(
     let on = cx.update(|_, cx| Theme::global(cx).focus_ring);
     let (band, line) = focus_marks(cx, bounds);
     (clicked, (band.len(), line.len()), on)
+}
+
+/// The Layout page's Accordion keeps which of its items is open: a click on
+/// a closed title opens it and closes the other, one on the open title
+/// closes it, and its Widget Info says which.
+#[gpui::test]
+fn the_accordions_titles_open_and_close_their_items(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let open_now = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.accordion_open);
+    assert_eq!(open_now(&mut cx), [true, false, false]);
+    // The last title lies at the Accordion's foot while its item is closed,
+    // the first at its head.
+    let accordion = bounds_of(&mut cx, "layout-accordion");
+    let last = point(accordion.left() + px(12.), accordion.bottom() - px(12.));
+    let first = point(accordion.left() + px(12.), accordion.top() + px(12.));
+    click_at(&mut cx, last);
+    assert_eq!(open_now(&mut cx), [false, false, true], "the last title");
+    let info = settle_on(&mut cx, &showcase, "layout-accordion");
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    assert!(text.contains("3, item 3 open"), "{text}");
+    for want in [[true, false, false], [false; 3], [true, false, false]] {
+        click_at(&mut cx, first);
+        assert_eq!(open_now(&mut cx), want, "the first title");
+    }
 }
 
 /// An upstream Accordion marks a header that has the keyboard focus inside

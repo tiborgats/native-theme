@@ -395,11 +395,22 @@ pub fn group_box(
 pub fn accordion(
     t: &Theme,
     reduce_motion: bool,
-    items: usize,
+    open: [bool; 3],
     refined: Option<(bool, bool)>,
 ) -> WidgetInfo {
+    let shown: Vec<_> = (1..)
+        .zip(open)
+        .filter(|(_, open)| *open)
+        .map(|(item, _)| format!("item {item} open"))
+        .collect();
+    let shown = if shown.is_empty() {
+        "none open".into()
+    } else {
+        shown.join(", ")
+    };
     upstream_accordion(WidgetInfo::new("Accordion"), t, reduce_motion, refined)
-        .instance("items", format!("{items}, the first open. Accordion::item takes a closure over an AccordionItem that the Accordion builds and renders itself (gpui-component/accordion.rs, Accordion::item), so an item cannot be wrapped: the Accordion reports for its items and their titles. Each answer is a Label that reports itself"))
+        .instance("items", format!("{}, {shown}. Accordion::item takes a closure over an AccordionItem that the Accordion builds and renders itself (gpui-component/accordion.rs, Accordion::item), so an item cannot be wrapped: the Accordion reports for its items and their titles. Each answer is a Label that reports itself", open.len()))
+        .instance("click", "a title opens its item and closes the others, or closes it; the showcase keeps the state")
 }
 
 /// The Basic page's two expanders where no native theme is installed:
