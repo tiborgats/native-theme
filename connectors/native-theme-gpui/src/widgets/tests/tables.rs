@@ -2677,10 +2677,9 @@ impl TableDelegate for RowMenus {
 /// a row selected it opens that row's menu, the delegate's, and the key goes
 /// no further; with none selected it goes on to what holds the table
 /// (gpui-component `table/state.rs`, `TableState::action_show_context_menu`).
-/// Where KDE opens a table's menu from the keyboard is not measured (probe
-/// Q63, KQ-63.6: offscreen Qt turns neither Shift+F10 nor the Menu key into
-/// a context-menu event), so upstream's place stands; the pointer's menu
-/// stays at the pointer (K701 to K703).
+/// The bare table, of no `TablePlace`: in one, KDE's table opens none on
+/// that key (kde-more.md K1185, K1221); the pointer's menu stays at the
+/// pointer (K701 to K703).
 #[gpui::test]
 fn shift_f10_opens_the_selected_rows_menu_and_goes_on_without_one(cx: &mut TestAppContext) {
     use gpui::Focusable as _;
@@ -2746,4 +2745,160 @@ fn shift_f10_opens_the_selected_rows_menu_and_goes_on_without_one(cx: &mut TestA
         "Shift+F10 did not open the selected row's menu"
     );
     assert!(!reached.get(), "Shift+F10 went on past the table");
+}
+
+impl crate::widgets::TableSource for RowMenus {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        3
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.))
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut crate::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        div().child(format!("Cell {row_ix} {col_ix}"))
+    }
+
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: gpui_component::menu::PopupMenu,
+        _: &mut Window,
+        _: &mut crate::widgets::TableCx<'_, Self>,
+    ) -> gpui_component::menu::PopupMenu {
+        self.asked.set(Some(row_ix));
+        menu.label(format!("Row {row_ix}"))
+    }
+}
+
+/// kde-more.md K1185, K1221: Shift+F10 pressed in a table in a
+/// [`TablePlace`](crate::widgets::TablePlace), a table and a tree in a
+/// [`ViewFrame`], a row selected in each, opens no menu where the theme
+/// states `list.interaction` `QtItemView`, and the key goes on to the
+/// window; elsewhere it opens the row's menu, as gpui-component's views do.
+#[gpui::test]
+fn shift_f10_in_a_qt_view_opens_no_menu(cx: &mut TestAppContext) {
+    use crate::widgets::{TableMirror, TablePlace, ViewFrame};
+    use gpui::Focusable as _;
+    use gpui_component::tree::{TreeItem, TreeState, tree};
+    #[derive(Clone, Copy, Debug)]
+    enum View {
+        Place,
+        Table,
+        Tree,
+    }
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let qt = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
+        assert_eq!(qt, preset == Preset::KdeBreeze, "precondition");
+        for view in [View::Place, View::Table, View::Tree] {
+            let asked: Rc<Cell<Option<usize>>> = Rc::default();
+            let keys = Rc::new(Cell::new(0));
+            let held: Rc<RefCell<Option<gpui::FocusHandle>>> = Rc::default();
+            let (writes, hears, kept) = (asked.clone(), keys.clone(), held.clone());
+            // An app of its own: initialized twice, gpui-component binds its
+            // key again after the crate's.
+            let mut app = TestAppContext::build(cx.dispatcher.clone(), None);
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |window, cx| {
+                    let menus = RowMenus {
+                        asked: writes.clone(),
+                    };
+                    let shown = match view {
+                        View::Place => {
+                            let state = window.use_keyed_state("place", cx, |window, cx| {
+                                let mut state = TableMirror::state(menus, window, cx);
+                                state.set_selected_row(1, cx);
+                                state
+                            });
+                            *kept.borrow_mut() = Some(state.read(cx).focus_handle(cx));
+                            let parts = TableParts::of(cx, gpui_component::Size::default());
+                            let table = TableMirror::data_table(&state, cx);
+                            TablePlace::new(&state, &parts, table, cx).into_any_element()
+                        }
+                        View::Table => {
+                            let state = window.use_keyed_state("table", cx, |window, cx| {
+                                let mut state = TableState::new(menus, window, cx);
+                                state.set_selected_row(1, cx);
+                                state
+                            });
+                            let focus = state.read(cx).focus_handle(cx);
+                            *kept.borrow_mut() = Some(focus.clone());
+                            ViewFrame::new("view")
+                                .of_view(&focus)
+                                .size_full()
+                                .child(DataTable::new(&state).bordered(false))
+                                .into_any_element()
+                        }
+                        View::Tree => {
+                            let state = window.use_keyed_state("tree", cx, |_, cx| {
+                                let items: Vec<TreeItem> = ["a", "b", "c"]
+                                    .map(|name| TreeItem::new(name, name))
+                                    .to_vec();
+                                let mut state = TreeState::new(cx).items(items);
+                                state.set_selected_index(Some(1), cx);
+                                state
+                            });
+                            let focus = state.read(cx).focus_handle(cx);
+                            *kept.borrow_mut() = Some(focus.clone());
+                            let asked = menus.asked;
+                            let rows = tree(&state, |ix, entry, _, _, _| {
+                                gpui_component::list::ListItem::new(ix)
+                                    .child(entry.item().label.clone())
+                            })
+                            .context_menu(move |ix, _, menu, _, _| {
+                                asked.set(Some(ix));
+                                menu.label("Menu")
+                            });
+                            ViewFrame::new("view")
+                                .of_view(&focus)
+                                .size_full()
+                                .child(rows)
+                                .into_any_element()
+                        }
+                    };
+                    let hears = hears.clone();
+                    div()
+                        .w(px(300.))
+                        .h(px(200.))
+                        .on_key_down(move |event, _, _| {
+                            if event.keystroke.key == "f10" {
+                                hears.set(hears.get() + 1);
+                            }
+                        })
+                        .child(shown)
+                        .into_any_element()
+                }),
+            );
+            redraw(cx);
+            redraw(cx);
+            let focus = held.borrow().clone();
+            let Some(focus) = focus else {
+                panic!("the view was not built");
+            };
+            cx.update(|window, cx| focus.focus(window, cx));
+            redraw(cx);
+            redraw(cx);
+            asked.set(None);
+            cx.simulate_keystrokes("shift-f10");
+            redraw(cx);
+            redraw(cx);
+            let what = format!("{preset:?}, {view:?}");
+            assert_eq!(asked.get(), (!qt).then_some(1), "{what}: the menu of a row");
+            assert_eq!(keys.get(), usize::from(qt), "{what}: the key went on");
+        }
+    }
 }

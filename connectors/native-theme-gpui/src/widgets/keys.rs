@@ -12,9 +12,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction, Window,
+    Action as _, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate,
+    NoAction, Unbind, Window,
 };
 use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
+use gpui_component::menu::ShowContextMenu;
 
 /// A closed drop-down's trigger.
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
@@ -159,7 +161,22 @@ const CLAIMED: [(&str, &[&str]); 15] = [
 /// ([`super::TablePlace`]): it keeps Space, Tab and the moving keys with
 /// Control, as Qt's table view does (kde-more.md K256, K271 (2), (5), K274,
 /// K277).
-pub(super) const TABLE_KEYS: &str = "NativeTableKeys";
+pub(super) const TABLE_KEYS: &str = "NativeTableKeys NativeItemView";
+
+/// What holds a list, a tree or a table drawn as Qt's item view
+/// (`list.interaction` `QtItemView`), whose Shift+F10 opens no context menu
+/// and goes on to the window (kde-more.md K1185, K1221).
+pub(super) const ITEM_VIEW: &str = "NativeItemView";
+
+/// The views in it, where the key is taken from [`ShowContextMenu`] alone:
+/// gpui-component binds it without a context (`menu/context_menu.rs`,
+/// `init`), which ranks with the innermost one (gpui `keymap.rs`,
+/// `Keymap::bindings_for_input`), the view's own while it has the focus.
+const ITEM_VIEWS: [&str; 3] = [
+    "NativeItemView > DataTable",
+    "NativeItemView > List",
+    "NativeItemView > Tree",
+];
 
 gpui::actions!(
     native_theme_gpui,
@@ -179,7 +196,7 @@ const SPIN_INPUT: &str = "NativeSpin > Input";
 
 /// What holds a right-to-left table whose current column or cell Home and
 /// End move ([`super::TablePlace`]).
-pub(super) const TABLE_ENDS: &str = "NativeTableEnds";
+pub(super) const TABLE_ENDS: &str = "NativeTableEnds NativeItemView";
 
 /// Its table, whose Home goes to the application's first column, laid
 /// last, and End to its last, laid first (kde-more.md K256), where
@@ -188,7 +205,7 @@ pub(super) const TABLE_ENDS: &str = "NativeTableEnds";
 const TABLE_ENDS_TABLE: &str = "NativeTableEnds > DataTable";
 
 /// What holds a table with a row selected ([`super::TablePlace`]).
-pub(super) const TABLE_ROW: &str = "NativeTableRow";
+pub(super) const TABLE_ROW: &str = "NativeTableRow NativeItemView";
 
 /// Its table, where Left, Right, Home and End move the current cell along
 /// the row and keep the row selected (kde-more.md K256, "The same with
@@ -213,7 +230,8 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps, the table's ends and row and the dialog's key.
+    // counts the steps, the table's ends and row, the views' and the
+    // dialog's key.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -257,6 +275,13 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
                     KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
                 })
         });
+    let views = ITEM_VIEWS
+        .iter()
+        .filter_map(|view| KeyBindingContextPredicate::parse(view).ok())
+        .map(|view| {
+            let action = Box::new(Unbind(ShowContextMenu.name().into()));
+            KeyBinding::load("shift-f10", action, Some(Rc::new(view)), false, None, cx)
+        });
     // A text field's own binding of the key runs first and hands it on
     // (`input/base/state.rs`, `enter`), so this one runs after it.
     let dialog = KeyBindingContextPredicate::parse(DIALOG)
@@ -271,6 +296,7 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         .chain(steps)
         .chain(ends)
         .chain(row)
+        .chain(views)
         .chain(dialog)
         .collect()
 }
@@ -332,6 +358,6 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys + 9));
+        assert!(matches!(bound, Ok(n) if n == keys + 12));
     }
 }

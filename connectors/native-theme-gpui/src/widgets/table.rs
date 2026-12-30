@@ -303,9 +303,12 @@ impl Element for Layered {
 /// K276, K299, K300); in a table that
 /// selects rows and not cells the place turns component's column selection
 /// off at the first press (`TableState::col_selectable`), as a click on a
-/// column's header there selects nothing.
+/// column's header there selects nothing. Shift+F10 opens no row's menu, as
+/// component binds it, but goes on to the window (K1185).
 pub struct TablePlace {
     rtl: bool,
+    /// Whether it is a Qt item view's.
+    qt: bool,
     /// Whether the box ends at the last column.
     placed: bool,
     /// Whether Home and End move the current column or cell.
@@ -473,6 +476,7 @@ impl TablePlace {
         let columns = laid.unwrap_or_else(|| (0..count).map(|col| mirror.width(col, cx)).collect());
         Self {
             rtl,
+            qt,
             placed,
             ends: rtl && ends,
             row: row_selected,
@@ -669,6 +673,7 @@ impl RenderOnce for TablePlace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
             rtl,
+            qt,
             placed,
             ends,
             row,
@@ -818,6 +823,7 @@ impl RenderOnce for TablePlace {
             }));
         h_flex()
             .debug_selector(|| "native-table-place".into())
+            .when(qt, |room| room.key_context(super::keys::ITEM_VIEW))
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
             .when(row, |room| room.key_context(super::keys::TABLE_ROW))
             .when_some(current, current_keys)

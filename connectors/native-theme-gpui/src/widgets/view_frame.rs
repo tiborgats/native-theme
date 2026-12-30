@@ -33,7 +33,9 @@ const HOME: &str = "list.container";
 /// K162, K194). Where the theme states neither a focused line nor a focus
 /// indicator for it, its global one (`focus_ring`) is drawn round the frame
 /// for a focus that followed a key, so a view shows its focus under every
-/// theme.
+/// theme. Where the theme states `list.interaction` `QtItemView`,
+/// Shift+F10 in the view opens no context menu, as gpui-component's `Tree`
+/// and `DataTable` do, but goes on to the window (kde-more.md K1185, K1221).
 ///
 /// Its children, the view and its scroll bars, lie inside the line and the
 /// padding, below one another. gpui-component's `DataTable` draws a line and
@@ -553,6 +555,9 @@ impl RenderOnce for ViewFrame {
         if let Some(view) = &self.view {
             keep_focus_out(view, disabled && qt_view, window, cx);
         }
+        if qt_view {
+            super::keys::claim(cx);
+        }
         let stopped = disabled && qt_view;
         let around = self.around;
         let view = self.view.filter(|_| !disabled && qt_view);
@@ -560,6 +565,9 @@ impl RenderOnce for ViewFrame {
             return div()
                 .flex()
                 .flex_col()
+                .when(qt_view, |content| {
+                    content.key_context(super::keys::ITEM_VIEW)
+                })
                 .when(stopped, |content| wheel_stopped(content, around))
                 .children(self.children)
                 .when(disabled, unpressed)
@@ -581,6 +589,9 @@ impl RenderOnce for ViewFrame {
             .pr(right)
             .pb(bottom)
             .pl(left)
+            .when(qt_view, |content| {
+                content.key_context(super::keys::ITEM_VIEW)
+            })
             .when(stopped, |content| wheel_stopped(content, around))
             .children(self.children)
             .when(disabled, unpressed);
