@@ -275,8 +275,15 @@ impl Sidebar {
                     dim,
                 });
             }
-            let menu = SidebarMenu::new().children(section.items.into_iter().map(|item| {
+            let items = section.items.into_iter().enumerate();
+            let menu = SidebarMenu::new().children(items.map(|(ix, item)| {
+                // An item follows the pointer only while it is not chosen
+                // (`sidebar/menu.rs`, `is_hoverable`): one that kept its id
+                // when another was chosen would keep the hovered letters of
+                // before until the pointer moves.
+                let id = if item.selected { "chosen" } else { "item" };
                 SidebarMenuItem::new(item.label)
+                    .id((id, ix))
                     .active(item.selected)
                     .disable(self.disabled)
                     .when_some(

@@ -1951,6 +1951,46 @@ fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// gpui-component's sidebar, where the theme's cannot be drawn: an item a
+/// click chose and a click on another left, the pointer going straight from
+/// one to the other, has its resting letters again, under every preset.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_item_a_stock_sidebar_left_is_lettered_at_rest(cx: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = super::dimmed::with_a_stock_side_bar(preset_resolved(preset, &ctx));
+            r.typography.line_height_multiplier = 1.5;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let chosen = Chosen::default();
+            let mut app = super::dimmed::lettered(cx);
+            app.update(|cx| cx.set_reduce_motion(true));
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(2), &chosen));
+            away(cx);
+            settle(cx);
+            // Its rows under its 12 px inset, 28 px high and 8 px apart.
+            let rem = cx.update(|window, _| window.rem_size());
+            let row = |ix: f32| {
+                Bounds::new(
+                    point(px(0.), rem * (0.75 + 2.25 * ix)),
+                    gpui::size(px(200.), rem * 1.75),
+                )
+            };
+            let rest = letters_in(cx, row(0.));
+            assert_eq!(rest.len(), 1, "{what}: {rest:?}");
+            for ix in [0., 1.] {
+                let at = row(ix).center();
+                cx.simulate_mouse_move(at, None, Modifiers::default());
+                settle(cx);
+                cx.simulate_click(at, Modifiers::default());
+                settle(cx);
+            }
+            assert_eq!(*chosen.borrow(), [0, 1], "{what}");
+            assert_eq!(letters_in(cx, row(0.)), rest, "{what}");
+        }
+    }
+}
+
 #[gpui::test]
 fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
