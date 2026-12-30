@@ -4765,11 +4765,12 @@ fn a_fill_is_a_shape_of_its_own_under_its_outline() {
 }
 
 /// A style function's answer holds the fill in its line's colour already:
-/// a translucent line lies on no fill, which ends at its inner edge at
+/// under Qt's raster rule a translucent line lies on no fill, which ends at
+/// its inner edge at
 /// every alignment, and under an opaque one, the line as stated, the fill
 /// ends where the theme's alignment says: under the whole line at
 /// `Inside`, at its centre line at `Center`, at its inner edge at
-/// `Outside`.
+/// `Outside`. Under no raster rule the two are iced's one quad.
 #[test]
 fn a_styles_translucent_line_lies_on_no_fill() {
     let fill = Color::from_rgb(0.9, 0.9, 0.9);
@@ -4789,6 +4790,16 @@ fn a_styles_translucent_line_lies_on_no_fill() {
             let mut recorder = Recorder::default();
             let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]), align);
             paint_part(&mut recorder, edge, &look);
+            assert!(
+                matches!(recorder.0.as_slice(), [(one, own)] if one.bounds == edge
+                    && one.border == border && *own == Background::Color(fill)),
+                "{align:?}, alpha {alpha}: {:?}",
+                recorder.0
+            );
+            let mut recorder = Recorder::default();
+            crate::scale::with_raster(Some(RasterRule::QtRaster), || {
+                paint_part(&mut recorder, edge, &look);
+            });
             let [(body, _), (outline, _)] = recorder.0.as_slice() else {
                 panic!("two quads: {:?}", recorder.0)
             };
