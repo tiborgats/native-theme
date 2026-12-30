@@ -1829,6 +1829,83 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
     );
 }
 
+/// Under every preset that states neither the arrow's column nor its inset
+/// for an editable field, its arrow stands as far from the field's trailing
+/// edge as a plain drop-down's from its own and is as large, in both
+/// reading directions. Under macos the plain box's end is its button's, so
+/// only the field's own padding is told there.
+#[gpui::test]
+fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
+    use native_theme::Direction;
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let context = ThemeContext::light().with_direction(direction);
+            let r = preset_resolved(preset, &context);
+            let combo = &r.combo_box;
+            if combo.arrow_area_width.is_some() || combo.edit_arrow_inset.is_some() {
+                continue;
+            }
+            told += 1;
+            let rtl = direction == Direction::Rtl;
+            let laid = if rtl {
+                gpui_base::LayoutDirection::Rtl
+            } else {
+                gpui_base::LayoutDirection::Ltr
+            };
+            let mut app = cx.clone();
+            app.update(|cx| laid.set_global(cx));
+            let window = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(|window, cx| {
+                    let state = window.use_keyed_state("plain", cx, |window, cx| {
+                        let items = SearchableVec::new(vec!["One", "Two"]);
+                        DropDownState::new(items, vec![IndexPath::default()], window, cx)
+                    });
+                    DropDown::new(&state).id("dd").into_any_element()
+                }),
+            );
+            settle(window);
+            let plain = ends(window, ["dd", "dd-arrow"], rtl);
+            let mut app = cx.clone();
+            let (window, _) = edit_window_under(&mut app, &r);
+            settle(window);
+            let edit = ends(window, ["ec", "ec-arrow"], rtl);
+            let what = format!("{preset:?} {direction:?}");
+            assert_eq!(edit[1], plain[1], "{what}: the arrow's size");
+            let side = if rtl { 3 } else { 1 };
+            let paddings = [
+                crate::padding_of(&r.input.field(WidgetState::NONE)),
+                crate::padding_of(&r.combo_box.field(WidgetState::NONE)),
+            ]
+            .map(|sides| sides.into_iter().nth(side).flatten());
+            if paddings[0] == paddings[1] {
+                assert_eq!(edit[0], plain[0], "{what}: from the edge");
+            }
+            let padding = paddings[0].map_or(gpui_component::Size::Medium.input_px(), px);
+            assert!(
+                edit[0] >= padding,
+                "{what}: {:?} from the edge, the padding {padding:?}",
+                edit[0]
+            );
+        }
+    }
+    assert!(told > 0, "precondition");
+}
+
+/// The distance of the arrow of `field`'s selectors from the field's
+/// trailing edge, and the arrow's width.
+fn ends(cx: &mut VisualTestContext, field: [&'static str; 2], rtl: bool) -> [Pixels; 2] {
+    let [field, arrow] = field.map(|selector| bounds(cx, selector));
+    let from = if rtl {
+        arrow.left() - field.left()
+    } else {
+        field.right() - arrow.right()
+    };
+    [from, arrow.size.width]
+}
+
 /// The rows' titles in `text`'s font, one under the other, the column as
 /// wide as the widest, under `selector`.
 fn widest(text: &native_theme::TextStyle, selector: &'static str) -> gpui::Div {

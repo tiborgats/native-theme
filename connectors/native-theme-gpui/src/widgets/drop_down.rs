@@ -25,7 +25,7 @@ use gpui_component::{
     StyleSized as _, StyledExt as _, ThemeStyled as _,
 };
 use native_theme::{
-    Color, ColorSwatch, Edges, IconStated, ListQuery, MarkShape, PartStated, PartStyle,
+    Color, ColorSwatch, Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle,
     ResolvedTheme, TextStyle, WidgetState,
 };
 
@@ -2027,7 +2027,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   `combo_box.arrow_area_width` is
 ///   stated, the arrow's column lies `combo_box.edit_arrow_inset` from the
 ///   trailing edge (K250), else at the line's inner edge, the field's
-///   trailing padding between it and the text (K45).
+///   trailing padding between it and the text (K45); without a column the
+///   arrow is the field's last content, inside that padding, as a
+///   [`DropDown`]'s.
 /// * **Width:** where the application gives it none and the theme states
 ///   `combo_box.text_end_room`, `input.field`'s line and padding on the
 ///   leading side, the widest text in `input.text`'s font, as a
@@ -2036,8 +2038,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
 ///   the pointer on the column alone; its colour, where unstated, the
-///   field's text's (K160). `marks.arrow` at its size and stroke, else
-///   component's chevron. A press on the column opens or closes the list.
+///   field's text's (K160). `marks.arrow` at its size and stroke, each
+///   `combo_box.chevron`'s where unstated, else component's chevron. A
+///   press on the column opens or closes the list.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
 ///   the row's title and gives the field the focus back.
 /// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
@@ -2161,24 +2164,28 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 .arrow_area_width
                 .filter(|w| w.is_finite() && *w >= 0.0)
         });
-        // The trailing padding, and the column's distance from the trailing
+        // The trailing padding, and the arrow's distance from the trailing
         // edge, which the frame lays out no room for: `edit_arrow_inset`
-        // (K250), else the line's part inside the field on that side.
+        // (K250), else the line's part inside the field on that side, and
+        // the padding where the theme states no column, the arrow then the
+        // field's last content, as a plain drop-down's ([`themed`]).
         let (trail, band) = theme
             .map(|r| {
                 let rest = r.input.field(WidgetState::NONE);
-                let padding = crate::padding_of(&rest);
-                let bands = inside(&rest, "input.field");
-                let (trail, band) = if rtl {
-                    (padding[3].unwrap_or_default(), bands[3])
-                } else {
-                    (padding[1].unwrap_or_default(), bands[1])
-                };
+                let side = if rtl { 3 } else { 1 };
+                let at = |sides: [Option<f32>; 4]| sides.into_iter().nth(side).flatten();
+                let padding = at(crate::padding_of(&rest));
+                let band = at(inside(&rest, "input.field").map(Some)).unwrap_or_default();
                 let inset = r
                     .combo_box
                     .edit_arrow_inset
                     .filter(|inset| inset.is_finite() && *inset >= 0.0);
-                (trail, inset.unwrap_or(band))
+                let within = if framed && column.is_none() {
+                    band + padding.unwrap_or(f32::from(Size::Medium.input_px()))
+                } else {
+                    band
+                };
+                (padding.unwrap_or_default(), inset.unwrap_or(within))
             })
             .unwrap_or_default();
         let toggle = state.clone();
@@ -2227,13 +2234,11 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // component's suffix keeps its own end padding and fades a second
         // time where the field is disabled (input.rs, `Input::render`).
         let field = if framed {
-            let field = field.when(column.is_some(), |input| {
-                if rtl {
-                    input.pl(px(0.))
-                } else {
-                    input.pr(px(0.))
-                }
-            });
+            let field = if rtl {
+                field.pl(px(0.))
+            } else {
+                field.pr(px(0.))
+            };
             super::TextField::input(&input, field).trailing(suffix)
         } else {
             super::TextField::input(&input, field.suffix(suffix))
@@ -2346,16 +2351,21 @@ fn edit_arrow(
             .or_else(|| text(s).map(|text| crate::at_icon_opacity(&icon, text)))
     };
     let chevron = r.combo_box.edit_chevron(at);
-    let size = (chevron.stated.contains(IconStated::SIZE)
-        && chevron.size.is_finite()
-        && chevron.size > 0.0)
-        .then_some(chevron.size);
-    let stroke = chevron
-        .stated
-        .contains(IconStated::STROKE_WIDTH)
-        .then_some(chevron.stroke_width)
-        .flatten()
-        .filter(|w| w.is_finite() && *w > 0.0);
+    // The plain box's arrow's, where this one's is unstated.
+    let plain = r.combo_box.chevron(at);
+    let size_of = |icon: &IconStyle| {
+        (icon.stated.contains(IconStated::SIZE) && icon.size.is_finite() && icon.size > 0.0)
+            .then_some(icon.size)
+    };
+    let stroke_of = |icon: &IconStyle| {
+        icon.stated
+            .contains(IconStated::STROKE_WIDTH)
+            .then_some(icon.stroke_width)
+            .flatten()
+            .filter(|w| w.is_finite() && *w > 0.0)
+    };
+    let size = size_of(&chevron).or(size_of(&plain));
+    let stroke = stroke_of(&chevron).or(stroke_of(&plain));
     let mark = match (r.marks.arrow.as_ref(), size, stroke) {
         (Some(mark), Some(size), Some(stroke)) => {
             Some(Mark::in_text_colour(mark, px(size), px(stroke)))
