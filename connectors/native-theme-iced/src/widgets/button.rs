@@ -547,8 +547,8 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 }
 
 /// The [`ButtonLook`] of a `kind` button of `r`: in each status, unchecked
-/// and checked (`CHECKED` added for every kind), the body's shadows, the
-/// body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`
+/// and checked (`CHECKED` added for every kind), the body's shadows (a
+/// link's none), the body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`
 /// (`StyleQuery::asking`), the icon's colour and opacity where stated; the
 /// icon's size at rest where stated; the focus ring of the body at
 /// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
@@ -574,7 +574,12 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             None
         };
         Ok(StateLook {
-            shadows: shadows_of(&body, homes.shadows)?,
+            // A link has no body to cast one: the theme's is a push button's.
+            shadows: if kind == ButtonKind::Link {
+                Arc::from([])
+            } else {
+                shadows_of(&body, homes.shadows)?
+            },
             focus_line,
             align: line_align_of(&body, homes.body)?,
             inset: crate::paint::stroke_inset_of(&body, homes.body)?,
