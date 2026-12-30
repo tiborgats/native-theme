@@ -2179,9 +2179,10 @@ fn show_themed<R>(
                 // line at the last column's far edge as on every column's (each column's right
                 // edge, from right to left its left edge), across the rows only, as Breeze's
                 // (kde-more.md K256); unstated, egui_extras' own: only those between two columns.
-                // Where the columns end at the view's edge, the frame's inside or the vertical
-                // bar, no room is left for it beyond them: it lies on the last column's own last
-                // pixels, inside the view, as each of Breeze's lies in its column
+                // Where the columns end at the view's edge, the frame's inside, the table's own
+                // edge or the vertical bar, no room is left for it beyond them: it lies on the last
+                // column's own last pixels, inside the view, as each of Breeze's lies in its
+                // column
                 let half = 0.5 * column.width;
                 let far = if rtl {
                     let end = laid.left;
@@ -2193,7 +2194,10 @@ fn show_themed<R>(
                     }
                 } else {
                     let end = laid.left + laid.span(column.width);
-                    let edge = inside.right() - look.bar.get();
+                    // the table's own right edge, short of the frame's inside where nothing
+                    // stands beyond its columns: the frame ends there
+                    let table = laid_out.response.rect.right();
+                    let edge = inside.right().min(table) - look.bar.get();
                     let shown = end - laid.end_out;
                     let fills = shown <= edge + 0.5 && shown + column.width > edge;
                     if fills { edge - half } else { end + half }

@@ -832,8 +832,8 @@ fn from_right_to_left_a_drawn_tables_titles_line_follows_k454() -> TestResult {
 /// moves the body's content off by part of a device pixel, the table draws its body in the
 /// header's frame: a selected row's fill begins at the first title's left edge, its top below the
 /// header and its line by the rows above it; the grid's upright lines lie on floor(s × (X +
-/// 0.5)), X each title's right edge, the last's the line at the far edge (the measured amendments
-/// 2, item 1; K152, K256), not on the columns egui laid the cells at.
+/// 0.5)), X each title's right edge, the last's one less, the line at the far edge on its column's
+/// last pixel (the measured amendments 2, item 1; K152, K256), not on the columns egui laid the cells at.
 #[test]
 fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -918,7 +918,8 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
             above.contains(&fill_top),
             "{case}: the selected row's fill from {fill_top}, not {above:?}"
         );
-        let want = vec![column(first.right()), column(last.right())];
+        // the last on its column's own last pixel, as the columns end where the view does
+        let want = vec![column(first.right()), column(last.right() - 1.0)];
         let mut lines: Vec<f64> = rects(&out)
             .into_iter()
             .filter(|drawn| {
@@ -932,7 +933,7 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
         assert_eq!(lines, want, "{case}: the grid's upright lines");
         let own = vec![
             column(first.right() + shift.x),
-            column(last.right() + shift.x),
+            column(last.right() - 1.0 + shift.x),
         ];
         let own_fill = edges(fill.translate(shift));
         if own != want || own_fill != edges(fill) {
@@ -6810,6 +6811,74 @@ fn a_far_line_lies_inside_a_view_the_columns_fill() {
             "{direction:?}: {upright:?}, {row:?}"
         );
         assert_ne!(other, Some(far), "{direction:?}: the line between the two");
+    }
+}
+
+/// In a table as wide as its columns, which end where its view does, the same line lies on the
+/// last column's last pixel, not in the frame's padding beside the frame's own line, where the
+/// two look as one line doubled: at the end the text reads to, light and dark.
+#[test]
+fn a_far_line_of_a_table_as_wide_as_its_columns_leaves_the_frames_alone() {
+    use native_theme_egui::native_theme::Direction;
+    for (scheme, direction) in [
+        (egui::Theme::Light, Direction::Ltr),
+        (egui::Theme::Dark, Direction::Ltr),
+        (egui::Theme::Light, Direction::Rtl),
+    ] {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |c| {
+            c.with_direction(direction)
+        }));
+        ctx.set_theme(scheme);
+        let mut row = egui::Rect::NOTHING;
+        let mut show = |ui: &mut egui::Ui| {
+            Table::new(ui).show(|builder, look| {
+                look.columns(builder.vscroll(false), [tables::Column::exact(80.0); 2])
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |r| {
+                            row = rows
+                                .row(r, false, |r| {
+                                    look.each_col(r, 2, |r, _| {
+                                        r.col(|_| {});
+                                    });
+                                })
+                                .rect;
+                        });
+                    });
+            });
+        };
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), &mut show);
+        }
+        let out = pass(&ctx, idle(), &mut show);
+        let case = format!("{scheme:?} {direction:?}");
+        let mut upright: Vec<f32> = flat(&out.shapes)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x => Some(a.x),
+                _ => None,
+            })
+            .collect();
+        upright.sort_by(f32::total_cmp);
+        upright.dedup();
+        assert_eq!(upright.len(), 2, "{case}: {upright:?} in {row:?}");
+        // the frame's own line, a stroked box round the rows
+        let frame = rects(&out)
+            .into_iter()
+            .find(|r| r.stroke.width > 0.0 && r.rect.contains_rect(row))
+            .map(|r| r.rect);
+        let gap = |rect: egui::Rect| {
+            if direction == Direction::Rtl {
+                upright.first().map(|x| x - 0.5 - rect.left())
+            } else {
+                upright.last().map(|x| rect.right() - (x + 0.5))
+            }
+        };
+        assert_eq!(gap(row), Some(0.0), "{case}: {upright:?} in {row:?}");
+        assert!(
+            frame.and_then(gap).is_some_and(|gap| gap >= 1.0),
+            "{case}: {upright:?} in the frame {frame:?}"
+        );
     }
 }
 
