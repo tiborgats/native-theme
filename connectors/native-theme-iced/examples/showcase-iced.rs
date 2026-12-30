@@ -24257,10 +24257,7 @@ fn aw_badge_info(state: &State) -> String {
             state,
             "styles::aw::badge(Information)",
             native_theme_iced::styles::aw::badge(next, StatusKind::Information),
-            (
-                "iced_aw::style::badge::primary",
-                iced_aw::style::badge::primary,
-            ),
+            ("iced_aw::style::badge::info", iced_aw::style::badge::info),
             aw_badge_inks,
             &[(
                 AwStatus::Active,

@@ -461,8 +461,11 @@ impl BoxSource {
 }
 
 /// [`crate::styles::aw::badge`] of what it reads: the badge's box and its
-/// label's colour.
+/// label's colour, over `iced`, `iced_aw`'s style of the badge's kind, under
+/// the pointer as at rest: its `success` and `danger` take the primary
+/// colour there, and the kind would be lost.
 pub(crate) fn badge_from(
+    iced: fn(&Theme, Status) -> iced_aw::style::badge::Style,
     b: &BoxSource,
     label: Option<Color>,
 ) -> impl Fn(&Theme, Status) -> iced_aw::style::badge::Style + Clone + use<> {
@@ -471,7 +474,11 @@ pub(crate) fn badge_from(
     let b = *b;
 
     move |theme, status| {
-        let iced = iced_aw::style::badge::primary(theme, status);
+        let status = match status {
+            Status::Hovered => Status::Active,
+            status => status,
+        };
+        let iced = iced(theme, status);
         let background = b.background.map_or(iced.background, Background::Color);
         Style {
             background,

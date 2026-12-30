@@ -1399,6 +1399,8 @@ A `Badge` takes its fill, line, corners and label colour from
 the line under kde-breeze, where `Badge::padding` takes one number for all
 four sides: wrap the label in a padded container) and its label's font are the
 application's. The pill is a badge's of one line: the style is told no height.
+Where the theme states no badge (every bundled preset but `kde-breeze`) it is
+`iced_aw`'s own of the kind: `badge::info`, `success`, `warning`, `danger`.
 The pickers draw their arrows and the marks of their buttons in `iced_aw`'s own
 font, which the application loads: `.font(iced_aw::ICED_AW_FONT_BYTES)` on its
 `iced::application`. `widgets::date_picker(r, picker)` lays a `DatePicker` by

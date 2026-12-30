@@ -4158,8 +4158,9 @@ fn badge_style_for_every_kind() -> TestResult {
 }
 
 /// Where the theme states no group box and no badge, as every preset but
-/// kde-breeze does, the frame and the badge are `iced_aw`'s own in every
-/// status.
+/// kde-breeze does, the frame is `iced_aw`'s own, and the badge of each kind
+/// `iced_aw`'s own of that kind in every status, under the pointer as at
+/// rest: no two kinds are alike.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn every_function_with_the_parts_unstated() -> TestResult {
@@ -4181,9 +4182,33 @@ fn every_function_with_the_parts_unstated() -> TestResult {
             "{preset:?}"
         );
         for status in AW_STATUSES {
-            let ours = super::aw::badge(&r, StatusKind::Error)?(&theme, status);
-            let own = iced_aw::style::badge::primary(&theme, status);
-            assert_eq!(format!("{ours:?}"), format!("{own:?}"), "{preset:?}");
+            use iced_aw::style::{Status, badge};
+            let at_rest = match status {
+                Status::Hovered => Status::Active,
+                status => status,
+            };
+            let mut fills = Vec::new();
+            for (kind, own) in [
+                (
+                    StatusKind::Error,
+                    badge::danger as fn(&iced_core::Theme, Status) -> badge::Style,
+                ),
+                (StatusKind::Warning, badge::warning),
+                (StatusKind::Success, badge::success),
+                (StatusKind::Information, badge::info),
+            ] {
+                let ours = super::aw::badge(&r, kind)?(&theme, status);
+                let own = own(&theme, at_rest);
+                assert_eq!(
+                    format!("{ours:?}"),
+                    format!("{own:?}"),
+                    "{preset:?} {kind:?}"
+                );
+                fills.push(format!("{:?}", ours.background));
+            }
+            fills.sort();
+            fills.dedup();
+            assert_eq!(fills.len(), 4, "{preset:?} {status:?}: each kind its own");
         }
     }
     assert!(unstated > 0);

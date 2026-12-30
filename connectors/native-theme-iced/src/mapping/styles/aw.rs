@@ -563,8 +563,9 @@ fn popover_source(r: &ResolvedTheme) -> Mapped<BoxSource> {
 /// the badge's edge) and its label's font (`badge.label`'s) are the
 /// application's calls.
 ///
-/// A value the theme leaves unstated is `iced_aw`'s own in the status
-/// (`badge::primary`; spec §10, rule 0).
+/// A value the theme leaves unstated is `iced_aw`'s own for the kind
+/// (`badge::info`, `success`, `warning`, `danger`; spec §10, rule 0), under
+/// the pointer as at rest.
 ///
 /// # Errors
 ///
@@ -583,7 +584,16 @@ pub fn badge(
             "badge.container.corners",
         ],
     )?;
+    use iced_aw::style::badge;
+    let own = match kind {
+        StatusKind::Error => badge::danger,
+        StatusKind::Warning => badge::warning,
+        StatusKind::Success => badge::success,
+        // `Information`, and a kind added to the non-exhaustive enum.
+        _ => badge::info,
+    };
     Ok(old::badge_from(
+        own,
         &container,
         text_color_of(&r.badge.label(kind)),
     ))
