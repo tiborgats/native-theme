@@ -392,7 +392,8 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// or [`on_close_window`](Self::on_close_window)'s. The window's icon of the
 /// layout is the application's child, [`window_icon`](crate::icons::window_icon).
 /// The children stand between the two ends, spaced as gpui-component's bar
-/// spaces them (`justify_between`).
+/// spaces them (`justify_between`): one group at the start and one at the
+/// end, so the icon and the title are given as one child.
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour

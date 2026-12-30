@@ -297,8 +297,9 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 Where the theme places the window's icon in the title bar (kde-breeze's
 `window.window_icon_rule`, KWin's Breeze decoration), `icons::window_icon`
-gives the element to put first in `widgets::TitleBar` (last from right to left in the
-title bar's direction, `ThemeContext::title_bar_direction`), from the application's icon
+gives the element to put before the title in `widgets::TitleBar` (after it from right to
+left in the title bar's direction, `ThemeContext::title_bar_direction`), the two in one child
+as high as the bar, which spreads its children; from the application's icon
 converted once with `icons::WindowIcon::new`, from its theme icon with
 `WindowIcon::named` (a monochrome one drawn in `window.caption_icon(WindowIcon).color`,
 the inactive window's from the theme resolved for one), or the rule's own for a window

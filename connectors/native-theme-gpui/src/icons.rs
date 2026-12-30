@@ -1848,8 +1848,8 @@ fn window_icon_place_of(
 /// The window's icon for the leading end of gpui-component's `TitleBar`,
 /// where the theme `r` places one there (its `window.window_icon_rule` is
 /// `KWinDecoration` and its `caption_layout`'s leading end starts with
-/// `WindowIcon`): give it as
-/// the bar's first child, or its last from right to left in the title
+/// `WindowIcon`): give it in one child with the title, as high as the bar
+/// (which spreads its children), before the title, or after it from right to left in the title
 /// bar's direction
 /// ([`ThemeContext::title_bar_direction`](native_theme::ThemeContext::title_bar_direction),
 /// K972). The box is `window.caption_button(WindowIcon)`'s

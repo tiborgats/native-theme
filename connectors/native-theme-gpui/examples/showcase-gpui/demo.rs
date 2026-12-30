@@ -375,6 +375,30 @@ fn window_icon_lead(
     }
 }
 
+/// The window's icon `lead` and the title `label` as one child of a title
+/// bar, at its start: the icon first, last from right to left in the title
+/// bar's direction. gpui-component's bar and the connector's spread their
+/// children (title_bar.rs, `justify_between`), which would part the two.
+fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
+    let rtl = title_bar_rtl(cx);
+    let (first, last) = if rtl { (None, lead) } else { (lead, None) };
+    div()
+        .debug_selector(|| "title-bar-title".into())
+        .flex()
+        .flex_row()
+        .items_center()
+        // The icon stands at its margin from the bar's top.
+        .h_full()
+        .min_w_0()
+        .when(rtl, |title| title.ml_auto())
+        .children(first)
+        // Plain text, not a Label: `Label::render` sets `foreground` on its own
+        // element (label.rs:244), which would hide the title-bar font's colour
+        // `native_theme_gpui::geometry::title_bar` gives the bar.
+        .child(label)
+        .children(last)
+}
+
 /// A `TitleBar` refined by `native_theme_gpui::geometry::title_bar`, reading `label`,
 /// holding the application's menus (`app_menus`) where the platform has no
 /// menu bar of its own and the bar is not the window manager's own
@@ -437,27 +461,15 @@ pub(crate) fn title_bar(
         None => bar_info,
     };
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
-    let (first, last) = if title_bar_rtl(cx) {
-        (None, lead)
-    } else {
-        (lead, None)
-    };
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        // The window's icon first, where the theme places one there; last
-        // from right to left in the title bar's direction.
-        .children(first)
-        // Plain text, not a Label: `Label::render` sets `foreground` on its own
-        // element (label.rs:244), which would hide the title-bar font's colour
-        // `native_theme_gpui::geometry::title_bar` just gave the bar.
-        .child(label)
+        .child(icon_and_title(cx, lead, label))
         .when(holds_menus, |bar| {
             bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        })
-        .children(last);
+        });
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 
@@ -1640,18 +1652,7 @@ pub(crate) fn title_bar_sample(
         &mut bar_info,
     );
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
-    // The window's icon first, as in the window's own title bar; last from
-    // right to left in the title bar's direction.
-    let (first, last) = if title_bar_rtl(cx) {
-        (None, lead)
-    } else {
-        (lead, None)
-    };
-    let bar = bar
-        .children(first)
-        // Plain text, as in the window's own title bar.
-        .child(label)
-        .children(last);
+    let bar = bar.child(icon_and_title(cx, lead, label));
     div().relative().child(bar).child(
         div()
             .info(ui, id, bar_info)

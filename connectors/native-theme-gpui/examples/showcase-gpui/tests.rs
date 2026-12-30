@@ -2138,6 +2138,17 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
         px(height),
         "the bar at the stated height"
     );
+    // The title begins where the icon's margin ends, at the bar's start,
+    // though the bar spreads its children.
+    let bar = bounds_of(&mut cx, LAYOUT_TITLE_BAR);
+    let title = bounds_of(&mut cx, "title-bar-title");
+    assert!(bar.contains(&title.center()), "the sample's title");
+    assert_eq!(title.left(), bar.left(), "the icon and the title together");
+    assert!(
+        title.right() < bar.center().x,
+        "the title ends at {:?} in {bar:?}",
+        title.right()
+    );
     let none = place(&mut cx, "adwaita", 16);
     assert!(none.is_none(), "adwaita places no icon: {none:?}");
 }
