@@ -231,7 +231,7 @@ colours); a difference `docs/showcase-exceptions.toml` lists no reason for
 fails the script, which keeps the directory for the comparator's `--merge`;
 a screenshot step that fails removes it, naming it.
 
-Its last step runs `update_compatibility.sh run` (below), which needs the network,
+Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run` (below), which needs the network,
 runs every connector's tests, clippy and documentation on the newest upstream
 releases, runs `check_widget_coverage.py` (Python 3.11+), and rewrites
 `docs/COMPATIBILITY.toml` and the Verified line in the connector READMEs. A
@@ -242,6 +242,23 @@ dbus-monitor, dbus-send, Python 3.11+, Pillow, ImageMagick 7, network access
 
 ```sh
 ./scripts/generate_assets_release.sh
+```
+
+## generate_assets_finish.sh
+
+The last part of `generate_assets_release.sh`, which calls it: waits for the
+CI screenshots run, downloads its captures, writes the provenance stamp and
+runs `update_compatibility.sh run`. By hand it finishes a pipeline that stopped
+there, without capturing again: where a CI job failed for no fault of the commit
+(no macOS runner took it, say), rerun that job and give this script the run's
+id. It refuses a run that built another commit than HEAD, and Linux captures
+older than the run.
+
+Requires: gh CLI (authenticated), network access
+
+```sh
+gh run rerun <run id> --failed
+./scripts/generate_assets_finish.sh <run id>
 ```
 
 ## update_provenance.sh
