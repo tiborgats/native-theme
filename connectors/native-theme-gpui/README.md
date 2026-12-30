@@ -18,8 +18,10 @@ switches:
 - **All 140 `ThemeColor` fields**, including all 28 `button*` fields so buttons
   keep native solid surfaces rather than upstream's tinted house style. A
   colour the theme does not state is `gpui-component`'s own: its own value
-  (`muted`, `magenta`, `cyan`, and `overlay` where no scrim is stated) or its
-  own formula over the stated colours (the hover and pressed fills, the
+  (`magenta`, `cyan`, and `overlay` where no scrim is stated), its own step
+  over the stated colours (`muted`, as far from the window's fill toward its
+  text as `gpui-component`'s own lies) or its
+  own formula over them (the hover and pressed fills, the
   `_light` hues, a selected row's line, the drag and drop colours, the group
   box and description list fills).
 - **Fonts, radii, focus ring, caret blink, and timings**: families,

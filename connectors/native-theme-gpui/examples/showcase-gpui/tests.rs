@@ -31427,8 +31427,8 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
         "toolbar.button_icon",
         "native-theme-gpui/widgets/button.rs:340",
     );
-    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
-    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
+    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:994");
+    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1041");
     // gpui-component's of a variant the theme has no rule for.
     const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:49");
     const OUTLINED_LABEL: Leaf = (
