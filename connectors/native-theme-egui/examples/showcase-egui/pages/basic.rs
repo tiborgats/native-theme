@@ -1622,7 +1622,7 @@ fn icon_buttons(
                         [
                             look.fill_note("toolbar.button(CHECKED).fill"),
                             look.text_note(
-                                "toolbar.button_label(CHECKED).color, else \
+                                "toolbar.button_label(CHECKED).color, else, over a stated fill, \
                                  button.label(CHECKED).color",
                             ),
                         ]
@@ -1731,20 +1731,21 @@ fn icon_buttons(
 /// `r`, each asked with the checked flag alone and `None` where no rule states it, as the widgets
 /// crate's tool button reads them at rest: the fill `toolbar.button(CHECKED).fill`, the
 /// toolbar's checked fill, and the text colour `toolbar.button_label(CHECKED).color`, the
-/// toolbar's checked label, where a rule states it, else `button.label(CHECKED).color`, the
-/// checked button text (the table of homes' `toolbar.button_checked_background` and
-/// `button.checked_text_color`), as iced's tool button letters it
+/// toolbar's checked label, where a rule states it, else, over a stated fill,
+/// `button.label(CHECKED).color`, the checked button text (the table of homes'
+/// `toolbar.button_checked_background` and `button.checked_text_color`), as iced's tool button
+/// letters it
 /// (`styles::toolbar_button_from`). Neither falls back to a state other than the checked one:
 /// what the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own
 /// selected button's, as the toggle's ([`toggle_on_at`], 0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
+    let fill = r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED)));
     ToggleOn {
-        fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
+        fill,
         text: r.and_then(|r| {
+            let push = || native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED));
             native_theme_egui::state_text_color_of(&r.toolbar.button_label(NtState::CHECKED))
-                .or_else(|| {
-                    native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED))
-                })
+                .or_else(|| fill.and_then(|_| push()))
         }),
     }
 }

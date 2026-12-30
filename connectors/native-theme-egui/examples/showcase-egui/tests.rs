@@ -20290,15 +20290,16 @@ fn the_widget_buttons_routes_name_what_the_widget_draws() {
             format!(
                 "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the \
                  tool button in it while on, in every state, where a rule for CHECKED states it \
-                 and the toolbar states the label's colour neither at rest while on nor in the \
-                 state drawn ({call})"
+                 and the toolbar states the fill, and the label's colour neither at rest while on \
+                 nor in the state drawn ({call})"
             ),
         ),
         (
             "basic.icons.edit.label",
             "toolbar.button_label(HOVER|CHECKED).color",
             format!(
-                "{}, or button.label(CHECKED).color where a rule for CHECKED states it ({call})",
+                "{}, or, over a fill the toolbar states, button.label(CHECKED).color where a rule \
+                 for CHECKED states it ({call})",
                 lays(
                     "Tool",
                     "the label's colour",
@@ -25617,6 +25618,34 @@ fn a_disabled_tab_looks_disabled() -> Result<(), String> {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(silent > 0, "every preset dims its disabled tabs");
+    Ok(())
+}
+
+/// Over every preset the fill and the text of the tool bar's edit switch while on have one source
+/// (`pages::basic::edit_look`): the push button's checked text only over the toolbar's own fill,
+/// else both egui's selection's (material-3).
+#[test]
+fn the_edit_switchs_fill_and_text_have_one_source() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut own = Vec::new();
+    for &preset in native_theme::Preset::ALL {
+        for ctx in [
+            native_theme::ThemeContext::light(),
+            native_theme::ThemeContext::dark(),
+        ] {
+            let r = native_theme::Theme::preset(preset).resolve(&ctx);
+            let look = crate::pages::basic::edit_look(Some(&r));
+            if look.fill.is_some() {
+                continue;
+            }
+            own.push(preset);
+            let stated =
+                native_theme_egui::state_text_color_of(&r.toolbar.button_label(S::CHECKED));
+            assert_eq!(look.text, stated, "{preset:?}: the toolbar's or none");
+        }
+    }
+    let material = native_theme::Preset::Material3;
+    assert!(own.contains(&material), "the case: {own:?}");
     Ok(())
 }
 

@@ -12,8 +12,8 @@ use crate::slider::{RangeSlider, TickSide};
 use crate::table::{Sort, Table};
 use crate::{menu, reads};
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStyle, TextStyle,
-    WidgetState as S,
+    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, TextStated,
+    TextStyle, WidgetState as S,
 };
 
 type Color = egui::Color32;
@@ -214,6 +214,12 @@ fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Op
         faded: if kept { label.rest } else { label.faded },
         ..label
     });
+    // a tool button that is on takes the scope's fill and label where the toolbar states neither
+    let scopes = tool && on && {
+        let (body, text) = (look(held), words(held));
+        !body.from_state.contains(PartStated::FILL) && !text.from_state.contains(TextStated::COLOR)
+    };
+    let label = label.filter(|_| !scopes);
     let mut parts = vec![
         label,
         icon(held, |state| match tool {

@@ -1160,7 +1160,8 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
         return Some(format!(
             "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the tool \
              button in it while on, in every state, where a rule for CHECKED states it and the \
-             toolbar states the label's colour neither at rest while on nor in the state drawn \
+             toolbar states the fill, and the label's colour neither at rest while on nor in the \
+             state drawn \
              ({WIDGET_BUTTON_CALL})"
         ));
     }
@@ -1281,7 +1282,8 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
         }
     };
     let fallback = if tool && checked && part.ends_with("label") {
-        ", or button.label(CHECKED).color where a rule for CHECKED states it"
+        ", or, over a fill the toolbar states, button.label(CHECKED).color where a rule for \
+         CHECKED states it"
     } else {
         ""
     };
