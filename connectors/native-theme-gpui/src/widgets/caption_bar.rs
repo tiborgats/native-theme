@@ -416,6 +416,11 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// out are left out. A translucent fill or glyph is laid over the bar's
 /// fill, as KWin lays it.
 ///
+/// In a full-screen window nothing of the bar is drawn, its children
+/// included, and it takes no room where the theme states
+/// `window.fullscreen_title_bar` `false` (kde-breeze, kde-more.md K107),
+/// whoever decorates the window; elsewhere it stays, as gpui-component's.
+///
 /// Under a theme that states no layout, a property the button does not
 /// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
 /// is gpui-component's bar with its own controls (on Linux laid out by
@@ -510,6 +515,13 @@ impl ParentElement for TitleBar {
 
 impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let none_at_fullscreen = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.window.fullscreen_title_bar)))
+            .flatten()
+            == Some(false);
+        if none_at_fullscreen && window.is_fullscreen() {
+            return gpui::Empty.into_any_element();
+        }
         let own = cfg!(target_os = "linux")
             && matches!(window.window_decorations(), Decorations::Client { .. });
         let maximized = window.is_maximized();

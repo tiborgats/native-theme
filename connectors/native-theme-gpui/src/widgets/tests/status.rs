@@ -3116,6 +3116,52 @@ fn invalid_title_text() -> native_theme::OsColors {
     colours
 }
 
+/// K107: in a full-screen window the title bar draws nothing and takes no
+/// room where the theme states `window.fullscreen_title_bar` `false`, its
+/// window decorated by itself or by the system, and stands there again after;
+/// elsewhere it stays.
+#[gpui::test]
+fn a_full_screen_window_has_no_title_bar_where_the_theme_says_so(cx: &mut TestAppContext) {
+    let mut gone = 0;
+    for &preset in Preset::ALL {
+        for client in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let hides = r.window.fullscreen_title_bar == Some(false);
+            gone += usize::from(hides);
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    let title = div().debug_selector(|| "bars-title".into()).child("Title");
+                    div()
+                        .w(px(640.))
+                        .debug_selector(|| "bars-place".into())
+                        .child(crate::widgets::TitleBar::new().child(title))
+                        .into_any_element()
+                }),
+            );
+            if client {
+                let handle = cx.update(|window, _| window.window_handle());
+                let tiling = gpui::Tiling::default();
+                cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+            }
+            for full in [false, true, false] {
+                if cx.update(|window, _| window.is_fullscreen()) != full {
+                    cx.update(|window, _| window.toggle_fullscreen());
+                }
+                cx.update(|window, _| window.refresh());
+                redraw(cx);
+                let what = format!("{preset:?}, client {client}, full screen {full}");
+                let shown = !(full && hides);
+                assert_eq!(cx.debug_bounds("bars-title").is_some(), shown, "{what}");
+                let room = bounds(cx, "bars-place").size.height;
+                assert_eq!(room > px(0.), shown, "{what}: {room:?} high");
+            }
+        }
+    }
+    assert!(gone > 0, "precondition: a preset states it");
+}
+
 /// The connector's title bar of `r` in a window that draws its own
 /// decoration, given the system's colours `colours` where some.
 #[cfg(target_os = "linux")]

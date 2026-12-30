@@ -49,8 +49,12 @@ pub fn title_bar(
         ),
         _ => "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)".to_string(),
     };
-    title_bar_notes(info, native, inactive)
-    .instance("window", window)
+    let info = title_bar_notes(info, native, inactive);
+    let info = match native.and_then(|r| r.window.fullscreen_title_bar) {
+        Some(false) if cfg!(feature = "widgets") => info.config("full screen", "the connector's widgets::TitleBar draws no bar in a full-screen window: window.fullscreen_title_bar is false (kde-more.md K107)"),
+        _ => info,
+    };
+    info.instance("window", window)
     .instance(
         "label",
         format!("\"{label}\", this crate's name and version: the same string, WINDOW_TITLE, is the title the OS shows and the one the Windows screenshot capture finds the window by. The installed preset and colour mode are in the status bar. Plain text rather than a Label: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour native_theme_gpui::geometry::title_bar gives the bar"),
