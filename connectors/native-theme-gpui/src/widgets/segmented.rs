@@ -114,7 +114,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// ([`SEGMENT_HEIGHT`] where unstated). A disabled segment's parts, and a
 /// disabled control's track and lines too, are each dimmed once by
 /// `segmented_control.disabled_opacity` where the theme states no other look
-/// for them at `DISABLED`.
+/// for them at `DISABLED`. A disabled segment answers the pointer only where
+/// the theme states `button.interaction`, as gpui-component's takes no
+/// hover.
 ///
 /// **Row.** Neighbours lie `segment_gap` apart, a negative gap their overlap
 /// (KDE: their lines share a column, kde-more.md K19); where it is unstated
@@ -357,7 +359,13 @@ impl RenderOnce for SegmentedControl {
                 };
                 let part = |s: WidgetState| dim.part(s, stated);
                 let label = |s: WidgetState| dim.text(s, |s| r.segmented_control.label(s));
-                let parts = FrameParts::of(state, part);
+                // Under Qt's buttons a disabled segment answers the pointer
+                // as they do; elsewhere not, as gpui-component's disabled tab.
+                let parts = if state.contains(WidgetState::DISABLED) && !qt {
+                    FrameParts::inert(state, false, part)
+                } else {
+                    FrameParts::of(state, part)
+                };
                 let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
                 let selected_or = |own: Option<Hsla>, upstream: Hsla| {

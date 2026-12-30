@@ -1386,10 +1386,84 @@ fn a_disabled_fields_decoration_is_dimmed_once(cx: &mut TestAppContext) {
     }
 }
 
-/// Where the side bar is gpui-component's own, under a theme that fades
-/// nothing too (windows-11, macos, material-3), its disabled row is lettered
-/// in `colors.window.foreground_muted`, as gpui-component letters it. That
-/// is material-3's enabled row's colour as well.
+/// Under every preset but kde-breeze, whose views' and controls'
+/// `interaction` says that Qt's disabled widgets answer the pointer, no part
+/// of a disabled widget changes its colour under it, as gpui-component's
+/// disabled parts do not; kde-breeze's do still.
+#[gpui::test]
+fn a_disabled_widget_answers_no_pointer_but_where_the_theme_says(cx: &mut TestAppContext) {
+    let (mut faults, mut answered) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            for case in CASES {
+                // Its bar is enabled.
+                if case.widget == "breadcrumb item" {
+                    continue;
+                }
+                let mut app = lettered(cx);
+                app.update(|cx| cx.set_reduce_motion(true));
+                let draw = case.draw;
+                let cx = window_with_preset_resolved(
+                    &mut app,
+                    &r,
+                    Box::new(move |window, cx| {
+                        let widget = draw(true, window, cx);
+                        div()
+                            .w(px(300.))
+                            .p(px(10.))
+                            .child(widget)
+                            .into_any_element()
+                    }),
+                );
+                let mut at = |x: f32, y: f32| {
+                    let at = gpui::point(px(x), px(y));
+                    cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                    for _ in 0..2 {
+                        cx.run_until_parked();
+                        crate::widgets::frame::take_paths();
+                        repaint(cx);
+                    }
+                    let mut colours: Vec<String> = painted(cx)
+                        .iter()
+                        .map(|(k, c)| format!("{k:?} {}", hex(*c)))
+                        .collect();
+                    let paths = crate::widgets::frame::take_paths().into_iter();
+                    colours.extend(paths.map(|(_, _, c)| hex(c)));
+                    colours
+                };
+                let rest = at(599., 1.);
+                let spots = [20., 45., 120., 200., 287.]
+                    .into_iter()
+                    .flat_map(|x| [14., 25., 42., 65., 90.].map(|y| (x, y)));
+                let lit = spots.into_iter().find(|(x, y)| at(*x, *y) != rest);
+                if let Some(spot) = lit {
+                    let what = format!("{preset:?} {:?}, {}", ctx.scheme, case.widget);
+                    if preset == Preset::KdeBreeze {
+                        answered.push(case.widget);
+                    } else {
+                        faults.push(format!("{what} at {spot:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    // Its disabled tabs and scroll bars look under the pointer as at rest.
+    for widget in [
+        "segmented control",
+        "list row",
+        "checkable list row",
+        "side bar",
+        "table",
+    ] {
+        assert!(
+            answered.contains(&widget),
+            "kde-breeze: {widget}: {answered:?}"
+        );
+    }
+}
+
 /// Under every preset each letter, mark and arrow of a disabled widget is
 /// told from the enabled one's: by the theme's rule for `DISABLED`, by its
 /// opacity, or where it states neither (material-3, windows-11, macos) by

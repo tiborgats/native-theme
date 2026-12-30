@@ -16,6 +16,7 @@ use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt a
 use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
 
 use super::dim::Dim;
+use super::frame::under_pointer;
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
@@ -140,7 +141,8 @@ impl ExpanderLook {
         PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
         let font = dim.text(state, |s| e.header_label(s));
         let arrow = dim.icon(state, |s| e.arrow(s));
-        let hovered = dim.icon(state | WidgetState::HOVER, |s| e.arrow(s));
+        let pointed = under_pointer(state, disabled_answers(r));
+        let hovered = dim.icon(pointed, |s| e.arrow(s));
         Ok(Self {
             line: stated(
                 crate::stroke_color_of(&container),
@@ -169,10 +171,7 @@ impl ExpanderLook {
                 .then_some(arrow.stroke_width)
                 .flatten(),
             mark: r.marks.arrow.clone(),
-            hover: crate::state_fill_of(
-                &e.header(state | WidgetState::HOVER),
-                "expander.header(HOVER).fill",
-            )?,
+            hover: crate::state_fill_of(&e.header(pointed), "expander.header(HOVER).fill")?,
             header_height: header.min_size[1],
             padding: crate::padding_of(&header),
             arrow_side: e.arrow_side,
@@ -189,10 +188,18 @@ impl ExpanderLook {
 fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FrameParts {
     let part = |s| r.expander.header(s);
     if state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(state, |s| Dim::of(r).part(s, part))
+        FrameParts::inert(state, disabled_answers(r), |s| Dim::of(r).part(s, part))
     } else {
         FrameParts::of(state, part)
     }
+}
+
+/// Whether a disabled expander's title row answers the pointer
+/// ([`under_pointer`]): `expander` has no `interaction` of its own, and the
+/// row is pressed as a button is, so where the theme states
+/// `button.interaction` (kde-breeze).
+fn disabled_answers(r: &native_theme::ResolvedTheme) -> bool {
+    r.button.interaction.is_some()
 }
 
 /// `value`, read at the theme's `home`: the expander draws upstream's own
@@ -325,8 +332,10 @@ impl Expander {
 
     /// Whether the whole expander is disabled: its frame, title rows,
     /// titles and arrows are asked `DISABLED`, the row under the pointer
-    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
-    /// states it no disabled look of its own, and no row opens, closes or takes the focus. What its
+    /// `HOVER` too where the theme states `button.interaction` (kde-breeze;
+    /// the expander has none of its own), each dimmed by
+    /// `colors.disabled_opacity` where the theme states it no disabled look
+    /// of its own, and no row opens, closes or takes the focus. What its
     /// items hold is the caller's to disable.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {

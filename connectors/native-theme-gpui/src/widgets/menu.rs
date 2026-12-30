@@ -3632,8 +3632,9 @@ impl MenuBar {
 
     /// Disables the bar or enables it again. A disabled bar asks its fill
     /// and every title with `DISABLED`, a title under the pointer with
-    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
-    /// states it no disabled look, and opens no menu; one open is closed.
+    /// `HOVER` too where the theme states `menu.interaction` (kde-breeze),
+    /// each dimmed by `colors.disabled_opacity` where the theme states it no
+    /// disabled look, and opens no menu; one open is closed.
     pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
         if disabled && self.held().is_some() {
             self.close(window, cx);
@@ -3937,12 +3938,19 @@ impl MenuBar {
             true => r.menu.item(state),
             false => bar.item(state),
         };
-        let label = |state| match as_row {
-            true => r.menu.item_label(state),
-            false => bar.item_label(state),
+        let label = |state| {
+            Dim::of(r).label(state, |state| match as_row {
+                true => r.menu.item_label(state),
+                false => bar.item_label(state),
+            })
         };
-        // A disabled menu row does not answer the pointer.
-        let hovered = if disabled && as_row { state } else { hovered };
+        // A disabled menu row does not answer the pointer, a disabled title
+        // of the bar's own look only where the theme states how menus behave.
+        let hovered = if disabled && (as_row || r.menu.interaction.is_none()) {
+            state
+        } else {
+            hovered
+        };
         // A disabled title has no gpui-component fill to keep: its ghost
         // Button does not answer the pointer disabled.
         let stated = disabled

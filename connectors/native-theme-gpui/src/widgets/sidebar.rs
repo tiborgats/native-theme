@@ -13,12 +13,15 @@ use gpui::{
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
 use native_theme::{
-    IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    WidgetState,
 };
 
 use super::button::bands_inside;
 use super::dim::Dim;
-use super::frame::{FramePointer, or_rounded, padding_inside, pointer_area};
+use super::frame::{
+    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+};
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
 use super::{
@@ -192,8 +195,10 @@ impl Sidebar {
 
     /// Whether the whole sidebar is disabled: each part is drawn at its
     /// state with DISABLED, the chosen item at DISABLED and SELECTED, and
-    /// the item under the pointer with HOVER, as Qt draws a disabled view;
-    /// where the theme states a part's look with DISABLED as without it,
+    /// the item under the pointer with HOVER, as Qt draws a disabled view,
+    /// only where the theme states `sidebar.interaction` (kde-breeze), as
+    /// gpui-component's disabled item takes no hover style; where the theme
+    /// states a part's look with DISABLED as without it,
     /// `colors.disabled_opacity` dims the part, an item's icon with its
     /// label.
     /// It takes no press, no wheel and no focus.
@@ -552,8 +557,9 @@ impl ItemLook {
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
         let item = |at| or_rounded(s.item(at), r.layout.corner_radius);
+        let answers = s.interaction.is_some();
         let parts = if state.contains(WidgetState::DISABLED) {
-            FrameParts::inert(state, |at| Dim::of(r).part(at, item))
+            FrameParts::inert(state, answers, |at| Dim::of(r).part(at, item))
         } else {
             FrameParts::pointed(state, item)
         };
@@ -563,9 +569,12 @@ impl ItemLook {
             crate::text_color(&label, "sidebar.item_label.color")
         };
         let style = s.item_icon(state);
-        let on = state.difference(WidgetState::DISABLED);
-        let enabled = [colour(on)?, colour(on | WidgetState::HOVER)?];
-        let (colour, hovered) = (colour(state)?, colour(state | WidgetState::HOVER)?);
+        let pointed = under_pointer(state, answers);
+        let enabled = [
+            colour(state.difference(WidgetState::DISABLED))?,
+            colour(pointed.difference(WidgetState::DISABLED))?,
+        ];
+        let (colour, hovered) = (colour(state)?, colour(pointed)?);
         let icon = |text| {
             if style.stated.contains(IconStated::COLOR) {
                 crate::icon_color(&style)

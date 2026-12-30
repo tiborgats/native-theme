@@ -30,7 +30,7 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
+use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
 use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
@@ -68,7 +68,8 @@ pub struct DropDownLook {
     pub field: FrameParts,
     /// `combo_box.label(state).color`.
     label: Hsla,
-    /// `combo_box.label(state | HOVER).color`, the label's where unstated.
+    /// `combo_box.label(state | HOVER).color`, the label's where unstated;
+    /// a disabled trigger's keeps its own but under `combo_box.interaction`.
     hover_label: Hsla,
     /// `combo_box.placeholder(state).color` (kde-more.md K820), else
     /// `input.placeholder(state).color`.
@@ -120,7 +121,8 @@ impl DropDownLook {
         PartFrame::answering("look", &field, "combo_box.field")?;
         let label_at = |s| crate::text_color_of(&dim.text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
-        let hover_label = label_at(state | WidgetState::HOVER).unwrap_or(label);
+        let pointed = under_pointer(state, r.combo_box.interaction.is_some());
+        let hover_label = label_at(pointed).unwrap_or(label);
         let chevron = r.combo_box.chevron(state);
         let (chevron_colour, hover_chevron) = chevron_colours(r, state, dim);
         let size = (chevron.stated.contains(IconStated::SIZE)
@@ -1268,7 +1270,8 @@ impl DropRow {
     /// pointer's row, laid `highlight_margin` inside it, the content over it
     /// in `list.item_label`'s font and colour. A disabled row is never the
     /// current one, and a held button changes nothing on it (kde-more.md
-    /// K213, K214). Where gpui cannot draw the highlight the content lies in
+    /// K213, K214); where the theme states no `list.interaction` it does not
+    /// answer the pointer. Where gpui cannot draw the highlight the content lies in
     /// a [`ListRow`], gpui-component's then.
     fn coloured(self, r: &ResolvedTheme, swatch: ColorSwatch, window: &Window) -> AnyElement {
         let height = row_height(r, true).map(px).unwrap_or_else(|| {
@@ -1280,16 +1283,12 @@ impl DropRow {
             (false, true) => WidgetState::SELECTED,
             (false, false) => WidgetState::NONE,
         };
-        let held = if self.disabled {
-            WidgetState::HOVER
-        } else {
-            WidgetState::HOVER | WidgetState::PRESSED
-        };
+        let answers = r.list.interaction.is_some();
         let part = |s: WidgetState| r.list.highlight(ListQuery::new(s));
-        let highlight = FrameParts {
-            rest: part(state),
-            hovered: part(state | WidgetState::HOVER),
-            pressed: part(state | held),
+        let highlight = if self.disabled {
+            FrameParts::inert(state, answers, part)
+        } else {
+            FrameParts::pointed(state, part)
         };
         let pointer = FramePointer::through_keys();
         let margin = swatch.highlight_margin;
@@ -1309,7 +1308,7 @@ impl DropRow {
             Err(_) => div(),
         };
         let label = at_opacity(label, item_opacity(r, state, |s| row_text(r, s, true).0));
-        let (hovered, _) = row_text(r, state | WidgetState::HOVER, true);
+        let (hovered, _) = row_label(r, under_pointer(state, answers), true);
         let selector = self.id.to_string();
         div()
             .id(self.id)

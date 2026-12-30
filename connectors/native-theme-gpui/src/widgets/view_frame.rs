@@ -505,7 +505,9 @@ impl RenderOnce for ViewFrame {
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             let part = |state| container(r, state);
             let parts = if disabled {
-                FrameParts::inert(state, |s| Dim::of(r).part(s, part))
+                FrameParts::inert(state, r.list.interaction.is_some(), |s| {
+                    Dim::of(r).part(s, part)
+                })
             } else {
                 FrameParts::pointed(state, part)
             };

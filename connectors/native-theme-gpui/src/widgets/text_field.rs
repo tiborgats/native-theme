@@ -489,6 +489,21 @@ impl Kind {
         self.dim(r).part(state, |s| self.part(r, s))
     }
 
+    /// The frame's looks at `state` and the fades between them; a disabled
+    /// field's stays at rest but where the theme states how fields behave
+    /// (`input.interaction`), as gpui-component's `Input` has no hovered
+    /// look.
+    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
+        let part = |s| self.drawn(r, s);
+        if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
+            return (FrameParts::inert(state, false, part), None);
+        }
+        (
+            FrameParts::of(state, part),
+            Fading::of(r, state, move |r, s| self.drawn(r, s)),
+        )
+    }
+
     /// [`Self::text`]'s colour as it is drawn.
     fn ink(self, r: &ResolvedTheme, state: WidgetState) -> Option<Hsla> {
         crate::text_color_of(&self.dim(r).text(state, |s| self.text(r, s)))
@@ -1757,14 +1772,11 @@ fn layered<S: FieldState>(
     if !kind.frames(r) {
         return build(None);
     }
-    let Ok(frame) = PartFrame::answering(
-        (id.clone(), "field"),
-        &FrameParts::of(at, |s| kind.drawn(r, s)),
-        kind.home(),
-    ) else {
+    let (parts, fading) = kind.looks(r, at);
+    let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
-    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s)));
+    let frame = frame.fading(fading);
     let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
     let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
         Some(focus) => theme.ring(
@@ -1930,10 +1942,10 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let parts = FrameParts::of(at, |s| kind.drawn(r, s));
+    let (parts, fading) = kind.looks(r, at);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
-        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s))));
+        .map(|frame| frame.fading(fading));
     let (Some(frame), Ok(refinement)) =
         (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
     else {

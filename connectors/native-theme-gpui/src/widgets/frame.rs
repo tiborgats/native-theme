@@ -63,6 +63,20 @@ pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(
     Ok(crate::stroke_sides(part, home)?.unwrap_or_default())
 }
 
+/// `state` with HOVER while the pointer is over the part. A disabled part
+/// (DISABLED) takes it only where it `answers` the pointer: where the theme
+/// states how its toolkit's widget behaves, the widget's `interaction`, whose
+/// disabled parts Qt draws hovered (kde-more.md K275 (1), K479); elsewhere
+/// it stays at rest, as gpui-component's disabled parts take no hover style
+/// (`list/list_item.rs`, `ListItem::render`).
+pub(crate) fn under_pointer(state: WidgetState, answers: bool) -> WidgetState {
+    if answers || !state.contains(WidgetState::DISABLED) {
+        state | WidgetState::HOVER
+    } else {
+        state
+    }
+}
+
 /// A part's looks: at `state`, and with HOVER and with PRESSED added to it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameParts {
@@ -99,10 +113,14 @@ impl FrameParts {
     }
 
     /// The looks of a disabled part: at `state`, which has DISABLED, and
-    /// with HOVER added while the pointer is over it. A press changes
-    /// nothing of it.
-    pub(crate) fn inert(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
-        let hovered = part(state | WidgetState::HOVER);
+    /// under the pointer at [`under_pointer`]'s. A press changes nothing of
+    /// it.
+    pub(crate) fn inert(
+        state: WidgetState,
+        answers: bool,
+        part: impl Fn(WidgetState) -> PartStyle,
+    ) -> Self {
+        let hovered = part(under_pointer(state, answers));
         Self {
             rest: part(state),
             pressed: hovered.clone(),

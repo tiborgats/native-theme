@@ -15,7 +15,7 @@ use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
 use super::dim::Dim;
-use super::frame::{round_half_toward_zero, round_half_toward_zero_wide};
+use super::frame::{round_half_toward_zero, round_half_toward_zero_wide, under_pointer};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
@@ -282,7 +282,7 @@ impl TabLook {
         use native_theme::{PartStated, WidgetState};
         let t = &r.tab;
         let chosen = state | WidgetState::SELECTED;
-        let hovered = state | WidgetState::HOVER;
+        let hovered = under_pointer(state, focus_stays_on_selected(r));
         let dim = Dim::of(r);
         let tab_at = |at| dim.part(at, |s| t.tab(s));
         let line_at = |at| dim.part(at, |s| t.indicator(s));
@@ -312,7 +312,11 @@ impl TabLook {
                 idle: fill(&tab, "tab.tab(NONE).fill")?,
                 idle_text: text_color(&label_at(state), "tab.label(NONE).color")?,
                 hover: state_fill_of(&tab_at(hovered), "tab.tab(HOVER).fill")?,
-                hover_text: hover_label(label_at, state, "tab.label(HOVER).color")?,
+                hover_text: if hovered == state {
+                    text_color(&label_at(state), "tab.label(NONE).color")?
+                } else {
+                    hover_label(label_at, state, "tab.label(HOVER).color")?
+                },
                 active: fill(&selected, "tab.tab(SELECTED).fill")?,
                 active_text: text_color(&label_at(chosen), "tab.label(SELECTED).color")?,
                 border,
@@ -743,7 +747,9 @@ fn paint_qt_selected_tab(
 
 /// Whether the theme keeps the focus of a tab bar on the selected tab, its
 /// keys selecting: `tab.interaction` `QTabBar` (kde-more.md K164, K231,
-/// K936). Elsewhere gpui-base's `Tabs`, whose arrows move the focus.
+/// K936). Elsewhere gpui-base's `Tabs`, whose arrows move the focus. A
+/// disabled bar's tabs answer the pointer by it too ([`under_pointer`]):
+/// `GtkNotebook`'s rules tell of no disabled tab's hover.
 fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
     r.tab.interaction == Some(native_theme::TabInteraction::QTabBar)
 }
@@ -1034,9 +1040,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
-/// state with `DISABLED`, a tab under the pointer with `HOVER` too, each
-/// dimmed by `colors.disabled_opacity` where the theme states it no
-/// disabled look.
+/// state with `DISABLED`, a tab under the pointer with `HOVER` too where the
+/// theme states `tab.interaction` `QTabBar` (kde-breeze; elsewhere a
+/// disabled bar's tabs answer no pointer), each dimmed by
+/// `colors.disabled_opacity` where the theme states it no disabled look.
 ///
 /// The bar stands on a line, laid before its tabs. Under `tab.layout`
 /// `QTabBar` (kde-breeze) it is the bottom side of `tab.bar`'s stroke: on
@@ -1558,7 +1565,7 @@ impl RenderOnce for TabBar {
         let parts = |at| {
             let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s));
             if disabled {
-                super::FrameParts::inert(at, part)
+                super::FrameParts::inert(at, focus_stays_on_selected(r), part)
             } else {
                 super::FrameParts::of(at, part)
             }

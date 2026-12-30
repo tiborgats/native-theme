@@ -20,7 +20,7 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{FramePointer, RoundClip, pointer_area};
+use super::frame::{FramePointer, RoundClip, pointer_area, under_pointer};
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
     at_opacity, item_icon_opacity, item_opacity, item_own_colours,
@@ -92,8 +92,9 @@ impl ListRowLook {
             asked
         };
         let part = |s| dim.part(s, |s| r.list.highlight(at(s)));
+        let answers = r.list.interaction.is_some();
         let highlight = if query.state.contains(WidgetState::DISABLED) {
-            FrameParts::inert(query.state, part)
+            FrameParts::inert(query.state, answers, part)
         } else {
             FrameParts::pointed(query.state, part)
         };
@@ -112,7 +113,7 @@ impl ListRowLook {
             highlight,
             stripe,
             text: label(query.state),
-            hover_text: label(query.state | WidgetState::HOVER),
+            hover_text: label(under_pointer(query.state, answers)),
             row: {
                 let mut row = crate::geometry::list_item(r)?;
                 row.padding.top.get_or_insert(PADDING_Y.into());
@@ -182,7 +183,7 @@ impl RowIcon {
             l.item_icon(asked)
         };
         let mut hovered = query;
-        hovered.state |= WidgetState::HOVER;
+        hovered.state = under_pointer(query.state, l.interaction.is_some());
         Ok(Self {
             size: l.icon_size.and_then(super::length),
             inset: l.icon_inset.filter(|v| v.is_finite()),
@@ -288,7 +289,9 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// A disabled row ([`ListRow::disabled`]) is drawn at `DISABLED`, never
 /// selected; a row of a disabled view ([`ListRow::view_disabled`]) at
 /// `DISABLED`, the selected one with `SELECTED`. Both take `HOVER` while
-/// the pointer is on them, as Qt's do. Where the theme states the label's
+/// the pointer is on them, as Qt's do, only where the theme states
+/// `list.interaction` (kde-breeze); elsewhere they do not answer it, as
+/// gpui-component's disabled `ListItem`. Where the theme states the label's
 /// colour at `DISABLED` as at rest, `colors.disabled_opacity` dims the label
 /// and the icon of every such row, the selected one too; where it states
 /// another, the state's colour dims the label and an icon of a single
@@ -710,7 +713,7 @@ impl RenderOnce for ListRow {
                     r.list.item_focus(asked)
                 };
                 Ok(if focused.contains(WidgetState::DISABLED) {
-                    FrameParts::inert(focused, part)
+                    FrameParts::inert(focused, r.list.interaction.is_some(), part)
                 } else {
                     FrameParts::pointed(focused, part)
                 })

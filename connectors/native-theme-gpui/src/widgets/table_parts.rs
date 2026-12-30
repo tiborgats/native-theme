@@ -22,7 +22,9 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
+use super::frame::{
+    Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen, under_pointer,
+};
 use super::table::{Layered, paint_over};
 use super::{
     FrameLook, FrameParts, Mark, PartFrame, ThemeSource, colour_at, item_icon_opacity, item_opacity,
@@ -374,6 +376,8 @@ impl TableLook {
             WidgetState::NONE
         };
         let dim = Dim::of(r);
+        let answers = l.interaction.is_some();
+        let hovered = |state| under_pointer(state, answers);
         // As the view's own ground shows over the window's, which component's
         // opaque one covers.
         let container = dim.part_over(view, r.colors.window.background, |s| l.container(s));
@@ -383,7 +387,7 @@ impl TableLook {
         let sections = |state: WidgetState| {
             let part = head;
             let parts = if disabled {
-                FrameParts::inert(state, part)
+                FrameParts::inert(state, answers, part)
             } else {
                 FrameParts::of(state, part)
             };
@@ -425,14 +429,14 @@ impl TableLook {
         let separator = separator_at(view)?;
         let section_lines = |state: WidgetState| {
             let pressed = if disabled {
-                WidgetState::HOVER
+                hovered(state)
             } else {
-                WidgetState::PRESSED
+                state | WidgetState::PRESSED
             };
             Ok::<_, crate::Unmapped>([
                 separator_at(state)?,
-                separator_at(state | WidgetState::HOVER)?,
-                separator_at(state | pressed)?,
+                separator_at(hovered(state))?,
+                separator_at(pressed)?,
             ])
         };
         let section_lines = [
@@ -463,33 +467,33 @@ impl TableLook {
                 Some(_) => Err(crate::Unmapped(home)),
             }
         };
-        let hover_fill = |state: WidgetState| {
-            crate::fill_of(&highlight(state | WidgetState::HOVER), "list.highlight")
+        // Laid over what the cell shows at rest: nothing where a disabled one
+        // does not answer the pointer.
+        let cell_hover = |state: WidgetState| {
+            if hovered(state) == state {
+                return Ok(CellHover::default());
+            }
+            Ok::<_, crate::Unmapped>(CellHover {
+                fill: crate::fill_of(&highlight(hovered(state)), "list.highlight")?,
+                edge: edge(hovered(state))?,
+            })
         };
         let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
         let text = |state| crate::text_color_of(&dim.label(state, |s| l.item_label(table(s))));
         let selected = |focus: WidgetState| {
             let state = view | WidgetState::SELECTED | focus;
+            let hover = cell_hover(state)?;
             Ok::<_, crate::Unmapped>(RowLook {
                 fill: crate::fill_of(&highlight(state), "list.highlight")?,
-                hover_fill: hover_fill(state)?,
-                hover_edge: edge(state | WidgetState::HOVER)?,
-                text: crate::text_color_of(&l.item_label(table(state))),
+                hover_fill: hover.fill,
+                hover_edge: hover.edge,
+                text: text(state),
                 opacity: opacity(state),
             })
         };
         let unfocused = WidgetState::UNFOCUSED_VIEW;
         let off_state = WidgetState::DISABLED;
-        let off_hover = [
-            off_state | WidgetState::HOVER,
-            off_state | WidgetState::HOVER | unfocused,
-        ];
-        let cell_hover = |state: WidgetState| {
-            Ok::<_, crate::Unmapped>(CellHover {
-                fill: hover_fill(state)?,
-                edge: edge(state | WidgetState::HOVER)?,
-            })
-        };
+        let off_hover = [hovered(off_state), hovered(off_state | unfocused)];
         let ground = |state: WidgetState| {
             Ok::<_, crate::Unmapped>(Ground {
                 ground: crate::fill_of(&l.row(table(state)), "list.row")?
@@ -501,7 +505,7 @@ impl TableLook {
             ground: ground(off_state)?,
             text: text(off_state),
             opacity: opacity(off_state),
-            hover_text: off_hover.map(|state| crate::text_color_of(&l.item_label(table(state)))),
+            hover_text: off_hover.map(text),
             hover: [cell_hover(off_state)?, cell_hover(off_state | unfocused)?],
         };
         let rows = disabled.then(|| {
@@ -806,8 +810,9 @@ impl TableParts {
 
     /// Whether the table's view is disabled
     /// ([`ViewFrame::disabled`](super::ViewFrame::disabled)): every part is
-    /// then asked with `DISABLED`, and no header cell sorts. A row under
-    /// the pointer still answers it, as a disabled view's does in Qt.
+    /// then asked with `DISABLED`, and no header cell sorts. A cell under
+    /// the pointer still answers it, as a disabled view's does in Qt, only
+    /// where the theme states `list.interaction` (kde-breeze).
     ///
     /// component has no such table: the parts paint over its own fills and
     /// lines, the ground below the last row from [`TableParts::header`], and
@@ -1342,6 +1347,8 @@ impl TableParts {
     /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
     /// the pointer filled and outlined by `list.highlight` and lettered
     /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)). Where
+    /// the theme states no `list.interaction`, no cell of a disabled view or
+    /// row answers the pointer, as no row of component's does there. Where
     /// that colour is another than the resting one it is all that dims the
     /// cell: a picture in colours of its own in `content` is the
     /// application's to dim, by [`crate::disabled_opacity`].
