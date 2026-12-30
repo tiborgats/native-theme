@@ -1065,6 +1065,27 @@ fn a_disabled_control_states_its_rest_fill_and_a_checked_one_keeps_the_accent() 
     }
 }
 
+/// The radio states what the check box states under the pointer and pressed, one rule for both in
+/// libadwaita (gnome.md 3.16, `_checks.scss`): off and pressed the trough's fill with no outline,
+/// and a chosen one's dot the accent's text in every state.
+#[test]
+fn a_radio_states_the_check_box_s_states() {
+    use crate::style::PartStated;
+    for theme in both_schemes() {
+        let pressed = theme.radio.indicator(WidgetState::PRESSED);
+        let of_check = theme.checkbox.indicator(WidgetState::PRESSED);
+        assert!(pressed.from_state.contains(PartStated::FILL));
+        assert_eq!(pressed.fill, of_check.fill);
+        assert_eq!(pressed.stroke, Stroke::None);
+        assert_eq!(of_check.stroke, Stroke::None);
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let dot = theme.radio.dot(state | WidgetState::CHECKED);
+            assert!(theme.radio.dot(state).from_state.contains(PartStated::FILL));
+            assert_eq!(dot.fill, Paint::Solid(theme.colors.accent.foreground));
+        }
+    }
+}
+
 #[test]
 fn a_checked_toolbar_button_keeps_its_fill() {
     for theme in both_schemes() {

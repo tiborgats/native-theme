@@ -3979,6 +3979,10 @@ fn radio(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> RadioWidget {
+    // Hovered and pressed, the dot as at rest (os-probe run 45345116763, macOS 15 and 26:
+    // `*.hovered.radio_on` differs from the normal capture in 0 pixels; `*.pressed.radio_on` holds
+    // the rest one's #ffffff, on macOS 26 as its `ink` and `label`, on macOS 15 light as its most
+    // common colour; macOS 15's dark #deebfc, the core of a dot over a fill that the press changes).
     let dot_size = Some(g.radio_dot_diameter);
     let dot = RuleBuilder::new(PartStyle::default())
         .base([
@@ -3986,6 +3990,10 @@ fn radio(
             PartProp::MinSize([dot_size; 2]),
             PartProp::MaxSize([dot_size; 2]),
         ])
+        .rules(
+            [WidgetState::HOVER, WidgetState::PRESSED].map(RuleSelector::on),
+            [fill(roles.accent.foreground)],
+        )
         .rules(
             c.checkbox_disabled_mark
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),

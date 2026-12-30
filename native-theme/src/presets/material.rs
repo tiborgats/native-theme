@@ -1978,19 +1978,16 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
 /// outline at its own width, no shadow; under the pointer the hover layer;
 /// checked, the accent's fill (0.7.2: `checkbox.checked_background` is
 /// `defaults.accent_color` where unstated) in its own outline colour; disabled,
-/// the disabled fill, checked or not. Where `checkbox`, the check box's own
-/// unchecked states (the radio button's tokens are not read): hovered and
-/// pressed the outline in on-surface (unselected-hover-outline-color,
+/// the disabled fill, checked or not. Unchecked, hovered and pressed the
+/// outline in on-surface (unselected-hover-outline-color,
 /// unselected-pressed-outline-color, `_md-comp-checkbox.scss:111-112`,
-/// `:121-122`), pressed the pressed state layer, primary at the pressed
-/// opacity (unselected-pressed-state-layer-color, `:124-127`), laid where the
-/// hover layer is.
-fn indicator(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    size: f32,
-    checkbox: bool,
-) -> RuleBuilder<PartStyle, PartProp> {
+/// `:121-122`; the radio's unselected-hover-icon-color and
+/// unselected-pressed-icon-color, `_md-comp-radio-button.scss:57`,
+/// `:64-65`), pressed the pressed state layer, primary at the pressed
+/// opacity (unselected-pressed-state-layer-color,
+/// `_md-comp-checkbox.scss:124-127`, `_md-comp-radio-button.scss:66-69`), laid
+/// where the hover layer is.
+fn indicator(c: &SchemeColors, roles: &ColorRoles, size: f32) -> RuleBuilder<PartStyle, PartProp> {
     let outline = stroke(CHECKBOX_BORDER_WIDTH, c.on_surface);
     RuleBuilder::new(PartStyle::default())
         .base([
@@ -2001,13 +1998,12 @@ fn indicator(
             PartProp::MinSize([Some(size); 2]),
             PartProp::MaxSize([Some(size); 2]),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
-        .rules(
-            checkbox.then(|| RuleSelector::on(WidgetState::HOVER)),
-            [outline.clone()],
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(c.hover_layer), outline.clone()],
         )
-        .rules(
-            checkbox.then(|| RuleSelector::on(WidgetState::PRESSED)),
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
             [
                 fill(c.primary.mul_alpha(PRESSED_STATE_LAYER_OPACITY)),
                 outline,
@@ -2094,7 +2090,7 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
         .build();
     CheckboxWidget::new(
         WidgetOrigin::Native,
-        indicator(c, roles, CHECKBOX_INDICATOR_SIZE, true)
+        indicator(c, roles, CHECKBOX_INDICATOR_SIZE)
             .base([corners(CHECKBOX_CORNER_RADIUS)])
             // Checked, no outline, enabled or disabled: selected-outline-width and
             // selected-disabled-container-outline-width 0 (_md-comp-checkbox.scss:80, :48-49,
@@ -2136,19 +2132,28 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
     // overlapping, so each at alpha 0.38; disabled and unchecked the same,
     // disabled-unselected-icon-color on-surface at disabled-unselected-icon-opacity 0.38
     // (_radio.scss:163-166; _md-comp-radio-button.scss:30-33), so the ring takes it on any
-    // disabled radio. Nothing fills the space between them in any state.
+    // disabled radio. Nothing fills the space between them in any state. Checked, hovered and
+    // pressed, both as at rest: selected-hover-icon-color and selected-pressed-icon-color = primary
+    // (_md-comp-radio-button.scss:40, :46), the ring's by [`indicator`]'s checked outline.
     let dot = RuleBuilder::new(PartStyle::default())
         .base([
             fill(roles.accent.fill),
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
         ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+            ],
+            [fill(roles.accent.fill)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.disabled_content)],
         )
         .build();
-    let indicator = indicator(c, roles, RADIO_INDICATOR_SIZE, false)
+    let indicator = indicator(c, roles, RADIO_INDICATOR_SIZE)
         .rules(
             [
                 RuleSelector::on(WidgetState::CHECKED),

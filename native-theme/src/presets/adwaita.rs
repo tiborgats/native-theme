@@ -2503,6 +2503,13 @@ fn indicator(
             RuleSelector::on(WidgetState::DISABLED).except(WidgetState::CHECKED),
             [fill(c.checkbox_background)],
         )
+        // An unchecked check or radio pressed: $trough_active_color and no outline, one rule for
+        // both (_checks.scss:42-44 at libadwaita 1.10.0; gnome.md 3.16). A checked one keeps its
+        // checked look.
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
+            [fill(c.trough_active), PartProp::Stroke(Stroke::None)],
+        )
 }
 
 /// libadwaita's layers over a checked or mixed check, radio or switch,
@@ -2562,17 +2569,11 @@ fn checkbox(
             [IconProp::Color(roles.accent.foreground)],
         )
         .build();
-    // An unchecked box pressed: $trough_active_color and no outline (_checks.scss:42-44). A
-    // checked box keeps its checked look. A mixed box is drawn as a checked one, the accent with
-    // no outline, hovered and pressed under the checked one's layers, in every state
-    // (`&:checked, &:indeterminate`, _checks.scss:52-59).
+    // A mixed box is drawn as a checked one, the accent with no outline, hovered and pressed under
+    // the checked one's layers, in every state (`&:checked, &:indeterminate`, _checks.scss:52-59).
     let [checked_hover, checked_pressed] = checked_layers(roles);
     let indicator = indicator(c, roles, layout)
         .base([corners(CHECKBOX_CORNER_RADIUS)])
-        .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
-            [fill(c.trough_active), PartProp::Stroke(Stroke::None)],
-        )
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
@@ -2606,16 +2607,22 @@ fn radio(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> RadioWidget {
-    // Disabled, the dot as at rest: `:disabled` changes no colour, only the control's opacity
-    // (_checks.scss:52-55, :62-64, :76 at libadwaita 1.10.0).
+    // Hovered, pressed and disabled, the dot as at rest, as the check box's mark: a checked
+    // radio's `color: var(--accent-fg-color)` holds in every state, :hover and :active lay a layer
+    // over the circle, not the dot, and :disabled changes no colour, only the control's opacity
+    // (_checks.scss:52-64, :76 at libadwaita 1.10.0).
     let dot = RuleBuilder::new(PartStyle::default())
         .base([
             fill(roles.accent.foreground),
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
         ])
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED),
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::DISABLED),
+            ],
             [fill(roles.accent.foreground)],
         )
         .build();

@@ -1835,10 +1835,22 @@ fn checkbox(
 /// in the accent's text colour (`checkbox.indicator_color`; 0.7.2 states no
 /// dot size), [`check_label`].
 fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> RadioWidget {
-    // Disabled, the dot in tertiaryLabel (checkboxRadioIndicatorColor, RenderThemeIOS.mm:1410-1413,
-    // :1578-1579 at WebKit 31adf9d).
+    // (WebKit) checkboxRadioIndicatorColor, the check box's mark's too, reads Enabled and Pressed
+    // alone: hovered, the dot as at rest; pressed, at PRESSED_STATE_OPACITY
+    // (RenderThemeIOS.mm:1410-1420, :1578-1579 at WebKit 31adf9d); disabled, in tertiaryLabel
+    // (:1410-1413).
     let dot = RuleBuilder::new(PartStyle::default())
         .base([fill(roles.accent.foreground)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(roles.accent.foreground)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
+            [fill(
+                roles.accent.foreground.mul_alpha(PRESSED_STATE_OPACITY),
+            )],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.tertiary_label)],
