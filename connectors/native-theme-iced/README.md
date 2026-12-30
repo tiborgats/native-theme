@@ -864,9 +864,16 @@ let controls: Column<'_, Message> = column![
   columns that fill the view end at its edge.
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
-  drawn as the theme states it with `DISABLED`, the chosen and the hovered
-  row or tab too; the view takes no press, no key and no turn of the wheel,
-  and is no Tab stop, nor is a control in it.
+  drawn as the theme states it with `DISABLED`, the chosen row or tab too,
+  what is under the pointer with `HOVER` only where the theme states how it
+  behaves (`list.interaction`, `sidebar.interaction`,
+  `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
+  view takes no press, no key and no turn of the wheel, and is no Tab stop,
+  nor is a control in it. A label a theme letters
+  disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
+  is 1 (`material-3`, `windows-11`, the macOS presets) it takes
+  `colors.disabled_text`, an icon of one colour beside it too; so does an
+  expander's title and a segment's label.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in

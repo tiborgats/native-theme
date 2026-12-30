@@ -10,7 +10,7 @@ use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::{Dim, RowLook, part_opacity};
+use super::row::{Dim, RowLook, part_opacity, pointed};
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
     focus_homes,
@@ -74,7 +74,8 @@ pub(crate) struct SideBarLook {
 }
 
 /// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
-/// where not `enabled`, the current row's frame too, which a disabled row
+/// where not `enabled` ([`pointed`] by `sidebar.interaction`), the current
+/// row's frame too, which a disabled row
 /// of an enabled side bar draws; the room it lays its rows in is the
 /// enabled side bar's.
 ///
@@ -85,6 +86,7 @@ pub(crate) struct SideBarLook {
 pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
     let always = asked(enabled);
+    let at = |flags: WidgetState| pointed(flags | always, s.interaction.is_some());
     let (frame_homes, item_homes) = if enabled {
         (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
     } else {
@@ -94,7 +96,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         )
     };
     let fades = "sidebar.container(NONE).fades";
-    let frame = FrameLook::of(r, always, frame_homes, fades, |flags| s.container(flags))?;
+    let container = |flags| s.container(pointed(flags, s.interaction.is_some()));
+    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
     let (inset, inner_radius) =
         frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -109,7 +112,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(item_homes)
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
-            let flags = flags | always;
+            let flags = at(flags);
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
@@ -127,7 +130,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let focus = focus_states()
         .into_iter()
         .zip(focus_homes)
-        .map(|(flags, home)| focus_frame(&s.item_focus(flags | always), home))
+        .map(|(flags, home)| focus_frame(&s.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
     let item = s.item(WidgetState::NONE);
     let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
@@ -343,8 +346,10 @@ where
     /// asks each part it draws, the panel, the rows, their labels and icons,
     /// the section headers and the scroll bars, with `DISABLED` too, its
     /// chosen row with `SELECTED` (but where Ctrl+Space or a press with
-    /// Control left it unselected) and the row under the pointer with
-    /// `HOVER` as ever; it chooses nothing, does not scroll and is no Tab
+    /// Control left it unselected) as ever, and what is under the pointer
+    /// with `HOVER` only where the theme states how it behaves
+    /// (`sidebar.interaction`, the handles by `scrollbar.interaction`:
+    /// kde-breeze); it chooses nothing, does not scroll and is no Tab
     /// stop, nor is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {

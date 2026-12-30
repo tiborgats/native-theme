@@ -8,7 +8,7 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
-use super::row::{Dim, Fitted, RowLook, part_opacity};
+use super::row::{Dim, Fitted, RowLook, part_opacity, pointed};
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -124,7 +124,8 @@ pub(crate) fn frame_room(
 }
 
 /// What a [`List`] reads of the theme, once, every part drawn asked with
-/// `DISABLED` too where not `enabled`, the current row's frame too, which a
+/// `DISABLED` too where not `enabled` ([`pointed`] by `list.interaction`),
+/// the current row's frame too, which a
 /// disabled row of an enabled list draws; the room it lays its rows in is
 /// the enabled list's.
 ///
@@ -135,6 +136,7 @@ pub(crate) fn frame_room(
 pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let l = &r.list;
     let always = asked(enabled);
+    let at = |flags: WidgetState| pointed(flags | always, l.interaction.is_some());
     let (frame_homes, row_homes, highlight_homes) = if enabled {
         (
             FRAME_HOMES,
@@ -149,7 +151,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         )
     };
     let fades = "list.container(NONE).fades";
-    let frame = FrameLook::of(r, always, frame_homes, fades, |flags| l.container(flags))?;
+    let container = |flags| l.container(pointed(flags, l.interaction.is_some()));
+    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -167,7 +170,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             let under_dim = part_opacity(r, always, flags, |state| l.row(state), row_home)?;
             let highlight = |state| l.highlight(state);
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
-            let flags = flags | always;
+            let flags = at(flags);
             Ok(RowPaint {
                 under: row_under(&l.row(flags), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -189,7 +192,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let focus = focus_states()
         .into_iter()
         .zip(focus_homes)
-        .map(|(flags, home)| focus_frame(&l.item_focus(flags | always), home))
+        .map(|(flags, home)| focus_frame(&l.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
     let row = l.row(WidgetState::NONE);
     let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
@@ -396,7 +399,9 @@ where
     /// Whether the list takes the pointer and the keys. A disabled one asks
     /// each part it draws, the frame, the rows, their highlights, labels and
     /// icons and the scroll bars, with `DISABLED` too, its chosen row with
-    /// `SELECTED` and the row under the pointer with `HOVER` as ever; it
+    /// `SELECTED` as ever, and what is under the pointer with `HOVER` only
+    /// where the theme states how it behaves (`list.interaction`, the
+    /// handles by `scrollbar.interaction`: kde-breeze); it
     /// chooses nothing, does not scroll and is no Tab stop, nor is a control
     /// in it, also where its current row is removed ([`ListRow::key`]; not
     /// measured).

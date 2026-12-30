@@ -24,7 +24,7 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
-use super::row::{Dim, line_opacity, part_opacity};
+use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
@@ -320,10 +320,13 @@ impl TabBarLook {
 pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLook> {
     let t = &r.tab;
     let always = asked(enabled);
+    // Qt's tab bar alone lights a disabled tab up under the pointer.
+    let behaves = t.interaction == Some(native_theme::TabInteraction::QTabBar);
+    let shown = |flags: WidgetState| pointed(flags | always, behaves);
     let tab_opacity = |flags| part_opacity(r, always, flags, |state| t.tab(state), "tab.tab(..)");
     let tab_of = |flags: WidgetState, alone: bool| -> Mapped<Look> {
         let opacity = tab_opacity(flags)?;
-        let flags = flags | always;
+        let flags = shown(flags);
         let part = if alone {
             aw_lined(t.tab(flags))
         } else {
@@ -354,8 +357,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 })?;
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
-                    label: text_color_of(&t.label(flags | always)),
-                    indicator: line(flags | always)?.map(|line| IndicatorLook {
+                    label: text_color_of(&t.label(shown(flags))),
+                    indicator: line(shown(flags))?.map(|line| IndicatorLook {
                         color: line.color.scale_alpha(line_dim),
                         ..line
                     }),
@@ -461,7 +464,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                     let home = "tab.scroll_button(..)";
                     let button = |state| t.scroll_button(state);
                     let button_dim = part_opacity(r, always, *flags, button, home)?;
-                    let flags = *flags | always;
+                    let flags = shown(*flags);
                     let arrow = t.scroll_arrow(flags);
                     Ok((
                         Look::of(&button(flags), home, None)?.at_opacity(button_dim),
@@ -874,8 +877,9 @@ where
 
     /// Whether the bar takes the pointer and the keys. A disabled one is
     /// drawn with `DISABLED` in every part's query, the bar, its tabs, their
-    /// labels and the indicator, chooses nothing and is no Tab stop; its
-    /// trailing element is the caller's to disable.
+    /// labels and the indicator, chooses nothing and is no Tab stop, and
+    /// lights up under the pointer only where `tab.interaction` is
+    /// `QTabBar`; its trailing element is the caller's to disable.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

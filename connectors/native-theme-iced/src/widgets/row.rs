@@ -24,6 +24,35 @@ pub(super) const PASSING: WidgetState = WidgetState::HOVER
     .union(WidgetState::FOCUSED)
     .union(WidgetState::FOCUS_VISIBLE);
 
+/// The height of a menu's row whose line and padding are `content` high:
+/// `menu.item(NONE)`'s height (the first of `height`), exact at a text
+/// scale of 1 or less and grown above it to hold the content; else at least
+/// its least height (the second), grown to the content; else the content.
+pub(super) fn menu_row_height(height: [Option<f32>; 2], content: f32, scale: f32) -> f32 {
+    match height {
+        [Some(h), _] if scale.is_finite() && scale > 1.0 => h.max(content.ceil()),
+        [Some(h), _] => h,
+        [None, Some(min)] => min.max(content),
+        [None, None] => content,
+    }
+}
+
+/// `state` as a part is asked with it: a disabled part takes the pointer's
+/// flags only where the theme says how its kind behaves (`behaves`, its
+/// widget's `interaction` stated: kde-breeze, whose disabled rows light up
+/// under the pointer); elsewhere the rules for `HOVER` and `PRESSED`, stated
+/// for the parts that answer, would light up one that does not.
+pub(crate) fn pointed(state: WidgetState, behaves: bool) -> WidgetState {
+    if behaves || !state.contains(WidgetState::DISABLED) {
+        return state;
+    }
+    state.difference(
+        WidgetState::HOVER
+            .union(WidgetState::HOVER_WITHIN)
+            .union(WidgetState::PRESSED),
+    )
+}
+
 /// What [`paint_row`] draws of a row in one state, read once from its part
 /// ([`RowLook::of`]).
 #[derive(Clone, Debug, PartialEq)]

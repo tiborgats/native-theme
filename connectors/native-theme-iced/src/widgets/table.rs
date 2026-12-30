@@ -26,7 +26,7 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity,
+    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -593,7 +593,8 @@ pub(crate) struct TableLook {
 }
 
 /// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
-/// where not `enabled`, the current cell's frame too, which a disabled row
+/// where not `enabled` ([`pointed`] by `list.interaction`), the current
+/// cell's frame too, which a disabled row
 /// of an enabled table draws, its grid then in `list.grid_color_disabled`
 /// where stated; the room its cells and headers are laid in is the enabled
 /// table's.
@@ -614,6 +615,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
+    let behaves = l.interaction.is_some();
+    let at = |flags: WidgetState| pointed(flags | always, behaves);
     let q = |flags: WidgetState| table_query(flags, false);
     let (frame_homes, header_homes, separator_homes) = if enabled {
         (FRAME_HOMES, HEADER_HOMES, SEPARATOR_HOMES)
@@ -629,7 +632,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         always,
         frame_homes,
         "list.container(NONE; table).fades",
-        |flags| l.container(q(flags)),
+        |flags| l.container(q(pointed(flags, behaves))),
     )?;
     let (inset, inner_radius) = frame_room(
         &l.container(q(WidgetState::NONE)),
@@ -668,7 +671,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let under_dim = part_opacity(r, always, flags, row, row_home)?;
             let highlight = |state| l.highlight(table_query(state, alternate));
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
-            let query = table_query(flags | always, alternate);
+            let query = table_query(at(flags), alternate);
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -706,7 +709,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 .into_iter()
                 .zip(homes)
                 .map(move |(flags, home)| {
-                    let query = table_query(flags | always, alternate);
+                    let query = table_query(at(flags), alternate);
                     focus_frame(&l.item_focus(query), home)
                 })
         })
@@ -724,7 +727,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
             let dim = part_opacity(r, always, flags, header_part, home)?;
-            let flags = flags | always;
+            let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
                 text: text_color_of(&l.header_label(q(flags))),
@@ -836,7 +839,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             |flags| {
                 let home = "list.header(..; table)";
                 let dim = part_opacity(r, always, flags, header_part, home)?;
-                let look = Look::of(&header_part(flags | always), home, None)?;
+                let look = Look::of(&header_part(at(flags)), home, None)?;
                 Ok(look.at_opacity(dim))
             },
         )?,
@@ -1413,8 +1416,10 @@ where
     /// Whether the table takes the pointer and the keys. A disabled one asks
     /// each part it draws, the frame, the headers with their titles, lines
     /// and sort arrows, the rows, their highlights and labels and the scroll
-    /// bars, with `DISABLED` too, its chosen row with `SELECTED` and the
-    /// cell or header under the pointer with `HOVER` as ever, and draws its
+    /// bars, with `DISABLED` too, its chosen row with `SELECTED` as ever and
+    /// what is under the pointer with `HOVER` only where the theme states
+    /// how it behaves (`list.interaction`, the handles by
+    /// `scrollbar.interaction`: kde-breeze), and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
     /// sorts nothing, does not scroll and is no Tab stop, nor is a control
     /// in it, also where its current row is removed ([`Table::row_keys`];

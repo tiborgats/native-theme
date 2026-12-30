@@ -1097,7 +1097,9 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// Whether the row can be chosen, as a Qt item's `ItemIsEnabled` flag
     /// says. A disabled row of an enabled view has its part, highlight,
     /// label and icon asked with `DISABLED` too, never with `SELECTED`,
-    /// with `HOVER` under the pointer; the view's frame is asked as the
+    /// with `HOVER` under the pointer where the theme states how the view
+    /// behaves (`list.interaction`, `sidebar.interaction`: kde-breeze),
+    /// elsewhere as away from it; the view's frame is asked as the
     /// view is (kde-more.md K275 (1): KDE's disabled row keeps the view's
     /// ground, with no line, its text in the disabled colour, grey under
     /// the pointer, never drawn selected; its icon Qt's `Disabled` mode,
