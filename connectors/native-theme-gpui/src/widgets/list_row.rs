@@ -11,7 +11,7 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::list::ListItem;
-use gpui_component::{Selectable, StyledExt as _, h_flex};
+use gpui_component::{Icon, IconName, Selectable, Sizable as _, StyledExt as _, h_flex};
 use native_theme::{
     CornerRadius, IconStated, IconStyle, ListQuery, PartStated, PartStyle, ResolvedTheme,
     WidgetState,
@@ -261,7 +261,8 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   left press on an enabled row's box goes to [`ListRow::on_check`] and
 ///   to no row. Where the theme states no size or no margin on the row's
 ///   leading side or before its text, the row is gpui-component's
-///   `ListItem` with its check icon. Not drawn: a partly checked box.
+///   `ListItem` with its check icon, lettered in `list.item_label` at the
+///   state. Not drawn: a partly checked box.
 ///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
 ///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
@@ -415,19 +416,35 @@ impl ListRow {
 
     /// gpui-component's own row.
     fn fallback(self) -> AnyElement {
+        self.fallback_lettered(None)
+    }
+
+    /// gpui-component's own row, an enabled one lettered in `text`, the
+    /// theme's label at the row's state, where there is one: its selected
+    /// row fills itself with the theme's highlight and keeps the window's
+    /// text colour and a muted check, which need not be readable on it.
+    fn fallback_lettered(self, text: Option<Hsla>) -> AnyElement {
         let icon = self.icon.map(|icon| match icon.upstream() {
             Ok(icon) => icon.into_any_element(),
             Err(element) => element,
         });
+        let off = self.disabled || self.view_disabled;
+        let on_highlight = text.filter(|_| self.selected && !off);
         let item = ListItem::new(self.id)
             .selected(self.selected)
             .selected_neighbors(self.neighbours.0, self.neighbours.1)
             .secondary_selected(self.secondary)
-            .disabled(self.disabled || self.view_disabled)
-            .when_some(self.check, |item, checked| {
-                item.check_icon(gpui_component::IconName::Check)
-                    .confirmed(checked)
+            .disabled(off)
+            .when_some(self.check, |item, checked| match on_highlight {
+                // The item's own check, which it draws in no other colour.
+                Some(text) => item.suffix(move |_, _| {
+                    div().w_5().when(checked, |place| {
+                        place.child(Icon::new(IconName::Check).small().text_color(text))
+                    })
+                }),
+                None => item.check_icon(IconName::Check).confirmed(checked),
             })
+            .when_some(text, |item, text| item.text_color(text))
             .refine_style(&self.style);
         match icon {
             Some(icon) => item.child(
@@ -562,7 +579,7 @@ impl RenderOnce for ListRow {
             Some(checked) => {
                 let ThemeSource::Next(r) = source;
                 let Some(place) = CheckPlace::of(r, query, rtl) else {
-                    return self.fallback();
+                    return self.fallback_lettered(look.text);
                 };
                 let state = if off {
                     WidgetState::DISABLED
@@ -572,7 +589,7 @@ impl RenderOnce for ListRow {
                 let indicator =
                     |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
                 let Some(rest) = indicator(state) else {
-                    return self.fallback();
+                    return self.fallback_lettered(look.text);
                 };
                 // A disabled row's box is unchanged by the pointer (K1007).
                 let hovered = (!off).then(|| indicator(WidgetState::HOVER)).flatten();

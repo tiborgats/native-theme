@@ -114,6 +114,51 @@ fn a_checkable_rows_box_takes_kdes_look_in_each_state() -> TestResult {
     Ok(())
 }
 
+/// Under a preset that states no place for the box the row is the crate's check box: in a list's
+/// scope too its box is filled as `checkbox.indicator` states it, unchecked and checked, and not
+/// as the list's style would fill it.
+#[test]
+fn a_checkable_row_of_no_stated_place_has_the_themes_box() -> TestResult {
+    use native_theme_egui::native_theme::{ListQuery, WidgetState};
+    use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let placed = r.list.item_check(ListQuery::new(WidgetState::NONE));
+        if placed.min_size[0].is_some() {
+            continue;
+        }
+        let ctx = installed(&theme);
+        for (checked, state) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
+            let Ok(Some(fill)) =
+                crate::reads::fill_of(&r.checkbox.indicator(state), "checkbox.indicator")
+            else {
+                continue;
+            };
+            let mut on = checked;
+            let mut pass = || {
+                response(&ctx, idle(), |ui| {
+                    ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                        ui.add(CheckRow::new(&mut on, "Row"))
+                    })
+                    .inner
+                })
+                .0
+            };
+            let _ = pass();
+            let drawn: Vec<_> = boxes(&pass()).into_iter().map(|b| b.fill).collect();
+            assert!(
+                drawn.contains(&fill),
+                "{preset:?}, checked {checked}: no box in {fill:?}: {drawn:?}"
+            );
+            told += 1;
+        }
+    }
+    assert!(told > 0, "a preset states no place and the box's fill");
+    Ok(())
+}
+
 /// One pass of [`row`]'s row in a list that holds the focus where `view_focused`.
 fn row_in(
     ctx: &egui::Context,
@@ -193,7 +238,7 @@ fn a_checkable_rows_highlight_takes_kdes_fills() -> TestResult {
 
 /// kde-more.md K1007: a click on an enabled row's box toggles it and is no click of the row; a
 /// click on its text is the row's and leaves the box; on a disabled row's box, nothing. Under
-/// adwaita, which states no `list.item_check`, egui's own check box toggles it alike.
+/// adwaita, which states no `list.item_check`, the crate's check box toggles it alike.
 #[test]
 fn a_click_on_the_box_toggles_it_and_does_not_choose_the_row() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));

@@ -6187,6 +6187,10 @@ fn stated_sides(part: &PartStyle, own: Padding) -> Padding {
     }
 }
 
+/// `iced_aw`'s own padding of a `Badge`, on a side `badge.container` leaves
+/// unstated (iced_aw 0.14.1 `widget/badge.rs`, `Badge::new`).
+const AW_BADGE_PADDING: f32 = 7.0;
+
 /// A window menu row's padding on the installed 0.8.0 theme: the sides
 /// `menu.item(NONE).padding` states, iced's own button padding,
 /// `button::DEFAULT_PADDING`, on a side it leaves unstated.
@@ -24261,8 +24265,8 @@ fn aw_badge_info(state: &State) -> String {
             (
                 "padding",
                 "badge.container(..).padding inside the line, given by the page round the \
-                 label, as Badge::padding takes one number for four sides; none where \
-                 unstated",
+                 label, as Badge::padding takes one number for four sides; iced_aw's own \
+                 7 where unstated",
             ),
         ],
         &[(
@@ -25339,7 +25343,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let badge = |kind: StatusKind, label: &'static str| {
         let part = next.badge.container(kind);
         let line = native_theme_iced::stroke_width_of(&part).unwrap_or_default();
-        let sides = stated_sides(&part, Padding::ZERO);
+        let sides = stated_sides(&part, Padding::new(AW_BADGE_PADDING));
         Badge::new(
             container(TextLine::new(
                 next,

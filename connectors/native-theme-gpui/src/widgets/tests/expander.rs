@@ -93,6 +93,49 @@ fn the_header_grows_with_the_text(cx: &mut TestAppContext) {
     }
 }
 
+/// An open item's children stand one beneath the other inside the item, as
+/// gpui-component's accordion lays its content, a text wider than the item
+/// broken into more lines: under kde-breeze, which draws no frame, and
+/// adwaita, which frames each item.
+#[gpui::test]
+fn an_items_content_stays_in_the_item(base: &mut TestAppContext) {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let laid: Laid = Rc::default();
+        let kept = laid.clone();
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let text = |name: &'static str, words: &'static str| {
+                    div().debug_selector(move || name.into()).child(words)
+                };
+                let item = ExpanderItem::new("Details")
+                    .open(true)
+                    .child(text(
+                        "long",
+                        "What an item holds is as wide as the item and goes on in another line",
+                    ))
+                    .child(text("short", "One"));
+                let expander = Expander::new("expander").parts(keeping(&kept)).item(item);
+                div().w(px(120.)).child(expander).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let item = laid_at(&laid, Part::ExpanderItem(0));
+        let (long, short) = (bounds(cx, "long"), bounds(cx, "short"));
+        assert!(
+            long.right() <= item.right() && short.top() >= long.bottom(),
+            "{preset:?}: {long:?} and {short:?} in {item:?}"
+        );
+        assert!(
+            long.size.height > short.size.height * 1.5,
+            "{preset:?}: the long text in one line, {long:?}"
+        );
+    }
+}
+
 /// kde-breeze states the container's stroke and `frame_enabled` false:
 /// the expander paints no line, neither round its items nor between them.
 #[gpui::test]

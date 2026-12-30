@@ -32,9 +32,9 @@ use crate::{fade, menu, reads, text};
 /// nothing. A click elsewhere on the row is the response's click, the caller selecting it.
 ///
 /// Where the theme states no such place (right to left under kde-breeze, which the probe read
-/// no ink of), or no atlas is installed, egui's own check box labelled by the row's text, the
-/// nearest of egui's widgets: a click anywhere on it toggles it, and the selection is not
-/// shown. Not drawn: a partly checked box.
+/// no ink of), or no atlas is installed, the check box of this crate
+/// ([`CheckBox`](crate::check_box::CheckBox)) labelled by the row's text: a click anywhere on it
+/// toggles it, and the selection is not shown. Not drawn: a partly checked box.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct CheckRow<'a> {
     checked: &'a mut bool,
@@ -155,7 +155,7 @@ impl egui::Widget for CheckRow<'_> {
             .and_then(|atlas| atlas.resolved(ui.ctx()))
             .and_then(|r| Place::of(r, query(WidgetState::NONE)).map(|place| (r, place)));
         let Some((r, place)) = themed else {
-            return ui.checkbox(self.checked, self.text);
+            return ui.add(crate::check_box::CheckBox::new(self.checked, self.text));
         };
         self.themed(ui, r, place)
     }

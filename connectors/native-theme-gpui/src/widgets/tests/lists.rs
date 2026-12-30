@@ -1111,6 +1111,61 @@ fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
     assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
 }
 
+/// A selected checkable row is lettered in `list.item_label` at its state
+/// under every preset, one that states no place for the box too, whose row
+/// is gpui-component's `ListItem` over the theme's highlight: that item
+/// alone keeps the window's text colour.
+#[gpui::test]
+fn a_selected_checkable_row_is_lettered_in_its_label_colour(base: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let Some(chosen) = crate::text_color_of(&r.list.item_label(WidgetState::SELECTED))
+            else {
+                continue;
+            };
+            for checked in [false, true] {
+                let mut app = base.clone();
+                let cx = window_with_preset_resolved(
+                    &mut app,
+                    &r,
+                    Box::new(move |_, _| {
+                        let text = div()
+                            .debug_selector(|| "text".into())
+                            .w(px(20.))
+                            .h(px(10.))
+                            .child(super::disabled_icons::ink());
+                        div()
+                            .w(px(200.))
+                            .child(
+                                ListRow::new("one")
+                                    .checked(checked)
+                                    .selected(true)
+                                    .child(text),
+                            )
+                            .into_any_element()
+                    }),
+                );
+                redraw(cx);
+                let inked = super::disabled_icons::inked_in(cx, "text");
+                assert!(
+                    super::button::same(inked, chosen),
+                    "{preset:?} {:?}, checked {checked}: {inked:?}, not {chosen:?}",
+                    ctx.scheme
+                );
+                let own = cx.debug_bounds("native-list-row-check").is_some();
+                let window_text = cx.update(|_, cx| cx.theme().foreground);
+                told += usize::from(!own && !super::button::same(window_text, chosen));
+            }
+        }
+    }
+    assert!(
+        told > 0,
+        "no preset tells the item's own text colour from the row's"
+    );
+}
+
 /// Three rows selected together, as a multiple selection tells each of its
 /// neighbours (`selected_neighbors`), the third with none after it.
 fn selected_run<'a>(
