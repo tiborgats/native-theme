@@ -1745,6 +1745,51 @@ fn the_mixed_box_under_the_pointer_asks_the_state_alone() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// On every preset that states nothing for `INDETERMINATE`, the mixed box is the checked cell's
+/// in every entry, its mark in the checked mark's colour ([`super::mixed_checkbox_state`]); a rule
+/// that states the mixed box's fill alone makes the mixed state the one asked.
+#[test]
+fn a_mixed_box_no_rule_states_is_the_checked_box() -> Result<(), Box<dyn std::error::Error>> {
+    let mut silent = 0;
+    for &(key, preset) in PRESETS {
+        let (_, mixed, r) = mixed_over_normal(preset, "")?;
+        if super::mixed_checkbox_state(&r) == WidgetState::INDETERMINATE {
+            continue;
+        }
+        silent += 1;
+        let checked = patched_light(preset, "")?;
+        let checked = &checked
+            .scheme(egui::Theme::Light)
+            .cell(crate::Role::Checkbox, crate::RoleVariant::Selected)
+            .visuals
+            .widgets;
+        let w = &mixed.widgets;
+        for (name, m, c) in [
+            ("resting", w.inactive, checked.inactive),
+            ("hovered", w.hovered, checked.hovered),
+            ("pressed", w.active, checked.active),
+        ] {
+            assert_eq!(m.bg_fill, c.bg_fill, "{key}: the {name} fill");
+            assert_eq!(m.bg_stroke, c.bg_stroke, "{key}: the {name} outline");
+        }
+        assert_eq!(
+            w.inactive.fg_stroke.color, checked.inactive.fg_stroke.color,
+            "{key}: the mark"
+        );
+        let rule = "[[widgets.checkbox.rules]]\nstates = [\"indeterminate\"]\nindicator.fill = \"#ff00ff\"\n";
+        let (_, mixed, r) = mixed_over_normal(preset, rule)?;
+        assert_eq!(
+            super::mixed_checkbox_state(&r),
+            WidgetState::INDETERMINATE,
+            "{key}"
+        );
+        let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+        assert_eq!(mixed.widgets.inactive.bg_fill, magenta, "{key}: stated");
+    }
+    assert!(silent > 0, "every preset states a mixed box");
+    Ok(())
+}
+
 /// A see-through outline stated for the mixed state is drawn over the fill under it, as the
 /// connector's cells draw one ([`crate::style::line::Line::over`]): one inside the box's edge
 /// is composited over the box's fill (egui fills a rect up to the stroke's inner edge, epaint

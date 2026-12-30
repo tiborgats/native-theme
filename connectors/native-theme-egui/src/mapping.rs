@@ -1994,6 +1994,26 @@ pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Re
     crate::accessors::expander_icon_from(expander_arrow(r))
 }
 
+/// The state a mixed check box's indicator and mark are asked in:
+/// `INDETERMINATE` where a rule of `r` states anything of either for it,
+/// alone or with `HOVER`, `PRESSED` or `DISABLED`, else `CHECKED`. A theme
+/// that says nothing of a mixed box answers `INDETERMINATE` with the
+/// unchecked one, on which the mixed mark, drawn in the checked box's
+/// colour, cannot be seen.
+#[must_use]
+pub fn mixed_checkbox_state(r: &ResolvedTheme) -> WidgetState {
+    use WidgetState as S;
+    let mixed = S::INDETERMINATE;
+    let stated = [S::NONE, S::HOVER, S::PRESSED, S::DISABLED]
+        .into_iter()
+        .any(|with| {
+            let q = StyleQuery::new(mixed | with).asking(mixed);
+            let (part, mark) = (r.checkbox.indicator(q), r.checkbox.checkmark(q));
+            !part.from_state.is_empty() || !mark.from_state.is_empty()
+        });
+    if stated { mixed } else { S::CHECKED }
+}
+
 /// Lay the mixed check box of `r` over `visuals`, the visuals of a scope
 /// that draws the unchecked box (the atlas's `Role::Checkbox` `Normal`
 /// cell of `scheme`), for a `Checkbox::indeterminate` drawn in it. egui
@@ -2006,7 +2026,9 @@ pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Re
 /// a hovered or pressed value the theme states for `HOVER` or `PRESSED`
 /// by 0.8.0 spec §2's two queries (`from_state`: the flag alone, or the combined
 /// state asking it) is the combined state's, an unstated one egui's own
-/// treatment of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns
+/// treatment of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Where no
+/// rule states anything for `INDETERMINATE`, the checked box is laid so
+/// ([`mixed_checkbox_state`]), its mark the dash. Returns
 /// the notes on values written otherwise than stated, as the atlas's.
 #[must_use = "the notes report values written otherwise than stated"]
 pub fn mixed_checkbox(

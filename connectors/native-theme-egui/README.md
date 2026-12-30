@@ -407,7 +407,8 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
-`default_button`, `flat_button`, `mixed_checkbox`, `toolbar_button_checked`,
+`default_button`, `flat_button`, `mixed_checkbox`, `mixed_checkbox_state`,
+`toolbar_button_checked`,
 `icon_size`, `tooltip_show_delay`, `selection_inactive_*`, `info_*`,
 `warning_text_color`, `disabled_text_color`, and part converters (`fill_of`,
 `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of`, …, `None`

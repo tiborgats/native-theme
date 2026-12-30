@@ -2088,32 +2088,16 @@ fn marked_box(
     }
 }
 
-/// The mixed check box of the 0.8.0 theme `r`, as a rule states it for `INDETERMINATE`: the
-/// box ([`marked_box`]) and its mark's colour at rest and, where the theme states one for
-/// `HOVER` or `PRESSED` by the two queries ([`stated_for`]), the combined state's.
-pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
-    use WidgetState as S;
-    let k = &r.checkbox;
-    let flag = S::INDETERMINATE;
-    let state_mark = |state: WidgetState| {
-        let own = k.checkmark(StyleQuery::new(state | flag).asking(state));
-        icon_stated_for(&k.checkmark(state), &own, IconStated::COLOR)
-            .then(|| icon_color(&own))
-            .flatten()
-    };
-    MixedBox {
-        look: marked_box(
-            &|q| k.indicator(q),
-            flag,
-            checkmark_widths(
-                k,
-                flag,
-                [
-                    "checkbox.checkmark(INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
-                ],
-            ),
+/// The check box `k`'s checked box, or its mixed one where `flag` is `INDETERMINATE`
+/// ([`marked_box`]).
+fn checkbox_box(k: &CheckboxWidget, flag: WidgetState, notes: &mut Vec<Note>) -> MarkedBox {
+    let (mark, homes) = if flag == WidgetState::INDETERMINATE {
+        (
+            [
+                "checkbox.checkmark(INDETERMINATE).stroke_width",
+                "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
+                "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
+            ],
             MarkedHomes {
                 fill: "checkbox.indicator(INDETERMINATE).fill",
                 width: "checkbox.indicator(INDETERMINATE).stroke.width",
@@ -2126,8 +2110,48 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
                     "checkbox.indicator(PRESSED|INDETERMINATE).stroke.width",
                 ],
             },
-            notes,
-        ),
+        )
+    } else {
+        (
+            [
+                "checkbox.checkmark(CHECKED).stroke_width",
+                "checkbox.checkmark(HOVER|CHECKED).stroke_width",
+                "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
+            ],
+            MarkedHomes {
+                fill: "checkbox.indicator(CHECKED).fill",
+                width: "checkbox.indicator(CHECKED).stroke.width",
+                state_fill: [
+                    "checkbox.indicator(HOVER|CHECKED).fill",
+                    "checkbox.indicator(PRESSED|CHECKED).fill",
+                ],
+                state_width: [
+                    "checkbox.indicator(HOVER|CHECKED).stroke.width",
+                    "checkbox.indicator(PRESSED|CHECKED).stroke.width",
+                ],
+            },
+        )
+    };
+    let widths = checkmark_widths(k, flag, mark);
+    marked_box(&|q| k.indicator(q), flag, widths, homes, notes)
+}
+
+/// The mixed check box of the 0.8.0 theme `r`, as a rule states it for `INDETERMINATE`, the
+/// checked one where none does ([`super::mixed_checkbox_state`]): the
+/// box ([`checkbox_box`]) and its mark's colour at rest and, where the theme states one for
+/// `HOVER` or `PRESSED` by the two queries ([`stated_for`]), the combined state's.
+pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
+    use WidgetState as S;
+    let k = &r.checkbox;
+    let flag = super::mixed_checkbox_state(r);
+    let state_mark = |state: WidgetState| {
+        let own = k.checkmark(StyleQuery::new(state | flag).asking(state));
+        icon_stated_for(&k.checkmark(state), &own, IconStated::COLOR)
+            .then(|| icon_color(&own))
+            .flatten()
+    };
+    MixedBox {
+        look: checkbox_box(k, flag, notes),
         mark: [
             state_icon_color(&k.checkmark(flag)),
             state_mark(S::HOVER),
@@ -2268,32 +2292,7 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
             )
         },
         checked: CheckedBox {
-            look: marked_box(
-                &|q| k.indicator(q),
-                S::CHECKED,
-                checkmark_widths(
-                    k,
-                    S::CHECKED,
-                    [
-                        "checkbox.checkmark(CHECKED).stroke_width",
-                        "checkbox.checkmark(HOVER|CHECKED).stroke_width",
-                        "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
-                    ],
-                ),
-                MarkedHomes {
-                    fill: "checkbox.indicator(CHECKED).fill",
-                    width: "checkbox.indicator(CHECKED).stroke.width",
-                    state_fill: [
-                        "checkbox.indicator(HOVER|CHECKED).fill",
-                        "checkbox.indicator(PRESSED|CHECKED).fill",
-                    ],
-                    state_width: [
-                        "checkbox.indicator(HOVER|CHECKED).stroke.width",
-                        "checkbox.indicator(PRESSED|CHECKED).stroke.width",
-                    ],
-                },
-                notes,
-            ),
+            look: checkbox_box(k, S::CHECKED, notes),
             mark: [None; 3],
             disabled_fill: stated_for(&box_off, &box_off_on, PartStated::FILL)
                 .then(|| {
