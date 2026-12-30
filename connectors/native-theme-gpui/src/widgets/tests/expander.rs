@@ -95,8 +95,9 @@ fn the_header_grows_with_the_text(cx: &mut TestAppContext) {
 
 /// An open item's children stand one beneath the other inside the item, as
 /// gpui-component's accordion lays its content, a text wider than the item
-/// broken into more lines: under kde-breeze, which draws no frame, and
-/// adwaita, which frames each item.
+/// broken into more lines and one aligned to the start as wide as it is:
+/// under kde-breeze, which draws no frame, and adwaita, which frames each
+/// item.
 #[gpui::test]
 fn an_items_content_stays_in_the_item(base: &mut TestAppContext) {
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
@@ -117,7 +118,8 @@ fn an_items_content_stays_in_the_item(base: &mut TestAppContext) {
                         "long",
                         "What an item holds is as wide as the item and goes on in another line",
                     ))
-                    .child(text("short", "One"));
+                    .child(text("short", "One"))
+                    .child(text("narrow", "One").self_start());
                 let expander = Expander::new("expander").parts(keeping(&kept)).item(item);
                 div().w(px(120.)).child(expander).into_any_element()
             }),
@@ -132,6 +134,11 @@ fn an_items_content_stays_in_the_item(base: &mut TestAppContext) {
         assert!(
             long.size.height > short.size.height * 1.5,
             "{preset:?}: the long text in one line, {long:?}"
+        );
+        let narrow = bounds(cx, "narrow");
+        assert!(
+            narrow.size.width < short.size.width && narrow.top() >= short.bottom(),
+            "{preset:?}: {narrow:?} is no child that keeps its own width under {short:?}"
         );
     }
 }

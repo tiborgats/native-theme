@@ -1838,9 +1838,24 @@ pub fn check_row(
         format!("{label}, {check}")
     };
     let info = WidgetInfo::new("ListRow").variant(variant);
+    // Whether the theme places the box, the rows running from the left.
+    let boxed = native.is_some_and(|r| {
+        let part = r
+            .list
+            .item_check(native_theme::ListQuery::new(WidgetState::NONE));
+        part.min_size.iter().all(Option::is_some)
+            && part.stated.contains(
+                native_theme::PartStated::MARGIN_LEFT | native_theme::PartStated::MARGIN_RIGHT,
+            )
+    });
     let info = match native {
-        Some(r) if disabled => disabled_row_claims(info, r, true),
-        Some(r) => list_row_claims(info, r, selected, true),
+        Some(r) if boxed && disabled => disabled_row_claims(info, r, true),
+        Some(_) if disabled => info.not_themeable(
+            "text",
+            "muted_foreground: a disabled ListItem mutes its text over its style (list/list_item.rs, ListItem::render)",
+        ),
+        // The ListItem paints and letters a row as in a view with the focus.
+        Some(r) => list_row_claims(info, r, selected, boxed),
         None => info.not_themeable(
             "look",
             "gpui-component's ListItem with its check icon: no native theme is installed (native-theme-gpui/widgets/list_row.rs, ListRow)",
@@ -1848,11 +1863,13 @@ pub fn check_row(
     };
     let click = if disabled {
         "nothing: a disabled row's box takes no press and the row is never selected (kde-more.md K1007)"
+    } else if !boxed {
+        "a press on the check's place after the text, empty while the row is unchecked, turns its check over and selects no row; a click elsewhere on the row selects it (native-theme-gpui/widgets/list_row.rs, ListRow::on_check)"
     } else {
         "a press on the box turns its check over and selects no row; a click elsewhere on the row selects it (kde-more.md K1007; native-theme-gpui/widgets/list_row.rs, ListRow::on_check)"
     };
-    info.config("box", "before the text, list.item_check's size, its margin from the row's leading edge and its margin before the text, the row at least as high as the box and its margins above and below; drawn as the check box's indicator at the row's check state, hovered with the pointer on the row, disabled in a disabled row, and in a selected row as in an unselected one (kde-more.md K822, K1007; native-theme-gpui/widgets/list_row.rs, CheckPlace); where list.item_check states no size, or no margin on the row's leading side or before the text, gpui-component's ListItem with its check icon, lettered in list.item_label at the row's state. Not drawn: a partly checked box")
-        .config("highlight", "list.highlight at the row's state with UNFOCUSED_VIEW, inset in the row's rectangle by its margin, with its corners and its line, hovered while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+    info.config("box", "before the text, list.item_check's size, its margin from the row's leading edge and its margin before the text, the row at least as high as the box and its margins above and below; drawn as the check box's indicator at the row's check state, hovered with the pointer on the row, disabled in a disabled row, and in a selected row as in an unselected one (kde-more.md K822, K1007; native-theme-gpui/widgets/list_row.rs, CheckPlace); where list.item_check states no size, or no margin on the row's leading side or before the text, gpui-component's ListItem with its check icon, an enabled one lettered in list.item_label at rest or SELECTED, as in a view with the focus, a disabled one muted. Not drawn: a partly checked box")
+        .config("highlight", "where the theme places the box, list.highlight at the row's state with UNFOCUSED_VIEW, inset in the row's rectangle by its margin, with its corners and its line, hovered while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
         .instance("click", click)
 }
 

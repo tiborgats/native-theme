@@ -2,7 +2,7 @@
 //! [`ListRow`] at rest, hovered, selected and right-clicked, read from the
 //! painted scene on both engines.
 
-use gpui::{Bounds, Hsla, Pixels};
+use gpui::{Bounds, Hsla, Pixels, StatefulInteractiveElement as _};
 use gpui_component::{ActiveTheme as _, Selectable as _};
 use native_theme::WidgetState;
 
@@ -1111,59 +1111,142 @@ fn a_press_on_a_checkable_rows_box_toggles_it(cx: &mut TestAppContext) {
     assert_eq!(*toggled.borrow(), [false], "the disabled box toggled");
 }
 
-/// A selected checkable row is lettered in `list.item_label` at its state
-/// under every preset, one that states no place for the box too, whose row
-/// is gpui-component's `ListItem` over the theme's highlight: that item
-/// alone keeps the window's text colour.
+/// An enabled selected checkable row is lettered under every preset in
+/// `list.item_label` on the highlight it paints. One whose theme states no
+/// place for the box is gpui-component's `ListItem`, which alone keeps the
+/// window's text colour and which fills a row of a view without the focus
+/// as a focused view's; it takes the caller's own colour, and a disabled one
+/// is muted. The check's own colour is read nowhere: a test window has no
+/// asset source, so no icon of gpui-component's is painted in it.
 #[gpui::test]
 fn a_selected_checkable_row_is_lettered_in_its_label_colour(base: &mut TestAppContext) {
-    let mut told = 0;
+    /// The colour a checked, selected row letters its text in, whether it
+    /// draws the theme's own box, and the window's text and muted colours.
+    fn lettered(
+        base: &TestAppContext,
+        r: &native_theme::ResolvedTheme,
+        dressed: fn(ListRow) -> ListRow,
+    ) -> (Hsla, bool, [Hsla; 2]) {
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(move |_, _| {
+                let text = div()
+                    .debug_selector(|| "text".into())
+                    .w(px(20.))
+                    .h(px(10.))
+                    .child(super::disabled_icons::ink());
+                let row = ListRow::new("one").checked(true).selected(true);
+                div()
+                    .w(px(200.))
+                    .child(dressed(row).child(text))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let inked = super::disabled_icons::inked_in(cx, "text");
+        let own = cx.debug_bounds("native-list-row-check").is_some();
+        assert_ne!(
+            own,
+            cx.debug_bounds("native-list-row-item-check").is_some(),
+            "one check, the theme's or the item's"
+        );
+        let window = cx.update(|_, cx| [cx.theme().foreground, cx.theme().muted_foreground]);
+        (inked, own, window)
+    }
+    let same = super::button::same;
+    let (mut told, mut told_unfocused) = (0, 0);
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
-            let Some(chosen) = crate::text_color_of(&r.list.item_label(WidgetState::SELECTED))
-            else {
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let label = |s: WidgetState| crate::text_color_of(&r.list.item_label(s));
+            let unfocused = label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
+            let (Some(chosen), Some(unfocused)) = (label(WidgetState::SELECTED), unfocused) else {
                 continue;
             };
-            for checked in [false, true] {
-                let mut app = base.clone();
-                let cx = window_with_preset_resolved(
-                    &mut app,
-                    &r,
-                    Box::new(move |_, _| {
-                        let text = div()
-                            .debug_selector(|| "text".into())
-                            .w(px(20.))
-                            .h(px(10.))
-                            .child(super::disabled_icons::ink());
-                        div()
-                            .w(px(200.))
-                            .child(
-                                ListRow::new("one")
-                                    .checked(checked)
-                                    .selected(true)
-                                    .child(text),
-                            )
-                            .into_any_element()
-                    }),
-                );
-                redraw(cx);
-                let inked = super::disabled_icons::inked_in(cx, "text");
-                assert!(
-                    super::button::same(inked, chosen),
-                    "{preset:?} {:?}, checked {checked}: {inked:?}, not {chosen:?}",
-                    ctx.scheme
-                );
-                let own = cx.debug_bounds("native-list-row-check").is_some();
-                let window_text = cx.update(|_, cx| cx.theme().foreground);
-                told += usize::from(!own && !super::button::same(window_text, chosen));
+            let (inked, own, [window, muted]) = lettered(base, &r, |row| row);
+            assert!(same(inked, chosen), "{what}: {inked:?}, not {chosen:?}");
+            told += usize::from(!own && !same(window, chosen));
+            let want = if own { unfocused } else { chosen };
+            let (inked, _, _) = lettered(base, &r, |row| row.view_focused(false));
+            assert!(
+                same(inked, want),
+                "{what}, no focus: {inked:?}, not {want:?}"
+            );
+            told_unfocused += usize::from(!own && !same(unfocused, chosen));
+            if !own {
+                let (inked, _, _) = lettered(base, &r, |row| row.disabled(true));
+                assert!(same(inked, muted), "{what}, disabled: {inked:?}");
+                let (inked, _, _) = lettered(base, &r, |row| row.text_color(gpui::green()));
+                assert!(same(inked, gpui::green()), "{what}, own colour: {inked:?}");
             }
         }
     }
     assert!(
-        told > 0,
-        "no preset tells the item's own text colour from the row's"
+        told > 0 && told_unfocused > 0,
+        "no preset tells the item's own text colour from the row's ({told}), or a \
+         view's without the focus ({told_unfocused})"
     );
+}
+
+/// Under adwaita, which states no place for the box, a left press on the
+/// check's place after a row's text hands its new state on, of an unchecked
+/// row too, and the row takes no click of it; a disabled row's hands on
+/// nothing.
+#[gpui::test]
+fn a_press_on_the_items_check_toggles_it(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for (checked, disabled) in [(false, false), (true, false), (false, true)] {
+        let toggled: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let clicked: Rc<RefCell<usize>> = Rc::default();
+        let (kept, clicks) = (toggled.clone(), clicked.clone());
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                let (kept, clicks) = (kept.clone(), clicks.clone());
+                div()
+                    .id("wrapper")
+                    .debug_selector(|| ROWS[0].into())
+                    .w(px(200.))
+                    .on_click(move |_, _, _| *clicks.borrow_mut() += 1)
+                    .child(
+                        ListRow::new("one")
+                            .checked(checked)
+                            .disabled(disabled)
+                            .on_check(move |on, _, _| kept.borrow_mut().push(*on))
+                            .child("Row"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let row = bounds(cx, ROWS[0]);
+        let place = bounds(cx, "native-list-row-item-check");
+        assert!(
+            place.size.height > px(8.) && place.right() <= row.right(),
+            "{place:?} in {row:?}"
+        );
+        cx.simulate_click(place.center(), Modifiers::default());
+        redraw(cx);
+        let want: &[bool] = if disabled { &[] } else { &[!checked] };
+        assert_eq!(
+            (toggled.borrow().as_slice(), *clicked.borrow()),
+            (want, usize::from(disabled)),
+            "checked {checked}, disabled {disabled}"
+        );
+        let on_text = point(row.left() + px(20.), row.center().y);
+        cx.simulate_click(on_text, Modifiers::default());
+        redraw(cx);
+        assert_eq!(
+            (toggled.borrow().as_slice(), *clicked.borrow()),
+            (want, usize::from(disabled) + 1),
+            "a click on the text, checked {checked}, disabled {disabled}"
+        );
+    }
 }
 
 /// Three rows selected together, as a multiple selection tells each of its

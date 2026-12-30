@@ -264,11 +264,11 @@ fn a_click_on_the_box_toggles_it_and_does_not_choose_the_row() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::Adwaita));
     let mut checked = false;
     let (_, response) = row(&ctx, idle(), &mut checked, (false, true));
-    // egui's box of no text, `icon_width` wide, at the row's start
+    // the crate's check box, its box `icon_width` wide at the row's start
     let icon = ctx.global_style().spacing.icon_width;
     let check = egui::pos2(response.rect.left() + 0.5 * icon, response.rect.center().y);
     let _ = row(&ctx, pointer(check, true), &mut checked, (false, true));
     let _ = row(&ctx, pointer(check, false), &mut checked, (false, true));
-    assert!(checked, "adwaita: egui's box checked");
+    assert!(checked, "adwaita: the check box checked");
     Ok(())
 }

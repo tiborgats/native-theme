@@ -11,7 +11,9 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::list::ListItem;
-use gpui_component::{Icon, IconName, Selectable, Sizable as _, StyledExt as _, h_flex};
+use gpui_component::{
+    ActiveTheme as _, Icon, IconName, Selectable, Sizable as _, StyledExt as _, h_flex,
+};
 use native_theme::{
     CornerRadius, IconStated, IconStyle, ListQuery, PartStated, PartStyle, ResolvedTheme,
     WidgetState,
@@ -261,8 +263,10 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   left press on an enabled row's box goes to [`ListRow::on_check`] and
 ///   to no row. Where the theme states no size or no margin on the row's
 ///   leading side or before its text, the row is gpui-component's
-///   `ListItem` with its check icon, lettered in `list.item_label` at the
-///   state. Not drawn: a partly checked box.
+///   `ListItem` with its check icon, which knows no view without the focus:
+///   an enabled one is lettered in `list.item_label` at rest or `SELECTED`,
+///   as the highlight it paints is asked, a disabled one muted as that item
+///   mutes it. Not drawn: a partly checked box.
 ///
 /// - for the view's current row ([`ListRow::current`]) in a view with the
 ///   focus, `list.item_focus` at the row's state with `FOCUSED`, at rest,
@@ -359,7 +363,9 @@ impl ListRow {
 
     /// What a left press on the box of an enabled checkable row hands the
     /// box's new state to; the press goes no further, so it selects no row
-    /// (kde-more.md K1007).
+    /// (kde-more.md K1007). Where the theme states no place for the box,
+    /// that is a press on the check's place after the row's text, which is
+    /// empty while the row is unchecked.
     #[must_use]
     pub fn on_check(mut self, on_check: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_check = Some(Rc::new(on_check));
@@ -420,29 +426,46 @@ impl ListRow {
     }
 
     /// gpui-component's own row, an enabled one lettered in `text`, the
-    /// theme's label at the row's state, where there is one: its selected
-    /// row fills itself with the theme's highlight and keeps the window's
-    /// text colour and a muted check, which need not be readable on it.
+    /// theme's label on the highlight the item paints, where there is one:
+    /// the item keeps the window's text colour on it, which need not be
+    /// readable there. Its check stands where the item draws its own, muted
+    /// as that one is, but in the text's colour on the highlight; its place
+    /// takes the press [`ListRow::on_check`] answers, checked or not.
     fn fallback_lettered(self, text: Option<Hsla>) -> AnyElement {
         let icon = self.icon.map(|icon| match icon.upstream() {
             Ok(icon) => icon.into_any_element(),
             Err(element) => element,
         });
         let off = self.disabled || self.view_disabled;
-        let on_highlight = text.filter(|_| self.selected && !off);
+        let on_highlight = text.is_some() && self.selected && !off;
+        let on_check = self.on_check.filter(|_| !off);
         let item = ListItem::new(self.id)
             .selected(self.selected)
             .selected_neighbors(self.neighbours.0, self.neighbours.1)
             .secondary_selected(self.secondary)
             .disabled(off)
-            .when_some(self.check, |item, checked| match on_highlight {
-                // The item's own check, which it draws in no other colour.
-                Some(text) => item.suffix(move |_, _| {
-                    div().w_5().when(checked, |place| {
-                        place.child(Icon::new(IconName::Check).small().text_color(text))
-                    })
-                }),
-                None => item.check_icon(IconName::Check).confirmed(checked),
+            .when_some(self.check, |item, checked| {
+                item.confirmed(checked).suffix(move |_, cx| {
+                    div()
+                        .debug_selector(|| "native-list-row-item-check".into())
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .self_stretch()
+                        .w_5()
+                        .when(!on_highlight, |place| {
+                            place.text_color(cx.theme().muted_foreground)
+                        })
+                        .when(checked, |place| {
+                            place.child(Icon::new(IconName::Check).small())
+                        })
+                        .when_some(on_check.clone(), |place, on_check| {
+                            place.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                                cx.stop_propagation();
+                                on_check(&!checked, window, cx);
+                            })
+                        })
+                })
             })
             .when_some(text, |item, text| item.text_color(text))
             .refine_style(&self.style);
@@ -578,8 +601,19 @@ impl RenderOnce for ListRow {
         let check = match self.check {
             Some(checked) => {
                 let ThemeSource::Next(r) = source;
+                // The item fills a selected row as in a focused view.
+                let item_text = || {
+                    let state = if selected {
+                        WidgetState::SELECTED
+                    } else {
+                        WidgetState::NONE
+                    };
+                    let asked = ListQuery::new(state).alternate(self.alternate);
+                    crate::text_color_of(&r.list.item_label(asked))
+                };
                 let Some(place) = CheckPlace::of(r, query, rtl) else {
-                    return self.fallback_lettered(look.text);
+                    let text = item_text();
+                    return self.fallback_lettered(text);
                 };
                 let state = if off {
                     WidgetState::DISABLED
@@ -589,7 +623,8 @@ impl RenderOnce for ListRow {
                 let indicator =
                     |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
                 let Some(rest) = indicator(state) else {
-                    return self.fallback_lettered(look.text);
+                    let text = item_text();
+                    return self.fallback_lettered(text);
                 };
                 // A disabled row's box is unchanged by the pointer (K1007).
                 let hovered = (!off).then(|| indicator(WidgetState::HOVER)).flatten();

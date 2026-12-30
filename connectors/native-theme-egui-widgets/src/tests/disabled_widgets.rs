@@ -308,7 +308,7 @@ fn cases() -> Vec<Case> {
                     alternate: false,
                 };
                 let label = |state| r.list.item_label(ListQuery::new(state).variant(kind));
-                // without a stated box the row is egui's own check box
+                // without a stated box the row is the crate's check box
                 let boxed = r
                     .list
                     .item_check(S::NONE)
