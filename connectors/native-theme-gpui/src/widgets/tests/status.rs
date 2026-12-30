@@ -731,6 +731,40 @@ fn a_tag_is_pressed_and_removed_apart(cx: &mut TestAppContext) {
     assert_eq!(*log.borrow(), ["click", "click", "remove"]);
 }
 
+/// Under every preset a tag with a remove button is as high as one without,
+/// the theme's own or gpui-component's.
+#[gpui::test]
+fn a_remove_button_makes_no_tag_higher(cx: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    let tag = |id: &'static str, tag: Tag| {
+                        div().flex().debug_selector(move || id.into()).child(tag)
+                    };
+                    div()
+                        .flex()
+                        .items_start()
+                        .child(tag("without", Tag::new("a", "Ada")))
+                        .child(tag("with", Tag::new("b", "Ada").on_remove(|_, _, _| {})))
+                        .into_any_element()
+                }),
+            );
+            settle(cx);
+            let [without, with] = ["without", "with"].map(|id| bounds(cx, id));
+            assert_eq!(
+                with.size.height, without.size.height,
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+            assert!(with.size.width > without.size.width, "the button is laid");
+        }
+    }
+}
+
 /// K756's gate: a closable tag's text box ends `tag.remove_gap` before its
 /// remove button (4 and 10 give text boxes 6 apart), and where the theme
 /// leaves the gap unstated the box ends at the tag's end padding, as a tag
