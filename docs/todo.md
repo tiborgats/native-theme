@@ -526,6 +526,9 @@ not look for one.
       button's and combo box's label is `tertiaryLabel` (alpha 0.298, WebKit's
       colour) and their `disabled_opacity` is 0.3, uncited (0.7.2's `ios-13.toml`);
       it needs a source for iOS's disabled opacity.
+      *iced, 2026-12-30:* iced dims a part once: a colour the theme states for `DISABLED` other than at rest is
+      drawn as stated, and the opacity fades the parts that look as at rest alone (test
+      `a_stated_disabled_colour_is_final_beside_a_stated_opacity`). Left: the source, and the data.
 
 ### Lists: the selection of a view without the keyboard focus, and Breeze's outline
 

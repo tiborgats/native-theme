@@ -12554,9 +12554,10 @@ fn input_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Op
              placeholder, value, selection)"
         }
         "input.disabled_opacity" => {
-            "native_theme_iced::styles::text_input: the Disabled fill and border, and the value where \
-             input.text(DISABLED).color is stated, faded by input.disabled_opacity; not faded \
-             where it is unstated, as iced's own disabled field is not"
+            "native_theme_iced::styles::text_input: the Disabled fill, border and value, each \
+             faded by input.disabled_opacity where it is the one at rest and drawn as stated \
+             where the theme states another; not faded where the opacity is unstated, as iced's \
+             own disabled field is not"
         }
         "caret.blink_on_ms" | "caret.blink_off_ms" | "caret.blink_timeout_ms"
             if theme_field && text_field_maps(r) =>
@@ -12726,8 +12727,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
             )
         }
         "button.disabled_opacity" => {
-            "styles::button: the Disabled colours' alpha times button.disabled_opacity (iced \
-             has no widget opacity)"
+            "styles::button: the alpha of each Disabled colour that is the one at rest times \
+             button.disabled_opacity (iced has no widget opacity), another drawn as stated"
                 .to_owned()
         }
         "button.body(NONE).shadows" => {
@@ -18710,7 +18711,10 @@ fn disabled_buttons_info(state: &State) -> String {
              button.label(DISABLED).color"
         },
         match next.button.disabled_opacity {
-            Some(opacity) => format!("faded by button.disabled_opacity ({opacity})"),
+            Some(opacity) => format!(
+                "each colour that is the one at rest faded by button.disabled_opacity ({opacity}), \
+                 another as stated"
+            ),
             None =>
                 "faded as iced fades a disabled button: button.disabled_opacity unstated".to_owned(),
         }

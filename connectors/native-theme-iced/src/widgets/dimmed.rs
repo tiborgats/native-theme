@@ -739,7 +739,41 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
     type Stack = fn(&ResolvedTheme) -> Mapped<Vec<Option<iced_core::Color>>>;
     const OFF: WidgetState = WidgetState::DISABLED;
     let field: Stack = |r| Ok(vec![crate::fill_of(&r.combo_box.field(OFF), "field")?]);
-    let table: [(&str, &str, Stack); 7] = [
+    let body: Stack = |r| Ok(vec![crate::fill_of(&r.button.body(OFF), "body")?]);
+    let label: Stack = |r| {
+        let fill = crate::fill_of(&r.button.body(OFF), "body")?;
+        Ok(vec![fill, crate::text_color_of(&r.button.label(OFF))])
+    };
+    let input: Stack = |r| Ok(vec![crate::fill_of(&r.input.field(OFF), "input")?]);
+    let value: Stack = |r| {
+        let fill = crate::fill_of(&r.input.field(OFF), "input")?;
+        Ok(vec![fill, crate::text_color_of(&r.input.text(OFF))])
+    };
+    let area: Stack = |r| Ok(vec![crate::fill_of(&r.text_area.field(OFF), "area")?]);
+    let area_text: Stack = |r| {
+        let fill = crate::fill_of(&r.text_area.field(OFF), "area")?;
+        Ok(vec![fill, crate::text_color_of(&r.text_area.text(OFF))])
+    };
+    let table: [(&str, &str, Stack); 24] = [
+        ("push button", "fill", body),
+        ("push button", "label", label),
+        ("primary button", "fill", body),
+        ("primary button", "label", label),
+        ("default button", "fill", body),
+        ("danger button", "fill", body),
+        ("danger button", "label", label),
+        ("success button", "fill", body),
+        ("warning button", "fill", body),
+        ("link button", "label", |r| {
+            Ok(vec![crate::text_color_of(&r.link.label(OFF))])
+        }),
+        ("text field", "field", input),
+        ("text field", "text", value),
+        ("combo box", "field", input),
+        ("combo box", "text and arrow", value),
+        ("number field", "field", input),
+        ("text area", "field", area),
+        ("text area", "text", area_text),
         ("flat button", "label", |r| {
             let flat = native_theme::ButtonQuery::flat().state(OFF);
             Ok(vec![crate::text_color_of(&r.button.label(flat))])
@@ -773,6 +807,7 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
             r.button.disabled_opacity,
             r.combo_box.disabled_opacity,
             r.slider.disabled_opacity,
+            r.input.disabled_opacity,
         ] {
             assert_eq!(opacity, Some(0.3));
         }

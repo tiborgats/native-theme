@@ -4931,19 +4931,78 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
                     &mut fills,
                 );
                 // The label at rest: the role's foreground where the theme
-                // states one, else iced's own (1005).
-                let label = unstated(
-                    super::super::status_text(&r, kind).unwrap_or(own_rest.text_color),
-                    own_rest.text_color,
-                    own.text_color,
-                    &mut labels,
-                );
+                // states one, else the text iced pairs with the state's fill.
+                let stated = super::super::status_text(&r, kind);
+                let label = match (stated, fill) {
+                    (None, Some(Background::Color(fill))) if fill != to_color(role.fill) => {
+                        iced_core::theme::palette::Pair::new(fill, theme.palette().text).text
+                    }
+                    _ => unstated(
+                        stated.unwrap_or(own_rest.text_color),
+                        own_rest.text_color,
+                        own.text_color,
+                        &mut labels,
+                    ),
+                };
                 assert_eq!(got.background, fill, "{preset:?} {what} {status:?}");
                 assert_eq!(got.text_color, label, "{preset:?} {what} {status:?}");
             }
         }
     }
     assert!(fills > 0, "no class button shows iced's hovered change");
+    Ok(())
+}
+
+/// Over all presets, light and dark, the letters of a danger, warning or
+/// success button in each state are told from its fill as well as at rest,
+/// or as well as the text iced's own palette pairs with that fill.
+#[test]
+fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
+    use iced_widget::button::{Status, Style};
+    let contrast = |style: &Style| match style.background {
+        Some(Background::Color(fill)) => Some(fill.relative_contrast(style.text_color)),
+        _ => None,
+    };
+    for preset in native_theme::Preset::ALL {
+        for context in [
+            native_theme::ThemeContext::light(),
+            native_theme::ThemeContext::dark(),
+        ] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let theme = to_theme(&r)?;
+            let danger = super::button_danger(&r)?;
+            let success = super::button_success(&r)?;
+            let warning = super::button_warning(&r)?;
+            for (what, kind, ours) in [
+                (
+                    "danger",
+                    StatusKind::Error,
+                    &danger as &dyn Fn(&iced_core::theme::Theme, Status) -> Style,
+                ),
+                ("success", StatusKind::Success, &success),
+                ("warning", StatusKind::Warning, &warning),
+            ] {
+                if super::super::status_text(&r, kind).is_some() {
+                    continue;
+                }
+                let rest = contrast(&ours(&theme, Status::Active)).ok_or("no fill")?;
+                for status in [Status::Hovered, Status::Pressed] {
+                    let style = ours(&theme, status);
+                    let got = contrast(&style).ok_or("no fill")?;
+                    let Some(Background::Color(fill)) = style.background else {
+                        continue;
+                    };
+                    let iced = iced_core::theme::palette::Pair::new(fill, theme.palette().text);
+                    let least = rest.min(fill.relative_contrast(iced.text));
+                    assert!(
+                        got >= least - 0.01,
+                        "{preset:?} {:?} {what} {status:?}: {got}, at rest {rest}",
+                        context.scheme
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }
 

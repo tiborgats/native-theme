@@ -12,9 +12,9 @@ use crate::text_color_of;
 
 /// The step buttons' arrows' colours: `input.step_arrow`'s in each state,
 /// and where the theme leaves that unstated the field's text colour, at rest
-/// `input.text(NONE).color`, disabled `input.text(DISABLED).color` faded by
-/// `input.disabled_opacity` where stated; each `None` where the theme
-/// leaves both unstated.
+/// `input.text(NONE).color`, disabled `input.text(DISABLED).color`, faded by
+/// `input.disabled_opacity` where that is the one at rest; each `None` where
+/// the theme leaves both unstated.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StepColors {
     pub(crate) enabled: Option<Color>,
@@ -33,8 +33,11 @@ impl StepColors {
             hovered: arrow(WidgetState::HOVER).or(text),
             pressed: arrow(WidgetState::HOVER | WidgetState::PRESSED).or(text),
             disabled: arrow(WidgetState::DISABLED).or_else(|| {
-                text_color_of(&i.text(WidgetState::DISABLED)).map(|mut c| {
-                    if let Some(opacity) = i.disabled_opacity {
+                let disabled = text_color_of(&i.text(WidgetState::DISABLED));
+                disabled.map(|mut c| {
+                    if let Some(opacity) = i.disabled_opacity
+                        && disabled == text
+                    {
                         c.a *= opacity;
                     }
                     c

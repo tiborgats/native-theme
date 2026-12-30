@@ -771,7 +771,8 @@ pub fn button_warning(
 /// instead. The link carries no border and no shadow geometry, so `border`,
 /// `shadow` and `snap` are iced's own for a text button.
 ///
-/// Faded when disabled by the theme's
+/// Disabled its label is `link.label(DISABLED)`'s, where that is the one at
+/// rest faded by the theme's
 /// `colors.disabled_opacity`, the link stating none of its own. A hover
 /// fill no `HOVER` rule states is iced's own text button's, and so is each
 /// of the fill and the label at rest and the disabled label the theme

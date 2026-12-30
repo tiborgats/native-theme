@@ -53,10 +53,9 @@ pub fn composite_over(layer: Color, base: Color) -> Color {
 /// A platform dims a disabled widget by its disabled colours or by fading the
 /// whole widget, and the data makes the one it does not use an identity
 /// (`docs/platform-facts.md` §2.1.6: 1.0 on KDE and Windows, no disabled
-/// colours of its own on GNOME). The styles of a push button, a text field
-/// and a link apply both; the flat button's (`button_flat`) and a widget of
-/// `widgets` fade only a part whose disabled look is the one at rest, as a
-/// theme may state both (ios-13). iced has
+/// colours of its own on GNOME). A theme may state both (ios-13), so a style
+/// fades only a part whose disabled look is the one at rest: each part is
+/// dimmed once. iced has
 /// no widget opacity: each colour a disabled style emits has its alpha
 /// multiplied by the opacity instead. A non-finite opacity fades nothing.
 pub(crate) fn faded(color: Color, opacity: f32) -> Color {
@@ -204,6 +203,17 @@ impl Outline {
         }
     }
 
+    /// This outline, its stroke [`faded`] by `opacity`.
+    fn faded(self, opacity: f32) -> Self {
+        Self {
+            line: Line {
+                color: faded(self.line.color, opacity),
+                ..self.line
+            },
+            ..self
+        }
+    }
+
     /// This outline in `line`, a state's own stroke, where one is stated.
     pub(crate) fn with(self, line: Option<Line>) -> Self {
         Self {
@@ -292,12 +302,30 @@ pub(crate) fn pill() -> Radius {
 /// `scale_alpha(0.5)`), its disabled look where a theme states no opacity.
 pub(crate) const ICED_DISABLED_BUTTON_ALPHA: f32 = 0.5;
 
+/// A disabled widget's border of `outline`, `rest` the outline at rest, over
+/// its `fill`, `own` where that is another than at rest and so not faded:
+/// a stroke other than at rest as stated, else [`faded`] by `opacity`.
+fn disabled_border(
+    (outline, rest): (Outline, Outline),
+    (fill, own): (Color, bool),
+    opacity: f32,
+) -> Border {
+    match (outline == rest, own) {
+        (false, true) => outline.over(fill),
+        (false, false) => outline.over(faded(fill, opacity)),
+        (true, true) => outline.faded(opacity).over(fill),
+        (true, false) => faded_border(outline.over(fill), opacity),
+    }
+}
+
 /// A disabled button's fill, label and border, of the disabled `fill` and
 /// `label` where the theme states them and the `idle` pair the button keeps
-/// where it does not. Where the theme states a disabled `opacity`, the pair
-/// is faded by it ([`faded`]) and the border is its stroke over the fill,
-/// faded too. Where it states none, a disabled colour it states is drawn as
-/// stated, and one it leaves to iced is faded as iced's own classes fade a
+/// where it does not. Where the theme states a disabled `opacity`, each of
+/// the three is dimmed once: one stated other than the theme's button's at
+/// rest is drawn as stated, else it is faded by the opacity ([`faded`]), the
+/// border its stroke over the fill. Where it states none, a disabled colour
+/// it states is drawn as stated, and one it leaves to iced is faded as
+/// iced's own classes fade a
 /// disabled button, to [`ICED_DISABLED_BUTTON_ALPHA`]; the border is its
 /// stroke over the fill so painted, which iced's classes leave as it is
 /// (spec §10, rule 0).
@@ -308,14 +336,22 @@ fn disabled_button(
     idle_label: Color,
     outline: Outline,
     opacity: Option<f32>,
+    (rest_fill, rest_label, rest_outline): (Color, Color, Outline),
 ) -> (Color, Color, Border) {
     match opacity {
         Some(opacity) => {
+            let own_fill = fill.is_some_and(|fill| fill != rest_fill);
+            let own_label = label.is_some_and(|label| label != rest_label);
             let fill = fill.unwrap_or(idle);
+            let label = label.unwrap_or(idle_label);
             (
-                faded(fill, opacity),
-                faded(label.unwrap_or(idle_label), opacity),
-                faded_border(outline.over(fill), opacity),
+                if own_fill { fill } else { faded(fill, opacity) },
+                if own_label {
+                    label
+                } else {
+                    faded(label, opacity)
+                },
+                disabled_border((outline, rest_outline), (fill, own_fill), opacity),
             )
         }
         None => {
@@ -614,6 +650,7 @@ pub(crate) fn button_from(
                     label,
                     outline.with(source.disabled_border_color),
                     opacity,
+                    (idle, label, outline),
                 );
                 (Some(Background::Color(fill)), label, border)
             }
@@ -688,6 +725,8 @@ pub(crate) fn button_toggle_from(
                 },
             ),
             Status::Disabled => {
+                let rest_line = checked_line.and(source.checked_borders.rest);
+                let rest = (fill, rest_label, outline.with_state(rest_line));
                 let outline = outline.with_state(checked_line);
                 match source.disabled_background {
                     Some(_) => disabled_button(
@@ -697,8 +736,9 @@ pub(crate) fn button_toggle_from(
                         rest_label,
                         outline,
                         opacity,
+                        rest,
                     ),
-                    None => disabled_button(None, fill, None, label, outline, opacity),
+                    None => disabled_button(None, fill, None, label, outline, opacity, rest),
                 }
             }
         };
@@ -942,7 +982,8 @@ pub(crate) fn toolbar_button_from(
 /// button's hover colour. So
 /// those two states follow the no-source
 /// rule and come from `class` at run time, which derives them from the same
-/// color through the palette.
+/// color through the palette; a label the theme leaves unstated is then the
+/// text iced's palette pairs with that state's fill.
 ///
 /// The border is the button's, not iced's `border::rounded(2)`
 /// (`button.rs:739`), so such a button sits beside a native one instead of
@@ -953,8 +994,8 @@ pub(crate) fn toolbar_button_from(
 /// receiver. Disabled is the button's disabled pair
 /// where the platform states a disabled fill, which it gives every button
 /// class; where it states none it dims by opacity alone
-/// (`docs/platform-facts.md` §2.1.6), and the class keeps its idle pair. Either
-/// is faded by `button.disabled_opacity` (see [`faded`]). A fill, a label
+/// (`docs/platform-facts.md` §2.1.6), and the class keeps its idle pair, faded
+/// by `button.disabled_opacity` ([`disabled_button`]). A fill, a label
 /// or a border property at rest the theme leaves unstated (`None`) is
 /// `class`'s at rest (spec §10, rule 0).
 pub(crate) fn class_button(
@@ -989,18 +1030,30 @@ pub(crate) fn class_button(
                     Some(Background::Color(idle)),
                     (own.background, iced.background),
                 );
+                // iced's own classes keep the letters it paired with the fill
+                // at rest; where the theme states none they are paired with
+                // the state's fill, as iced's palette pairs its `strong`.
+                let label = match (label, painted(background)) {
+                    (None, fill) if fill != idle => {
+                        iced_core::theme::palette::Pair::new(fill, theme.palette().text).text
+                    }
+                    _ => in_state(None, idle_label, (own.text_color, iced.text_color)),
+                };
                 (
                     background,
-                    in_state(None, idle_label, (own.text_color, iced.text_color)),
+                    label,
                     source.border_at(theme, status, painted(background), class),
                 )
             }
             Status::Disabled => {
+                // The disabled pair is the push button's, so that button's
+                // rest tells whether it is one of its own.
+                let (plain, plain_label, _) = source.at_rest(theme);
                 let (fill, label, idle_label) = match source.disabled_background {
                     Some(_) => (
                         source.disabled_background,
                         source.disabled_label,
-                        source.at_rest(theme).1,
+                        plain_label,
                     ),
                     None => (None, None, idle_label),
                 };
@@ -1011,6 +1064,7 @@ pub(crate) fn class_button(
                     idle_label,
                     outline.with(source.disabled_border_color),
                     opacity,
+                    (plain, plain_label, outline),
                 );
                 (Some(Background::Color(fill)), label, border)
             }
@@ -1157,9 +1211,14 @@ pub(crate) fn button_link_from(
     let source = *l;
     let hovered_label = l.hover_label;
     let pressed_label = l.active_label;
-    let disabled_label = l
-        .disabled_label
-        .map(|label| faded(label, l.disabled_opacity));
+    // Dimmed once: a disabled label other than at rest is drawn as stated.
+    let disabled_label = l.disabled_label.map(|label| {
+        if l.label == Some(label) {
+            faded(label, l.disabled_opacity)
+        } else {
+            label
+        }
+    });
 
     move |theme, status| {
         let iced = iced_widget::button::text(theme, status);
@@ -1236,7 +1295,18 @@ impl InputColors {
         // disabled field is: not at all (iced_widget 0.14.2
         // `src/text_input.rs`, `default`, `Status::Disabled`).
         let fade = |color: Color| opacity.map_or(color, |opacity| faded(color, opacity));
-        let disabled_border = border.with(i.disabled_border_color).over(disabled);
+        // Dimmed once: a disabled fill, stroke or value other than at rest
+        // is drawn as stated.
+        let dim = |color: Color, rest: Color| if color == rest { fade(color) } else { color };
+        let disabled_line = border.with(i.disabled_border_color);
+        let disabled_border = match opacity {
+            Some(opacity) => disabled_border(
+                (disabled_line, border),
+                (disabled, disabled != idle),
+                opacity,
+            ),
+            None => disabled_line.over(disabled),
+        };
 
         Self {
             active: (idle, border.over(idle), text),
@@ -1246,13 +1316,10 @@ impl InputColors {
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
             disabled: (
-                fade(disabled),
-                Border {
-                    color: fade(disabled_border.color),
-                    ..disabled_border
-                },
+                dim(disabled, idle),
+                disabled_border,
                 in_state(
-                    i.disabled_text.map(fade),
+                    i.disabled_text.map(|value| dim(value, text)),
                     fade(text),
                     (own_value, own_disabled_value),
                 ),
