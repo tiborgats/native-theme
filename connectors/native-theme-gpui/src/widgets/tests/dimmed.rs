@@ -1464,6 +1464,62 @@ fn a_disabled_widget_answers_no_pointer_but_where_the_theme_says(cx: &mut TestAp
     }
 }
 
+/// The same where a decoration lies in the selection of a field disabled
+/// with the focus, and where two decorations overlap: every letter and
+/// every ground is dimmed once.
+#[gpui::test]
+fn a_disabled_fields_overlapping_decorations_are_dimmed_once(cx: &mut TestAppContext) {
+    let draw: Draw = |off, window, cx| {
+        let state = window.use_keyed_state("input", cx, |window, cx| {
+            InputState::new(window, cx).default_value("Text")
+        });
+        let letters = gpui::HighlightStyle {
+            color: Some(gpui::rgb(PICTURE).into()),
+            ..gpui::HighlightStyle::default()
+        };
+        let ground = gpui::HighlightStyle {
+            background_color: Some(gpui::rgb(MARKED).into()),
+            ..gpui::HighlightStyle::default()
+        };
+        let decoration = gpui_base::input::TextDecoration::new;
+        TextField::input(&state, Input::new(&state))
+            .decorations(vec![decoration(0..3, letters), decoration(1..4, ground)])
+            .disabled(off)
+            .into_any_element()
+    };
+    let mut faults = Vec::new();
+    for (preset, opacity) in [(Preset::Adwaita, 0.5), (Preset::Ios13, 0.3)] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(r.input.disabled_opacity, Some(opacity));
+        for select in [false, true] {
+            let [on, off] = drawn_focused(cx, &r, draw, select);
+            // Each colour of the enabled field, dimmed once, but the text's
+            // own where the theme states another for a disabled field
+            // (ios-13).
+            let [text, text_off] = [NONE, OFF].map(|state| text_at(r.input.text(state)));
+            for (kind, colour) in &on {
+                let want = colour.opacity(opacity);
+                let has = |want| off.iter().any(|(k, c)| k == kind && same(*c, want));
+                let named = [PICTURE, MARKED].map(|c| Hsla::from(gpui::rgb(c)));
+                if !named.iter().any(|own| same(*own, *colour))
+                    && (*kind == Kind::Quad
+                        || text != text_off && text.is_some_and(|c| same(c, *colour)))
+                {
+                    continue;
+                }
+                if !has(want) || has(want.opacity(opacity)) {
+                    let (want, got) = (hex(want), shown(&off, *kind));
+                    faults.push(format!(
+                        "{preset:?}, selected {select}, {kind:?}: want {want}, painted {got:?}"
+                    ));
+                }
+            }
+        }
+    }
+    faults.dedup();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Under every preset each letter, mark and arrow of a disabled widget is
 /// told from the enabled one's: by the theme's rule for `DISABLED`, by its
 /// opacity, or where it states neither (material-3, windows-11, macos) by
