@@ -1076,13 +1076,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3347",
+                "native-theme-gpui/widgets/menu.rs:3371",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3354",
+                "native-theme-gpui/widgets/menu.rs:3378",
             ))
         } else {
             info
@@ -1099,9 +1099,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3351",
+                "native-theme-gpui/widgets/menu.rs:3375",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3355"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3379"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1144,13 +1144,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3107",
+                "native-theme-gpui/widgets/menu.rs:3130",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3191",
+                "native-theme-gpui/widgets/menu.rs:3214",
             ))
             .config(
                 "danger row",

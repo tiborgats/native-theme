@@ -407,7 +407,7 @@ fn a_row_is_as_high_as_the_theme_states_it(cx: &mut TestAppContext) {
 /// the window's edge in a popup of a narrow window.
 #[gpui::test]
 fn a_long_label_stays_on_one_line_of_a_row_of_exact_height(cx: &mut TestAppContext) {
-    const LONG: &str = "Open the document in another window of this application";
+    const LONG: &str = "Open the document in another window of this app";
     for &preset in Preset::ALL {
         let r = preset_resolved(preset, &ThemeContext::light());
         let Some(height) = r.menu.item(WidgetState::NONE).max_size[1] else {
@@ -1896,6 +1896,83 @@ fn a_menu_is_as_wide_as_width_columns_rule_makes_it(cx: &mut TestAppContext) {
         "{:?} against {want}",
         panel.size.width
     );
+}
+
+/// Under every preset that states no `menu.width_columns` a menu with a very
+/// long label is no wider than gpui-component's widest, the label cut
+/// inside it: a row, a checkable one, one with a submenu, a heading, and a
+/// menu in place. kde-breeze's rule makes its menu as wide as the label.
+#[gpui::test]
+fn a_very_long_label_makes_no_menu_wider_than_the_toolkits(cx: &mut TestAppContext) {
+    let long: SharedString = "A label far longer than any menu is wide ".repeat(8).into();
+    type Rows = fn(MenuBuilder, SharedString) -> MenuBuilder;
+    let kinds: [(&str, Rows); 4] = [
+        ("row", |b, long| b.item(MenuItem::new(long))),
+        ("check", |b, long| b.item(MenuItem::new(long).checked(true))),
+        ("submenu", |b, long| {
+            b.submenu(long, |b| b.item(MenuItem::new("Last")))
+        }),
+        ("heading", |b, long| {
+            b.section(long).item(MenuItem::new("Last"))
+        }),
+    ];
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let ruled = r.menu.width_columns.is_some();
+        for (kind, rows) in kinds {
+            for inline in [false, true] {
+                // A menu in place under a rule is as wide as its room.
+                if ruled && (inline || kind == "heading") {
+                    continue;
+                }
+                let what = format!("{preset:?}, {kind}, in place {inline}");
+                let mut app = cx.clone();
+                let held: Slot = Rc::default();
+                let long = long.clone();
+                let page: Build = Box::new(move |_, cx| {
+                    let long = long.clone();
+                    let rows = move |b: MenuBuilder| rows(b, long.clone());
+                    let page = div().id("page").w(px(4000.)).h(px(400.));
+                    if inline {
+                        let mut held = held.borrow_mut();
+                        let menu = held.get_or_insert_with(|| Menu::inline(cx, rows));
+                        return page
+                            .flex()
+                            .items_start()
+                            .child(menu.clone())
+                            .into_any_element();
+                    }
+                    page.native_context_menu(rows).into_any_element()
+                });
+                let cx = window_with_preset_resolved(&mut app, &r, page);
+                cx.simulate_resize(gpui::size(px(5000.), px(400.)));
+                redraw(cx);
+                if !inline {
+                    let at = gpui::point(px(10.), px(10.));
+                    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+                    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+                    faded_in(cx);
+                }
+                let Some(panel) = panel(cx, 0) else {
+                    panic!("{what}: no menu is drawn");
+                };
+                let widest = cx.update(|window, _| window.rem_size()) * 31.25;
+                assert_eq!(
+                    panel.size.width > widest,
+                    ruled,
+                    "{what}: {:?} wide, the toolkit's widest {widest:?}",
+                    panel.size.width
+                );
+                if kind != "heading" {
+                    let label = part(cx, "label", 0, 0);
+                    assert!(
+                        label.right() <= panel.right() && label.left() >= panel.left(),
+                        "{what}: the label {label:?} in {panel:?}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The gpui sweep's F4: where `menu.section_label` states no colour
