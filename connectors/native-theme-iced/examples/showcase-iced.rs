@@ -3334,8 +3334,7 @@ enum Message {
     AwListSelected(usize, String),
     AwCardToggled,
     /// A press on a picker's button: shows it, and does nothing while one is
-    /// shown, as a press on a blank part of a picker reaches what lies under
-    /// it.
+    /// shown (its button by a key).
     AwPickerOpened(AwPicker),
     /// The shown picker's cancel button.
     AwPickerClosed,
@@ -3875,6 +3874,12 @@ fn view(state: &State) -> Element<'_, Message> {
     } else {
         window.into()
     };
+    // A press on a blank part of a shown picker goes through it, and it may
+    // lie over any part of the window: none may reach what is there.
+    let covered = state
+        .aw_picker
+        .map(|_| opaque(space().width(Fill).height(Fill)));
+    let window: Element<'_, Message> = stack![window].push(covered).into();
     let page: Element<'_, Message> = match state.overlay {
         // No backdrop: the model states none, so the window stays as it is
         // under the dialog, and `opaque` keeps the pointer off it.
@@ -20523,9 +20528,6 @@ fn view_selection(state: &State) -> Element<'_, Message> {
             .into(),
     };
     let picking = state.aw_picker == Some(AwPicker::Custom);
-    // A press on a blank part of the picker goes through it: none may reach
-    // the combo box.
-    let covered = stack![colours].push(picking.then(|| opaque(space().width(Fill).height(Fill))));
     let chosen = match state.colour_selected {
         ColourRow::Listed(colour) => Some(colour),
         ColourRow::Custom => state.colour_custom,
@@ -20535,7 +20537,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
         ColorPicker::new(
             picking,
             chosen.unwrap_or(AW_COLOUR),
-            covered,
+            colours,
             Message::AwPickerClosed,
             Message::CustomColourChosen,
         )
@@ -24400,8 +24402,9 @@ fn aw_date_picker_info(state: &State) -> String {
             ),
             (
                 "OK and Cancel",
-                "iced's own button in the palette's primary colour: iced_aw takes no \
-                 style for them",
+                "iced's own button in the palette's primary colour, always in its disabled \
+                 look though they work: iced_aw makes them anew for each frame, and takes \
+                 no style for them",
             ),
         ],
     )
@@ -24440,7 +24443,9 @@ fn aw_color_picker_info(state: &State) -> String {
             (
                 "OK and Cancel, the text",
                 "iced's own button and text in the palette's colours and the window's \
-                 default size: iced_aw takes no style and no size for them",
+                 default size, the buttons always in iced's disabled look though they \
+                 work: iced_aw makes them anew for each frame, and takes no style and no \
+                 size for them",
             ),
             (
                 "the bars, the saturation and hue areas",
@@ -24453,7 +24458,8 @@ fn aw_color_picker_info(state: &State) -> String {
             ),
             (
                 "a press on a blank part",
-                "goes through the picker to what lies under it",
+                "goes through the picker to what lies under it: this window covers itself \
+                 while a picker is shown",
             ),
         ],
     )
@@ -24489,12 +24495,20 @@ fn aw_time_picker_info(state: &State) -> String {
             "crate::widgets::NumberField, the hour's of 0 to 23 and the minute's of 0 to 59: \
              the Basic page's Number input names what it reads",
         )],
-        &[(
-            "the clock",
-            "KDE shows none: its time picker is the two number fields. The dots, the hand \
-             and the number chosen are iced_aw's own: no part of the theme's model is a \
-             clock's",
-        )],
+        &[
+            (
+                "the clock",
+                "KDE shows none: its time picker is the two number fields. The dots, the \
+                 hand and the number chosen are iced_aw's own: no part of the theme's model \
+                 is a clock's",
+            ),
+            (
+                "OK and Cancel",
+                "iced's own button in the palette's primary colour, always in its disabled \
+                 look though they work: iced_aw makes them anew for each frame, and takes \
+                 no style for them",
+            ),
+        ],
     )
 }
 
@@ -51928,6 +51942,45 @@ mod tests {
             (state.aw_picker, state.colour_selected, state.colour_custom),
             (None, ColourRow::Custom, Some(chosen))
         );
+    }
+
+    /// While any of the pickers is shown, a press anywhere in the window
+    /// reaches the picker alone, as the README tells an application to have
+    /// it: no other control sends a message.
+    #[test]
+    fn a_shown_picker_silences_the_window() {
+        for (tab, picker) in [
+            (Tab::Selection, AwPicker::Custom),
+            (Tab::Extra, AwPicker::Date(0)),
+            (Tab::Extra, AwPicker::Date(1)),
+            (Tab::Extra, AwPicker::Time),
+            (Tab::Extra, AwPicker::Colour),
+        ] {
+            for theme in ["kde-breeze", "adwaita"] {
+                let mut state = page_state(theme, tab);
+                state.aw_picker = Some(picker);
+                for y in (0..WINDOW_SIZE.1 as u32).step_by(40) {
+                    let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+                    let mut sim = Simulator::with_size(Settings::default(), size, view(&state));
+                    for x in (0..WINDOW_SIZE.0 as u32).step_by(40) {
+                        sim.point_at(Point::new(x as f32, y as f32));
+                        let _ = sim.simulate(iced_test::simulator::click());
+                    }
+                    let told: Vec<_> = sim.into_messages().collect();
+                    assert!(
+                        told.iter().all(|message| matches!(
+                            message,
+                            Message::AwPickerClosed
+                                | Message::AwDateChosen(..)
+                                | Message::AwTimeChosen(_)
+                                | Message::AwColourChosen(_)
+                                | Message::CustomColourChosen(_)
+                        )),
+                        "{theme}, {picker:?}, presses at {y}: {told:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// A picker left open on one page is gone on the next, whose picker

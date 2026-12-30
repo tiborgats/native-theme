@@ -2381,8 +2381,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   larger under the pointer, and the names as text, with no line under the
   pointer and no fill pressed (`toolbar.button`) and the arrows not
   lightened (`toolbar.button_icon`); its style has no field for them. A
-  picker's OK and Cancel are
-  iced's own primary buttons and the colour picker's text is in iced's own
+  picker's OK and Cancel are iced's own primary buttons, always drawn in
+  iced's disabled look though they work (`iced_aw` makes them anew for each
+  frame, and iced draws a button that has had no event yet so), and the
+  colour picker's text is in iced's own
   palette: neither takes a style. No picker's style has a shadow, so
   `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
   by its own keys keeps `iced_aw`'s mark; and the colour and the time picker
