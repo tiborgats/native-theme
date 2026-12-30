@@ -852,6 +852,16 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
         self
     }
 
+    /// As a list's row of the theme: at least `least` high, `padding` above
+    /// and below its content, which stays in the middle.
+    pub(super) fn in_a_row(mut self, least: Option<f32>, padding: Padding) -> Self {
+        let container = &mut Arc::make_mut(&mut self.look).container;
+        container.padding.top += padding.top;
+        container.padding.bottom += padding.bottom;
+        container.min_size.height = container.min_size.height.max(least.unwrap_or_default());
+        self
+    }
+
     /// The opaque colour under the box, over which a disabled box is faded
     /// where `checkbox.disabled_opacity` is below 1; the window's,
     /// `colors.window.background`, where unset.

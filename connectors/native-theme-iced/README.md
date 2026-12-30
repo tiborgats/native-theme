@@ -820,7 +820,8 @@ let controls: Column<'_, Message> = column![
   the box toggles the check without pressing the row (K1007). Where the
   theme places no box (every bundled preset but kde-breeze, and right to left
   under it, not measured), a `widgets::Checkbox` labelled by the text in
-  `checkbox.label`'s font, size and line.
+  `checkbox.label`'s font, size and line, as high as a `List`'s row, a
+  click anywhere on it toggling the box.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a

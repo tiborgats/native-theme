@@ -22,7 +22,7 @@ use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
 /// list, and this is what `iced_aw` gives the rows of its `SelectionList`
 /// built without one (`SelectionList::new`, iced_aw 0.14.1
 /// `src/widget/selection_list.rs`), which it keeps in no constant.
-const AW_ROW_PADDING: f32 = 5.0;
+pub(super) const AW_ROW_PADDING: f32 = 5.0;
 
 /// The pointer's states a list row is read in: at rest, hovered, and
 /// pressed while hovered.

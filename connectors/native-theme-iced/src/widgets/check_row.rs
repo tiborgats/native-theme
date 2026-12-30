@@ -6,8 +6,8 @@ use std::sync::Arc;
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Widget, mouse,
-    renderer, svg, text, window,
+    Clipboard, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme, Widget,
+    mouse, renderer, svg, text, window,
 };
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
@@ -15,7 +15,7 @@ use super::checkbox::{
     Checkbox, Checked, Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window,
     toggle_look,
 };
-use super::list::list_look;
+use super::list::{AW_ROW_PADDING, list_look};
 use super::marked::TextLook;
 use super::row::paint_list_row;
 use super::rows::{RowPaint, index_of};
@@ -59,8 +59,9 @@ use crate::Mapped;
 /// Where the theme states no such place (right to left under kde-breeze,
 /// which no probe read), the crate's [`Checkbox`] labelled by the row's
 /// text in `checkbox.label`'s font, size and line, the nearest of its
-/// widgets: a click anywhere on it toggles it, and the selection is not
-/// shown. Not drawn: a partly checked box; a whole
+/// widgets, as high as a [`super::List`]'s row (`list.row`'s least height
+/// and padding): a click anywhere on it toggles it, and the selection is
+/// not shown. Not drawn: a partly checked box; a whole
 /// view disabled, whose ground and selection K1007 read apart from a
 /// disabled row's, as a `CheckRow` is one row and has no view to disable
 /// (a row is disabled by itself, [`Self::enabled`]).
@@ -103,11 +104,16 @@ where
     pub fn new(r: &ResolvedTheme, label: &str, checked: bool) -> Mapped<Self> {
         let shape = match CheckLook::of(r)? {
             Some(look) => Shape::Row(Arc::new(look)),
-            None => Shape::Own(Checkbox::new(
-                r,
-                TextLine::new(r, &r.checkbox.label(WidgetState::NONE), label.to_owned()),
-                if checked { Checked::On } else { Checked::Off },
-            )?),
+            None => {
+                let label =
+                    TextLine::new(r, &r.checkbox.label(WidgetState::NONE), label.to_owned());
+                let check = if checked { Checked::On } else { Checked::Off };
+                let row = r.list.row(WidgetState::NONE);
+                Shape::Own(Checkbox::new(r, label, check)?.in_a_row(
+                    row.min_size[1].filter(|h| h.is_finite()),
+                    crate::padding_with(&row, 0.0, Padding::new(AW_ROW_PADDING)),
+                ))
+            }
         };
         Ok(Self {
             row: Parts {
