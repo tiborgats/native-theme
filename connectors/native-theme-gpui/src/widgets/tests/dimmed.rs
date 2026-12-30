@@ -1464,6 +1464,57 @@ fn a_disabled_widget_answers_no_pointer_but_where_the_theme_says(cx: &mut TestAp
     }
 }
 
+/// A disabled progress bar told what it stands on is dimmed over that, and
+/// one told nothing over the window's background: its fill, and an
+/// unmeasured one's, under both themes that dim by an opacity.
+#[gpui::test]
+fn a_disabled_bars_fill_is_dimmed_over_its_backdrop(cx: &mut TestAppContext) {
+    use crate::widgets::ProgressBar;
+    let draws: [Draw; 4] = [
+        |off, _, _| {
+            let bar = ProgressBar::new("p").value(50.).disabled(off);
+            bar.into_any_element()
+        },
+        |off, _, _| {
+            let bar = ProgressBar::new("p").loading(true).disabled(off);
+            bar.into_any_element()
+        },
+        |off, _, _| {
+            let bar = ProgressBar::new("p").value(50.).disabled(off);
+            bar.backdrop(gpui::rgb(MARKED).into()).into_any_element()
+        },
+        |off, _, _| {
+            let bar = ProgressBar::new("p").loading(true).disabled(off);
+            bar.backdrop(gpui::rgb(MARKED).into()).into_any_element()
+        },
+    ];
+    for preset in [Preset::Adwaita, Preset::Ios13] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let opacity = r.colors.disabled_opacity;
+            assert!(opacity < 1.0, "precondition");
+            let window = window_ground(&r).expect("a stated background");
+            let fill = fill_at(r.progress_bar.fill(OFF)).expect("a stated fill");
+            for (ix, draw) in draws.into_iter().enumerate() {
+                let ground = if ix < 2 {
+                    window
+                } else {
+                    gpui::rgb(MARKED).into()
+                };
+                let scene = drawn(cx, &r, draw, true);
+                let want = laid_over(ground, fill.opacity(opacity));
+                assert!(
+                    scene.iter().any(|(_, c)| same(*c, want)),
+                    "{preset:?} {:?}, {ix}: want {}, painted {:?}",
+                    ctx.scheme,
+                    hex(want),
+                    shown(&scene, Kind::Quad)
+                );
+            }
+        }
+    }
+}
+
 /// The same where a decoration lies in the selection of a field disabled
 /// with the focus, and where two decorations overlap: every letter and
 /// every ground is dimmed once.
