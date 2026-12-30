@@ -22372,12 +22372,20 @@ fn layout_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f3
     least.map(|least| (least - r.separator.thickness).max(content))
 }
 
+/// The padding a header cell of the Layout page's table holds on the
+/// installed 0.8.0 theme: the sides `list.header(NONE).padding` states, the
+/// cells' ([`layout_cell_padding`]) on a side it leaves unstated, as
+/// `widgets::Table` pads its header.
+fn layout_header_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    stated_sides(&r.list.header(WidgetState::NONE), layout_cell_padding(r))
+}
+
 /// The Layout page's table header cells' height on the installed 0.8.0
 /// theme, whose text styles hold the text scale already, where it states a
 /// header height: at least `list.header(NONE).min_size[1]`
 /// (`native_theme_iced::list_header_height`), grown to hold the header's label,
 /// `list.header_label(NONE)`'s line box ([`line_box`]), inside the
-/// cell's padding `pad` and no rule.
+/// cell's padding `pad` ([`layout_header_padding`]) and no rule.
 /// `None` where the theme states no header height: the cell is then its
 /// label's line box and padding.
 fn layout_header_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
@@ -22404,18 +22412,24 @@ fn table_info(state: &State) -> String {
     let next = state.shown();
     let line_width_s = format!("{:.0}px, separator.thickness", next.separator.thickness);
     let pad = layout_cell_padding(next);
+    let header_pad = layout_header_padding(next);
+    let header_pad_s = format!(
+        "top {}px, right {}px, bottom {}px, left {}px: list.header(NONE).padding's stated \
+         sides, as widgets::Table's header; the cells' on a side it leaves unstated",
+        header_pad.top, header_pad.right, header_pad.bottom, header_pad.left
+    );
     let header_height_s = match (
         native_theme_iced::list_header_height(next),
-        layout_header_height(next, pad),
+        layout_header_height(next, header_pad),
     ) {
         (Some(h), Some(drawn)) if drawn > h => format!(
             "{}: list.header(NONE).min_size[1] {}, grown to hold its label's line box \
-             (line_box) and the cell padding",
+             (line_box) and the header padding",
             px_text(drawn),
             px_text(h)
         ),
         (Some(h), _) => format!("{}, list.header(NONE).min_size[1]", px_text(h)),
-        (None, _) => "its label's line box (line_box) and the cell padding: \
+        (None, _) => "its label's line box (line_box) and the header padding: \
                       list.header(NONE).min_size[1] unstated"
             .to_string(),
     };
@@ -22527,6 +22541,7 @@ fn table_info(state: &State) -> String {
         &[
             ("separator_x / separator_y", &line_width_s),
             ("cell padding", &pad_s),
+            ("header padding", &header_pad_s),
             ("header", &header_s),
             ("header height", &header_height_s),
             (
@@ -22860,7 +22875,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // iced pads a table's cells outside them (iced_widget 0.14.2
     // `src/table.rs:259`, `:312`), where nothing a cell draws reaches, so the
     // table pads nothing and each cell pads itself by the list's row padding
-    // ([`layout_cell_padding`]), as the Basic table's cells do: a
+    // ([`layout_cell_padding`]), as the Basic table's cells do, a header
+    // cell by the header's ([`layout_header_padding`]): a
     // header cell is filled with `list.header(NONE).fill` to its edges, as
     // the Basic table's header row is. A header cell is
     // [`layout_header_height`] tall where the theme states a header
@@ -22873,7 +22889,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // where unstated, the text keeps the colour around it and the header
     // no fill, as iced's table draws (`container::Style::default()`).
     let cell_pad = layout_cell_padding(next);
-    let header_height = layout_header_height(next, cell_pad);
+    let header_pad = layout_header_padding(next);
+    let header_height = layout_header_height(next, header_pad);
     let header_label = next.list.header_label(WidgetState::NONE);
     let item_label = next.list.item_label(WidgetState::NONE);
     let (header_label, item_label) = (&header_label, &item_label);
@@ -22900,7 +22917,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let header_cell =
         |title: &'static str, width: f32, radius: iced::border::Radius| -> Element<'_, Message> {
             container(TextLine::new(next, header_label, title).color_maybe(head_ink))
-                .padding(cell_pad)
+                .padding(header_pad)
                 .align_x(head_align)
                 .width(Length::Fixed(width))
                 .height(header_height.map_or(Length::Shrink, Length::Fixed))
@@ -22920,9 +22937,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             .align_y(iced::Center)
             .into()
     };
-    // The four columns' widths, each its text's and its cells' padding.
+    // The four columns' widths, each its text's and its cells' padding, the
+    // header's where that is wider.
     let [role_w, size_w, weight_w, line_w] =
-        LAYOUT_TEXT_WIDTHS.map(|width: f32| width + cell_pad.x());
+        LAYOUT_TEXT_WIDTHS.map(|width: f32| width + cell_pad.x().max(header_pad.x()));
     let scale_table = table(
         [
             table::column(
@@ -34963,8 +34981,8 @@ mod tests {
 
     /// The Layout page's table's stated header height holds its text at
     /// every text scale on the installed 0.8.0 theme, whose text styles hold the text scale already: a header
-    /// cell, which holds its padding ([`layout_cell_padding`]) and no
-    /// rule, is at least `list.header(NONE).min_size[1]` tall where the theme
+    /// cell, which holds its padding (the sides `list.header(NONE).padding`
+    /// states, else the cells') and no rule, is at least `list.header(NONE).min_size[1]` tall where the theme
     /// states it, grown to hold the line box of `list.header_label(NONE)`
     /// ([`line_box`]) and the padding; that line box and padding where
     /// it states none, as the rows' cells are. The Table info prints the
@@ -34987,8 +35005,10 @@ mod tests {
                 let l = &next.list;
                 let row = l.row(native_theme::ListVariant::Table);
                 let [top, _, bottom, _] = native_theme_iced::padding_of(&row);
-                let pad_y = top.unwrap_or(ICED_TABLE_CELL_PAD.top)
-                    + bottom.unwrap_or(ICED_TABLE_CELL_PAD.bottom);
+                let header = l.header(WidgetState::NONE);
+                let [own_top, _, own_bottom, _] = native_theme_iced::padding_of(&header);
+                let pad_y = own_top.or(top).unwrap_or(ICED_TABLE_CELL_PAD.top)
+                    + (own_bottom.or(bottom)).unwrap_or(ICED_TABLE_CELL_PAD.bottom);
                 let line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
                 let stated = l.header(WidgetState::NONE).min_size[1];
                 header_stated.insert(stated.is_some());
@@ -35524,7 +35544,9 @@ mod tests {
                 Some((_, bounds)) => *bounds,
                 None => panic!("{preset} (dark: {dark}): {label:?} is not drawn"),
             };
-            let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default() + pad.x();
+            let header_pad = layout_header_padding(state.shown());
+            let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default()
+                + pad.x().max(header_pad.x());
             assert!(
                 near(header.width, column),
                 "{preset} (dark: {dark}): the first header cell is {}px wide, want {column}px",
@@ -36227,8 +36249,9 @@ mod tests {
         // The first header cell, its fill, spans its column from the table's
         // left edge: the cell holds its padding, which iced's own table
         // padding would leave unfilled outside it.
+        let next = state.shown();
         let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default()
-            + layout_cell_padding(state.shown()).x();
+            + (layout_cell_padding(next).x()).max(layout_header_padding(next).x());
         if (header.x - table.x).abs() > 0.01 || (header.width - column).abs() > 0.01 {
             faults.push(format!(
                 "the first header cell is {header:?}, not the {column} px column at the \
@@ -37811,9 +37834,12 @@ mod tests {
         if !near(header.height, 41.0) || !near(header.width, 160.0 + 18.0) {
             faults.push(format!("the first header cell is {header:?}"));
         }
-        // kde-breeze centres a table's titles in the cell inside its padding.
+        // kde-breeze centres a table's titles in the cell inside the header's
+        // padding.
+        let pad = layout_header_padding(next);
+        let middle = pad.left + (header.width - pad.x()) / 2.0;
         match at("text_scale role") {
-            Some(title) if near(title.center_x() - table.x, 11.0 + 160.0 / 2.0) => {}
+            Some(title) if near(title.center_x() - table.x, middle) => {}
             other => faults.push(format!("the title in the table {table:?}: {other:?}")),
         }
         match at("section_heading") {
