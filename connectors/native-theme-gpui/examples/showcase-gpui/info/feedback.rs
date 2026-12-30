@@ -1242,9 +1242,10 @@ pub fn drawn_toast(
 
 /// A theme-drawn `widgets::Message` of `severity` under `r`; `None` where
 /// the theme leaves the message without a value it needs, so that
-/// gpui-component's `Alert` stands in. The caller adds what it says.
+/// gpui-component's `Alert` stands in. With the message's close button
+/// where `closable`. The caller adds what it says.
 #[cfg(feature = "widgets")]
-pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
+pub fn native_message(r: &NtTheme, severity: Severity, closable: bool) -> Option<WidgetInfo> {
     let kind = severity.status();
     let label = r.message.label(kind);
     let icon = r.message.icon(kind);
@@ -1258,8 +1259,14 @@ pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
         return None;
     }
     let gap = r.message.icon_text_gap?;
+    let info = WidgetInfo::new("Message");
+    let info = if closable {
+        info.instance("close", "a flat button with dialog-close at the end, a Tab stop; a click on it hides the message until the Feedback page is shown again (native-theme-gpui/widgets/message.rs, Message::on_close)")
+    } else {
+        info
+    };
     Some(
-        WidgetInfo::new("Message")
+        info
             .variant(severity.name())
             .colors(stated_claim(
                 "fill",

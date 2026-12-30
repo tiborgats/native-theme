@@ -503,7 +503,7 @@ impl Showcase {
                 ui,
                 cx,
                 "feedback-heading-themed-tags",
-                "Tags in the theme's own look (plain, and of a status)",
+                "Tag by geometry::tag and geometry::status_tag (plain, and of a status)",
             ))
             .child(
                 with_gap(h_flex(), widget_gap)
@@ -649,7 +649,7 @@ impl Showcase {
                 ui,
                 cx,
                 "feedback-heading-native-badge",
-                "Badge in the theme's look (widgets::Badge: 4 statuses, and a count)",
+                "Badge (widgets::Badge: 4 statuses, and a count)",
             )
             .into_any_element(),
             with_gap(h_flex(), widget_gap)

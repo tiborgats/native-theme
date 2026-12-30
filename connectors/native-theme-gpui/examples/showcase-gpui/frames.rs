@@ -99,18 +99,42 @@ pub(crate) fn part_frames(ui: &Entity<InfoRegistry>, cx: &App) -> Div {
         );
     };
     let gap = metric(cx, native_theme_gpui::geometry::widget_gap);
-    let frames = FRAMED.iter().map(|framed| frame(ui, r, framed, gap));
-    let marks = marks(r).into_iter().map(|(id, name, mark, info)| {
+    let margin = metric(cx, native_theme_gpui::geometry::container_margin);
+    let frames = FRAMED
+        .iter()
+        .map(|framed| frame(ui, r, framed, gap, margin));
+    let marks = marks(r);
+    let unshaped = marks.is_empty();
+    let marks = marks.into_iter().map(|(id, name, mark, info)| {
         div()
             .child(match mark {
                 Some(mark) => mark.into_any_element(),
                 None => div().child(name).into_any_element(),
             })
+            .debug_selector(move || id.into())
             .info(ui, id, info.config("gap", gap_text(gap)))
     });
     with_gap(div().flex().flex_col(), gap)
         .child(with_gap(h_flex(), gap).children(frames))
-        .child(with_gap(h_flex(), gap).children(marks))
+        .child(
+            with_gap(h_flex(), gap)
+                .children(marks)
+                .when(unshaped, |row| {
+                    row.child(
+                        div()
+                            .child("The theme shapes no marks, so none is drawn")
+                            .debug_selector(|| "overlays-marks-none".into())
+                            .info(
+                                ui,
+                                "overlays-marks-none",
+                                WidgetInfo::new("Mark").instance(
+                                    "drawn by",
+                                    "nothing: the theme shapes no marks.check, marks.mixed or marks.arrow; the toolkit's own glyphs stay",
+                                ),
+                            ),
+                    )
+                }),
+        )
 }
 
 /// The gap between the frames and between the marks, as their infos name
@@ -123,22 +147,31 @@ fn gap_text(gap: Option<gpui::Pixels>) -> String {
 }
 
 /// What [`sized`] reads of the part at `home`, as its info names it.
-fn size_text(home: &str, part: &PartStyle) -> String {
+fn size_text(home: &str, part: &PartStyle, margin: Option<gpui::Pixels>) -> String {
     let px_or_none = |v: Option<f32>| match v {
         Some(v) => format!("{v} px"),
         None => "unstated, none".to_string(),
     };
-    let [top, right, bottom, left] = native_theme_gpui::padding_of(part).map(px_or_none);
+    let side = |v: Option<f32>| match (v, margin) {
+        (None, Some(margin)) => format!("unstated, layout.container_margin's {margin}"),
+        (v, _) => px_or_none(v),
+    };
+    let [top, right, bottom, left] = native_theme_gpui::padding_of(part).map(side);
     let [width, height] = part.min_size.map(px_or_none);
     format!(
         "{home}.padding: top {top}, right {right}, bottom {bottom}, left {left}; {home}.min_size: width {width}, height {height}; the frame as large as its home's name within them"
     )
 }
 
-/// `element` padded by `part`'s padding and at least its minimum size, each
-/// where the theme states it.
-fn sized<E: Styled + FluentBuilder>(element: E, part: &PartStyle) -> E {
-    let [top, right, bottom, left] = native_theme_gpui::padding_of(part);
+/// `element` padded by `part`'s padding, a side it leaves unstated by
+/// `margin`, and at least its minimum size, each where the theme states it.
+fn sized<E: Styled + FluentBuilder>(
+    element: E,
+    part: &PartStyle,
+    margin: Option<gpui::Pixels>,
+) -> E {
+    let [top, right, bottom, left] =
+        native_theme_gpui::padding_of(part).map(|side| side.or(margin.map(f32::from)));
     // A dimension's `Option` says whether it is stated.
     let [width, height] = part.min_size;
     element
@@ -151,15 +184,19 @@ fn sized<E: Styled + FluentBuilder>(element: E, part: &PartStyle) -> E {
 }
 
 /// `framed`'s part in a frame round its home's name, padded and at least as
-/// large as the part states, `gap` from the next; or, where the frame
-/// cannot draw it, the home and the read that failed.
+/// large as the part states, a panel an application fills by `margin`, the
+/// theme's `layout.container_margin`, on a side it leaves unstated, `gap`
+/// from the next; or, where the frame cannot draw it, the home and the read
+/// that failed.
 fn frame(
     ui: &Entity<InfoRegistry>,
     r: &ResolvedTheme,
     framed: &Framed,
     gap: Option<gpui::Pixels>,
+    margin: Option<gpui::Pixels>,
 ) -> impl IntoElement {
     let part = part_of(r, framed);
+    let margin = margin.filter(|_| matches!(framed.home, "popover.panel" | "card.container"));
     let made = if framed.home == "button.body" {
         let parts = FrameParts::of(WidgetState::NONE, |state| r.button.body(state));
         PartFrame::answering(framed.id, &parts, framed.home)
@@ -168,7 +205,7 @@ fn frame(
     };
     let info = frame_info(framed, &part, made.as_ref().err().map(|u| u.to_string()))
         .config("gap", gap_text(gap))
-        .config("size", size_text(framed.home, &part));
+        .config("size", size_text(framed.home, &part, margin));
     let info = match made {
         Ok(_) => colour_claims(info, r, framed.home),
         Err(_) => info,
@@ -179,7 +216,7 @@ fn frame(
             let name = div()
                 .when_some(color, |e, color| e.text_color(color))
                 .child(framed.home);
-            sized(frame, &part).child(name).into_any_element()
+            sized(frame, &part, margin).child(name).into_any_element()
         }
         Err(unmapped) => div()
             .child(format!("{}: {unmapped}", framed.home))
@@ -420,7 +457,8 @@ type MarkRow<'a> = (
     gpui_base::Placement,
 );
 
-/// The check mark, the half-checked mark and the arrow to each side.
+/// The check mark, the half-checked mark and the arrow to each side, each
+/// where the theme shapes it.
 fn marks(r: &ResolvedTheme) -> Vec<MarkSample> {
     use gpui_base::Placement;
     let check = r.checkbox.checkmark(WidgetState::CHECKED);
@@ -477,16 +515,9 @@ fn marks(r: &ResolvedTheme) -> Vec<MarkSample> {
         ),
     ];
     rows.into_iter()
-        .map(|(id, name, shape, style, home, to)| {
+        .filter_map(|(id, name, shape, style, home, to)| {
             let info = WidgetInfo::new("Mark").variant(name);
-            let Some(shape) = shape else {
-                return (
-                    id,
-                    name,
-                    None,
-                    info.instance("drawn by", format!("nothing: the theme shapes no {name}; the toolkit's own glyph stays")),
-                );
-            };
+            let shape = shape.as_ref()?;
             let stated_all = style
                 .stated
                 .contains(IconStated::SIZE | IconStated::COLOR | IconStated::STROKE_WIDTH);
@@ -503,7 +534,7 @@ fn marks(r: &ResolvedTheme) -> Vec<MarkSample> {
                     .instance("drawn by", "widgets::Mark: lines through the points scaled to the size, or boxes as quads, turned from the stated down arrow"),
                 _ => info.instance("drawn by", format!("nothing: {home} states no size, colour or stroke width")),
             };
-            (id, name, mark, info)
+            Some((id, name, mark, info))
         })
         .collect()
 }

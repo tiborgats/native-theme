@@ -9241,8 +9241,8 @@ pub(crate) type OnClose = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)
 
 /// A message of `severity` reading `message`, titled with the severity's
 /// name: the connector's `widgets::Message` where the theme states one, else
-/// an `Alert`. One with `on_close` is an `Alert` under every theme, with
-/// upstream's close button running it, so the page shows both.
+/// an `Alert`. One with `on_close` ends in the close button of whichever is
+/// drawn, which runs it.
 pub(crate) fn severity_alert(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -9252,9 +9252,10 @@ pub(crate) fn severity_alert(
     on_close: Option<OnClose>,
 ) -> Stateful<Div> {
     #[cfg(feature = "widgets")]
-    if on_close.is_none()
-        && let Some(message_info) =
-            value(cx, |r| info::feedback::native_message(r, severity)).flatten()
+    if let Some(message_info) = value(cx, |r| {
+        info::feedback::native_message(r, severity, on_close.is_some())
+    })
+    .flatten()
     {
         return widgets::Message::new(
             SharedString::from(format!("{id}-message")),
@@ -9262,6 +9263,9 @@ pub(crate) fn severity_alert(
             message,
         )
         .title(severity.name())
+        .when_some(on_close, |message, on_close| {
+            message.on_close(move |event, window, cx| on_close(event, window, cx))
+        })
         .info(
             ui,
             id,

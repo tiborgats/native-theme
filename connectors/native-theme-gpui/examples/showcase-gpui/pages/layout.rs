@@ -55,7 +55,7 @@ const GROUP_BOXES: [(&str, GroupBoxKind, &str, &str); 3] = [
     ),
 ];
 
-/// The GroupBoxes in the theme's own frame, as `(id, title, content)`.
+/// The GroupBoxes by `geometry::group_box`, as `(id, title, content)`.
 const THEMED_GROUP_BOXES: [(&str, Option<&str>, &str); 2] = [
     (
         "layout-group-box-themed",
@@ -150,7 +150,7 @@ impl Showcase {
                 ui,
                 cx,
                 "layout-heading-native-sidebar",
-                "Sidebar in the theme's look (widgets::Sidebar)",
+                "Sidebar (widgets::Sidebar)",
             )
             .into_any_element(),
             demo::native_sidebar(
@@ -539,7 +539,7 @@ impl Showcase {
                 ui,
                 cx,
                 "layout-heading-themed-group-box",
-                "GroupBox in the theme's frame (with a title, and without)",
+                "GroupBox by geometry::group_box (with a title, and without)",
             ))
             .child(with_gap(h_flex(), widget_gap).items_start().children(
                 THEMED_GROUP_BOXES.map(|(id, title, content)| {

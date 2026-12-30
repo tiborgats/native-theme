@@ -13213,8 +13213,8 @@ fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
 }
 
 /// Under kde-breeze the Feedback page's messages, tags and badges are the
-/// connector's, painted in the fill their infos claim, and the closable
-/// message stays gpui-component's Alert.
+/// connector's, painted in the fill their infos claim, the closable message
+/// as the others, which goes with a click on its close button.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
@@ -13225,6 +13225,7 @@ fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Feedback);
     for (id, title, role) in [
         (FEEDBACK_ALERT_INFO, "Message · Info", "fill"),
+        (crate::FEEDBACK_ALERT_SUCCESS, "Message · Success", "fill"),
         ("feedback-alert-warning", "Message · Warning", "fill"),
         ("feedback-alert-error", "Message · Error", "fill"),
         ("feedback-themed-tag", "Tag · the theme's", "bg"),
@@ -13244,8 +13245,22 @@ fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
         assert!(claimed.is_some(), "{id} claims no {role}: {info:?}");
         assert_eq!(painted_fill(&mut cx, id), claimed, "{id}");
     }
-    let closable = settle_on(&mut cx, &showcase, crate::FEEDBACK_ALERT_SUCCESS);
-    assert_eq!(closable.map(|info| info.kind), Some("Alert"));
+    let closable = bounds_of(&mut cx, crate::FEEDBACK_ALERT_SUCCESS);
+    let close = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_label(window, "Close")
+            .into_iter()
+            .map(|button| button.bounds().center())
+            .find(|at| closable.contains(at))
+    });
+    assert!(close.is_some(), "the message has no close button");
+    let Some(close) = close else {
+        return;
+    };
+    click_at(&mut cx, close);
+    assert!(
+        cx.debug_bounds(crate::FEEDBACK_ALERT_SUCCESS).is_none(),
+        "a click on the close button leaves the message shown"
+    );
 }
 
 /// The Feedback page's filter tag is chosen and let go by a click, and the
@@ -13329,6 +13344,55 @@ fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
         );
     }
     assert!(stated > 0, "precondition: a preset states a width");
+}
+
+/// The Overlays page names a mark only where the theme shapes it, and pads
+/// the panels an application fills by the theme's container margin where
+/// they state no padding of their own.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_part_frames_show_what_the_theme_has(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for (preset, shaped) in [("kde-breeze", true), ("adwaita", false)] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Overlays);
+        let (mark, none) = ("overlays-mark-check", "overlays-marks-none");
+        let (there, absent) = if shaped { (mark, none) } else { (none, mark) };
+        assert!(cx.debug_bounds(there).is_some(), "{preset}: no {there}");
+        assert!(cx.debug_bounds(absent).is_none(), "{preset}: {absent}");
+    }
+    let info = settle_on(&mut cx, &showcase, "overlays-frame-card");
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    let margin = cx
+        .update(|_, cx| crate::support::metric(cx, native_theme_gpui::geometry::container_margin));
+    let Some(margin) = margin else {
+        panic!("adwaita states a container margin");
+    };
+    assert!(
+        text.contains(&format!(
+            "left unstated, layout.container_margin's {margin}"
+        )),
+        "{text}"
+    );
+    let card = bounds_of(&mut cx, "overlays-frame-card");
+    assert!(card.size.height > margin * 2., "{card:?}, padded {margin}");
+}
+
+/// No heading says that a sample is in the theme's look: a theme may state
+/// nothing for it, and gpui-component's is then shown.
+#[test]
+fn no_heading_claims_the_themes_look() {
+    for page in [
+        include_str!("pages/data.rs"),
+        include_str!("pages/feedback.rs"),
+        include_str!("pages/layout.rs"),
+        include_str!("pages/overlays.rs"),
+    ] {
+        assert!(!page.contains("in the theme's"));
+    }
+    let data = include_str!("pages/data.rs");
+    let table = data.split("if cfg!(feature = \"widgets\") {").nth(1);
+    assert!(table.is_some_and(|table| table.trim_start().starts_with("\"Table (3 cols")));
 }
 
 /// Under kde-breeze the titled GroupBox in the theme's frame claims its
@@ -17118,6 +17182,23 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
         close(&mut cx).and_then(|(_, focused)| focused) == Some(true),
         "200 presses of Tab never focused the Success Alert's close button"
     );
+    // Under a theme that states a message the close button is the flat tool
+    // button of `widgets::Message`, with `button.body`'s own fills.
+    let flat = |r: &native_theme::ResolvedTheme, state| {
+        let query = native_theme::ButtonQuery::new(state).variant(native_theme::ButtonKind {
+            variant: native_theme::ButtonVariant::Flat,
+            ..native_theme::ButtonKind::default()
+        });
+        native_theme_gpui::fill_of(&r.button.body(query), "button.body")
+            .ok()
+            .flatten()
+    };
+    let own = theme(&mut cx, &showcase)
+        .filter(|_| cfg!(feature = "widgets"))
+        .map(|r| {
+            use native_theme::WidgetState;
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| flat(&r, state))
+        });
     let claims = read(&mut cx, &showcase, |_, cx| {
         let info = crate::info::feedback::severity_alert(
             Theme::global(cx),
@@ -17148,6 +17229,9 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
         (Some(hovered), Some(pressed)),
         "the closable Alert's Widget Info claims other hover and pressed fills"
     );
+    let own = own.map(|[hovered, pressed]| hovered.zip(pressed));
+    assert!(own != Some(None), "precondition: a flat button has fills");
+    let (hovered, pressed) = own.flatten().unwrap_or((hovered, pressed));
     hover(&mut cx, button.center());
     draw(&mut cx);
     assert!(
