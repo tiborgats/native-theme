@@ -87,7 +87,7 @@ impl Preset {
     ///
     /// Works without any reader feature enabled: on Linux it takes the
     /// desktop a system read refines
-    /// ([`DetectionContext::refined_linux_desktop_sync`](crate::detect::DetectionContext::refined_linux_desktop_sync):
+    /// (`DetectionContext::refined_linux_desktop_sync`, which exists on Linux alone:
     /// `XDG_CURRENT_DESKTOP`, where that names no known desktop the portal's
     /// backend with the `portal` feature, then a `kdeglobals` file with the
     /// `kde` feature); on macOS it checks the OS
