@@ -579,6 +579,10 @@ pub(crate) struct TableLook {
     /// binds no key, a press on a cell chooses its row, and a double click
     /// is iced's own click's ([`super::rows::pairing`]).
     pub(crate) qt: bool,
+    /// The pointer lights the cell it is on alone, as Qt's view does (K217):
+    /// where the theme states how the view behaves (`list.interaction`);
+    /// else all a press there selects.
+    pub(crate) lights_cell: bool,
     /// The double-click interval of a press on a cell
     /// ([`super::rows::pairing`]).
     pub(crate) double_click: Option<Duration>,
@@ -878,6 +882,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             Some(native_theme::HeaderLinePlacement::AliasedClipped)
         ),
         qt,
+        lights_cell: behaves,
         double_click,
         double_distance,
         reveal_wait: reveal_wait(r, qt),
@@ -1177,7 +1182,9 @@ where
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
 /// row's stripe), then `list.highlight` in the cell's state, cell by cell
-/// (a selected row's cells each, a hovered or pressed cell alone); its
+/// (a selected row's cells each; a hovered or pressed cell alone where the
+/// theme states `list.interaction` (kde-breeze, K217), else every cell a
+/// press there selects, its row's or its column's); its
 /// content the caller's element in `list.item_label`'s colour, inside
 /// `list.row(NONE)`'s padding, centred down the cell. A row is at least
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
@@ -1346,7 +1353,8 @@ where
     /// The rows at `rows` disabled, as rows whose items lack Qt's
     /// `ItemIsEnabled` flag. Each cell of one has its row's part, highlight
     /// and label asked with `DISABLED` too, never with `SELECTED`, with
-    /// `HOVER` on the cell under the pointer alone; the grid round it is
+    /// `HOVER` on the cell under the pointer alone where the theme states
+    /// `list.interaction` (kde-breeze), else with none; the grid round it is
     /// the table's, the frame and the headers asked as the table is
     /// (kde-more.md K275 (1): KDE's disabled row keeps the view's ground,
     /// with no line, its text in the disabled colour, grey on the hovered
@@ -3889,6 +3897,19 @@ where
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let current = self.shared.current.get();
+        let lit = |from: Option<CellAt>, cell: CellAt| {
+            from.is_some_and(|from| {
+                from == cell
+                    || (!look.lights_cell
+                        && !is_disabled(&self.shared.disabled, from.0)
+                        && self.mode.joins(from, cell))
+            })
+        };
+        let pointer_on = |cell: CellAt| match (lit(hovered, cell), state.pressed) {
+            (true, None) => 1,
+            (true, pressed) if lit(pressed, cell) => 2,
+            _ => 0,
+        };
         let mut children = tree.children.iter();
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
@@ -3918,14 +3939,7 @@ where
                 if !shown {
                     continue;
                 }
-                let at = Some((r, c));
-                let pointer = if state.pressed == at && hovered == at {
-                    2
-                } else if hovered == at && state.pressed.is_none() {
-                    1
-                } else {
-                    0
-                };
+                let pointer = pointer_on((r, c));
                 let Some(paint) =
                     cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i))
                 else {
@@ -4013,11 +4027,18 @@ where
                 .last()
                 .filter(|_| shown && look.rows_across)
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
-            let paint = cell_index(alternate, chosen, 0, view).and_then(|i| cells_look.get(i));
+            // It is lit with the row alone too.
+            let pointer = if !look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
+                pointer_on((r, 0))
+            } else {
+                0
+            };
+            let paint =
+                cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
                 let selected = chosen.then_some(Chosen {
                     alternate,
-                    pointer: 0,
+                    pointer,
                     view,
                 });
                 self.draw_rest(renderer, rest, (clip, frame), paint, selected);

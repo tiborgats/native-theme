@@ -90,6 +90,17 @@ impl<Message> Mode<'_, Message> {
         }
     }
 
+    /// Whether a press on the cell at `pressed`, a row and a column, selects
+    /// the one at `cell` with it; where nothing is selected, a cell is its
+    /// own.
+    pub(crate) fn joins(&self, pressed: (usize, usize), cell: (usize, usize)) -> bool {
+        match self {
+            Self::One | Self::Rows(_) => pressed.0 == cell.0,
+            Self::Columns(..) => pressed.1 == cell.1,
+            Self::Nothing => pressed == cell,
+        }
+    }
+
     /// Whether the view selects several items, rows or columns, every one
     /// of which Ctrl+A selects.
     pub(crate) fn extended(&self) -> bool {

@@ -755,12 +755,17 @@ let controls: Column<'_, Message> = column![
   them too, move its current cell along the rows, wrapping round, and
   choose its row (K271, K274), passing over a disabled row's cells; a wrap
   onto a disabled row leaves Tab to what is round the table (K275, K277).
+  The pointer lights a table's one cell under it where the theme states
+  `list.interaction` (`kde-breeze`, K217), else all a press there selects,
+  its row or its column.
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
   keeps the view's ground, with no line of its own, its parts asked with
   `DISABLED`, never `SELECTED`, `HOVER` under the pointer (a table's on
-  the hovered cell alone), the grid round it the view's (K275); a press on it chooses
+  the hovered cell alone) where the theme states how the view behaves
+  (`list.interaction`, `sidebar.interaction`: `kde-breeze`) and none
+  elsewhere, the grid round it the view's (K275); a press on it chooses
   nothing and keeps the current row; Up and Down pass over it, and Home,
   End, the page keys and a table's Control with Home and End stop at the
   nearest row not disabled short of their target (K274, K275; see Limits).
