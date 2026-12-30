@@ -16177,17 +16177,28 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     // border after its children, in a quad of its own (gpui 0.3.0 style.rs,
     // `Style::paint`), so the root's border is the widest one laid at the
     // field's bounds. It is read at rest: focused, the ring the connector
-    // lays round the field lies there too, with the field's corners.
-    let border = cx.update(|window, _| {
-        let across = field.scale(window.scale_factor());
-        scene_quads(window)
-            .into_iter()
-            .filter(|q| q.bounds == across)
-            .map(|q| q.border_widths)
-            .max_by(|a, b| a.left.0.total_cmp(&b.left.0))
-    });
+    // lays round the field lies there too, with the field's corners. Without
+    // `widgets` no such ring does, and it is read focused: upstream's Input
+    // has its border of 1 px at rest too, but paints none in a clear colour
+    // (input/input.rs, `border_1().border_color(..)`; adwaita's).
+    let border_at = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let across = field.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds == across)
+                .map(|q| q.border_widths)
+                .max_by(|a, b| a.left.0.total_cmp(&b.left.0))
+        })
+    };
+    let at_rest = border_at(&mut cx);
     click(&mut cx, crate::INPUTS_LIST_INPUT);
     press(&mut cx, "down");
+    let border = if cfg!(feature = "widgets") {
+        at_rest
+    } else {
+        border_at(&mut cx)
+    };
     // Focused, a quad inside the field's frame is edged in the theme's
     // focused field line, `input.field(FOCUSED)`'s stroke: the frame the
     // connector's `TextField` draws as the theme states it.
