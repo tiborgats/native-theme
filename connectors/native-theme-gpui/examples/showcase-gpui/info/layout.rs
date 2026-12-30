@@ -1274,20 +1274,20 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:316",
+            "native-theme-gpui/widgets/tab_bar.rs:320",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:317",
+            "native-theme-gpui/widgets/tab_bar.rs:321",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:481",
+            "native-theme-gpui/widgets/tab_bar.rs:485",
         ))
         .colors(stated_claim(
             "hovered unselected tab, in place of its fill, over the bar",
@@ -1303,13 +1303,13 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:315",
+                    "native-theme-gpui/widgets/tab_bar.rs:318",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:500",
+                    "native-theme-gpui/widgets/tab_bar.rs:504",
                 ),
             },
         )
@@ -1322,7 +1322,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:332",
+            "native-theme-gpui/widgets/tab_bar.rs:336",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>| match stated {

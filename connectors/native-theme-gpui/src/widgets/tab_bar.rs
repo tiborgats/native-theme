@@ -1055,7 +1055,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// is the same side as thick as stated on the bar's last rows, across the
 /// whole bar, taking no room, a tab with no fill showing it
 /// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
-/// gpui-component's, 1 px in its `border` token at the bar's bottom, none
+/// gpui-component's, 1 px in its `border` token at the bar's bottom, over
+/// the resting tabs' fills and covered by the selected tab's, none
 /// under a selected tab that curves out at its feet, and none over its pages.
 /// [`on_part_bounds`](Self::on_part_bounds) is told its bounds as
 /// [`Part::TabBarLine`].
@@ -1616,6 +1617,7 @@ impl RenderOnce for TabBar {
         let Ok(bar_line) = line::BarLine::of(r, state, self.pages, cx) else {
             return self.fallback();
         };
+        let kit_line = bar_line.as_ref().and_then(line::KitLine::of);
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
         let opening = match look.border_sides {
             Some([_, right, bottom, left]) if qt_layout && bottom <= px(0.) => {
@@ -1950,6 +1952,15 @@ impl RenderOnce for TabBar {
                             }
                             .text_color(look.idle_text)
                             .border_color(transparent_black())
+                            // Over the tab's fill, under its parts.
+                            .children(kit_line.clone().map(|line| {
+                                line.part()
+                                    .absolute()
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom))
+                            }))
                         }
                     })
                     .when_some(
@@ -2332,7 +2343,7 @@ impl RenderOnce for TabBar {
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
-            bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
+            bar_line.map(|line| line::painter(line, stated_tabs, opening, kit_line, observer));
         div()
             .id(self.id)
             .relative()

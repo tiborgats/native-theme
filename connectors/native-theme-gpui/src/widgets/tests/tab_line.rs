@@ -529,7 +529,7 @@ fn under_no_stated_layout_a_bar_alone_stands_on_gpui_components_line(cx: &mut Te
         );
         let border = cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).border);
         assert_eq!(
-            !quads_over(cx, border, last, 1.0).is_empty(),
+            !runs_on(cx, border, last).is_empty(),
             alone,
             "{pages:?}: in gpui-component's border, alone"
         );
@@ -540,6 +540,113 @@ fn under_no_stated_layout_a_bar_alone_stands_on_gpui_components_line(cx: &mut Te
         heights.last(),
         "over its pages the bar is no higher"
     );
+}
+
+/// The columns, in device px, of the painted quads filled in `colour` on
+/// the 1 px `row` of a frame drawn at 1, those that touch run together.
+fn runs_on(cx: &mut VisualTestContext, colour: Hsla, row: Bounds<Pixels>) -> Vec<(f32, f32)> {
+    let mut runs: Vec<(f32, f32)> = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(colour)
+                    && on(f32::from(row.top()), q.bounds.origin.y.0, 1.0)
+                    && on(1.0, q.bounds.size.height.0, 1.0)
+            })
+            .map(|q| {
+                let left = q.bounds.origin.x.0;
+                (left, left + q.bounds.size.width.0)
+            })
+            .collect()
+    });
+    runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f32, f32)> = Vec::new();
+    for (left, right) in runs {
+        match out.last_mut() {
+            Some(last) if left <= last.1 + 0.01 => last.1 = last.1.max(right),
+            _ => out.push((left, right)),
+        }
+    }
+    out
+}
+
+/// Under every preset that states no `tab.layout` and no foot, a bar's line
+/// lies over its resting tabs, whatever their fill, at rest, under the
+/// pointer and disabled, whole from the bar's start to its end but under
+/// the selected tab, as gpui-component's clear resting tabs show it.
+#[gpui::test]
+fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext) {
+    let mut seen_filled = 0;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            if r.tab.layout.is_some() || r.tab.active_outward_corner_radius.is_some() {
+                continue;
+            }
+            let resting = crate::fill_color(&r.tab.tab(WidgetState::NONE));
+            seen_filled += usize::from(resting.is_some_and(|fill| fill.a >= 1.0));
+            for disabled in [false, true] {
+                let mut app = cx.clone();
+                let cx = window_with_preset_resolved(
+                    &mut app,
+                    &r,
+                    Box::new(move |_, _| {
+                        TabBar::new("t")
+                            .w_full()
+                            .disabled(disabled)
+                            .child(Tab::new("One").debug_selector(|| "one".into()))
+                            .child(Tab::new("Two").debug_selector(|| "two".into()))
+                            .child(Tab::new("Three").debug_selector(|| "three".into()))
+                            .selected_index(1)
+                            .into_any_element()
+                    }),
+                );
+                cx.simulate_scale_factor_change(1.0);
+                redraw(cx);
+                for hovered in [false, true] {
+                    if hovered {
+                        let at = bounds(cx, "one").center();
+                        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                        redraw(cx);
+                    }
+                    let bar = bounds(cx, "native-tab-bar");
+                    let two = bounds(cx, "two");
+                    let last = Bounds::new(
+                        gpui::point(bar.left(), bar.bottom() - px(1.)),
+                        gpui::size(bar.size.width, px(1.)),
+                    );
+                    let border =
+                        cx.update(|_, cx: &mut App| gpui_component::Theme::global(cx).border);
+                    let state = if disabled {
+                        WidgetState::DISABLED
+                    } else {
+                        WidgetState::NONE
+                    };
+                    let dim = crate::widgets::dim::Dim::of(&r).at(state);
+                    let border = crate::widgets::colour_at(border, dim);
+                    let runs = runs_on(cx, border, last);
+                    let what = format!(
+                        "{preset:?} {:?}, off {disabled}, hover {hovered}",
+                        ctx.scheme
+                    );
+                    let (Some(first), Some(end)) = (runs.first(), runs.last()) else {
+                        panic!("{what}: no line");
+                    };
+                    assert!(
+                        near(first.0, f32::from(bar.left()))
+                            && first.1 >= f32::from(two.left()) - 0.51,
+                        "{what}: from the bar's start to the selected tab: {runs:?}"
+                    );
+                    assert!(
+                        near(end.1, f32::from(bar.right()))
+                            && end.0 <= f32::from(two.right()) + 0.51,
+                        "{what}: from the selected tab to the bar's end: {runs:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(seen_filled > 0, "precondition: a resting tab has a fill");
 }
 
 /// Under windows-11, whose selected tab curves out at its feet, a bar alone

@@ -7,7 +7,7 @@
 //! GN-46, GN-78); under no stated layout gpui-component's own where the bar
 //! stands alone: [`TabPages`], [`BarLine`], [`rows`] and [`painter`].
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, canvas, point, px, size};
@@ -349,9 +349,78 @@ impl Opening {
     }
 }
 
+/// gpui-component's line under its tabs' fills: that toolkit's own resting
+/// tab is clear, so its line shows under it, where a theme's fill, laid
+/// after the line, would cover it. The line then leaves out the resting tabs
+/// and each draws its part over its fill ([`KitLine::part`]); the selected
+/// one covers it, as gpui-component's.
+#[derive(Clone)]
+pub(super) struct KitLine {
+    color: Hsla,
+    /// The line, once the frame is laid out.
+    drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Where the tabs draw it, from and to in the window.
+    tabs: Rc<RefCell<Vec<(f32, f32)>>>,
+}
+
+impl KitLine {
+    /// Of `line`; `None` for a theme's own, which its tabs cover.
+    pub(super) fn of(line: &BarLine) -> Option<Self> {
+        (line.rows == Rows::Kit).then(|| Self {
+            color: line.color,
+            drawn: Rc::default(),
+            tabs: Rc::default(),
+        })
+    }
+
+    /// The line over a resting tab, laid over the tab's outer box after its
+    /// fill: as far as the strip shows the tab, and only where the line
+    /// crosses it, not in the upper rows of a bar that wraps.
+    pub(super) fn part(self) -> gpui::Canvas<Option<Bounds<Pixels>>> {
+        let color = self.color;
+        canvas(
+            move |bounds, window, _| {
+                let line = self.drawn.get()?;
+                let seen = bounds.intersect(&window.content_mask().bounds);
+                let part = line.intersect(&seen);
+                let some = part.size.width > px(0.) && part.size.height > px(0.);
+                some.then(|| {
+                    let ends = (f32::from(part.left()), f32::from(part.right()));
+                    self.tabs.borrow_mut().push(ends);
+                    part
+                })
+            },
+            move |_, part, window, _| {
+                if let Some(part) = part {
+                    window.paint_quad(gpui::fill(part, color));
+                }
+            },
+        )
+    }
+
+    /// `line` without the parts its tabs draw.
+    fn rest(&self, line: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
+        let mut tabs = self.tabs.borrow().clone();
+        tabs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = f32::from(line.left());
+        let end = f32::from(line.right());
+        let mut out = Vec::new();
+        for (left, right) in tabs.into_iter().chain([(end, end)]) {
+            if left > from {
+                out.push(Bounds::new(
+                    point(px(from), line.top()),
+                    size(px(left - from), line.size.height),
+                ));
+            }
+            from = from.max(right);
+        }
+        out
+    }
+}
+
 /// The line `line` over a bar's box, laid before the bar's tabs so that
-/// they cover it, on its rows ([`rows`]), from the bar's leading padding to
-/// its trailing one where the bar lays them (K814: the framed line from
+/// they cover it, but for the parts `kit`'s resting tabs draw, on its rows
+/// ([`rows`]), from the bar's leading padding to its trailing one where the bar lays them (K814: the framed line from
 /// x 1), across the whole bar under `GtkNotebook` (GN-46), the opening
 /// under the selected tab cut into it where `opening`
 /// says; `observer` is told its bounds as [`Part::TabBarLine`], of no height
@@ -370,8 +439,10 @@ pub(super) fn painter(
     line: BarLine,
     tabs: Option<f32>,
     opening: Option<Opening>,
+    kit: Option<KitLine>,
     observer: Option<PartBounds>,
 ) -> impl IntoElement {
+    let laid_kit = kit.clone();
     canvas(
         move |bounds, window, cx| {
             let scale = window.scale_factor();
@@ -403,6 +474,10 @@ pub(super) fn painter(
                 });
                 observer(Part::TabBarLine, told, window, cx);
             }
+            if let Some(kit) = &laid_kit {
+                kit.drawn.set(drawn);
+                kit.tabs.borrow_mut().clear();
+            }
             drawn
         },
         move |_, drawn, window, _| {
@@ -424,7 +499,13 @@ pub(super) fn painter(
                     }
                 }
                 Rows::LastDeviceRow | Rows::Kit => {
-                    window.paint_quad(gpui::fill(drawn, line.color));
+                    let parts = match &kit {
+                        Some(kit) => kit.rest(drawn),
+                        None => vec![drawn],
+                    };
+                    for part in parts {
+                        window.paint_quad(gpui::fill(part, line.color));
+                    }
                 }
             }
             if let Some(opening) = &opening {
