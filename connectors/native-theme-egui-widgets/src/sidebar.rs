@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, TextStated, TextStyle,
-    UiTimings, WidgetState,
+    Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, StyleQuery, TextStated,
+    TextStyle, UiTimings, WidgetState,
 };
 use native_theme_egui::{
-    NativeThemeUiExt as _, Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape,
-    text_color_of,
+    NativeThemeUiExt as _, Note, Role, ThemeAtlas, disabled_label, focus_by_key, padding_of,
+    register_focus_shape, text_color_of,
 };
 
 use crate::highlight::Highlight;
@@ -175,7 +175,8 @@ pub struct SidebarResponse {
 ///   `sidebar.item(q)`'s, the text `sidebar.item_label(q)`'s, in `q` `SELECTED`, `HOVER`,
 ///   `PRESSED`, `FOCUS_VISIBLE` (the selected row of a side bar a key focused) and
 ///   `UNFOCUSED_VIEW` while the side bar or its window lacks the focus; in a disabled `Ui`
-///   `DISABLED`, and `SELECTED` with it. Its height is the resting item's in every state. A
+///   `DISABLED`, and `SELECTED` with it, the text in the theme's disabled text where nothing dims
+///   it (`native_theme_egui::disabled_label`). Its height is the resting item's in every state. A
 ///   margin, a least height or an icon room the theme leaves unstated adds nothing; an unstated
 ///   padding is egui's `button_padding`, an unstated gap egui's `item_spacing`.
 /// - *The icon* stands `sidebar.icon_inset` from the fill's leading edge (the padding where
@@ -1185,7 +1186,7 @@ impl Metrics {
     ) -> egui::Rect {
         let s = &r.sidebar;
         let of_item = s.section_header(WidgetState::NONE).stated == TextStated::default();
-        let header = |q: WidgetState| match of_item {
+        let header = |q: StyleQuery| match of_item {
             true => s.item_label(q),
             false => s.section_header(q),
         };
@@ -1195,7 +1196,7 @@ impl Metrics {
         } else {
             WidgetState::DISABLED
         };
-        let style = header(state);
+        let style = disabled_label(r, state, ui.visuals().disabled_alpha(), header);
         let (lead, trail) = self.ends();
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
@@ -1204,7 +1205,7 @@ impl Metrics {
         let galley = text::line(ui, rich, room);
         let size = galley.size();
         let (rect, fill) = self.place(ui, (size.x, whole), size.y);
-        let own = !enabled && fade::own_disabled_label(state, header).is_some();
+        let own = !enabled && fade::own_disabled_label(state, |q| header(q.into())).is_some();
         fade::unfaded(ui, self.fade.filter(|_| own), |ui| {
             self.letter(ui, (fill, lead), galley, &style);
         });
@@ -1231,7 +1232,8 @@ impl Metrics {
         let from = side.map_or(lead, |side| inset + side + self.icon_text_gap);
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - from - trail).max(0.0);
-        let style = s.item_label(q);
+        let alpha = ui.visuals().disabled_alpha();
+        let style = disabled_label(r, q, alpha, |q| s.item_label(q));
         let rich = text::rich(ui, atlas, &style, &*item.text);
         let whole = text::line(ui, rich.clone(), f32::INFINITY).size().x;
         let galley = text::line(ui, rich, room);

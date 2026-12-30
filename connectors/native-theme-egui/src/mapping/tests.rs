@@ -1790,6 +1790,51 @@ fn a_mixed_box_no_rule_states_is_the_checked_box() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// Over every preset a label is lettered, disabled, in `colors.disabled_text` where no rule for
+/// `DISABLED` colours it and nothing fades it, and in the theme's own answer in any other case:
+/// faded, enabled, or with a rule of its own.
+#[test]
+fn a_disabled_label_nothing_dims_is_the_disabled_text() -> Result<(), Box<dyn std::error::Error>> {
+    let rule = "[[widgets.tab.rules]]\nstates = [\"disabled\"]\nlabel.color = \"#ff00ff\"\n";
+    let own = ThemePatch::from_toml(rule)?;
+    let mut silent = 0;
+    for &(key, preset) in PRESETS {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let label = |r: &native_theme::ResolvedTheme, state, alpha| {
+            super::disabled_label(r, state, alpha, |q| {
+                r.tab
+                    .label(native_theme::TabQuery::new(q.state).asking(q.asked))
+            })
+            .color
+        };
+        let theirs = |state| r.tab.label(native_theme::TabQuery::new(state)).color;
+        let patched = Theme::preset(preset)
+            .with_patch(own.clone())
+            .resolve(&ThemeContext::light());
+        for held in [WidgetState::NONE, WidgetState::SELECTED] {
+            let off = held | WidgetState::DISABLED;
+            let asked = native_theme::TabQuery::new(off).asking(WidgetState::DISABLED);
+            let ruled = r.tab.label(asked).from_state;
+            let want = if ruled.contains(native_theme::TextStated::COLOR) {
+                theirs(off)
+            } else {
+                silent += 1;
+                r.colors.disabled_text
+            };
+            assert_eq!(label(&r, off, 1.0), want, "{key} {held:?}");
+            assert_eq!(label(&r, off, 0.5), theirs(off), "{key} {held:?}: faded");
+            assert_eq!(label(&r, held, 1.0), theirs(held), "{key} {held:?}: on");
+            assert_eq!(
+                label(&patched, off, 1.0),
+                Color::rgb(1.0, 0.0, 1.0),
+                "{key} {held:?}: ruled"
+            );
+        }
+    }
+    assert!(silent > 0, "every preset states a disabled tab's label");
+    Ok(())
+}
+
 /// A see-through outline stated for the mixed state is drawn over the fill under it, as the
 /// connector's cells draw one ([`crate::style::line::Line::over`]): one inside the box's edge
 /// is composited over the box's fill (egui fills a rect up to the stroke's inner edge, epaint

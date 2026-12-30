@@ -3,10 +3,10 @@
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
-    TextStated, WidgetState,
+    StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
-use native_theme_egui::{padding_of, stroke_color_over};
+use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_color_of};
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
@@ -110,7 +110,9 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Focus line:** where `expander.header` states its focus as a line under the title
 ///   (`FocusKind::Underline`), it lies under the body, cut to the expander's box: a closed
 ///   expander shows none of a line below its header.
-/// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`.
+/// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`; a title no rule for
+///   it colours and no opacity dims is in `colors.disabled_text`
+///   (`native_theme_egui::disabled_label`).
 ///
 /// Where the theme states none of those four fields, or with no atlas
 /// installed, it is egui's own `CollapsingHeader` (in the expander scope with
@@ -641,8 +643,9 @@ fn view_state(ui: &egui::Ui) -> WidgetState {
     }
 }
 
-/// In a disabled expander's scope `ui`, its header's fill and its title's colour where a rule
-/// states them for `DISABLED`: the role has no disabled cell of its own.
+/// In a disabled expander's scope `ui`, its header's fill where a rule states it for `DISABLED`,
+/// and its title's colour there, or the theme's disabled text where nothing dims it
+/// (`native_theme_egui::disabled_label`): the role has no disabled cell of its own.
 fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     if ui.is_enabled() {
         return;
@@ -652,7 +655,11 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
         .ok()
         .flatten()
         .filter(|_| part.from_state.contains(PartStated::FILL));
-    let text = reads::state_text_color_of(&r.expander.header_label(WidgetState::DISABLED));
+    let alpha = ui.visuals().disabled_alpha();
+    let off = WidgetState::DISABLED;
+    let label = |q: StyleQuery| r.expander.header_label(q);
+    let text = reads::state_text_color_of(&label(off.into()))
+        .or_else(|| text_color_of(&disabled_label(r, off, alpha, label)));
     let w = &mut ui.visuals_mut().widgets;
     for entry in [&mut w.inactive, &mut w.noninteractive] {
         if let Some(fill) = fill {

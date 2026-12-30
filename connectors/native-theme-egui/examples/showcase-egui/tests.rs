@@ -25524,6 +25524,102 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
     Ok(())
 }
 
+/// In a disabled `Ui` the Basic page's tabs do not look like enabled ones, over every preset,
+/// light and dark: each label is another colour than the enabled tab's, a rule's or the fade's,
+/// and where the theme states neither `colors.disabled_text` (`native_theme_egui::disabled_label`).
+#[test]
+fn a_disabled_tab_looks_disabled() -> Result<(), String> {
+    let (mut wrong, mut silent) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let harness = open_page_under(Page::Basic, theme, preset);
+            let atlas = harness.state().atlas.clone();
+            let r = atlas.resolved(theme).ok_or("no 0.8.0 theme installed")?;
+            let ctx = harness.ctx.clone();
+            let chosen = harness.state().chosen_icons();
+            let ground = ctx.style_of(theme).visuals.panel_fill;
+            // the two tabs' labels as they are seen on the panel, and what a disabled part fades by
+            let shown = |off: bool| {
+                let mut state = crate::pages::DemoState::default();
+                let mut last = None;
+                for _ in 0..3 {
+                    let mut reg = crate::demo::Registry::default();
+                    let mut alpha = 1.0;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280.0, 2400.0),
+                        )),
+                        focused: true,
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(input, |ui| {
+                        if off {
+                            ui.disable();
+                            alpha = ui.visuals().disabled_alpha();
+                        }
+                        crate::pages::basic::show(&mut reg, &mut state, &atlas, ui, &chosen);
+                    });
+                    out.textures_delta.clear();
+                    let tabs: Vec<egui::Rect> = reg
+                        .records()
+                        .iter()
+                        .filter(|r| r.info.kind == "Tab · Basic")
+                        .map(|r| r.rect)
+                        .collect();
+                    let inks: Vec<egui::Color32> = tabs
+                        .iter()
+                        .filter_map(|tab| {
+                            out.shapes.iter().find_map(|s| match &s.shape {
+                                egui::Shape::Text(t)
+                                    if tab.contains(t.visual_bounding_rect().center()) =>
+                                {
+                                    let ink = t.override_text_color.unwrap_or(t.fallback_color);
+                                    let own = t.galley.job.sections.first().map(|s| s.format.color);
+                                    let own = own.filter(|c| *c != egui::Color32::PLACEHOLDER);
+                                    Some(ground.blend(own.unwrap_or(ink)))
+                                }
+                                _ => None,
+                            })
+                        })
+                        .collect();
+                    last = Some((inks, alpha));
+                }
+                last
+            };
+            let (on, _) = shown(false).ok_or("no pass")?;
+            let (off, alpha) = shown(true).ok_or("no pass")?;
+            let at = format!("{preset} {theme:?}");
+            if on.len() != 2 || off.len() != 2 {
+                wrong.push(format!("{at}: labels {on:?} and {off:?}"));
+                continue;
+            }
+            for (held, (on, off)) in [native_theme::WidgetState::SELECTED, Default::default()]
+                .into_iter()
+                .zip(on.iter().zip(&off))
+            {
+                if on == off {
+                    wrong.push(format!("{at} {held:?}: {off:?} as the enabled one"));
+                }
+                let state = held | native_theme::WidgetState::DISABLED;
+                let q =
+                    native_theme::TabQuery::new(state).asking(native_theme::WidgetState::DISABLED);
+                let ruled = r.tab.label(q).from_state;
+                if alpha >= 1.0 && !ruled.contains(native_theme::TextStated::COLOR) {
+                    silent += 1;
+                    let want = ground.blend(native_theme_egui::disabled_text_color(r));
+                    if *off != want {
+                        wrong.push(format!("{at} {held:?}: {off:?}, not {want:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(silent > 0, "every preset dims its disabled tabs");
+    Ok(())
+}
+
 /// The chrome toolbar's tool buttons are outlined hovered and pressed in the «toolbar» scope's
 /// hovered and pressed button's stroke, which `demo::toolbar_button` leaves to the scope: where
 /// a rule states `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke, its width

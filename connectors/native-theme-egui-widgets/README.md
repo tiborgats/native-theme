@@ -496,7 +496,10 @@ K277); the Menu key asks for the menu at the current row's centre (K300,
 KQ-72.1).
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
-in `list.grid_color_disabled`.
+in `list.grid_color_disabled`; a title no rule for `DISABLED` colours and no
+opacity dims is lettered in `colors.disabled_text`
+(`native_theme_egui::disabled_label`), as a side bar's texts and an expander's
+title are.
 
 Where the columns end before the view (`TableBuilder::auto_shrink(false)`), the
 header goes on to the view's edge in `list.header_rest`, after the last title's

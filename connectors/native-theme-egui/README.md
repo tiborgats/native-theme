@@ -410,7 +410,7 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `default_button`, `flat_button`, `mixed_checkbox`, `mixed_checkbox_state`,
 `toolbar_button_checked`,
 `icon_size`, `tooltip_show_delay`, `selection_inactive_*`, `info_*`,
-`warning_text_color`, `disabled_text_color`, and part converters (`fill_of`,
+`warning_text_color`, `disabled_text_color`, `disabled_label`, and part converters (`fill_of`,
 `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of`, …, `None`
 where the theme states none). Text sizes are already scaled by
 `ThemeContext::text_scale`. `expander_icon` paints egui's own triangle in the

@@ -573,6 +573,31 @@ pub fn disabled_text_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.disabled_text)
 }
 
+/// The style of a disabled part's label, `label` at `state`, one with
+/// `DISABLED`, in a `Ui` that fades what is disabled in it by `alpha`
+/// (`Visuals::disabled_alpha`). A platform dims a disabled part by a
+/// colour or by an opacity (`docs/platform-facts.md` §2.1.6); where the
+/// theme states neither for the part, no rule for `DISABLED` its label's
+/// colour and an `alpha` of 1, the label takes `colors.disabled_text`, its
+/// colour of disabled text, where it would look as an enabled one's. In
+/// any other case it is the theme's own answer.
+#[must_use]
+pub fn disabled_label(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    alpha: f32,
+    label: impl Fn(StyleQuery) -> TextStyle,
+) -> TextStyle {
+    let query = StyleQuery::new(state);
+    let mut style = label(query);
+    let ruled = label(query.asking(WidgetState::DISABLED)).from_state;
+    if state.contains(WidgetState::DISABLED) && alpha >= 1.0 && !ruled.contains(TextStated::COLOR) {
+        style.color = r.colors.disabled_text;
+        style.stated |= TextStated::COLOR;
+    }
+    style
+}
+
 /// `colors.selection.unfocused_background` as an `egui::Color32`: the
 /// selection's fill in a view without the focus.
 ///

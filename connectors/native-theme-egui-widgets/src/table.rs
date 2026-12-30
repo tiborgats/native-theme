@@ -3372,6 +3372,8 @@ struct Themed {
     margin: egui::Margin,
     /// The scope's text colour, a title's where the theme states none.
     text: egui::Color32,
+    /// What the scope fades a disabled view by (`Visuals::disabled_alpha`).
+    disabled_alpha: f32,
     font: egui::FontId,
     /// The title of a section that holds a selected cell: `font`'s size in the face of
     /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
@@ -3420,6 +3422,7 @@ impl Themed {
             painter: ui.painter().clone(),
             margin: v.table.cell_margin,
             text: v.text_color(),
+            disabled_alpha: v.disabled_alpha(),
             font,
             selected_font,
             separator: title_line(r),
@@ -4413,7 +4416,8 @@ impl Look {
         floored(width).max(0.0)
     }
 
-    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
+    /// A title in its own cell of the header `row`: `list.header_label`'s font and colour (in a
+    /// disabled view `native_theme_egui::disabled_label`'s), in
     /// `list.header_label(SELECTED)`'s face while the table's last pass showed a selected row,
     /// laid by `list.header`'s padding from the cell's outer edge on all four sides and aligned
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
@@ -4574,7 +4578,10 @@ impl Look {
         }
         let q = query(state, false);
         let part = r.list.header(q);
-        let colour = reads::text_color_of(&r.list.header_label(q)).unwrap_or(themed.text);
+        let label = native_theme_egui::disabled_label(r, state, themed.disabled_alpha, |q| {
+            r.list.header_label(query(q.state, false).asking(q.asked))
+        });
+        let colour = reads::text_color_of(&label).unwrap_or(themed.text);
         // a section without a fill of its own state shows the header's under it
         let section = |state| {
             let part = r.list.header(query(state, false));

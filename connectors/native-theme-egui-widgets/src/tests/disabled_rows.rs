@@ -209,6 +209,121 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
     Ok(())
 }
 
+/// Over every preset, light and dark, a side bar's item, chosen or not, and its section, an
+/// expander's title and a column's do not look enabled in a disabled `Ui`: each is lettered
+/// otherwise than in an enabled one, by the theme's rule or its fade, and where the theme states
+/// neither (material-3, windows-11, macOS) in `colors.disabled_text`
+/// (`native_theme_egui::disabled_label`).
+#[test]
+fn a_disabled_title_or_item_does_not_look_enabled() -> TestResult {
+    use native_theme_egui::native_theme::{ResolvedTheme, StyleQuery, TextStated};
+    type Label = fn(&ResolvedTheme, StyleQuery) -> TextStyle;
+    let parts: [(&str, S, Show, Label); 5] = [
+        (
+            "side bar item",
+            S::NONE,
+            |ui| {
+                Sidebar::new("side").item(SidebarItem::new("Row")).show(ui);
+            },
+            |r, q| r.sidebar.item_label(q),
+        ),
+        (
+            "chosen side bar item",
+            S::SELECTED,
+            |ui| {
+                let item = SidebarItem::new("Row").selected(true);
+                Sidebar::new("side").item(item).show(ui);
+            },
+            |r, q| r.sidebar.item_label(q),
+        ),
+        (
+            "side bar section",
+            S::NONE,
+            |ui| {
+                Sidebar::new("side").section("Row").show(ui);
+            },
+            |r, q| {
+                let header = r.sidebar.section_header(q);
+                match reads::text_color_of(&header) {
+                    Some(_) => header,
+                    None => r.sidebar.item_label(q),
+                }
+            },
+        ),
+        (
+            "expander title",
+            S::NONE,
+            |ui| {
+                Expander::new("Row").show(ui, |_| ());
+            },
+            |r, q| r.expander.header_label(q),
+        ),
+        (
+            "column title",
+            S::NONE,
+            |ui| {
+                Table::new(ui).show(|builder, look| {
+                    builder
+                        .column(Column::exact(140.0))
+                        .header(look.header_height(), |mut row| {
+                            let _ = look.title(&mut row, "Row", None);
+                        });
+                });
+            },
+            |r, q| {
+                let table = ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                };
+                let q = ListQuery::new(q.state).variant(table).asking(q.asked);
+                r.list.header_label(q)
+            },
+        ),
+    ];
+    let (mut silent, mut wrong) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for (name, held, show, label) in parts {
+                let ctx = installed_still(&theme);
+                ctx.set_theme(scheme);
+                let mut alpha = 1.0;
+                let mut drawn = |off: bool| {
+                    let mut add = |ui: &mut egui::Ui| {
+                        ui.set_max_width(400.0);
+                        if off {
+                            ui.disable();
+                            alpha = ui.visuals().disabled_alpha();
+                        }
+                        show(ui);
+                    };
+                    let _ = pass(&ctx, idle(), &mut add);
+                    ink(&pass(&ctx, idle(), &mut add), "Row")
+                };
+                let (on, off) = (drawn(false), drawn(true));
+                let case = format!("{preset:?} {scheme:?} {name}");
+                if off.is_none() || on == off {
+                    wrong.push(format!("{case}: {off:?}, enabled {on:?}"));
+                }
+                let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+                let r = atlas.resolved(&ctx).ok_or("no theme")?;
+                let q = StyleQuery::new(held | S::DISABLED).asking(S::DISABLED);
+                let ruled = label(r, q).from_state.contains(TextStated::COLOR);
+                if alpha >= 1.0 && !ruled {
+                    silent.push(preset);
+                    let want = native_theme_egui::disabled_text_color(r);
+                    if off != Some(want) {
+                        wrong.push(format!("{case}: {off:?}, not {want:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(silent.contains(&Preset::Material3), "the case: {silent:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// A colour's box in a disabled row is faded once whether the label's colour is its own or the
 /// resting one, and the words over it, in no label's colour, with it; without the theme's swatch
 /// too.
