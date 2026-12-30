@@ -252,7 +252,8 @@ let controls: Column<'_, Message> = column![
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
-  iced's own check glyph. Where the theme states `button.interaction`
+  iced's own check glyph and, for a mixed box, Lucide's `minus`. Where the
+  theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,
   at the release, the control drawn pressed while the key is held and let
@@ -2048,8 +2049,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `widgets::Radio` (and `styles::checkbox`, `styles::radio` and
   the `radio` helper keep iced's own look for those). iced has no mark for a
   mixed box: where the theme states no `marks.mixed` (all but
-  `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
-  mixed state's fill and line. iced's button tells its content no status,
+  `kde-breeze`), a mixed `widgets::Checkbox` draws Lucide's `minus`, the
+  mark of gpui-component's, at the share of the box iced's check takes, and
+  on the checked box where the theme states no mixed one either
+  (`material-3`, the macOS presets).
+  iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the

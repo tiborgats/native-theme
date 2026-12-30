@@ -2029,6 +2029,9 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `widgets::Checkbox` draws kde-breeze's `marks.mixed`, three 2 by 2 squares (eadc091a9, 2a72d3899; test
       `mark_svg_holds_the_points`: the squares at x 3, 7, 11, y 7). Left: gpui's part and the other desktops
       (0.8.4, 0.8.5).
+      *iced, 2026-12-30:* where the theme states no `marks.mixed`, `widgets::Checkbox` draws Lucide's `minus`, the
+      glyph gpui-component draws, where it drew a plain filled box (test
+      `a_mixed_box_shows_a_mark_under_every_preset`). Left: the desktops' own marks, as above.
       *gpui round 26 (2026-12-24):* KDE's part is built in gpui: the mixed mark is the model's (`Marks`, K37),
       drawn at the end of the indicator's transition (tests `the_partial_mark_appears_at_the_end`, 9b70fb699,
       and `the_kde_mark_lies_where_breeze_draws_it`, `widgets/tests/toggles.rs`). Left: WinUI's, libadwaita's

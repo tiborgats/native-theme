@@ -2157,6 +2157,117 @@ fn less_motion_moves_the_thumb_at_once() -> TestResult {
     Ok(())
 }
 
+/// Under every preset, light and dark, a mixed box holds a mark in each
+/// state: its middle is in the mark's colour, which stands off the box's
+/// fill, where a theme that states no `marks.mixed` drew the fill alone; a
+/// disabled one's stands off the fill too.
+#[test]
+fn a_mixed_box_shows_a_mark_under_every_preset() -> TestResult {
+    const SCALE: f32 = 4.0;
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let ground = to_color(r.colors.window.background.ok_or("no window colour")?);
+            for shown in Shown::ALL {
+                let enabled = shown != Shown::Disabled;
+                let boxed = |checked| -> Result<_, Box<dyn std::error::Error>> {
+                    let control: Checkbox<'static, (), iced::Renderer> =
+                        Checkbox::new(&r, iced_widget::text("Label").size(14.0), checked)?
+                            .on_toggle_maybe(enabled.then_some(|_| ()))
+                            .id(ID);
+                    let on_ground = iced_widget::container(Element::from(control))
+                        .padding(PAD)
+                        .width(SIZE.width)
+                        .height(SIZE.height)
+                        .style(move |_| iced_widget::container::background(ground));
+                    let mut window = Window::new(on_ground.into(), SIZE)?;
+                    shown.bring(&mut window).ok_or("no control")?;
+                    Ok(window)
+                };
+                let mut window = boxed(Checked::Mixed)?;
+                let shot = window.shot(SCALE);
+                let b = indicator(&window).ok_or("no indicator")?;
+                let at = |x: f32, y: f32| {
+                    window.pixel(
+                        &shot,
+                        SCALE,
+                        ((b.x + x * b.width) * SCALE) as u32,
+                        ((b.y + y * b.height) * SCALE) as u32,
+                    )
+                };
+                // Between the middle and the box's line, clear of a mark
+                // that is a line across or KDE's squares.
+                let (middle, fill) = (at(0.5, 0.5), at(0.5, 0.3));
+                let name = format!("{preset:?} {:?} {shown:?}", r.context.scheme);
+                let mixed = r.checkbox.indicator(WidgetState::INDETERMINATE).from_state;
+                let own = mixed.intersects(PartStated::FILL | PartStated::STROKE);
+                let state = if own {
+                    WidgetState::INDETERMINATE
+                } else {
+                    WidgetState::CHECKED
+                };
+                let look = |checked| -> Result<_, Box<dyn std::error::Error>> {
+                    let mut window = boxed(checked)?;
+                    let shot = window.shot(SCALE);
+                    // Over the middle, clear of either mark.
+                    let (x, y) = (b.x + 0.5 * b.width, b.y + 0.2 * b.height);
+                    Ok(window.pixel(&shot, SCALE, (x * SCALE) as u32, (y * SCALE) as u32))
+                };
+                let (off, on) = (look(Checked::Off)?, look(Checked::On)?);
+                let here = at(0.5, 0.2);
+                if (enabled && here == off) || (!own && here != on) {
+                    faults.push(format!("{name}: {here:?}, off {off:?}, on {on:?}"));
+                }
+                let (Some(middle), Some(fill)) = (middle, fill) else {
+                    return Err("outside the window".into());
+                };
+                // Where no `button.interaction` is stated a press toggles at
+                // once, the box never drawn pressed.
+                let pointer = match shown {
+                    Shown::Pressed if !toggle_look(&r, Control::Checkbox)?.qt => WidgetState::HOVER,
+                    shown => shown.flags(),
+                };
+                let mark = r.checkbox.checkmark(state | pointer);
+                let [red, green, blue] = fill;
+                let inked =
+                    composite_over(to_color(mark.color), Color::from_rgb8(red, green, blue));
+                if enabled && !near(Some(middle), inked) {
+                    faults.push(format!("{name}: {middle:?}, the mark {:?}", mark.color));
+                }
+                if !middle.iter().zip(fill).any(|(a, b)| a.abs_diff(b) > 8) {
+                    faults.push(format!("{name}: {middle:?} on {fill:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
+}
+
+/// Without a `marks.mixed`, the mark of a mixed box is Lucide's `minus` at
+/// the size and the stroke width the theme states for it, and where it
+/// states none at the 0.7 of the box iced's own check takes.
+#[test]
+fn a_mixed_box_without_a_stated_mark_draws_a_minus() -> TestResult {
+    let mut r = kde();
+    r.marks.mixed = None;
+    let look = toggle_look(&r, Control::Checkbox)?;
+    let mark = |look: &ToggleLook| look.marks.get(1).cloned().flatten();
+    let stated = r.checkbox.checkmark(WidgetState::INDETERMINATE);
+    assert!(stated.stated.contains(IconStated::SIZE));
+    let drawn = mark(&look).ok_or("no mark")?;
+    assert_eq!(Some(drawn), minus(&stated, look.size), "at the stated size");
+    let bare = native_theme::IconStyle::default();
+    let shape = native_theme::MarkShape::Lines {
+        lines: Arc::from([Arc::from([[5.0 / 24.0, 0.5], [19.0 / 24.0, 0.5]])]),
+        round_ends: true,
+    };
+    let own = Written::at(&shape, 14.0, Some(14.0 * (2.0 / 24.0)), Turn::Down);
+    assert_eq!(minus(&bare, 20.0), own.ok(), "Lucide's own of a box of 20");
+    Ok(())
+}
+
 /// A check box, a radio button and a switch focused under kde-breeze keep
 /// no focus through a theme that states no `button.interaction`.
 #[test]

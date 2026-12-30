@@ -19408,17 +19408,30 @@ fn checkbox_widget_info(state: &State) -> String {
                  and line"
             .to_owned(),
     };
-    let mixed_s = if mark_written(
-        next.marks.mixed.as_ref(),
-        &c.checkmark(WidgetState::INDETERMINATE),
-    ) {
-        "marks.mixed at checkbox.checkmark(<state>|INDETERMINATE)'s size, in its colour; a \
-         click on a mixed box asks for on"
-            .to_owned()
+    // A theme that states no mixed box has it drawn as the checked one.
+    let states_mixed = (c.indicator(WidgetState::INDETERMINATE).from_state)
+        .intersects(PartStated::FILL | PartStated::STROKE);
+    let (mixed, mixed_name, mixed_box) = if states_mixed {
+        (WidgetState::INDETERMINATE, "INDETERMINATE", "")
     } else {
-        "none: iced has no mixed mark, so a mixed box is its state's fill and line alone \
-         (only kde-breeze states marks.mixed); a click on it asks for on"
-            .to_owned()
+        (
+            on,
+            "CHECKED",
+            "; the box is the checked one, as the theme states no mixed one",
+        )
+    };
+    let mixed_s = if mark_written(next.marks.mixed.as_ref(), &c.checkmark(mixed)) {
+        format!(
+            "marks.mixed at checkbox.checkmark(<state>|{mixed_name})'s size, in its \
+             colour{mixed_box}; a click on a mixed box asks for on"
+        )
+    } else {
+        format!(
+            "Lucide's minus, the theme stating no marks.mixed: checkbox.checkmark(<state>|\
+             {mixed_name})'s size and stroke width where stated, else 0.7 of the box, iced's \
+             own check's share of it, in its colour{mixed_box}; a click on a mixed box asks \
+             for on"
+        )
     };
     let label_s = themed_font_row("checkbox.label(NONE)", &c.label(off));
     let widget = toggle_widget_rows("Checkbox", "checkbox", "off | on | mixed");
