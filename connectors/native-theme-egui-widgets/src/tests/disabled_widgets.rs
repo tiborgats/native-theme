@@ -520,6 +520,7 @@ fn cases() -> Vec<Case> {
                 vec![fill("track", S::INDETERMINATE, track)]
             },
         )
+        .faded_as_one()
         .among_others(),
     );
     cases.push(case(

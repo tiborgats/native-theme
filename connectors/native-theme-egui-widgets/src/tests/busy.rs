@@ -87,6 +87,64 @@ fn the_busy_bars_uv_at_0_a_quarter_and_a_whole_period() -> TestResult {
     Ok(())
 }
 
+/// A disabled bar whose theme dims by an opacity is faded as one: its groove and its fill are the
+/// enabled bar's as seen on the window, each once at that opacity, the groove not showing through
+/// the fill; with a value and busy, over every preset, light and dark, disabled in the `Ui`.
+#[test]
+fn a_disabled_bar_is_faded_as_one() -> TestResult {
+    use super::pixels::{Picture, apart};
+    let (mut faded, mut wrong) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let theme = NtTheme::preset(preset);
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let ground = crate::reads::window_background(r).ok_or("no background")?;
+            for value in [Some(0.5), None] {
+                // the colours in the middle of the bar's first and last quarter, and the fade
+                let read = |off: bool| {
+                    let mut alpha = 1.0;
+                    let mut show = |ui: &mut egui::Ui| {
+                        if off {
+                            ui.disable();
+                            alpha = ui.visuals().disabled_alpha();
+                        }
+                        match value {
+                            Some(value) => ui.add(ProgressBar::new(value).desired_width(WIDTH)),
+                            None => busy(ui),
+                        }
+                    };
+                    let _ = response(&ctx, at(0.0), &mut show);
+                    let (out, bar) = response(&ctx, at(0.0), &mut show);
+                    let picture = Picture::of(&ctx, out.shapes);
+                    let (y, w) = (bar.rect.center().y, bar.rect.width());
+                    let seen = [0.25, 0.75]
+                        .map(|x| picture.at(ground, egui::pos2(bar.rect.left() + x * w, y)));
+                    (seen, alpha)
+                };
+                let (on, _) = read(false);
+                let (off, alpha) = read(true);
+                if alpha >= 1.0 {
+                    continue;
+                }
+                faded += 1;
+                for (off, on) in off.iter().zip(on) {
+                    let want = ground.lerp_to_gamma(on, alpha);
+                    if apart(*off, want) > 2 {
+                        let case = format!("{preset:?} {scheme:?} {value:?}");
+                        wrong.push(format!("{case}: {off:?}, not {want:?}, enabled {on:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faded > 0, "no preset dims by an opacity");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// From right to left (`context.direction`) the bands move the other way: at a quarter period
 /// the left edge is at +0.25.
 #[test]
