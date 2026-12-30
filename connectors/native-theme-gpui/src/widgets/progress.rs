@@ -107,9 +107,9 @@ impl ProgressBarLook {
         let p = &r.progress_bar;
         let dim = Dim::of(r);
         let track = dim.part(state, |s| p.track(s));
-        let filled = dim.part(state, |s| p.fill(s));
-        let (border, border_widths) =
-            control_line(&track, "progress_bar.track(NONE).stroke.color")?;
+        let filled = over_groove(r, state, |s| p.fill(s));
+        let line = over_groove(r, state, |s| p.track(s));
+        let (border, border_widths) = control_line(&line, "progress_bar.track(NONE).stroke.color")?;
         finite(
             Self::from_reads(&ProgressBarReads {
                 height: track.min_size[1],
@@ -596,8 +596,7 @@ impl Frames {
             part
         };
         let p = &r.progress_bar;
-        let dim = Dim::of(r);
-        let track = rounded(dim.part(state, |s| p.track(s)));
+        let track = rounded(over_groove(r, state, |s| p.track(s)));
         let track = || {
             PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
                 .map(|frame| frame.filled([look.track; 3]))
@@ -607,7 +606,7 @@ impl Frames {
         } else {
             state
         };
-        let fill = rounded(dim.part(fill_state, |s| p.fill(s)));
+        let fill = rounded(over_groove(r, fill_state, |s| p.fill(s)));
         let own = fill.stated.contains(PartStated::STROKE);
         let filled = PartFrame::new(&fill, "progress_bar.fill(NONE).stroke.color")?;
         let clear = gpui::transparent_black();
@@ -625,6 +624,19 @@ impl Frames {
             },
         })
     }
+}
+
+/// `part` at `state`, which lies over the bar's groove, as it is drawn: a
+/// disabled one the theme dims is faded over the window's background, not
+/// over the groove, which would show through it, as
+/// [`SliderLook::faded_over`](super::SliderLook::faded_over) fades a rail's
+/// fill.
+fn over_groove(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> native_theme::PartStyle,
+) -> native_theme::PartStyle {
+    Dim::of(r).part_over(state, r.colors.window.background, part)
 }
 
 /// How a known value's fill goes to a new value: over
@@ -681,7 +693,7 @@ impl Stripes {
         let width = length(stripes.width).filter(|width| *width > px(0.))?;
         let dim = Dim::of(r);
         let first = fill(
-            &dim.part(WidgetState::INDETERMINATE | state, |s| p.fill(s)),
+            &over_groove(r, WidgetState::INDETERMINATE | state, |s| p.fill(s)),
             "progress_bar.fill(INDETERMINATE).fill",
         )
         .ok()?;
@@ -691,7 +703,16 @@ impl Stripes {
             {
                 crate::hsla(disabled)
             }
-            _ => super::colour_at(crate::hsla(stripes.color), dim.at(state)),
+            _ => {
+                let own = crate::hsla(stripes.color);
+                match (dim.at(state), r.colors.window.background) {
+                    (Some(opacity), Some(ground)) => {
+                        let ground = crate::hsla(ground);
+                        super::faded(ground, ground, own, opacity)
+                    }
+                    (opacity, _) => super::colour_at(own, opacity),
+                }
+            }
         };
         let period = match p.indeterminate_period_ms {
             Some(0) => None,

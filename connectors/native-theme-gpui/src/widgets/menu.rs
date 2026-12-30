@@ -3199,6 +3199,10 @@ impl RowParts<'_> {
             .debug_selector(self.selector("label"))
             .flex_1()
             .min_w_0()
+            // A row that does not grow has no room for a second line.
+            .when(look.exact, |label| {
+                label.whitespace_nowrap().text_ellipsis()
+            })
             .when_some(drop, |label, drop| label.self_start().mt(px(drop)))
             .when_some(text, |label, colour| label.text_color(colour))
             .child(match self.line(cx) {

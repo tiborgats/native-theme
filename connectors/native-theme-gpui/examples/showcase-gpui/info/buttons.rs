@@ -2945,7 +2945,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         (true, _, Some(opacity)) => info.config(
             "disabled",
             format!(
-                "each colour above that the theme states for DISABLED as at rest at {}, button.disabled_opacity; one it states another for as it stands (native-theme-gpui/widgets/dim.rs, Dim)",
+                "at {}, button.disabled_opacity, each colour above that the theme states for DISABLED as at rest, and a label's that it states as the standard button's at rest; one it states another for as it stands (native-theme-gpui/widgets/dim.rs, Dim)",
                 percent_text(opacity)
             ),
         ),
@@ -2965,7 +2965,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
     if disabled {
         return info.config(
             "focus ring",
-            "none: a disabled button takes no focus (native-theme-gpui/widgets/button.rs, Button)",
+            "none: a disabled button takes no focus; one disabled while it has the focus keeps its ring until the focus moves, dimmed as its parts are (native-theme-gpui/widgets/button.rs, Button)",
         );
     }
     let focused = query.state(query.state | WidgetState::FOCUSED);

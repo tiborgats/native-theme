@@ -388,12 +388,13 @@ impl RenderOnce for SegmentedControl {
                 let by_key = seen.get(ix).copied().flatten()?;
                 let at = position(ix, count);
                 let kept = state & (WidgetState::SELECTED | WidgetState::DISABLED);
-                theme.ring(
+                theme.ring_at(
                     by_key,
                     OwnTrigger::KeyboardOnly,
-                    move |r, focus| {
+                    (kept, dim),
+                    move |r, state| {
                         r.segmented_control
-                            .segment(StyleQuery::new(focus | kept).position(at))
+                            .segment(StyleQuery::new(state).position(at))
                     },
                     SEGMENT_RING,
                 )

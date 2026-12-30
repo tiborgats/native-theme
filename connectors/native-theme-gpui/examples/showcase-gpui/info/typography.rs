@@ -223,6 +223,8 @@ pub fn native_link(
 ) -> WidgetInfo {
     use native_theme::WidgetState;
     use native_theme_gpui::text_color_of;
+
+    use super::percent_text;
     let underline = |text: &native_theme_gpui::widgets::LinkText| {
         if text.underline > gpui::px(0.) {
             format!(
@@ -233,6 +235,11 @@ pub fn native_link(
             "none: the decoration is none".to_owned()
         }
     };
+    // The whole link faded where the disabled label's colour is the resting
+    // one's (widgets/link.rs, Link).
+    let at_rest = text_color_of(&r.link.label(WidgetState::NONE));
+    let as_rest = at_rest == text_color_of(&r.link.label(WidgetState::DISABLED));
+    let fade = as_rest.then_some(r.colors.disabled_opacity);
     WidgetInfo::new("Link")
         .config("drawn by", "native_theme_gpui::widgets::Link on gpui-base's Link, which brings the focus, the role and the activation and draws nothing; a Tab stop that Enter and a click activate, ringed by the theme's focus ring (link.container(FOCUSED).focus where stated, else focus_ring) while a focus that followed a key lasts (native-theme-gpui/widgets/link.rs, Link)")
         .colors(stated_claim(
@@ -256,9 +263,17 @@ pub fn native_link(
         .colors(stated_claim(
             "disabled text",
             "link.label(DISABLED).color",
-            text_color_of(&r.link.label(WidgetState::DISABLED)),
+            text_color_of(&r.link.label(WidgetState::DISABLED))
+                .map(|colour| fade.map_or(colour, |fade| colour.opacity(fade))),
             "native-theme-gpui/widgets/link.rs:103",
         ))
+        .config(
+            "disabled",
+            match fade {
+                Some(fade) => format!("the whole link, its underline and what it holds at colors.disabled_opacity, {}: link.label(DISABLED).color is the resting one (native-theme-gpui/widgets/link.rs, Link)", percent_text(fade)),
+                None => "no fade: link.label(DISABLED).color is another than the resting one (native-theme-gpui/widgets/link.rs, Link)".to_owned(),
+            },
+        )
         .config("underline at rest", underline(&look.rest))
         .config("underline hovered", underline(&look.hovered))
         .config("underline pressed", underline(&look.pressed))

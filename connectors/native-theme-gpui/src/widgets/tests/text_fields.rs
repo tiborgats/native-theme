@@ -1074,7 +1074,7 @@ fn step_glyphs_fit(
 }
 
 /// A spell checker that finds the first word misspelled.
-struct FirstWordWrong;
+pub(super) struct FirstWordWrong;
 
 impl gpui_base::input::SpellChecker for FirstWordWrong {
     fn misspelled_words(&self, text: &str, _: &gpui::App) -> Vec<std::ops::Range<usize>> {

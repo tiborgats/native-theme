@@ -36,6 +36,9 @@ type Look = fn(&ResolvedTheme, WidgetState) -> Option<Hsla>;
 /// What dims a part whose `DISABLED` look is the resting one.
 type Dim = fn(&ResolvedTheme) -> Option<f32>;
 
+/// The opaque colour that lies under a part.
+type Ground = fn(&ResolvedTheme) -> Option<Hsla>;
+
 type Draw = fn(bool, &mut Window, &mut App) -> AnyElement;
 
 /// How a part is painted, and so where its colour is read.
@@ -57,9 +60,11 @@ struct Part {
     /// `DISABLED` is no disabled look.
     plain: Look,
     dim: Dim,
-    /// Whether it covers gpui-component's own part, so that a dimmed one is
-    /// opaque, as it shows over the view's dimmed ground ([`dimmed_ground`]).
-    covers: bool,
+    /// What lies under a part that covers another of its place, so that a
+    /// dimmed one is opaque, as it shows over that: the view's dimmed ground
+    /// for one over gpui-component's own ([`dimmed_ground`]), the window for
+    /// one over the widget's.
+    covers: Option<Ground>,
     /// Whether the widget paints a shadow in the part's colour too, in many
     /// shares of it ([`a_disabled_expanders_shadow_is_dimmed`]).
     shaded: bool,
@@ -73,7 +78,7 @@ const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
         held: NONE,
         plain: look,
         dim: |r| Some(r.colors.disabled_opacity),
-        covers: false,
+        covers: None,
         shaded: false,
     }
 }
@@ -91,9 +96,9 @@ impl Part {
         Self { dim, ..self }
     }
 
-    const fn covers(self) -> Self {
+    const fn covers(self, ground: Ground) -> Self {
         Self {
-            covers: true,
+            covers: Some(ground),
             ..self
         }
     }
@@ -128,8 +133,8 @@ impl Part {
                 }
             }
         };
-        if self.covers && dim < 1.0 {
-            let ground = dimmed_ground(r)?;
+        if let Some(ground) = self.covers.filter(|_| dim < 1.0) {
+            let ground = ground(r)?;
             let Colours { off, wrong, .. } = &mut colours;
             for colour in std::iter::once(off).chain(wrong) {
                 *colour = laid_over(ground, *colour);
@@ -159,7 +164,7 @@ fn laid_over(ground: Hsla, colour: Hsla) -> Hsla {
 /// A disabled view's ground as it shows over the window's background, where
 /// the theme states it no disabled look.
 fn dimmed_ground(r: &ResolvedTheme) -> Option<Hsla> {
-    let window = r.colors.window.background.map(crate::hsla)?;
+    let window = window_ground(r)?;
     let ground = fill_at(r.list.container(NONE))?;
     assert_eq!(
         fill_at(r.list.container(OFF)),
@@ -167,6 +172,10 @@ fn dimmed_ground(r: &ResolvedTheme) -> Option<Hsla> {
         "precondition: no disabled ground is stated"
     );
     Some(laid_over(window, ground.opacity(r.colors.disabled_opacity)))
+}
+
+fn window_ground(r: &ResolvedTheme) -> Option<Hsla> {
+    r.colors.window.background.map(crate::hsla)
 }
 
 struct Colours {
@@ -686,10 +695,12 @@ const CASES: &[Case] = &[
             part("groove", Kind::Quad, |r, s| {
                 fill_at(r.progress_bar.track(s))
             }),
+            // The line and the fill over the groove, which neither shows.
             part("groove's line", Kind::Quad, |r, s| {
                 line_at(r.progress_bar.track(s))
-            }),
-            part("fill", Kind::Quad, |r, s| fill_at(r.progress_bar.fill(s))),
+            })
+            .covers(window_ground),
+            part("fill", Kind::Quad, |r, s| fill_at(r.progress_bar.fill(s))).covers(window_ground),
             part("label", Kind::Ink, |r, s| text_at(r.progress_bar.label(s))),
         ],
     },
@@ -789,7 +800,7 @@ const CASES: &[Case] = &[
             part("header", Kind::Quad, |r, s| {
                 fill_at(r.list.header(table(s)))
             })
-            .covers(),
+            .covers(dimmed_ground),
             part("title", Kind::Ink, |r, s| {
                 text_at(r.list.header_label(table(s)))
             }),
@@ -1147,6 +1158,192 @@ fn a_disabled_views_rows_cover_in_its_dimmed_ground(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// What `draw` paints under `theme` with the focus a key gave it, all of its
+/// text selected where `select`: enabled, and disabled while it has both.
+fn drawn_focused(
+    cx: &TestAppContext,
+    theme: &ResolvedTheme,
+    draw: Draw,
+    select: bool,
+) -> [Vec<(Kind, Hsla)>; 2] {
+    let mut app = lettered(cx);
+    app.update(|cx| cx.set_reduce_motion(true));
+    let off = Rc::new(Cell::new(false));
+    let now = off.clone();
+    let cx = window_with_preset_resolved(
+        &mut app,
+        theme,
+        Box::new(move |window, cx| {
+            let widget = draw(now.get(), window, cx);
+            div()
+                .w(px(300.))
+                .p(px(10.))
+                .child(widget)
+                .into_any_element()
+        }),
+    );
+    // A selection is painted in the active window alone.
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    a_key_that_moves_no_focus(cx);
+    focus_next(cx);
+    if select {
+        cx.dispatch_action(gpui_base::input::SelectAll);
+    }
+    [false, true].map(|disabled| {
+        off.set(disabled);
+        for _ in 0..3 {
+            cx.run_until_parked();
+            repaint(cx);
+        }
+        painted(cx)
+    })
+}
+
+/// A button and a segment disabled while they have the focus keep their
+/// focus ring, dimmed with them, once.
+#[gpui::test]
+fn the_ring_of_a_control_disabled_with_the_focus_is_dimmed_once(cx: &mut TestAppContext) {
+    let cases: [(&str, Draw, Dim); 3] = [
+        (
+            "button",
+            |off, _, _| button(off, ButtonVariant::Standard).into_any_element(),
+            BUTTON,
+        ),
+        (
+            "tool button",
+            |off, _, _| {
+                button(off, ButtonVariant::Standard)
+                    .toolbar()
+                    .into_any_element()
+            },
+            BUTTON,
+        ),
+        ("segment", segments, SEGMENTS),
+    ];
+    for Under { name, theme } in themes() {
+        let ring = FocusRing::of(&theme).ok().flatten();
+        let ring = ring.expect("every preset here states a ring");
+        for (widget, draw, dim) in cases {
+            if widget == "tool button" && theme.toolbar.button_takes_focus == Some(false) {
+                continue;
+            }
+            let dim = dim(&theme).unwrap_or(1.0);
+            let [on, off] = drawn_focused(cx, &theme, draw, false);
+            let bands = [Some(ring.color), ring.inner.map(|(colour, _)| colour)];
+            for colour in bands.into_iter().flatten() {
+                let has = |scene: &[(Kind, Hsla)], want| scene.iter().any(|(_, c)| same(*c, want));
+                let what = format!("{name}, {widget}: {}", hex(colour));
+                if dim == 1.0 && !has(&on, colour) {
+                    // A part with a focus of its own (kde-breeze's segment).
+                    continue;
+                }
+                assert!(has(&on, colour), "{what}: {:?}", shown(&on, Kind::Quad));
+                let faded = colour.opacity(dim);
+                assert!(has(&off, faded), "{what}: {:?}", shown(&off, Kind::Quad));
+                if dim < 1.0 {
+                    assert!(!has(&off, colour), "{what} is kept undimmed");
+                }
+            }
+        }
+    }
+}
+
+/// The selection of a field disabled while it has the focus is dimmed once:
+/// its fill, its letters, and a time field's chosen part.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_selection_of_a_field_disabled_with_the_focus_is_dimmed_once(cx: &mut TestAppContext) {
+    let cases: [(&str, Draw, Dim); 3] = [
+        (
+            "text field",
+            |off, w, cx| text_input(off, "Text", w, cx),
+            INPUT,
+        ),
+        (
+            "text area",
+            |off, w, cx| text_area(off, "Text", w, cx),
+            AREA,
+        ),
+        (
+            "time field",
+            |off, window, cx| {
+                let state = window.use_keyed_state("time", cx, gpui_base::TimeFieldState::new);
+                TextField::time(&state).disabled(off).into_any_element()
+            },
+            INPUT,
+        ),
+    ];
+    let mut faults = Vec::new();
+    for Under { name, theme } in themes() {
+        let selection = &theme.colors.text_selection;
+        let selection = [selection.background, selection.foreground].map(crate::hsla);
+        for (widget, draw, dim) in cases {
+            let dim = dim(&theme).unwrap_or(1.0);
+            let [on, off] = drawn_focused(cx, &theme, draw, widget != "time field");
+            for (part, colour) in ["fill", "letters"].into_iter().zip(selection) {
+                let has = |scene: &[(Kind, Hsla)], want| {
+                    let letters = |kind| part == "fill" || kind == Kind::Ink;
+                    scene.iter().any(|(k, c)| letters(*k) && same(*c, want))
+                };
+                let what = format!("{name}, {widget}, {part}");
+                assert!(
+                    has(&on, colour),
+                    "{what}, enabled: {:?}",
+                    shown(&on, Kind::Ink)
+                );
+                let want = colour.opacity(dim);
+                if !has(&off, want) || dim < 1.0 && has(&off, colour) {
+                    let got = [Kind::Quad, Kind::Ink].map(|kind| shown(&off, kind));
+                    faults.push(format!("{what}: want {}, painted {got:?}", hex(want)));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The wave under a misspelled word of a disabled field is dimmed once, in
+/// `colors.spelling_error` and in the error colour gpui-component's highlight
+/// theme carries where that is unstated.
+#[gpui::test]
+fn a_disabled_fields_spelling_wave_is_dimmed_once(cx: &mut TestAppContext) {
+    use gpui_component::ActiveTheme as _;
+    let mut silent = 0;
+    for Under { name, theme } in themes() {
+        let cx = window_with_preset_resolved(
+            cx,
+            &theme,
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("spelled", cx, |window, cx| {
+                    InputState::new(window, cx)
+                        .spell_checker(text_fields::FirstWordWrong)
+                        .default_value("Wrogn text")
+                });
+                TextField::input(&state, Input::new(&state))
+                    .disabled(true)
+                    .into_any_element()
+            }),
+        );
+        for _ in 0..2 {
+            repaint(cx);
+        }
+        silent += usize::from(theme.colors.spelling_error.is_none());
+        let own = match theme.colors.spelling_error {
+            Some(colour) => crate::hsla(colour),
+            None => cx.update(|_, cx| cx.theme().highlight_theme.style.status.error(cx)),
+        };
+        let want = own.opacity(theme.input.disabled_opacity.unwrap_or(1.0));
+        let waves: Vec<Hsla> = cx.update(|window, _| {
+            let lines = scene_read::scene_underlines(window).into_iter();
+            lines.map(|line| line.color).collect()
+        });
+        let all = waves.iter().all(|wave| same(*wave, want));
+        assert!(!waves.is_empty() && all, "{name}: want {want:?}: {waves:?}");
+    }
+    assert!(silent > 0, "precondition: a theme states no spelling error");
 }
 
 /// An application's decoration in a disabled field is dimmed once, its

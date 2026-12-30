@@ -30613,6 +30613,85 @@ fn a_disabled_buttons_info_prints_its_fade() {
     );
 }
 
+/// The info of a disabled theme-drawn button whose label the theme states as
+/// the standard button's at rest, which is dimmed though its own at rest is
+/// another, does not say that the label stands as it is.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_disabled_native_buttons_info_says_that_its_label_is_dimmed() {
+    use crate::info::buttons::{NativeButton, native_button};
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    use native_theme_gpui::text_color_of;
+    use native_theme_gpui::widgets::ButtonLook;
+    let mut labels = 0usize;
+    for (name, r, _) in every_next_variant() {
+        for variant in [ButtonVariant::Primary, ButtonVariant::Destructive] {
+            let query = ButtonQuery::from(variant).state(WidgetState::DISABLED);
+            let Ok(look) = ButtonLook::of(&r, query, false) else {
+                continue;
+            };
+            let label = |query| text_color_of(&r.button.label(query));
+            let own = label(ButtonQuery::from(variant));
+            let plain = label(ButtonQuery::from(ButtonVariant::Standard));
+            if label(query) == own || label(query) != plain || look.disabled_opacity.is_none() {
+                continue;
+            }
+            labels += 1;
+            let button = NativeButton {
+                query,
+                toolbar: false,
+                icon: false,
+                loading: false,
+            };
+            let info = native_button(&r, button, &look);
+            assert!(
+                note_of(&info.config, "disabled")
+                    .is_some_and(|text| text.contains("the standard button's at rest")),
+                "{name}: a disabled {variant:?} button's label is dimmed unsaid: {info:?}"
+            );
+        }
+    }
+    assert!(labels > 0, "no preset states such a label");
+}
+
+/// The info of a theme-drawn link claims its disabled text as it is drawn
+/// and names what dims it: `colors.disabled_opacity` where the theme states
+/// the resting colour for it, else nothing.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_native_links_info_says_what_dims_a_disabled_one() {
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
+    use native_theme_gpui::widgets::LinkLook;
+    let mut links = 0usize;
+    for (name, r, _) in every_next_variant() {
+        let Ok(look) = LinkLook::of(&r) else {
+            continue;
+        };
+        let info = crate::info::typography::native_link(&r, &look);
+        let [stated, own] = [WidgetState::DISABLED, WidgetState::NONE]
+            .map(|state| text_color_of(&r.link.label(state)));
+        let fade = r.colors.disabled_opacity;
+        let (drawn, said) = if stated == own {
+            links += 1;
+            let said = format!("colors.disabled_opacity, {}", percent_text(fade));
+            (stated.map(|colour| colour.opacity(fade)), said)
+        } else {
+            (stated, "no fade".to_owned())
+        };
+        assert_eq!(
+            claim_by_role(&info, "disabled text").map(|claim| claim.value),
+            drawn,
+            "{name}: {info:?}"
+        );
+        assert!(
+            note_of(&info.config, "disabled").is_some_and(|text| text.contains(&said)),
+            "{name}: {info:?}"
+        );
+    }
+    assert!(links > 0, "no preset states such a link");
+}
+
 /// The claim of `role` in `info`: that role, or a role that goes on from it
 /// after a comma (a hover's, which says whether the theme states one).
 #[cfg(feature = "widgets")]

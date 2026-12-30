@@ -518,8 +518,12 @@ impl Kind {
 /// The colours the layer letters a field at `state` with, a disabled
 /// field's [`doubled`]: the text's and the placeholder's, each `None` where
 /// the theme states none, the selected text's, the caret's and a misspelled
-/// word's wave's where stated.
+/// word's wave's where stated, the selected text's and the wave's before
+/// `dim`.
 struct Letters {
+    /// What dims a disabled field's selection and its waves, which no theme
+    /// states a disabled look of.
+    dim: Option<f32>,
     /// The row the text the field shows stands on, its placeholder's own
     /// while it is empty.
     row: Option<TextRow>,
@@ -544,17 +548,33 @@ impl Letters {
         };
         let dim = kind.dim(r);
         let placeholder = dim.text(state, |s| kind.placeholder(r, s));
+        let dim = dim.at(state);
+        let selected = crate::hsla(r.colors.text_selection.foreground);
         Self {
+            dim,
             row,
             text: kind.ink(r, state).map(shown),
             placeholder: crate::text_color_of(&placeholder).map(shown),
-            selected: shown(crate::hsla(r.colors.text_selection.foreground)),
+            selected: match dim {
+                Some(_) => selected,
+                None => shown(selected),
+            },
             caret: crate::hsla(r.colors.caret),
-            spelling: r
-                .colors
-                .spelling_error
-                .map(|wave| colour_at(crate::hsla(wave), dim.at(state))),
+            spelling: r.colors.spelling_error.map(crate::hsla),
             apart: None,
+        }
+    }
+
+    /// The decoration that letters the selected text, `range`.
+    fn selection(&self, range: std::ops::Range<usize>) -> TextDecoration {
+        let style = HighlightStyle {
+            color: Some(self.selected),
+            ..HighlightStyle::default()
+        };
+        let decoration = TextDecoration::new(range, style);
+        match self.dim {
+            Some(opacity) => dimmed_decoration(decoration, opacity),
+            None => decoration,
         }
     }
 
@@ -563,6 +583,7 @@ impl Letters {
     fn style(&self, cx: &App) -> InputEditorStyle {
         let t = cx.theme();
         let status = &t.highlight_theme.style.status;
+        let at = |colour| colour_at(colour, self.dim);
         InputEditorStyle {
             foreground: t.foreground,
             muted_foreground: self.placeholder.unwrap_or(t.muted_foreground),
@@ -572,13 +593,13 @@ impl Letters {
                 .editor_background
                 .unwrap_or_else(|| t.input_background()),
             border: t.border,
-            selection: t.selection,
+            selection: at(t.selection),
             caret: self.caret,
             diagnostics: DiagnosticColors {
-                error: self.spelling.unwrap_or_else(|| status.error(cx)),
-                warning: status.warning(cx),
-                info: status.info(cx),
-                hint: status.hint(cx),
+                error: at(self.spelling.unwrap_or_else(|| status.error(cx))),
+                warning: at(status.warning(cx)),
+                info: at(status.info(cx)),
+                hint: at(status.hint(cx)),
             },
             highlight_styles: t.highlight_theme.clone(),
             editor_invisible: t.highlight_theme.style.editor_invisible,
@@ -1785,7 +1806,6 @@ fn layered<S: FieldState>(
         style.muted_foreground = gpui::transparent_black();
         (placeholder, if off { colour.opacity(0.5) } else { colour })
     });
-    let selected = letters.selected;
     let mut decorations = own.decorations;
     if let Some(opacity) = kind.dim(r).at(at) {
         decorations = decorations
@@ -1807,13 +1827,7 @@ fn layered<S: FieldState>(
                 let mut all = decorations;
                 let range = s.selected();
                 if s.selection_focused(window, cx) && !range.is_empty() {
-                    all.push(TextDecoration::new(
-                        range,
-                        HighlightStyle {
-                            color: Some(selected),
-                            ..HighlightStyle::default()
-                        },
-                    ));
+                    all.push(letters.selection(range));
                 }
                 s.decorate(all, cx);
             });
@@ -1932,8 +1946,9 @@ fn time_field(
             kind.rings(),
         )
     });
-    let chosen = crate::hsla(r.colors.text_selection.background);
-    let chosen_text = crate::hsla(r.colors.text_selection.foreground);
+    let selection = &r.colors.text_selection;
+    let [chosen, chosen_text] = [selection.background, selection.foreground]
+        .map(|colour| colour_at(crate::hsla(colour), kind.dim(r).at(at)));
     let mut field = gpui_base::TimeField::new(id.clone(), state)
         .disabled(disabled)
         .font_features(tabular_figures())

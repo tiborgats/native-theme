@@ -402,6 +402,73 @@ fn a_row_is_as_high_as_the_theme_states_it(cx: &mut TestAppContext) {
     }
 }
 
+/// The label of a row of exact height too long for its menu stays on one
+/// line: cut with an ellipsis in a menu laid in place in a narrow box, by
+/// the window's edge in a popup of a narrow window.
+#[gpui::test]
+fn a_long_label_stays_on_one_line_of_a_row_of_exact_height(cx: &mut TestAppContext) {
+    const LONG: &str = "Open the document in another window of this application";
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let Some(height) = r.menu.item(WidgetState::NONE).max_size[1] else {
+            continue;
+        };
+        for (inline, wide) in [(false, 800.), (false, 120.), (true, 800.), (true, 120.)] {
+            let what = format!("{preset:?}, in place {inline}, {wide} wide");
+            #[cfg(feature = "gpui-fast")]
+            let mut app = TestAppContext::build_with_text_system(
+                cx.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(scene_read::PaintedGlyphs),
+            );
+            #[cfg(not(feature = "gpui-fast"))]
+            let mut app = cx.clone();
+            let held: Slot = Rc::default();
+            let page: Build = Box::new(move |_, cx| {
+                let rows = |b: MenuBuilder| b.item(MenuItem::new(LONG)).item(MenuItem::new("Last"));
+                let page = div().id("page").w(px(wide)).h(px(400.));
+                if inline {
+                    let mut held = held.borrow_mut();
+                    let menu = held.get_or_insert_with(|| Menu::inline(cx, rows));
+                    return page.child(menu.clone()).into_any_element();
+                }
+                page.native_context_menu(rows).into_any_element()
+            });
+            let cx = window_with_preset_resolved(&mut app, &r, page);
+            cx.simulate_resize(gpui::size(px(wide), px(400.)));
+            redraw(cx);
+            if !inline {
+                let at = gpui::point(px(10.), px(10.));
+                cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+                cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+                faded_in(cx);
+            }
+            let (label, first) = (part(cx, "label", 0, 0), row(cx, 0, 0));
+            let next = part(cx, "label", 0, 1);
+            assert_eq!(f32::from(first.size.height), height, "{what}");
+            assert_eq!(label.size.height, next.size.height, "{what}: one line");
+            assert!(first.contains(&label.origin), "{what}: {label:?}");
+            // A popup is as wide as its label in any window, whose edge cuts
+            // it; a menu in place as its box.
+            let cut = label.size.width < px(200.);
+            assert_eq!(cut, inline && wide < 200., "{what}: {label:?}");
+            #[cfg(feature = "gpui-fast")]
+            {
+                let letters = cx.update(|window, _| {
+                    let first = first.scale(window.scale_factor());
+                    let glyphs = scene_read::scene_glyphs(window).into_iter();
+                    glyphs
+                        .filter(|(at, _)| first.contains(&at.center()))
+                        .count()
+                });
+                let all = LONG.chars().count();
+                assert_eq!(letters < all, wide < 200., "{what}: {letters} of {all}");
+                assert!(letters > 0, "{what}: no letter");
+            }
+        }
+    }
+}
+
 /// 2102: the panel draws `menu.panel`'s line, not `popover.panel`'s.
 #[gpui::test]
 fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {

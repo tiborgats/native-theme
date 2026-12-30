@@ -1216,10 +1216,11 @@ impl Button {
         let at = resting.state;
         let variant = self.variant;
         let ring = seen.and_then(|by_key| {
-            ThemeSource::of(cx)?.ring(
+            ThemeSource::of(cx)?.ring_at(
                 by_key,
                 OwnTrigger::KeyboardOnly,
-                move |r, s| body_at(r, ButtonQuery::from(variant).state(s | at), kind),
+                (at, dim),
+                move |r, s| body_at(r, ButtonQuery::from(variant).state(s), kind),
                 homes,
             )
         });

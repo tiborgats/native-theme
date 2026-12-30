@@ -1273,6 +1273,28 @@ impl<'a> ThemeSource<'a> {
         (by_key || !keyboard_only).then_some(ring)
     }
 
+    /// [`ThemeSource::ring`] of a control at `state`, whose part `part` gives
+    /// at the state with the focus. One disabled while it has the focus keeps
+    /// its ring until the focus moves, dimmed by `dim` as its parts are.
+    fn ring_at(
+        self,
+        by_key: bool,
+        own: OwnTrigger,
+        (state, dim): (WidgetState, dim::Dim),
+        part: impl Fn(&native_theme::ResolvedTheme, WidgetState) -> native_theme::PartStyle,
+        homes: RingHomes,
+    ) -> Option<FocusRing> {
+        let at = |state| self.ring(by_key, own, |r, focus| part(r, focus | state), homes);
+        let ring = at(state)?;
+        let resting = || at(state.difference(WidgetState::DISABLED)) == Some(ring);
+        let opacity = dim.at(state).filter(|_| resting());
+        Some(FocusRing {
+            color: colour_at(ring.color, opacity),
+            inner: (ring.inner).map(|(colour, width)| (colour_at(colour, opacity), width)),
+            ..ring
+        })
+    }
+
     /// A label's font: the text style `next` gives, at its home `home`
     /// ([`LabelFont`]).
     fn label_font(
