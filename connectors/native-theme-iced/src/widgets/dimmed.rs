@@ -173,6 +173,7 @@ fn tool(r: &ResolvedTheme, on: bool, icon: Icon, checked: bool) -> Mapped<El<'st
 /// Every widget with a switch that disables all of it, and its parts under
 /// adwaita light.
 fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
+    #[cfg_attr(not(feature = "iced_aw"), allow(unused_mut))]
     let mut cases: Vec<(&'static str, Make, Vec<Part>)> = vec![
         (
             "push button",
