@@ -5918,6 +5918,49 @@ fn status_classes_take_the_role() -> TestResult {
     Ok(())
 }
 
+/// The filled part of a status bar can be told from its groove under every
+/// preset, light and dark, in every role: as drawn on the window, a channel
+/// of the two is a tenth of its range apart at least.
+#[test]
+fn a_status_bars_filled_part_shows_on_its_groove() -> TestResult {
+    use super::StatusRole;
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(*preset).resolve(&ctx);
+            let theme = to_theme(&r)?;
+            let window = to_color(r.colors.window.background.ok_or("no window colour")?);
+            for role in [
+                StatusRole::Accent,
+                StatusRole::Secondary,
+                StatusRole::Success,
+                StatusRole::Warning,
+                StatusRole::Danger,
+            ] {
+                let bar = super::progress_bar_status(&r, role)?(&theme);
+                let (Background::Color(fill), Background::Color(groove)) =
+                    (bar.bar, bar.background)
+                else {
+                    return Err(format!("{preset:?} {scheme} {role:?}: a gradient").into());
+                };
+                let groove = super::composite_over(groove, window);
+                let fill = super::composite_over(fill, groove);
+                let apart = [fill.r - groove.r, fill.g - groove.g, fill.b - groove.b];
+                if apart.iter().all(|apart| apart.abs() < 0.1) {
+                    wrong.push(format!(
+                        "{preset:?} {scheme} {role:?}: {fill:?} on {groove:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// `Secondary` is the muted text's colour with the window's background on
 /// it; iced's own secondary class where the theme states either not.
 #[test]

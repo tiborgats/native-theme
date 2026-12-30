@@ -2771,7 +2771,12 @@ pub fn checkbox_status(
 }
 
 /// [`progress_bar`] with its filled part in the fill of `role`
-/// ([`StatusRole`]); the track and its line [`progress_bar`]'s.
+/// ([`StatusRole`]); the track and its line [`progress_bar`]'s. A fill that
+/// does not show on the track (the secondary role's under adwaita, whose
+/// groove is the muted text's opaque colour) would leave the bar looking
+/// empty: the filled part is then in the window's text colour, as iced's own
+/// of the class, `secondary.base`, is the placeholder's, next to the same
+/// grey.
 ///
 /// # Errors
 ///
@@ -2783,10 +2788,19 @@ pub fn progress_bar_status(
     let base = progress_bar(r)?;
     let colors = RoleColors::of(r, role);
     Ok(move |theme: &Theme| {
-        let (fill, _) = colors.on(theme.extended_palette());
+        let palette = theme.extended_palette();
+        let (fill, _) = colors.on(palette);
+        let style = base(theme);
+        // The palette's text is the window's.
+        let fill = match style.background {
+            iced_core::Background::Color(groove) if composite_over(fill, groove) == groove => {
+                palette.background.base.text
+            }
+            _ => fill,
+        };
         iced_widget::progress_bar::Style {
             bar: iced_core::Background::Color(fill),
-            ..base(theme)
+            ..style
         }
     })
 }

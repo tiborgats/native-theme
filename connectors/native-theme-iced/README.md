@@ -166,6 +166,9 @@ iced's own class's, no line and corners of 2, where the theme states them
 not; the accent's and the secondary role's box is iced's own class's, as
 no part of the model is theirs; it returns `Unmapped` for a line or
 corners iced cannot draw.
+`progress_bar_status`'s fill is the window's text colour where the theme has
+the groove in the role's own (`Secondary`'s under `adwaita`), which would
+leave the bar looking empty.
 `button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
 
