@@ -1055,6 +1055,22 @@
       "rules": [
         {
           "states": [
+            "hover"
+          ],
+          "dot": {
+            "fill": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "dot": {
+            "fill": "#ffffff"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "dot": {

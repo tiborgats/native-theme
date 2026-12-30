@@ -817,14 +817,7 @@
             "hover"
           ],
           "indicator": {
-            "fill": "#e6e0e914"
-          }
-        },
-        {
-          "states": [
-            "hover"
-          ],
-          "indicator": {
+            "fill": "#e6e0e914",
             "stroke": {
               "width": 2.0,
               "color": "#e6e0e9"
@@ -976,7 +969,23 @@
             "hover"
           ],
           "indicator": {
-            "fill": "#e6e0e914"
+            "fill": "#e6e0e914",
+            "stroke": {
+              "width": 2.0,
+              "color": "#e6e0e9"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "indicator": {
+            "fill": "srgb(0.8156863, 0.7372549, 1, 0.12)",
+            "stroke": {
+              "width": 2.0,
+              "color": "#e6e0e9"
+            }
           }
         },
         {
@@ -1041,6 +1050,22 @@
         ]
       },
       "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "dot": {
+            "fill": "#d0bcff"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "dot": {
+            "fill": "#d0bcff"
+          }
+        },
         {
           "states": [
             "disabled"

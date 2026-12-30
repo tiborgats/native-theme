@@ -560,6 +560,15 @@
           "label": {
             "color": "#ffffff"
           }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "variant": "primary",
+          "label": {
+            "color": "#ffffff"
+          }
         }
       ]
     },
@@ -1076,6 +1085,18 @@
           "indicator": {
             "fill": "#303034"
           }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#ffffff40",
+            "stroke": "none"
+          }
         }
       ]
     },
@@ -1092,6 +1113,22 @@
         ]
       },
       "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "dot": {
+            "fill": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "dot": {
+            "fill": "#ffffff"
+          }
+        },
         {
           "states": [
             "disabled"

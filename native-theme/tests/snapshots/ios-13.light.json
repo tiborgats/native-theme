@@ -1049,6 +1049,22 @@
       "rules": [
         {
           "states": [
+            "hover"
+          ],
+          "dot": {
+            "fill": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "dot": {
+            "fill": "srgb(1, 1, 1, 0.75)"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "dot": {

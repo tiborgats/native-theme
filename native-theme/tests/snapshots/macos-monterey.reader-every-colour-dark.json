@@ -1015,7 +1015,25 @@
           6.0,
           6.0
         ]
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "dot": {
+            "fill": "#07cf0e"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "dot": {
+            "fill": "#07cf0e"
+          }
+        }
+      ]
     },
     "label": {
       "base": {
