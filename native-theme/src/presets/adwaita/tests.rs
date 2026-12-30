@@ -655,11 +655,59 @@ fn a_primary_button_keeps_the_accent_fill_when_hovered_pressed_or_checked() {
             theme.button.body(pressed_hover),
             theme.button.body(ButtonQuery::new(WidgetState::PRESSED))
         );
-        let disabled = ButtonQuery::primary().state(WidgetState::DISABLED);
-        assert_eq!(
-            theme.button.label(disabled).color,
-            theme.colors.disabled_text
-        );
+    }
+}
+
+/// A disabled button of every variant, on or off and with the pointer on it, keeps the fill and
+/// the label's colour it has enabled, the primary one the accent's text on the accent: GNOME fades
+/// the whole widget and changes no colour (platform-facts.md, "2.1.6 Global Geometry",
+/// `disabled_opacity`; "2.3 Button", `disabled_text_color`; gnome-black-box.md GN-51). Of both
+/// schemes, and of a palette whose accent's text is another colour than the window's.
+#[test]
+fn a_disabled_button_keeps_the_enabled_ones_colours() {
+    let palettes = [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
+        Theme::preset(Preset::Adwaita)
+            .with_palette(distinct_palette(ctx.scheme))
+            .resolve(&ctx)
+    });
+    for theme in both_schemes().into_iter().chain(palettes) {
+        for variant in [
+            ButtonVariant::Standard,
+            ButtonVariant::Primary,
+            ButtonVariant::Flat,
+            ButtonVariant::Destructive,
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+                WidgetState::CHECKED | WidgetState::HOVER,
+            ] {
+                let on = ButtonQuery::from(variant).state(state);
+                let off = ButtonQuery::from(variant).state(state | WidgetState::DISABLED);
+                let (enabled, disabled) = (theme.button.label(on), theme.button.label(off));
+                assert_eq!(disabled.color, enabled.color, "{variant:?} {state:?}");
+                assert_eq!(
+                    theme.button.body(off).fill,
+                    theme.button.body(on).fill,
+                    "{variant:?} {state:?}"
+                );
+                if variant == ButtonVariant::Primary {
+                    assert_eq!(disabled.color, theme.colors.accent.foreground, "{state:?}");
+                }
+            }
+            // stated for the state, not taken from the resting rule
+            let disabled = ButtonQuery::from(variant).state(WidgetState::DISABLED);
+            assert!(
+                theme
+                    .button
+                    .label(disabled)
+                    .from_state
+                    .contains(crate::style::TextStated::COLOR),
+                "{variant:?}"
+            );
+        }
     }
 }
 

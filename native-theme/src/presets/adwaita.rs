@@ -2278,15 +2278,17 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 /// and `defaults.accent_text_color` where unstated). Its label is the window's
 /// text in every state, the disabled one the disabled text's colour (0.7.2:
 /// `button.disabled_text_color` is `defaults.disabled_text_color` where
-/// unstated).
+/// unstated), which is the window's text; the primary button's is the
+/// accent's text in every state, the disabled one too: GNOME's disabled
+/// widget keeps its colours, at the disabled opacity.
 fn button(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> ButtonWidget {
-    let primary = || {
-        RuleSelector::on(WidgetState::NONE).matcher(ButtonMatcher {
+    let primary = |state: WidgetState| {
+        RuleSelector::on(state).matcher(ButtonMatcher {
             variant: Some(ButtonVariant::Primary),
             shape: None,
         })
@@ -2352,7 +2354,7 @@ fn button(
             [layer(BUTTON_CHECKED_PRESSED_ALPHA)],
         )
         .rule(
-            primary(),
+            primary(WidgetState::NONE),
             [
                 fill(roles.accent.fill),
                 focus_ring(roles, PRIMARY_BUTTON_FOCUS_RING_OFFSET),
@@ -2408,10 +2410,21 @@ fn button(
             ],
             [TextProp::Color(c.window_foreground)],
         )
-        .rule(primary(), [TextProp::Color(roles.accent.foreground)])
+        .rule(
+            primary(WidgetState::NONE),
+            [TextProp::Color(roles.accent.foreground)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(roles.disabled_text)],
+        )
+        // Disabled, the primary button's label as at rest, stated for DISABLED (spec §2,
+        // `from_state`): platform-facts.md (§2.1.6 `disabled_opacity`), "a disabled widget keeps
+        // its normal colours"; (§2.3 `disabled_text_color`), the font's colour by the same
+        // opacity rule; gnome-black-box.md GN-51, "disabled: the button at opacity 0.5".
+        .rule(
+            primary(WidgetState::DISABLED),
+            [TextProp::Color(roles.accent.foreground)],
         )
         .build();
     ButtonWidget::new(
