@@ -757,6 +757,42 @@ fn disabled_radio_draws_disabled_parts() -> TestResult {
     Ok(())
 }
 
+/// A disabled check box's mark and a disabled radio button's dot take the
+/// disabled label's colour where the theme states the indicator's disabled
+/// fill and neither of them disabled (macos-monterey dark), as 0.8.2's
+/// check box drew its mark; a disabled mark the theme states stands
+/// (macos-monterey light), and an enabled one is the theme's.
+#[test]
+fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
+    let monterey = native_theme::Theme::preset(Preset::MacosMonterey);
+    let [light, dark] =
+        [ThemeContext::light(), ThemeContext::dark()].map(|context| monterey.resolve(&context));
+    let off = WidgetState::DISABLED | WidgetState::CHECKED;
+    let stated = to_color(light.checkbox.checkmark(off).color);
+    let label = text_color_of(&dark.checkbox.label(off)).ok_or("no disabled label")?;
+    for (r, want) in [(&light, stated), (&dark, label)] {
+        let look = toggle_look(r, Control::Checkbox)?;
+        let mark = |look: Option<&StateLook>| look.and_then(|look| look.mark.color);
+        let on = Control::Checkbox
+            .checks()
+            .iter()
+            .position(|check| *check == WidgetState::CHECKED);
+        let on = on.ok_or("no checked state")?;
+        assert_eq!(mark(look.disabled.get(on)), Some(want));
+        let enabled = look.states.get(on).map(|[[rest, ..], ..]| rest);
+        let own = to_color(r.checkbox.checkmark(WidgetState::CHECKED).color);
+        assert_eq!(mark(enabled), Some(own));
+    }
+    let mut own = dark.radio.dot(off);
+    own.fill = Paint::solid(dark.radio.label(off).color);
+    own.stated |= PartStated::FILL;
+    let radio = toggle_look(&dark, Control::Radio)?;
+    let want = Look::of(&rounded_or(own, radio.dot / 2.0), "radio.dot", None)?;
+    let drawn = radio.disabled.get(1).and_then(|look| look.dot.clone());
+    assert!(drawn == Some(want), "the disabled dot's look");
+    Ok(())
+}
+
 /// The radio button's dot is `radio.dot`'s least size across, centred:
 /// 6 on kde-breeze.
 #[test]

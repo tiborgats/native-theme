@@ -1233,6 +1233,37 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
     );
 }
 
+/// Without Qt's raster rule a line narrower than a physical pixel takes the
+/// whole pixel it starts on, in its own colour, wherever it starts: the
+/// macOS presets' 0.5 at scale 1 that ends on a pixel's edge, which iced's
+/// snapped quad would draw on none, too. A line a pixel wide or wider, and
+/// one of no width, stay as they are.
+#[test]
+fn a_thin_line_without_a_raster_rule_takes_a_whole_pixel() {
+    let ink = Color::BLACK;
+    let drawn = |start: f32, width: f32, upright: bool| {
+        let line = if upright {
+            Rectangle::new(Point::new(start, 3.0), Size::new(width, 20.0))
+        } else {
+            Rectangle::new(Point::new(3.0, start), Size::new(20.0, width))
+        };
+        let (line, color) = pen_drawn(line, upright, PenAt::Drawn, ink);
+        assert_eq!(color, ink);
+        if upright {
+            (line.x, line.width)
+        } else {
+            (line.y, line.height)
+        }
+    };
+    for upright in [true, false] {
+        for (start, pixel) in [(10.0, 10.0), (10.25, 10.0), (10.5, 10.0), (10.9995, 11.0)] {
+            assert_eq!(drawn(start, 0.5, upright), (pixel, 1.0), "{start}");
+        }
+        assert_eq!(drawn(10.5, 1.0, upright), (10.5, 1.0));
+        assert_eq!(drawn(10.5, 0.0, upright), (10.5, 0.0));
+    }
+}
+
 /// The body of [`a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it`].
 fn pen_lines_on_the_pixel_holding_them() {
     let rows = |c: f32, scale: f32| thin_pen(1.0, c, scale).map(|(row, _)| row);

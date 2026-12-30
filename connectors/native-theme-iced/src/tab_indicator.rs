@@ -62,7 +62,10 @@ impl IndicatorLook {
         if self.align == Vertical::Bottom || 2.0 * top_left.max(top_right) <= self.width {
             let (bounds, color) = match thin {
                 Some((bounds, share)) => (bounds, self.color.scale_alpha(share)),
-                None => (straight, self.color),
+                None => (
+                    crate::paint::on_its_pixel(straight, false, scale),
+                    self.color,
+                ),
             };
             let line = Quad {
                 bounds,

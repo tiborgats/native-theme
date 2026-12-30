@@ -5556,7 +5556,6 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
 /// rows too, as wide.
 #[test]
 fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
-    const SCALE: f32 = 2.0;
     for preset in [
         Preset::Windows11,
         Preset::MacosTahoe,
@@ -5585,22 +5584,26 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
                 let (_, _, rows) = nodes(&window);
                 let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
                 heights.push(cell.height);
-                let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
-                let device = |x: f32, y: f32| {
-                    let (x, y) = ((x * SCALE).floor(), (y * SCALE).floor());
-                    window.pixel(&shot, SCALE, x as u32, y as u32)
-                };
-                let [red, green, blue] = device(cell.x + 2.0, cell.y + 2.0).ok_or("no ground")?;
-                let ground = Color::from_rgb8(red, green, blue);
-                let line = over(ground, crate::to_color(r.list.grid_color));
-                let between = device(cell.x + cell.width - 0.25, cell.center_y());
-                let foot = device(cell.x + 2.0, cell.y + cell.height - 0.25);
-                for (at, got, drawn) in [
-                    ("between", between, grid != Some(false)),
-                    ("under a row", foot, grid == Some(true)),
-                ] {
-                    let want = if drawn { line } else { ground };
-                    assert!(near(got, want, 2.0), "{what}, {at}: {got:?}");
+                // At scale 1 the macOS presets' line is half a pixel wide.
+                for scale in [1.0_f32, 2.0] {
+                    let shot = window.shot_under(scale, mouse::Cursor::Unavailable);
+                    let device = |x: f32, y: f32| {
+                        let (x, y) = ((x * scale).floor(), (y * scale).floor());
+                        window.pixel(&shot, scale, x as u32, y as u32)
+                    };
+                    let [red, green, blue] =
+                        device(cell.x + 2.0, cell.y + 2.0).ok_or("no ground")?;
+                    let ground = Color::from_rgb8(red, green, blue);
+                    let line = over(ground, crate::to_color(r.list.grid_color));
+                    let between = device(cell.x + cell.width - 0.25, cell.center_y());
+                    let foot = device(cell.x + 2.0, cell.y + cell.height - 0.25);
+                    for (at, got, drawn) in [
+                        ("between", between, grid != Some(false)),
+                        ("under a row", foot, grid == Some(true)),
+                    ] {
+                        let want = if drawn { line } else { ground };
+                        assert!(near(got, want, 2.0), "{what} at {scale}, {at}: {got:?}");
+                    }
                 }
             }
             let [without, unstated, whole] = heights[..] else {

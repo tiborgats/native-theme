@@ -858,7 +858,7 @@ moves = [
 [homes."checkbox.checkmark(CHECKED).color"]
 leaves = ["checkbox.indicator_color"]
 moves = [
-  { row = "crate::widgets::Checkbox (on, disabled)" },
+  { row = "crate::widgets::Checkbox (on, disabled)", except = ["macos-monterey/dark"] },
   { row = "crate::widgets::Checkbox (on, hovered)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused by key)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused)" },
@@ -2542,7 +2542,7 @@ moves = [
 leaves = ["checkbox.indicator_color"]
 moves = [
   { row = "crate::radio (dot)", except = ["ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::Radio (on, disabled)" },
+  { row = "crate::widgets::Radio (on, disabled)", except = ["macos-monterey/dark"] },
   { row = "crate::widgets::Radio (on, hovered)" },
   { row = "crate::widgets::Radio (on, hovered, focused by key)" },
   { row = "crate::widgets::Radio (on, hovered, focused)" },

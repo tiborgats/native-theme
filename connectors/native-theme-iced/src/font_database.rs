@@ -48,7 +48,7 @@ pub(crate) fn drawable(asked: Font) -> Font {
 /// the family at that width.
 pub(crate) fn drawable_in(
     db: &mut fontdb::Database,
-    fallbacks: &[&str],
+    fallbacks: &[&'static str],
     asked: Font,
     axis: impl Fn(&fontdb::Database, fontdb::ID) -> Option<(f32, f32)>,
 ) -> Font {
@@ -67,7 +67,7 @@ pub(crate) fn drawable_in(
         .map(|face| face.monospaced)
         .collect();
     if monospaced.is_empty() {
-        return asked;
+        return in_fixed_width(db, fallbacks, family, asked, axis).unwrap_or(asked);
     }
     // cosmic-text takes a monospaced face at any weight, the nearest first
     // (`font/fallback/mod.rs:299-303`, `:375-413`): iced's generic
@@ -86,6 +86,37 @@ pub(crate) fn drawable_in(
         })
         .map(str::to_owned);
     in_sans_serif(db, resolved.as_deref(), asked, axis)
+}
+
+/// `asked` of macOS's system monospaced font, `family`, which the macOS
+/// themes state as "SF Mono" and no font database of a macOS without the
+/// developer tools holds (the picture run 52654195293 on macOS 26.7.3): in
+/// the first common fallback family whose faces are all monospaced, Menlo
+/// on macOS. cosmic-text's own fallback may end in a proportional face.
+/// `None` for any other family, or where no fallback is monospaced.
+fn in_fixed_width(
+    db: &mut fontdb::Database,
+    fallbacks: &[&'static str],
+    family: &str,
+    asked: Font,
+    axis: impl Fn(&fontdb::Database, fontdb::ID) -> Option<(f32, f32)>,
+) -> Option<Font> {
+    if !native_theme::fonts::is_macos_system_mono_family(family) {
+        return None;
+    }
+    let held = |name: &str| {
+        let mut faces = db
+            .faces()
+            .filter(|face| face.families.iter().any(|(held, _)| held == name))
+            .peekable();
+        faces.peek().is_some() && faces.all(|face| face.monospaced)
+    };
+    let name = fallbacks.iter().copied().find(|name| held(name))?;
+    let asked = Font {
+        family: Family::Name(name),
+        ..asked
+    };
+    in_family(db, name, asked, axis)
 }
 
 /// `asked` drawn from `family`'s faces: in the family's style nearest the
@@ -620,6 +651,31 @@ mod tests {
             (font.family, font.weight),
             (Family::Monospace, Weight::Bold)
         );
+    }
+
+    /// "SF Mono", the macOS themes' monospaced font, where the database does
+    /// not hold it is drawn in the first fallback family that is monospaced,
+    /// not in a proportional one before it; held, in itself; any other
+    /// family the database lacks is asked for as it is.
+    #[test]
+    fn a_missing_sf_mono_is_drawn_in_the_monospaced_fallback() {
+        let fallbacks = [".SF NS", "Menlo"];
+        let mut db = database(&[(".SF NS", 400)]);
+        for weight in [400, 700] {
+            db.push_face_info(fontdb::FaceInfo {
+                monospaced: true,
+                ..face("Menlo", weight, UPRIGHT, NORMAL_WIDTH)
+            });
+        }
+        for (weight, drawn) in [(400, Weight::Normal), (700, Weight::Bold)] {
+            let font = drawable_in(&mut db, &fallbacks, asked("SF Mono", weight), no_axis);
+            assert_eq!((font.family, font.weight), (Family::Name("Menlo"), drawn));
+        }
+        let other = asked("Missing Sans", 400);
+        assert_eq!(drawable_in(&mut db, &fallbacks, other, no_axis), other);
+        push_face(&mut db, "SF Mono", 400, UPRIGHT, NORMAL_WIDTH);
+        let own = asked("SF Mono", 400);
+        assert_eq!(drawable_in(&mut db, &fallbacks, own, no_axis), own);
     }
 
     /// A family the database holds at no face of the width asked for is

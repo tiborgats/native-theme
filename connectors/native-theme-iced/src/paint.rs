@@ -2805,16 +2805,48 @@ pub(crate) fn pen_line(
 /// `line`, a straight line a pen draws in `color`, upright or not, as
 /// [`pen_line`] draws it, placed by `at`, at the scale drawn at now where
 /// it is narrower than a physical pixel, else as it is: its bounds and
-/// colour.
+/// colour. Without Qt's raster rule a line so narrow takes the whole pixel
+/// it starts on ([`on_its_pixel`]).
 pub(crate) fn pen_drawn(
     line: Rectangle,
     upright: bool,
     at: PenAt,
     color: Color,
 ) -> (Rectangle, Color) {
-    match pen_line(line, upright, at, crate::scale::current()) {
+    let scale = crate::scale::current();
+    match pen_line(line, upright, at, scale) {
         Some((thin, share)) => (thin, color.scale_alpha(share)),
-        None => (line, color),
+        None => (on_its_pixel(line, upright, scale), color),
+    }
+}
+
+/// `line`, a straight line in the window, upright or not, on the whole
+/// physical pixel it starts on where it is narrower than one at `scale`;
+/// else as it is. iced snaps each side of a quad to the nearest pixel edge
+/// (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so that a
+/// line half a pixel wide (the macOS presets' `separator.thickness`) that
+/// ends on a pixel's edge would be drawn on none.
+pub(crate) fn on_its_pixel(line: Rectangle, upright: bool, scale: f32) -> Rectangle {
+    let width = if upright { line.width } else { line.height };
+    let thin = width > 0.0 && width * scale < 1.0;
+    if !thin || !scale.is_finite() || crate::scale::qt_raster() {
+        return line;
+    }
+    // As the shader, which takes a side this near a pixel's edge as on it.
+    let pixel = |start: f32| (start * scale + 0.001).floor() / scale;
+    if upright {
+        Rectangle {
+            x: pixel(line.x),
+            width: 1.0 / scale,
+            ..line
+        }
+    } else {
+        let moved = crate::scale::scrolled();
+        Rectangle {
+            y: pixel(line.y - moved) + moved,
+            height: 1.0 / scale,
+            ..line
+        }
     }
 }
 

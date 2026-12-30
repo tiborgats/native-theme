@@ -16,8 +16,8 @@ use iced_core::{
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    Direction, IndicatorPass, PartStated, PartStyle, ResolvedTheme, TextStyle, WidgetState,
-    indicator_passes,
+    Direction, IconStated, IndicatorPass, Paint, PartStated, PartStyle, ResolvedTheme, StyleQuery,
+    TextStated, TextStyle, WidgetState, indicator_passes,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
@@ -457,6 +457,37 @@ fn parts(r: &ResolvedTheme, control: Control, q: WidgetState) -> (PartStyle, Tex
     }
 }
 
+/// Whether the mark or the dot of `control` at `q` takes its label's
+/// colour, as [`crate::styles::checkbox`]'s mark does: disabled, where the
+/// theme states the indicator's disabled fill, which the mark no longer
+/// stands on the accent with, and no disabled mark or dot (macos-monterey
+/// dark).
+fn marked_by_label(r: &ResolvedTheme, control: Control, q: WidgetState) -> bool {
+    let off = WidgetState::DISABLED;
+    if !q.contains(off) {
+        return false;
+    }
+    [StyleQuery::new(q).asking(off), StyleQuery::new(off)]
+        .into_iter()
+        .map(|q| match control {
+            Control::Checkbox => (
+                r.checkbox.indicator(q).from_state,
+                r.checkbox
+                    .checkmark(q)
+                    .from_state
+                    .contains(IconStated::COLOR),
+            ),
+            Control::Radio => (
+                r.radio.indicator(q).from_state,
+                r.radio.dot(q).from_state.contains(PartStated::FILL),
+            ),
+        })
+        .fold((false, false), |(filled, own), (indicator, mark)| {
+            (filled || indicator.contains(PartStated::FILL), own || mark)
+        })
+        == (true, false)
+}
+
 /// The box of the whole `control` at `q`.
 fn container(r: &ResolvedTheme, control: Control, q: WidgetState) -> PartStyle {
     match control {
@@ -526,20 +557,34 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     };
     let state = |q: WidgetState| -> Mapped<StateLook> {
         let (indicator, label) = parts(r, control, q);
+        let by_label = marked_by_label(r, control, q);
         Ok(StateLook {
             check: Motion::of(r, indicator.transition, check_home),
             indicator: Look::of(&rounded_or(indicator, own_corners), home, None)?,
             mark: match control {
-                Control::Checkbox => MarkPaint::of(&r.checkbox.checkmark(q)),
+                Control::Checkbox => {
+                    let mark = MarkPaint::of(&r.checkbox.checkmark(q));
+                    MarkPaint {
+                        color: if by_label {
+                            text_color_of(&label).or(mark.color)
+                        } else {
+                            mark.color
+                        },
+                        ..mark
+                    }
+                }
                 Control::Radio => MarkPaint::default(),
             },
             dot: match control {
                 Control::Checkbox => None,
-                Control::Radio => Some(Look::of(
-                    &rounded_or(r.radio.dot(q), dot / 2.0),
-                    "radio.dot",
-                    None,
-                )?),
+                Control::Radio => {
+                    let mut own = r.radio.dot(q);
+                    if by_label && label.stated.contains(TextStated::COLOR) {
+                        own.fill = Paint::solid(label.color);
+                        own.stated |= PartStated::FILL;
+                    }
+                    Some(Look::of(&rounded_or(own, dot / 2.0), "radio.dot", None)?)
+                }
             },
             label: text_color_of(&label),
             container: container_look(r, control, q)?,
