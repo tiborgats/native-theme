@@ -103,8 +103,8 @@ impl<'a> Row<'a> {
 /// `DISABLED` while disabled; a key never shows the pressed look. The pointer and the keys share
 /// one highlight: while a row has the focus a resting pointer lights none, and a moving one takes
 /// the focus to the row it comes to, or away on no row. Each value the theme does not
-/// state is egui's own: no fill, `Spacing::button_padding`, `Spacing::interact_size`'s height,
-/// the text colour of the `Ui`.
+/// state is egui's own: no fill, a hovered button's corners in the `Ui`,
+/// `Spacing::button_padding`, `Spacing::interact_size`'s height, the text colour of the `Ui`.
 ///
 /// - *Frame:* `menu.item(q)`'s fill, line and corners; its paddings are `menu.item(NONE)`'s, the
 ///   sides of the frame's inner margin, the line inside them, so that a line a hover brings
@@ -1620,9 +1620,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         frame = frame
             .apply_stroke_and_expansion_without_layout_shift(egui::Stroke::new(width, color), 0.0);
     }
-    if let Some(radius) = reads::corners(&part, "menu.item.corners", &mut unmapped) {
-        frame = frame.corner_radius(to_corner_radius(egui::CornerRadius::ZERO, radius));
-    }
+    // unstated, a button's of this `Ui`, as egui rounds a menu's rows
+    let egui_radius = ui.visuals().widgets.hovered.corner_radius;
+    let radius = reads::corners(&part, "menu.item.corners", &mut unmapped)
+        .map_or(egui_radius, |radius| to_corner_radius(egui_radius, radius));
+    frame = frame.corner_radius(radius);
     // a stated height grown above a text scale of 1 to hold the scaled line box and the frame's
     // margins round it, as every stated row height (the ledger's M9-150)
     let [_, height] = rest.min_size;

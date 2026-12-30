@@ -138,6 +138,48 @@ fn menu_item_states_take_each_look() -> TestResult {
     Ok(())
 }
 
+/// A highlighted item's corners where the theme states none for `menu.item`: those of a button in
+/// the `Role::Menu` scope it stands in, as egui rounds a menu's own rows (the theme's button's, a
+/// menu panel's under material-3); a stated radius, 0 too, is drawn as stated.
+#[test]
+fn an_items_unstated_corners_are_its_menus_buttons() {
+    let square = "[[widgets.menu.rules]]\nstates = []\nitem.corners = 0.0\n";
+    for &preset in Preset::ALL {
+        let own = NtTheme::preset(preset);
+        for (theme, patched) in [(own, false), (patched_theme(preset, square), true)] {
+            let r = theme.resolve(&ThemeContext::light());
+            let stated = native_theme_egui::radius_of(&r.menu.item(WidgetState::HOVER));
+            let want = match (patched, stated) {
+                (true, _) => 0.0,
+                (false, Some(radius)) => radius,
+                (false, None) if preset == Preset::Material3 => {
+                    native_theme_egui::radius_of(&r.menu.panel(WidgetState::NONE)).unwrap()
+                }
+                (false, None) => {
+                    native_theme_egui::radius_of(&r.button.body(WidgetState::NONE)).unwrap()
+                }
+            };
+            let ctx = installed_still(&theme);
+            let add = |ui: &mut egui::Ui| {
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                style.apply(ui.style_mut());
+                ui.set_width(300.0);
+                ui.add(Item::new("Open"))
+            };
+            let (_, first) = response(&ctx, at(0.0), add);
+            let _ = response(&ctx, at_with(0.1, moved(first.rect.center())), add);
+            let (out, item) = response(&ctx, at(0.2), add);
+            let fill = fill_over(&out, item.rect).unwrap();
+            assert_eq!(
+                fill.corner_radius,
+                egui::CornerRadius::from(want),
+                "{preset:?}, patched square: {patched}"
+            );
+        }
+    }
+}
+
 /// The texture and tint of the one image of 16 points painted in a pass.
 pub(super) fn picture(out: &egui::FullOutput) -> Option<(egui::TextureId, egui::Color32)> {
     rects(out).into_iter().find_map(|s| {
