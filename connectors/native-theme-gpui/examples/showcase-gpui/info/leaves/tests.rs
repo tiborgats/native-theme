@@ -9,7 +9,7 @@
 mod buttons {
     use native_theme::{
         ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, Preset, ResolvedTheme,
-        Theme, ThemeContext, WidgetState,
+        TextStated, Theme, ThemeContext, WidgetState,
     };
     use native_theme_gpui::widgets::{ButtonColors, ButtonLook};
     use native_theme_gpui::{stroke_color_of, stroke_width_of, text_color_of};
@@ -123,7 +123,8 @@ mod buttons {
                 Some((of_part(&part, property)?, part.from_state.contains(bit)))
             }
             Styled::Text(text) if property == "color" => {
-                Some((format!("{:?}", text_color_of(&text)), true))
+                let ruled = text.from_state.contains(TextStated::COLOR);
+                Some((format!("{:?}", text_color_of(&text)), ruled))
             }
             Styled::Icon(icon) if property == "color" => {
                 let colour = icon.stated.contains(IconStated::COLOR);

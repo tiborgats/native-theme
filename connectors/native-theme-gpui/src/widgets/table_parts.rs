@@ -2031,10 +2031,14 @@ impl HeadCell {
         };
         let gap = look.and_then(|look| look.arrow_gap);
         let shifted = rtl && look.is_some_and(|look| look.qt_header_lines);
+        let selector = match sort {
+            ColumnSort::Default => "native-sort-unsorted",
+            _ => "native-sort-arrow",
+        };
         Some(
             Layered::new(
                 div()
-                    .debug_selector(|| "native-sort-arrow".into())
+                    .debug_selector(|| selector.into())
                     .flex()
                     .flex_none()
                     .items_center()

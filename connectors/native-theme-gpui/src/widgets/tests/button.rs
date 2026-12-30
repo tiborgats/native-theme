@@ -345,7 +345,6 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
     for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
-            let own = crate::mapping::theme_color(&r).expect("the preset's colours are mapped");
             let cx = window_with_resolved(
                 cx,
                 preset,
@@ -366,6 +365,11 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
                 }),
             );
             away(cx);
+            // `button/button.rs`, `ButtonVariant::hovered` and `active`.
+            let [under_pointer, held] = cx.update(|_, cx| {
+                let t = gpui_component::ActiveTheme::theme(cx);
+                [t.button_primary_hover, t.button_primary_active]
+            });
             for (id, variant) in IDS.iter().zip(VARIANTS) {
                 let q = ButtonQuery::from(variant);
                 // The pointer's fills, gpui-component's where no rule states
@@ -378,9 +382,9 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
                         return part;
                     }
                     let fill = if s.contains(WidgetState::PRESSED) {
-                        own.button_primary_active
+                        held
                     } else {
-                        own.button_primary_hover
+                        under_pointer
                     };
                     let fill = gpui::Rgba::from(fill);
                     let fill = native_theme::Color::new(fill.r, fill.g, fill.b, fill.a);

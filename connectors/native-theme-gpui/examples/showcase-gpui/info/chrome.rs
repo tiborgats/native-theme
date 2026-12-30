@@ -1076,26 +1076,36 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3338",
+                "native-theme-gpui/widgets/menu.rs:3347",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3345",
+                "native-theme-gpui/widgets/menu.rs:3354",
             ))
         } else {
             info
         };
         return info
-            .color(claim("menu bg", "popover", t.popover, "native-theme-gpui/widgets/menu.rs:2912"))
+            .color(claim("menu bg", "popover", t.popover, "gpui-component/styled.rs:199"))
+            .color(claim(
+                "menu edge ring, at 10%",
+                "foreground",
+                t.foreground.alpha(0.1),
+                "gpui-component/styled.rs:46",
+            ))
             .color(claim(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3342",
+                "native-theme-gpui/widgets/menu.rs:3351",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3346"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3355"))
+            .config(
+                "panel",
+                "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
+            )
             .config(
                 "look",
                 match look {
@@ -1134,13 +1144,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3099",
+                "native-theme-gpui/widgets/menu.rs:3107",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3183",
+                "native-theme-gpui/widgets/menu.rs:3191",
             ))
             .config(
                 "danger row",
@@ -1171,7 +1181,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state); a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state); a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
     )
     .config(
         "font",

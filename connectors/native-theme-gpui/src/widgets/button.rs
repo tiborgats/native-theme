@@ -18,7 +18,8 @@ use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, 
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::icons::{IconData, IconSet};
 use native_theme::{
-    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, WidgetState,
+    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, TextStated,
+    WidgetState,
 };
 
 use super::dim::Dim;
@@ -30,7 +31,7 @@ use super::{
 };
 use crate::icons::OwnColours;
 use crate::{Mapped, text_color};
-use variant::{Kit, pointed_fill};
+use variant::{Kit, pointed_fill, pointed_label};
 
 /// A button's icon where `button.icon(state).size` states none:
 /// gpui-component's medium icon, 1 rem (`icon.rs`, `RenderOnce for Icon`,
@@ -316,7 +317,15 @@ fn stated_body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartS
 /// The label at `query`, as [`body_at`].
 fn label_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::TextStyle {
     if kind.toolbar {
-        return r.toolbar.button_label(query.state);
+        let mut text = r.toolbar.button_label(query.state);
+        let hovered = r.toolbar.button_label(WidgetState::HOVER);
+        if !hovered.from_state.contains(TextStated::COLOR)
+            && let Some(colour) = pointed_label(r, query)
+        {
+            text.color = colour;
+            text.stated |= TextStated::COLOR;
+        }
+        return text;
     }
     let mut text = r.button.label(query);
     if let Some(kit) = &kind.kit {
@@ -328,7 +337,12 @@ fn label_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::
 /// The icon at `query`, as [`body_at`].
 fn icon_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::IconStyle {
     if kind.toolbar {
-        return r.toolbar.button_icon(query.state);
+        let mut icon = r.toolbar.button_icon(query.state);
+        let hovered = r.toolbar.button_icon(WidgetState::HOVER);
+        if !hovered.from_state.contains(IconStated::COLOR) && pointed_label(r, query).is_some() {
+            icon.stated = icon.stated.difference(IconStated::COLOR);
+        }
+        return icon;
     }
     let mut icon = r.button.icon(query);
     if let Some(kit) = &kind.kit {

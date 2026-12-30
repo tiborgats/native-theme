@@ -435,10 +435,12 @@ controls on `gpui-base`'s headless primitives (automatically following mode
 switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 `gpui-component` if no native theme is installed). What the theme leaves
 unstated on a part is drawn as gpui-component draws it: the shadow of a menu, a
-drop-down's list, a tooltip, a toast, a dialog or a sheet, the corners of a
-highlighted row or day and of a scroll bar's handle, a table header's lines and
-the icon of a column that can be sorted, and the colours of a `Destructive`, an
-`Outlined` or a `Link` button. A property the theme states as none stays none:
+drop-down's list, a tooltip, a toast, a dialog or a sheet, the height of a
+menu's row, the corners of a highlighted row or day and of a scroll bar's
+handle, a table header's lines and the icon of a column that can be sorted, and
+the colours of a `Destructive`, an `Outlined` or a `Link` button. A property the
+theme states as none stays none, but for an `Outlined` button's line, which is
+gpui-component's where the theme's cannot be seen:
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|

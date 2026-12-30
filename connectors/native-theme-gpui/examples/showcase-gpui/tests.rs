@@ -11193,9 +11193,23 @@ fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<P
 /// is upstream's sort button (`SampleTableDelegate::perform_multi_sort`):
 /// one click descending, the next ascending, the third back to the rows as
 /// given, the cycle upstream's `TableState::perform_sort` steps it through.
+/// Under kde-breeze, which states a sort arrow, no unsorted column has a mark.
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
+    sort_button_sorts_the_rows(cx, "kde-breeze");
+}
+
+/// As [`the_tables_sort_button_sorts_its_rows`] under adwaita, which states
+/// no sort arrow, every unsorted column then showing upstream's icon.
+#[gpui::test]
+fn the_tables_sort_button_sorts_its_rows_beside_unsorted_icons(cx: &mut TestAppContext) {
+    sort_button_sorts_the_rows(cx, "adwaita");
+}
+
+/// The body of [`the_tables_sort_button_sorts_its_rows`] under `preset`.
+fn sort_button_sorts_the_rows(cx: &mut TestAppContext, preset: &str) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, preset);
     show(&mut cx, &showcase, Page::Data);
     let given = table_rows(&mut cx, &showcase);
     let sortable = read(&mut cx, &showcase, |this, cx| {
@@ -11234,6 +11248,9 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
                     .is_some_and(|(arrow, cell)| cell.contains(&arrow.center())),
                 "sorted {label}: the arrow {arrow:?} is not in the Role header cell {cell:?}"
             );
+            // The other columns', under a theme without an arrow of its own.
+            let unsorted = cx.debug_bounds("native-sort-unsorted");
+            assert_eq!(unsorted.is_some(), preset != "kde-breeze", "{unsorted:?}");
         }
     }
     click_sort(&mut cx, role);
@@ -31333,66 +31350,77 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:312");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:321");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:333");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:310");
+    // A line that can be seen: a width and a colour that is not transparent.
+    let seen = |part: &PartStyle| edge(part).filter(|colour| colour.a > 0.0);
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:313");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:330");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:347");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:311");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:319",
+        "native-theme-gpui/widgets/button.rs:320",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:331",
+        "native-theme-gpui/widgets/button.rs:340",
     );
     const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
     const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
     // gpui-component's of a variant the theme has no rule for.
-    const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:47");
+    const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:49");
+    const OUTLINED_LABEL: Leaf = (
+        "button_foreground",
+        "native-theme-gpui/widgets/button/variant.rs:80",
+    );
+    const OUTLINED_LINE: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:81");
     const DANGER: Leaf = (
         "button_danger",
-        "native-theme-gpui/widgets/button/variant.rs:51",
+        "native-theme-gpui/widgets/button/variant.rs:53",
     );
     const DANGER_HOVER: Leaf = (
         "button_danger_hover",
-        "native-theme-gpui/widgets/button/variant.rs:52",
+        "native-theme-gpui/widgets/button/variant.rs:54",
     );
     const DANGER_PRESSED: Leaf = (
         "button_danger_active",
-        "native-theme-gpui/widgets/button/variant.rs:53",
+        "native-theme-gpui/widgets/button/variant.rs:55",
     );
     const DANGER_LABEL: Leaf = (
         "button_danger_foreground",
-        "native-theme-gpui/widgets/button/variant.rs:56",
+        "native-theme-gpui/widgets/button/variant.rs:58",
     );
-    const LINK: Leaf = ("link", "native-theme-gpui/widgets/button/variant.rs:61");
+    const LINK: Leaf = ("link", "native-theme-gpui/widgets/button/variant.rs:64");
     const LINK_HOVER: Leaf = (
         "link_hover",
-        "native-theme-gpui/widgets/button/variant.rs:61",
+        "native-theme-gpui/widgets/button/variant.rs:64",
     );
     const LINK_PRESSED: Leaf = (
         "link_active",
-        "native-theme-gpui/widgets/button/variant.rs:61",
+        "native-theme-gpui/widgets/button/variant.rs:64",
     );
     const GROUND: Leaf = (
         "background",
-        "native-theme-gpui/widgets/button/variant.rs:70",
+        "native-theme-gpui/widgets/button/variant.rs:74",
     );
     /// A link button's fill: none, which no claim names.
     const UNFILLED: Leaf = ("", "");
     // And of a button no rule fills under the pointer or pressed.
     const TOOL_PRESSED: Leaf = (
         "button_active",
-        "native-theme-gpui/widgets/button/variant.rs:157",
+        "native-theme-gpui/widgets/button/variant.rs:206",
     );
-    const TOOL_HOVER: Leaf = ("accent", "native-theme-gpui/widgets/button/variant.rs:159");
+    const TOOL_HOVER: Leaf = ("accent", "native-theme-gpui/widgets/button/variant.rs:208");
+    const TOOL_HOVER_LABEL: Leaf = (
+        "accent_foreground",
+        "native-theme-gpui/widgets/button/variant.rs:174",
+    );
     const PRIMARY_PRESSED: Leaf = (
         "button_primary_active",
-        "native-theme-gpui/widgets/button/variant.rs:160",
+        "native-theme-gpui/widgets/button/variant.rs:209",
     );
     const PRIMARY_HOVER: Leaf = (
         "button_primary_hover",
-        "native-theme-gpui/widgets/button/variant.rs:161",
+        "native-theme-gpui/widgets/button/variant.rs:210",
     );
     // How many buttons take the theme's pressed fill as their selected one.
     let mut as_pressed = 0usize;
@@ -31475,18 +31503,39 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                     _ => OWN_PUSH,
                 }
             };
+            // The line, an outlined button's gpui-component's where the
+            // theme's cannot be seen.
+            let lined = |drawn: &PartStyle, state: WidgetState| {
+                let theirs = r.button.body(query.state(query.state | state));
+                let outlined = !toolbar && query.variant.variant == ButtonVariant::Outlined;
+                if outlined && seen(drawn).is_some() && seen(&theirs).is_none() {
+                    OUTLINED_LINE
+                } else {
+                    body
+                }
+            };
             // The label of a variant no rule of the theme's states, which its
             // icon is then in without a claim of its own.
             let lettered = |shown: gpui::Hsla, pointer: WidgetState| {
                 let state = query.state | pointer;
-                let stated = r.button.label(query.state(state));
+                let stated = if toolbar {
+                    r.toolbar.button_label(state)
+                } else {
+                    r.button.label(query.state(state))
+                };
                 let on = state.contains(WidgetState::CHECKED);
                 let variant = query.variant.variant;
-                let kit = matches!(variant, ButtonVariant::Destructive | ButtonVariant::Link);
-                if toolbar || !kit || native_theme_gpui::text_color_of(&stated) == Some(shown) {
+                let kit = matches!(
+                    variant,
+                    ButtonVariant::Destructive | ButtonVariant::Outlined | ButtonVariant::Link
+                );
+                let theirs = native_theme_gpui::text_color_of(&stated) == Some(shown);
+                if !(toolbar || kit) || theirs {
                     return (label, true);
                 }
                 let leaf = match variant {
+                    _ if toolbar => TOOL_HOVER_LABEL,
+                    ButtonVariant::Outlined => OUTLINED_LABEL,
                     ButtonVariant::Destructive => DANGER_LABEL,
                     _ if on || state.contains(WidgetState::PRESSED) => LINK_PRESSED,
                     _ if state.contains(WidgetState::HOVER) => LINK_HOVER,
@@ -31510,7 +31559,7 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                     drawn_fill(&b.rest),
                     fill(&b.rest, WidgetState::NONE),
                 ),
-                ("border", edge(&b.rest), body),
+                ("border", edge(&b.rest), lined(&b.rest, WidgetState::NONE)),
                 ("text", Some(look.label.rest), text),
                 ("icon", own_icon.then_some(look.icon.rest), icon),
             ];
@@ -31521,13 +31570,21 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
                         drawn_fill(&b.hovered),
                         fill(&b.hovered, WidgetState::HOVER),
                     ),
-                    ("hovered border", edge(&b.hovered), body),
+                    (
+                        "hovered border",
+                        edge(&b.hovered),
+                        lined(&b.hovered, WidgetState::HOVER),
+                    ),
                     (
                         "pressed fill",
                         drawn_fill(&b.pressed),
                         fill(&b.pressed, WidgetState::PRESSED),
                     ),
-                    ("pressed border", edge(&b.pressed), body),
+                    (
+                        "pressed border",
+                        edge(&b.pressed),
+                        lined(&b.pressed, WidgetState::PRESSED),
+                    ),
                     ("hovered text", Some(look.label.hovered), hovered_text),
                     ("pressed text", Some(look.label.pressed), pressed_text),
                     (

@@ -2387,6 +2387,7 @@ fn component_variant(query: ButtonQuery, toolbar: bool) -> bool {
 #[cfg(feature = "widgets")]
 struct ComponentDrawn {
     fills: [bool; 3],
+    lines: [bool; 3],
     labels: [bool; 3],
 }
 
@@ -2405,6 +2406,7 @@ fn component_claims(
     use native_theme::ButtonVariant;
     let held = query.state.contains(WidgetState::CHECKED);
     let [rest, hovered, pressed] = own.fills;
+    let [line, hovered_line, pressed_line] = own.lines;
     let [text, hovered_text, pressed_text] = own.labels;
     match (toolbar, query.variant.variant) {
         (true, _) => info
@@ -2412,106 +2414,112 @@ fn component_claims(
                 "hovered fill",
                 "accent",
                 drawn_fill(&look.body.hovered).filter(|_| hovered),
-                "native-theme-gpui/widgets/button/variant.rs:159",
+                "native-theme-gpui/widgets/button/variant.rs:208",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed),
-                "native-theme-gpui/widgets/button/variant.rs:157",
+                "native-theme-gpui/widgets/button/variant.rs:206",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "accent_foreground",
+                hovered_text.then_some(look.label.hovered),
+                "native-theme-gpui/widgets/button/variant.rs:174",
             )),
         (false, ButtonVariant::Primary) => info
             .colors(stated_claim(
                 "hovered fill",
                 "button_primary_hover",
                 drawn_fill(&look.body.hovered).filter(|_| hovered),
-                "native-theme-gpui/widgets/button/variant.rs:161",
+                "native-theme-gpui/widgets/button/variant.rs:210",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button_primary_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed),
-                "native-theme-gpui/widgets/button/variant.rs:160",
+                "native-theme-gpui/widgets/button/variant.rs:209",
             )),
         (false, ButtonVariant::Destructive) => info
             .colors(stated_claim(
                 "fill",
                 "button_danger",
                 drawn_fill(&look.body.rest).filter(|_| rest && !held),
-                "native-theme-gpui/widgets/button/variant.rs:51",
+                "native-theme-gpui/widgets/button/variant.rs:53",
             ))
             .colors(stated_claim(
                 "fill",
                 "button_danger_active",
                 drawn_fill(&look.body.rest).filter(|_| rest && held),
-                "native-theme-gpui/widgets/button/variant.rs:53",
+                "native-theme-gpui/widgets/button/variant.rs:55",
             ))
             .colors(stated_claim(
                 "hovered fill",
                 "button_danger_hover",
                 drawn_fill(&look.body.hovered).filter(|_| hovered && !held),
-                "native-theme-gpui/widgets/button/variant.rs:52",
+                "native-theme-gpui/widgets/button/variant.rs:54",
             ))
             .colors(stated_claim(
                 "hovered fill",
                 "button_danger_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered && held),
-                "native-theme-gpui/widgets/button/variant.rs:53",
+                "native-theme-gpui/widgets/button/variant.rs:55",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button_danger_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed),
-                "native-theme-gpui/widgets/button/variant.rs:53",
+                "native-theme-gpui/widgets/button/variant.rs:55",
             ))
             .colors(stated_claim(
                 "text",
                 "button_danger_foreground",
                 text.then_some(look.label.rest),
-                "native-theme-gpui/widgets/button/variant.rs:56",
+                "native-theme-gpui/widgets/button/variant.rs:58",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "button_danger_foreground",
                 hovered_text.then_some(look.label.hovered),
-                "native-theme-gpui/widgets/button/variant.rs:56",
+                "native-theme-gpui/widgets/button/variant.rs:58",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "button_danger_foreground",
                 pressed_text.then_some(look.label.pressed),
-                "native-theme-gpui/widgets/button/variant.rs:56",
+                "native-theme-gpui/widgets/button/variant.rs:58",
             )),
         (false, ButtonVariant::Link) => info
             .colors(stated_claim(
                 "text",
                 "link",
                 (text && !held).then_some(look.label.rest),
-                "native-theme-gpui/widgets/button/variant.rs:61",
+                "native-theme-gpui/widgets/button/variant.rs:64",
             ))
             .colors(stated_claim(
                 "text",
                 "link_active",
                 (text && held).then_some(look.label.rest),
-                "native-theme-gpui/widgets/button/variant.rs:61",
+                "native-theme-gpui/widgets/button/variant.rs:64",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "link_hover",
                 (hovered_text && !held).then_some(look.label.hovered),
-                "native-theme-gpui/widgets/button/variant.rs:61",
+                "native-theme-gpui/widgets/button/variant.rs:64",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "link_active",
                 (hovered_text && held).then_some(look.label.hovered),
-                "native-theme-gpui/widgets/button/variant.rs:61",
+                "native-theme-gpui/widgets/button/variant.rs:64",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "link_active",
                 pressed_text.then_some(look.label.pressed),
-                "native-theme-gpui/widgets/button/variant.rs:61",
+                "native-theme-gpui/widgets/button/variant.rs:64",
             )),
         // At rest the window's `background` in a light theme, else `input`
         // at 0.3, and under the pointer and pressed at 0.5 and 0.7.
@@ -2520,25 +2528,64 @@ fn component_claims(
                 "fill",
                 "background",
                 drawn_fill(&look.body.rest).filter(|_| rest && !(dark || held)),
-                "native-theme-gpui/widgets/button/variant.rs:70",
+                "native-theme-gpui/widgets/button/variant.rs:74",
             ))
             .colors(stated_claim(
                 "fill",
                 "input",
                 drawn_fill(&look.body.rest).filter(|_| rest && (dark || held)),
-                "native-theme-gpui/widgets/button/variant.rs:47",
+                "native-theme-gpui/widgets/button/variant.rs:49",
             ))
             .colors(stated_claim(
                 "hovered fill",
                 "input",
                 drawn_fill(&look.body.hovered).filter(|_| hovered),
-                "native-theme-gpui/widgets/button/variant.rs:47",
+                "native-theme-gpui/widgets/button/variant.rs:49",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "input",
                 drawn_fill(&look.body.pressed).filter(|_| pressed),
-                "native-theme-gpui/widgets/button/variant.rs:47",
+                "native-theme-gpui/widgets/button/variant.rs:49",
+            ))
+            .colors(edge_claim(
+                "border",
+                "input",
+                stroke_color_of(&look.body.rest),
+                stroke_width_of(&look.body.rest).filter(|_| line),
+                "native-theme-gpui/widgets/button/variant.rs:81",
+            ))
+            .colors(edge_claim(
+                "hovered border",
+                "input",
+                stroke_color_of(&look.body.hovered),
+                stroke_width_of(&look.body.hovered).filter(|_| hovered_line),
+                "native-theme-gpui/widgets/button/variant.rs:81",
+            ))
+            .colors(edge_claim(
+                "pressed border",
+                "input",
+                stroke_color_of(&look.body.pressed),
+                stroke_width_of(&look.body.pressed).filter(|_| pressed_line),
+                "native-theme-gpui/widgets/button/variant.rs:81",
+            ))
+            .colors(stated_claim(
+                "text",
+                "button_foreground",
+                text.then_some(look.label.rest),
+                "native-theme-gpui/widgets/button/variant.rs:80",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "button_foreground",
+                hovered_text.then_some(look.label.hovered),
+                "native-theme-gpui/widgets/button/variant.rs:80",
+            ))
+            .colors(stated_claim(
+                "pressed text",
+                "button_foreground",
+                pressed_text.then_some(look.label.pressed),
+                "native-theme-gpui/widgets/button/variant.rs:80",
             )),
     }
 }
@@ -2626,11 +2673,30 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         (WidgetState::PRESSED, &look.body.pressed),
     ]
     .map(|(pointer, part)| ButtonFill::of(r, query, toolbar, pointer, part));
-    // The labels of a variant the theme has no rule for, gpui-component's.
+    // The labels of a variant the theme has no rule for, and of a toolbar's
+    // button in gpui-component's fill, gpui-component's.
     let own_label = |pointer: WidgetState, shown: Hsla| {
-        let stated = r.button.label(query.state(query.state | pointer));
-        component_variant(query, toolbar) && text_color_of(&stated) != Some(shown)
+        let state = query.state | pointer;
+        let stated = if toolbar {
+            r.toolbar.button_label(state)
+        } else {
+            r.button.label(query.state(state))
+        };
+        (toolbar || component_variant(query, toolbar)) && text_color_of(&stated) != Some(shown)
     };
+    // And the line of an outlined one where the theme's cannot be seen.
+    let line_seen = |part: &PartStyle| {
+        edge(part).is_some_and(|width| width > 0.0)
+            && stroke_color_of(part).is_some_and(|colour| colour.a > 0.0)
+    };
+    let own_line = |pointer: WidgetState, part: &PartStyle| {
+        component_variant(query, toolbar)
+            && line_seen(part)
+            && !line_seen(&r.button.body(query.state(query.state | pointer)))
+    };
+    let own_edge = own_line(WidgetState::NONE, &look.body.rest);
+    let own_hovered_edge = own_line(WidgetState::HOVER, &look.body.hovered);
+    let own_pressed_edge = own_line(WidgetState::PRESSED, &look.body.pressed);
     let own_text = own_label(WidgetState::NONE, look.label.rest);
     let own_hovered = own_label(WidgetState::HOVER, look.label.hovered);
     let own_pressed = own_label(WidgetState::PRESSED, look.label.pressed);
@@ -2638,18 +2704,23 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         [rest, hovered, pressed].map(|from| from == ButtonFill::Component);
     let own = ComponentDrawn {
         fills: [own_rest, own_under && !inert, own_down && !inert],
+        lines: [
+            own_edge,
+            own_hovered_edge && !inert,
+            own_pressed_edge && !inert,
+        ],
         labels: [own_text, own_hovered && !inert, own_pressed && !inert],
     };
     let info = component_claims(info, r.is_dark(), query, toolbar, look, own);
     let info = if component_variant(query, toolbar) && rest == ButtonFill::Component {
         info.config(
             "colours",
-            "gpui-component's Button's of the variant, on the standard button's box, the theme having no rule for the variant: a Danger one's fills and label, an outlined one's fills, a link's label, underlined, with no fill and no line (gpui-component/button/button.rs, ButtonVariant; native-theme-gpui/widgets/button/variant.rs, Kit); an icon that states no colour otherwise is in its label's",
+            "gpui-component's Button's of the variant, on the standard button's box, the theme having no rule for the variant: a Danger one's fills and label, an outlined one's too and 1px of input as its line where the theme's button has none to be seen, a link's label, underlined, with no fill and no line but the one the focus gives the theme's button (gpui-component/button/button.rs, ButtonVariant; native-theme-gpui/widgets/button/variant.rs, Kit); an icon that states no colour otherwise is in its label's",
         )
     } else if !inert && (own_under || own_down) {
         info.config(
             "pointer's fills",
-            "gpui-component's own where no rule of the theme fills the button under the pointer or pressed (native-theme-gpui/widgets/button/variant.rs, pointed_fill)",
+            "gpui-component's own where no rule of the theme fills the button under the pointer or pressed, a toolbar's hovered label then in its accent_foreground where no rule states that either (native-theme-gpui/widgets/button/variant.rs, pointed_fill and pointed_label)",
         )
     } else {
         info
@@ -2683,7 +2754,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "toolbar.button",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::Stated),
-            "native-theme-gpui/widgets/button.rs:310",
+            "native-theme-gpui/widgets/button.rs:311",
         ))
         .colors(stated_claim(
             "fill",
@@ -2696,20 +2767,20 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "toolbar.button",
             stroke_color_of(&look.body.rest),
             edge(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:310",
+            "native-theme-gpui/widgets/button.rs:311",
         ))
         .colors(stated_claim(
             "text",
             "toolbar.button_label",
             Some(look.label.rest),
-            "native-theme-gpui/widgets/button.rs:319",
+            "native-theme-gpui/widgets/button.rs:320",
         ))
         .colors(icon.then_some(()).and_then(|()| {
             stated_claim(
                 "icon",
                 "toolbar.button_icon",
                 Some(look.icon.rest),
-                "native-theme-gpui/widgets/button.rs:331",
+                "native-theme-gpui/widgets/button.rs:340",
             )
         }))
     } else {
@@ -2717,7 +2788,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "button.body",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::Stated),
-            "native-theme-gpui/widgets/button.rs:312",
+            "native-theme-gpui/widgets/button.rs:313",
         ))
         .colors(stated_claim(
             "fill",
@@ -2735,21 +2806,21 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "border",
             "button.body",
             stroke_color_of(&look.body.rest),
-            edge(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:312",
+            edge(&look.body.rest).filter(|_| !own_edge),
+            "native-theme-gpui/widgets/button.rs:313",
         ))
         .colors(stated_claim(
             "text",
             "button.label",
             (!own_text).then_some(look.label.rest),
-            "native-theme-gpui/widgets/button.rs:321",
+            "native-theme-gpui/widgets/button.rs:330",
         ))
         .colors(icon.then_some(()).and_then(|()| {
             stated_claim(
                 "icon",
                 "button.icon",
                 (!own_text).then_some(look.icon.rest),
-                "native-theme-gpui/widgets/button.rs:333",
+                "native-theme-gpui/widgets/button.rs:347",
             )
         }))
     };
@@ -2763,7 +2834,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "toolbar.button",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::Stated),
-                "native-theme-gpui/widgets/button.rs:310",
+                "native-theme-gpui/widgets/button.rs:311",
             ))
             .colors(stated_claim(
                 "hovered fill",
@@ -2776,13 +2847,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "toolbar.button",
                 stroke_color_of(&look.body.hovered),
                 edge(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:310",
+                "native-theme-gpui/widgets/button.rs:311",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "toolbar.button",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::Stated),
-                "native-theme-gpui/widgets/button.rs:310",
+                "native-theme-gpui/widgets/button.rs:311",
             ))
             .colors(stated_claim(
                 "pressed fill",
@@ -2795,26 +2866,26 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "toolbar.button",
                 stroke_color_of(&look.body.pressed),
                 edge(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:310",
+                "native-theme-gpui/widgets/button.rs:311",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "toolbar.button_label",
-                Some(look.label.hovered),
-                "native-theme-gpui/widgets/button.rs:319",
+                (!own_hovered).then_some(look.label.hovered),
+                "native-theme-gpui/widgets/button.rs:320",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "toolbar.button_label",
                 Some(look.label.pressed),
-                "native-theme-gpui/widgets/button.rs:319",
+                "native-theme-gpui/widgets/button.rs:320",
             ))
             .colors(icon.then_some(()).and_then(|()| {
                 stated_claim(
                     "hovered icon",
                     "toolbar.button_icon",
-                    Some(look.icon.hovered),
-                    "native-theme-gpui/widgets/button.rs:331",
+                    (!own_hovered).then_some(look.icon.hovered),
+                    "native-theme-gpui/widgets/button.rs:340",
                 )
             }))
             .colors(icon.then_some(()).and_then(|()| {
@@ -2822,7 +2893,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                     "pressed icon",
                     "toolbar.button_icon",
                     Some(look.icon.pressed),
-                    "native-theme-gpui/widgets/button.rs:331",
+                    "native-theme-gpui/widgets/button.rs:340",
                 )
             })),
         (false, false) => info
@@ -2830,7 +2901,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "button.body",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::Stated),
-                "native-theme-gpui/widgets/button.rs:312",
+                "native-theme-gpui/widgets/button.rs:313",
             ))
             .colors(stated_claim(
                 "hovered fill",
@@ -2848,14 +2919,14 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered border",
                 "button.body",
                 stroke_color_of(&look.body.hovered),
-                edge(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:312",
+                edge(&look.body.hovered).filter(|_| !own_hovered_edge),
+                "native-theme-gpui/widgets/button.rs:313",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button.body",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::Stated),
-                "native-theme-gpui/widgets/button.rs:312",
+                "native-theme-gpui/widgets/button.rs:313",
             ))
             .colors(stated_claim(
                 "pressed fill",
@@ -2873,27 +2944,27 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "pressed border",
                 "button.body",
                 stroke_color_of(&look.body.pressed),
-                edge(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:312",
+                edge(&look.body.pressed).filter(|_| !own_pressed_edge),
+                "native-theme-gpui/widgets/button.rs:313",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "button.label",
                 (!own_hovered).then_some(look.label.hovered),
-                "native-theme-gpui/widgets/button.rs:321",
+                "native-theme-gpui/widgets/button.rs:330",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "button.label",
                 (!own_pressed).then_some(look.label.pressed),
-                "native-theme-gpui/widgets/button.rs:321",
+                "native-theme-gpui/widgets/button.rs:330",
             ))
             .colors(icon.then_some(()).and_then(|()| {
                 stated_claim(
                     "hovered icon",
                     "button.icon",
                     (!own_hovered).then_some(look.icon.hovered),
-                    "native-theme-gpui/widgets/button.rs:333",
+                    "native-theme-gpui/widgets/button.rs:347",
                 )
             }))
             .colors(icon.then_some(()).and_then(|()| {
@@ -2901,7 +2972,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                     "pressed icon",
                     "button.icon",
                     (!own_pressed).then_some(look.icon.pressed),
-                    "native-theme-gpui/widgets/button.rs:333",
+                    "native-theme-gpui/widgets/button.rs:347",
                 )
             })),
     };

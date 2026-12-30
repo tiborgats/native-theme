@@ -21,7 +21,7 @@ use gpui_base::{
     Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, Placement,
     Positioner,
 };
-use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
+use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _, ThemeStyled as _};
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -825,9 +825,12 @@ pub struct MenuLook {
     /// `menu.item(NONE).max_size[1]`, the row's exact height, else
     /// `min_size[1]`, its least.
     height: Option<f32>,
-    /// Whether [`height`](Self::height) is exact: `max_size[1]` is stated,
-    /// and no text scale above 1 makes the text grow past it
-    /// (`crate::geometry`, the control-height rule).
+    /// Whether the theme states a row neither a height nor a padding above
+    /// or below its content: it has gpui-component's [`KIT_ROW_HEIGHT`].
+    bare: bool,
+    /// Whether the row's height is exact: `max_size[1]` is stated or the
+    /// row is [`bare`](Self::bare), and no text scale above 1 makes the text
+    /// grow past it (`crate::geometry`, the control-height rule).
     exact: bool,
     /// `menu.item(NONE)`'s margin.
     margin: [Option<f32>; 4],
@@ -1022,6 +1025,9 @@ impl MenuLook {
             PartFrame::new(&row.frame, "menu.item")?;
         }
         let rest = m.item(WidgetState::NONE);
+        let height = rest.max_size[1].or(rest.min_size[1]);
+        let [over, _, under, _] = crate::padding_of(&rest);
+        let bare = height.is_none() && over.is_none() && under.is_none();
         let separator = m.separator(WidgetState::NONE);
         PartFrame::new(&separator, "menu.separator")?;
         let arrow_style = m.submenu_arrow(WidgetState::NONE);
@@ -1053,8 +1059,9 @@ impl MenuLook {
             panel,
             padding: crate::padding_of(&rest),
             bands: bands_inside(&rest, "menu.item").map(Option::unwrap_or_default),
-            height: rest.max_size[1].or(rest.min_size[1]),
-            exact: rest.max_size[1].is_some() && r.context.text_scale <= 1.0,
+            height,
+            bare,
+            exact: (bare || rest.max_size[1].is_some()) && r.context.text_scale <= 1.0,
             margin: margin_of(&rest),
             font: LabelFont::of(&m.item_label(WidgetState::NONE), line, "menu.item_label")?,
             icon_size: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
@@ -1095,9 +1102,10 @@ impl MenuLook {
 
     /// The height of a row whose content and padding are `content` high: the
     /// exact one the theme states, else the greater of its least and
-    /// `content`.
-    fn row_height(&self, content: f32) -> f32 {
-        match self.height {
+    /// `content`; for a [bare](Self::bare) row gpui-component's, in `rem`s.
+    fn row_height(&self, content: f32, rem: Pixels) -> f32 {
+        let own = || self.bare.then(|| f32::from(rem) * KIT_ROW_HEIGHT);
+        match self.height.or_else(own) {
             Some(height) if self.exact => height,
             Some(least) => least.max(content),
             None => content,
@@ -1112,14 +1120,14 @@ impl MenuLook {
     /// `floor((H − 2t − L) / 2)` (the field's doc, kde-more.md K181). `None`
     /// where the theme states no centring, the row centring them as gpui
     /// does.
-    fn label_drop(&self, beside: f32) -> Option<f32> {
+    fn label_drop(&self, beside: f32, rem: Pixels) -> Option<f32> {
         match self.label_centring? {
             WholePixelCentring::OddPixelBelow => {
                 let top = self.padding[0].unwrap_or_default() + self.bands[0];
                 let bottom = self.padding[2].unwrap_or_default() + self.bands[2];
                 let line = self.font.line_px()?;
                 let content = line.max(beside);
-                let high = self.row_height(content + top + bottom);
+                let high = self.row_height(content + top + bottom, rem);
                 Some(((high - 2.0 * top - line) / 2.0).floor().max(0.0))
             }
             _ => None,
@@ -1171,9 +1179,6 @@ const KIT_TITLE_PADDING_Y: f32 = 0.125;
 /// (`button/button.rs`, `ButtonVariant::hovered`).
 const KIT_TITLE_DARK_ALPHA: f32 = 0.5;
 
-/// gpui-component's panel line, `border_1` (`PopupMenu::render`), in px.
-const KIT_PANEL_BORDER: f32 = 1.0;
-
 /// How far a popup keeps from the window's edges: gpui-base's
 /// `Positioner`'s own viewport margin (`positioner.rs`, `Positioner::side`
 /// and `Positioner::corner`: `margin: px(4.)`), in px. A menu higher than
@@ -1200,9 +1205,9 @@ pub(super) fn cut_to_window(cx: &App) -> bool {
         == Some(native_theme::MenuInteraction::QMenu)
 }
 
-/// gpui-component's separator, a 2 px line with 0.125 rem above and below
-/// (`PopupMenu::render_item`: `border_b(px(2.))`, `my_0p5`), for a menu
-/// without a theme.
+/// gpui-component's separator, a row 2 px high with a 1 px line along its
+/// foot and 0.125 rem above and below (`PopupMenu::render_item`:
+/// `h(px(2.))`, `border_b_1`, `my_0p5`), for a menu without a theme.
 const KIT_SEPARATOR: f32 = 2.0;
 const KIT_SEPARATOR_ROOM: f32 = 0.125;
 
@@ -2730,13 +2735,17 @@ impl Render for Menu {
             .id("native-menu-rows")
             .flex()
             .flex_col()
-            .when(skin.look().is_some_and(|look| look.spaced), |rows| {
+            .when(skin.look().is_none_or(|look| look.spaced), |rows| {
                 rows.gap(rems(KIT_ROW_GAP))
+            })
+            // Inside what scrolls, so that the separators reach the sides.
+            .when(themed_panel.is_none(), |rows| {
+                rows.p(rems(KIT_PANEL_PADDING))
             })
             .children(children);
         let [above, below] = match &themed_panel {
             Some((_, [top, _, bottom, _])) => [*top, *bottom],
-            None => [f32::from(rem) * KIT_PANEL_PADDING + KIT_PANEL_BORDER; 2],
+            None => [0.0; 2],
         };
         if let Some(over) = &self.over {
             over.below.set(below);
@@ -2900,20 +2909,16 @@ impl Menu {
     }
 }
 
-/// gpui-component's panel round `rows`, for a menu without a theme.
+/// gpui-component's panel round `rows`, for a menu without a theme: its
+/// ring and shadow, no line (`PopupMenu::render`).
 fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyElement {
-    let t = cx.theme();
     div()
         .relative()
         .flex()
         .flex_col()
         .min_w(rems(KIT_MIN_WIDTH))
-        .p(rems(KIT_PANEL_PADDING))
-        .bg(t.popover)
-        .text_color(t.popover_foreground)
-        .border_1()
-        .border_color(t.border)
-        .rounded(t.radius)
+        .popover_style(cx)
+        .text_color(cx.theme().popover_foreground)
         .child(rows)
         .child(record)
         .into_any_element()
@@ -2956,9 +2961,12 @@ fn separator(look: Option<&MenuLook>, window: &Window, cx: &App) -> AnyElement {
         }
         None => div()
             .debug_selector(|| "native-menu-separator".into())
+            .flex_none()
             .my(kit_room)
+            .mx(rems(-KIT_PANEL_PADDING))
             .h(px(KIT_SEPARATOR))
-            .bg(cx.theme().border)
+            .border_b_1()
+            .border_color(cx.theme().border)
             .into_any_element(),
     }
 }
@@ -3138,7 +3146,7 @@ impl RowParts<'_> {
             top.unwrap_or_default() + top_line,
             bottom.unwrap_or_default() + bottom_line,
         );
-        let height = px(look.row_height(beside + pad_top + pad_bottom));
+        let height = px(look.row_height(beside + pad_top + pad_bottom, self.rem));
         let row = div()
             .id(("native-menu-row", self.ix))
             .relative()
@@ -3194,7 +3202,7 @@ impl RowParts<'_> {
                         .into_any_element()
                 })
         };
-        let drop = look.label_drop(beside);
+        let drop = look.label_drop(beside, self.rem);
         let label = at_opacity(look.font.text(), opacity.text)
             .debug_selector(self.selector("label"))
             .flex_1()
@@ -3332,6 +3340,7 @@ impl RowParts<'_> {
     /// The row in gpui-component's tokens.
     fn kit(&self, cx: &App) -> gpui::Stateful<gpui::Div> {
         let t = cx.theme();
+        let nested = f32::from(t.radius) - f32::from(self.rem) * KIT_PANEL_PADDING;
         let text = if self.item.disabled {
             t.muted_foreground
         } else if self.item.danger {
@@ -3355,7 +3364,7 @@ impl RowParts<'_> {
             .px(rems(KIT_ROW_PADDING))
             .h(rems(KIT_ROW_HEIGHT))
             .text_sm()
-            .rounded(t.radius)
+            .rounded(px(nested.max(0.0)))
             .text_color(text)
             .when_some(fill, |row, fill| row.bg(fill))
             .when(self.checks, |row| {

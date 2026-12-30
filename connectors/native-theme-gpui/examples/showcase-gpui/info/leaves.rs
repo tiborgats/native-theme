@@ -251,9 +251,13 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     (
         "",
+        &["toolbar.button_label(HOVER).color"],
+        "gpui: widgets::Button's label colour in the state, the label shown where the set has no icon for the button, and the icon's where toolbar.button_icon states none there (ButtonLook::of), where a rule states it for that state; else not drawn where no rule fills the button there either, the label then in gpui-component's accent_foreground on its fill (native-theme-gpui widgets/button/variant.rs, pointed_label)",
+    ),
+    (
+        "",
         &[
             "toolbar.button_label(NONE).color",
-            "toolbar.button_label(HOVER).color",
             "toolbar.button_label(PRESSED).color",
             "toolbar.button_label(CHECKED).color",
             "toolbar.button_label(HOVER|CHECKED).color",

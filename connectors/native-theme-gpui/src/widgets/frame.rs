@@ -385,8 +385,11 @@ impl PartFrame {
     }
 
     /// Fades in by the part's `transition` when it is first drawn: a panel.
-    /// The shadow fades with the panel, and, cut out under the box, never
-    /// shows through it.
+    /// The shadow fades with the panel. The theme's, cut out under the box,
+    /// never shows through it; one a widget here casts where the theme states
+    /// none lies under the whole box and fades by the cube of the share as
+    /// well, as gpui-component's (`popover.rs`), and so is faint until the
+    /// panel covers it.
     #[must_use]
     pub fn appearing(mut self, id: impl Into<ElementId>) -> Self {
         self.appear = Some(id.into());
@@ -1218,7 +1221,7 @@ impl Look {
     }
 
     /// Paints [`PartFrame::casting`]'s `shadows` of the look on `bounds`,
-    /// faded as [`Look::paint`] fades it.
+    /// faded as [`Look::paint`] fades it, and by the cube of `shown` too.
     fn cast(
         &self,
         shadows: &[BoxShadow],
@@ -1227,7 +1230,7 @@ impl Look {
         window: &mut Window,
     ) {
         let fade = match shown {
-            Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
+            Some(shown) => (self.opacity * shown * shown.powi(3)).clamp(0.0, 1.0),
             None => self.opacity,
         };
         let faded: Vec<_> = shadows

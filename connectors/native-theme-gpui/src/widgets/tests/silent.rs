@@ -12,7 +12,7 @@ use gpui::{Half as _, Hsla, ScrollHandle, SharedString, size};
 use gpui_component::input::{Editor, EditorState, InputState};
 use gpui_component::searchable_list::SearchableVec;
 use gpui_component::{ActiveTheme as _, Colorize as _, IndexPath, StyleSized as _};
-use native_theme::{ButtonQuery, ButtonVariant, PartStated, PartStyle, ResolvedTheme};
+use native_theme::{ButtonQuery, ButtonVariant, PartStated, PartStyle, ResolvedTheme, Stroke};
 
 use super::overlay::settle;
 use super::*;
@@ -101,6 +101,7 @@ const HOMES: &[(&str, PartOf, &[&str])] = &[
         |r| r.list.header_separator(NONE),
         &["fill"],
     ),
+    ("menu.item", |r| r.menu.item(NONE), &["height"]),
     (
         "menu.item, hovered",
         |r| r.menu.item(HOVER),
@@ -228,6 +229,12 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
         "list.grid_color, none where list.grid_shown is false",
     ),
     (
+        "menu.item",
+        "height",
+        &[Preset::MacosTahoe, Preset::Ios13],
+        "1.625 rem, gpui-component's row",
+    ),
+    (
         "menu.item, hovered",
         "corners",
         OTHERS,
@@ -288,6 +295,14 @@ fn unstated(part: &PartStyle, property: &str) -> bool {
         "thickness" => {
             let [_, thickness] = part.min_size;
             thickness.is_none()
+        }
+        // Neither a size nor the padding that makes one round the text.
+        "height" => {
+            let ([_, least], [_, most]) = (part.min_size, part.max_size);
+            let padded = [PartStated::PADDING_TOP, PartStated::PADDING_BOTTOM]
+                .iter()
+                .any(|side| part.stated.contains(*side));
+            least.is_none() && most.is_none() && !padded
         }
         _ => false,
     }
@@ -414,6 +429,12 @@ fn window(cx: &mut TestAppContext, theme: &ResolvedTheme, build: Build) -> Visua
         crate::apply(theme, cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");
+    page(cx, build)
+}
+
+/// A 1000 by 800 window drawing `build` in gpui-component's `Root`, under
+/// what is installed.
+fn page(cx: &mut TestAppContext, build: Build) -> VisualTestContext {
     let handle = cx.add_window(|window, cx| {
         let page = cx.new(|_| Harness { build });
         gpui_component::Root::new(page, window, cx)
@@ -443,21 +464,22 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 
 /// A menu of two rows, a separator and a row.
 fn menu(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
+    menu_in(|build| window(cx, theme, build))
+}
+
+/// [`menu`]'s in the window `open` makes.
+fn menu_in(open: impl FnOnce(Build) -> VisualTestContext) -> VisualTestContext {
     let slot: Rc<RefCell<Option<Entity<Menu>>>> = Rc::default();
     let held = slot.clone();
-    let mut cx = window(
-        cx,
-        theme,
-        Box::new(move |_, _| {
-            div()
-                .size_full()
-                .p(px(40.))
-                .flex()
-                .items_start()
-                .children(held.borrow().clone())
-                .into_any_element()
-        }),
-    );
+    let mut cx = open(Box::new(move |_, _| {
+        div()
+            .size_full()
+            .p(px(40.))
+            .flex()
+            .items_start()
+            .children(held.borrow().clone())
+            .into_any_element()
+    }));
     let menu = cx.update(|window, cx| {
         Menu::build(window, cx, |b| {
             b.item(MenuItem::new("Open"))
@@ -542,6 +564,8 @@ struct Painted {
     bounds: Bounds<Pixels>,
     fill: Option<Hsla>,
     line: Option<Hsla>,
+    /// Its line's widths, top, right, bottom, left.
+    widths: [f32; 4],
     /// The top left corner's radius.
     radius: f32,
 }
@@ -554,7 +578,8 @@ fn quads(cx: &mut VisualTestContext) -> Vec<Painted> {
             .into_iter()
             .map(|quad| {
                 let w = &quad.border_widths;
-                let lined = [w.top, w.right, w.bottom, w.left].iter().any(|w| w.0 > 0.0);
+                let widths = [w.top, w.right, w.bottom, w.left].map(|w| w.0 / scale);
+                let lined = widths.iter().any(|w| *w > 0.0);
                 Painted {
                     bounds: Bounds {
                         origin: point(logical(quad.bounds.origin.x), logical(quad.bounds.origin.y)),
@@ -565,6 +590,7 @@ fn quads(cx: &mut VisualTestContext) -> Vec<Painted> {
                     },
                     fill: quad.background.as_solid().filter(|c| c.a > 0.0),
                     line: Some(quad.border_color).filter(|c| lined && c.a > 0.0),
+                    widths,
                     radius: quad.corner_radii.top_left.0 / scale,
                 }
             })
@@ -789,6 +815,69 @@ mod shadows {
         })
     }
 
+    /// Without a native theme a menu casts gpui-component's shadow and its
+    /// ring (`styled.rs`, `popover_shadow`).
+    #[gpui::test]
+    fn a_menu_without_a_theme_casts_components(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_reduce_motion(true);
+        });
+        let mut cx = menu_in(|build| page(cx, build));
+        let panel = panel_round(&mut cx, "native-menu-row-0-0").expect("a panel is painted");
+        let ring = cx.update(|_, cx| cx.theme().foreground.alpha(0.1));
+        let black = gpui::black().opacity(0.1);
+        let cast = shadows_of_box(&mut cx, panel);
+        let want = [
+            ((0.0, 0.0, 1.0), ring),
+            ((4.0, 3.0, -1.0), black),
+            ((2.0, 2.0, -2.0), black),
+        ];
+        let as_wanted = cast.len() == want.len()
+            && cast.iter().zip(want).all(|((layer, colour), (l, c))| {
+                near(layer.0, l.0) && near(layer.1, l.1) && near(layer.2, l.2) && same(*colour, c)
+            });
+        assert!(as_wanted, "{cast:?}");
+    }
+
+    /// The shadow a panel casts where its theme states none goes, while the
+    /// panel fades, by the cube of the panel's opacity on top of it, as
+    /// gpui-component's (`popover.rs`, `dropdown_popup`; `notification.rs`),
+    /// so it stays out of sight under a panel seen through.
+    #[gpui::test]
+    fn a_fading_panels_shadow_goes_by_the_cube(cx: &mut TestAppContext) {
+        let theme = preset_resolved(Preset::Material3, &ThemeContext::light());
+        for share in [0.25, 0.5, 1.0] {
+            let part = theme.popover.panel.clone();
+            let ink = gpui::black();
+            let mut cx = window(
+                cx,
+                &theme,
+                Box::new(move |_, _| {
+                    let layer = gpui::BoxShadow::new(px(0.), px(4.), ink).blur_radius(px(3.));
+                    let frame = crate::widgets::PartFrame::new(&part, "popover.panel")
+                        .expect("the panel is drawn")
+                        .casting(&part, vec![layer])
+                        .shown_by(share)
+                        .w(px(100.))
+                        .h(px(60.));
+                    div().p(px(40.)).flex().child(frame).into_any_element()
+                }),
+            );
+            let cast: Vec<_> = cx.update(|window, _| {
+                let shadows = scene_read::scene_shadows(window).into_iter();
+                shadows.map(|shadow| shadow.color).collect()
+            });
+            let want = ink.opacity(share * share.powi(3));
+            assert!(
+                matches!(cast.as_slice(), [colour] if same(*colour, want)),
+                "at {share}: want {}, cast {:?}",
+                hex(want),
+                cast.iter().map(|c| hex(*c)).collect::<Vec<_>>()
+            );
+        }
+    }
+
     /// A surface whose theme leaves the shadow unstated casts gpui-component's,
     /// and one whose theme states none casts none.
     #[gpui::test]
@@ -837,31 +926,97 @@ mod shadows {
 // Buttons
 // ---------------------------------------------------------------------------
 
-/// A button's fill and its label's colour, by gpui-component's tokens
-/// (`button/button.rs`, `ButtonVariant::normal` and `hovered`).
-type Tokens = fn(&gpui_component::Theme) -> (Option<Hsla>, Hsla);
+/// A button's fill and its label's colour at rest, under the pointer,
+/// pressed and on, by gpui-component's tokens (`button/button.rs`,
+/// `ButtonVariant::normal`, `hovered`, `active` and `selected`).
+type Tokens = fn(&gpui_component::Theme) -> [(Option<Hsla>, Hsla); 4];
 
-/// Each variant no preset states, at rest and under the pointer.
-const VARIANTS: [(ButtonVariant, Tokens, Tokens); 3] = [
-    (
-        ButtonVariant::Destructive,
-        |t| (Some(t.button_danger), t.button_danger_foreground),
-        |t| (Some(t.button_danger_hover), t.button_danger_foreground),
-    ),
-    (
-        ButtonVariant::Outlined,
-        |t| (Some(t.input_background()), t.button_foreground),
-        |t| {
-            let fill = t.input.mix_oklab(gpui::transparent_black(), 0.5);
-            (Some(fill), t.button_foreground)
-        },
-    ),
-    (
-        ButtonVariant::Link,
-        |t| (None, t.link),
-        |t| (None, t.link_hover),
-    ),
+/// Each variant no preset states.
+const VARIANTS: [(ButtonVariant, Tokens); 3] = [
+    (ButtonVariant::Destructive, |t| {
+        [
+            (Some(t.button_danger), t.button_danger_foreground),
+            (Some(t.button_danger_hover), t.button_danger_foreground),
+            (Some(t.button_danger_active), t.button_danger_foreground),
+            (Some(t.button_danger_active), t.button_danger_foreground),
+        ]
+    }),
+    (ButtonVariant::Outlined, |t| {
+        let input = |share| t.input.mix_oklab(gpui::transparent_black(), share);
+        [
+            (Some(t.input_background()), t.button_foreground),
+            (Some(input(0.5)), t.button_foreground),
+            (Some(input(0.7)), t.button_foreground),
+            (Some(input(0.7)), t.button_foreground),
+        ]
+    }),
+    (ButtonVariant::Link, |t| {
+        [
+            (None, t.link),
+            (None, t.link_hover),
+            (None, t.link_active),
+            (None, t.link_active),
+        ]
+    }),
 ];
+
+/// The presets whose push button has no line that can be seen, where an
+/// outlined one has gpui-component's.
+const LINELESS: &[&str] = &[
+    "Adwaita Dark",
+    "Adwaita Light",
+    "MacosTahoe Dark",
+    "MacosTahoe Light",
+    "Material3 Dark",
+    "Material3 Light",
+];
+
+/// The line of `button.body` at `query`, its width and colour, where it can
+/// be seen.
+fn body_line(theme: &ResolvedTheme, query: ButtonQuery) -> Option<(f32, Hsla)> {
+    let body = theme.button.body(query);
+    let width = crate::stroke_width_of(&body).filter(|width| *width > 0.0)?;
+    let colour = crate::stroke_color_of(&body).filter(|colour| colour.a > 0.0)?;
+    Some((width, colour))
+}
+
+/// What is wrong with the line drawn round the button at `b`, a focus ring in
+/// the colours `rings` left out, where it is not `want`, a width and a
+/// colour, or none. One in the button's own fill is read as that fill.
+fn line_fault(
+    cx: &mut VisualTestContext,
+    b: Bounds<Pixels>,
+    want: Option<(f32, Hsla)>,
+    rings: &[Hsla],
+) -> Option<String> {
+    // Its rect may lie a margin of 1 px inside it.
+    let round: Vec<_> = quads(cx)
+        .into_iter()
+        .filter(|q| {
+            let short = f32::from(b.size.width) - f32::from(q.bounds.size.width);
+            short.abs() < 2.51 && b.contains(&q.bounds.center())
+        })
+        .collect();
+    let of_the_ring = |c: Hsla| (rings.iter()).any(|ring| same(ring.alpha(1.0), c.alpha(1.0)));
+    let lines: Vec<_> = round
+        .iter()
+        .filter_map(|q| q.line.map(|line| (q.widths[0], line)))
+        .filter(|(_, line)| !of_the_ring(*line))
+        .collect();
+    let right = match want {
+        Some((width, colour)) => {
+            let filled = |q: &Painted| q.fill.is_some_and(|fill| same(fill, colour));
+            lines
+                .iter()
+                .any(|(w, c)| near(*w, width) && *w > 0.0 && same(*c, colour))
+                || lines.is_empty() && round.iter().any(filled)
+        }
+        None => lines.is_empty(),
+    };
+    let word = |(width, colour): (f32, Hsla)| format!("{width} px of {}", hex(colour));
+    let got: Vec<_> = lines.into_iter().map(word).collect();
+    (!right).then(|| format!("want a line {:?}, drawn {got:?}", want.map(word)))
+}
 
 /// A window with the button `build` makes, named "b", its glyphs painted
 /// where the core lets them be read.
@@ -906,40 +1061,83 @@ fn inks(cx: &mut VisualTestContext) -> Vec<Hsla> {
     })
 }
 
+/// A button of `variant` labelled "Go", named "b".
+fn button_of(variant: ButtonVariant) -> Button {
+    Button::new("b").label("Go").variant(variant)
+}
+
 /// A variant the theme has no rule for is not the standard button: it takes
-/// gpui-component's colours, at rest and under the pointer.
+/// gpui-component's colours at rest, under the pointer, pressed and on. Its
+/// line is the theme's push button's, an outlined one's 1 px of `input`
+/// where that cannot be seen, and a link's none.
 #[gpui::test]
 fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
+    let mut lineless = BTreeSet::new();
     for (name, _, theme) in themes(Preset::ALL) {
-        for (variant, rest, hovered) in VARIANTS {
+        for (variant, tokens) in VARIANTS {
             let build: fn() -> Button = match variant {
-                ButtonVariant::Destructive => || {
-                    Button::new("b")
-                        .label("Go")
-                        .variant(ButtonVariant::Destructive)
-                },
-                ButtonVariant::Outlined => || {
-                    Button::new("b")
-                        .label("Go")
-                        .variant(ButtonVariant::Outlined)
-                },
-                _ => || Button::new("b").label("Go").variant(ButtonVariant::Link),
+                ButtonVariant::Destructive => || button_of(ButtonVariant::Destructive),
+                ButtonVariant::Outlined => || button_of(ButtonVariant::Outlined),
+                _ => || button_of(ButtonVariant::Link),
             };
+            let on: fn() -> Button = match variant {
+                ButtonVariant::Destructive => {
+                    || button_of(ButtonVariant::Destructive).toggled(true)
+                }
+                ButtonVariant::Outlined => || button_of(ButtonVariant::Outlined).toggled(true),
+                _ => || button_of(ButtonVariant::Link).toggled(true),
+            };
+            let mut held = button_window(cx, &theme, on);
             let mut cx = button_window(cx, &theme, build);
-            for (state, tokens) in [("at rest", rest), ("hovered", hovered)] {
+            let looks = cx.update(|_, cx| tokens(cx.theme()));
+            // The focus a press by the pointer gives, where the theme shows
+            // it.
+            let by_pointer = crate::widgets::shown_focus(
+                &theme,
+                false,
+                crate::widgets::OwnTrigger::KeyboardOnly,
+                |r, s| r.button.body(s),
+                crate::widgets::RingHomes::BUTTON,
+            );
+            let states = [
+                ("at rest", NONE),
+                ("hovered", HOVER),
+                ("pressed", PRESSED | by_pointer),
+                ("on", WidgetState::CHECKED),
+            ];
+            for ((state, flags), (fill, label)) in states.into_iter().zip(looks) {
                 let what = format!("{name}, {variant:?} {state}");
+                let cx = if state == "on" { &mut held } else { &mut cx };
                 let Some(b) = cx.debug_bounds("b") else {
                     faults.push(format!("{what}: not laid out"));
                     continue;
                 };
-                if state == "hovered" {
-                    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
-                    settle(&mut cx);
-                    draw(&mut cx);
+                match state {
+                    "hovered" => {
+                        cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                    }
+                    "pressed" => {
+                        let left = gpui::MouseButton::Left;
+                        cx.simulate_mouse_down(b.center(), left, Modifiers::default());
+                    }
+                    _ => {}
                 }
-                let (fill, label) = cx.update(|_, cx| tokens(cx.theme()));
-                let on: Vec<Hsla> = quads(&mut cx)
+                settle(cx);
+                draw(cx);
+                let line = body_line(&theme, ButtonQuery::from(variant).state(flags));
+                let line = match variant {
+                    ButtonVariant::Outlined if line.is_none() => {
+                        lineless.insert(name.clone());
+                        Some((1.0, cx.update(|_, cx| cx.theme().input)))
+                    }
+                    ButtonVariant::Link => None,
+                    _ => line,
+                };
+                if let Some(fault) = line_fault(cx, b, line, &[]) {
+                    faults.push(format!("{what}: {fault}"));
+                }
+                let on: Vec<Hsla> = quads(cx)
                     .into_iter()
                     .filter(|q| {
                         b.contains(&q.bounds.center())
@@ -959,7 +1157,7 @@ fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
                 }
                 #[cfg(feature = "gpui-fast")]
                 {
-                    let drawn = inks(&mut cx);
+                    let drawn = inks(cx);
                     if drawn.is_empty() || !drawn.iter().all(|c| same(*c, label)) {
                         let got: Vec<_> = drawn.iter().map(|c| hex(*c)).collect();
                         faults.push(format!("{what}: want {}, lettered {got:?}", hex(label)));
@@ -968,6 +1166,139 @@ fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
                 #[cfg(not(feature = "gpui-fast"))]
                 let _ = label;
             }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    let listed: BTreeSet<String> = LINELESS.iter().map(ToString::to_string).collect();
+    assert_eq!(lineless, listed, "the presets without a line to be seen");
+}
+
+/// The line gpui-component gives an outlined button is dimmed once while the
+/// button is disabled: by `button.disabled_opacity`, or by gpui-component's
+/// half (`button/button.rs`, `ButtonVariant::disabled`) where the theme dims
+/// by its colours alone.
+#[gpui::test]
+fn an_outlined_buttons_own_line_is_dimmed_once(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let off = ButtonQuery::from(ButtonVariant::Outlined).state(WidgetState::DISABLED);
+        if body_line(&theme, off).is_some() {
+            continue;
+        }
+        let mut cx = button_window(cx, &theme, || {
+            button_of(ButtonVariant::Outlined).disabled(true)
+        });
+        let share = match theme.button.disabled_opacity {
+            Some(opacity) if opacity < 1.0 => opacity,
+            _ => 0.5,
+        };
+        let input = cx.update(|_, cx| cx.theme().input);
+        let Some(b) = cx.debug_bounds("b") else {
+            faults.push(format!("{name}: not laid out"));
+            continue;
+        };
+        let line = Some((1.0, input.opacity(share)));
+        if let Some(fault) = line_fault(&mut cx, b, line, &[]) {
+            faults.push(format!("{name}: {fault}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A link button, which has no line, has the one the focus alone gives the
+/// theme's button, under the pointer too; disabled while it has the focus,
+/// not the disabled button's.
+#[gpui::test]
+fn a_link_button_has_the_focuss_line_alone(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    let mut lined = BTreeSet::new();
+    for (name, _, theme) in themes(Preset::ALL) {
+        let off = Rc::new(std::cell::Cell::new(false));
+        let disabled = off.clone();
+        let mut cx = window(
+            cx,
+            &theme,
+            Box::new(move |_, _| {
+                let link = button_of(ButtonVariant::Link).disabled(disabled.get());
+                div().p(px(40.)).flex().child(link).into_any_element()
+            }),
+        );
+        let at = |state| body_line(&theme, ButtonQuery::from(ButtonVariant::Link).state(state));
+        let focus = WidgetState::FOCUS_VISIBLE;
+        let of_the_focus = at(focus).filter(|line| Some(*line) != at(NONE));
+        if of_the_focus.is_some() {
+            lined.insert(name.clone());
+        }
+        let body = theme.button.body(ButtonVariant::Link);
+        let ring = crate::widgets::part_focus(&theme, &body, crate::widgets::RingHomes::BUTTON);
+        let rings: Vec<_> = ring
+            .iter()
+            .flat_map(|(ring, _)| [&ring.stroke, &ring.inner_stroke])
+            .filter_map(|stroke| match stroke {
+                Stroke::Uniform { color, .. } => Some(crate::hsla(*color)),
+                _ => None,
+            })
+            .collect();
+        cx.simulate_keystrokes("tab");
+        for state in ["focused", "hovered", "disabled"] {
+            let Some(b) = cx.debug_bounds("b") else {
+                faults.push(format!("{name}, {state}: not laid out"));
+                continue;
+            };
+            let want = match state {
+                "hovered" => {
+                    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+                    of_the_focus.and_then(|_| at(focus | HOVER))
+                }
+                "disabled" => {
+                    off.set(true);
+                    None
+                }
+                _ => of_the_focus,
+            };
+            settle(&mut cx);
+            draw(&mut cx);
+            if let Some(fault) = line_fault(&mut cx, b, want, &rings) {
+                faults.push(format!("{name}, {state}: {fault}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    let kde = ["KdeBreeze Dark", "KdeBreeze Light"].map(String::from);
+    assert_eq!(
+        lined,
+        kde.into(),
+        "the presets whose focus changes the line"
+    );
+}
+
+/// A toolbar's button under the pointer, in gpui-component's fill, is
+/// lettered in its `accent_foreground` (`button/button.rs`, `hovered` of a
+/// ghost `ButtonVariant`), where no rule states the label there: material-3
+/// states its own.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_toolbars_label_can_be_read_on_components_fill(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for (name, _, theme) in themes(&[Preset::Material3, Preset::Ios13]) {
+        let hovered = theme.toolbar.button_label(HOVER);
+        let ruled = hovered.from_state.contains(native_theme::TextStated::COLOR);
+        assert_eq!(ruled, name.starts_with("Material3"), "{name}");
+        let stated = crate::text_color_of(&hovered).expect("the label has a colour");
+        let mut cx = button_window(cx, &theme, || Button::new("b").label("Go").toolbar());
+        let Some(b) = cx.debug_bounds("b") else {
+            faults.push(format!("{name}: not laid out"));
+            continue;
+        };
+        cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+        settle(&mut cx);
+        draw(&mut cx);
+        let own = cx.update(|_, cx| cx.theme().accent_foreground);
+        let want = if ruled { stated } else { own };
+        let drawn = inks(&mut cx);
+        if drawn.is_empty() || !drawn.iter().all(|c| same(*c, want)) {
+            let got: Vec<_> = drawn.iter().map(|c| hex(*c)).collect();
+            faults.push(format!("{name}: want {}, lettered {got:?}", hex(want)));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
@@ -1224,7 +1555,7 @@ fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, preset, theme) in themes(Preset::ALL) {
         let mut cx = table(cx, &theme);
-        let icon = cx.debug_bounds("native-sort-arrow");
+        let icon = cx.debug_bounds("native-sort-unsorted");
         let first = cx.debug_bounds("first");
         let inside = icon
             .zip(first)
@@ -1341,6 +1672,128 @@ fn a_menus_rows_lie_an_eighth_of_a_rem_apart(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// Where the theme states a menu's row neither a height nor a padding above
+/// or below its text, it is 1.625 rem high, as gpui-component's
+/// (`menu/popup_menu.rs`, `item_height`); at a text scale above 1 at least
+/// that high.
+#[gpui::test]
+fn a_menus_row_without_a_stated_height_has_components(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for scale in [1.0, 3.0] {
+            let ctx = ctx.clone().with_text_scale(scale);
+            let theme = preset_resolved(Preset::Ios13, &ctx);
+            let mut cx = menu(cx, &theme);
+            let want = cx.update(|window, _| f32::from(window.rem_size()) * 1.625);
+            let row = cx.debug_bounds("native-menu-row-0-0");
+            let text = cx.debug_bounds("native-menu-label-0-0");
+            let (Some(row), Some(text)) = (row, text) else {
+                faults.push(format!("{:?} at {scale}: no row", ctx.scheme));
+                continue;
+            };
+            let [high, line] = [row, text].map(|b| f32::from(b.size.height));
+            let right = if scale > 1.0 {
+                high >= want - 0.51 && high >= line
+            } else {
+                near(high, want)
+            };
+            if !right {
+                faults.push(format!(
+                    "{:?} at {scale}: want {want}, laid {high} round {line}",
+                    ctx.scheme
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Without a native theme a menu is gpui-component's `PopupMenu`
+/// (`menu/popup_menu.rs`): its panel has no line (`styled.rs`,
+/// `popover_style`), its rows lie 0.25 rem inside it and 0.125 rem apart,
+/// rounded 0.25 rem less than it, and its separator is a row 2 px high with
+/// 0.125 rem more above and below, a line 1 px thick along its foot from the
+/// panel's one side to the other.
+#[gpui::test]
+fn a_menu_without_a_theme_is_components(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let mut cx = menu_in(|build| page(cx, build));
+    let [first, second, separator, last] = [
+        "native-menu-row-0-0",
+        "native-menu-row-0-1",
+        "native-menu-separator",
+        "native-menu-row-0-3",
+    ]
+    .map(|selector| cx.debug_bounds(selector).expect("the menu is laid out"));
+    let panel = panel_round(&mut cx, "native-menu-row-0-0").expect("a panel is painted");
+    let (rem, radius, border) = cx.update(|window, cx| {
+        let t = cx.theme();
+        (f32::from(window.rem_size()), f32::from(t.radius), t.border)
+    });
+    let space =
+        |above: Bounds<Pixels>, below: Bounds<Pixels>| f32::from(below.top() - above.bottom());
+    for (what, got, want) in [
+        (
+            "above the rows",
+            f32::from(first.top() - panel.top()),
+            0.25 * rem,
+        ),
+        (
+            "before the rows",
+            f32::from(first.left() - panel.left()),
+            0.25 * rem,
+        ),
+        (
+            "below the rows",
+            f32::from(panel.bottom() - last.bottom()),
+            0.25 * rem,
+        ),
+        ("between two rows", space(first, second), 0.125 * rem),
+        ("above the separator", space(second, separator), 0.25 * rem),
+        (
+            "the separator's height",
+            f32::from(separator.size.height),
+            2.0,
+        ),
+        ("below the separator", space(separator, last), 0.25 * rem),
+        (
+            "the separator's width",
+            f32::from(separator.size.width),
+            f32::from(panel.size.width),
+        ),
+    ] {
+        assert!(near(got, want), "{what}: want {want}, laid {got}");
+    }
+    let round_panel = quads(&mut cx).into_iter().filter(|q| q.bounds == panel);
+    let lines: Vec<_> = round_panel.filter_map(|q| q.line).map(hex).collect();
+    assert!(lines.is_empty(), "the panel's line: {lines:?}");
+    let drawn: Vec<_> = quads(&mut cx)
+        .into_iter()
+        .filter(|q| q.bounds == separator)
+        .collect();
+    let [line] = drawn.as_slice() else {
+        panic!("the separator is painted once: {drawn:?}");
+    };
+    assert_eq!(line.widths, [0.0, 0.0, 1.0, 0.0], "a line along its foot");
+    assert_eq!(line.fill, None, "nothing over it");
+    assert!(line.line.is_some_and(|c| same(c, border)), "{line:?}");
+    cx.simulate_mouse_move(first.center(), None, Modifiers::default());
+    settle(&mut cx);
+    draw(&mut cx);
+    let accent = cx.update(|_, cx| cx.theme().accent);
+    let lit = quads(&mut cx)
+        .into_iter()
+        .find(|q| q.bounds == first && q.fill.is_some_and(|c| same(c, accent)));
+    let want = (radius - 0.25 * rem).max(0.0);
+    assert!(
+        lit.is_some_and(|q| near(q.radius, want)),
+        "want {want}, {lit:?}"
+    );
+}
+
 /// The separator is `separator.thickness` thick, a device pixel at least,
 /// where `menu.separator` states no thickness.
 #[gpui::test]
@@ -1448,7 +1901,7 @@ fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppCo
         }
 
         let mut theme = theme;
-        let bare = native_theme::PartPatch::new().stroke(native_theme::Stroke::None);
+        let bare = native_theme::PartPatch::new().stroke(Stroke::None);
         let rule = native_theme::SidebarRule::new().item(bare);
         theme.apply_patch(&native_theme::ThemePatch::new().sidebar(rule));
         let mut shown = window(

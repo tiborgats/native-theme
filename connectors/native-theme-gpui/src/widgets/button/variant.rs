@@ -17,8 +17,10 @@ use super::POINTED;
 pub(super) struct Kit {
     /// `None`: no fill.
     fills: [Option<Hsla>; 3],
+    labels: [Hsla; 3],
+    /// Its line, 1 px of it, where the standard button's cannot be seen;
     /// `None`: the standard button's.
-    labels: Option<[Hsla; 3]>,
+    line: Option<Hsla>,
     /// Whether it is a link: its label alone, underlined.
     pub(super) link: bool,
 }
@@ -53,12 +55,14 @@ impl Kit {
                     t.button_danger_active,
                 ]
                 .map(Some),
-                labels: Some([t.button_danger_foreground; 3]),
+                labels: [t.button_danger_foreground; 3],
+                line: None,
                 link: false,
             },
             ButtonVariant::Link => Self {
                 fills: [None; 3],
-                labels: Some([t.link, t.link_hover, t.link_active]),
+                labels: [t.link, t.link_hover, t.link_active],
+                line: None,
                 link: true,
             },
             // At rest `Theme::input_background`.
@@ -73,20 +77,40 @@ impl Kit {
                     input(0.7),
                 ]
                 .map(Some),
-                labels: None,
+                labels: [t.button_foreground; 3],
+                line: Some(t.input),
                 link: false,
             },
         })
     }
 
-    /// `part`, the theme's body at `query`, in the variant's fill, and a
-    /// link's without a line or a shadow but for the line the focus gives
-    /// it. A look of its own the theme states for a disabled button stands.
+    /// `part`, the theme's body at `query`, in the variant's fill, an
+    /// outlined one's in gpui-component's line where the theme's cannot be
+    /// seen, and a link's without a line or a shadow but for the line the
+    /// focus gives it. A look of its own the theme states for a disabled
+    /// button stands.
     pub(super) fn body(&self, r: &ResolvedTheme, query: ButtonQuery, part: &mut PartStyle) {
         let body = |state| r.button.body(query.state(state));
+        let disabled = query.state.contains(WidgetState::DISABLED);
+        if let Some(line) = self.line.filter(|_| !is_lined(part)) {
+            // A theme that fades no disabled button dims it by its colours,
+            // and has none for this line.
+            let faded = r.button.disabled_opacity.is_some_and(|by| by < 1.0);
+            let share = if disabled && !faded {
+                KIT_DISABLED_LINE
+            } else {
+                1.0
+            };
+            part.stroke = Stroke::uniform(1.0, color(line.opacity(share)));
+            part.stated |= PartStated::STROKE;
+        }
         if self.link {
-            let resting = body(query.state.difference(WidgetState::FOCUSED)).stroke;
-            if part.stroke == resting {
+            // Under the pointer the line may be the focus's own again, so
+            // the focus is asked alone; a disabled button's is another.
+            let changed = |state, from| body(state).stroke != body(from).stroke;
+            let focused = changed(query.state & FOCUS, WidgetState::NONE)
+                && (!disabled || changed(query.state, query.state.difference(FOCUS)));
+            if !focused {
                 part.stroke = Stroke::None;
             }
             part.shadows = None;
@@ -95,10 +119,7 @@ impl Kit {
             return;
         }
         part.fill = match pick(self.fills, query.state) {
-            Some(fill) => {
-                let gpui::Rgba { r, g, b, a } = fill.into();
-                Paint::solid(Color::new(r, g, b, a))
-            }
+            Some(fill) => Paint::solid(color(fill)),
             None => Paint::None,
         };
         part.stated |= PartStated::FILL;
@@ -107,22 +128,50 @@ impl Kit {
     /// `text`, the theme's label at `query`, in the variant's colour.
     pub(super) fn label(&self, r: &ResolvedTheme, query: ButtonQuery, text: &mut TextStyle) {
         let colour = |state| r.button.label(query.state(state)).color;
-        if let Some(labels) = self.labels
-            && !off_differs(query.state, colour)
-        {
-            let gpui::Rgba { r, g, b, a } = pick(labels, query.state).into();
-            text.color = Color::new(r, g, b, a);
+        if !off_differs(query.state, colour) {
+            text.color = color(pick(self.labels, query.state));
             text.stated |= TextStated::COLOR;
         }
     }
 
-    /// `icon` in its label's colour, as gpui-component's icons are, where
-    /// the variant colours that.
+    /// `icon` in its label's colour, as gpui-component's icons are.
     pub(super) fn icon(&self, icon: &mut IconStyle) {
-        if self.labels.is_some() {
-            icon.stated = icon.stated.difference(IconStated::COLOR);
-        }
+        icon.stated = icon.stated.difference(IconStated::COLOR);
     }
+}
+
+/// How opaque gpui-component leaves an outlined button's line while the
+/// button is disabled (`button/button.rs`, `ButtonVariant::disabled`).
+const KIT_DISABLED_LINE: f32 = 0.5;
+
+/// The states a focus gives, by the pointer or by a key.
+const FOCUS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
+
+/// Whether `part` has a line that can be seen on a side; one gpui cannot
+/// draw, which its frame reports, counts as one.
+fn is_lined(part: &PartStyle) -> bool {
+    match crate::stroke_sides(part, "button.body") {
+        Ok(sides) => (sides.into_iter().flatten().flatten()).any(|(colour, _)| colour.a > 0.0),
+        Err(_) => true,
+    }
+}
+
+fn color(colour: Hsla) -> Color {
+    let gpui::Rgba { r, g, b, a } = colour.into();
+    Color::new(r, g, b, a)
+}
+
+/// The colour of a toolbar's button's label and icon under the pointer in
+/// gpui-component's fill ([`pointed_fill`]): `accent_foreground`, a ghost
+/// button's (`button/button.rs`, `hovered` of `ButtonVariant`); `None`
+/// where the theme's stands.
+pub(super) fn pointed_label(r: &ResolvedTheme, query: ButtonQuery) -> Option<Color> {
+    let hovered = !query.state.contains(WidgetState::PRESSED)
+        && pointed_fill(r, query, true, |state| r.toolbar.button(state)).is_some();
+    let t = hovered
+        .then(|| crate::mapping::theme_color(r).ok())
+        .flatten()?;
+    Some(color(t.accent_foreground))
 }
 
 /// The fill gpui-component gives a primary button and a toolbar's under the
@@ -160,8 +209,7 @@ pub(super) fn pointed_fill(
         (false, true) => t.button_primary_active,
         (false, false) => t.button_primary_hover,
     };
-    let gpui::Rgba { r, g, b, a } = colour.into();
-    Some(Paint::solid(Color::new(r, g, b, a)))
+    Some(Paint::solid(color(colour)))
 }
 
 /// Whether `state` is a disabled one whose `look` is neither the enabled nor

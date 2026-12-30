@@ -357,7 +357,7 @@ fn card(
     let gap = look.text.line_gap;
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
-        .casting(&look.panel, shadows::toast())
+        .casting(&look.panel, shadows::toast(opacity))
         .flex()
         .flex_row_dir(cx)
         .items_start()
