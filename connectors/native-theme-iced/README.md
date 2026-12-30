@@ -561,7 +561,7 @@ let controls: Column<'_, Message> = column![
   `iced_aw`'s `LabeledFrame` with the group box's line and its width, its
   corners square (it draws the line as five thin quads, each rounded by no
   more than half its width), and its `SlideBar`, which has no style, with the
-  slider's groove.
+  slider's groove, without a line where the theme states none for it.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
