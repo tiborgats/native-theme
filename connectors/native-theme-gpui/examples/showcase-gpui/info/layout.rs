@@ -2792,25 +2792,47 @@ pub fn disabled_widget(
 }
 
 /// The connector's `widgets::Sidebar` under `native`, whose items are
-/// `labels` in two sections; where no theme is installed, or it leaves the
-/// sidebar without a value the widget needs, gpui-component's own `Sidebar`
-/// stands in.
+/// `labels` in two sections; where no theme is installed, or it states
+/// neither the panel nor an item in any state, gpui-component's own
+/// `Sidebar` stands in.
 #[cfg(feature = "widgets")]
 pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> WidgetInfo {
     let drawn = native.filter(|r| {
-        let item = r.sidebar.item(WidgetState::NONE);
-        !r.sidebar.container(WidgetState::NONE).stated.is_empty()
-            && super::part_drawn(
-                &item,
-                "sidebar.item",
-                &r.sidebar.item_label(WidgetState::NONE),
-                "sidebar.item_label",
-            )
+        let label = r.sidebar.item_label(WidgetState::NONE);
+        let parts = [
+            r.sidebar.container(WidgetState::NONE),
+            r.sidebar.item(WidgetState::NONE),
+            r.sidebar.item(WidgetState::HOVER),
+            r.sidebar.item(WidgetState::PRESSED),
+            r.sidebar.item(WidgetState::SELECTED),
+        ];
+        parts.iter().any(|part| !part.stated.is_empty())
+            && parts
+                .iter()
+                .all(|part| native_theme_gpui::widgets::PartFrame::new(part, "sidebar").is_ok())
+            && text_color_of(&label).is_some()
+            && native_theme_gpui::label_font_unmapped(&label, "sidebar.item_label").is_none()
     });
     let info = WidgetInfo::new("Sidebar").variant("native_theme_gpui::widgets::Sidebar");
+    let answers = drawn.is_none_or(|r| r.sidebar.interaction.is_some());
     let info = match drawn {
         Some(r) => {
             let label = r.sidebar.item_label(WidgetState::NONE);
+            let info = if r.sidebar.container(WidgetState::NONE).stated.is_empty() {
+                info.color(claim(
+                    "bg",
+                    "sidebar",
+                    t.sidebar,
+                    "gpui-component/sidebar/mod.rs:457",
+                ))
+            } else {
+                info
+            };
+            let current = if answers {
+                "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (K301, K360); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+            } else {
+                "the chosen item"
+            };
             info.colors(stated_claim(
                 "fill",
                 "sidebar.container(NONE).fill",
@@ -2877,7 +2899,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 "showcase",
             ))
             .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
-            .config("current item", "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (K301, K360); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("current item", current)
             .config("item corners", if r.sidebar.item(WidgetState::NONE).stated.contains(native_theme::PartStated::CORNERS) { "sidebar.item(NONE).corners" } else { "layout.corner_radius, as gpui-component's own item: the theme states no sidebar.item(NONE).corners (native-theme-gpui/widgets/sidebar.rs, ItemLook::of)" })
             .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
         }
@@ -2888,14 +2910,21 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 t.sidebar,
                 "gpui-component/sidebar/mod.rs:457",
             ))
-            .config("drawn by", "gpui-component's own Sidebar: no native theme is installed, or it leaves sidebar.container, sidebar.item or sidebar.item_label without a value gpui can take (native-theme-gpui/widgets/sidebar.rs, Sidebar::fallback)"),
+            .config("drawn by", "gpui-component's own Sidebar: no native theme is installed, or it states neither sidebar.container nor sidebar.item in any state, or one in a form gpui cannot take (native-theme-gpui/widgets/sidebar.rs, Sidebar::fallback)"),
     };
     info.config(
         "keys",
-        "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
+        if answers {
+            "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar"
+        } else {
+            "none: the theme states no sidebar.interaction, and a click alone chooses an item (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+        },
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
-    .instance("width", "the sample's own, which a caller's style sets over sidebar.width, and over SIDEBAR_WIDTH where the theme states none (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)")
+    .instance("width", match native.and_then(|r| r.sidebar.width) {
+        Some(width) => format!("{}px, sidebar.width", px_text(width)),
+        None => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
+    })
 }
 
 /// A Sidebar sample's item labelled `label`, `active` or not, `collapsed`

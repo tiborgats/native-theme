@@ -120,21 +120,6 @@ fn themes() -> Vec<(ResolvedTheme, f32)> {
     themes
 }
 
-/// [`themes`], each stating a sidebar's item at rest, which adwaita does not:
-/// where a theme states none, the sidebar is gpui-component's own, whose
-/// disabled label is its `muted_foreground`.
-fn sidebar_themes() -> Vec<(ResolvedTheme, f32)> {
-    use native_theme::{PartPatch, SidebarRule, Stroke, ThemePatch};
-    let mut themes = themes();
-    for (r, _) in &mut themes {
-        if r.sidebar.item(WidgetState::NONE).stated.is_empty() {
-            let item = PartPatch::new().stroke(Stroke::None);
-            r.apply_patch(&ThemePatch::new().sidebar(SidebarRule::new().item(item)));
-        }
-    }
-    themes
-}
-
 /// Under every preset, each kind of row is dimmed by its colour or by the
 /// opacity, never by both, and by no opacity while enabled.
 #[test]
@@ -237,7 +222,7 @@ fn a_disabled_tables_cell_is_dimmed_once(cx: &mut TestAppContext) {
 /// A sidebar's icon, of an enabled sidebar and of a disabled one.
 #[gpui::test]
 fn a_disabled_sidebars_icon_is_dimmed_once(cx: &mut TestAppContext) {
-    for (r, dim) in sidebar_themes() {
+    for (r, dim) in themes() {
         let icon = icon_dim(&r.sidebar.item_icon(OFF), dim);
         for (disabled, want) in [(false, 1.0), (true, icon)] {
             let mut app = cx.clone();
@@ -302,11 +287,8 @@ fn a_disabled_menu_rows_icon_is_dimmed_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_picture_is_dimmed_where_the_labels_colour_is(cx: &mut TestAppContext) {
     use crate::widgets::{ColorChoice, ColorField, DropDownState};
-    use native_theme::{PartPatch, SidebarRule, Stroke, ThemePatch};
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        let mut r = preset_resolved(Preset::Ios13, &ctx);
-        let item = PartPatch::new().stroke(Stroke::None);
-        r.apply_patch(&ThemePatch::new().sidebar(SidebarRule::new().item(item)));
+        let r = preset_resolved(Preset::Ios13, &ctx);
         let dim = r.colors.disabled_opacity;
         assert!(dim < 1.0, "precondition");
         // A sidebar's label is dimmed by the opacity, with its icon.
@@ -442,7 +424,7 @@ mod letters {
 
     #[gpui::test]
     fn a_disabled_sidebars_label_is_dimmed_once(cx: &mut TestAppContext) {
-        for (r, dim) in tall_lines(sidebar_themes()) {
+        for (r, dim) in tall_lines(themes()) {
             for (disabled, state, dim) in [(false, WidgetState::NONE, 1.0), (true, OFF, dim)] {
                 let mut app = lettered(cx);
                 let cx = window_with_preset_resolved(

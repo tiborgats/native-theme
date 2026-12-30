@@ -243,10 +243,26 @@ fn linked_picture(r: &ResolvedTheme, _: WidgetState) -> Option<Hsla> {
     (r.link.label(OFF).color == r.link.label(NONE).color).then(|| gpui::rgb(PICTURE).into())
 }
 
-/// Whether the side bar is the crate's own, not gpui-component's, which
+/// `r` with a side bar's panel in a form gpui cannot draw (a line of a
+/// gradient of no stops), so that the side bar is gpui-component's, which
 /// letters its disabled rows in `muted_foreground`.
-fn own_side_bar(r: &ResolvedTheme) -> bool {
-    !r.sidebar.item(NONE).stated.is_empty()
+pub(super) fn with_a_stock_side_bar(mut r: ResolvedTheme) -> ResolvedTheme {
+    use native_theme::{
+        BlendMode, Paint, PaintLayer, PartPatch, SidebarRule, Stroke, StrokeAlign, StrokeSide,
+        ThemePatch,
+    };
+    let side = || StrokeSide {
+        width: 1.0,
+        paint: Paint::layers(vec![PaintLayer::LinearGradient {
+            angle_deg: 90.0,
+            stops: Vec::new().into(),
+            blend: BlendMode::Normal,
+        }]),
+    };
+    let line = Stroke::sides(side(), side(), side(), side(), StrokeAlign::default());
+    let panel = PartPatch::new().stroke(line);
+    r.apply_patch(&ThemePatch::new().sidebar(SidebarRule::new().container(panel)));
+    r
 }
 
 const BUTTON: Dim = |r| r.button.disabled_opacity;
@@ -785,9 +801,7 @@ const CASES: &[Case] = &[
             // The view has no focus.
             part("selection", Kind::Quad, |r, s| fill_at(r.sidebar.item(s)))
                 .held(SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
-            part("label", Kind::Ink, |r, s| {
-                text_at(r.sidebar.item_label(s)).filter(|_| own_side_bar(r))
-            }),
+            part("label", Kind::Ink, |r, s| text_at(r.sidebar.item_label(s))),
             part("heading", Kind::Ink, |r, s| {
                 text_at(r.sidebar.section_header(s))
             }),
@@ -1658,6 +1672,10 @@ fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut Test
     assert!(faded > 0, "precondition: a theme fades by an opacity");
 }
 
+/// Where the side bar is gpui-component's own its disabled row is lettered
+/// in `colors.window.foreground_muted`, as gpui-component letters it, and
+/// under a theme that fades nothing (windows-11, macos, material-3) in
+/// `colors.disabled_text`: material-3's enabled row has the muted colour.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_disabled_stock_side_bar_has_muted_letters(cx: &mut TestAppContext) {
@@ -1669,10 +1687,7 @@ fn a_disabled_stock_side_bar_has_muted_letters(cx: &mut TestAppContext) {
     };
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = preset_resolved(preset, &ctx);
-            if own_side_bar(&r) {
-                continue;
-            }
+            let r = with_a_stock_side_bar(preset_resolved(preset, &ctx));
             let muted = r.colors.window.foreground_muted.map(crate::hsla);
             let mut muted = muted.expect("every preset states the muted text");
             if r.colors.disabled_opacity >= 1.0 {

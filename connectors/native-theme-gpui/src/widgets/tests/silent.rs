@@ -1876,9 +1876,7 @@ fn radius_in(
 /// A menu's row under the pointer is rounded as gpui-component's, 0.25 rem
 /// inside the panel's corners (`menu/popup_menu.rs`, `concentric_radius`),
 /// and a side bar's chosen item by the theme's radius (`sidebar/menu.rs`),
-/// where the theme states no corners of theirs. The side bar is
-/// gpui-component's own where the theme states nothing of a resting item, as
-/// most presets do, so each is made to state it has no line.
+/// where the theme states no corners of theirs.
 #[gpui::test]
 fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
@@ -1900,10 +1898,6 @@ fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppCo
             faults.push(format!("{name}: no row"));
         }
 
-        let mut theme = theme;
-        let bare = native_theme::PartPatch::new().stroke(Stroke::None);
-        let rule = native_theme::SidebarRule::new().item(bare);
-        theme.apply_patch(&native_theme::ThemePatch::new().sidebar(rule));
         let mut shown = window(
             cx,
             &theme,

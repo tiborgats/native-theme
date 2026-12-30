@@ -1871,10 +1871,91 @@ fn under_adwaita_each_is_as_component_draws_it(cx: &mut TestAppContext) {
     assert_eq!(pressed.get(), 1);
 }
 
+/// The distinct colours of the letters between the top and the bottom of
+/// `row`.
+#[cfg(feature = "gpui-fast")]
+fn letters_in(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Hsla> {
+    cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        let mut inks: Vec<gpui::Hsla> = Vec::new();
+        for (glyph, colour) in scene_read::scene_glyphs(window) {
+            let y = glyph.center().y;
+            let within = y >= row.top() && y < row.bottom();
+            if within && !inks.iter().any(|ink| same(*ink, colour)) {
+                inks.push(colour);
+            }
+        }
+        inks
+    })
+}
+
+/// Every preset states its hovered, pressed or chosen item, most of them
+/// none at rest: the sidebar is the theme's under each, the item under the
+/// pointer filled and lettered as `sidebar.item` and `sidebar.item_label`
+/// state it at `HOVER`, the chosen one at `SELECTED`, and an item no longer
+/// chosen as at rest, the pointer still where it chose the other.
+#[cfg(feature = "gpui-fast")]
 #[gpui::test]
-fn under_adwaita_the_sidebar_is_components(cx: &mut TestAppContext) {
+fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            r.typography.line_height_multiplier = 1.5;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let chosen = Chosen::default();
+            let mut app = super::dimmed::lettered(cx);
+            app.update(|cx| cx.set_reduce_motion(true));
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(0), &chosen));
+            away(cx);
+            settle(cx);
+            if cx.debug_bounds("side").is_none() {
+                faults.push(format!("{what}: gpui-component's sidebar"));
+                continue;
+            }
+            let mut check = |cx: &mut VisualTestContext, ix: usize, state: WidgetState| {
+                let row = bounds(cx, ITEMS[ix]);
+                let ink = crate::text_color_of(&r.sidebar.item_label(state | unfocused));
+                let inks = letters_in(cx, row);
+                if inks.len() != 1 || !inks.iter().zip(ink).all(|(a, b)| same(*a, b)) {
+                    faults.push(format!("{what}, {ix} {state:?}: {inks:?}, not {ink:?}"));
+                }
+                let fill = crate::fill_of(&r.sidebar.item(state | unfocused), "sidebar.item");
+                let fill = fill.ok().flatten().filter(|fill| fill.a > 0.0);
+                let quads = quads_within(cx, row);
+                let mut fills = quads.iter().filter_map(|q| q.background.as_solid());
+                let drawn = match fill {
+                    Some(fill) => fills.any(|c| same(c, fill)),
+                    None => fills.all(|c| c.is_transparent()),
+                };
+                if !drawn {
+                    faults.push(format!("{what}, {ix} {state:?}: the fill, not {fill:?}"));
+                }
+            };
+            check(cx, 0, WidgetState::SELECTED);
+            check(cx, 1, WidgetState::NONE);
+            let at = bounds(cx, ITEMS[1]).center();
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            settle(cx);
+            check(cx, 1, WidgetState::HOVER);
+            cx.simulate_click(at, Modifiers::default());
+            assert_eq!(*chosen.borrow(), [1], "{what}");
+            let after = bounds(cx, "after").center();
+            cx.simulate_click(after, Modifiers::default());
+            settle(cx);
+            check(cx, 0, WidgetState::NONE);
+            check(cx, 1, WidgetState::SELECTED);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[gpui::test]
+fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = super::dimmed::with_a_stock_side_bar(r);
     let cx = window_with_preset_resolved(cx, &r, sidebar(Some(0), &chosen));
     settle(cx);
     assert!(cx.debug_bounds("side").is_none(), "none of ours is drawn");

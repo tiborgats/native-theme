@@ -51,6 +51,16 @@ const HEADER_OPACITY: f32 = 0.7;
 /// window's rem.
 const ICON_GAP: gpui::Rems = gpui::rems(0.5);
 
+/// An item's least height and side padding, the space between two items and
+/// the panel's padding where the theme states nothing of an item at rest:
+/// gpui-component's `h_7` and `p_2`, whose upper and lower part a row that
+/// high leaves no room for, `gap_2` (`sidebar/menu.rs`), and `px_3`, `pt_3`
+/// and `pb_3` (`sidebar/mod.rs`).
+const ROW_HEIGHT: gpui::Rems = gpui::rems(1.75);
+const ROW_PADDING: gpui::Rems = gpui::rems(0.5);
+const ROW_GAP: gpui::Rems = gpui::rems(0.5);
+const PANEL_PADDING: gpui::Rems = gpui::rems(0.75);
+
 /// The group an item's text takes its hovered colour from.
 const GROUP: &str = "native-sidebar-item";
 
@@ -125,7 +135,10 @@ struct Section {
 /// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
 /// view's rows. Its text is `sidebar.item_label`'s; its icon stands
 /// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
-/// size. Every size is the resting item's, so no state moves anything. A
+/// size. Every size is the resting item's, so no state moves anything;
+/// where the theme states nothing of an item at rest, as every preset but
+/// kde-breeze, it has no fill there and the rows and the panel's padding
+/// are laid as gpui-component's. A
 /// section's header is `sidebar.section_header`, in gpui-component's look
 /// where the theme states none.
 ///
@@ -171,7 +184,8 @@ struct Section {
 ///
 /// gpui-component's `Sidebar` fixes its rows' sizes itself;
 /// `geometry::sidebar` gives it the theme's width. It stands in without a
-/// native theme, and where the theme states no item or no panel.
+/// native theme, and where the theme states neither an item, in any state,
+/// nor a panel.
 pub struct Sidebar {
     id: ElementId,
     sections: Vec<Section>,
@@ -453,11 +467,50 @@ fn mirrored(mut part: PartStyle) -> PartStyle {
     part
 }
 
+/// `part` with a line the theme states for every side alike on the edge
+/// towards the content alone, the left one where `left`, as
+/// gpui-component's `Sidebar` lays its line (`sidebar/mod.rs`,
+/// `border_r_1`, `border_l_1`).
+fn edged(mut part: PartStyle, left: bool) -> PartStyle {
+    if let Stroke::Uniform {
+        width,
+        color,
+        align,
+    } = part.stroke
+    {
+        let line = StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        };
+        let none = StrokeSide::default;
+        let (left, right) = if left { (line, none()) } else { (none(), line) };
+        part.stroke = Stroke::sides(none(), right, none(), left, align);
+    }
+    part
+}
+
+/// `part`, a panel the theme states nothing of, in gpui-component's fill
+/// and line (`sidebar/mod.rs`, `Sidebar::render`), dimmed by `opacity`.
+fn own_panel(part: PartStyle, left: bool, opacity: Option<f32>, cx: &App) -> PartStyle {
+    let t = cx.theme();
+    let mut part = or_filled(part, colour_at(t.sidebar, opacity));
+    let gpui::Rgba { r, g, b, a } = colour_at(t.sidebar_border, opacity).into();
+    part.stroke = Stroke::uniform(1.0, Color::new(r, g, b, a));
+    part.stated |= PartStated::STROKE;
+    edged(part, left)
+}
+
 /// What a sidebar paints, from `SidebarWidget`.
 struct Look {
     container: PartStyle,
+    /// Whether the theme states nothing of an item at rest: its rows, the
+    /// gaps between them and the panel's padding are gpui-component's where
+    /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
+    own_rows: bool,
     width: Option<Pixels>,
-    gap: Pixels,
+    /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
+    /// gpui-component's sizes, else none).
+    gap: Option<Pixels>,
     /// A header's font and colour, where the theme states them.
     header: Option<(LabelFont, Hsla)>,
     /// What dims a disabled one's colour the theme leaves unstated.
@@ -474,20 +527,27 @@ struct Look {
 }
 
 impl Look {
-    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`.
-    fn of(r: &ResolvedTheme, side: Side, state: WidgetState) -> Mapped<Self> {
+    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`, read
+    /// from right to left where `rtl`. An error where the theme states
+    /// neither the panel nor an item in any state.
+    fn of(r: &ResolvedTheme, side: Side, rtl: bool, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
         let container = Dim::of(r).part(state, |at| s.container(at));
-        if container.stated.is_empty() {
-            return Err(Unmapped("sidebar.container"));
-        }
-        if s.item(WidgetState::NONE).stated.is_empty() {
+        let item_states = [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ];
+        if container.stated.is_empty() && item_states.iter().all(|at| s.item(*at).stated.is_empty())
+        {
             return Err(Unmapped("sidebar.item"));
         }
         let container = match side {
             Side::Left => container,
             Side::Right => mirrored(container),
         };
+        let container = edged(container, (side == Side::Right) != rtl);
         PartFrame::new(&container, "sidebar.container")?;
         ItemLook::of(r, WidgetState::NONE)?;
         let header = Dim::of(r).label(state, |at| s.section_header(at));
@@ -510,8 +570,9 @@ impl Look {
         let icon = s.item_icon(WidgetState::NONE);
         Ok(Self {
             container,
+            own_rows: s.item(WidgetState::NONE).stated.is_empty(),
             width: s.width.and_then(super::length),
-            gap: s.item_gap.and_then(super::length).unwrap_or_default(),
+            gap: s.item_gap.and_then(super::length),
             header,
             faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
             inset: s.icon_inset.filter(|v| v.is_finite()),
@@ -813,10 +874,22 @@ impl RenderOnce for Sidebar {
         } else {
             WidgetState::NONE
         };
-        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, state)));
-        let Some(look) = look else {
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
+        let Some(mut look) = look else {
             return self.fallback(cx);
         };
+        if look.container.stated.is_empty() {
+            let left = (self.side == Side::Right) != rtl;
+            let opacity = look.faded.and_then(|dim| dim.at(state));
+            look.container = own_panel(look.container, left, opacity, cx);
+        }
+        let rem = window.rem_size();
+        let row_gap = look.gap.unwrap_or(if look.own_rows {
+            ROW_GAP.to_pixels(rem)
+        } else {
+            px(0.)
+        });
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
             return self.fallback(cx);
         };
@@ -919,10 +992,10 @@ impl RenderOnce for Sidebar {
                         group.role(Role::Group).aria_label(name)
                     })
                     .children(header)
-                    .child(div().flex().flex_col().gap(look.gap).children(rows)),
+                    .child(div().flex().flex_col().gap(row_gap).children(rows)),
             );
         }
-        let gap = f32::from(look.gap);
+        let gap = f32::from(row_gap);
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
             let wait = wait.clone();
@@ -1041,8 +1114,13 @@ impl RenderOnce for Sidebar {
                 window.refresh();
             }
         };
+        let own = if look.own_rows {
+            f32::from(PANEL_PADDING.to_pixels(rem))
+        } else {
+            0.0
+        };
         let [top, right, bottom, left] =
-            padding_inside(&look.container, [0.0; 4], "sidebar.container").map(px);
+            padding_inside(&look.container, [own; 4], "sidebar.container").map(px);
         let list = scroll_area(
             (id.clone(), "items"),
             &scroll,
@@ -1190,7 +1268,14 @@ impl RowContext<'_> {
         let id = ElementId::from((self.id.clone(), format!("item-{ix}")));
         let frame = PartFrame::answering((id.clone(), "fill"), &look.parts, "sidebar.item").ok();
         let margin = margin_of(&look.rest);
-        let mut room = padding_inside(&look.rest, [0.0; 4], "sidebar.item");
+        let rem = window.rem_size();
+        let own = if self.look.own_rows {
+            let side = f32::from(ROW_PADDING.to_pixels(rem));
+            [0.0, side, 0.0, side]
+        } else {
+            [0.0; 4]
+        };
+        let mut room = padding_inside(&look.rest, own, "sidebar.item");
         for (side, margin) in room.iter_mut().zip(margin) {
             *side += margin;
         }
@@ -1221,6 +1306,11 @@ impl RowContext<'_> {
         let high = match &icon {
             Some((size, _)) => f32::from(line.max(*size)) + f32::from(self.look.icon_room),
             None => f32::from(line),
+        };
+        let high = if self.look.own_rows {
+            high.max(f32::from(ROW_HEIGHT.to_pixels(rem)))
+        } else {
+            high
         };
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
@@ -1416,6 +1506,9 @@ impl RowContext<'_> {
             }))
             .child(
                 at_opacity(look.font.text(), look.opacity)
+                    // A text's colour is laid out: gpui gives it the hovered
+                    // one there only of an element with an id.
+                    .id("label")
                     .debug_selector(move || format!("native-sidebar-text-{ix}"))
                     .relative()
                     .flex_1()
@@ -1486,7 +1579,8 @@ mod tests {
         ] {
             let ctx = ThemeContext::light().with_direction(direction);
             let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
-            let look = Look::of(&r, side, WidgetState::NONE)?;
+            let rtl = direction == Direction::Rtl;
+            let look = Look::of(&r, side, rtl, WidgetState::NONE)?;
             let line = bands_inside(&look.container, "sidebar.container");
             assert_eq!(
                 line.map(Option::unwrap_or_default),
