@@ -1959,8 +1959,9 @@ mod tests {
 
     /// `geometry::accordion_title` under kde-breeze: the header's stated
     /// height a least height, the height automatic, and the header's stated
-    /// padding side by side (kde.md D24: the text's height and 2 above and
-    /// below, at least 20), so a larger text grows the row.
+    /// padding above and below (kde.md D24: the text's height and 2 above and
+    /// below, at least 20), so a larger text grows the row; none left and
+    /// right, where the content's inset is gpui-component's.
     #[test]
     fn an_accordion_title_is_a_least_height_with_its_padding() -> Mapped<()> {
         let r = Theme::preset(Preset::KdeBreeze)
@@ -1975,12 +1976,17 @@ mod tests {
             sides[0].is_some() && sides[2].is_some(),
             "kde-breeze states the header's padding above and below: {sides:?}"
         );
-        let [top, right, bottom, left] = sides.map(|v| v.map(|v| px(v).into()));
+        let [top, _, bottom, _] = sides.map(|v| v.map(|v| px(v).into()));
         let p = &style.padding;
         assert_eq!(
             [p.top, p.right, p.bottom, p.left],
-            [top, right, bottom, left]
+            [top, None, bottom, None]
         );
+        for preset in Preset::ALL {
+            let r = Theme::preset(*preset).resolve(&ThemeContext::light());
+            let p = accordion_title(&r)?.padding;
+            assert_eq!([p.right, p.left], [None, None], "{preset:?}");
+        }
         Ok(())
     }
 

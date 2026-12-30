@@ -645,8 +645,10 @@ builders! {
     /// so the row grows with its text (KDE: the text's height and 2 above and
     /// below, at least 20, kde.md D24, which kde-breeze states by its font:
     /// 22 at KDE's default, kde-more.md K201); `expander.header(NONE).padding`'s
-    /// stated sides, which displace the row's own; and
-    /// `expander.header_label(NONE).color` as its text.
+    /// stated top and bottom, which displace the row's own, its left and
+    /// right staying upstream's `px`, the item's content's too, so that the
+    /// two stand in line ([`widgets::Expander`](crate::widgets::Expander)
+    /// draws all four); and `expander.header_label(NONE).color` as its text.
     ///
     /// The title's colour is carried because upstream sets `foreground` on an
     /// open item's title row one line before the refinement (`:331` → `:332`)

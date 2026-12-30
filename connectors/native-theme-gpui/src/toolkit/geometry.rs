@@ -564,16 +564,19 @@ pub(crate) fn group_box_content_from(c: &CardFrame) -> StyleRefinement {
 }
 
 /// [`crate::geometry::accordion_title`] of the header's height, as a least
-/// height with the height automatic, its stated padding sides and its text
-/// colour.
+/// height with the height automatic, its stated padding above and below
+/// (`padding_sides`: top, right, bottom, left) and its text colour. The
+/// padding left and right stays gpui-component's, the one it insets the
+/// item's content by, so that title and content stand in line.
 pub(crate) fn accordion_title_from(
     height: f32,
     padding_sides: [Option<f32>; 4],
     text: Hsla,
 ) -> StyleRefinement {
+    let [top, _, bottom, _] = padding_sides;
     padding(
         StyleRefinement::default().min_h(px(height)).h_auto(),
-        padding_sides,
+        [top, None, bottom, None],
     )
     .text_color(text)
 }
@@ -3631,13 +3634,14 @@ mod tests {
                 "{at}: the header's height, a least height"
             );
             assert_eq!(title.size.height, Some(gpui::Length::Auto), "{at}");
-            let [top, right, bottom, left] = crate::padding_of(&e.header(WidgetState::NONE));
+            let [top, _, bottom, _] = crate::padding_of(&e.header(WidgetState::NONE));
             let side = |v: Option<f32>| v.map(|v| gpui::DefiniteLength::from(px(v)));
             let p = &title.padding;
             assert_eq!(
                 [p.top, p.right, p.bottom, p.left],
-                [side(top), side(right), side(bottom), side(left)],
-                "{at}: the header's stated padding"
+                [side(top), None, side(bottom), None],
+                "{at}: the header's stated padding above and below, upstream's at the sides, \
+                 which its content keeps too"
             );
             assert_eq!(
                 title.text.color,
