@@ -41,6 +41,19 @@ pub(crate) const HEADER_SHORT_NOTE: (&str, &str) = (
      is taller by the difference (native_theme_egui_widgets::table::Look::header_overrun)",
 );
 
+/// The enabled table's disabled row, the third as the Basic page's list's: a datum.
+pub(crate) const TABLE_DISABLED: usize = 2;
+
+/// What the Widget Info of that row's cells says of a row that cannot be chosen among rows that
+/// can.
+pub(crate) const DISABLED_ROW_NOTE: (&str, &str) = (
+    "the disabled row",
+    "a disabled row is drawn in list.row, list.highlight and list.item_label asked with DISABLED \
+     and never selected; HOVER too under the pointer only where the theme states \
+     list.interaction, else as at rest, as egui hovers no disabled widget \
+     (native_theme_egui_widgets::table::Rows::disabled_row)",
+);
+
 /// The items of the table's context menu, the gpui showcase's context menu's (its `SAMPLE_MENU`):
 /// a group, then, after a separator, one more, and after a second separator a last one.
 pub(crate) const TABLE_MENU: ([&str; 3], &str, &str) =
@@ -72,7 +85,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "table::Table: striped, resizable columns, a selected row (Role::List)",
+        "table::Table: stripes asked for, resizable columns, a selected row, its third row \
+         disabled (Role::List)",
     );
     table(reg, state, ui, true);
     caption(
@@ -221,7 +235,8 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The page's table of [`ROWS`], the row `DemoState::table_selected` selected (where the theme
-/// states Qt's item view, several, kept by the table: `table::Table::selection`), its context menu
+/// states Qt's item view, several, kept by the table: `table::Table::selection`), the row
+/// [`TABLE_DISABLED`] disabled among them (`table::Rows::disabled_row`), its context menu
 /// of [`TABLE_MENU`] opened by a secondary click on a row and by the Menu key at the point the
 /// table gives for it (`table::Look::menu_key_point`: the current cell's centre, as KDE's view,
 /// kde-more.md K1185, K1186); not `enabled`, the same table in a disabled `Ui`, with no menu.
@@ -303,9 +318,24 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                 let Some(&(theme, platform)) = ROWS.get(i) else {
                                     return;
                                 };
+                                let texts = [theme, platform];
+                                if enabled && i == TABLE_DISABLED {
+                                    let _ = rows.disabled_row(row, |row| {
+                                        row.each_col(texts.len(), |row, i| {
+                                            let text = texts.get(i).copied().unwrap_or_default();
+                                            row.col(|ui| {
+                                                list.add(reg, ui, parts.1, |ui| {
+                                                    ui.add(egui::Label::new(text).selectable(false))
+                                                });
+                                                let (what, note) = DISABLED_ROW_NOTE;
+                                                reg.note_last(what, note);
+                                            });
+                                        });
+                                    });
+                                    return;
+                                }
                                 let selected = state.table_selected == Some(i);
                                 let response = rows.row(row, selected, |row| {
-                                    let texts = [theme, platform];
                                     look.each_col(row, texts.len(), |row, i| {
                                         let text = texts.get(i).copied().unwrap_or_default();
                                         // not selectable text: egui's selectable label senses

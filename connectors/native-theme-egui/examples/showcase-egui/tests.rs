@@ -6149,9 +6149,9 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
     for preset in ["adwaita", "kde-breeze"] {
         let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
         let at = harness
-            .query_all_by_label("macos-monterey")
+            .query_all_by_label("windows-11")
             .next()
-            .ok_or("no macos-monterey cell")?
+            .ok_or("no windows-11 cell")?
             .rect()
             .center();
         harness.drag_at(at);
@@ -6162,10 +6162,92 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
         harness.run_steps(3);
         assert_eq!(
             harness.state().demo_state.table_selected,
-            Some(2),
-            "{preset}: the third row chosen"
+            Some(3),
+            "{preset}: the fourth row chosen"
         );
     }
+    Ok(())
+}
+
+/// The Data table shows a disabled row among its enabled ones (`pages::data::TABLE_DISABLED`,
+/// `table::Rows::disabled_row`), under every preset, light and dark: its cells lettered in
+/// `list.item_label(DISABLED)`'s colour, no highlight drawn in it once clicked, which leaves the
+/// row before it chosen; its cells' Widget Info says so, and no other row's.
+#[test]
+fn the_data_table_shows_a_disabled_row() -> Result<(), String> {
+    use crate::pages::data::{DISABLED_ROW_NOTE, ROWS, TABLE_DISABLED};
+    use native_theme::WidgetState as S;
+    let table = |state: S| {
+        native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        })
+    };
+    let (dead, _) = ROWS.get(TABLE_DISABLED).ok_or("no such row")?;
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let at = format!("{preset} {theme:?}");
+            let mut harness = open_page_under(Page::Data, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{at}: no 0.8.0 theme installed"))?;
+            let cells: Vec<(egui::Rect, bool)> = harness
+                .state()
+                .registry
+                .records()
+                .iter()
+                .filter(|r| r.info.kind == "table cell")
+                .map(|r| {
+                    let (what, note) = DISABLED_ROW_NOTE;
+                    let line = (what, note.to_owned());
+                    (r.whole, r.info.not_themeable.contains(&line))
+                })
+                .collect();
+            let noted: Vec<usize> = (0..cells.len()).filter(|&i| cells[i].1).collect();
+            if noted != [2 * TABLE_DISABLED, 2 * TABLE_DISABLED + 1] {
+                wrong.push(format!("{at}: the cells noted disabled are {noted:?}"));
+                continue;
+            }
+            let (cell, _) = cells[2 * TABLE_DISABLED];
+            let before = harness.state().demo_state.table_selected;
+            click_row(&mut harness, cell);
+            if harness.state().demo_state.table_selected != before {
+                wrong.push(format!("{at}: a click chose the disabled row"));
+            }
+            let row = r.list.item_label(table(S::DISABLED));
+            let want = native_theme_egui::state_text_color_of(&row);
+            let shapes = flat_shapes(&harness);
+            let ink = shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == *dead && cell.contains(t.pos) => {
+                    Some(t.override_text_color.unwrap_or(t.fallback_color))
+                }
+                _ => None,
+            });
+            let ink = ink.ok_or_else(|| format!("{at}: {dead} is not painted"))?;
+            let rest = native_theme_egui::text_color_of(&r.list.item_label(table(S::NONE)));
+            // a colour the theme keeps from rest is faded, one of its own is drawn as stated
+            let faded = |c: egui::Color32| c.gamma_multiply(r.colors.disabled_opacity);
+            let want = want.map(|c| if want == rest { faded(c) } else { c });
+            if want.is_some_and(|want| want != ink) {
+                wrong.push(format!("{at}: lettered {ink:?}, not {want:?}"));
+            }
+            let chosen = [S::SELECTED, S::SELECTED | S::UNFOCUSED_VIEW]
+                .map(|s| crate::demo::drawn_state_fill(&r.list.highlight(table(s))));
+            let lit = shapes.iter().any(|shape| match shape {
+                egui::Shape::Rect(s) => {
+                    s.fill.a() > 0
+                        && chosen.contains(&Some(s.fill))
+                        && s.rect.contains(cell.center())
+                        && s.rect.height() < 2.0 * cell.height()
+                }
+                _ => false,
+            });
+            if lit {
+                wrong.push(format!("{at}: the disabled row is drawn chosen"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 
@@ -6194,9 +6276,9 @@ fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> R
     };
     let mut harness = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
     let cell = harness
-        .query_all_by_label("macos-monterey")
+        .query_all_by_label("windows-11")
         .next()
-        .ok_or("no macos-monterey cell")?
+        .ok_or("no windows-11 cell")?
         .rect();
     let at = cell.center();
     assert!(items(&harness).is_empty(), "closed at first");
@@ -6228,7 +6310,7 @@ fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> R
     assert!(items(&harness).is_empty(), "Escape closes it");
     // a click makes the row current; the Menu key then opens the menu at its cell's centre
     click_row(&mut harness, cell);
-    assert_eq!(harness.state().demo_state.table_selected, Some(2));
+    assert_eq!(harness.state().demo_state.table_selected, Some(3));
     harness.key_press(egui::Key::Menu);
     harness.run_steps(3);
     let by_key = items(&harness);
