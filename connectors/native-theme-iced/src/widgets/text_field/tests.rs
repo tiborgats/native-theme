@@ -1492,6 +1492,29 @@ fn click_lands_on_letter_after_scrolling() -> TestResult {
     Ok(())
 }
 
+/// A field without `on_input` takes no focus from a press, over all
+/// presets, and one with it does.
+#[test]
+fn a_press_on_a_disabled_field_gives_it_no_focus() -> TestResult {
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        for enabled in [true, false] {
+            let field: TextField<'_, (), iced::Renderer> = TextField::new(&r, "", "Text")?;
+            let field = if enabled {
+                field.on_input(|_| ())
+            } else {
+                field
+            };
+            let mut window = Window::new(field.width(120.0).into(), Size::new(200.0, 60.0))?;
+            let on = mouse::Cursor::Available(Point::new(40.0, 12.0));
+            let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+            let _ = window.event(press, on);
+            assert_eq!(window.holds_focus(), enabled, "{preset:?}");
+        }
+    }
+    Ok(())
+}
+
 /// The fill's end under the field's opaque line (round 28, item 3, by the
 /// ruling on the fill's end; kde-more.md K215): kde-breeze lays
 /// `input.field`'s line at the centre line, and a TextField's box, its fill

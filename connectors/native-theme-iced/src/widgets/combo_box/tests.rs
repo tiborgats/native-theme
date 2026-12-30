@@ -807,6 +807,9 @@ fn disabled() -> TestResult {
     let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
     let _ = send(&mut window, down, mouse::Cursor::Unavailable);
     assert!(!is_open(&window));
+    // Nor does a press on its text give it the focus.
+    let _ = press(&mut window, Point::new(at.x + 10.0, at.center_y()));
+    assert!(!window.holds_focus());
     Ok(())
 }
 

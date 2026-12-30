@@ -1159,6 +1159,12 @@ where
         let Some(child) = tree.children.first_mut() else {
             return;
         };
+        // iced's text input takes the focus from a press disabled too.
+        let pointer = if self.on_input.is_some() {
+            cursor
+        } else {
+            mouse::Cursor::Unavailable
+        };
         let mut messages = Vec::new();
         let mut inner = Shell::new(&mut messages);
         for event in &events {
@@ -1167,7 +1173,7 @@ where
                 child,
                 event,
                 layout,
-                cursor,
+                pointer,
                 renderer,
                 clipboard,
                 &mut inner,
