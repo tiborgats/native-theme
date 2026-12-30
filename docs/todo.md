@@ -6920,6 +6920,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the capture shows.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). kde-breeze's room is
       built; the key goes at the close-out capture.
+- [ ] [error 0.8.4] iced and egui: a menu is as wide as its widest row, where KDE adds the widest shortcut to the
+      widest label's row (`menu.width_columns`, `kde-more.md` K897; native-theme-gpui does): the showcase's Theme
+      menu under kde-breeze is 186 wide in both and 205 in gpui. As in 0.8.2, so for 0.8.4 (scope ruling
+      2026-12-27); both READMEs' Limits say so until then. Size S each.
 - [ ] [error 0.8.4] (exceptions 203) `chrome.menu.theme.h`: as 189 (the menu's height sums it). Size S;
       checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and

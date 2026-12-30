@@ -781,6 +781,9 @@ egui_extras' own `TableBuilder::striped`.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).
+- A menu of `menu` rows is as wide as its widest row: the room
+  `menu.width_columns` gives the widest shortcut beside the widest label
+  (kde-breeze) is not added.
 - The `menu` rows are `menu.item(NONE).margin`'s top and bottom apart where the
   theme states both, the menu `Ui`'s `Spacing::item_spacing.y` apart otherwise:
   egui's own, unless the application sets it in the menu, to 0 for rows that

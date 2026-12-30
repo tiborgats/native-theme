@@ -2258,7 +2258,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
   draw them, and under `DrawPath::Backdrop` (an application's own bar) the
-  open path's row is still `iced_aw`'s `path` quad. In `widgets::menu`, a
+  open path's row is still `iced_aw`'s `path` quad. In `widgets::menu`, a menu
+  is as wide as its widest row: the room `menu.width_columns` gives the widest
+  shortcut beside the widest label (kde-breeze) is not added. In it, a
   submenu's panel lies `menu.submenu_offset`'s second number below the row
   that opened it, but no higher than its top padding and line above that
   row (`iced_aw` lays a submenu's first entry no higher than the row); a
