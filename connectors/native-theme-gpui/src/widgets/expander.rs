@@ -649,9 +649,11 @@ impl RenderOnce for Expander {
                     Some(indent) => px(indent).into(),
                     None => PADDING_X.into(),
                 };
-                // A block, as upstream's content: its children one beneath
-                // the other and a text broken at the item's width.
+                // A column, as upstream's content stacks: its children one
+                // beneath the other and a text broken at the item's width.
                 let body = div()
+                    .flex()
+                    .flex_col()
                     .map(|body| {
                         if rtl {
                             body.pr(indent)
