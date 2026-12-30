@@ -855,42 +855,42 @@ pub fn native_expander(
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:151",
         ),
         (true, false) => edge_claim(
             "each item's frame",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:447",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:151",
         ),
         (false, false) => edge_claim(
             "frame and the line between items",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:447",
         ),
     };
     let title = stated_claim(
         "title",
         "expander.header_label(NONE).color",
         text_color_of(&r.expander.header_label(WidgetState::NONE)),
-        "native-theme-gpui/widgets/expander.rs:153",
+        "native-theme-gpui/widgets/expander.rs:157",
     )
     .unwrap_or_else(|| {
         claim(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:449",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -917,14 +917,14 @@ pub fn native_expander(
             "arrow",
             "expander.arrow(NONE).color",
             icon_color_of(&r.expander.arrow(WidgetState::NONE)),
-            "native-theme-gpui/widgets/expander.rs:154",
+            "native-theme-gpui/widgets/expander.rs:158",
         )
         .unwrap_or_else(|| {
             claim(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:436",
+                "native-theme-gpui/widgets/expander.rs:449",
             )
         }),
     );
@@ -932,7 +932,7 @@ pub fn native_expander(
         "arrow, hovered",
         "expander.arrow(HOVER).color",
         state_icon_color_of(&r.expander.arrow(WidgetState::HOVER)),
-        "native-theme-gpui/widgets/expander.rs:160",
+        "native-theme-gpui/widgets/expander.rs:164",
     );
     let info = match hovered {
         Some(hovered) => info.color(hovered),
@@ -961,7 +961,7 @@ pub fn native_expander(
             &r.expander.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:174",
+        "native-theme-gpui/widgets/expander.rs:176",
     );
     let info = match hover.read {
         Ok(Some(hover)) => info.color(hover),
@@ -985,7 +985,7 @@ pub fn native_expander(
             &r.expander.container(WidgetState::NONE),
             "expander.container(NONE).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:151",
+        "native-theme-gpui/widgets/expander.rs:155",
     );
     let info = match fill.read {
         Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
