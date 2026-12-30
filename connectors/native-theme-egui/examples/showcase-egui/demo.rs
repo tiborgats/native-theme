@@ -3344,9 +3344,10 @@ fn stated_top_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
     radius.is_finite().then_some(radius)
 }
 
-/// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
-/// meets another tab, as Breeze joins its tabs into one bar round only at its outer ends
-/// (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says whether the tab is
+/// An unselected tab's corners in a bar whose tabs join: `top`'s on the side where the tab ends
+/// the bar, square where it meets another tab, as Breeze joins its tabs into one bar round only
+/// at its outer ends (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says
+/// whether the tab is
 /// the first and the last of the bar in its order, which `rtl` lays from the right.
 pub(crate) fn outer_ends(
     top: egui::CornerRadius,
@@ -4200,7 +4201,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// which keeps every tab the size its padding gives; and a tab is rounded on its two top corners
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
-/// each, an unselected tab only at the bar's outer ends ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
+/// each, an unselected tab only at the bar's outer ends where the tabs join, no gap between them
+/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
 /// theme states no line under the row, so none is drawn there. Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
@@ -4350,7 +4352,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         } else {
                             egui::Sense::click()
                         };
-                        let corners = if selected {
+                        let corners = if selected || gap > 0.0 {
                             top
                         } else {
                             let last = index.checked_add(1) == Some(bar.tabs.len());

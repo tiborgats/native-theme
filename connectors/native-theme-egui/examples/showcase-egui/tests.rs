@@ -25590,6 +25590,67 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
     Ok(())
 }
 
+/// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
+/// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
+/// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.
+#[test]
+fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let (mut wrong, mut apart) = (Vec::new(), Vec::new());
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let harness = open_page_under(Page::Basic, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let rest = r.tab.tab(WidgetState::NONE);
+            let fill = crate::demo::drawn_fill(&rest).filter(|fill| fill.a() > 0);
+            // the scope's: the theme's, else egui's own (macOS states none)
+            let role = native_theme_egui::Role::Tab;
+            let style = scope_style_under(&harness, role, RoleVariant::Normal, theme)?;
+            let radius = style.visuals.widgets.inactive.corner_radius.nw;
+            let Some(fill) = fill.filter(|_| radius > 0) else {
+                continue;
+            };
+            let records = harness.state().registry.records();
+            let middle = records
+                .iter()
+                .find(|r| r.info.element.as_deref() == Some("chrome.page_tabs.buttons"))
+                .ok_or("no second page tab")?;
+            let gap = records
+                .iter()
+                .filter(|r| r.info.kind == middle.info.kind)
+                .map(|r| r.rect.left() - middle.rect.right())
+                .filter(|gap| *gap > -0.5)
+                .fold(f32::INFINITY, f32::min);
+            let joined = gap < 0.5;
+            if !joined {
+                apart.push(preset);
+            }
+            let corners: Vec<_> = flat_shapes(&harness)
+                .iter()
+                .filter_map(as_rect_shape)
+                .filter(|(s, _)| s.fill == fill && near_rect(s.rect, middle.rect))
+                .map(|(s, _)| s.corner_radius)
+                .collect();
+            let right = |c: &egui::CornerRadius| {
+                if joined {
+                    c.nw == 0 && c.ne == 0
+                } else {
+                    c.nw > 0 && c.nw == c.ne
+                }
+            };
+            if corners.is_empty() || !corners.iter().all(right) {
+                wrong.push(format!("{preset} {theme:?}, {gap} apart: {corners:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for preset in ["macos-tahoe", "macos-monterey"] {
+        assert!(apart.contains(&preset), "the case: {apart:?}");
+    }
+    Ok(())
+}
+
 /// In a disabled `Ui` the Basic page's tabs do not look like enabled ones, over every preset,
 /// light and dark: each label is another colour than the enabled tab's, a rule's or the fade's,
 /// and where the theme states neither `colors.disabled_text` (`native_theme_egui::disabled_label`).
