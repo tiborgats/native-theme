@@ -11,7 +11,9 @@ padding is read from its `PartStyle`). The code review's M5
 `styles::expander_frame`, and made `styles::text_editor` frame the field in
 `text_area.border`. What remains is ROADMAP.md's *Full theme geometry in the
 iced connector*, *What remains*, less its `pane_grid::default`, which
-`styles::pane_grid` replaces. The Problem section describes the connector
+`styles::pane_grid` replaces; `styles::container_status`,
+`checkbox_status` and `progress_bar_status` (0.8.3) replace the classes the
+tables below still list for the three widgets. The Problem section describes the connector
 before v0.5.9; the text below is kept as written, with a note at its end on
 the v0.5.9 sizing model.
 

@@ -2670,7 +2670,7 @@ Connectors*). None is open (2026-12-23).
 The three builds the work folder's reviews/design-d-items.md gives core (its *Order*, step 1), the first with
 a part in each connector after core's commit reaches the lanes. Each entry names the ruling's item; the ruling
 holds the options weighed and the tests asked for. Core built all three in 995fcf7d9; items 2 and 18 are closed
-(docs/archive/todo_closed.md), item 19's connectors' part is left.
+(docs/archive/todo_closed.md), and item 19's part is built in all three connectors (checked 2026-12-30).
 
 
 ### Model: Qt's rules the core applies under every theme (the review of gpui round 27)
