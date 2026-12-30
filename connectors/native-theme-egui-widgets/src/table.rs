@@ -382,7 +382,10 @@ impl<'a> Table<'a> {
     /// given, the view holds it while a widget inside the frame (a cell of a table that senses
     /// clicks among them, which takes it when pressed) has egui's focus in an active window, as
     /// the last pass laid it, and a press on its header or its scroll bar gives it the focus;
-    /// where given, that is the application's to do too.
+    /// where given, that is the application's to do too. Where not given and the theme states no
+    /// `list.interaction`, a click gives the view no focus (egui's own model), so its rows are
+    /// `UNFOCUSED_VIEW`'s only where egui knows the focus elsewhere: in an inactive window, while
+    /// a widget outside the frame holds it, or in a disabled view, which can hold none.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = Some(focused);
         self
@@ -1516,6 +1519,13 @@ fn show_themed<R>(
     };
     // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
     let qt = qt_item_view(r);
+    // a click gives a press-only view no focus, so its rows stand in a focused view's look while
+    // no widget of the active window holds egui's
+    let rows_focused = focused
+        || !qt
+            && own_focus
+            && ui.input(|i| i.focused)
+            && ui.memory(egui::Memory::focused).is_none();
     // the current item (kde-more.md K271), kept from pass to pass: the keys move it while a
     // cell of the body or the view's own stop holds egui's focus, a widget inside a cell keeping
     // its own keys; none under egui's own model
@@ -2009,6 +2019,7 @@ fn show_themed<R>(
             stripe: own.table_stripe_fill(),
             striped: striped.unwrap_or(own.table_striped()),
             focused,
+            rows_focused,
             selected_before,
             selected: Cell::new(false),
             header: Cell::new(None),
@@ -3493,6 +3504,8 @@ pub struct Look {
     stripe: egui::Color32,
     striped: bool,
     focused: bool,
+    /// Whether the rows are drawn as a focused view's, else `UNFOCUSED_VIEW` ([`Table::focused`]).
+    rows_focused: bool,
     selected_before: bool,
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
@@ -3901,6 +3914,7 @@ impl Look {
             stripe: v.table_stripe_fill(),
             striped: striped.unwrap_or(v.table_striped()),
             focused: true,
+            rows_focused: true,
             selected_before: false,
             selected: Cell::new(false),
             header: Cell::new(None),
@@ -4985,7 +4999,7 @@ impl Look {
         if !ui.is_enabled() {
             view = view.union(WidgetState::DISABLED);
         }
-        if !self.focused {
+        if !self.rows_focused {
             view = view.union(WidgetState::UNFOCUSED_VIEW);
         }
         // the scope's is a table's focused view's
@@ -5682,7 +5696,7 @@ impl Rows<'_> {
         let mut state = WidgetState::DISABLED;
         if selected {
             state |= WidgetState::SELECTED;
-            if !self.look.focused {
+            if !self.look.rows_focused {
                 state |= WidgetState::UNFOCUSED_VIEW;
             }
         }
@@ -5988,7 +6002,7 @@ impl Rows<'_> {
         }
         // a view without the focus draws its rows from the Inactive group, a hovered one too
         // (kde-more.md K310)
-        if !self.look.focused {
+        if !self.look.rows_focused {
             state = state.union(WidgetState::UNFOCUSED_VIEW);
         }
         let dead = disabled && !self.disabled;

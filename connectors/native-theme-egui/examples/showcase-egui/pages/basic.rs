@@ -2510,6 +2510,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 let dead = i == LIST_DISABLED;
                                 let selected = state.basic_list == Some(i) && !dead;
                                 let focused = state.basic_list_focused;
+                                let lit = demo::rows_focused(ui, focused);
                                 // ringed while the list holds the focus in an active window
                                 let current =
                                     qt && focused && window && state.basic_list_current == Some(i);
@@ -2530,7 +2531,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                             r,
                                             (edges, inner_radius),
                                             &text,
-                                            (selected, focused, current),
+                                            (selected, lit, current),
                                             (row_height, inset, line),
                                             &font,
                                         )
@@ -3047,7 +3048,7 @@ fn in_view(
 /// `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus ([`paint_item_focus`]; kde-more.md
 /// K267: under kde-breeze dark a 1 px #23262a line on an unselected row alone), round the row
 /// less the part's margin: no row of the list carries a leading icon, so the box is the whole
-/// row. `focused`: whether the list held the keyboard focus in the last pass. Its
+/// row. `focused`: whether the rows are a focused list's ([`demo::rows_focused`]). Its
 /// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
 /// property.
 fn list_row(

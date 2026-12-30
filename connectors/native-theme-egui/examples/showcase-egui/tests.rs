@@ -10762,14 +10762,8 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             }
         }
         // the click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
-        // the view is without the focus, and its selected row asks `UNFOCUSED_VIEW` too
-        let focused = l.interaction == Some(native_theme::ListInteraction::QtItemView);
-        let lit_state = if focused {
-            WidgetState::SELECTED
-        } else {
-            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW
-        };
-        let table_lit = l.highlight(query(ListVariant::Table, lit_state));
+        // nothing has the focus, and the selected row is a focused view's too
+        let table_lit = l.highlight(query(ListVariant::Table, WidgetState::SELECTED));
         let mut selected = places[format!("basic.table.row_{}", TABLE_SELECTED + 1).as_str()];
         // its place holds the grid's line under it, its fill does not
         selected.max.y -= list_table(&harness)?.row_stroke.width;
@@ -10872,8 +10866,10 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 (list_lit.clone(), want)
             };
             harness.run_steps(4);
-            // a theme stating it transparent (macos-tahoe) draws none: no corners
-            if dead && drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0) {
+            // a theme stating it transparent (macos-tahoe) draws none: no corners; nor does one
+            // whose list states no interaction (`RowLook::of`)
+            let lights = l.interaction == Some(native_theme::ListInteraction::QtItemView);
+            if dead && (!lights || drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0)) {
                 continue;
             }
             let place = harness.state().registry.places()[id.as_str()];
@@ -12728,21 +12724,8 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .table_selected
                 .ok_or("the Data page selects no row")?;
             // a click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
-            // the view stays without the focus, and a selected row takes
-            // `list.highlight(SELECTED | UNFOCUSED_VIEW)`'s fill where the theme states one
-            let qt_view = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
-            let selected_fill = |row: usize| {
-                let unfocused = native_theme::ListQuery::new(
-                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
-                )
-                .variant(native_theme::ListKind {
-                    variant: ListVariant::Table,
-                    alternate: row % 2 == 1,
-                });
-                let own = crate::demo::drawn_fill(&r.list.highlight(unfocused));
-                own.filter(|_| !qt_view)
-                    .unwrap_or(visuals.table_selected_row_fill())
-            };
+            // it gives no focus, and nothing else has it, so the rows are a focused view's too
+            let selected_fill = visuals.table_selected_row_fill();
             // the table focused: its selected row clicked again
             let selected_row = cells
                 .get(selected * columns + columns - 1)
@@ -12753,7 +12736,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected row",
                 row(selected),
-                selected_fill(selected),
+                selected_fill,
                 ([square, square], false),
             ));
             // The last row, neither striped nor selected at rest: under the pointer, then
@@ -12796,7 +12779,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected last row",
                 row(last),
-                selected_fill(last),
+                selected_fill,
                 ([square, square], false),
             ));
         }
@@ -25646,6 +25629,70 @@ fn the_edit_switchs_fill_and_text_have_one_source() -> Result<(), String> {
     }
     let material = native_theme::Preset::Material3;
     assert!(own.contains(&material), "the case: {own:?}");
+    Ok(())
+}
+
+/// The Basic page's list draws its selected row a focused view's where the theme states no
+/// `list.interaction`, since egui gives it no focus at a click, and `UNFOCUSED_VIEW`'s while
+/// another widget has the focus and in an inactive window (`demo::rows_focused`); under kde-breeze
+/// it is `UNFOCUSED_VIEW`'s until a press focuses it.
+#[test]
+fn a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere() -> Result<(), String>
+{
+    use crate::pages::basic::list_query;
+    use native_theme::{ListVariant, WidgetState as S};
+    let (mut wrong, mut told_apart) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut harness = open_page_under(Page::Basic, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let selected = harness.state().demo_state.basic_list.ok_or("no row")?;
+            let row = format!("basic.list.row_{}", selected + 1);
+            let asked = |view: S| {
+                let q = list_query(ListVariant::Plain, S::SELECTED | view);
+                crate::demo::drawn_state_fill(&r.list.highlight(q)).filter(|fill| fill.a() > 0)
+            };
+            let (held, left) = (asked(S::NONE), asked(S::UNFOCUSED_VIEW));
+            let plain = r.list.interaction.is_none();
+            told_apart += usize::from(plain && held != left);
+            for case in ["at rest", "another widget focused", "an inactive window"] {
+                match case {
+                    "another widget focused" => {
+                        let other = basic_tabs(&harness).first().map(|tab| tab.0);
+                        let other = other.ok_or("no tab")?;
+                        harness.ctx.memory_mut(|m| m.request_focus(other));
+                    }
+                    "an inactive window" => {
+                        if let Some(focused) = harness.ctx.memory(egui::Memory::focused) {
+                            harness.ctx.memory_mut(|m| m.surrender_focus(focused));
+                        }
+                        harness.input_mut().focused = false;
+                    }
+                    // the page's focused field gives its focus up
+                    _ => harness.ctx.memory_mut(egui::Memory::stop_text_input),
+                }
+                harness.run_steps(3);
+                let want = if plain && case == "at rest" {
+                    held
+                } else {
+                    left
+                };
+                let place = place_of(&harness, &row);
+                let fills: Vec<egui::Color32> = flat_shapes(&harness)
+                    .iter()
+                    .filter_map(as_rect_shape)
+                    .filter(|(s, _)| place.expand(0.5).contains_rect(s.rect) && s.fill.a() > 0)
+                    .map(|(s, _)| s.fill)
+                    .collect();
+                if want.is_some_and(|want| !fills.contains(&want)) {
+                    wrong.push(format!("{preset} {theme:?}, {case}: {want:?} in {fills:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(told_apart > 0, "no preset states the two apart");
     Ok(())
 }
 

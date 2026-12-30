@@ -167,6 +167,99 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
+/// A selected row's fill and text, over every preset, light and dark: where the theme states no
+/// `list.interaction` a click gives the table no focus, so the row is a focused view's before and
+/// after one, and `UNFOCUSED_VIEW`'s while another widget has the focus, in an inactive window
+/// and where the application says the view has not the focus ([`Table::focused`]); where it
+/// states one, a view no click focused yet is `UNFOCUSED_VIEW`'s and a click focuses it.
+#[test]
+fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> TestResult {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Rest,
+        Clicked,
+        Beside,
+        Inactive,
+        Told,
+    }
+    let (mut wrong, mut told_apart) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for case in [
+                Case::Rest,
+                Case::Clicked,
+                Case::Beside,
+                Case::Inactive,
+                Case::Told,
+            ] {
+                let ctx = installed_still(&NtTheme::preset(preset));
+                ctx.set_theme(scheme);
+                let shown = |mut input: egui::RawInput| {
+                    input.focused = case != Case::Inactive;
+                    let (mut d, mut beside) = (Drawn::default(), None);
+                    let out = pass(&ctx, input, |ui| {
+                        beside = Some(ui.button("Beside").id);
+                        let mut t = Table::new(ui);
+                        if case == Case::Told {
+                            t = t.focused(false);
+                        }
+                        table(t, None, Some(2), &mut d);
+                    });
+                    (out, d, beside)
+                };
+                let _ = shown(idle());
+                let (_, d, beside) = shown(idle());
+                let row = d.rows.get(2).ok_or("the third row")?.rect;
+                match case {
+                    Case::Clicked => {
+                        let at = row.right_center() - egui::vec2(10.0, 0.0);
+                        let _ = shown(pointer(at, true));
+                        let _ = shown(pointer(at, false));
+                        let _ = shown(moved(egui::pos2(500.0, 500.0)));
+                    }
+                    Case::Beside => {
+                        ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
+                    }
+                    Case::Rest | Case::Inactive | Case::Told => {}
+                }
+                let _ = shown(idle());
+                let (out, ..) = shown(idle());
+                let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+                let r = atlas.resolved(&ctx).ok_or("no theme")?;
+                let lit =
+                    case == Case::Clicked || case == Case::Rest && r.list.interaction.is_none();
+                let asked = |state: S| {
+                    let fill = reads::fill_of(&r.list.highlight(q(state, false)), "a row's fill");
+                    let ink = reads::text_color_of(&r.list.item_label(q(state, false)));
+                    (fill.ok().flatten(), ink)
+                };
+                let (focused, left) = (asked(S::SELECTED), asked(S::SELECTED | S::UNFOCUSED_VIEW));
+                told_apart += usize::from(focused != left && r.list.interaction.is_none());
+                let (fill, ink) = if lit { focused } else { left };
+                let at = format!("{preset:?} {scheme:?} {case:?}");
+                // the fills over the row's middle, a theme's inset or a rounding to device pixels
+                // aside
+                let fills: Vec<egui::Color32> = rects(&out)
+                    .into_iter()
+                    .filter(|r| row.expand(1.0).contains_rect(r.rect))
+                    .filter(|r| r.rect.contains(row.center()))
+                    .map(|r| r.fill)
+                    .collect();
+                if fill.is_some_and(|fill| fill.a() > 0 && !fills.contains(&fill)) {
+                    wrong.push(format!("{at}: {fill:?} is not in {fills:?}"));
+                }
+                let drawn = lettered(&out, "row 2")?;
+                if ink.is_some_and(|ink| ink != drawn) {
+                    wrong.push(format!("{at}: lettered {drawn:?}, not {ink:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(told_apart > 0, "no preset states the two apart");
+    Ok(())
+}
+
 /// K212 and the press on a header: the view takes the focus at the press on its header or its
 /// scroll bar and keeps it after the release beside them, its handle the focused view's; an
 /// arrow key goes on to its rows, and a row that has the focus keeps it through a press on the

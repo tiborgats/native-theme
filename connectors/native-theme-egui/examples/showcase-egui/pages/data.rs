@@ -193,15 +193,16 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
             ui.vertical(|ui| {
                 ui.set_width(CHECK_LIST_WIDTH);
                 // the list holds the focus while one of its rows does, as the last pass laid
-                // them: its rows unfocused otherwise (kde-more.md K1007)
+                // them: its rows unfocused otherwise (kde-more.md K1007; `demo::rows_focused`)
                 let focus_id = egui::Id::unique("data/check_list/focused");
                 let was = ui.data(|d| d.get_temp::<bool>(focus_id).unwrap_or(false));
+                let lit = demo::rows_focused(ui, was);
                 let mut holds = false;
                 for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks.iter_mut()).enumerate() {
                     let row = list.add(reg, ui, "checkable list row", |ui| {
                         let row = CheckRow::new(checked, *words)
                             .selected(*selected == Some(at))
-                            .view_focused(was);
+                            .view_focused(lit);
                         ui.add_enabled(at != 2, row)
                     });
                     holds |= row.has_focus();

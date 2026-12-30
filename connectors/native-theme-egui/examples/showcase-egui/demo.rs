@@ -2403,6 +2403,16 @@ pub(crate) fn value<T>(
     atlas.shown(ui.ctx()).map(build)
 }
 
+/// Whether the rows of a list the showcase paints itself are drawn as a focused list's, `holds`
+/// whether one of them has egui's focus, as `table::Table`'s are (`Table::focused`): where the
+/// theme states `list.interaction` a press gives the list the focus, so while it has it; where it
+/// states none egui gives none at a click, so unless the window is inactive or another widget
+/// has the focus.
+pub(crate) fn rows_focused(ui: &egui::Ui, holds: bool) -> bool {
+    let stated = value(ui, |r| r.list.interaction).flatten().is_some();
+    holds || !stated && ui.input(|i| i.focused) && ui.memory(egui::Memory::focused).is_none()
+}
+
 /// One of the four layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
 /// `container_margin`, `window_margin` or `section_gap`), as `build` reads it from the theme's
 /// layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
