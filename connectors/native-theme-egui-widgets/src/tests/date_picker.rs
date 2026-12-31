@@ -645,6 +645,59 @@ fn no_value_where_the_date_does_not_exist() {
     assert!(first.day(Date::MIN).is_ok());
 }
 
+/// Over every preset, light and dark, the calendar's rows are no lower than egui's own
+/// (`Spacing::interact_size`) where the theme states neither their height nor a list row's upper
+/// and lower padding, and no part of it touches the panel's sides: the field and the weeks stand
+/// a padding stated by the theme from them, else egui's own menu margin.
+#[test]
+fn the_calendar_is_not_squeezed() -> TestResult {
+    use native_theme_egui::padding_of;
+    let own = egui::Style::default().spacing;
+    let (mut wrong, mut bare) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in SCHEMES {
+            let case = format!("{preset:?} {scheme:?}");
+            let picker = Picker::open(&theme, scheme, TODAY);
+            let r = resolved(&theme, scheme);
+            let (cell, _) = picker.day(TODAY)?;
+            let [top, _, bottom, _] = padding_of(&r.list.row(WidgetState::NONE));
+            if r.calendar.cell_min_height.is_none() && top.and(bottom).is_none() {
+                bare.push(preset);
+                if cell.height() < own.interact_size.y {
+                    wrong.push(format!("{case}: a row {} high", cell.height()));
+                }
+            }
+            let fill = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "test")?;
+            let fill = fill.or(native_theme_egui::fill_of(&r.popover.panel, "test")?);
+            let fill = fill.ok_or("no panel fill")?;
+            let panel = rects(&picker.out)
+                .into_iter()
+                .filter(|s| s.fill == fill && s.rect.contains(cell.center()))
+                .map(|s| s.rect)
+                .max_by(|a, b| a.area().total_cmp(&b.area()))
+                .ok_or_else(|| format!("{case}: no panel"))?;
+            let [_, right, _, left] = padding_of(&r.menu.panel(WidgetState::NONE));
+            let least = |side: Option<f32>| side.unwrap_or(f32::from(own.menu_margin.left));
+            for (node, rect) in picker.nodes() {
+                let within = rect.is_positive() && panel.expand(1.0).contains_rect(rect);
+                if !within || rect.width() > panel.width() - 1.0 {
+                    continue;
+                }
+                let gaps = [rect.left() - panel.left(), panel.right() - rect.right()];
+                let short = gaps[0] < least(left) - 1.0 || gaps[1] < least(right) - 1.0;
+                if short {
+                    wrong.push(format!("{case}: {:?} {gaps:?}", node.label()));
+                }
+            }
+        }
+    }
+    wrong.sort();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(bare.contains(&Preset::Material3), "the case: {bare:?}");
+    Ok(())
+}
+
 #[test]
 fn the_cell_does_not_grow_hovered_or_chosen() -> TestResult {
     let mut picker = Picker::open(&breeze(), egui::Theme::Light, TODAY);
