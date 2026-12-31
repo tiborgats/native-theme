@@ -46,7 +46,9 @@ pub(crate) struct Look {
     /// The colour of the content's text; `None` where the part states none.
     pub(crate) text: Option<Color>,
     /// The stroke's colour is the one iced is handed, already laid over the
-    /// fill ([`Look::of_style`]): a translucent one lies on no fill.
+    /// fill ([`Look::of_style`]). Under Qt's raster rule a translucent one
+    /// lies on no fill; under none the fill and the stroke are iced's one
+    /// quad ([`paint_part`]).
     given: bool,
     /// The opacity the whole part is drawn at ([`Look::at_opacity`]): 1 but
     /// for a disabled part its theme dims.
@@ -176,6 +178,9 @@ impl Look {
     /// colour iced is handed holds the fill already where it is translucent,
     /// and the fill ends at its inner edge; under an opaque one, which is
     /// the line as stated, the fill ends where the line's alignment says.
+    /// Under no raster rule such a line over no inner shadow is one quad with
+    /// its fill, which ends where iced ends it: at the line's inner edge on
+    /// `wgpu`, under the whole line on `tiny-skia`.
     fn fill_insets(&self) -> [f32; 4] {
         match &self.line {
             Some(Lines::Uniform {

@@ -295,9 +295,10 @@ fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
 
 /// Under a theme without a raster rule of its own (every bundled preset but
 /// kde-breeze) a button's fill and line are iced's one quad of its style,
-/// pixel for pixel as an iced container of that style, at scale 1 and at 1.5:
-/// macos-monterey dark's translucent line of half a pixel alike on all four
-/// sides, no darker dot in the round corners of windows-11's default button.
+/// pixel for pixel as an iced container of that style, at scale 1 and at 1.5,
+/// on either renderer (`ICED_TEST_BACKEND`): macos-monterey dark's
+/// translucent line of half a pixel alike on all four sides, no darker dot in
+/// the round corners of windows-11's default button.
 #[test]
 fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
     let (mut wrong, mut seen) = (Vec::new(), Vec::new());
@@ -350,6 +351,27 @@ fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
                             ..iced_widget::container::Style::default()
                         });
                     let want = Window::new(on_ground(quad.into()), SIZE)?.shot(scale);
+                    let monterey = (preset, context.scheme)
+                        == (Preset::MacosMonterey, native_theme::Scheme::Dark);
+                    if monterey && status == Status::Active && scale == 1.0 {
+                        // The outermost pixel in the middle of each side,
+                        // where no round corner reaches.
+                        let (left, top) = (b.x.round(), b.y.round());
+                        let right = (b.x + b.width).round() - 1.0;
+                        let bottom = (b.y + b.height).round() - 1.0;
+                        let (x, y) = (b.center_x(), b.center_y());
+                        let sides = [(x, top), (right, y), (x, bottom), (left, y)]
+                            .map(|(x, y)| window.pixel(&got, scale, x as u32, y as u32));
+                        let [first, others @ ..] = &sides;
+                        // Alike but for a step of the renderer's rounding.
+                        let alike = |side: &Option<[u8; 3]>| match (side, first) {
+                            (Some(a), Some(b)) => a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1),
+                            _ => false,
+                        };
+                        if !others.iter().all(alike) {
+                            wrong.push(format!("{name}: sides {sides:?}"));
+                        }
+                    }
                     let apart = (got.chunks(4).zip(want.chunks(4)))
                         .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1))
                         .count();

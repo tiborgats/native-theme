@@ -6992,6 +6992,38 @@ fn a_right_press_on_a_row_chooses_it_and_opens_the_context_menu() -> TestResult 
     Ok(())
 }
 
+/// Under no raster rule a menu's panel, its fill and line, is iced's one quad
+/// of its style, under every preset.
+#[test]
+fn a_panels_fill_and_line_are_iceds_one_quad() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let edge = Rectangle::new(Point::new(3.0, 3.0), Size::new(90.0, 60.0));
+    let mut seen = 0;
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let look = menu_look(&r)?;
+            let style = crate::toolkit::styles::aw::menu_from(&look.source)(
+                &Theme::Light,
+                iced_aw::style::Status::Active,
+            );
+            let (line, fill) = (style.menu_border, style.menu_background);
+            if look.panel_inset.is_some() || line.width == 0.0 || fill == line.color.into() {
+                continue;
+            }
+            seen += 1;
+            let mut recorder = Recorder::default();
+            paint_panel(&mut recorder, &Theme::Light, &look, edge);
+            let one = (recorder.0.iter())
+                .filter(|(quad, own)| quad.bounds == edge && quad.border == line && *own == fill)
+                .count();
+            assert_eq!(one, 1, "{preset:?} {:?}: {:?}", context.scheme, recorder.0);
+        }
+    }
+    assert!(seen > 0, "a preset lines its menus");
+    Ok(())
+}
+
 /// K300 with K705: two right presses in one batch of events, as iced's
 /// runtime hands a batch to the window's widgets alone where no menu was open
 /// at its start (iced_runtime 0.14.0 `UserInterface::update`). The first

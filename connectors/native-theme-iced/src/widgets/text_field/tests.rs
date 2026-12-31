@@ -621,6 +621,26 @@ fn icy(
     Ok(Element::new(change(input)))
 }
 
+/// Under a theme without a raster rule of its own a field's fill and line are
+/// iced's one quad: the field is drawn pixel for pixel as iced's own.
+#[test]
+fn a_fields_fill_and_line_are_iceds_one_quad() -> TestResult {
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            if r.layout.raster_rule.is_some() {
+                continue;
+            }
+            for scale in [1.0, 1.5] {
+                let ours = Window::new(ours(&r, "", |f| f)?, SIZE)?.shot(scale);
+                let icy = Window::new(icy(&r, "", |f| f)?, SIZE)?.shot(scale);
+                assert!(ours == icy, "{preset:?} {:?} at {scale}", context.scheme);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `element`, focused (its cursor at the end of its value), the graphemes
 /// `selected` selected, and redrawn now, drawn at `scale`.
 fn focused_shot(
