@@ -1262,7 +1262,8 @@ fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bo
 /// The scroll bar of a sidebar whose items pass its height stands at the
 /// panel's edge, inside its line, not inside its padding, enabled and
 /// disabled, in every preset, light and dark and in both directions; the
-/// first item keeps the panel's padding round it, and the last one below it.
+/// first item keeps the panel's padding round it, and the last one below it,
+/// at rest and brought into view by the keys.
 #[gpui::test]
 fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
     let mut faults = Vec::new();
@@ -1325,7 +1326,7 @@ fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
                 let rem = cx.update(|window, _| f32::from(window.rem_size()));
                 // gpui-component's `p_3`.
                 let own = if own_rows { 0.75 * rem } else { 0.0 };
-                let [above, after, _, before] =
+                let [above, after, below, before] =
                     crate::padding_of(&container).map(|side| px(side.unwrap_or(own)));
                 let (from, want) = if rtl {
                     (side.right() - item.right(), right + after)
@@ -1335,6 +1336,27 @@ fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
                 let down = item.top() - side.top();
                 if (down - above).abs() > px(0.6) || (from - want).abs() > px(0.6) {
                     faults.push(format!("{what}: the item {from}, {down} inside the panel"));
+                }
+                if disabled {
+                    continue;
+                }
+                // End shows the last item with the panel's padding under it,
+                // Home the first one with the padding over it again.
+                cx.simulate_keystrokes("tab");
+                focus_next(cx);
+                settle(cx);
+                activate_key(cx, "end");
+                settle(cx);
+                settle(cx);
+                let last = side.bottom() - bounds(cx, "native-sidebar-item-11").bottom();
+                activate_key(cx, "home");
+                settle(cx);
+                settle(cx);
+                let first = bounds(cx, "native-sidebar-item-0").top() - side.top();
+                if (last - below).abs() > px(0.6) || (first - above).abs() > px(0.6) {
+                    faults.push(format!(
+                        "{what}: {last} under the last item after End, {first} over the first after Home"
+                    ));
                 }
             }
         }
