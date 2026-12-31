@@ -2425,8 +2425,15 @@ where
             } else if qt.is_none() {
                 *qt = Some(bounding::text_width(plain.raw(), scale));
             }
-            widest = widest.max(plain.min_width());
-            widest_qt = widest_qt.max(qt.flatten().unwrap_or_else(|| plain.min_width()));
+            // In a face Qt's measure cannot be read from, whole pixels all
+            // the same: the list, a popup on whole pixels, ends where the
+            // field does.
+            let own = match self.look.whole_pixels {
+                true => plain.min_width().ceil(),
+                false => plain.min_width(),
+            };
+            widest = widest.max(own);
+            widest_qt = widest_qt.max(qt.flatten().unwrap_or(own));
         }
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };
