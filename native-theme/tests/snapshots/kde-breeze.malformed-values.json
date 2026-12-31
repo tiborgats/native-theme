@@ -7404,6 +7404,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "segment": {
             "stroke": {
               "width": 1.0,
@@ -7565,6 +7568,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#fcfcfc"
