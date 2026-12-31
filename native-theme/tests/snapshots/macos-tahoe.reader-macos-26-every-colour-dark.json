@@ -370,6 +370,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "body": {
             "fill": "#ffffff14",
             "stroke": "none"
@@ -378,6 +381,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "body": {
             "fill": "#ffffff2a",
@@ -394,6 +400,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "flat",
           "body": {
             "fill": "none"
@@ -402,6 +411,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "flat",
           "body": {
@@ -420,6 +432,9 @@
           "states": [
             "pressed",
             "checked"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "body": {
             "fill": "srgb(0.12690195, 0.817098, 0.13380392, 1)"
@@ -467,6 +482,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "flat",
           "body": {
             "stroke": "none"
@@ -475,6 +493,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "flat",
           "body": {
@@ -499,6 +520,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#ffffffd8"
           }
@@ -506,6 +530,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#ffffffd8"
@@ -521,6 +548,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "flat",
           "label": {
             "color": "#ffffff8c"
@@ -529,6 +559,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "flat",
           "label": {
@@ -627,6 +660,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "field": {
             "stroke": {
               "width": 0.5,
@@ -637,6 +673,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "field": {
             "fill": "#1e1e1e",
@@ -664,6 +703,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "text": {
             "color": "#ffffff"
           }
@@ -671,6 +713,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "text": {
             "color": "#ffffff"
@@ -723,6 +768,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "field": {
             "stroke": {
               "width": 0.5,
@@ -733,6 +781,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "field": {
             "fill": "#1e1e1e",
@@ -760,6 +811,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "text": {
             "color": "#ffffff"
           }
@@ -767,6 +821,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "text": {
             "color": "#ffffff"
@@ -824,6 +881,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "indicator": {
             "fill": "#ffffff19",
             "stroke": {
@@ -835,6 +895,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "indicator": {
             "fill": "#ffffff30",
@@ -898,6 +961,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "checkmark": {
             "color": "#07cf0e"
           }
@@ -905,6 +971,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "checkmark": {
             "color": "#07cf0e"
@@ -975,6 +1044,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "indicator": {
             "fill": "#ffffff19",
             "stroke": {
@@ -986,6 +1058,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "indicator": {
             "fill": "#ffffff30",
@@ -1057,6 +1132,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "dot": {
             "fill": "#07cf0e"
           }
@@ -1064,6 +1142,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "dot": {
             "fill": "#07cf0e"
@@ -1133,6 +1214,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "track": {
             "fill": "#ffffff19"
           }
@@ -1140,6 +1224,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "track": {
             "fill": "#fafafa31"
@@ -1228,6 +1315,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#01c902"
           }
@@ -1236,6 +1326,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#01c902"
           }
@@ -1243,6 +1336,9 @@
         {
           "states": [
             "checked"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#01c902"
@@ -1479,6 +1575,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "thumb": {
             "fill": "#ffffff91"
           }
@@ -1486,6 +1585,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "thumb": {
             "fill": "#ffffff91"
@@ -1519,6 +1621,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "tab": {
             "fill": "#ffffff13"
           }
@@ -1528,6 +1633,7 @@
             "pressed"
           ],
           "not_states": [
+            "disabled",
             "selected"
           ],
           "tab": {
@@ -1560,6 +1666,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#01c902"
           }
@@ -1567,6 +1676,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#01c902"
@@ -1626,6 +1738,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item": {
             "fill": "#0cd418"
           }
@@ -1647,6 +1762,9 @@
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#ffffff"
@@ -1754,6 +1872,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "highlight": {
             "fill": "#00000000"
           }
@@ -1761,6 +1882,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "highlight": {
             "fill": "#0cd418"
@@ -1891,6 +2015,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item": {
             "fill": "#00000000"
           }
@@ -1898,6 +2025,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item": {
             "fill": "#0cd418"
@@ -1929,6 +2059,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "item_label": {
             "color": "#ffffff"
           }
@@ -1936,6 +2069,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "item_label": {
             "color": "#07cf0e"
@@ -1985,6 +2121,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button": {
             "fill": "#393939"
           }
@@ -1992,6 +2131,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button": {
             "fill": "#484848"
@@ -2032,6 +2174,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_label": {
             "color": "#ebebeb"
           }
@@ -2039,6 +2184,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button_label": {
             "color": "#ececec"
@@ -2057,6 +2205,9 @@
             "hover",
             "checked"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_label": {
             "color": "#ffffff"
           }
@@ -2065,6 +2216,9 @@
           "states": [
             "pressed",
             "checked"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button_label": {
             "color": "#ffffff"
@@ -2090,6 +2244,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_icon": {
             "color": "#ebebeb"
           }
@@ -2107,6 +2264,9 @@
             "hover",
             "checked"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_icon": {
             "color": "#ffffff"
           }
@@ -2115,6 +2275,9 @@
           "states": [
             "pressed",
             "checked"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button_icon": {
             "color": "#ffffff"
@@ -2237,6 +2400,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#ffffffd8"
           }
@@ -2244,6 +2410,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#ffffffd8"
@@ -2308,6 +2477,7 @@
             "pressed"
           ],
           "not_states": [
+            "disabled",
             "selected"
           ],
           "segment": {
@@ -2319,6 +2489,7 @@
             "hover"
           ],
           "not_states": [
+            "disabled",
             "selected"
           ],
           "segment": {
@@ -2330,6 +2501,7 @@
             "pressed"
           ],
           "not_states": [
+            "disabled",
             "selected"
           ],
           "segment": {
@@ -2362,6 +2534,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#01c902"
           }
@@ -2369,6 +2544,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#01c902"
@@ -2417,6 +2595,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "header": {
             "fill": "#00000000"
           }
@@ -2424,6 +2605,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "header": {
             "fill": "#00000000"
@@ -2447,6 +2631,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "header_label": {
             "color": "#01c902"
           }
@@ -2454,6 +2641,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "header_label": {
             "color": "#01c902"
@@ -2624,6 +2814,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "handle": {
             "fill": "#00000000"
           }
@@ -2631,6 +2824,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "handle": {
             "fill": "#00000000"
@@ -2656,6 +2852,9 @@
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "container": {
             "fill": "#00000000"
