@@ -11500,8 +11500,9 @@ fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
 
 /// The cells of a selected column are lettered as a selected row's, in
 /// `list.item_label(SELECTED)`, and the other columns' as before, in every
-/// preset whose table selects a column. Read in the GPUI Fast form, which
-/// paints glyphs under [`PaintedGlyphs`].
+/// preset whose table selects a column; a disabled row's in it are lettered
+/// at `DISABLED` with `SELECTED` for the column's fill. Read in the GPUI Fast
+/// form, which paints glyphs under [`PaintedGlyphs`].
 #[cfg(all(feature = "gpui-fast", feature = "widgets"))]
 #[gpui::test]
 fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
@@ -11520,7 +11521,7 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
             .iter()
             .all(|(x, y)| (x - y).abs() <= 1.5 / 255.0)
     };
-    let mut told = 0;
+    let (mut told, mut faults) = (0, Vec::new());
     for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         use_light_preset(&mut cx, &showcase, preset);
         let label = theme(&mut cx, &showcase).map(|r| {
@@ -11567,7 +11568,82 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
                 "{preset}, column {column}: {inks:?}, not {want:?}"
             );
         }
+        // The disabled row's cell in that column, on the same fill.
+        let off = WidgetState::DISABLED | WidgetState::SELECTED;
+        let looks = theme(&mut cx, &showcase).and_then(|r| {
+            let query = |state: WidgetState| {
+                ListQuery::new(state).variant(ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                })
+            };
+            let colour = |fill: Option<gpui::Hsla>| {
+                let c = gpui::Rgba::from(fill?);
+                Some(native_theme::Color::new(c.r, c.g, c.b, c.a))
+            };
+            let fill = colour(drawn_fill(&r.list.highlight(query(WidgetState::SELECTED))))?;
+            let window = r.colors.window.background?;
+            let ground = colour(drawn_fill(&r.list.container(WidgetState::NONE)))
+                .map_or(window, |c| c.composite_over(window));
+            let label = |state| r.list.item_label(query(state)).color;
+            Some((
+                fill.composite_over(ground),
+                ground,
+                [off, WidgetState::DISABLED, WidgetState::NONE].map(label),
+                r.colors.disabled_opacity,
+            ))
+        });
+        let Some((fill, ground, [label, resting, enabled], opacity)) = looks else {
+            faults.push(format!("{preset}: no fill of a selected column"));
+            continue;
+        };
+        let row = bounds_of(&mut cx, "data-table-row-3");
+        let head = bounds_of(&mut cx, HEAD_CELLS[1]);
+        let inks = cx.update(|window, _| {
+            let s = window.scale_factor();
+            let (row, head) = (row.scale(s), head.scale(s));
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(b, _)| {
+                    (row.top()..row.bottom()).contains(&b.origin.y)
+                        && (head.left()..head.right()).contains(&b.origin.x)
+                })
+                .map(|(_, colour)| gpui::Rgba::from(colour))
+                .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a))
+                .collect::<Vec<_>>()
+        });
+        assert!(!inks.is_empty(), "{preset}: the disabled cell has no text");
+        let contrast = |ink: native_theme::Color, on: native_theme::Color| {
+            ink.composite_over(on).contrast_ratio(on)
+        };
+        let least = inks
+            .iter()
+            .map(|ink| contrast(*ink, fill))
+            .fold(f32::INFINITY, f32::min);
+        println!("{preset}: a disabled cell of a selected column, contrast {least:.2}");
+        // A disabled colour of the theme's own is final; else its opacity
+        // fades the label over the fill, or its disabled text's colour is
+        // kept off a fill it could hardly be read on.
+        let ruled = resting != enabled;
+        if ruled || opacity < 1.0 {
+            let opacity = if ruled { 1.0 } else { opacity };
+            let want = label.mul_alpha(opacity).composite_over(fill);
+            let same = |ink: &native_theme::Color| {
+                let ink = ink.composite_over(fill);
+                [(ink.r, want.r), (ink.g, want.g), (ink.b, want.b)]
+                    .iter()
+                    .all(|(a, b)| (a - b).abs() <= 1.5 / 255.0)
+            };
+            if !inks.iter().all(same) {
+                faults.push(format!("{preset}, disabled: {inks:?}, not {want:?}"));
+            }
+        } else if least < 2.0 && least < 0.9 * contrast(resting, ground) {
+            faults.push(format!(
+                "{preset}, disabled: {inks:?} on {fill:?}, {least:.2}"
+            ));
+        }
     }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     assert!(told > 0, "precondition: a theme letters them apart");
     drop(cx);
     app.run_until_parked();

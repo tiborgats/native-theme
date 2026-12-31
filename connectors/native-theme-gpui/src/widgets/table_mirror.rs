@@ -2362,6 +2362,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
+            column: self.followed.get() == TableSelection::Column(col_ix),
             chosen: selected,
             cells: self.cells.get(),
             press,

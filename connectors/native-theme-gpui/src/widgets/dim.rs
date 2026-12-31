@@ -93,6 +93,22 @@ impl Dim {
         self
     }
 
+    /// [`Dim::on`] of a disabled label on a `part` drawn as an enabled one, a
+    /// table's selected column across a disabled row: nothing fades its fill,
+    /// so the label is faded over that.
+    pub(super) fn on_enabled(
+        self,
+        state: WidgetState,
+        ground: Option<Color>,
+        part: impl Fn(WidgetState) -> PartStyle,
+    ) -> Self {
+        let enabled = |state: WidgetState| part(state.difference(WidgetState::DISABLED));
+        Self {
+            under: None,
+            ..self.on(state, ground, enabled)
+        }
+    }
+
     /// `own`, a label's or a mark's colour, as `opacity` dims it: at it, or
     /// on a part whose opaque fill it dims too ([`Dim::on`]) the opaque
     /// colour that gives over the part's ground.

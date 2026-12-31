@@ -106,6 +106,8 @@ pub(super) struct CurrentCell {
     pub(super) current: bool,
     /// Whether its row is disabled ([`super::TableSource::row_disabled`]).
     pub(super) disabled: bool,
+    /// Whether its column is the one its table selects.
+    pub(super) column: bool,
     /// Whether its table selects it, or its row in a table that selects
     /// rows, which then draws no hover on it.
     pub(super) chosen: bool,
@@ -258,6 +260,20 @@ pub(super) struct OffRows {
     /// `DISABLED` and `HOVER`, `list.highlight`'s fill and line there.
     hover_text: [Option<Hsla>; 2],
     hover: [CellHover; 2],
+    /// Its cell in the view's selected column, in a view with and without
+    /// the focus.
+    column: [OffColumn; 2],
+}
+
+/// What a disabled row's cell draws in its view's selected column, whose
+/// fill, an enabled one's, runs through it: `list.item_label` with
+/// `DISABLED` and `SELECTED` on that fill, and under the pointer with
+/// `HOVER` too, `list.highlight`'s fill and line there.
+#[derive(Clone, Copy, Debug, Default)]
+struct OffColumn {
+    text: Option<Hsla>,
+    hover_text: Option<Hsla>,
+    hover: CellHover,
 }
 
 /// A header section's title: `list.header_label`'s colour and weight,
@@ -547,7 +563,21 @@ impl TableLook {
                 alternate: crate::fill_of(&l.row(table(state).alternate(true)), "list.row")?,
             })
         };
+        let off_column = |focus: WidgetState| {
+            let state = off_state | WidgetState::SELECTED | focus;
+            let row = super::dim::ground_of(r, [container.clone(), l.row(table(off_state))]);
+            let text = |state| {
+                let dim = dim.on_enabled(state, row, |s| l.highlight(table(s)));
+                crate::text_color_of(&dim.label(state, |s| l.item_label(table(s))))
+            };
+            Ok::<_, crate::Unmapped>(OffColumn {
+                text: text(state),
+                hover_text: text(hovered(state)),
+                hover: cell_hover(state)?,
+            })
+        };
         let off = OffRows {
+            column: [off_column(WidgetState::NONE)?, off_column(unfocused)?],
             ground: ground(off_state)?,
             text: text(off_state),
             opacity: opacity(off_state),
@@ -1410,7 +1440,9 @@ impl TableParts {
     /// under kde-breeze; K479: a disabled view draws it). A disabled row's cell
     /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
     /// the pointer filled and outlined by `list.highlight` and lettered
-    /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)). Where
+    /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)); in its
+    /// [`super::TableMirror`]'s selected column, where `selected`, each with
+    /// `SELECTED` too, for the column's fill it lies on. Where
     /// the theme states no `list.interaction`, no cell of a disabled view or
     /// row answers the pointer, as no row of component's does there. Where
     /// that colour is another than the resting one it is all that dims the
@@ -1425,6 +1457,7 @@ impl TableParts {
             content: content.into_any_element(),
             selected: selected && !off,
             off,
+            off_column: selected && off && cell.column,
             chosen: cell.chosen,
             cells: cell.cells,
             current: cell.current && !self.unfocused && !self.disabled,
@@ -1573,6 +1606,8 @@ pub struct TableCell {
     selected: bool,
     /// Whether its row is disabled in an enabled view.
     off: bool,
+    /// Whether that row's cell lies in the view's selected column.
+    off_column: bool,
     /// Whether its [`super::TableMirror`] draws it selected.
     chosen: bool,
     /// Whether its table selects cells.
@@ -1628,8 +1663,12 @@ impl RenderOnce for TableCell {
             .selected
             .get(focus)
             .filter(|at| self.selected && at.text.is_some());
+        let off_column = look.off.column.get(focus).filter(|_| self.off_column);
         let (text, opacity) = match (selected, look.disabled) {
-            _ if self.off => (look.off.text, look.off.opacity),
+            _ if self.off => (
+                off_column.map_or(look.off.text, |at| at.text),
+                look.off.opacity,
+            ),
             (Some(at), _) => (at.text, at.opacity),
             (None, Some(rows)) => (rows.text, rows.opacity),
             (None, None) => (None, None),
@@ -1650,8 +1689,13 @@ impl RenderOnce for TableCell {
         };
         let scale = window.scale_factor();
         let cell = if self.off {
-            let hover = look.off.hover.get(focus).copied().unwrap_or_default();
-            let hover_text = look.off.hover_text.get(focus).copied().flatten();
+            let (hover, hover_text) = match off_column {
+                Some(at) => (at.hover, at.hover_text),
+                None => (
+                    look.off.hover.get(focus).copied().unwrap_or_default(),
+                    look.off.hover_text.get(focus).copied().flatten(),
+                ),
+            };
             cell.child(
                 whole
                     .pt(pad.top)
