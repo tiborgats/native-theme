@@ -193,8 +193,14 @@ struct RowIcon {
 }
 
 impl RowIcon {
-    /// The icon of a row at `query` whose label `opacity` dims.
-    fn of(r: &ResolvedTheme, query: ListQuery, opacity: Option<f32>) -> Mapped<Self> {
+    /// The icon of a row at `query` whose label `opacity` dims, `dims` as
+    /// [`ListRowLook::dims`].
+    fn of(
+        r: &ResolvedTheme,
+        query: ListQuery,
+        opacity: Option<f32>,
+        dims: [Dim; 2],
+    ) -> Mapped<Self> {
         let l = &r.list;
         let icon = |s: WidgetState| {
             let mut asked = query;
@@ -203,6 +209,12 @@ impl RowIcon {
         };
         let mut hovered = query;
         hovered.state = under_pointer(query.state, l.interaction.is_some());
+        let label = |s: WidgetState| {
+            let mut asked = query;
+            asked.state = s;
+            l.item_label(asked)
+        };
+        let [rest, over] = dims;
         Ok(Self {
             size: l.icon_size.and_then(super::length),
             inset: l.icon_inset.filter(|v| v.is_finite()),
@@ -213,7 +225,10 @@ impl RowIcon {
                 "list.item_label",
             )?,
             room: l.icon_room.and_then(super::length).unwrap_or_default(),
-            icons: [l.item_icon(query), l.item_icon(hovered)],
+            icons: [
+                rest.mark(query.state, icon, label),
+                over.mark(hovered.state, icon, label),
+            ],
             enabled: [query, hovered].map(|mut asked| {
                 asked.state = asked.state.difference(WidgetState::DISABLED);
                 crate::text_color_of(&l.item_label(asked))
@@ -620,7 +635,7 @@ impl RenderOnce for ListRow {
             return self.fallback();
         };
         let with_icon = match &self.icon {
-            Some(_) => match source.look(|r| RowIcon::of(r, query, look.opacity)) {
+            Some(_) => match source.look(|r| RowIcon::of(r, query, look.opacity, look.dims)) {
                 Some(icon) => Some(icon),
                 None => return self.fallback(),
             },

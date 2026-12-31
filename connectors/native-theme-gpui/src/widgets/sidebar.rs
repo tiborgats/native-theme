@@ -666,7 +666,7 @@ impl ItemLook {
             let label = dim_at(at).label(at, |at| s.item_label(at));
             crate::text_color(&label, "sidebar.item_label.color")
         };
-        let style = s.item_icon(state);
+        let style = dim_at(state).mark(state, |at| s.item_icon(at), |at| s.item_label(at));
         let pointed = under_pointer(state, answers);
         let pressed = if state.contains(WidgetState::DISABLED) {
             pointed

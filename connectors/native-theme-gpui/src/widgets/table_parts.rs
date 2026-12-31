@@ -1905,7 +1905,11 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
 /// stroke and the way is unstated. `view` is `DISABLED` in a disabled view,
 /// whose ground is `under`.
 fn sort_arrow(r: &ResolvedTheme, view: WidgetState, under: Option<Color>) -> Option<SortArrow> {
-    let own = r.list.sort_arrow(table(view));
+    let own = on_header(r, view, under).mark(
+        view,
+        |s| r.list.sort_arrow(table(s)),
+        |s| r.list.header_label(table(s)),
+    );
     let title = item_opacity(r, view, |s| r.list.header_label(table(s)));
     let opacity = item_icon_opacity(title, |s| r.list.sort_arrow(table(s)));
     let chevron = r.combo_box.chevron(WidgetState::NONE);

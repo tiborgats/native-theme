@@ -254,9 +254,9 @@ impl ButtonLook {
         PartFrame::answering("look", &body, homes.body)?;
         // The label and the icon stand on the body, and fade with it as one.
         let on_body = |state| on_body(dim, r, query.state(state), kind);
+        let text = |s| label_at(r, query.state(s), kind);
         let label = |extra| {
             let state = query.state | extra;
-            let text = |s| label_at(r, query.state(s), kind);
             on_body(state).text_beside(state, text, |s| label_at(r, s.into(), kind))
         };
         let label_colors = ButtonColors {
@@ -265,7 +265,7 @@ impl ButtonLook {
             pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
         };
         let stated_icon = |s| icon_at(r, query.state(s), kind);
-        let icon = |extra| on_body(query.state | extra).icon(query.state | extra, stated_icon);
+        let icon = |x| on_body(query.state | x).icon_beside(query.state | x, stated_icon, text);
         let icon_colour = |extra, label: Hsla| {
             let icon = icon(extra);
             if icon.stated.contains(IconStated::COLOR) {

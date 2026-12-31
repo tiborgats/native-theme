@@ -1368,7 +1368,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `DISABLED` colour of its own and no `colors.disabled_opacity` below 1 (the
   tabs, side bar items, table headers and expander titles of `material-3`,
   `windows-11` and the macOS presets) takes `colors.disabled_text`, and so does a
-  drop-down's arrow whose colour the theme leaves unstated; a chosen part (an
+  drop-down's arrow whose colour the theme leaves unstated and a mark beside a
+  label (an expander's arrow, a button's or an item's icon) in a colour the
+  theme states no `DISABLED` one for; a chosen part (an
   item, a segment, a tab) keeps its selected label where the disabled text
   could hardly be read on its fill (the macOS presets' accent fills). Where the
   opacity is below 1 a disabled widget fades as a whole (platform-facts.md

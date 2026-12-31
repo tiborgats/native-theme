@@ -142,9 +142,9 @@ impl ExpanderLook {
         PartFrame::new(&container, "expander.container")?;
         PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
         let font = dim.text(state, |s| e.header_label(s));
-        let arrow = dim.icon(state, |s| e.arrow(s));
+        let arrow_at = |state| dim.icon_beside(state, |s| e.arrow(s), |s| e.header_label(s));
         let pointed = under_pointer(state, disabled_answers(r));
-        let hovered = dim.icon(pointed, |s| e.arrow(s));
+        let [arrow, hovered] = [state, pointed].map(arrow_at);
         Ok(Self {
             line: stated(
                 crate::stroke_color_of(&container),

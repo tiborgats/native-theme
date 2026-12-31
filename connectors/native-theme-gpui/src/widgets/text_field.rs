@@ -845,7 +845,8 @@ impl Steps {
             false => dim,
         };
         let arrow = move |r: &ResolvedTheme, state: WidgetState| {
-            stand(Kind::Line.dim(r), r, state).icon(state, |s| r.input.step_arrow(s))
+            let dim = stand(Kind::Line.dim(r), r, state);
+            dim.icon_beside(state, |s| r.input.step_arrow(s), |s| r.input.text(s))
         };
         let colour = |extra: WidgetState| {
             let icon = arrow(r, state | extra);

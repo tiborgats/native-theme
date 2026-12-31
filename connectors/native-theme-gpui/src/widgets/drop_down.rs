@@ -183,7 +183,11 @@ fn chevron_colours(
     dim: Dim,
 ) -> (Option<Hsla>, Option<Hsla>) {
     let colour = |state: WidgetState| {
-        let icon = on_field(r, state, dim).icon(state, |s| r.combo_box.chevron(s));
+        let icon = on_field(r, state, dim).icon_beside(
+            state,
+            |s| r.combo_box.chevron(s),
+            |s| r.combo_box.label(s),
+        );
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))

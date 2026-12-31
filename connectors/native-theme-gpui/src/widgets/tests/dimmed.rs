@@ -2250,6 +2250,195 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// The marks drawn beside a label: an icon's look and its label's.
+type MarkLook = (
+    &'static str,
+    fn(&ResolvedTheme, WidgetState) -> IconStyle,
+    fn(&ResolvedTheme, WidgetState) -> TextStyle,
+);
+
+const MARKS: &[MarkLook] = &[
+    (
+        "expander's arrow",
+        |r, s| r.expander.arrow(s),
+        |r, s| r.expander.header_label(s),
+    ),
+    (
+        "drop-down's arrow",
+        |r, s| r.combo_box.chevron(s),
+        |r, s| r.combo_box.label(s),
+    ),
+    (
+        "editable drop-down's arrow",
+        |r, s| r.combo_box.edit_chevron(s),
+        |r, s| r.input.text(s),
+    ),
+    (
+        "number field's arrows",
+        |r, s| r.input.step_arrow(s),
+        |r, s| r.input.text(s),
+    ),
+    (
+        "submenu's arrow",
+        |r, s| r.menu.submenu_arrow(s),
+        |r, s| r.menu.item_label(s),
+    ),
+    (
+        "menu row's icon",
+        |r, s| r.menu.icon(s),
+        |r, s| r.menu.item_label(s),
+    ),
+    (
+        "sort arrow",
+        |r, s| r.list.sort_arrow(table(s)),
+        |r, s| r.list.header_label(table(s)),
+    ),
+    (
+        "list row's icon",
+        |r, s| r.list.item_icon(ListQuery::new(s)),
+        |r, s| r.list.item_label(ListQuery::new(s)),
+    ),
+    (
+        "side bar item's icon",
+        |r, s| r.sidebar.item_icon(s),
+        |r, s| r.sidebar.item_label(s),
+    ),
+    (
+        "button's icon",
+        |r, s| r.button.icon(s),
+        |r, s| r.button.label(s),
+    ),
+];
+
+/// Under every preset that dims by no opacity a mark in a colour the theme
+/// states no disabled look for has its disabled label's colour as that is
+/// drawn, at rest and under the pointer, and one it states a look for has
+/// that; an expander's arrow in gpui-component's glyph too.
+#[test]
+fn a_mark_with_no_disabled_look_takes_its_disabled_labels_colour() {
+    use crate::widgets::dim::Dim as Dimmed;
+    let (mut faults, mut taken) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            if r.colors.disabled_opacity < 1.0 {
+                continue;
+            }
+            for (name, icon, text) in MARKS {
+                let what = format!("{preset:?} {:?}, {name}", ctx.scheme);
+                let own = [NONE, OFF].map(|s| icon(&r, s));
+                if !own.iter().all(|i| i.stated.contains(IconStated::COLOR)) {
+                    continue;
+                }
+                let [on, off] = own.each_ref().map(crate::icon_color);
+                let ruled = own[1].from_state.contains(IconStated::COLOR) || on != off;
+                for state in [OFF, OFF | WidgetState::HOVER] {
+                    let dim = Dimmed::of(&r);
+                    let drawn = dim.icon_beside(state, |s| icon(&r, s), |s| text(&r, s));
+                    let label = dim.text(state, |s| text(&r, s)).color;
+                    let want = if ruled {
+                        crate::icon_color(&icon(&r, state))
+                    } else {
+                        crate::hsla(label)
+                    };
+                    let got = crate::icon_color(&drawn);
+                    if !same(got, want) {
+                        faults.push(format!("{what}: want {}, got {}", hex(want), hex(got)));
+                    }
+                }
+                if !ruled {
+                    taken.push(what);
+                }
+            }
+            let look = crate::widgets::ExpanderLook::at(&r, OFF).expect("a look");
+            let arrow = r.expander.arrow(OFF).from_state;
+            let kept = icon_at(r.expander.arrow(NONE)) != icon_at(r.expander.arrow(OFF));
+            if !arrow.contains(IconStated::COLOR) && !kept && look.arrow.is_some() {
+                let arrows = [look.arrow, look.arrow_hovered.or(look.arrow)];
+                if arrows != [look.text; 2] {
+                    let shown = arrows.map(|a| a.map(hex));
+                    let (at, text) = (ctx.scheme, look.text.map(hex));
+                    faults.push(format!(
+                        "{preset:?} {at:?}, expander: {shown:?} by {text:?}"
+                    ));
+                }
+            }
+        }
+    }
+    let arrow = taken.iter().any(|what| what.ends_with("expander's arrow"));
+    assert!(arrow, "precondition: no preset leaves the arrow unruled");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The same drawn: under such a preset given a mark for its arrows, which a
+/// scene shows where it shows no svg, no arrow of a disabled widget is as an
+/// enabled one's.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn no_disabled_arrow_is_as_dark_as_an_enabled_one(cx: &mut TestAppContext) {
+    use native_theme::{ComboBoxRule, ExpanderRule, IconPatch, InputRule, ListRule, ThemePatch};
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let shape = || IconPatch::new().size(9.0).stroke_width(Some(1.5));
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().chevron(shape()).edit_chevron(shape()))
+        .expander(ExpanderRule::new().arrow(shape()))
+        .input(InputRule::new().step_arrow(shape()))
+        .list(ListRule::new().sort_arrow(shape()));
+    let sorted: Draw = |off, _, cx| {
+        let parts = TableParts::of(cx, gpui_component::Size::Medium).disabled(off);
+        let head = parts.header(div().id("head").flex().h(px(30.)));
+        let cell = parts.head_cell(0, "");
+        let cell = cell.sorted(Some(gpui_component::table::ColumnSort::Ascending));
+        head.child(div().w(px(90.)).child(cell)).into_any_element()
+    };
+    let drawn_alone: [(&str, Draw); 3] = [
+        ("sort arrow", sorted),
+        ("expander", |off, _, _| {
+            Expander::new("e")
+                .disabled(off)
+                .item(ExpanderItem::new(""))
+                .into_any_element()
+        }),
+        ("editable drop-down", |off, window, cx| {
+            let state = window.use_keyed_state("choices", cx, |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(Vec::<SharedString>::new()),
+                    Vec::new(),
+                    window,
+                    cx,
+                )
+            });
+            let input = window.use_keyed_state("typed", cx, InputState::new);
+            EditableDropDown::new(&state, &input)
+                .disabled(off)
+                .into_any_element()
+        }),
+    ];
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            if r.colors.disabled_opacity < 1.0 || r.marks.arrow.is_some() {
+                continue;
+            }
+            r.marks.arrow = kde.marks.arrow.clone();
+            r.list.ascending_arrow_up = kde.list.ascending_arrow_up;
+            r.apply_patch(&patch);
+            for (what, draw) in drawn_alone {
+                let [on, off] =
+                    [false, true].map(|off| shown(&drawn(cx, &r, draw, off), Kind::Ink));
+                if on.is_empty() || off.is_empty() || on.iter().any(|c| off.contains(c)) {
+                    let at = ctx.scheme;
+                    faults.push(format!(
+                        "{preset:?} {at:?}, {what}: {on:?}, disabled {off:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Under a theme that dims by no opacity (windows-11), a label colour a rule
 /// states for `DISABLED` with another state is the theme's own and stays; a
 /// colour of another state's rule that leaves `DISABLED` out gives the

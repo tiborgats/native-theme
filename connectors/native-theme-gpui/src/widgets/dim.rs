@@ -287,6 +287,43 @@ impl Dim {
         off
     }
 
+    /// `icon` at `state` beside the label `text` before an opacity dims it:
+    /// where no opacity does and the theme states its colour no disabled
+    /// look, in the label's as that is drawn ([`Dim::label`]), not as dark
+    /// as an enabled one. One of no colour takes its label's already, and
+    /// one beside a label that keeps its own keeps its own ([`Dim::on`]).
+    pub(super) fn mark(
+        self,
+        state: WidgetState,
+        icon: impl Fn(WidgetState) -> IconStyle,
+        text: impl Fn(WidgetState) -> TextStyle,
+    ) -> IconStyle {
+        let mut off = icon(state);
+        let disabled = icon(WidgetState::DISABLED);
+        if let Some(own) = self.text
+            && state.contains(WidgetState::DISABLED)
+            && off.stated.contains(IconStated::COLOR)
+            && !disabled.from_state.contains(IconStated::COLOR)
+            && as_enabled(state, icon)
+        {
+            let label = self.label(state, text);
+            let stated = label.stated.contains(TextStated::COLOR);
+            off.color = if stated { label.color } else { own };
+            off.from_state |= IconStated::COLOR;
+        }
+        off
+    }
+
+    /// [`Dim::icon`] of an icon beside the label `text` ([`Dim::mark`]).
+    pub(super) fn icon_beside(
+        self,
+        state: WidgetState,
+        icon: impl Fn(WidgetState) -> IconStyle,
+        text: impl Fn(WidgetState) -> TextStyle,
+    ) -> IconStyle {
+        self.icon(state, |state| self.mark(state, &icon, &text))
+    }
+
     /// How `icon` at `state` is drawn where it keeps colours of its own.
     pub(super) fn own_colours(
         self,
@@ -303,21 +340,24 @@ impl Dim {
     /// The opacity that dims `icon` at `state`; `None` where the theme states
     /// it a disabled look of its own.
     fn picture(self, state: WidgetState, icon: impl Fn(WidgetState) -> IconStyle) -> Option<f32> {
-        let opacity = self.at(state)?;
-        let drawn = |state| {
-            let icon = icon(state);
-            let has = |bit| icon.stated.contains(bit);
-            (
-                has(IconStated::COLOR).then_some(icon.color),
-                has(IconStated::OPACITY).then_some(icon.opacity),
-                has(IconStated::RENDERING_MODE).then_some(icon.rendering_mode),
-            )
-        };
-        let off = drawn(state);
-        let resting = drawn(state.difference(WidgetState::DISABLED)) == off
-            || drawn(WidgetState::NONE) == off;
-        resting.then_some(opacity)
+        self.at(state).filter(|_| as_enabled(state, icon))
     }
+}
+
+/// Whether `icon` at `state`, a disabled one, is drawn as an enabled one at
+/// `state` or at rest is.
+fn as_enabled(state: WidgetState, icon: impl Fn(WidgetState) -> IconStyle) -> bool {
+    let drawn = |state| {
+        let icon = icon(state);
+        let has = |bit| icon.stated.contains(bit);
+        (
+            has(IconStated::COLOR).then_some(icon.color),
+            has(IconStated::OPACITY).then_some(icon.opacity),
+            has(IconStated::RENDERING_MODE).then_some(icon.rendering_mode),
+        )
+    };
+    let off = drawn(state);
+    drawn(state.difference(WidgetState::DISABLED)) == off || drawn(WidgetState::NONE) == off
 }
 
 /// `part` with `state` but for `DISABLED`, and at rest: the looks one of
