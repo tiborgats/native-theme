@@ -1652,17 +1652,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table",
         &["list.highlight(HOVER).fill"],
-        "gpui: list.highlight(HOVER).fill, an unselected row's fill under the pointer; upstream's list_hover, which a hovered ListItem paints, where unstated (demo::files_table, TableLook)",
+        "gpui: list.highlight(HOVER).fill, an unselected row's fill under the pointer, its cell's alone where the theme states list.interaction; upstream's list_hover, which a hovered ListItem paints, where unstated (demo::files_table, TableLook)",
     ),
     (
         "basic.table",
         &["list.item_label(HOVER).color"],
-        "gpui: list.item_label(HOVER).color where a rule states it for HOVER, an unselected row's text under the pointer; else the row keeps its text, as a hovered ListItem does (demo::files_table, TableLook)",
+        "gpui: list.item_label(HOVER).color where a rule states it for HOVER, an unselected row's text under the pointer, its cell's alone where the theme states list.interaction; else the row keeps its text, as a hovered ListItem does (demo::files_table, TableLook)",
     ),
     (
         "basic.table",
         &["list.highlight(HOVER).stroke.color"],
-        "gpui: list.highlight(HOVER)'s stroke where a rule states it for HOVER and its width is above 0, an unselected row's outline under the pointer, a box over the row, square but on the last row's bottom corners; none where not, as upstream draws none (demo::files_table, TableLook)",
+        "gpui: list.highlight(HOVER)'s stroke where a rule states it for HOVER and its width is above 0, an unselected row's outline under the pointer, a box over the row, or over its cell alone where the theme states list.interaction, square but on the last row's bottom corners; none where not, as upstream draws none (demo::files_table, TableLook)",
     ),
     (
         "basic.table",

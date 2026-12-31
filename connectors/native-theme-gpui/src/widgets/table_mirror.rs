@@ -489,6 +489,8 @@ pub struct TableMirror<S: TableSource> {
     /// The strip of row headers the mirror draws, where a
     /// [`super::TablePlace`] holding a table that selects cells shows one.
     strip: Cell<Option<Strip>>,
+    /// Whether the table selects cells ([`TableMirror::select_cells`]).
+    cells: Cell<bool>,
 }
 
 /// The strip of row headers a [`TableMirror`] draws in a
@@ -581,6 +583,7 @@ impl<S: TableSource> TableMirror<S> {
             wait: None,
             presses: Cell::new(Presses::default()),
             strip: Cell::new(None),
+            cells: Cell::new(false),
         }
     }
 
@@ -1407,6 +1410,13 @@ impl<S: TableSource> TableMirror<S> {
         self.strip.set(strip);
     }
 
+    /// Whether the table a [`super::TablePlace`] holds selects cells
+    /// (`TableState::cell_selectable`), which the pointer then lights
+    /// ([`super::TableParts::cell`]).
+    pub(super) fn select_cells(&self, cells: bool) {
+        self.cells.set(cells);
+    }
+
     /// `row`, the element the source handed for the header or a row, with
     /// the strip of row headers the mirror draws ([`TableMirror::show_strip`])
     /// at the side the application's first column stands: a padding as wide
@@ -2148,6 +2158,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
+            cells: self.cells.get(),
             scale: Some(window.scale_factor()),
             place,
         };
@@ -2260,6 +2271,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             current,
             disabled,
             chosen: selected,
+            cells: self.cells.get(),
             press,
             reach,
             release,

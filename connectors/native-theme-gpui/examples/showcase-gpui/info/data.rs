@@ -369,6 +369,15 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
         .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2776-2780, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
+/// What the pointer lights in a table that selects rows, under `r`.
+fn hover_reach(r: &NtTheme) -> &'static str {
+    if r.list.interaction.is_some() {
+        "lights the cell under it alone, as the theme states list.interaction (native-theme-gpui/widgets/table_parts.rs, TableParts::cell)"
+    } else {
+        "lights the row, which a click selects, as the theme states no list.interaction (native-theme-gpui/widgets/table_parts.rs, TableParts::row)"
+    }
+}
+
 /// One of the delegate's rows of the `DataTable` as the table paints it,
 /// reading `cells`.
 pub fn data_table_row(
@@ -444,6 +453,10 @@ pub fn data_table_row(
             t.foreground,
             "showcase",
         ))
+    };
+    let info = match parted.filter(|_| off.is_none()) {
+        Some(r) => info.config("pointer", hover_reach(r)),
+        None => info,
     };
     let grid_off = parted.is_some_and(|r| r.list.grid_shown == Some(false));
     let info = match parted.map(|r| r.list.grid_shown) {
@@ -849,6 +862,14 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
                 text_color_of(&r.list.item_label(WidgetState::NONE)),
                 "showcase",
             ));
+        let info = info.config(
+            "pointer",
+            if r.list.interaction.is_some() {
+                "lights the cell under it alone, as the theme states list.interaction (demo::files_table, TableLook)"
+            } else {
+                "lights the row, as the theme states no list.interaction (demo::files_table, TableLook)"
+            },
+        );
         let hovered = fill_of(
             &r.list.highlight(WidgetState::HOVER),
             "list.highlight(HOVER).fill",
@@ -902,7 +923,7 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
                 info.config(
                     "hovered edge",
                     format!(
-                        "list.highlight(HOVER).stroke, {}px, a box the showcase lays over the row while it is hovered, on the shape of its hover fill",
+                        "list.highlight(HOVER).stroke, {}px, a box the showcase lays over what the pointer lights, on the shape of its hover fill",
                         px_text(width)
                     ),
                 )

@@ -959,7 +959,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pointer and keeps its click from the table, and a disabled `ViewFrame`
   stops the wheel and focuses its view at a press on its frame, only where
   the theme states `list.interaction` `QtItemView` (K248, K470), which also
-  hands a disabled view's focus on to the next Tab stop. Likewise a button,
+  hands a disabled view's focus on to the next Tab stop, and in whose list,
+  tree and table (a `ViewFrame`'s or a `TablePlace`'s) Shift+F10 opens no
+  context menu but goes on to the window (K1185, K1221), where
+  gpui-component's `Tree` and `DataTable` open the selected row's. Likewise a button,
   a check box, a radio, a switch and a segment leave Enter to the dialog and
   are drawn pressed while Space is held only under `button.interaction`
   `QAbstractButton`; a dialog takes Qt's keys, first focus and close button
@@ -1235,14 +1238,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   deviation, not copied: a press on a row's header makes the row's first
   cell current and selects the row in both directions. `TableParts` draws a
   disabled row of an enabled view at `DISABLED`, never selected, its hover
-  on the hovered cell alone, and its current cell's frame with `DISABLED`
+  (where the theme states `list.interaction`) on the hovered cell alone, and its current cell's frame with `DISABLED`
   too (K275 (1), (5)). `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
-  a row's selected fill, the hovered cell's fill and outline under the
-  pointer (the hover is the cell's, as KDE's table draws it, K217, K275
-  (1)), the grid
+  a row's selected fill, the fill and outline under the pointer (where the
+  theme states `list.interaction` the hovered cell's, as KDE's table draws
+  it, K217, K275 (1); elsewhere what a click selects: the whole row, past
+  the last column too, and in a table that selects cells, which a
+  `TablePlace` tells, the cell), the grid
   (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
   Hand it the table's `header_row_height` and a column's own paddings
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
@@ -1315,10 +1320,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `TableParts::header`, which draws the header's own line in that one's place
   and `list.header_rest` beyond the last section. It fills a
   whole row under the pointer, in the `table_hover` token
-  (`list.highlight(HOVER)`'s fill), where KDE's table fills the hovered
-  cell alone: `TableParts::row` covers it with the row's own ground and
-  `TableParts::cell` draws the hover on the hovered cell (kde-more.md
-  K217, K275 (1)).
+  (`list.highlight(HOVER)`'s fill), without the theme's outline, where
+  KDE's table fills the hovered cell alone: `TableParts::row` covers it
+  with the row's own ground, and draws the hover over the whole row, or
+  `TableParts::cell` on the hovered cell where the theme states
+  `list.interaction` (kde-more.md K217, K275 (1)).
   `widgets::ViewFrame` draws `list.container` round a view and its scroll
   bars: give it, and the bars by `of_view`, the view's focus handle, and turn
   a `DataTable`'s own line and ring off (`bordered(false)`, as a
@@ -1345,8 +1351,20 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   boxed list's first or last row (a focus ring) at the round corner, which a
   `ListRow`'s square focus line would cross under `rows_cut` alone.
 - **Disabled views:** a view is disabled as a whole: every part of it is asked
-  with `DISABLED`, its selected row with `SELECTED` too, and with `HOVER` where
-  the pointer is over it, as Qt draws a disabled view. `Sidebar`, `TabBar`,
+  with `DISABLED`, its selected row with `SELECTED` too. Under the pointer a
+  disabled part is asked with `HOVER` as well, as Qt draws a disabled view,
+  only where the theme states how its kind behaves: `list.interaction` for a
+  list's, a tree's and a table's rows, `sidebar.interaction`,
+  `tab.interaction` `QTabBar`, `scrollbar.interaction` `QScrollBar`,
+  `menu.interaction` for a `MenuBar`'s title, `input.interaction` for a field,
+  `combo_box.interaction` for a `DropDown`'s text and `button.interaction` for an
+  `Expander`'s header and a segment, which have none of their own
+  (`kde-breeze` states them all). Elsewhere it stays as at rest, as
+  gpui-component's disabled parts take no hover. A label the theme gives no
+  `DISABLED` colour of its own and no `colors.disabled_opacity` below 1 (the
+  tabs, side bar items, table headers and expander titles of `material-3`,
+  `windows-11` and the macOS presets) takes `colors.disabled_text`, and so
+  does a drop-down's arrow whose colour the theme leaves unstated. `Sidebar`, `TabBar`,
   `Expander`, `ScrollBar`, `ScrollBars`, `scroll_area`, `ViewFrame` and
   `TableParts` take `disabled`, a `MenuBar` `disabled` and `set_disabled` (its
   fill and every title, and no menu opens); a `ListRow` takes `view_disabled` for that and

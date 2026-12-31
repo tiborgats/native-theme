@@ -14961,6 +14961,20 @@ struct TableLine<'a> {
     align: Option<native_theme::TitleAlign>,
     /// Whether the last cell has the line down its right edge too.
     after_last: bool,
+    /// What the cell under the pointer alone takes; `None` where its row
+    /// does, or neither.
+    lit: Option<LitCell>,
+}
+
+/// The fill, text colour and outline the cell under the pointer takes in a
+/// body row of [`files_table`], and the radii of the row's lower corners.
+#[derive(Clone, Copy)]
+struct LitCell {
+    row: usize,
+    fill: Hsla,
+    text: Option<Hsla>,
+    edge: Option<(Hsla, Pixels)>,
+    lower_corners: Pixels,
 }
 
 /// The fills a header section of [`files_table`] takes on its own, each
@@ -15167,6 +15181,9 @@ pub(crate) fn selection_pair(
 /// hover its outline follows (`files_table`).
 const TABLE_ROW_GROUP: &str = "showcase-table-row";
 
+/// The same of a cell, where the cell under the pointer is lit alone.
+const TABLE_CELL_GROUP: &str = "showcase-table-cell";
+
 /// What [`files_table`] paints under a 0.8.0 theme, each value read at its
 /// home: where the theme states no value gpui can take at a home the frame,
 /// the header or a row needs, [`TableLook::of`] names it and the Basic
@@ -15253,6 +15270,10 @@ struct TableLook<'a> {
     /// and its width is above 0; else no outline, as gpui-component draws
     /// none round a hovered row.
     hover_edge: Option<(Hsla, Pixels)>,
+    /// Whether the pointer lights the cell under it alone, as KDE's table
+    /// does (kde-more.md K217), where the theme states `list.interaction`;
+    /// elsewhere the row, which a click selects.
+    lights_cells: bool,
     /// The selected row's fill and text ([`selection_pair`]).
     selected: (Hsla, Hsla),
 }
@@ -15337,6 +15358,7 @@ impl<'a> TableLook<'a> {
                         px(width),
                     ))
                 }),
+            lights_cells: l.interaction.is_some(),
             selected: selection_pair(r, window_active)?,
             header_label,
             item_label,
@@ -15365,8 +15387,9 @@ impl<'a> TableLook<'a> {
 /// under the pointer and pressed where the theme states those fills
 /// (`SectionFills`); the rows in `list.item_label(NONE)`, the row at
 /// `selected` in `selection_pair`'s fill and text colour, which follow the
-/// window's state, every other row filled and lettered as
-/// [`TableLook`] says under the pointer and outlined in
+/// window's state, every other row, or where the theme states
+/// `list.interaction` the cell of one under the pointer alone, filled and
+/// lettered as [`TableLook`] says under the pointer and outlined in
 /// `list.highlight(HOVER)`'s stroke; a line inside the header's bottom edge
 /// and one down the first column's right edge through every row, and, where
 /// `list.grid_line_after_last_column` is `Some(true)`, down the last
@@ -15459,6 +15482,26 @@ pub(crate) fn files_table(
                             },
                         )
                         .children(listed.map(|listed| elements::record(ui, listed)))
+                        .when_some(spec.lit, |cell, lit| {
+                            let round = lit.lower_corners;
+                            let outline = lit.edge.map(|(edge, width)| {
+                                hover_edge(cx, edge, width, TABLE_CELL_GROUP)
+                                    .when(ix == 0, |b| b.rounded_bl(round))
+                                    .when(ix == 1, |b| b.rounded_br(round))
+                            });
+                            cell.group(TABLE_CELL_GROUP)
+                                .when(ix == 0, |cell| cell.rounded_bl(round))
+                                .when(ix == 1, |cell| cell.rounded_br(round))
+                                .hover(move |s| {
+                                    let s = s.bg(lit.fill);
+                                    match lit.text {
+                                        Some(text) => s.text_color(text),
+                                        None => s,
+                                    }
+                                })
+                                .children(outline)
+                                .debug_selector(move || format!("{id}-cell-{}-{ix}", lit.row))
+                        })
                         // A header section is filled on its own, as Breeze
                         // fills one; where it meets the frame its fill is
                         // rounded as the header's is.
@@ -15516,6 +15559,7 @@ pub(crate) fn files_table(
         sections: Some(look.sections),
         align: look.header_align,
         after_last: false,
+        lit: None,
     })
     .rounded_tl(inner)
     .rounded_tr(inner)
@@ -15523,9 +15567,9 @@ pub(crate) fn files_table(
     .debug_selector(move || format!("{id}-header"))
     .w_full();
     let last = rows.len().checked_sub(1);
-    // An unselected row's outline under the pointer, a box over the row
-    // (`hover_edge`): square but on the last row's bottom corners, which
-    // meet the frame.
+    // An unselected row's outline under the pointer, a box over the row or
+    // the cell under the pointer (`hover_edge`): square but on the last
+    // row's bottom corners, which meet the frame.
     let edge = look.hover_edge;
     // Under the pointer, a row that is not the selected one takes the
     // list's hover fill and text colour (`TableLook`).
@@ -15533,6 +15577,7 @@ pub(crate) fn files_table(
     let hover_text = look.hover_text;
     let body = rows.iter().enumerate().map(|(ix, cells)| {
         let is_selected = ix == selected.row;
+        let lights_row = !is_selected && !look.lights_cells;
         let (fill, text) = if is_selected {
             (Some(look.selected.0), look.selected.1)
         } else {
@@ -15554,12 +15599,19 @@ pub(crate) fn files_table(
             sections: None,
             align: None,
             after_last: look.line_after_last,
+            lit: (look.lights_cells && !is_selected).then_some(LitCell {
+                row: ix,
+                fill: hover,
+                text: hover_text,
+                edge,
+                lower_corners: if Some(ix) == last { inner } else { px(0.) },
+            }),
         })
         .id(("table-row", ix))
         .when(Some(ix) == last, |row| {
             row.rounded_bl(inner).rounded_br(inner)
         })
-        .when(!is_selected, |row| {
+        .when(lights_row, |row| {
             row.hover(move |s| {
                 let s = s.bg(hover);
                 match hover_text {
@@ -15568,7 +15620,7 @@ pub(crate) fn files_table(
                 }
             })
         })
-        .when_some(edge.filter(|_| !is_selected), |row, (edge, width)| {
+        .when_some(edge.filter(|_| lights_row), |row, (edge, width)| {
             row.group(TABLE_ROW_GROUP).child(
                 hover_edge(cx, edge, width, TABLE_ROW_GROUP)
                     .when(Some(ix) == last, |b| b.rounded_bl(inner).rounded_br(inner)),

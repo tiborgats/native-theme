@@ -452,6 +452,7 @@ impl TablePlace {
                 selection: table_state.selection(),
             });
         mirror.show_strip(strip);
+        mirror.select_cells(table_state.cell_selectable);
         let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();
         let area = parts.empty_area();

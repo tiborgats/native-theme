@@ -20265,6 +20265,61 @@ fn a_hovered_table_row_takes_the_hover_border(cx: &mut TestAppContext) {
     }
 }
 
+/// The pointer lights the cell under it alone in the Basic table where the
+/// theme states `list.interaction`, as KDE's table does, and the whole row,
+/// which a click selects, where it does not: the fill of
+/// `list.highlight(HOVER)`, on neither at rest.
+#[gpui::test]
+fn the_basic_tables_pointer_lights_a_cell_or_its_row(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let far = point(px(1200.), px(8900.));
+    let mut kinds = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "windows-11", "material-3"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        let stated = r.as_ref().and_then(|r| {
+            let part = r
+                .list
+                .highlight(crate::demo::table_query(WidgetState::HOVER));
+            native_theme_gpui::fill_of(&part, "list.highlight")
+                .ok()
+                .flatten()
+        });
+        let Some(fill) = stated else {
+            continue;
+        };
+        let alone = r.is_some_and(|r| r.list.interaction.is_some());
+        kinds.push(alone);
+        hover(&mut cx, far);
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "basic-table-row-0");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let lit = |cx: &mut VisualTestContext| -> f32 {
+            quads_inside(cx, "basic-table-row-0")
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(fill))
+                .map(|q| q.bounds.size.width.0 / scale)
+                .fold(0., f32::max)
+        };
+        assert_eq!(lit(&mut cx), 0., "{preset}: at rest");
+        let width = f32::from(row.size.width);
+        for quarter in [0.25, 0.75] {
+            let at = point(row.left() + row.size.width * quarter, row.center().y);
+            hover(&mut cx, at);
+            draw(&mut cx);
+            let want = if alone { width / 2. } else { width };
+            let got = lit(&mut cx);
+            assert!(
+                (got - want).abs() <= 1.,
+                "{preset}, at {quarter}: {got} of {width} lit, not {want}"
+            );
+        }
+    }
+    assert!(kinds.contains(&true) && kinds.contains(&false), "{kinds:?}");
+}
+
 /// Install the bundled `preset` in its light variant.
 fn use_light_preset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, preset: &str) {
     use_preset(cx, showcase, preset);
