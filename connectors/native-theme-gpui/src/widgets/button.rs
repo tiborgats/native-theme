@@ -1587,8 +1587,9 @@ impl Button {
                 base.min_w(px(w.max(least) + margin_left + margin_right))
             })
             .when_some(square, |base, side| {
-                base.w(side + px(margin_left + margin_right))
-                    .h(side + px(margin_top + margin_bottom))
+                let side = f32::from(side);
+                base.w(px(side + margin_left + margin_right))
+                    .h(px(side + margin_top + margin_bottom))
             })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {

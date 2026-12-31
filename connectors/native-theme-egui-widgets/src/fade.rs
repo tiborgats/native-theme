@@ -1,5 +1,5 @@
 //! [`fade_as_one`]: a disabled control faded as one widget over what lies under it; and
-//! [`on_fill`], the same for a label or a mark this crate paints on a fill.
+//! `on_fill`, the same for a label or a mark this crate paints on a fill.
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
