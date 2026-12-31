@@ -113,6 +113,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
             let flags = at(flags);
+            let dim = dim.on(flags, |state| s.item(state));
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?

@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use iced_core::time::Instant;
 use iced_core::{Element, Event, Layout, Length, Point, Size, Theme, mouse, svg};
 use iced_widget::text_editor::Content;
-use native_theme::{Preset, ResolvedTheme, ThemeContext, WidgetState};
+use native_theme::{PartStyle, Preset, ResolvedTheme, TextStyle, ThemeContext, WidgetState};
 
+use super::table::table_query;
 use super::text_field::tests::{El, Swatch, TestResult, Window};
 use super::*;
 use crate::Mapped;
@@ -168,6 +169,154 @@ fn tool(r: &ResolvedTheme, on: bool, icon: Icon, checked: bool) -> Mapped<El<'st
         .checked(checked)
         .on_press_maybe(on.then_some(()))
         .into())
+}
+
+/// A view's part and label by state.
+type Asked = fn(&ResolvedTheme, WidgetState) -> (PartStyle, TextStyle);
+
+/// Under every preset that dims by no opacity, the label of a chosen row,
+/// tab, cell or segment of a disabled view on a fill of its own is read on it
+/// as well as an enabled view's, where the theme letters it alike:
+/// `colors.disabled_text`, made for the plain ground, stood there at a
+/// contrast of 1.4 to 1.6 (macOS).
+#[test]
+fn a_disabled_views_chosen_label_is_read_on_its_fill() -> TestResult {
+    let view = WidgetState::UNFOCUSED_VIEW;
+    let views: [(&str, WidgetState, Asked, Make); 6] = [
+        (
+            "list",
+            view,
+            |r, x| (r.list.highlight(x), r.list.item_label(x)),
+            |r, on, _| {
+                let rows = vec![ListRow::new(swatch())];
+                Ok(List::new(r, rows, Some(0), |_| ())?.enabled(on).into())
+            },
+        ),
+        (
+            "side bar",
+            view,
+            |r, x| (r.sidebar.item(x), r.sidebar.item_label(x)),
+            |r, on, _| {
+                let rows = vec![ListRow::new(swatch())];
+                Ok(SideBar::new(r, rows, 0, |_| ())?
+                    .width(120.0)
+                    .enabled(on)
+                    .into())
+            },
+        ),
+        (
+            "table",
+            view,
+            |r, x| {
+                let x = table_query(x, false);
+                (r.list.highlight(x), r.list.item_label(x))
+            },
+            |r, on, _| {
+                let rows = vec![vec![swatch()]];
+                Ok(
+                    Table::new(r, vec![Column::new(swatch())], rows, Some(0), |_| ())?
+                        .enabled(on)
+                        .into(),
+                )
+            },
+        ),
+        (
+            "table's chosen column's title",
+            WidgetState::NONE,
+            |r, x| {
+                let x = table_query(x, false);
+                (r.list.header(x), r.list.header_label(x))
+            },
+            |r, on, _| {
+                Ok(
+                    Table::new(r, vec![Column::new(swatch())], Vec::new(), None, |_| ())?
+                        .column_selection([0], true, |_| ())
+                        .enabled(on)
+                        .into(),
+                )
+            },
+        ),
+        (
+            "tab bar",
+            WidgetState::NONE,
+            |r, x| (r.tab.tab(x), r.tab.label(x)),
+            |r, on, _| {
+                Ok(TabBar::new(r, vec![swatch()], 0, |_| ())?
+                    .enabled(on)
+                    .into())
+            },
+        ),
+        (
+            "segmented control",
+            WidgetState::NONE,
+            |r, x| (r.segmented_control.segment(x), r.segmented_control.label(x)),
+            |r, on, _| {
+                Ok(Segmented::new(r, vec![swatch()], 0, |_| ())?
+                    .enabled(on)
+                    .into())
+            },
+        ),
+    ];
+    let content = Text::with_text("Value");
+    let (mut wrong, mut seen) = (Vec::new(), Vec::new());
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            if r.colors.disabled_opacity < 1.0 {
+                continue;
+            }
+            for (view, always, asked, make) in views {
+                let (chosen, off) = (always | WidgetState::SELECTED, WidgetState::DISABLED);
+                let color = |state| crate::text_color_of(&asked(&r, state).1);
+                let alike = color(chosen | off) == color(chosen);
+                let filled = crate::styles::chosen_fill(chosen, |state| asked(&r, state).0);
+                if !alike || !filled {
+                    continue;
+                }
+                seen.push(view);
+                let [on, off] = [true, false].map(|on| {
+                    let element = make(&r, on, &content).map_err(|e| format!("{e:?}"))?;
+                    contrast(&r, element)
+                });
+                let (on, off) = (on?, off?);
+                if off < on.min(3.0) {
+                    wrong.push(format!("{preset:?} {scheme}: {view}: {off:.2}, on {on:.2}"));
+                }
+            }
+        }
+    }
+    assert!(seen.contains(&"side bar"), "{seen:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The contrast of the last [`swatch`] of `element`, a label, with what is
+/// drawn two pixels before it.
+fn contrast(r: &ResolvedTheme, element: El<'_>) -> Result<f32, String> {
+    fn last(layout: Layout<'_>, found: &mut Option<Point>) {
+        let bounds = layout.bounds();
+        if layout.children().next().is_none() && bounds.size() == Size::new(16.0, 16.0) {
+            *found = Some(Point::new(bounds.x, bounds.center_y()));
+        }
+        for child in layout.children() {
+            last(child, found);
+        }
+    }
+    let mut window = on_the_ground(r, element)?;
+    let mut found = None;
+    last(Layout::new(&window.node), &mut found);
+    let at = found.ok_or("no swatch")?;
+    let shot = window.shot(1.0);
+    let color = |x: f32| {
+        window
+            .pixel(&shot, 1.0, x as u32, at.y as u32)
+            .map(|[r, g, b]| iced_core::Color::from_rgb8(r, g, b))
+            .ok_or("the swatch lies outside the window")
+    };
+    Ok(color(at.x + 8.0)?.relative_contrast(color(at.x - 2.0)?))
 }
 
 /// Every widget with a switch that disables all of it, and its parts under

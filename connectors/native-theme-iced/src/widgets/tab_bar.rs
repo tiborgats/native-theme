@@ -106,6 +106,8 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
 pub(crate) struct TabLook {
     pub(crate) look: Look,
     pub(crate) label: Option<Color>,
+    /// What dims a disabled bar's label.
+    dim: Dim,
     pub(crate) indicator: Option<IndicatorLook>,
 }
 
@@ -128,8 +130,6 @@ pub(crate) enum TabFocus {
 pub(crate) struct TabBarLook {
     /// `tab.bar(NONE)`, drawn over the whole bar.
     pub(crate) bar: Look,
-    /// What dims a disabled bar's labels and scroll arrows.
-    dim: Dim,
     /// The room between the bar's edge and its tabs and trailing element:
     /// on each side `tab.bar(NONE)`'s stated padding, none where unstated,
     /// plus its line there, the model's padding counting from the stroke's
@@ -341,6 +341,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
             look
         })
     };
+    let dim = Dim::of(
+        r,
+        always,
+        |state| t.label(state),
+        |state| t.scroll_arrow(state),
+    );
     let tab = |flags| tab_of(flags, false);
     let tabs_of = |alone: bool| -> Mapped<(Vec<TabLook>, Option<FadedPart>)> {
         let states = tab_states()
@@ -358,6 +364,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
                     label: text_color_of(&t.label(shown(flags))),
+                    dim: dim.on(shown(flags), |state| t.tab(state)),
                     indicator: line(shown(flags))?.map(|line| IndicatorLook {
                         color: line.color.scale_alpha(line_dim),
                         ..line
@@ -381,12 +388,6 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     } else {
         None
     };
-    let dim = Dim::of(
-        r,
-        always,
-        |state| t.label(state),
-        |state| t.scroll_arrow(state),
-    );
     let flares_dim = tab_opacity(WidgetState::SELECTED)?;
     let flares = crate::tab_flares_look(r, enabled)?.map(|flares| FlareLook {
         fill: flares.fill.scale_alpha(flares_dim),
@@ -488,7 +489,6 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let bar_dim = part_opacity(r, always, WidgetState::NONE, |state| t.bar(state), bar_home)?;
     Ok(TabBarLook {
         bar: Look::of(&bar, bar_home, None)?.at_opacity(bar_dim),
-        dim,
         inset,
         alone_inset,
         line_in,
@@ -2021,7 +2021,7 @@ where
                                 renderer,
                                 theme,
                                 &renderer::Style {
-                                    text_color: (look.dim)
+                                    text_color: (tab.dim)
                                         .ink(tab.label.map_or(style.text_color, ink)),
                                 },
                                 content,

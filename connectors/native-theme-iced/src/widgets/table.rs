@@ -461,6 +461,8 @@ pub(crate) struct HeaderPaint {
     pub(crate) text: Option<Color>,
     pub(crate) arrow: MarkPaint,
     pub(crate) line: Option<Color>,
+    /// What dims a disabled table's title and sort arrow.
+    dim: Dim,
 }
 
 /// A sorted column's arrows, written once, for an ascending and a
@@ -552,8 +554,6 @@ pub(crate) struct TableLook {
     /// too, where `list.header(NONE)` states no line: the
     /// [`Self::rest_line`]'s, else the grid's ([`header_grid`]).
     header_foot: Option<Color>,
-    /// What dims a disabled table's titles and sort arrows.
-    header_dim: Dim,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
@@ -586,7 +586,8 @@ pub(crate) struct TableLook {
     pub(crate) qt: bool,
     /// The pointer lights the cell it is on alone, as Qt's view does (K217):
     /// where the theme states how the view behaves (`list.interaction`);
-    /// else all a press there selects.
+    /// else all a press there selects, nothing in a table that selects
+    /// nothing.
     pub(crate) lights_cell: bool,
     /// The double-click interval of a press on a cell
     /// ([`super::rows::pairing`]).
@@ -694,7 +695,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     always,
                     |state| l.item_label(table_query(state, alternate)),
                     |state| l.item_icon(table_query(state, alternate)),
-                ),
+                )
+                .on(at(flags), highlight),
                 icon: MarkPaint::default(),
             })
         })
@@ -731,6 +733,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let rest_dim = line_opacity(r, always, |state| separator(state, separators))?;
     let grid_dim = line_opacity(r, always, |state| Ok(grid_at(state)))?;
     let header_part = |state| l.header(q(state));
+    let header_dim = Dim::of(
+        r,
+        always,
+        |state| l.header_label(q(state)),
+        |state| l.sort_arrow(q(state)),
+    );
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
@@ -739,6 +747,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
+                dim: header_dim.on(flags, header_part),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -746,12 +755,6 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         })
         .collect::<Mapped<Vec<_>>>()?;
     let rest_line = separator(always, separators)?.map(|line| line.scale_alpha(rest_dim));
-    let header_dim = Dim::of(
-        r,
-        always,
-        |state| l.header_label(q(state)),
-        |state| l.sort_arrow(q(state)),
-    );
     let row = l.row(q(WidgetState::NONE));
     let header = header_room(l);
     let header_look = Look::of(&header, "list.header(NONE)", None)?;
@@ -872,7 +875,6 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         rest_line,
         header_foot,
-        header_dim,
         rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
         own_arrow: Some(r.combo_box.chevron(WidgetState::NONE))
@@ -3328,8 +3330,8 @@ where
                         // rest's own, in the rest's state (F5, K429).
                         let color = if inner { paint.line } else { look.rest_line };
                         let undimmed = paint.text.map_or(style.text_color, ink);
-                        let text = look.header_dim.ink(undimmed);
-                        let arrow_paint = look.header_dim.icon(paint.arrow, false);
+                        let text = paint.dim.ink(undimmed);
+                        let arrow_paint = paint.dim.icon(paint.arrow, false);
                         let sort = self.sorts.get(i).copied().flatten();
                         let arrow = sort.map(|sort| match (sort, &look.arrows) {
                             (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),

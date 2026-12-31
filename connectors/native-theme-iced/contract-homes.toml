@@ -1306,7 +1306,7 @@ moves = [
   { row = "crate::widgets::TabBar (disabled)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::Table (disabled)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::expander.text_color", statuses = ["Disabled"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "styles::segment.text_color", statuses = ["(false, Disabled)", "(true, Disabled)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::segment.text_color", statuses = ["(false, Disabled)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::segmented_control.text_color", statuses = ["true"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
@@ -2950,8 +2950,7 @@ moves = [
   { row = "crate::widgets::Segmented (Single, selected, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::Segmented (Single, selected, rest, focused by key)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::Segmented (Single, selected, rest, focused)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "styles::segment.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
-  { row = "styles::segment.text_color", statuses = ["(true, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::segment.text_color", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
 ]
 
 [homes."segmented_control.segment(HOVER).fill"]

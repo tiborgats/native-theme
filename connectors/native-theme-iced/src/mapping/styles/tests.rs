@@ -2071,7 +2071,7 @@ fn a_track_with_no_stroke_and_no_separator_fill_has_no_separator_line() -> TestR
 
 /// A segmented control whose theme states no disabled opacity is drawn
 /// disabled in the colours it states, but for its labels, which tell it from
-/// an enabled one.
+/// an enabled one, the chosen one's aside where it has a fill of its own.
 #[test]
 fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResult {
     use iced_widget::button::Status;
@@ -2098,7 +2098,15 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
             let disabled = segment(&theme, Status::Disabled);
             let active = segment(&theme, Status::Active);
             assert_eq!(disabled.background, active.background, "{preset:?}");
-            assert_ne!(disabled.text_color, active.text_color, "{preset:?}");
+            // A chosen segment's label on a fill of its own is as stated.
+            let s = &r.segmented_control;
+            let chosen = WidgetState::SELECTED;
+            if selected && super::chosen_fill(chosen, |state| s.segment(state)) {
+                let stated = crate::text_color_of(&s.label(chosen | WidgetState::DISABLED));
+                assert_eq!(Some(disabled.text_color), stated, "{preset:?}");
+            } else {
+                assert_ne!(disabled.text_color, active.text_color, "{preset:?}");
+            }
         }
     }
     Ok(())

@@ -12,7 +12,7 @@ use native_theme::{
 use super::mark::MarkPaint;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
-use crate::styles::faint_label;
+use crate::styles::{chosen_fill, faint_label};
 use crate::toolkit::styles::Faint;
 use crate::{Mapped, text_color_of};
 
@@ -175,7 +175,8 @@ pub(crate) struct Dim {
 impl Dim {
     /// What dims the rows of a widget asked with `always` beside their own
     /// flags, `label` and `icon` their styles by state: one answer for every
-    /// row, a selected one too; nothing where `always` holds no `DISABLED`.
+    /// row, which [`Self::on`] narrows for a selected one; nothing where
+    /// `always` holds no `DISABLED`.
     /// A label that states no colour is taken in the body text's.
     pub(crate) fn of(
         r: &ResolvedTheme,
@@ -204,6 +205,18 @@ impl Dim {
         Self {
             label: None,
             ..Self::of(r, always, |_| TextStyle::default(), icon)
+        }
+    }
+
+    /// This on `part` asked with `state`: a chosen part's label on a fill of
+    /// its own takes no `colors.disabled_text` ([`chosen_fill`]).
+    pub(crate) fn on(self, state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        match self.label {
+            Some(Faint::Color(_)) if chosen_fill(state, part) => Self {
+                label: None,
+                ..self
+            },
+            _ => self,
         }
     }
 
