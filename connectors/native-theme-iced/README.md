@@ -623,7 +623,9 @@ let controls: Column<'_, Message> = column![
   not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
-  `sidebar.*` states them: the panel's fill and its line, each row in its
+  `sidebar.*` states them: the panel's fill and its line, on the edge
+  towards the content alone where the theme states it for every side alike
+  and on the sides stated where it states them one by one, each row in its
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
