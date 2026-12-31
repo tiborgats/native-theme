@@ -420,6 +420,7 @@ pub(crate) fn show(
                 let r = match image {
                     Some(Some(image)) => ui.menu_button((image.clone(), "With icon"), |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "icon menu (open)");
+                        demo::menu_rows(ui);
                         demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
                             let mut item = menu::Item::new("Edit").icon(image);
                             let selected = icon_size.zip(over_highlight);
@@ -455,8 +456,24 @@ pub(crate) fn show(
                                 ui.add(item)
                             },
                         );
-                        demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
-                            ui.button("An item")
+                        // an icon here too: the crate's item keeps no room for the icon it lacks
+                        let copy = icon_size.and_then(|size| {
+                            let icon_theme = icon_theme.as_deref();
+                            demo::role_image(ui, IconRole::ActionCopy, *set, icon_theme, size)
+                        });
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
+                            let mut item = menu::Item::new("Copy");
+                            if let Some(copy) = copy {
+                                item = item.icon(copy);
+                            }
+                            let selected = icon_size.zip(over_highlight);
+                            if let Some(selected) = selected.and_then(|(size, colour)| {
+                                let icon = (IconRole::ActionCopy, *set);
+                                demo::selected_image(ui, icon, icon_theme.as_deref(), size, colour)
+                            }) {
+                                item = item.icon_selected(selected);
+                            }
+                            ui.add(item)
                         });
                     }),
                     Some(None) => ui.menu_button("With icon (not in this set)", |ui| {

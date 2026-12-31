@@ -1257,6 +1257,59 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
     Ok(())
 }
 
+/// The rows of the Overlays page's menu "With icon" touch, as a menu's, and their texts start at
+/// one place, over every preset the menu is shown under.
+#[cfg(feature = "material-icons")]
+#[test]
+fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
+    let (mut wrong, mut shown) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        // the button has another name where the theme states no size of an icon
+        let Some(button) = harness.query_by_label("With icon") else {
+            continue;
+        };
+        button.click();
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        let texts = ["Edit", "Save", "Copy"].map(|word| {
+            shapes.iter().rev().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == word => {
+                    Some(t.galley.rect.translate(t.pos.to_vec2()))
+                }
+                _ => None,
+            })
+        });
+        let [Some(a), Some(b), Some(c)] = texts else {
+            return Err(format!("{preset}: {texts:?}"));
+        };
+        shown += 1;
+        let records = harness.state().registry.records();
+        let rows: Vec<egui::Rect> = records
+            .iter()
+            .filter(|r| r.info.kind.starts_with("menu item (icon"))
+            .map(|r| r.rect)
+            .collect();
+        assert_eq!(rows.len(), 3, "{preset}: {rows:?}");
+        let gaps: Vec<f32> = rows
+            .iter()
+            .zip(rows.iter().skip(1))
+            .map(|(a, b)| b.top() - a.bottom())
+            .collect();
+        if gaps.iter().any(|gap| gap.abs() > 0.6) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        }
+        if (a.left() - b.left()).abs() > 0.6 || (a.left() - c.left()).abs() > 0.6 {
+            wrong.push(format!("{preset}: the texts at {a:?}, {b:?}, {c:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(shown > 0, "no preset shows the menu");
+    Ok(())
+}
+
 /// The Containers page's side bar has its scroll bar drawn focused while it has the focus: its
 /// handle is drawn in `scrollbar.thumb`'s fill of a view without the focus at the start, in
 /// that of a view with it after a click on a row gives the side bar the focus, and without it
