@@ -560,11 +560,11 @@ pub(crate) struct TableLook {
     /// The sort arrows, where `list.ascending_arrow_up` states their way;
     /// else the renderer's chevron, up for an ascending sort.
     pub(crate) arrows: Option<SortArrows>,
-    /// That chevron's size, a drop-down's glyph's: `combo_box.chevron`'s,
-    /// else `combo_box.label`'s; none where neither is stated, the
-    /// renderer's default text size.
+    /// That chevron's size, the title's text's: `list.header_label(NONE)`'s,
+    /// none where unstated, the renderer's default text size.
     pub(crate) own_arrow: Option<f32>,
-    /// `list.sort_arrow_gap`, none where unstated.
+    /// `list.sort_arrow_gap`, else `layout.widget_gap`, none where neither
+    /// is stated.
     pub(crate) arrow_gap: f32,
     /// `list.header_align`, where stated; else the title stands at the
     /// leading padding.
@@ -684,6 +684,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let query = table_query(at(flags), alternate);
             let label = |state| l.item_label(table_query(state, alternate));
+            let dim = Dim::of(r, always, label, |state| {
+                l.item_icon(table_query(state, alternate))
+            });
+            let parts = |state| [l.container(q(state & off)), row(state), highlight(state)];
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -692,12 +696,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     Some(&l.item_label(query)),
                 )?
                 .at_opacity(highlight_dim),
-                dim: Dim::of(r, always, label, |state| {
-                    l.item_icon(table_query(state, alternate))
-                })
-                .on(r, at(flags), |state| {
-                    [l.container(q(off)), row(state), highlight(state)]
-                }),
+                dim: dim.on(r, at(flags), parts),
+                dim_in_enabled: dim.on_enabled(r, at(flags), parts),
                 icon: MarkPaint::default(),
             })
         })
@@ -744,7 +744,9 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, |state| [l.container(q(off)), header_part(state)]),
+                dim: header_dim.on(r, flags, |state| {
+                    [l.container(q(state & off)), header_part(state)]
+                }),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -874,12 +876,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         header_foot,
         rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
-        own_arrow: Some(r.combo_box.chevron(WidgetState::NONE))
-            .filter(|chevron| chevron.stated.contains(IconStated::SIZE))
-            .map(|chevron| chevron.size)
-            .filter(|size| size.is_finite() && *size > 0.0)
-            .or_else(|| text_size(&r.combo_box.label(WidgetState::NONE))),
-        arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
+        own_arrow: text_size(&l.header_label(q(WidgetState::NONE))),
+        arrow_gap: l.sort_arrow_gap.or(r.layout.widget_gap).unwrap_or_default(),
         align: l.header_align,
         ring: (
             ring(WidgetState::FOCUSED)?,
@@ -1167,7 +1165,8 @@ where
 /// the caller's text in `list.header_label`'s font of those states
 /// ([`Column::titled`]), in `list.header_label`'s colour, aligned by `list.header_align` (else at
 /// the leading padding) in the room inside its padding that ends
-/// `list.sort_arrow_gap` before a sorted column's arrow. That arrow is
+/// `list.sort_arrow_gap`, else `layout.widget_gap`, before a sorted
+/// column's arrow. That arrow is
 /// `marks.arrow` in `list.sort_arrow(NONE)`'s size and stroke where it
 /// states a size (kde-breeze 10 and 1.0, K817), else in
 /// `combo_box.chevron(NONE)`'s, in
@@ -1176,7 +1175,8 @@ where
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
 /// down where `Some(false)`; where unstated it is this widget's own, the
 /// renderer's chevron as a [`super::DropDown`] without a stated arrow draws
-/// it, at that size and in the title's colour, up for an ascending sort. A
+/// it, as large as the title's text (`list.header_label(NONE)`'s size, else
+/// the renderer's default) and in its colour, up for an ascending sort. A
 /// line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
@@ -3328,7 +3328,7 @@ where
                         let color = if inner { paint.line } else { look.rest_line };
                         let undimmed = paint.text.map_or(style.text_color, ink);
                         let text = paint.dim.ink(undimmed);
-                        let arrow_paint = paint.dim.icon(paint.arrow, false);
+                        let arrow_paint = paint.dim.icon(paint.arrow, Some(undimmed));
                         let sort = self.sorts.get(i).copied().flatten();
                         let arrow = sort.map(|sort| match (sort, &look.arrows) {
                             (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
@@ -3391,7 +3391,7 @@ where
                                 );
                                 let half = size / 2.0;
                                 let x = if look.rtl {
-                                    drawn.x + hp.left + half
+                                    drawn.x + hp.right + half
                                 } else {
                                     section.x + section.width - hp.right - half
                                 };
@@ -4055,7 +4055,7 @@ where
                             renderer,
                             theme,
                             &renderer::Style {
-                                text_color: paint.label(style.text_color),
+                                text_color: paint.label(style.text_color, self.shared.enabled),
                             },
                             content,
                             cursor,

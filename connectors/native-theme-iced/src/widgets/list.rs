@@ -136,6 +136,7 @@ pub(crate) fn frame_room(
 pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let l = &r.list;
     let always = asked(enabled);
+    let off = WidgetState::DISABLED;
     let at = |flags: WidgetState| pointed(flags | always, l.interaction.is_some());
     let (frame_homes, row_homes, highlight_homes) = if enabled {
         (
@@ -171,10 +172,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             let highlight = |state| l.highlight(state);
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let flags = at(flags);
-            let ground = l.container(WidgetState::DISABLED);
-            let dim = dim.on(r, flags, |state| {
-                [ground.clone(), l.row(state), highlight(state)]
-            });
+            let parts = |state| [l.container(state & off), l.row(state), highlight(state)];
             Ok(RowPaint {
                 under: row_under(&l.row(flags), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -183,7 +181,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
                     Some(&l.item_label(flags)),
                 )?
                 .at_opacity(highlight_dim),
-                dim,
+                dim: dim.on(r, flags, parts),
+                dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&l.item_icon(flags)),
             })
         })

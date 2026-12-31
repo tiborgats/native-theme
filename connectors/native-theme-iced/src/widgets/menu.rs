@@ -1443,8 +1443,8 @@ impl<Message> EntryWidget<Message> {
                 height: side,
             };
             let paint = look.icons.get(i).copied().unwrap_or_default();
-            let paint = dim.icon(paint, icon.own_colors);
             let text = (!icon.own_colors).then_some(undimmed);
+            let paint = dim.icon(paint, text);
             paint.draw_icon(renderer, &icon.handle, text, at, clip);
         }
         let width = if look.rtl {

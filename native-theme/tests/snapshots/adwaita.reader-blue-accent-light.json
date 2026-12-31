@@ -2235,6 +2235,15 @@
           "item_label": {
             "color": "#2e3436"
           }
+        },
+        {
+          "states": [
+            "disabled",
+            "selected"
+          ],
+          "item_label": {
+            "color": "#ffffff"
+          }
         }
       ]
     },

@@ -2655,9 +2655,9 @@ fn radio(
 /// selected fills (0.7.2: `list.selection_background` and
 /// `selection_text_color` are the selection's where unstated); the window's
 /// text, which a hovered row keeps (`list.hover_text_color`), the selection's
-/// text on a selected row and the disabled text's colour on a disabled one
-/// (0.7.2: `list.disabled_text_color` is `defaults.disabled_text_color` where
-/// unstated); headers in the view's background, of a stated height; the grid
+/// text on a selected row, disabled or not, and the disabled text's colour on
+/// another disabled one (0.7.2: `list.disabled_text_color` is
+/// `defaults.disabled_text_color` where unstated); headers in the view's background, of a stated height; the grid
 /// in the default border colour (0.7.2: `list.grid_color` is
 /// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
@@ -2716,6 +2716,12 @@ fn list(
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(roles.disabled_text)],
+        )
+        // Disabled, a selected row's label as enabled: platform-facts.md (§2.1.6
+        // `disabled_opacity`), "a disabled widget keeps its normal colours", at that opacity.
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+            [TextProp::Color(roles.selection.foreground)],
         )
         .build();
     let header = RuleBuilder::new(PartStyle::default())
