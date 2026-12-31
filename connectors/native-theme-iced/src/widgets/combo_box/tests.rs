@@ -40,12 +40,12 @@ fn fruit() -> Vec<String> {
     ["Apple", "Banana", "Cherry"].map(str::to_owned).to_vec()
 }
 
-/// The combo box's state: the window's root, as iced's container keeps its
-/// content's state in its own tree.
+/// The combo box's state, under its ring's: the window's root, as iced's
+/// container keeps its content's state in its own tree.
 fn state<'t>(
     window: &'t Window<'_>,
 ) -> Option<&'t State<<iced::Renderer as text::Renderer>::Paragraph>> {
-    state_of(&window.tree)
+    window.tree.children.first().and_then(state_of)
 }
 
 fn is_open(window: &Window<'_>) -> bool {
@@ -160,6 +160,69 @@ fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
         .rings();
     assert_eq!(rings, drop_down_look(&unstated)?.rings);
     assert_ne!(rings.1, Some(ring));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a box holding the focus is drawn with
+/// its ring at the ring's place, after Tab and after a press, there but for
+/// a ring for keyboard focus only; without the focus it has none.
+#[test]
+fn a_focused_box_is_drawn_with_its_ring() -> TestResult {
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let mut ringed = 0;
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let made = || combo_box(&r, &options, "", &typed, &picked);
+            // A dark theme's ring may be as white as the window of a test.
+            let ground = r.colors.window.background.ok_or("no window colour")?;
+            let ground = crate::to_color(ground);
+            let (ring, key_ring) = made()?.field.rings();
+            let shown = ring.filter(|ring| !ring.keyboard_only);
+            for (how, want) in [("none", None), ("Tab", key_ring), ("a press", shown)] {
+                // The box as the window has it, and without its wrapper.
+                let bare: crate::widgets::text_field::tests::El<'_> = Element::new(made()?.built());
+                let mut shots = Vec::new();
+                let mut at = Rectangle::default();
+                for element in [made()?.into(), bare] {
+                    let element = iced_widget::container(element)
+                        .padding(20.0)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(move |_: &Theme| iced_widget::container::background(ground));
+                    let mut window = Window::new(element.into(), SIZE)?;
+                    at = field(&window).ok_or("no field")?;
+                    match how {
+                        "Tab" => {
+                            let _ = named(&mut window, key::Named::Tab);
+                            window
+                                .operate_chained(widget::operation::focusable::focus_next::<()>());
+                        }
+                        "a press" => {
+                            let _ = press(&mut window, at.center());
+                        }
+                        _ => {}
+                    }
+                    assert_eq!(window.holds_focus(), how != "none", "{preset:?} {how}");
+                    shots.push(shot(&mut window));
+                }
+                let [ours, bare] = shots.as_slice() else {
+                    return Err("two shots".into());
+                };
+                let quad = want.and_then(|ring| ring.quad(at)).map(|(quad, _)| quad);
+                let (from, to) = quad.map_or((at.x - 4.0, at.x + 4.0), |quad| {
+                    (quad.bounds.x, quad.bounds.x + quad.border.width)
+                });
+                let drawn = (from.floor() as i32..to.ceil() as i32).any(|x| {
+                    px(ours, x as f32, at.center_y()) != px(bare, x as f32, at.center_y())
+                });
+                assert_eq!(drawn, want.is_some(), "{preset:?} {how}: {quad:?}");
+                ringed += usize::from(drawn);
+            }
+        }
+    }
+    assert!(ringed > 0);
     Ok(())
 }
 
