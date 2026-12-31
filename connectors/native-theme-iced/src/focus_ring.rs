@@ -482,7 +482,8 @@ pub(crate) fn key_or_pointer(event: &Event) -> Option<bool> {
 /// every one would have iced_aw's `NumberInput` rebuild its step elements on
 /// each (iced_aw 0.14.1 `src/widget/number_input.rs:604-640`): iced hands
 /// `update` a `RedrawRequested` on every frame (iced_winit 0.14.0
-/// `src/lib.rs:814-833`).
+/// `src/lib.rs:814-833`), after which [`FocusRing`] asks only a field it
+/// takes to hold the focus.
 fn may_move_focus(event: &Event) -> bool {
     match event {
         Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_))
@@ -516,8 +517,11 @@ impl Operation for Probe {
 /// that holds the OS's, the ring of `look` ([`crate::focus_ring()`]). Its
 /// tree keeps the two ([`Focus`]), the content's focus learnt by [`Probe`]
 /// each time the tree is operated on and after each update by an event that
-/// can move it ([`may_move_focus`]), and taken as lost where the view puts a
-/// widget of another kind in the content's place, whose new state holds no
+/// can move it ([`may_move_focus`]), while it is held also at each frame, as a
+/// content that gives it up where its overlay took the event (a
+/// [`crate::widgets::ComboBox`] whose list took a row) shows it by no event
+/// the wrapper sees, and taken as lost where the view puts a widget of
+/// another kind in the content's place, whose new state holds no
 /// focus; the window's from iced's `window::Event::Focused` and `Unfocused`,
 /// with the content's tree its one child; every other method is the
 /// content's. It asks the content nothing while it is laid out: the content
@@ -727,7 +731,9 @@ where
         // ([`crate::widgets::NumberField`]), and as the pointer does.
         let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
             && shell.is_event_captured();
-        if !may_move_focus(event) && !wheel {
+        let frame = matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+            && focus_mut(tree).is_some_and(|focus| focus.field);
+        if !may_move_focus(event) && !wheel && !frame {
             return;
         }
         let was = self.shown(tree);
@@ -1384,7 +1390,8 @@ mod tests {
     /// The field is asked again after the window events that move the OS's
     /// focus, `Focused` and `Unfocused`, and after no other: iced hands
     /// `update` a `RedrawRequested` on every frame (iced_winit 0.14.0
-    /// `src/lib.rs:814-833`), and a resize or a move changes no focus.
+    /// `src/lib.rs:814-833`), and a resize or a move changes no focus. A frame
+    /// asks the field that held the focus alone, not this one.
     #[test]
     fn only_the_windows_focus_events_ask_the_field_again() -> TestResult {
         let r = light(Preset::Windows11);
