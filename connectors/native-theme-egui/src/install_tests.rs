@@ -1432,6 +1432,64 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
     Ok(())
 }
 
+/// Over every preset whose slider's ring states no corners of its own: the ring round egui's own
+/// `Slider` in its scope has the base style's corners, and the one round the box of its number
+/// the box's, which the scope's style holds.
+#[test]
+fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
+    let mut ringed = Vec::new();
+    for &preset in Preset::ALL {
+        let (ctx, atlas, probe) = ring_harness(preset)?;
+        let scheme = atlas.scheme(ctx.theme());
+        let rings = scheme.part_rings(Role::Slider, RoleVariant::Normal);
+        let ring = match rings.get(true) {
+            crate::plugin::PartRing::Own(ring) => ring,
+            crate::plugin::PartRing::Global => atlas.focus_ring(ctx.theme()).copied(),
+        };
+        let Some(ring) = ring.filter(|ring| ring.corners.is_none()) else {
+            continue;
+        };
+        let corners = |style: &egui::Style| style.visuals.widgets.active.corner_radius;
+        let base = corners(&scheme.base);
+        let number = corners(scheme.cell(Role::Slider, RoleVariant::Normal));
+        let mut value = 1.0;
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Slider, RoleVariant::Normal, |ui| {
+                    ui.add(egui::Slider::new(&mut value, 0.0..=9.0))
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        for radius in [base, number] {
+            watch(&probe, &[first.layer_id]);
+            let _ = pass_ui(&ctx, tab_press(), &mut show);
+            let rings = rings_on(&seen(&probe), first.layer_id, ring.stroke);
+            let [shape] = rings.as_slice() else {
+                return Err(format!("{preset:?}: {} rings", rings.len()).into());
+            };
+            let edge = shape.rect.expand(-ring.offset);
+            let half = 0.5 * edge.size().min_elem();
+            let pill = |c: u8| f32::from(c) + 0.01 >= half;
+            let want = if pill(radius.nw) {
+                egui::CornerRadius::same(u8::MAX)
+            } else {
+                grown(radius, ring.offset)
+            };
+            assert_eq!(shape.corner_radius, want, "{preset:?} {edge:?}");
+            if base != number {
+                ringed.push(preset);
+            }
+        }
+    }
+    for preset in [Preset::Adwaita, Preset::Material3] {
+        let count = ringed.iter().filter(|p| **p == preset).count();
+        assert_eq!(count, 2, "{preset:?}: the slider and its number");
+    }
+    Ok(())
+}
+
 /// T14 (b), second half, and the ring in nested scopes: the corners follow the innermost
 /// scope, `native_set_style` on a window body, `native_set_style` on the root and a following
 /// `reset_style`, and a registered shape. Each case is a fresh harness on `adwaita`.

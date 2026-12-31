@@ -986,7 +986,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   circle egui painted, and round the whole widget where it painted none (a
   button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
-  `Slider` is ringed whole, as it tells nobody where its handle is. A widget
+  `Slider` is ringed whole, as it tells nobody where its handle is, with the
+  corners of a widget in no scope. A widget
   of your own names its shape with `register_focus_shape`. An editable combo
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
