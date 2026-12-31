@@ -2475,6 +2475,73 @@ fn the_closed_fields_keys_step_the_date(cx: &mut TestAppContext) {
     }
 }
 
+/// The controls of the calendar's two rows stand `layout.widget_gap` apart,
+/// the bottom row as far under the days, and the date to type is as high as
+/// the theme's field, in every preset and in both directions; under KDE's
+/// date table the bottom row's adjoin (kde-more.md K187). Without a theme
+/// they stand gpui-component's 0.75 rem apart.
+#[gpui::test]
+fn the_calendars_controls_stand_a_gap_apart(base: &mut TestAppContext) {
+    let near = |a: Pixels, b: f32| (f32::from(a) - b).abs() <= 1.0;
+    let mut presets: Vec<Option<Preset>> = Preset::ALL.iter().copied().map(Some).collect();
+    presets.push(None);
+    for preset in presets {
+        for rtl in [false, true] {
+            let r = preset.map(|preset| preset_resolved(preset, &ThemeContext::light()));
+            let what = format!("{preset:?}, right to left {rtl}");
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            app.update(|cx| {
+                if rtl {
+                    gpui_base::LayoutDirection::Rtl.set_global(cx);
+                }
+            });
+            let (cx, _) = opened(&mut app, r.as_ref(), DateLocale::default());
+            let kdate = r
+                .as_ref()
+                .is_some_and(|r| r.calendar.table_placement.is_some());
+            let gap = match &r {
+                _ if kdate => Some(0.0),
+                Some(r) => r.layout.widget_gap,
+                None => Some(12.0),
+            };
+            let gap = gap.expect("every preset states layout.widget_gap");
+            let apart = |cx: &mut VisualTestContext, first, second| {
+                let (a, b) = (bounds(cx, first), bounds(cx, second));
+                if rtl {
+                    a.left() - b.right()
+                } else {
+                    b.left() - a.right()
+                }
+            };
+            let line = apart(cx, "native-date-line", "native-weeks");
+            assert!(near(line, gap), "{what}: the date and the week {line}");
+            let under = bounds(cx, "native-date-line").top();
+            let days = bounds(cx, "native-calendar-days").bottom();
+            assert!(under - days >= px(gap - 1.0), "{what}: {under} {days}");
+            if !kdate {
+                let row = [
+                    ("native-month-back", "native-month"),
+                    ("native-month", "native-year"),
+                    ("native-year", "native-month-on"),
+                ];
+                for (first, second) in row {
+                    let room = apart(cx, first, second);
+                    let ends = first == "native-month";
+                    assert!(
+                        room >= px(gap - 1.0) && (!ends || near(room, gap)),
+                        "{what}: {first} to {second} {room}"
+                    );
+                }
+            }
+            if let Some(r) = &r {
+                let least = r.input.field(WidgetState::NONE).min_size[1].unwrap_or_default();
+                let high = bounds(cx, "native-date-line").size.height;
+                assert!(high >= px(least - 1.0), "{what}: {high} for {least}");
+            }
+        }
+    }
+}
+
 /// Without a theme the calendar is drawn in gpui-component's colours and
 /// works the same.
 #[gpui::test]
