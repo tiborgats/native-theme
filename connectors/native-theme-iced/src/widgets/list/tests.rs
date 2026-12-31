@@ -3145,6 +3145,121 @@ fn a_press_on_a_disabled_row_chooses_nothing() -> TestResult {
     Ok(())
 }
 
+/// Under every preset that states no `list.interaction` and no
+/// `sidebar.interaction`, row 1 of a list, a list selecting several, a side
+/// bar, a table and a table selecting several rows or columns, disabled, is
+/// chosen by no press of the left button or a finger, and no key chooses it
+/// or another row after it: those views bind none. A press on row 2 is
+/// taken, so the presses reach the rows.
+#[test]
+fn a_disabled_row_is_chosen_by_nothing_with_no_interaction_stated() -> TestResult {
+    use crate::widgets::{Column, SideBar, Table};
+    type Push = Rc<dyn Fn(usize)>;
+    type Make = fn(&ResolvedTheme, Push) -> Mapped<El<'static>>;
+    fn items() -> impl Iterator<Item = ListRow<'static, (), iced::Renderer>> {
+        (0..4).map(|i| ListRow::new(Element::new(Swatch(16.0))).enabled(i != 1))
+    }
+    fn table(r: &ResolvedTheme, push: Push) -> Mapped<Table<'static, (), iced::Renderer>> {
+        let rows: Vec<Vec<El<'static>>> =
+            (0..4).map(|_| vec![Element::new(Swatch(16.0))]).collect();
+        let columns = vec![Column::new(label("Name"))];
+        Ok(Table::new(r, columns, rows, None, move |i| push(i))?
+            .disabled_rows([1])
+            .id(widget::Id::new(ID)))
+    }
+    let views: [(&str, Make); 6] = [
+        ("list", |r, push| {
+            let list = List::new(r, items(), None, move |i| push(i))?;
+            Ok(list.id(widget::Id::new(ID)).into())
+        }),
+        ("list of several", |r, push| {
+            let list = List::new(r, items(), None, |_| ())?;
+            let list = list.selection([], move |rows| rows.into_iter().for_each(|i| push(i)));
+            Ok(list.id(widget::Id::new(ID)).into())
+        }),
+        ("side bar", |r, push| {
+            let bar = SideBar::new(r, items(), 0, move |i| push(i))?;
+            Ok(bar.id(widget::Id::new(ID)).into())
+        }),
+        ("table", |r, push| Ok(table(r, push)?.into())),
+        ("table of several", |r, push| {
+            let table = table(r, Rc::clone(&push))?;
+            let changed = move |rows: Vec<usize>| rows.into_iter().for_each(|i| push(i));
+            Ok(table.selection([], changed).into())
+        }),
+        ("table of columns", |r, push| {
+            let table = table(r, Rc::clone(&push))?;
+            let changed = move |rows: Vec<usize>| rows.into_iter().for_each(|i| push(i));
+            Ok(table.column_selection([], true, changed).into())
+        }),
+    ];
+    fn swatches(layout: Layout<'_>, found: &mut Vec<Point>) {
+        if layout.children().next().is_none() && layout.bounds().size() == Size::new(16.0, 16.0) {
+            found.push(layout.bounds().center());
+        }
+        layout.children().for_each(|child| swatches(child, found));
+    }
+    let finger = iced_core::touch::Finger(0);
+    let mut seen = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if r.list.interaction.is_some() || r.sidebar.interaction.is_some() {
+            continue;
+        }
+        seen += 1;
+        for (view, make) in views {
+            let what = format!("{preset:?}: {view}");
+            let chosen: Chosen = Rc::default();
+            let push = Rc::clone(&chosen);
+            let element = make(&r, Rc::new(move |i| push.borrow_mut().push(i)))?;
+            let mut window = Window::new(element, SIZE)?;
+            let mut rows = Vec::new();
+            swatches(Layout::new(&window.node), &mut rows);
+            let off = *rows.get(1).ok_or("no row 1")?;
+            let on = *rows.get(2).ok_or("no row 2")?;
+            let presses = |point: Point| {
+                let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+                [
+                    press(),
+                    Event::Mouse(release),
+                    Event::Touch(iced_core::touch::Event::FingerPressed {
+                        id: finger,
+                        position: point,
+                    }),
+                    Event::Touch(iced_core::touch::Event::FingerLifted {
+                        id: finger,
+                        position: point,
+                    }),
+                ]
+            };
+            for event in presses(off) {
+                let _ = send(&mut window, event, at(off));
+            }
+            window.focus(ID);
+            for named in [
+                key::Named::ArrowDown,
+                key::Named::ArrowUp,
+                key::Named::Home,
+                key::Named::End,
+                key::Named::PageDown,
+                key::Named::PageUp,
+                key::Named::Space,
+                key::Named::Enter,
+            ] {
+                let event = key_event(keyboard::Key::Named(named), None, false);
+                let _ = send(&mut window, event, mouse::Cursor::Unavailable);
+            }
+            assert!(chosen.borrow().is_empty(), "{what}: {:?}", chosen.borrow());
+            for event in presses(on) {
+                let _ = send(&mut window, event, at(on));
+            }
+            assert!(!chosen.borrow().is_empty(), "{what}: row 2 not chosen");
+        }
+    }
+    assert!(seen > 0, "every preset states an interaction");
+    Ok(())
+}
+
 /// A disabled row is drawn as a disabled list's rows are, its part,
 /// highlight and label asked with `DISABLED`: in kde-breeze dark the
 /// pixels inside row 1, 1 in from each side, are those of row 1 of the
