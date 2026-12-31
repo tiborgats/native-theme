@@ -4529,6 +4529,11 @@ impl Look {
         if let Some(mode) = self.mode.filter(|mode| !mode.rows())
             && pressed
             && response.contains_pointer()
+            // on the title itself, as the focus the press gives, not within egui's
+            // `interact_radius` of it
+            && response
+                .ctx
+                .rect_contains_pointer(response.layer_id, outer)
             && !self.on_resize_handle(&response.ctx, column)
             && self.rows_held.1 > 0
         {

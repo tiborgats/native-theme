@@ -6145,6 +6145,27 @@ fn a_titles_press_makes_the_columns_first_cell_current() -> TestResult {
     Ok(())
 }
 
+/// A press 3 points above a title, within egui's reach of it (`interact_radius`, 5) but off the
+/// header, is none of the title's, as it gives the table no focus: a column-selecting table
+/// selects no column.
+#[test]
+fn a_press_beside_a_title_selects_no_column() -> TestResult {
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    let title = window.titles.borrow().get(1).copied().ok_or("no title")?;
+    window.click_at(egui::pos2(title.center().x, title.top() - 3.0), false);
+    assert_eq!(
+        window.columns_picked(),
+        [] as [usize; 0],
+        "beside the title"
+    );
+    assert!(!window.table_focused(), "no focus");
+    window.click_at(egui::pos2(title.center().x, title.top() + 1.0), false);
+    assert_eq!(window.columns_picked(), [1], "on the title");
+    Ok(())
+}
+
 /// K276 (review AU, S4): a press on a column's resize handle, which egui_extras lays over the
 /// titles' edges, neither selects a column nor makes a cell current.
 #[test]
