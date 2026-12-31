@@ -682,6 +682,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let highlight = |state| l.highlight(table_query(state, alternate));
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let query = table_query(at(flags), alternate);
+            let label = |state| l.item_label(table_query(state, alternate));
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -690,13 +691,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     Some(&l.item_label(query)),
                 )?
                 .at_opacity(highlight_dim),
-                dim: Dim::of(
-                    r,
-                    always,
-                    |state| l.item_label(table_query(state, alternate)),
-                    |state| l.item_icon(table_query(state, alternate)),
-                )
-                .on(at(flags), highlight),
+                dim: Dim::of(r, always, label, |state| {
+                    l.item_icon(table_query(state, alternate))
+                })
+                .on(r, at(flags), highlight, label),
                 icon: MarkPaint::default(),
             })
         })
@@ -733,12 +731,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let rest_dim = line_opacity(r, always, |state| separator(state, separators))?;
     let grid_dim = line_opacity(r, always, |state| Ok(grid_at(state)))?;
     let header_part = |state| l.header(q(state));
-    let header_dim = Dim::of(
-        r,
-        always,
-        |state| l.header_label(q(state)),
-        |state| l.sort_arrow(q(state)),
-    );
+    let header_label = |state| l.header_label(q(state));
+    let header_dim = Dim::of(r, always, header_label, |state| l.sort_arrow(q(state)));
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
@@ -747,7 +741,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(flags, header_part),
+                dim: header_dim.on(r, flags, header_part, header_label),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),

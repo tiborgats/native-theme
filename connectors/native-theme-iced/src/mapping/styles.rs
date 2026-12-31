@@ -2152,7 +2152,8 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
     let disabled_labels = [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
         let label = |state| s.label(state | selected);
-        let faint = faint_label(r, label).filter(|_| !chosen_fill(selected, |q| s.segment(q)));
+        let keeps = keeps_chosen_label(r, selected, |q| s.segment(q), |q| s.label(q));
+        let faint = faint_label(r, label).filter(|_| !keeps);
         text_color_of(&label(WidgetState::DISABLED))
             .filter(|_| !faded)
             .map(|color| faint.map_or(color, |faint| faint.ink(color)))
@@ -2223,8 +2224,9 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// and their labels ([`segment`], `Status::Disabled`), each composited over
 /// what it lies on and faded over the window. Where the opacity is 1 the
 /// colours are as stated, and a label the theme states no other colour for
-/// is in `colors.disabled_text`, but for the selected one on a fill of its
-/// own. The flag must agree with the segments' status: a
+/// is in `colors.disabled_text`, but for the selected one the theme letters
+/// in another colour for a fill of its own. The flag must agree with the
+/// segments' status: a
 /// container styled enabled round segments built with no `on_press` draws an
 /// unfaded group under faded segments, and one styled disabled round enabled
 /// segments the reverse. The control's height is not a `Style` field: it is
@@ -2351,17 +2353,24 @@ pub(crate) fn faint_label(
     }
 }
 
-/// Whether a disabled `part` asked with `state` lies chosen on a fill of its
-/// own, another than unchosen: `colors.disabled_text`, made for the plain
-/// ground, would hardly be read on it, so its label keeps its colour in
-/// place of [`faint_label`]'s.
-pub(crate) fn chosen_fill(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> bool {
+/// Whether a disabled `part` asked with `state` keeps the colour `label`, its
+/// label's style by state, has chosen, in place of [`faint_label`]'s:
+/// `colors.disabled_text` is the disabled form of the resting label, so a
+/// part chosen on a fill of its own, another than unchosen, and lettered for
+/// it in another colour than unchosen keeps that one.
+pub(crate) fn keeps_chosen_label(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+    label: impl Fn(WidgetState) -> native_theme::TextStyle,
+) -> bool {
     let state = state | WidgetState::DISABLED;
     let plain = state.difference(WidgetState::SELECTED | WidgetState::CHECKED);
     let fill = |state| fill_of(&part(state), "a chosen part's fill");
     let chosen = fill(state);
     let shown = !matches!(chosen, Ok(None)) && !matches!(chosen, Ok(Some(c)) if c.a <= 0.0);
-    shown && chosen != fill(plain)
+    let color = |state| text_color_of(&label(state)).or_else(|| text_color_of(&r.typography.body));
+    shown && chosen != fill(plain) && color(state) != color(plain)
 }
 
 /// [`ExpanderSource`] of the 0.8.0 model.

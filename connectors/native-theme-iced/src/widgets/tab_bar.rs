@@ -364,7 +364,12 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
                     label: text_color_of(&t.label(shown(flags))),
-                    dim: dim.on(shown(flags), |state| t.tab(state)),
+                    dim: dim.on(
+                        r,
+                        shown(flags),
+                        |state| t.tab(state),
+                        |state| t.label(state),
+                    ),
                     indicator: line(shown(flags))?.map(|line| IndicatorLook {
                         color: line.color.scale_alpha(line_dim),
                         ..line

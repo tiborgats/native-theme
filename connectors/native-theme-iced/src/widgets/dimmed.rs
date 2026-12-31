@@ -175,12 +175,14 @@ fn tool(r: &ResolvedTheme, on: bool, icon: Icon, checked: bool) -> Mapped<El<'st
 type Asked = fn(&ResolvedTheme, WidgetState) -> (PartStyle, TextStyle);
 
 /// Under every preset that dims by no opacity, the label of a chosen row,
-/// tab, cell or segment of a disabled view on a fill of its own is read on it
-/// as well as an enabled view's, where the theme letters it alike:
-/// `colors.disabled_text`, made for the plain ground, stood there at a
-/// contrast of 1.4 to 1.6 (macOS).
+/// tab, cell or segment of a disabled view, where the theme letters it as an
+/// enabled view's: in `colors.disabled_text`, the disabled form of the
+/// resting label, where the chosen one has that one's colour (windows-11's
+/// side bar), so that it differs from an enabled view's; in its own colour
+/// where that is another, for the fill it lies on (macOS's tab bar,
+/// material-3's side bar).
 #[test]
-fn a_disabled_views_chosen_label_is_read_on_its_fill() -> TestResult {
+fn a_disabled_views_chosen_label_keeps_a_colour_of_its_own_alone() -> TestResult {
     let view = WidgetState::UNFOCUSED_VIEW;
     let views: [(&str, WidgetState, Asked, Make); 6] = [
         (
@@ -269,33 +271,60 @@ fn a_disabled_views_chosen_label_is_read_on_its_fill() -> TestResult {
                 continue;
             }
             for (view, always, asked, make) in views {
-                let (chosen, off) = (always | WidgetState::SELECTED, WidgetState::DISABLED);
-                let color = |state| crate::text_color_of(&asked(&r, state).1);
-                let alike = color(chosen | off) == color(chosen);
-                let filled = crate::styles::chosen_fill(chosen, |state| asked(&r, state).0);
-                if !alike || !filled {
+                let segment = view == "segmented control";
+                if segment
+                    && r.segmented_control
+                        .disabled_opacity
+                        .is_some_and(|o| o < 1.0)
+                {
                     continue;
                 }
-                seen.push(view);
+                let (chosen, off) = (always | WidgetState::SELECTED, WidgetState::DISABLED);
+                let color = |state| crate::text_color_of(&asked(&r, state).1);
+                if color(chosen | off) != color(chosen) {
+                    continue;
+                }
+                let own = color(chosen | off) != color(always | off)
+                    && fills(&asked(&r, chosen | off).0, &asked(&r, always | off).0)?;
+                seen.push((view, own));
                 let [on, off] = [true, false].map(|on| {
                     let element = make(&r, on, &content).map_err(|e| format!("{e:?}"))?;
-                    contrast(&r, element)
+                    label_on_its_fill(&r, element)
                 });
-                let (on, off) = (on?, off?);
-                if off < on.min(3.0) {
-                    wrong.push(format!("{preset:?} {scheme}: {view}: {off:.2}, on {on:.2}"));
+                let ((on, _), (off, fill)) = (on?, off?);
+                let label = if own {
+                    color(chosen).ok_or("no chosen label")?
+                } else {
+                    crate::to_color(r.colors.disabled_text)
+                };
+                let [r, g, b, _] = label.into_rgba8();
+                let want = mixed(fill.map(f32::from), [r, g, b], label.a);
+                if !near(off, want) || (!own && off == on) {
+                    wrong.push(format!(
+                        "{preset:?} {scheme}: {view}, a colour of its own {own}: {off:?} on \
+                         {fill:?}, not {want:?}, enabled {on:?}"
+                    ));
                 }
             }
         }
     }
-    assert!(seen.contains(&"side bar"), "{seen:?}");
+    assert!(seen.contains(&("side bar", true)), "{seen:?}");
+    assert!(seen.contains(&("side bar", false)), "{seen:?}");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 
-/// The contrast of the last [`swatch`] of `element`, a label, with what is
-/// drawn two pixels before it.
-fn contrast(r: &ResolvedTheme, element: El<'_>) -> Result<f32, String> {
+/// Whether `chosen`, a part, has a fill that is seen and another than
+/// `plain`'s.
+fn fills(chosen: &PartStyle, plain: &PartStyle) -> Mapped<bool> {
+    let [chosen, plain] = [chosen, plain].map(|part| crate::fill_of(part, "a part's fill"));
+    let (chosen, plain) = (chosen?, plain?);
+    Ok(chosen != plain && chosen.is_some_and(|fill| fill.a > 0.0))
+}
+
+/// The colour drawn in the last [`swatch`] of `element`, a label, and the one
+/// two pixels before it.
+fn label_on_its_fill(r: &ResolvedTheme, element: El<'_>) -> Result<(Rgb, Rgb), String> {
     fn last(layout: Layout<'_>, found: &mut Option<Point>) {
         let bounds = layout.bounds();
         if layout.children().next().is_none() && bounds.size() == Size::new(16.0, 16.0) {
@@ -313,10 +342,9 @@ fn contrast(r: &ResolvedTheme, element: El<'_>) -> Result<f32, String> {
     let color = |x: f32| {
         window
             .pixel(&shot, 1.0, x as u32, at.y as u32)
-            .map(|[r, g, b]| iced_core::Color::from_rgb8(r, g, b))
             .ok_or("the swatch lies outside the window")
     };
-    Ok(color(at.x + 8.0)?.relative_contrast(color(at.x - 2.0)?))
+    Ok((color(at.x + 8.0)?, color(at.x - 2.0)?))
 }
 
 /// Every widget with a switch that disables all of it, and its parts under

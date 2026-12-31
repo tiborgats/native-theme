@@ -171,7 +171,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             let highlight = |state| l.highlight(state);
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let flags = at(flags);
-            let dim = dim.on(flags, highlight);
+            let dim = dim.on(r, flags, highlight, |state| l.item_label(state));
             Ok(RowPaint {
                 under: row_under(&l.row(flags), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(

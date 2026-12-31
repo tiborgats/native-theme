@@ -12,7 +12,7 @@ use native_theme::{
 use super::mark::MarkPaint;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
-use crate::styles::{chosen_fill, faint_label};
+use crate::styles::{faint_label, keeps_chosen_label};
 use crate::toolkit::styles::Faint;
 use crate::{Mapped, text_color_of};
 
@@ -208,11 +208,18 @@ impl Dim {
         }
     }
 
-    /// This on `part` asked with `state`: a chosen part's label on a fill of
-    /// its own takes no `colors.disabled_text` ([`chosen_fill`]).
-    pub(crate) fn on(self, state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+    /// This on `part` asked with `state`, `label` its label's style by state:
+    /// a chosen part's label lettered for a fill of its own takes no
+    /// `colors.disabled_text` ([`keeps_chosen_label`]).
+    pub(crate) fn on(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        part: impl Fn(WidgetState) -> PartStyle,
+        label: impl Fn(WidgetState) -> TextStyle,
+    ) -> Self {
         match self.label {
-            Some(Faint::Color(_)) if chosen_fill(state, part) => Self {
+            Some(Faint::Color(_)) if keeps_chosen_label(r, state, part, label) => Self {
                 label: None,
                 ..self
             },

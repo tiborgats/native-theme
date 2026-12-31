@@ -883,9 +883,11 @@ let controls: Column<'_, Message> = column![
   disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
   is 1 (`material-3`, `windows-11`, the macOS presets) it takes
   `colors.disabled_text`, an icon of one colour beside it too; so does an
-  expander's title and a segment's label. That colour is made for the plain
-  ground: a chosen row, tab, cell or segment with a fill of its own keeps the
-  colour it is lettered in when chosen.
+  expander's title and a segment's label. That colour is the resting
+  label's disabled form: a chosen row, tab, cell or segment whose label the
+  theme letters in another colour than the resting one's, for a fill of its
+  own (the macOS presets' tab bar, `material-3`'s side bar), keeps that
+  colour.
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in
