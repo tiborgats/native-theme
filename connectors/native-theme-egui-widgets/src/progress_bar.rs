@@ -86,6 +86,7 @@ pub struct ProgressBar {
     desired_width: Option<f32>,
     animate: bool,
     shown: Option<Shown>,
+    backdrop: Option<egui::Color32>,
 }
 
 /// The text beside the groove that says the value.
@@ -113,6 +114,7 @@ impl ProgressBar {
             desired_width: None,
             animate: false,
             shown: None,
+            backdrop: None,
         }
     }
 
@@ -139,6 +141,7 @@ impl ProgressBar {
             desired_width: None,
             animate: false,
             shown: None,
+            backdrop: None,
         }
     }
 
@@ -155,6 +158,13 @@ impl ProgressBar {
     /// holds still, as the crate's [`Spinner`](crate::spinner::Spinner) does.
     pub fn animate(mut self, animate: bool) -> Self {
         self.animate = animate;
+        self
+    }
+
+    /// The colour under the bar, which a disabled one is faded over as one widget; defaults to
+    /// `colors.window.background` when omitted.
+    pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
+        self.backdrop = Some(backdrop);
         self
     }
 }
@@ -289,17 +299,18 @@ impl egui::Widget for ProgressBar {
             desired_width,
             animate,
             shown,
+            backdrop,
         } = self;
         let Some(progress) = progress else {
-            return busy(ui, desired_width);
+            return busy(ui, desired_width, backdrop);
         };
         let shown = shown.as_ref();
-        determinate(ui, progress, shown, desired_width, animate)
+        determinate(ui, (progress, animate), shown, desired_width, backdrop)
     }
 }
 
-/// A disabled bar faded as one widget over the window's background, where a disabled `Ui` dims by
-/// an opacity: egui fades each shape on its own, which shows the groove through the fill.
+/// A disabled bar faded as one widget over its backdrop, where a disabled `Ui` dims by an
+/// opacity: egui fades each shape on its own, which shows the groove through the fill.
 #[derive(Debug, Clone, Copy)]
 struct AsOne {
     ground: egui::Color32,
@@ -309,11 +320,12 @@ struct AsOne {
 }
 
 impl AsOne {
-    /// The fade of a bar in the calling `ui` under `r`; `None` where nothing is faded, or the
-    /// theme states no `colors.window.background` to fade over, and egui's own stands.
-    fn of(ui: &egui::Ui, r: &NtResolvedTheme) -> Option<Self> {
+    /// The fade of a bar on `backdrop` in the calling `ui` under `r`; `None` where nothing is
+    /// faded, or there is no backdrop and the theme states no `colors.window.background` to fade
+    /// over, and egui's own stands.
+    fn of(ui: &egui::Ui, r: &NtResolvedTheme, backdrop: Option<egui::Color32>) -> Option<Self> {
         let (alpha, before) = fade::outer_fade(ui)?;
-        let ground = reads::window_background(r)?;
+        let ground = backdrop.or(reads::window_background(r))?;
         Some(Self {
             ground,
             alpha,
@@ -354,14 +366,19 @@ impl AsOne {
 /// The busy bar: the stripes where the installed theme states them, else egui's own animated
 /// bar with its value cleared, filled whole as the stripes fill it: at 0 egui draws no more than
 /// its rounded ends, of a square bar nothing.
-fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
+fn busy(
+    ui: &mut egui::Ui,
+    desired_width: Option<f32>,
+    backdrop: Option<egui::Color32>,
+) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
     let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
         // egui animates only a bar short of the whole (`ProgressBar::ui`)
         let whole: f32 = 1.0;
-        let response = determinate(ui, whole.next_down(), None, desired_width, true);
+        let pulsing = (whole.next_down(), true);
+        let response = determinate(ui, pulsing, None, desired_width, backdrop);
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
@@ -377,7 +394,7 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
     let least = least_width(desired_width, bar.min_width);
-    let as_one = AsOne::of(ui, r);
+    let as_one = AsOne::of(ui, r, backdrop);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
         if let Some(as_one) = as_one {
             ui.set_opacity(as_one.before);
@@ -632,14 +649,14 @@ fn at_end(bar: egui::Rect, inset: f32, width: f32, rtl: bool) -> egui::Rect {
     egui::Rect::from_x_y_ranges(left..=left + width, bar.y_range())
 }
 
-/// A bar showing `progress`, and what `shown` says beside it: egui's own in the role's scope,
-/// with the theme's outline.
+/// A bar showing `progress`, pulsing where `animate`, and what `shown` says beside it: egui's own
+/// in the role's scope, with the theme's outline.
 fn determinate(
     ui: &mut egui::Ui,
-    progress: f32,
+    (progress, animate): (f32, bool),
     shown: Option<&Shown>,
     desired_width: Option<f32>,
-    animate: bool,
+    backdrop: Option<egui::Color32>,
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let still = atlas
@@ -682,7 +699,7 @@ fn determinate(
     // The track where its stroke is stated per side and not reduced to one outline.
     let sided = Some(track).filter(sided);
     let least = least_width(desired_width, min_width);
-    let as_one = AsOne::of(ui, r);
+    let as_one = AsOne::of(ui, r, backdrop);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
         let (groove, filling) = {
             let visuals = ui.visuals();

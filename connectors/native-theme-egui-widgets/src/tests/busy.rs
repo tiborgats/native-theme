@@ -130,8 +130,9 @@ fn a_busy_bar_without_stripes_is_filled_whole() -> TestResult {
 }
 
 /// A disabled bar whose theme dims by an opacity is faded as one: its groove and its fill are the
-/// enabled bar's as seen on the window, each once at that opacity, the groove not showing through
-/// the fill; with a value and busy, over every preset, light and dark, disabled in the `Ui`.
+/// enabled bar's as seen on the window, or on the colour [`ProgressBar::backdrop`] names, each
+/// once at that opacity, the groove not showing through the fill; with a value and busy, over
+/// every preset, light and dark, disabled in the `Ui`.
 #[test]
 fn a_disabled_bar_is_faded_as_one() -> TestResult {
     use super::pixels::{Picture, apart};
@@ -143,8 +144,15 @@ fn a_disabled_bar_is_faded_as_one() -> TestResult {
             ctx.set_theme(scheme);
             let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
             let r = atlas.resolved(&ctx).ok_or("no theme")?;
-            let ground = crate::reads::window_background(r).ok_or("no background")?;
-            for value in [Some(0.5), None] {
+            let window = crate::reads::window_background(r).ok_or("no background")?;
+            let named = egui::Color32::from_rgb(0x60, 0x30, 0x90); // a datum, not a theme value
+            for (value, backdrop) in [
+                (Some(0.5), None),
+                (None, None),
+                (Some(0.5), Some(named)),
+                (None, Some(named)),
+            ] {
+                let ground = backdrop.unwrap_or(window);
                 // the colours in the middle of the bar's first and last quarter, and the fade
                 let read = |off: bool| {
                     let mut alpha = 1.0;
@@ -153,10 +161,12 @@ fn a_disabled_bar_is_faded_as_one() -> TestResult {
                             ui.disable();
                             alpha = ui.visuals().disabled_alpha();
                         }
-                        match value {
-                            Some(value) => ui.add(ProgressBar::new(value).desired_width(WIDTH)),
-                            None => busy(ui),
-                        }
+                        let bar = value.map_or_else(ProgressBar::busy, ProgressBar::new);
+                        let bar = bar.desired_width(WIDTH);
+                        ui.add(match backdrop {
+                            Some(backdrop) => bar.backdrop(backdrop),
+                            None => bar,
+                        })
                     };
                     let _ = response(&ctx, at(0.0), &mut show);
                     let (out, bar) = response(&ctx, at(0.0), &mut show);
@@ -175,7 +185,7 @@ fn a_disabled_bar_is_faded_as_one() -> TestResult {
                 for (off, on) in off.iter().zip(on) {
                     let want = ground.lerp_to_gamma(on, alpha);
                     if apart(*off, want) > 2 {
-                        let case = format!("{preset:?} {scheme:?} {value:?}");
+                        let case = format!("{preset:?} {scheme:?} {value:?} on {ground:?}");
                         wrong.push(format!("{case}: {off:?}, not {want:?}, enabled {on:?}"));
                     }
                 }
