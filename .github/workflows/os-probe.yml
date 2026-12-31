@@ -1010,53 +1010,76 @@ jobs:
               set_key $ua differentiateWithoutColor -int "$image_differentiate" "$image_differentiate"
             fi
 
-            headers="$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks/AppKit.framework/Headers"
+            headers="$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks/AppKit.framework/Headers/"
             {
               echo "names in $headers holding BoldText, ButtonShapes, LegibilityWeight or accessibilityDisplayShould:"
               grep -rhoE '[A-Za-z]*(BoldText|ButtonShapes|LegibilityWeight|accessibilityDisplayShould)[A-Za-z]*' "$headers" | sort | uniq -c
             } > "$root/sdk-names.txt" 2>&1
             cat "$root/sdk-names.txt"
-            # The pane's elements, a line each; with a word, the first check
-            # box whose line holds it is pressed.
+            # The pane's elements, a line each as they are read (log writes to
+            # standard error, so a script that is stopped keeps its lines);
+            # with a word, the first check box whose own line, or, where it has
+            # no name, the text before it, holds the word is pressed.
             cat > "$RUNNER_TEMP/pane.applescript" <<'OSA'
+          property wanted : ""
+          property pressed : false
+          property lastText : ""
+          on attr(e, what)
+            tell application "System Events"
+              try
+                if what is "name" then return (name of e) as text
+                if what is "description" then return (description of e) as text
+                if what is "value" then return (value of e) as text
+                if what is "id" then return (value of attribute "AXIdentifier" of e) as text
+              end try
+            end tell
+            return ""
+          end attr
+          on walk(e, depth)
+            tell application "System Events"
+              try
+                set r to (role of e) as text
+              on error m
+                log "role not read: " & m
+                return
+              end try
+              set n to my attr(e, "name")
+              set d to my attr(e, "description")
+              set v to my attr(e, "value")
+              set l to (depth as text) & " " & r & " | name " & n & " | description " & d & " | value " & v & " | id " & my attr(e, "id")
+              if r is "AXStaticText" then set lastText to n & " " & v
+              if wanted is not "" and not pressed and r is "AXCheckBox" then
+                if l contains wanted or ((n is "" or n is "missing value") and lastText contains wanted) then
+                  perform action "AXPress" of e
+                  set pressed to true
+                  set l to l & " | PRESSED"
+                end if
+              end if
+              log l
+              try
+                set kids to UI elements of e
+              on error m
+                log "children not read: " & m
+                return
+              end try
+            end tell
+            repeat with k in kids
+              walk(contents of k, depth + 1)
+            end repeat
+          end walk
           on run argv
             set wanted to item 1 of argv
-            set out to ""
-            set pressed to false
-            tell application "System Events" to tell process "System Settings"
-              set out to "window: " & (name of window 1) & linefeed
-              repeat with e in (entire contents of window 1)
-                try
-                  set r to role of e
-                  if r is in {"AXCheckBox", "AXStaticText", "AXHeading", "AXPopUpButton", "AXSlider", "AXRadioButton", "AXButton"} then
-                    set l to r
-                    try
-                      set l to l & " | name " & ((name of e) as text)
-                    end try
-                    try
-                      set l to l & " | description " & ((description of e) as text)
-                    end try
-                    try
-                      set l to l & " | value " & ((value of e) as text)
-                    end try
-                    try
-                      set l to l & " | id " & ((value of attribute "AXIdentifier" of e) as text)
-                    end try
-                    if wanted is not "" and not pressed and r is "AXCheckBox" and l contains wanted then
-                      perform action "AXPress" of e
-                      set pressed to true
-                      set l to l & " | PRESSED"
-                    end if
-                    set out to out & l & linefeed
-                  end if
-                end try
-              end repeat
+            tell application "System Events"
+              set p to process "System Settings"
+              set frontmost of p to true
+              log "window: " & (name of window 1 of p)
+              set w to window 1 of p
             end tell
-            return out
+            walk(w, 0)
           end run
           OSA
             # pane <word> <file>: open the Display pane of Accessibility and
-            # run the script, given 180 s.
+            # run the script, given 300 s.
             pane() {
               for url in "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Seeing_Display" \
                          "x-apple.systempreferences:com.apple.preference.universalaccess?Seeing_Display" \
@@ -1065,8 +1088,9 @@ jobs:
                 open "$url"; sleep 8
                 osascript "$RUNNER_TEMP/pane.applescript" "$1" > "$2" 2>&1 &
                 pid=$!
-                for _ in $(seq 1 180); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-                if kill -0 "$pid" 2>/dev/null; then kill "$pid"; say "pane script ($url): killed after 180 s"; else wait "$pid"; say "pane script ($url): exit $?, $(wc -l < "$2" | tr -d ' ') lines, $(head -n 1 "$2")"; fi
+                for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+                if kill -0 "$pid" 2>/dev/null; then kill "$pid"; say "pane script ($url): killed after 300 s"; else wait "$pid"; say "pane script ($url): exit $?, $(wc -l < "$2" | tr -d ' ') lines, $(head -n 1 "$2")"; fi
+                screencapture -x "${2%.txt}.png"
                 if grep -qi 'transparency' "$2"; then return 0; fi
               done
               return 1
@@ -1080,7 +1104,7 @@ jobs:
               cat "$root/display-pane.txt"
               all_defaults "$before"
               pane "button shapes" "$root/display-pane-pressed.txt"
-              if grep -q 'PRESSED' "$root/display-pane-pressed.txt"; then
+              if grep -q '| PRESSED$' "$root/display-pane-pressed.txt"; then
                 sleep 3
                 all_defaults "$after"
                 diff "$before" "$after" > "$diffs"
