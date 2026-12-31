@@ -3,7 +3,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    IconStated, IconStyle, ResolvedTheme, TextStyle, WidgetState,
+    IconStated, IconStyle, ResolvedTheme, StyleQuery, TextStyle, WidgetState,
 };
 
 use crate::{reads, text};
@@ -163,6 +163,24 @@ pub(crate) fn on_fill(
 pub(crate) fn ground_of(r: &ResolvedTheme, frames: egui::Color32) -> Option<egui::Color32> {
     let ground = reads::window_background(r).map_or(frames, |window| window.blend(frames));
     ground.is_opaque().then_some(ground)
+}
+
+/// The colour of a mark beside a disabled label in the colour `label`, where nothing dims the two
+/// (`alpha` 1) and the theme gives the label its disabled text, `colors.disabled_text`
+/// (`native_theme_egui::disabled_label`): the label's, where no rule for `DISABLED` colours the
+/// mark, `icon` as asked, which would leave it the enabled one. `None` elsewhere.
+pub(crate) fn beside_label(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    alpha: f32,
+    label: egui::Color32,
+    icon: impl Fn(StyleQuery) -> IconStyle,
+) -> Option<egui::Color32> {
+    let greyed = state.contains(WidgetState::DISABLED)
+        && alpha >= 1.0
+        && label == reads::to_color32(r.colors.disabled_text);
+    let ruled = icon(StyleQuery::new(state).asking(WidgetState::DISABLED)).from_state;
+    (greyed && !ruled.contains(IconStated::COLOR)).then_some(label)
 }
 
 /// Takes the fade back from the parts of a disabled row that do not take it by themselves, in

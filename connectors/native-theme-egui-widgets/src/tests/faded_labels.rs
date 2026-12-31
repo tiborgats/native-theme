@@ -1,6 +1,7 @@
 //! A label or a mark on an opaque fill that the disabled opacity dims too fades with the fill as
 //! one (`docs/platform-facts.md` §2.1.6, `fade::on_fill`): over the ground under the part, not
-//! over its faded fill.
+//! over its faded fill; and where nothing is dimmed, a mark beside a label in the theme's
+//! disabled text has the label's colour (`fade::beside_label`).
 
 use super::*;
 
@@ -485,4 +486,87 @@ fn marks(out: &egui::FullOutput) -> Vec<Color> {
     } else {
         paths
     }
+}
+
+/// Over every preset that dims nothing by an opacity, light and dark: the arrow beside a label in
+/// the theme's disabled text has the label's colour where the theme states no disabled one of its
+/// own for it.
+#[test]
+fn an_arrow_beside_a_disabled_label_has_its_colour() -> TestResult {
+    type Show = fn(&mut egui::Ui);
+    type Arrow = fn(&Resolved, S) -> IconStyle;
+    let marked: [(&str, Show, Arrow); 4] = [
+        (
+            "expander",
+            |ui| {
+                Expander::new("Row").show(ui, |_| ());
+            },
+            |r, q| r.expander.arrow(q),
+        ),
+        (
+            "submenu",
+            |ui| {
+                crate::menu::SubMenu::new("Row").show(ui, |_| ());
+            },
+            |r, q| r.menu.submenu_arrow(q),
+        ),
+        (
+            "drop-down",
+            |ui| {
+                ComboBox::from_id_salt("c")
+                    .selected_text("Row")
+                    .show_ui(ui, |_| ());
+            },
+            |r, q| r.combo_box.chevron(q),
+        ),
+        ("sorted title", title, |r, q| {
+            r.list.sort_arrow(of(ListVariant::Table, q))
+        }),
+    ];
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    let sorted = "[[widgets.list.rules]]\nstates = []\nsort_arrow.color = \"#ff00ff\"\n";
+    let themes = Preset::ALL
+        .iter()
+        .map(|&preset| (preset.as_str(), NtTheme::preset(preset)))
+        .chain([(
+            "windows-11 with a sort arrow of a colour",
+            patched_theme(Preset::Windows11, sorted),
+        )]);
+    for (name, theme) in themes {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let _ = pass(&ctx, idle(), |_| ());
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            if r.colors.disabled_opacity < 1.0 {
+                continue;
+            }
+            for (part, show, arrow) in marked {
+                let own = |q| reads::icon(&arrow(r, q));
+                if fade::own_disabled(S::DISABLED, own).is_some() {
+                    continue;
+                }
+                let out = drawn(&ctx, |ui| {
+                    ui.disable();
+                    show(ui);
+                });
+                let label = ink(&out, "Row").ok_or("no label")?;
+                if label != reads::to_color32(r.colors.disabled_text) {
+                    continue;
+                }
+                seen += 1;
+                let arrows = marks(&out);
+                if arrows.is_empty() || arrows.iter().any(|got| *got != label) {
+                    wrong.push(format!(
+                        "{name} {scheme:?}, {part}: {arrows:?} beside {label:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seen > 0, "no case");
+    Ok(())
 }

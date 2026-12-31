@@ -508,7 +508,8 @@ opacity dims is lettered in `colors.disabled_text`
 (`native_theme_egui::disabled_label`), as a side bar's texts and an expander's
 title and a segmented control's labels are. A chosen part keeps its selected
 label where the disabled text could hardly be read on its fill (as on the macOS
-presets' accent fills). Where
+presets' accent fills). Beside a label in the disabled text an expander's and
+a sort arrow that no rule for `DISABLED` colours have the label's colour. Where
 the theme dims by an opacity (`colors.disabled_opacity` under 1: adwaita,
 ios-13), a label, or an icon or an arrow in one colour, on an opaque fill that
 is dimmed with it (a primary button, a selected row, a side bar's chosen item, a

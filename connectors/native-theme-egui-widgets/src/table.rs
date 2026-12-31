@@ -24,8 +24,8 @@ use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, HeaderLinePlacement, IconStated, ListInteraction, ListKind, ListQuery, ListVariant,
-    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign,
-    WidgetState,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, StyleQuery, TextStated, TextStyle,
+    TitleAlign, WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -4954,7 +4954,11 @@ impl Look {
             );
             room.max = arrow.left() - themed.arrow_gap;
             let sort = |state| r.list.sort_arrow(query(state, false));
-            let pen = reads::icon(&sort(q.state)).unwrap_or(title.colour);
+            let asked = |q: StyleQuery| r.list.sort_arrow(query(q.state, false).asking(q.asked));
+            let alpha = themed.disabled_alpha;
+            let pen = fade::beside_label(r, q.state, alpha, title.colour, asked)
+                .or_else(|| reads::icon(&sort(q.state)))
+                .unwrap_or(title.colour);
             let (opacity, pen) = faded(pen, fade::own_disabled_icon(q.state, sort));
             let stroke = egui::Stroke::new(themed.pen, pen);
             over.push((

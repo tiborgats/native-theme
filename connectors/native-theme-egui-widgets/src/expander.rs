@@ -10,7 +10,7 @@ use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_colo
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::{focus_line, layers, look, marks, reads, scope, text};
+use crate::{fade, focus_line, layers, look, marks, reads, scope, text};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -675,8 +675,9 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     }
 }
 
-/// The colour of the arrow of the header of `response` in its state: `expander.arrow`'s, `own`
-/// where the theme states none.
+/// The colour of the arrow of the header of `response` in its state: `expander.arrow`'s, `own`,
+/// the title's, where the theme states none, and beside a title in the theme's disabled text
+/// where it states none of a disabled arrow's own.
 fn arrow_color(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -685,7 +686,9 @@ fn arrow_color(
 ) -> egui::Color32 {
     let state = header_state(ui, r, response);
     let id = response.id.with("arrow");
-    marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own)
+    let color = marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own);
+    let alpha = ui.visuals().disabled_alpha();
+    fade::beside_label(r, state, alpha, own, |q| r.expander.arrow(q)).unwrap_or(color)
 }
 
 /// The state the header of `response` is drawn in: `DISABLED`, under the pointer, pressed
