@@ -2405,6 +2405,24 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   KDE has no clock face: its time picker is two number fields, which an
   application builds from two `widgets::NumberField`s. `SlideBar` has no style and no status: it looks
   the same at rest, under the pointer and held.
+- **An operation over an open menu bar:** `iced_aw` 0.14.1's `MenuBar`
+  looks, for an operation, into every submenu of its open menu, one never
+  opened yet too, which ends the application with an index out of bounds.
+  Under `window_scale`, and in a bar of `widgets::menu`, an operation does
+  not go into the submenus: it reaches the open menu's own rows and no
+  submenu's, opened or not. Without either, an application that runs one
+  (`iced::widget::operation::focus_next()` on Tab) while a `MenuBar` of its
+  own is open meets the fault: leave the operation out while a menu is
+  open, or put the window in `window_scale`.
+- **An operation over an open context menu:** `iced_aw` 0.14.1's
+  `ContextMenu` takes, while its menu is open, an operation through the
+  menu's content with the layout of the widget under it, which ends the
+  application where the content nests deeper than that widget. Under
+  `window_scale`, in this crate's widgets and in `widgets::menu::context`
+  an operation goes through the widget under the menu instead, and through
+  the menu's content where the menu stands. Without them an application's
+  own operation meets the fault, and with them a `ContextMenu` held open by
+  its `open(true)` does: leave the operation out while such a menu is open.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
   own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel

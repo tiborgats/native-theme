@@ -9,10 +9,10 @@ use std::rc::Rc;
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
-use iced_core::widget::operation::Focusable;
+use iced_core::widget::operation::{Focusable, Scrollable, TextInput};
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
+    Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
     keyboard, mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
@@ -783,6 +783,135 @@ impl Operation for Leave {
     }
 }
 
+/// An operation that does not go into the submenus of an open `iced_aw`
+/// menu bar.
+///
+/// `iced_aw` 0.14.1's `MenuBarOverlay::operate` (`src/widget/menu/
+/// menu_bar_overlay.rs`) goes through an open menu twice: through its rows,
+/// then through their submenus, where it indexes the tree of each, which a
+/// submenu never opened has not. Each time it names the menu's node, the
+/// one node laid out infinitely large, as a container without an id. The
+/// second time in a row is not entered: the open menu's rows are still
+/// reached, a submenu's are not.
+struct Guarded<'o> {
+    operation: &'o mut dyn Operation,
+    /// The menu named last, not yet gone through.
+    named: Option<Rectangle>,
+    /// The menu whose rows were gone through last.
+    entered: Option<Rectangle>,
+}
+
+impl Operation for Guarded<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        let named = self.named.take();
+        if named.is_some() && named == self.entered {
+            self.entered = None;
+            // A guard round this one counts the same two times.
+            self.operation.traverse(&mut |_| {});
+            return;
+        }
+        self.entered = named;
+        self.operation
+            .traverse(&mut |operation| guarded(operation, |guard| operate(guard)));
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        self.named = (id.is_none() && bounds.width.is_infinite() && bounds.height.is_infinite())
+            .then_some(bounds);
+        self.operation.container(id, bounds);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        self.operation
+            .scrollable(id, bounds, content_bounds, translation, state);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        self.operation.focusable(id, bounds, state);
+    }
+
+    fn text_input(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn TextInput) {
+        self.operation.text_input(id, bounds, state);
+    }
+
+    fn text(&mut self, id: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.operation.text(id, bounds, text);
+    }
+
+    fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn std::any::Any) {
+        self.operation.custom(id, bounds, state);
+    }
+}
+
+/// `operate` with `operation` [`Guarded`]: how this crate hands every
+/// operation to an overlay that may hold an application's own menu bar.
+pub(crate) fn guarded(operation: &mut dyn Operation, operate: impl FnOnce(&mut dyn Operation)) {
+    operate(&mut Guarded {
+        operation,
+        named: None,
+        entered: None,
+    });
+}
+
+/// `operation` on `widgets`, how this crate goes through what may hold an
+/// application's own context menu: an open one counts as a closed one.
+///
+/// `iced_aw` 0.14.1's `ContextMenu::operate` (`src/widget/context_menu.rs`)
+/// goes, while its menu is open, through the menu's content laid out as the
+/// widget under it is, and a content of more levels than that widget has
+/// then asks for a layout there is none of (iced_widget 0.14.2's
+/// `Container::operate`). Its state is put aside meanwhile, so the widget
+/// under the menu is gone through; the menu's content is by its overlay.
+pub(crate) fn operate_on<Message, Renderer>(
+    widgets: &mut dyn Widget<Message, Theme, Renderer>,
+    tree: &mut Tree,
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    operation: &mut dyn Operation,
+) where
+    Renderer: iced_core::Renderer,
+{
+    #[cfg(feature = "iced_aw")]
+    {
+        fn nothing<'a, Renderer: iced_core::Renderer + 'a>() -> Element<'a, (), Theme, Renderer> {
+            iced_widget::Space::new().into()
+        }
+        let closed = iced_aw::ContextMenu::new(nothing::<Renderer>(), nothing::<Renderer>);
+        let closed: &dyn Widget<(), Theme, Renderer> = &closed;
+        let mut open = Vec::new();
+        each_state(tree, closed.tag(), &mut |state| {
+            open.push(std::mem::replace(state, closed.state()));
+        });
+        widgets.operate(tree, layout, renderer, operation);
+        let mut open = open.into_iter();
+        each_state(tree, closed.tag(), &mut |state| {
+            if let Some(open) = open.next() {
+                *state = open;
+            }
+        });
+    }
+    #[cfg(not(feature = "iced_aw"))]
+    widgets.operate(tree, layout, renderer, operation);
+}
+
+/// `with` the state of each widget in `tree` whose tag is `tag`.
+#[cfg(feature = "iced_aw")]
+fn each_state(tree: &mut Tree, tag: tree::Tag, with: &mut dyn FnMut(&mut tree::State)) {
+    if tree.tag == tag {
+        with(&mut tree.state);
+    }
+    for child in &mut tree.children {
+        each_state(child, tag, with);
+    }
+}
+
 /// Whether `event` may give a widget the focus without the others hearing
 /// of it: a left press and a finger take the focus from every widget they
 /// are not on, as iced's own text input has it; no other button does, nor
@@ -890,9 +1019,13 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.content
-            .as_widget_mut()
-            .operate(tree, layout, renderer, operation);
+        operate_on(
+            self.content.as_widget_mut(),
+            tree,
+            layout,
+            renderer,
+            operation,
+        );
     }
 
     fn update(
@@ -910,9 +1043,7 @@ where
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
         let held = key.then(|| {
             let mut focused = Focused::default();
-            self.content
-                .as_widget_mut()
-                .operate(tree, layout, renderer, &mut focused);
+            self.operate(tree, layout, renderer, &mut focused);
             focused.0.contains(&true)
         });
         let _held = set(&FOCUS_HELD, held);
@@ -927,9 +1058,7 @@ where
             crate::widgets::Dispatch::On
         } else {
             crate::widgets::dispatch(event, |operation| {
-                self.content
-                    .as_widget_mut()
-                    .operate(tree, layout, renderer, operation);
+                self.operate(tree, layout, renderer, operation);
                 if let Some(overlay) = self.content.as_widget_mut().overlay(
                     tree,
                     layout,
@@ -989,9 +1118,7 @@ where
             &mut content,
             event,
             |(content, tree), operation| {
-                content
-                    .as_widget_mut()
-                    .operate(tree, layout, renderer, operation);
+                operate_on(content.as_widget_mut(), tree, layout, renderer, operation);
             },
             |(content, tree)| {
                 with_stated(scale, || {
@@ -1092,9 +1219,11 @@ where
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
-        self.content
-            .as_overlay_mut()
-            .operate(layout, renderer, operation);
+        guarded(operation, |operation| {
+            self.content
+                .as_overlay_mut()
+                .operate(layout, renderer, operation);
+        });
     }
 
     fn update(
@@ -1109,9 +1238,7 @@ where
         // Alt and a letter a control in the overlay marks: the window under
         // it asks first, with the overlay's controls, and hands it the press.
         if crate::widgets::defers(event, self.window, |operation| {
-            self.content
-                .as_overlay_mut()
-                .operate(layout, renderer, operation);
+            self.operate(layout, renderer, operation);
         }) {
             return;
         }
@@ -1120,9 +1247,11 @@ where
             &mut self.content,
             event,
             |content, operation| {
-                content
-                    .as_overlay_mut()
-                    .operate(layout, renderer, operation);
+                guarded(operation, |operation| {
+                    content
+                        .as_overlay_mut()
+                        .operate(layout, renderer, operation);
+                });
             },
             |content| {
                 with_stated(scale, || {

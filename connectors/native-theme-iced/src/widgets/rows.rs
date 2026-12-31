@@ -1893,7 +1893,9 @@ where
                 return;
             }
             if let Event::Window(window::Event::RedrawRequested(_)) = event {
-                unfocus_disabled(|operation| self.operate(tree, layout, renderer, operation));
+                unfocus_disabled(|operation| {
+                    crate::scale::operate_on(self, tree, layout, renderer, operation);
+                });
             }
         }
         let Some(state) = state_mut::<State>(tree) else {
@@ -2734,9 +2736,13 @@ where
                     // A control in a row disabled since the last frame
                     // loses the focus it held.
                     unfocus_disabled(|operation| {
-                        element
-                            .as_widget_mut()
-                            .operate(child, content, renderer, operation);
+                        crate::scale::operate_on(
+                            element.as_widget_mut(),
+                            child,
+                            content,
+                            renderer,
+                            operation,
+                        );
                     });
                 }
                 element.as_widget_mut().update(

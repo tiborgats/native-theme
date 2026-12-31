@@ -4477,9 +4477,11 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
-        self.inner
-            .as_overlay_mut()
-            .operate(layout, renderer, operation);
+        crate::scale::guarded(operation, |operation| {
+            self.inner
+                .as_overlay_mut()
+                .operate(layout, renderer, operation);
+        });
     }
 
     fn update(
@@ -5146,9 +5148,13 @@ where
         operation: &mut dyn iced_core::widget::Operation,
     ) {
         if let Some(child) = tree.children.first_mut() {
-            self.inner
-                .as_widget_mut()
-                .operate(child, layout, renderer, operation);
+            crate::scale::operate_on(
+                self.inner.as_widget_mut(),
+                child,
+                layout,
+                renderer,
+                operation,
+            );
         }
     }
 

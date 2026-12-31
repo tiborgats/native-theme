@@ -580,9 +580,13 @@ impl<'a, Message, Renderer> FocusRing<'a, Message, Renderer> {
             return;
         };
         let mut probe = Probe::default();
-        self.content
-            .as_widget_mut()
-            .operate(child, layout, renderer, &mut probe);
+        crate::scale::operate_on(
+            self.content.as_widget_mut(),
+            child,
+            layout,
+            renderer,
+            &mut probe,
+        );
         if let Some(focus) = focus_mut(tree) {
             if !probe.focused {
                 focus.by_key = false;

@@ -513,20 +513,14 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
             parent.items.x + parent.items.width - over,
             "{what}"
         );
-        // The first row's label: the panel's top, its padding and line, 4,
-        // and its text line's middle in the row below (K181: the 18 high
-        // line 5 below the row's top).
-        let one = operated(&mut window)?
-            .texts
-            .iter()
-            .find(|(_, text)| text == "one")
-            .map(|(bounds, _)| *bounds)
-            .ok_or("no text one")?;
+        // The first row ends below the panel's top by the panel's padding
+        // and line, 4, and its text's row (K181: its line 18 high).
+        let first = *sub.rows.first().ok_or("no row")?;
         let lead = look.vertical[0];
         assert_eq!(
-            one.center_y(),
-            recent.y - up + lead + 5.0 + 18.0 / 2.0,
-            "{what}"
+            first.y + first.height,
+            recent.y - up + lead + look.row_height(18.0),
+            "{what}: the first row {first:?}"
         );
     }
     Ok(())
@@ -2639,19 +2633,13 @@ fn a_submenu_lies_its_second_offset_below_its_row() -> TestResult {
         let menus = open(&mut window);
         let sub = menus.get(1).ok_or("the submenu is not open")?;
         let first = *sub.rows.first().ok_or("no row")?;
-        // The first row's label, where `operate` reports it: below the
-        // first entry's room.
-        let one = operated(&mut window)?
-            .texts
-            .iter()
-            .find(|(_, text)| text == "one")
-            .map(|(bounds, _)| *bounds)
-            .ok_or("no text one")?;
+        // The first row ends below the panel's top by the panel's padding
+        // and line and its text's row (K181: its line 18 high).
         let top = recent.y + drawn;
         assert_eq!(
-            one.center_y(),
-            top + 4.0 + 5.0 + 18.0 / 2.0,
-            "{stated}: the first row's text line's middle (K181), row {first:?}"
+            first.y + first.height,
+            top + 4.0 + menu_look(&r)?.row_height(18.0),
+            "{stated}: the first row {first:?}"
         );
         let pixels = shot(&mut window, mouse::Cursor::Unavailable);
         let x = (sub.items.x + sub.items.width - 20.0) as u32;
