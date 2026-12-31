@@ -224,7 +224,8 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   `list.header_separator` of that title's state, over that title's section,
   and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it;
   where the theme states no arrow the widget draws one of its own, the
-  drop-down's chevron in the title's colour, up for an ascending sort. While
+  drop-down's chevron as large as the title's text, in its colour, up for an
+  ascending sort, `layout.widget_gap` from it. While
   a row is selected (every column then holds a selected cell) the titles are in
   `list.header_label(SELECTED)`'s face (kde-breeze: bold, kde-more.md K248),
   and `Look::title_width` measures a title in that face whether a row is

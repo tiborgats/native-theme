@@ -2031,7 +2031,8 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
 
 /// Over every preset that states no arrow for a sorted title (`list.ascending_arrow_up`), light
 /// and dark, the title has the crate's own, in the title's colour, up for an ascending sort and
-/// down for a descending one, beside the label; an unsorted title has none.
+/// down for a descending one, beside the label, its box as large as the label's text and
+/// `layout.widget_gap` from it; an unsorted title has none.
 #[test]
 fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
     let (mut wrong, mut own) = (Vec::new(), 0);
@@ -2044,6 +2045,21 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
             let ctx = installed_still(&theme);
             ctx.set_theme(scheme);
             own += 1;
+            let mut widths = [0.0; 2];
+            let _ = pass(&ctx, idle(), |ui| {
+                widths = Table::new(ui).show(|_, look| {
+                    [Some(Sort::Ascending), None].map(|sort| look.title_width("Name", sort))
+                });
+            });
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let size = atlas.list_header_font(scheme).map_err(|e| e.to_string())?;
+            let size = size.size;
+            let gap = r.list.sort_arrow_gap.or(r.layout.widget_gap);
+            let (room, want) = (widths[0] - widths[1], size + gap.ok_or("no gap")?);
+            if (room - want).abs() > 0.01 {
+                wrong.push(format!("{preset:?} {scheme:?}: room {room}, not {want}"));
+            }
             for (sort, up) in [
                 (Some(Sort::Ascending), Some(true)),
                 (Some(Sort::Descending), Some(false)),
@@ -2068,7 +2084,8 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
                                 tip.y < a.y && tip.y < b.y,
                                 p.stroke.color == egui::epaint::ColorMode::Solid(ink),
                                 a.x.min(b.x) >= words.right() - 0.5
-                                    && a.x.max(b.x) <= title.right() + 0.5,
+                                    && a.x.max(b.x) <= title.right() + 0.5
+                                    && (a.x - b.x).abs() <= size,
                             )),
                             _ => None,
                         },
