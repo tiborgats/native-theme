@@ -819,6 +819,8 @@ struct OnRow {
     held: bool,
     /// Whether a press on a disabled row of an enabled view came.
     dead_pressed: bool,
+    /// Whether the pointer is in the row's room, the one its presses are tested against.
+    over: bool,
 }
 
 /// Whether a press under egui's own model came before every release of the pass: a press and
@@ -5479,8 +5481,10 @@ impl Rows<'_> {
     /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
     /// `TableRow::index`, as Qt's views alternate, with a header or without); then
     /// `list.highlight` of its state, `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in
-    /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
-    /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone,
+    /// a view without the focus ([`Table::focused`]) and `DISABLED` in a disabled one, with its
+    /// margin, corners and line; `HOVER` under the pointer in a table that senses clicks, on the
+    /// row, which a click selects whole; where the theme states Qt's item view, in a disabled
+    /// table too, `HOVER` and `PRESSED` on the cell under the pointer alone,
     /// the rest of the row as at rest, as a table's in Breeze (kde-more.md K275 (1)), on a
     /// selected row too (K478: the cell asked `SELECTED` and `HOVER`; read in a focused view
     /// alone, a view without the focus asks `UNFOCUSED_VIEW` too, not measured); where the
@@ -5641,7 +5645,8 @@ impl Rows<'_> {
 
     /// A row that cannot be chosen in a view whose others can: [`Rows::row`] with its `list.row`
     /// and `list.highlight` `DISABLED`, `HOVER` too on the cell under the pointer (a press
-    /// counting as the hover), never selected, whatever the application holds selected
+    /// counting as the hover) where the theme states Qt's item view, elsewhere unchanged under
+    /// it as egui's own disabled widgets, never selected, whatever the application holds selected
     /// (kde-more.md K275 (1)); what `add` lays in its cells ([`DisabledRow::col`]) is disabled.
     /// Its response is not enabled and reports no click; a press on it gives an enabled view the
     /// focus and leaves the current item and the selection as they were (K274 (6), K276 (3)).
@@ -5979,12 +5984,15 @@ impl Rows<'_> {
         if qt && (pressed || held) {
             self.look.row_pressed.set(true);
         }
-        // a disabled cell senses nothing, so egui finds none between two of them
-        let within = disabled
-            && response
-                .ctx
-                .rect_contains_pointer(response.layer_id, response.interact_rect);
-        let hovered = response.sense.interactive() && (response.contains_pointer() || within);
+        // under Qt's model the room a press is tested against (`Rows::step_row`), a disabled row's
+        // too, the one measured (kde-more.md K275 (1)); under egui's own egui's hit test, which
+        // tells a click too and takes a widget within its `interact_radius` of the pointer
+        let hovered = response.sense.interactive()
+            && if qt {
+                on.over
+            } else {
+                !disabled && response.contains_pointer()
+            };
         let mut state = WidgetState::NONE;
         if disabled {
             state = WidgetState::DISABLED;
@@ -6142,7 +6150,9 @@ impl Rows<'_> {
         let dead_pressed = if qt {
             on.dead_pressed
         } else {
-            dead && within && ctx.input(|i| i.pointer.any_pressed())
+            // a disabled cell senses nothing, so egui finds none between two of them
+            dead && ctx.rect_contains_pointer(layer, response.interact_rect)
+                && ctx.input(|i| i.pointer.any_pressed())
         };
         if dead_pressed {
             self.look.disabled_pressed.set(true);
@@ -6161,16 +6171,19 @@ impl Rows<'_> {
                 self.look.key_clicks.borrow_mut().push((response.id, ctrl));
             }
         }
-        // the hover on a row is its cell's under the pointer, the rest of the row as at rest, as
-        // a table's in Breeze, in a disabled row too (kde-more.md K275 (1)) and on a selected row
-        // (K478: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
+        // under Qt's model the hover and the press on a row are its cell's under the pointer, the
+        // rest of the row as at rest, as a table's in Breeze, in a disabled row too (kde-more.md
+        // K217, K275 (1)) and on a selected row (K478: the hovered cell in
+        // `Highlight.lighter(110)`, the row's other cells selected); under egui's own the row's,
+        // which a click selects whole, as a plain list's row is one item
         let query = |state, alternate| self.look.query(state, alternate);
+        let by_cell = qt && self.look.variant == ListVariant::Table;
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let hovered_cell = pointer
-            .filter(|_| hovered)
+            .filter(|_| hovered && by_cell)
             .and_then(|at| nearest_cell(&cells, at.x));
-        let row_state = if hovered_cell.is_some() {
-            state.difference(WidgetState::HOVER)
+        let row_state = if by_cell {
+            state.difference(WidgetState::HOVER | WidgetState::PRESSED)
         } else {
             state
         };
@@ -6495,6 +6508,7 @@ impl Rows<'_> {
             }
         }
         on.held = held && !disabled;
+        on.over = ctx.input(|i| i.pointer.interact_pos()).is_some_and(in_room);
         on
     }
 

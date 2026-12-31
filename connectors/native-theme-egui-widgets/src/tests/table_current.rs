@@ -5592,8 +5592,10 @@ fn a_row_inserted_during_a_hold_is_not_drawn_pressed() -> TestResult {
     for _ in 0..3 {
         window.pass(idle());
     }
-    assert_ne!(colour(&window), hovered, "row 5 drawn pressed");
+    let pressed = |window: &Window| window.pressed_look.borrow().clone();
+    assert_eq!(pressed(&window), [5], "row 5 drawn pressed");
     window.change(true, 0, 1);
+    assert_eq!(pressed(&window), [6], "the row pressed, at its new place");
     assert_eq!(
         colour(&window),
         hovered,

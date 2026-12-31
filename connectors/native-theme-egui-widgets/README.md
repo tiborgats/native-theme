@@ -284,17 +284,22 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   `list.alternate_rows`) on the body's second, fourth and following rows, as
   Qt's views alternate, then `list.row` and `list.highlight` of the row's
   state (pressed, selected, and `UNFOCUSED_VIEW` in a view without the
-  focus), the hover on the cell under the pointer alone, as a table's in
-  Breeze (K275), on a selected row too (K478: kde-breeze's #44bfff on that
-  cell, the row's others #3daee9); over them, on the current cell of
-  the focused view, `list.item_focus`'s line and fill in the cell less its
-  margin (kde-breeze dark: a 1 px #23262a line on an unselected row, K267).
+  focus; where the theme states no `list.interaction` a click gives none, so
+  only while another widget has the focus, in an inactive window or in a
+  disabled view, `Table::focused`), the hover and the press on the whole row,
+  which a click selects, or, where the theme states `list.interaction`, on the
+  cell under the pointer alone, as a table's in Breeze (K275), on a selected
+  row too (K478: kde-breeze's #44bfff on that cell, the row's others #3daee9);
+  over them, on the current cell of the focused view, `list.item_focus`'s line
+  and fill in the cell less its margin (kde-breeze dark: a 1 px #23262a line on
+  an unselected row, K267).
 - `Rows::disabled_row(row, |row| ..)` is a row that cannot be chosen among rows
   that can: drawn in the theme's disabled look (`DISABLED`, `HOVER` too on the
-  cell under the pointer, never selected), its cells (`DisabledRow::col`)
-  disabled, its response reporting no click. The keys pass over it, and a
-  current row disabled later stays current, ringed by `list.item_focus` asked
-  with `DISABLED` too (kde-breeze: #222528 dark, #fafcfe light, K275).
+  cell under the pointer where the theme states Qt's item view, never
+  selected), its cells (`DisabledRow::col`) disabled, its response reporting no
+  click. The keys pass over it, and a current row disabled later stays current,
+  ringed by `list.item_focus` asked with `DISABLED` too (kde-breeze: #222528
+  dark, #fafcfe light, K275).
 
 The table keeps a current item, a cell, as a row-selecting `QTableWidget`
 does (K271, K273 to K277): a press on a cell makes it current; the focus with

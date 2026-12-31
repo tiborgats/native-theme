@@ -743,6 +743,125 @@ fn every_row_state_has_its_highlight() -> TestResult {
     Ok(())
 }
 
+/// The fills under `at`, but the fully clear ones.
+fn fills_under(out: &egui::FullOutput, at: egui::Pos2) -> Vec<egui::Color32> {
+    rects(out)
+        .into_iter()
+        .filter(|r| r.rect.contains(at) && r.fill.a() > 0)
+        .map(|r| r.fill)
+        .collect()
+}
+
+/// Over every preset, light and dark, the pointer lights what a click selects, the whole row,
+/// hovered and held; where the theme states `list.interaction` (kde-breeze) the cell under it
+/// alone, held too (kde-more.md K217, K275 (1), K478), the application selecting nothing here.
+#[test]
+fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
+    let (mut wrong, mut by_row) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&NtTheme::preset(preset));
+            ctx.set_theme(scheme);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let cell_rule = r.list.interaction.is_some();
+            let (rest, d) = drawn_at(&ctx, idle(), true, None);
+            let row = d.rows.get(1).ok_or("row 1")?.rect;
+            let spots =
+                [row.left() + 20.0, row.right() - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
+            let [first, _] = spots;
+            let hover = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(first)],
+                focused: true,
+                ..Default::default()
+            };
+            for (case, input) in [("hovered", hover), ("held", pointer(first, true))] {
+                let _ = drawn_at(&ctx, input, true, None);
+                let (out, _) = drawn_at(&ctx, idle(), true, None);
+                let [under, beside] =
+                    spots.map(|at| fills_under(&out, at) != fills_under(&rest, at));
+                if under && !cell_rule {
+                    by_row.push(preset);
+                }
+                if beside != (under && !cell_rule) || (cell_rule && !under) {
+                    wrong.push(format!(
+                        "{preset:?} {scheme:?} {case}: the cell lit {under}, the one beside {beside}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(by_row.contains(&Preset::Adwaita), "the case: {by_row:?}");
+    Ok(())
+}
+
+/// Over every preset a row of a table and of a list lights up only where a click reaches it:
+/// 3 points outside its free edge, within egui's `interact_radius`, it does neither under
+/// kde-breeze, whose presses are tested against the row's room, and inside it both.
+#[test]
+fn a_row_lights_up_only_where_a_click_reaches_it() -> TestResult {
+    use crate::list::List;
+    type Show = fn(&mut egui::Ui) -> Vec<egui::Response>;
+    let of_table: Show = |ui| {
+        let mut d = Drawn::default();
+        table(Table::new(ui), None, None, &mut d);
+        d.rows
+    };
+    let of_list: Show = |ui| {
+        ui.set_max_width(300.0);
+        let out = List::new(ui).show(4, |ui, row| {
+            ui.label(format!("Row {row}"));
+        });
+        out.rows.into_iter().map(|(_, r)| r).collect()
+    };
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for (name, show) in [("table", of_table), ("list", of_list)] {
+            for outside in [true, false] {
+                let ctx = installed_still(&NtTheme::preset(preset));
+                let shown = |input: egui::RawInput| {
+                    let mut rows = Vec::new();
+                    let out = pass(&ctx, input, |ui| rows = show(ui));
+                    (out, rows)
+                };
+                for _ in 0..3 {
+                    let _ = shown(idle());
+                }
+                let (rest, rows) = shown(idle());
+                let row = rows.first().ok_or("no row")?.rect;
+                let at = if !outside {
+                    egui::pos2(row.right() - 6.0, row.bottom() - 3.0)
+                } else if name == "table" {
+                    egui::pos2(row.left() - 3.0, row.center().y)
+                } else {
+                    egui::pos2(row.right() - 20.0, row.top() - 3.0)
+                };
+                let inside = row.clamp(at) + 6.0 * (row.center() - row.clamp(at)).normalized();
+                let mut input = idle();
+                input.events.push(egui::Event::PointerMoved(at));
+                let _ = shown(input);
+                let _ = shown(idle());
+                let (on, _) = shown(idle());
+                let lit = fills_under(&on, inside) != fills_under(&rest, inside);
+                let mut clicked = false;
+                for down in [true, false] {
+                    let (_, rows) = shown(pointer(at, down));
+                    clicked |= rows.iter().any(egui::Response::clicked);
+                }
+                let kde = preset == Preset::KdeBreeze;
+                if lit && !clicked || kde && lit == outside || !outside && !clicked {
+                    wrong.push(format!(
+                        "{preset:?}, {name}, outside {outside}: lit {lit}, clicked {clicked}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// The ruling on scales below 1, PEN, under kde-breeze: below scale 1 the line between two titles
 /// is one device column at the floor of the scale times the column it has at scale 1, one
 /// device pixel wide, in the separator's colour at the scale's share (`QHeaderView`'s inner

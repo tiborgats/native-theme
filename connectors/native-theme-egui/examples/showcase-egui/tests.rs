@@ -12410,7 +12410,8 @@ fn reads_separator(r: &native_theme::ResolvedTheme) -> bool {
 /// egui_extras' in each cell, is rounded by the frame's inner radius at the corners its cells
 /// touch, the top right one not where the bar lies between them; a row's fill is one square
 /// rectangle across the table, the Data table's last row's too when selected, which has no fill
-/// at rest; under the pointer the hovered cell's alone is filled (kde-more.md K275 (1)). The three presets together state each of these, a bar of each
+/// at rest; under the pointer the row is filled, under kde-breeze the hovered cell alone (kde-more.md
+/// K275 (1)). The three presets together state each of these, a bar of each
 /// kind and rounded corners.
 #[test]
 fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<(), String> {
@@ -12832,8 +12833,10 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .ok_or("the Data table has no cell")?;
             harness.hover_at(over);
             harness.run_steps(3);
-            // the hover is the hovered cell's alone, the last one's here, as a table's in
+            // the hover is the row's, which a click selects, or, where the theme states
+            // `list.interaction`, the hovered cell's alone, the last one's here, as a table's in
             // Breeze (kde-more.md K275 (1)), square
+            let by_cell = r.list.interaction.is_some();
             let colour = visuals.table_hovered_row_fill();
             let cell = last_title.ok_or("the Data table has no title")?;
             let span = row(last);
@@ -12847,10 +12850,11 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 })
                 .map(|r| r.rect)
                 .collect();
-            let the_cell = |r: &egui::Rect| close(r.left(), cell.left()) && close(r.right(), right);
-            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_cell)) {
+            let from = if by_cell { cell.left() } else { inside.left() };
+            let the_part = |r: &egui::Rect| close(r.left(), from) && close(r.right(), right);
+            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_part)) {
                 wrong.push(format!(
-                    "{at}: the hovered cell {cell:?} to {right} in {colour:?}: {lit:?}"
+                    "{at}: the hovered part {from} to {right} in {colour:?}: {lit:?}"
                 ));
             }
             // selected with the pointer gone, which would add `HOVER` to its state
