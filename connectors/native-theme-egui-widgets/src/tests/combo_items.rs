@@ -736,6 +736,54 @@ fn a_drop_downs_rows_are_measured_as_qt_measures_them_where_the_theme_states_it(
     Ok(())
 }
 
+/// Over every preset and in both directions an editable drop-down as wide as its rows shows its
+/// longest row whole: between the field's leading padding and the arrow.
+#[test]
+fn an_editable_drop_down_shows_its_longest_row_whole() -> TestResult {
+    const ROWS: [&str; 2] = [
+        "Short",
+        "A row that is longer than every other row of the list",
+    ];
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let theme = NtTheme::preset(preset);
+            let r = theme.resolve(&ThemeContext::light().with_direction(direction));
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let mut shown = None;
+            for _ in 0..3 {
+                let _ = pass(&ctx, idle(), |ui| {
+                    let mut text = ROWS[1].to_owned();
+                    let combo = ComboBox::from_id_salt("rows");
+                    let edited = combo.show_editable(ui, &mut text, 2, |row| ROWS[row]);
+                    shown = Some(edited.response);
+                });
+            }
+            let field = shown.ok_or("not shown")?;
+            let parts = Parts::of(&field).ok_or("no parts")?;
+            let words = parts.get("text").ok_or("no text")?;
+            let arrow = parts.get("arrow").ok_or("no arrow")?;
+            let margin = native_theme_egui::input_margin(&r)?;
+            let (from, to) = if direction == Direction::Rtl {
+                let end = field.rect.right() - f32::from(margin.right);
+                (arrow.right(), end)
+            } else {
+                let start = field.rect.left() + f32::from(margin.left);
+                (start, arrow.left())
+            };
+            if words.width() > to - from + 1.0 {
+                let room = to - from;
+                wrong.push(format!(
+                    "{preset:?} {direction:?}: {} in {room}",
+                    words.width()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// kde-more.md K250 (and U79): a drop-down is as wide as its leading line and padding, its widest
 /// row and `combo_box.text_end_room`, the plain one and the one of colours by their own padding,
 /// so their text + 36, the editable one by the text field's, so its text + 38, under a theme
