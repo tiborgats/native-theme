@@ -133,7 +133,8 @@ impl<'a> Row<'a> {
 ///   stands `menu.check_column[0]` from the item's leading edge and the icon and text move by
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
-///   pass). Unstated, the indicator leads the row.
+///   pass). Unstated, the indicator leads the row, in the middle of a room as wide as the wider
+///   of a check box and a radio's circle.
 ///
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
@@ -1399,6 +1400,7 @@ fn inner_width(ui: &egui::Ui, role: Role) -> f32 {
 }
 
 /// The indicator of a checkable item in the item's state `q`.
+#[derive(Clone, Copy)]
 struct Indicator {
     check: Check,
     style: Option<MenuCheckStyle>,
@@ -1425,6 +1427,16 @@ impl Indicator {
             (_, Check::Radio(_)) => box_side(&r.radio.indicator(q)),
         };
         stated.unwrap_or(ui.spacing().icon_width)
+    }
+
+    /// The room it leads a row in where the theme states no `menu.check_column`: as wide as the
+    /// wider of a check box's and a radio's, so that the labels of a menu with both start in one
+    /// column.
+    fn lead(self, ui: &egui::Ui, r: &ResolvedTheme) -> egui::Vec2 {
+        let on = self.check.on();
+        let side = |check| Self { check, ..self }.side(ui, r);
+        let width = side(Check::Box(on)).max(side(Check::Radio(on)));
+        egui::vec2(width, self.side(ui, r))
     }
 
     /// The check mark in the box `rect`: `marks.check` in a square of `checkbox.checkmark(q)`'s
@@ -1660,10 +1672,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let lead = egui::IdSalt::new("native_theme_egui_widgets::menu::indicator");
     let mut contents = egui::Atoms::new(());
     if let (Some(indicator), None) = (&indicator, column) {
-        contents.push_right(egui::Atom::custom(
-            lead,
-            egui::Vec2::splat(indicator.side(ui, r)),
-        ));
+        contents.push_right(egui::Atom::custom(lead, indicator.lead(ui, r)));
     }
     let swapped = enabled && label != label_rest;
     let picture = match (icon, icon_selected) {
@@ -1794,7 +1803,9 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                             egui::Vec2::splat(side),
                         ))
                     }
-                    None => shown.rect(lead),
+                    None => shown.rect(lead).map(|room| {
+                        egui::Rect::from_center_size(room.center(), egui::Vec2::splat(side))
+                    }),
                 };
                 if let Some(at) = at {
                     indicator.paint(ui, r, at);

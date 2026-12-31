@@ -2463,6 +2463,47 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
     Ok(())
 }
 
+/// Over every preset and in both directions the labels of a check box item and of a radio item
+/// start in one column, each indicator in the middle of one room, where the theme states no
+/// `menu.check_column`.
+#[test]
+fn a_check_box_and_a_radio_item_share_one_text_column() -> TestResult {
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.check_column = None);
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let at = format!("{preset:?} {direction:?}");
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let row = Cell::new(egui::Rect::NOTHING);
+            let mut content = |ui: &mut egui::Ui| {
+                row.set(ui.add(Item::new("Wrap").checked(false)).rect);
+                ui.add(Item::new("Left").chosen(false));
+            };
+            let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+            let edge = if direction == Direction::Rtl {
+                text_right
+            } else {
+                text_left
+            };
+            let (boxed, round) = (edge(&out, "Wrap"), edge(&out, "Left"));
+            let (boxed, round) = boxed.zip(round).ok_or("both labels")?;
+            assert!((boxed - round).abs() < 0.01, "{at}: {boxed}, {round}");
+            let square = boxes(&out)
+                .into_iter()
+                .map(|s| s.rect)
+                .filter(|rect| row.get().contains(rect.center()) && rect.width() == rect.height())
+                .last()
+                .ok_or_else(|| format!("{at}: no box"))?;
+            let circle = circles(&out).pop().ok_or("no circle")?.center;
+            // the box is drawn on whole pixels
+            assert!(
+                (square.center().x - circle.x).abs() <= 0.51,
+                "{at}: {square:?}, {circle:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The separator is `menu.separator`'s line, its margin above and below.
 #[test]
 fn the_separator_is_the_themes_line() {
