@@ -1193,6 +1193,70 @@ fn side_bar_scroll_bar(
     }
 }
 
+/// A press on the corner of the `Resize` round the Containers page's side bar leaves the side bar
+/// its width, held and released, over every preset: egui's `Resize` lays its content once at its
+/// least width as a drag starts.
+#[test]
+fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Containers, egui::Theme::Light, preset);
+        // a window tall enough to show the page's layouts
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let rect = |harness: &Harness<'_, App>, kind: &str| {
+            let records = harness.state().registry.records();
+            let found = records
+                .iter()
+                .find(|r| r.info.kind == kind)
+                .map(|r| r.whole);
+            found.ok_or_else(|| format!("{preset}: no {kind}"))
+        };
+        let panel = rect(&harness, "side bar panel")?;
+        let before = panel.width();
+        // the corner `Resize` lays: a square of its size that drags, below the panel's top left
+        let side = harness.ctx.global_style().visuals.resize_corner_size;
+        let corner = harness.ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .layers()
+                .flat_map(|(_, laid)| laid)
+                .filter(|w| w.sense.senses_drag())
+                .map(|w| w.rect)
+                .filter(|r| (r.size() - egui::Vec2::splat(side)).length() < 0.5)
+                .filter(|r| r.left() > panel.left() && r.top() > panel.top())
+                .min_by(|a, b| {
+                    a.min
+                        .distance(panel.min)
+                        .total_cmp(&b.min.distance(panel.min))
+                })
+        });
+        let corner = corner
+            .ok_or_else(|| format!("{preset}: no corner"))?
+            .center();
+        harness.hover_at(corner);
+        harness.run_steps(2);
+        harness.drag_at(corner);
+        let mut widths = Vec::new();
+        for _ in 0..4 {
+            harness.step();
+            widths.push(rect(&harness, "side bar panel")?.width());
+        }
+        let resizing = harness.ctx.dragged_id().is_some();
+        harness.drop_at(corner);
+        harness.run_steps(4);
+        widths.push(rect(&harness, "side bar panel")?.width());
+        if !resizing {
+            wrong.push(format!("{preset}: the press at {corner:?} drags nothing"));
+        }
+        if widths.iter().any(|width| (width - before).abs() > 0.5) {
+            wrong.push(format!("{preset}: {before} wide, then {widths:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// The Containers page's side bar has its scroll bar drawn focused while it has the focus: its
 /// handle is drawn in `scrollbar.thumb`'s fill of a view without the focus at the start, in
 /// that of a view with it after a click on a row gives the side bar the focus, and without it

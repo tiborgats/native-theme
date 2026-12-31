@@ -460,8 +460,14 @@ const SIDE_BAR_NOTE: (&str, &str) = (
      it is not resizable, so the line keeps its colour under the pointer",
 );
 
+/// The side bar's width where the theme states no `sidebar.width`: egui's own of a new side panel
+/// (egui 0.38.1 `src/containers/panel.rs`, `Panel::new`).
+const SIDE_BAR_WIDTH: f32 = 200.0;
+
 /// A side bar of [`SIDE_BAR_PAGES`] in a `Panel::left` that is not resizable, `sidebar.width`
-/// wide where the theme states it: its line is `Role::Sidebar`'s, set on the `Ui` it is shown in
+/// wide where the theme states it, else [`SIDE_BAR_WIDTH`], in every pass: a panel keeps the
+/// width of its last pass, which `egui::Resize` lays at its least as a drag of its corner starts.
+/// Its line is `Role::Sidebar`'s, set on the `Ui` it is shown in
 /// and taken off after.
 fn side_bar(
     reg: &mut Registry,
@@ -482,10 +488,7 @@ fn side_bar(
     let panel = egui::Panel::left("containers/side-bar")
         .resizable(false)
         .frame(seams.frame);
-    let panel = match width {
-        Some(width) => panel.default_size(width),
-        None => panel,
-    };
+    let panel = panel.exact_size(width.unwrap_or(SIDE_BAR_WIDTH));
     let shown = panel.show(ui, |ui| {
         let body = seams.enter(ui);
         let mut bar = Sidebar::new("containers/side-bar/rows").section("Places");
