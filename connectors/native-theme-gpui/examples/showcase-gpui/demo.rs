@@ -3103,6 +3103,11 @@ pub(crate) fn disabled_widgets(
                 .child("What an item holds is the application's to disable."),
         )
         .item(widgets::ExpanderItem::new("More"));
+    // Apart as the Basic page's.
+    let expander = match resolved(cx).and_then(|r| r.layout.widget_gap) {
+        Some(gap) => expander.gap(px(gap)),
+        None => expander,
+    };
     let still = "no press, no wheel and no focus";
     vec![
         boxed(

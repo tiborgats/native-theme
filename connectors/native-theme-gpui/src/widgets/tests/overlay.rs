@@ -2975,6 +2975,51 @@ fn the_sheet_lies_along_its_edge_in_the_cards_frame(cx: &mut TestAppContext) {
     }
 }
 
+/// A sheet's corners on the window's edge are square, the others the card's
+/// round ones, under a theme with round cards.
+#[gpui::test]
+fn a_sheet_is_square_at_the_windows_edge(base: &mut TestAppContext) {
+    use gpui_base::Placement;
+    for (theme, r) in [("adwaita", adwaita()), ("kde-breeze", kde())] {
+        let fill = crate::fill(&r.card.container(WidgetState::NONE), "fill").ok();
+        for (placement, square) in [
+            (Placement::Top, [true, true, false, false]),
+            (Placement::Right, [false, true, true, false]),
+            (Placement::Bottom, [false, false, true, true]),
+            (Placement::Left, [true, false, false, true]),
+        ] {
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _page) = themed(&mut app, &r);
+            assert_eq!(open_sheet_of(&mut cx, placement, |s| s), Shown::Ours);
+            let sheet = bounds(&mut cx, "native-sheet");
+            let grounds: Vec<[f32; 4]> = cx.update(|window, _| {
+                let scale = window.scale_factor();
+                part_quads(window)
+                    .into_iter()
+                    .filter(|q| fill.is_some() && q.background.as_solid() == fill)
+                    .filter(|q| {
+                        let b = logical(q.bounds, scale);
+                        (b.size.width - sheet.size.width).abs() <= px(4.)
+                            && (b.size.height - sheet.size.height).abs() <= px(4.)
+                    })
+                    .map(|q| {
+                        let c = q.corner_radii;
+                        [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(|r| r.0)
+                    })
+                    .collect()
+            });
+            assert!(!grounds.is_empty(), "{theme}, {placement:?}: no ground");
+            for radii in grounds {
+                assert_eq!(
+                    radii.map(|radius| radius == 0.0),
+                    square,
+                    "{theme}, {placement:?}: {radii:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Without a `Root` nothing is shown, and each says so; closing does
 /// nothing.
 #[gpui::test]

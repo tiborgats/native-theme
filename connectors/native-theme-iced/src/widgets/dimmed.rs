@@ -1050,7 +1050,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                 part("selection", ACCENT),
                 part("label and text icon", INK),
                 part("own icon", RED),
-                part("selected label", WHITE).stated(INK),
+                part("selected label", WHITE),
             ],
         ),
         (

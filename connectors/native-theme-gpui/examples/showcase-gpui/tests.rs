@@ -18470,8 +18470,9 @@ fn the_checkable_lists_box_turns_its_check_and_the_row_selects_it(cx: &mut TestA
 
 /// An unselected row of the Data page's checkable list is lit under the
 /// pointer on its text whether it is checked, as the first, or not, as the
-/// second, in every preset, light, that lights either.
-#[cfg(feature = "widgets")]
+/// second, in every preset, light, that lights either. On GPUI Fast alone,
+/// whose scene's paths a test can read.
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
 #[gpui::test]
 fn a_checked_row_of_the_checkable_list_answers_the_pointer(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);

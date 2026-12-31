@@ -656,14 +656,21 @@ pub(crate) const SWATCH_SIZE: gpui::Pixels = gpui::px(16.);
 pub(crate) const SWATCH_GAP: gpui::Rems = gpui::rems(0.5);
 
 /// A colour swatch labelled `name` and the colour's hex value, its square
-/// in `frame`, the showcase's frame, built once by the caller.
+/// in `frame`, the showcase's frame, built once by the caller. The label
+/// breaks where the panel ends, the square keeps its size.
 fn swatch(name: &str, color: gpui::Hsla, frame: &gpui::StyleRefinement) -> gpui::Div {
     let label = SharedString::from(format!("{name} {}", as_rgba(color)));
     h_flex()
         .gap(SWATCH_GAP)
         .items_center()
-        .child(div().size(SWATCH_SIZE).bg(color).refine_style(frame))
-        .child(Label::new(label).text_sm())
+        .child(
+            div()
+                .flex_none()
+                .size(SWATCH_SIZE)
+                .bg(color)
+                .refine_style(frame),
+        )
+        .child(div().min_w_0().child(Label::new(label).text_sm()))
 }
 
 /// The Widget tab's line before anything was hovered, the iced and egui

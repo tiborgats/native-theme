@@ -2766,7 +2766,6 @@ leaves = ["checkbox.unchecked_border_color"]
 moves = [
   { row = "crate::widgets::Radio (off, rest)" },
   { row = "styles::radio.border_color", statuses = ["Active { is_selected: false }"] },
-  { row = "styles::radio.border_color", statuses = ["Hovered { is_selected: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."radio.label(DISABLED).color"]

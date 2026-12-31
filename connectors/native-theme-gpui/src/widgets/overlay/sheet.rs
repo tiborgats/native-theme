@@ -14,7 +14,7 @@ use gpui::{
 use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Placement};
 use gpui_component::sheet::Sheet as UpstreamSheet;
 use gpui_component::{ActiveTheme as _, WindowExt as _, window_paddings};
-use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{CornerRadius, PartStyle, ResolvedTheme, WidgetState};
 
 use super::super::frame::Fade;
 use super::super::{PartFrame, ThemeSource, scroll_area, shadows};
@@ -37,8 +37,8 @@ const SLIDE_TIME: Duration = Duration::from_millis(150);
 /// What [`open_sheet`]'s closure is given and returns: a title and a body
 /// (its children).
 ///
-/// The theme draws it as `card.container`, its shadows with it, over
-/// `colors.scrim`. Escape, its close button and a press outside close it.
+/// The theme draws it as `card.container`, its shadows with it, its corners
+/// on the window's edge square, over `colors.scrim`. Escape, its close button and a press outside close it.
 #[derive(Default)]
 pub struct Sheet {
     title: Option<SharedString>,
@@ -146,6 +146,31 @@ fn part(r: &ResolvedTheme) -> Mapped<PartStyle> {
     PartFrame::new(&part, "card.container")?;
     panel_sides(&part, "card.container.padding")?;
     Ok(part)
+}
+
+/// `part` with its corners on the window's `edge` square: a card's round ones
+/// there would leave gaps between the sheet and the window's edge.
+fn square_at(mut part: PartStyle, edge: Placement) -> PartStyle {
+    let [top_left, top_right, bottom_right, bottom_left] = match part.corners.radius {
+        CornerRadius::Uniform(r) => [r; 4],
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } => [top_left, top_right, bottom_right, bottom_left],
+        _ => return part,
+    };
+    let off = |radius, sides: [Placement; 2]| {
+        if sides.contains(&edge) { 0.0 } else { radius }
+    };
+    part.corners.radius = CornerRadius::PerCorner {
+        top_left: off(top_left, [Placement::Top, Placement::Left]),
+        top_right: off(top_right, [Placement::Top, Placement::Right]),
+        bottom_right: off(bottom_right, [Placement::Bottom, Placement::Right]),
+        bottom_left: off(bottom_left, [Placement::Bottom, Placement::Left]),
+    };
+    part
 }
 
 /// Opens a sheet along the `placement` edge of the window, in place of the
@@ -287,6 +312,7 @@ impl SheetLayer {
             (Placement::Right, LayoutDirection::Rtl) => Placement::Left,
             (placement, _) => placement,
         };
+        let part = square_at(part, placement);
         // Beside the application's own title bar, as gpui-component's sheet,
         // and never wider than the window.
         let bar = own_bar(window);
