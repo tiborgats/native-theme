@@ -44,6 +44,17 @@ pub(crate) fn ink(color: Color) -> Color {
     color.scale_alpha(current())
 }
 
+/// The colour [`ink`] made `color` of, for a colour handed down at the
+/// opacity drawn at now; `color` where nothing is drawn.
+pub(crate) fn undone(color: Color) -> Color {
+    let now = current();
+    if now > 0.0 {
+        color.scale_alpha(1.0 / now)
+    } else {
+        color
+    }
+}
+
 /// `quad`, filled with `background`, at the opacity drawn at now.
 pub(crate) fn faded<B: Faded>((mut quad, background): (Quad, B)) -> (Quad, B) {
     quad.border.color = ink(quad.border.color);

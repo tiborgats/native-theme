@@ -508,7 +508,7 @@ where
         let row = &self.row;
         let paint = row.paint(look, &state, over);
         // The row stands in no frame of the crate's: its highlight is
-        // fitted to none.
+        // fitted to none, and none is dimmed with its label.
         if let Some(paint) = paint {
             if let Some(under) = &paint.under {
                 under.paint(renderer, bounds, *viewport, bounds, 0.0);
@@ -522,7 +522,9 @@ where
                 (&paint.look, None),
             );
         }
-        let color = paint.map_or(style.text_color, |paint| paint.label(style.text_color));
+        let color = paint.map_or(style.text_color, |paint| {
+            paint.label(style.text_color, true)
+        });
         let toggle = &look.toggle;
         draw_indicator(
             renderer,

@@ -191,8 +191,9 @@ fn every_widget_is_mirrored() -> TestResult {
                     .map_err(|error| format!("{preset:?}, {name}: {error}"))?;
                 let width = SIZE.width as usize;
                 // A letter's edges fall elsewhere on the pixels where it
-                // stands at another part of one.
-                let texts = matches!(name, "drop-down" | "group box");
+                // stands at another part of one; adwaita's sort arrow is one.
+                let texts = matches!(name, "drop-down" | "group box")
+                    || (name == "table" && preset == Preset::Adwaita);
                 let near = if texts { 40 } else { 16 };
                 let turned = differing((&ltr, &rtl), width, area, (true, near));
                 let same = differing((&ltr, &rtl), width, area, (false, near));

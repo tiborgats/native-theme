@@ -365,7 +365,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                     look: tab_of(flags, alone)?,
                     label: text_color_of(&t.label(shown(flags))),
                     dim: dim.on(r, shown(flags), |state| {
-                        [t.bar(WidgetState::DISABLED), t.tab(state)]
+                        [t.bar(state & WidgetState::DISABLED), t.tab(state)]
                     }),
                     indicator: line(shown(flags))?.map(|line| IndicatorLook {
                         color: line.color.scale_alpha(line_dim),
@@ -471,7 +471,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                     let arrow = t.scroll_arrow(flags);
                     Ok((
                         Look::of(&button(flags), home, None)?.at_opacity(button_dim),
-                        dim.icon(MarkPaint::of(&arrow), true),
+                        dim.icon(MarkPaint::of(&arrow), None),
                         arrow
                             .stated
                             .contains(IconStated::SIZE)
