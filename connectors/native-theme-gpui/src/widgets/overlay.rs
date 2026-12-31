@@ -1896,6 +1896,12 @@ impl Panel<'_> {
         let footer = footer.then(|| {
             let (buttons, align) = match self.row {
                 Some((row, acts)) => {
+                    let accepts = |at: &usize| {
+                        let role = roles.get(*at).map(|(role, _)| *role);
+                        role == Some(DialogButtonRole::Accept)
+                    };
+                    let entered = row.default;
+                    let entered = entered.or_else(|| row.order.iter().copied().find(accepts));
                     let mut roles: Vec<Option<DialogButton>> =
                         roles.into_iter().map(|(_, b)| Some(b)).collect();
                     let buttons = row
@@ -1908,7 +1914,7 @@ impl Panel<'_> {
                             Some(row_button(
                                 ("native-dialog-button", at),
                                 b,
-                                (row.default == Some(at), row.default == Some(at)),
+                                (entered == Some(at), row.default == Some(at)),
                                 icon,
                                 act,
                                 window,

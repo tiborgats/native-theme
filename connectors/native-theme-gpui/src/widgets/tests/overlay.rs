@@ -3714,6 +3714,32 @@ fn role_row(dialog: Dialog, pressed: &Rc<RefCell<Vec<&'static str>>>) -> Dialog 
     ])
 }
 
+/// K939 of a row by roles, kde-breeze (`KirigamiDialog`, no default
+/// button): the dialog closed by any of its footer's buttons starts on its
+/// accepting one when it opens again, and Space presses that.
+#[gpui::test]
+fn a_role_row_opened_again_starts_on_its_accepting_button(base: &mut TestAppContext) {
+    for closed_by in ["native-dialog-button-0", "native-dialog-button-1"] {
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &kde());
+        let pressed = Rc::new(RefCell::new(Vec::new()));
+        let told = pressed.clone();
+        let build = move |dialog: Dialog| role_row(dialog, &told);
+        open(&mut cx, build.clone());
+        settle(&mut cx);
+        assert_eq!(place(&mut cx), "dialog", "the first time");
+        click(&mut cx, closed_by);
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-0"), "{closed_by} closes it");
+        pressed.borrow_mut().clear();
+        open(&mut cx, build);
+        settle(&mut cx);
+        assert_eq!(place(&mut cx), "accept", "closed by {closed_by}");
+        press(&mut cx, "space");
+        assert_eq!(*pressed.borrow(), ["OK"], "closed by {closed_by}");
+    }
+}
+
 /// kde-breeze's row by roles (kde-more.md K66, K375, K376): Help, OK, Apply
 /// and Cancel from the leading end, in one block at the trailing end, the
 /// footer's padding 8 from the panel's outer edge, boxes 84 x 34 `button_gap`

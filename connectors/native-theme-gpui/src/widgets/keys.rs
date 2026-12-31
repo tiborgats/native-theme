@@ -61,8 +61,8 @@ pub(super) fn button(qt: bool) -> &'static str {
 /// date field's where the theme states no `calendar.interaction`, Enter
 /// opening it as gpui-component's `DatePicker` (`date_picker.rs`).
 pub(super) const LINK: &str = "NativePresses";
-/// What holds a dialog's accepting button, and what holds its title's close
-/// button; they claim no key.
+/// What holds a dialog's default button, or its first accepting one where
+/// it has none, and what holds its title's close button; they claim no key.
 pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
 /// A dialog of ours, which Control with Enter accepts from wherever its
