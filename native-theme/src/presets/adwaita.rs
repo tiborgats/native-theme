@@ -2421,8 +2421,8 @@ fn button(
             [TextProp::Color(roles.disabled_text)],
         )
         // Disabled, the primary button's label as at rest, stated for DISABLED (spec §2,
-        // `from_state`): platform-facts.md (§2.1.6 `disabled_opacity`), "a disabled widget keeps
-        // its normal colours"; (§2.3 `disabled_text_color`), the font's colour by the same
+        // `from_state`): platform-facts.md (§2.1.6), `disabled_opacity`: "a disabled widget keeps
+        // its normal colours"; §2.3, `disabled_text_color`: the font's colour by the same
         // opacity rule; gnome-black-box.md GN-51, "disabled: the button at opacity 0.5".
         .rule(
             primary(WidgetState::DISABLED),
@@ -2717,8 +2717,8 @@ fn list(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(roles.disabled_text)],
         )
-        // Disabled, a selected row's label as enabled: platform-facts.md (§2.1.6
-        // `disabled_opacity`), "a disabled widget keeps its normal colours", at that opacity.
+        // Disabled, a selected row's label as enabled: platform-facts.md (§2.1.6),
+        // `disabled_opacity`: "a disabled widget keeps its normal colours", at that opacity.
         .rule(
             RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
             [TextProp::Color(roles.selection.foreground)],
