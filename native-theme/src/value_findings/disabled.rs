@@ -5,17 +5,77 @@ use super::*;
 
 use crate::query::Contrast;
 
-/// The parts whose disabled look under the pointer was measured, all of
-/// kde-breeze, and the measurement in kde-more.md.
-const MEASURED: &[(&str, &str)] = &[
-    ("breadcrumb.container", "K223"),
-    ("button.body", "K223: a flat default button"),
-    ("list.highlight", "K219, K222, K479"),
-    ("segmented_control.segment", "K223"),
-    ("sidebar.item", "K219, K222"),
-    ("switch.thumb", "K223"),
-    ("switch.track", "K223"),
-    ("tag.container", "K223"),
+/// A disabled part's look under the pointer that was measured, of kde-breeze.
+#[derive(Debug)]
+struct Measured {
+    part: &'static str,
+    /// The states it was measured in, besides `DISABLED` and the pointer's.
+    held: &'static [&'static str],
+    /// The states it does not answer in.
+    unless: &'static [&'static str],
+    /// The axis it was measured on, as a query writes it; none where the part
+    /// answers on every one it has.
+    axis: Option<&'static str>,
+    /// Whether it answers a held button too, the pointer not told.
+    pressed: bool,
+}
+
+impl Measured {
+    /// `part` under the pointer, whatever else it holds.
+    const fn hovered(part: &'static str) -> Self {
+        Self {
+            part,
+            held: &[],
+            unless: &[],
+            axis: None,
+            pressed: false,
+        }
+    }
+
+    /// Whether it is the look of `name` at `held` and `axes` under `pointer`.
+    fn is(&self, name: &str, held: &BTreeSet<String>, axes: &str, pointer: &[&str]) -> bool {
+        self.part == name
+            && self.held.iter().all(|state| held.contains(*state))
+            && !self.unless.iter().any(|state| held.contains(*state))
+            && self
+                .axis
+                .is_none_or(|axis| axes.split(", ").any(|asked| asked == axis))
+            && (self.pressed || pointer.contains(&"hover"))
+    }
+}
+
+/// The looks measured, kde-more.md K223's, the rows' K219, K222 and K479.
+const MEASURED: &[Measured] = &[
+    Measured::hovered("breadcrumb.container"),
+    // the flat default button alone
+    Measured {
+        held: &["default"],
+        unless: &["checked"],
+        axis: Some("variant=flat"),
+        ..Measured::hovered("button.body")
+    },
+    Measured {
+        pressed: true,
+        ..Measured::hovered("list.highlight")
+    },
+    Measured {
+        unless: &["selected"],
+        ..Measured::hovered("segmented_control.segment")
+    },
+    Measured {
+        pressed: true,
+        ..Measured::hovered("sidebar.item")
+    },
+    Measured::hovered("switch.thumb"),
+    // the on track keeps its line
+    Measured {
+        unless: &["checked"],
+        ..Measured::hovered("switch.track")
+    },
+    Measured {
+        unless: &["checked"],
+        ..Measured::hovered("tag.container")
+    },
 ];
 
 /// The queries of a ruled part, `rules` the serialised rule set: every set of
@@ -84,8 +144,8 @@ fn query(held: &BTreeSet<String>, pointer: &[&str], axes: &str) -> String {
 
 /// Every ruled part of every preset, light and dark, at normal and at high
 /// contrast, looks disabled, under the pointer and pressed, as it does away
-/// from it, whatever other state it holds: but for the parts of kde-breeze
-/// whose answer was measured ([`MEASURED`]).
+/// from it, whatever other state it holds: but for the looks of kde-breeze
+/// that were measured ([`MEASURED`]).
 #[test]
 fn a_disabled_control_does_not_answer_the_pointer() -> TestResult {
     let mut wrong = BTreeSet::new();
@@ -115,9 +175,12 @@ fn a_disabled_control_does_not_answer_the_pointer() -> TestResult {
                                     continue;
                                 }
                                 let name = format!("{widget}.{part}");
-                                let measured = MEASURED.iter().any(|(part, _)| *part == name);
-                                if preset == Preset::KdeBreeze && measured {
-                                    answers.insert(name);
+                                let measured = MEASURED
+                                    .iter()
+                                    .find(|look| look.is(&name, &held, &axes, pointer))
+                                    .filter(|_| preset == Preset::KdeBreeze);
+                                if let Some(look) = measured {
+                                    answers.insert(look.part);
                                 } else {
                                     let query = query(&held, pointer, &axes);
                                     wrong.insert(format!("{at}: {name}({query})"));
@@ -151,7 +214,7 @@ fn a_disabled_control_does_not_answer_the_pointer() -> TestResult {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     let stale: Vec<_> = MEASURED
         .iter()
-        .filter(|(part, _)| !answers.contains(*part))
+        .filter(|look| !answers.contains(look.part))
         .collect();
     assert!(
         stale.is_empty(),

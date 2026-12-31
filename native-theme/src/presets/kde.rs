@@ -15004,7 +15004,8 @@ fn segmented_control(
     let first_is_left = direction == Direction::Ltr;
     let highlighted = [
         RuleSelector::on(WidgetState::HOVER),
-        RuleSelector::on(WidgetState::PRESSED),
+        // a disabled one answers the pointer over it alone (kde-more.md K223)
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         RuleSelector::on(WidgetState::SELECTED),
         RuleSelector::on(WidgetState::FOCUS_VISIBLE),
     ];
