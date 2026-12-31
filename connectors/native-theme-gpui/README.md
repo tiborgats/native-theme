@@ -447,7 +447,7 @@ gpui-component's where the theme's cannot be seen:
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
+| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look, the label and the icon with an opaque body as one; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
 | `ToolbarItem` | gpui-component's `Toolbar`'s centring of an item: the item placed in the bar's row as Qt places a tool button, its own height kept, its top half the spare room rounded down to a whole logical pixel |
 | `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, a label too long for a row of exact height (`menu.item`'s `max_size`), or for a panel as wide as gpui-component's greatest (31.25 rem) where the theme states no `menu.width_columns`, cut with an ellipsis, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
@@ -1370,7 +1370,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `windows-11` and the macOS presets) takes `colors.disabled_text`, and so does a
   drop-down's arrow whose colour the theme leaves unstated; a chosen part (an
   item, a segment, a tab) keeps its selected label where the disabled text
-  could hardly be read on its fill (the macOS presets' accent fills).
+  could hardly be read on its fill (the macOS presets' accent fills). Where the
+  opacity is below 1 a disabled widget fades as a whole (platform-facts.md
+  §2.1.6): gpui has no group opacity, so a label or a mark on a fill that fades
+  with it and is opaque as stated (a chosen item, segment, tab or row, a primary
+  button, a check box) is drawn in the opaque colour that its own at the opacity
+  gives over what lies under that fill.
   `Sidebar`, `TabBar`, `Expander`, `ScrollBar`, `ScrollBars`, `scroll_area`, `ViewFrame` and
   `TableParts` take `disabled`, a `MenuBar` `disabled` and `set_disabled` (its
   fill and every title, and no menu opens); a `ListRow` takes `view_disabled` for that and
@@ -1509,8 +1514,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Text fields:** `widgets::TextField` fades each part of a disabled field
   once, by `disabled_opacity`, but not one the theme states another look for
   while disabled; the selection and a misspelled word's wave, which no theme
-  states a disabled look of, are always faded; gpui has no group opacity, so
-  the text is faded over the faded fill, not the field as one. gpui-base halves the alpha
+  states a disabled look of, are always faded; the text on a faded fill, the
+  selected text on the selection's, as one with it where that fill is opaque,
+  but the letters an application decorates, which fade alone. gpui-base halves the alpha
   of a disabled field's text and placeholder, and gpui-component fades a
   prefix and a suffix by half in their own boxes, so they are handed the
   colours at twice their alpha and are drawn in exactly the stated ones. A

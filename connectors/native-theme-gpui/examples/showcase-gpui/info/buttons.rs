@@ -716,7 +716,7 @@ pub fn button(
         (ButtonState::Disabled, Some(opacity)) => info
             .instance("fill and text", "button.body(DISABLED).fill and button.label(DISABLED).color, through geometry::button_disabled: upstream paints its own literals -- input_background() or the variant's token faded, and muted_foreground at 0.5 -- and then replays the caller's refinement over them (button/button.rs, ButtonVariant::disabled and RenderOnce for Button)")
             .config("opacity", if opacity < 1. {
-                format!("button.disabled_opacity {}: geometry::button_disabled fades the whole Button by it, over the stated pair", percent_text(opacity))
+                format!("button.disabled_opacity {}: geometry::button_disabled fades the whole Button by it, over the stated pair, the label with an opaque fill as one", percent_text(opacity))
             } else {
                 format!("button.disabled_opacity {}: no fade, the stated pair painted as it is", percent_text(opacity))
             })
@@ -3025,7 +3025,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         (true, _, Some(opacity)) => info.config(
             "disabled",
             format!(
-                "at {}, button.disabled_opacity, each colour above that the theme states for DISABLED as at rest, and a label's that it states as the standard button's at rest; one it states another for as it stands (native-theme-gpui/widgets/dim.rs, Dim)",
+                "at {}, button.disabled_opacity, each colour above that the theme states for DISABLED as at rest, and a label's that it states as the standard button's at rest; one it states another for as it stands; the label and the icon on an opaque fill so faded are faded with it as one, over colors.window.background (native-theme-gpui/widgets/dim.rs, Dim)",
                 percent_text(opacity)
             ),
         ),

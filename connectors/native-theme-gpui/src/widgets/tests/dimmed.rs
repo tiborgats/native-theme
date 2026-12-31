@@ -65,9 +65,19 @@ struct Part {
     /// for one over gpui-component's own ([`dimmed_ground`]), the window for
     /// one over the widget's.
     covers: Option<Ground>,
+    /// The part a label or a mark stands on.
+    on: Option<Body>,
     /// Whether the widget paints a shadow in the part's colour too, in many
     /// shares of it ([`a_disabled_expanders_shadow_is_dimmed`]).
     shaded: bool,
+}
+
+/// The part a label stands on: its fill, and the fills of the widget's own
+/// that lie under that over the window's background.
+#[derive(Clone, Copy)]
+struct Body {
+    fill: Look,
+    under: &'static [Look],
 }
 
 const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
@@ -79,6 +89,7 @@ const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
         plain: look,
         dim: |r| Some(r.colors.disabled_opacity),
         covers: None,
+        on: None,
         shaded: false,
     }
 }
@@ -103,11 +114,36 @@ impl Part {
         }
     }
 
+    const fn on(self, fill: Look, under: &'static [Look]) -> Self {
+        Self {
+            on: Some(Body { fill, under }),
+            ..self
+        }
+    }
+
     const fn shaded(self) -> Self {
         Self {
             shaded: true,
             ..self
         }
+    }
+
+    /// The fill the part stands on and the opaque colour under that as it is
+    /// drawn, where the opacity dims that fill, an opaque one: the two fade
+    /// as one (`colours`).
+    fn faded_on(&self, r: &ResolvedTheme) -> Option<[Hsla; 2]> {
+        let Body { fill, under } = self.on?;
+        let dim = (self.dim)(r).filter(|dim| *dim < 1.0)?;
+        let off = fill(r, self.held | OFF)?;
+        let resting = [self.held, NONE].map(|s| fill(r, s));
+        if off.a < 1.0 || !resting.contains(&Some(off)) {
+            return None;
+        }
+        let window = window_ground(r)?;
+        let ground = under.iter().fold(window, |ground, layer| {
+            disabled_over(r, ground, *layer, dim)
+        });
+        Some([off, ground])
     }
 
     /// The part's colour enabled, disabled, and what it must not be drawn
@@ -126,10 +162,21 @@ impl Part {
             },
             None => {
                 let shown = off.unwrap_or(on);
-                Colours {
-                    on,
-                    off: shown.opacity(dim),
-                    wrong: vec![shown, shown.opacity(dim * dim)],
+                match self.faded_on(r) {
+                    Some([_, ground]) => Colours {
+                        on,
+                        off: laid_over(ground, shown.opacity(dim)),
+                        wrong: vec![
+                            shown,
+                            shown.opacity(dim),
+                            laid_over(ground, shown.opacity(dim * dim)),
+                        ],
+                    },
+                    None => Colours {
+                        on,
+                        off: shown.opacity(dim),
+                        wrong: vec![shown, shown.opacity(dim * dim)],
+                    },
                 }
             }
         };
@@ -159,6 +206,22 @@ fn laid_over(ground: Hsla, colour: Hsla) -> Hsla {
         a: 1.0,
     }
     .into()
+}
+
+/// The fill `layer` of a disabled widget over the opaque `ground`: the look
+/// the theme states for it, or the resting one at `dim`.
+fn disabled_over(r: &ResolvedTheme, ground: Hsla, layer: Look, dim: f32) -> Hsla {
+    match layer(r, OFF) {
+        Some(own) if layer(r, NONE) == Some(own) => laid_over(ground, own.opacity(dim)),
+        Some(own) => laid_over(ground, own),
+        None => ground,
+    }
+}
+
+/// What lies under the selection of a disabled field, whose fill is `field`.
+fn field_ground(r: &ResolvedTheme, field: Look, dim: f32) -> Hsla {
+    let window = window_ground(r).expect("the window's ground is stated");
+    disabled_over(r, window, field, dim)
 }
 
 /// A disabled view's ground as it shows over the window's background, where
@@ -223,6 +286,20 @@ fn upright(state: WidgetState) -> StyleQuery {
     StyleQuery::new(state).orientation(Orientation::Vertical)
 }
 
+/// A button's colour at `state` of a variant no theme states a rule for:
+/// `own`, gpui-component's, but where `stated` has a disabled one.
+fn unruled(
+    state: WidgetState,
+    stated: impl Fn(WidgetState) -> Option<Hsla>,
+    own: native_theme::Color,
+) -> Option<Hsla> {
+    let off = stated(state).filter(|_| state.contains(OFF));
+    match off.filter(|off| stated(NONE) != Some(*off)) {
+        Some(off) => Some(off),
+        None => Some(crate::hsla(own)),
+    }
+}
+
 /// A square of a colour of its own, no theme's.
 fn picture() -> AnyElement {
     div()
@@ -271,6 +348,33 @@ const AREA: Dim = |r| r.text_area.disabled_opacity;
 const COMBO: Dim = |r| r.combo_box.disabled_opacity;
 const SEGMENTS: Dim = |r| r.segmented_control.disabled_opacity;
 const CHECKBOX: Dim = |r| r.checkbox.disabled_opacity;
+
+const PLAIN_BODY: Look = |r, s| fill_at(r.button.body(s));
+const PRIMARY_BODY: Look = |r, s| fill_at(r.button.body(ButtonQuery::primary().state(s)));
+const DESTRUCTIVE_BODY: Look = |r, s| {
+    let body = |s| fill_at(r.button.body(ButtonQuery::destructive().state(s)));
+    unruled(s, body, r.colors.error.fill)
+};
+const DESTRUCTIVE_LABEL: Look = |r, s| {
+    let label = |s| text_at(r.button.label(ButtonQuery::destructive().state(s)));
+    unruled(s, label, r.colors.error.foreground)
+};
+const FLAT_BODY: Look = |r, s| fill_at(r.button.body(ButtonQuery::flat().state(s)));
+const FIELD: Look = |r, s| fill_at(r.input.field(s));
+const AREA_FIELD: Look = |r, s| fill_at(r.text_area.field(s));
+const COMBO_FIELD: Look = |r, s| fill_at(r.combo_box.field(s));
+const TRACK: Look = |r, s| fill_at(r.segmented_control.track(s));
+const SEGMENT: Look = |r, s| fill_at(r.segmented_control.segment(s));
+const TABS: Look = |r, s| fill_at(r.tab.bar(s));
+const TAB: Look = |r, s| fill_at(r.tab.tab(s));
+const SIDE_PANEL: Look = |r, s| fill_at(r.sidebar.container(s));
+const SIDE_ITEM: Look = |r, s| fill_at(r.sidebar.item(s));
+const VIEW: Look = |r, s| fill_at(r.list.container(s));
+const LIST_ROW: Look = |r, s| fill_at(r.list.row(ListQuery::new(s)));
+const LIST_SELECTION: Look = |r, s| fill_at(r.list.highlight(ListQuery::new(s)));
+const TABLE_ROW: Look = |r, s| fill_at(r.list.row(table(s)));
+const TABLE_SELECTION: Look = |r, s| fill_at(r.list.highlight(table(s)));
+const TABLE_HEADER: Look = |r, s| fill_at(r.list.header(table(s)));
 
 const PLAIN_LABEL: Look = |r, s| text_at(r.button.label(s));
 const FIELD_PLACEHOLDER: Look = |r, s| text_at(r.input.placeholder(s));
@@ -384,22 +488,48 @@ const CASES: &[Case] = &[
         parts: &[
             part("body", Kind::Quad, |r, s| fill_at(r.button.body(s))).dim(BUTTON),
             part("line", Kind::Quad, |r, s| line_at(r.button.body(s))).dim(BUTTON),
-            part("label", Kind::Ink, PLAIN_LABEL).dim(BUTTON),
+            part("label", Kind::Ink, PLAIN_LABEL)
+                .on(PLAIN_BODY, &[])
+                .dim(BUTTON),
+        ],
+    },
+    Case {
+        widget: "checked button",
+        draw: |off, _, _| {
+            button(off, ButtonVariant::Standard)
+                .toggled(true)
+                .into_any_element()
+        },
+        parts: &[part("label", Kind::Ink, PLAIN_LABEL)
+            .held(CHECKED)
+            .on(PLAIN_BODY, &[])
+            .dim(BUTTON)],
+    },
+    Case {
+        widget: "destructive button",
+        draw: |off, _, _| button(off, ButtonVariant::Destructive).into_any_element(),
+        parts: &[
+            part("body", Kind::Quad, DESTRUCTIVE_BODY)
+                .plain(PLAIN_BODY)
+                .dim(BUTTON),
+            part("label", Kind::Ink, DESTRUCTIVE_LABEL)
+                .plain(PLAIN_LABEL)
+                .on(DESTRUCTIVE_BODY, &[])
+                .dim(BUTTON),
         ],
     },
     Case {
         widget: "primary button",
         draw: |off, _, _| button(off, ButtonVariant::Primary).into_any_element(),
         parts: &[
-            part("body", Kind::Quad, |r, s| {
-                fill_at(r.button.body(ButtonQuery::primary().state(s)))
-            })
-            .plain(|r, s| fill_at(r.button.body(s)))
-            .dim(BUTTON),
+            part("body", Kind::Quad, PRIMARY_BODY)
+                .plain(PLAIN_BODY)
+                .dim(BUTTON),
             part("label", Kind::Ink, |r, s| {
                 text_at(r.button.label(ButtonQuery::primary().state(s)))
             })
             .plain(PLAIN_LABEL)
+            .on(PRIMARY_BODY, &[])
             .dim(BUTTON),
         ],
     },
@@ -420,16 +550,15 @@ const CASES: &[Case] = &[
                 .into_any_element()
         },
         parts: &[
-            part("body", Kind::Quad, |r, s| {
-                fill_at(r.button.body(ButtonQuery::flat().state(s)))
-            })
-            .held(CHECKED)
-            .dim(BUTTON),
+            part("body", Kind::Quad, FLAT_BODY)
+                .held(CHECKED)
+                .dim(BUTTON),
             part("label", Kind::Ink, |r, s| {
                 text_at(r.button.label(ButtonQuery::flat().state(s)))
             })
             .held(CHECKED)
             .plain(PLAIN_LABEL)
+            .on(FLAT_BODY, &[])
             .dim(BUTTON),
         ],
     },
@@ -484,13 +613,17 @@ const CASES: &[Case] = &[
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
             part("line", Kind::Quad, |r, s| line_at(r.input.field(s))).dim(INPUT),
-            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s)))
+                .on(FIELD, &[])
+                .dim(INPUT),
         ],
     },
     Case {
         widget: "empty text field",
         draw: |off, window, cx| text_input(off, "", window, cx),
-        parts: &[part("placeholder", Kind::Ink, FIELD_PLACEHOLDER).dim(INPUT)],
+        parts: &[part("placeholder", Kind::Ink, FIELD_PLACEHOLDER)
+            .on(FIELD, &[])
+            .dim(INPUT)],
     },
     Case {
         widget: "text area",
@@ -498,7 +631,9 @@ const CASES: &[Case] = &[
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.text_area.field(s))).dim(AREA),
             part("line", Kind::Quad, |r, s| line_at(r.text_area.field(s))).dim(AREA),
-            part("text", Kind::Ink, |r, s| text_at(r.text_area.text(s))).dim(AREA),
+            part("text", Kind::Ink, |r, s| text_at(r.text_area.text(s)))
+                .on(AREA_FIELD, &[])
+                .dim(AREA),
         ],
     },
     Case {
@@ -507,6 +642,7 @@ const CASES: &[Case] = &[
         parts: &[part("placeholder", Kind::Ink, |r, s| {
             text_at(r.text_area.placeholder(s))
         })
+        .on(AREA_FIELD, &[])
         .dim(AREA)],
     },
     Case {
@@ -521,10 +657,13 @@ const CASES: &[Case] = &[
         },
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
-            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s)))
+                .on(FIELD, &[])
+                .dim(INPUT),
             part("step arrows", Kind::Ink, |r, s| {
                 icon_at(r.input.step_arrow(s))
             })
+            .on(FIELD, &[])
             .dim(INPUT),
         ],
     },
@@ -534,8 +673,12 @@ const CASES: &[Case] = &[
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.combo_box.field(s))).dim(COMBO),
             part("line", Kind::Quad, |r, s| line_at(r.combo_box.field(s))).dim(COMBO),
-            part("label", Kind::Ink, |r, s| text_at(r.combo_box.label(s))).dim(COMBO),
-            part("arrow", Kind::Ink, |r, s| icon_at(r.combo_box.chevron(s))).dim(COMBO),
+            part("label", Kind::Ink, |r, s| text_at(r.combo_box.label(s)))
+                .on(COMBO_FIELD, &[])
+                .dim(COMBO),
+            part("arrow", Kind::Ink, |r, s| icon_at(r.combo_box.chevron(s)))
+                .on(COMBO_FIELD, &[])
+                .dim(COMBO),
         ],
     },
     Case {
@@ -544,6 +687,7 @@ const CASES: &[Case] = &[
         parts: &[part("placeholder", Kind::Ink, |r, s| {
             text_at(r.combo_box.placeholder(s)).or_else(|| FIELD_PLACEHOLDER(r, s))
         })
+        .on(COMBO_FIELD, &[])
         .dim(COMBO)],
     },
     Case {
@@ -561,6 +705,7 @@ const CASES: &[Case] = &[
             part("placeholder", Kind::Ink, |r, s| {
                 text_at(r.combo_box.placeholder(s)).or_else(|| FIELD_PLACEHOLDER(r, s))
             })
+            .on(COMBO_FIELD, &[])
             .dim(COMBO),
         ],
     },
@@ -572,7 +717,9 @@ const CASES: &[Case] = &[
         },
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
-            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s)))
+                .on(FIELD, &[])
+                .dim(INPUT),
         ],
     },
     Case {
@@ -591,10 +738,13 @@ const CASES: &[Case] = &[
         },
         parts: &[
             part("fill", Kind::Quad, |r, s| fill_at(r.input.field(s))).dim(INPUT),
-            part("text", Kind::Ink, |r, s| text_at(r.input.text(s))).dim(INPUT),
+            part("text", Kind::Ink, |r, s| text_at(r.input.text(s)))
+                .on(FIELD, &[])
+                .dim(INPUT),
             part("arrow", Kind::Ink, |r, s| {
                 icon_at(r.combo_box.edit_chevron(s)).filter(|_| r.marks.arrow.is_some())
             })
+            .on(FIELD, &[])
             .dim(INPUT),
         ],
     },
@@ -637,6 +787,13 @@ const CASES: &[Case] = &[
             part("label", Kind::Ink, |r, s| {
                 text_at(r.segmented_control.label(s))
             })
+            .on(SEGMENT, &[TRACK])
+            .dim(SEGMENTS),
+            part("chosen label", Kind::Ink, |r, s| {
+                text_at(r.segmented_control.label(s))
+            })
+            .held(SELECTED)
+            .on(SEGMENT, &[TRACK])
             .dim(SEGMENTS),
         ],
     },
@@ -651,8 +808,10 @@ const CASES: &[Case] = &[
                 fill_at(line).filter(|_| r.tab.indicator_side.is_some())
             })
             .held(SELECTED),
-            part("label", Kind::Ink, |r, s| text_at(r.tab.label(s))),
-            part("chosen label", Kind::Ink, |r, s| text_at(r.tab.label(s))).held(SELECTED),
+            part("label", Kind::Ink, |r, s| text_at(r.tab.label(s))).on(TAB, &[TABS]),
+            part("chosen label", Kind::Ink, |r, s| text_at(r.tab.label(s)))
+                .held(SELECTED)
+                .on(TAB, &[TABS]),
         ],
     },
     Case {
@@ -772,7 +931,8 @@ const CASES: &[Case] = &[
             part("label", Kind::Ink, |r, s| {
                 text_at(r.list.item_label(ListQuery::new(s)))
             })
-            .held(SELECTED),
+            .held(SELECTED)
+            .on(LIST_SELECTION, &[VIEW, LIST_ROW]),
         ],
     },
     Case {
@@ -801,7 +961,13 @@ const CASES: &[Case] = &[
             // The view has no focus.
             part("selection", Kind::Quad, |r, s| fill_at(r.sidebar.item(s)))
                 .held(SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
-            part("label", Kind::Ink, |r, s| text_at(r.sidebar.item_label(s))),
+            part("label", Kind::Ink, |r, s| text_at(r.sidebar.item_label(s)))
+                .on(SIDE_ITEM, &[SIDE_PANEL]),
+            part("chosen label", Kind::Ink, |r, s| {
+                text_at(r.sidebar.item_label(s))
+            })
+            .held(SELECTED.union(WidgetState::UNFOCUSED_VIEW))
+            .on(SIDE_ITEM, &[SIDE_PANEL]),
             part("heading", Kind::Ink, |r, s| {
                 text_at(r.sidebar.section_header(s))
             }),
@@ -817,14 +983,21 @@ const CASES: &[Case] = &[
             .covers(dimmed_ground),
             part("title", Kind::Ink, |r, s| {
                 text_at(r.list.header_label(table(s)))
-            }),
+            })
+            .on(TABLE_HEADER, &[VIEW]),
             part("selection", Kind::Quad, |r, s| {
                 fill_at(r.list.highlight(table(s)))
             })
             .held(SELECTED),
             part("text", Kind::Ink, |r, s| {
                 text_at(r.list.item_label(table(s)))
-            }),
+            })
+            .on(TABLE_ROW, &[VIEW]),
+            part("chosen text", Kind::Ink, |r, s| {
+                text_at(r.list.item_label(table(s)))
+            })
+            .held(SELECTED)
+            .on(TABLE_SELECTION, &[VIEW, TABLE_ROW]),
         ],
     },
     Case {
@@ -1022,6 +1195,74 @@ fn each_part_of_a_disabled_widget_is_dimmed_once(cx: &mut TestAppContext) {
             }
         }
     }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Under every preset a disabled label or mark on an opaque fill the opacity
+/// dims with it is drawn as the two faded as one show it, in its colour at
+/// the opacity over what lies under the fill (platform-facts.md §2.1.6), and
+/// not at the opacity over the faded fill. Prints the contrast both ways.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_label_fades_with_its_opaque_fill_as_one(cx: &mut TestAppContext) {
+    let (mut faults, mut contrasts) = (Vec::new(), Vec::new());
+    let mut told = |what: String, own: Hsla, fill: Hsla, ground: Hsla, dim: f32| {
+        let fill = laid_over(ground, fill.opacity(dim));
+        let apart = read_on(own.opacity(dim), fill);
+        let whole = read_on(laid_over(ground, own.opacity(dim)), fill);
+        contrasts.push(format!("{what} | {apart:.2} | {whole:.2}"));
+    };
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            r.typography.line_height_multiplier = 1.5;
+            let theme = format!("{preset:?} {:?}", ctx.scheme);
+            for case in CASES {
+                let faded = case.parts.iter().filter_map(|part| {
+                    let [fill, ground] = part.faded_on(&r).filter(|_| part.kind == Kind::Ink)?;
+                    let colours = part.colours(&r)?;
+                    let dim = (part.dim)(&r)?;
+                    let own = (part.look)(&r, part.held | OFF)?;
+                    let whole = same(colours.off, laid_over(ground, own.opacity(dim)));
+                    whole.then_some((part, own, fill, ground, dim))
+                });
+                let faded: Vec<_> = faded.collect();
+                if faded.is_empty() {
+                    continue;
+                }
+                let scene = drawn(cx, &r, case.draw, true);
+                for (part, own, fill, ground, dim) in faded {
+                    let what = format!("{theme} | {}, {}", case.widget, part.name);
+                    let want = laid_over(ground, own.opacity(dim));
+                    let mut inks = scene.iter().filter(|(kind, _)| *kind == Kind::Ink);
+                    if !inks.any(|(_, c)| same(*c, want)) {
+                        let (want, got) = (hex(want), shown(&scene, Kind::Ink));
+                        faults.push(format!("{what}: want {want}, painted {got:?}"));
+                    }
+                    told(what, own, fill, ground, dim);
+                }
+            }
+            let ground = window_ground(&r).expect("every preset states the window's ground");
+            for (what, look) in [
+                ("tick of a check box", CheckboxLook::of(&r, true, true)),
+                ("dot of a radio button", CheckboxLook::radio(&r, true, true)),
+            ] {
+                let look = look.expect("every preset states the box");
+                if look.opacity >= 1.0 || look.fill.a < 1.0 {
+                    continue;
+                }
+                let want = laid_over(ground, look.mark.opacity(look.opacity));
+                let got = look.faded_over(ground).mark;
+                let what = format!("{theme} | {what}");
+                if !same(got, want) {
+                    faults.push(format!("{what}: want {}, painted {}", hex(want), hex(got)));
+                }
+                told(what, look.mark, look.fill, ground, look.opacity);
+            }
+        }
+    }
+    println!("theme | part | apart | as one\n{}", contrasts.join("\n"));
+    assert!(!contrasts.is_empty(), "precondition: a theme fades a fill");
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
@@ -1266,20 +1507,23 @@ fn the_ring_of_a_control_disabled_with_the_focus_is_dimmed_once(cx: &mut TestApp
 }
 
 /// The selection of a field disabled while it has the focus is dimmed once:
-/// its fill, its letters, and a time field's chosen part.
+/// its fill, its letters, and a time field's chosen part. The letters fade
+/// with an opaque fill as one, over the field as that is drawn.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_selection_of_a_field_disabled_with_the_focus_is_dimmed_once(cx: &mut TestAppContext) {
-    let cases: [(&str, Draw, Dim); 3] = [
+    let cases: [(&str, Draw, Dim, Look); 3] = [
         (
             "text field",
             |off, w, cx| text_input(off, "Text", w, cx),
             INPUT,
+            FIELD,
         ),
         (
             "text area",
             |off, w, cx| text_area(off, "Text", w, cx),
             AREA,
+            AREA_FIELD,
         ),
         (
             "time field",
@@ -1288,14 +1532,17 @@ fn the_selection_of_a_field_disabled_with_the_focus_is_dimmed_once(cx: &mut Test
                 TextField::time(&state).disabled(off).into_any_element()
             },
             INPUT,
+            FIELD,
         ),
     ];
     let mut faults = Vec::new();
     for Under { name, theme } in themes() {
         let selection = &theme.colors.text_selection;
         let selection = [selection.background, selection.foreground].map(crate::hsla);
-        for (widget, draw, dim) in cases {
+        for (widget, draw, dim, field) in cases {
             let dim = dim(&theme).unwrap_or(1.0);
+            let ground = field_ground(&theme, field, dim);
+            let whole = dim < 1.0 && selection[0].a >= 1.0;
             let [on, off] = drawn_focused(cx, &theme, draw, widget != "time field");
             for (part, colour) in ["fill", "letters"].into_iter().zip(selection) {
                 let has = |scene: &[(Kind, Hsla)], want| {
@@ -1308,8 +1555,11 @@ fn the_selection_of_a_field_disabled_with_the_focus_is_dimmed_once(cx: &mut Test
                     "{what}, enabled: {:?}",
                     shown(&on, Kind::Ink)
                 );
-                let want = colour.opacity(dim);
-                if !has(&off, want) || dim < 1.0 && has(&off, colour) {
+                let want = match whole && part == "letters" {
+                    true => laid_over(ground, colour.opacity(dim)),
+                    false => colour.opacity(dim),
+                };
+                if !has(&off, want) || dim < 1.0 && !same(want, colour) && has(&off, colour) {
                     let got = [Kind::Quad, Kind::Ink].map(|kind| shown(&off, kind));
                     faults.push(format!("{what}: want {}, painted {got:?}", hex(want)));
                 }
@@ -1562,8 +1812,14 @@ fn a_disabled_fields_overlapping_decorations_are_dimmed_once(cx: &mut TestAppCon
             // own where the theme states another for a disabled field
             // (ios-13).
             let [text, text_off] = [NONE, OFF].map(|state| text_at(r.input.text(state)));
+            // The selected letters fade with the selection's fill as one.
+            let chosen = crate::hsla(r.colors.text_selection.foreground);
+            let ground = field_ground(&r, FIELD, opacity);
             for (kind, colour) in &on {
-                let want = colour.opacity(opacity);
+                let want = match select && *kind == Kind::Ink && same(*colour, chosen) {
+                    true => laid_over(ground, colour.opacity(opacity)),
+                    false => colour.opacity(opacity),
+                };
                 let has = |want| off.iter().any(|(k, c)| k == kind && same(*c, want));
                 let named = [PICTURE, MARKED].map(|c| Hsla::from(gpui::rgb(c)));
                 if !named.iter().any(|own| same(*own, *colour))
@@ -2027,7 +2283,7 @@ fn a_label_ruled_with_disabled_and_another_state_is_the_themes() {
 }
 
 /// The chosen row of a disabled side bar that is gpui-component's own keeps
-/// the letters of its accent, faded with it, not `muted_foreground` on it;
+/// the letters of its accent, faded with it as one, not `muted_foreground`;
 /// under a theme that fades nothing, only where `colors.disabled_text` could
 /// hardly be read on the accent.
 #[cfg(feature = "gpui-fast")]
@@ -2040,24 +2296,30 @@ fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut Test
             .item(SidebarItem::new("One").selected(true));
         div().h(px(200.)).child(side).into_any_element()
     };
-    let mut faded = 0;
+    let mut fading = 0;
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = with_a_stock_side_bar(preset_resolved(preset, &ctx));
             let opacity = r.colors.disabled_opacity;
-            faded += usize::from(opacity < 1.0);
+            fading += usize::from(opacity < 1.0);
             let window =
                 window_with_preset_resolved(cx, &r, Box::new(|_, _| div().into_any_element()));
-            let (accent, fill, panel) = window.update(|_, cx| {
+            let (accent, fill, panel, faded) = window.update(|_, cx| {
                 let t = cx.theme();
                 let panel = laid_over(t.background, t.sidebar);
                 let fill = laid_over(panel, t.sidebar_accent);
-                (t.sidebar_accent_foreground, fill, panel)
+                let accent = t.sidebar_accent_foreground;
+                let faded = accent.opacity(opacity);
+                let faded = match t.sidebar_accent.a >= 1.0 {
+                    true => laid_over(laid_over(t.background, t.sidebar.opacity(opacity)), faded),
+                    false => faded,
+                };
+                (accent, fill, panel, faded)
             });
             let off = crate::hsla(r.colors.disabled_text);
             let contrasts = [read_on(off, fill), read_on(off, panel)];
             let want = if opacity < 1.0 {
-                accent.opacity(opacity)
+                faded
             } else if keeps(contrasts) {
                 accent
             } else {
@@ -2067,7 +2329,7 @@ fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut Test
             assert_eq!(ink, [hex(want)], "{preset:?} {:?}", ctx.scheme);
         }
     }
-    assert!(faded > 0, "precondition: a theme fades by an opacity");
+    assert!(fading > 0, "precondition: a theme fades by an opacity");
 }
 
 /// Where the side bar is gpui-component's own its disabled row is lettered

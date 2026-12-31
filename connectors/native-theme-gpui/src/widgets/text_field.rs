@@ -410,12 +410,17 @@ fn doubled(colour: Hsla) -> Hsla {
 /// field's own (`TextStyle::highlight`), so where twice `opacity` is below
 /// it the text they cover fades out instead ([`dimming_fades`]); a colour
 /// the application gave translucent lies over the field's disabled one,
-/// which is dimmed already.
-fn dimmed_decorations(mut decorations: Vec<TextDecoration>, opacity: f32) -> Vec<TextDecoration> {
+/// which is dimmed already. `selected` is the selected text where its letters
+/// are not among them, in a colour of their own that takes no fade.
+fn dimmed_decorations(
+    mut decorations: Vec<TextDecoration>,
+    selected: Option<&std::ops::Range<usize>>,
+    opacity: f32,
+) -> Vec<TextDecoration> {
     let at = |colour: Hsla| colour.opacity(opacity);
     let share = 2.0 * opacity;
     let fades = if share < 1.0 {
-        dimming_fades(&decorations, share)
+        dimming_fades(&decorations, selected, share)
     } else {
         Vec::new()
     };
@@ -440,11 +445,18 @@ fn dimmed_decorations(mut decorations: Vec<TextDecoration>, opacity: f32) -> Vec
 /// What fades the text `decorations` cover out to `share` of its colour
 /// where one of them letters it, on top of what the decorations fade it
 /// themselves, each stretch once: gpui joins the fades of two decorations
-/// over one text (`HighlightStyle::highlight`), which would dim it twice.
-fn dimming_fades(decorations: &[TextDecoration], share: f32) -> Vec<TextDecoration> {
+/// over one text (`HighlightStyle::highlight`), which would dim it twice. The
+/// text `selected` covers fades only as the decorations do themselves.
+fn dimming_fades(
+    decorations: &[TextDecoration],
+    selected: Option<&std::ops::Range<usize>>,
+    share: f32,
+) -> Vec<TextDecoration> {
     let mut ends: Vec<usize> = decorations
         .iter()
-        .flat_map(|decoration| [decoration.range.start, decoration.range.end])
+        .map(|decoration| &decoration.range)
+        .chain(selected)
+        .flat_map(|range| [range.start, range.end])
         .collect();
     ends.sort_unstable();
     ends.dedup();
@@ -455,9 +467,11 @@ fn dimming_fades(decorations: &[TextDecoration], share: f32) -> Vec<TextDecorati
                 .iter()
                 .filter(|over| over.range.start <= start && over.range.end >= end)
                 .map(|over| over.style);
-            let lettered = over
-                .clone()
-                .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
+            let chosen = selected.is_some_and(|range| range.start <= start && range.end >= end);
+            let lettered = !chosen
+                && over
+                    .clone()
+                    .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
             let own = over
                 .fold(HighlightStyle::default(), HighlightStyle::highlight)
                 .fade_out;
@@ -545,9 +559,26 @@ impl Kind {
         )
     }
 
+    /// `dim` for what stands on the field's fill at `state`, over the window's
+    /// background.
+    fn on_field(self, dim: Dim, r: &ResolvedTheme, state: WidgetState) -> Dim {
+        dim.on(state, r.colors.window.background, |s| self.part(r, s))
+    }
+
+    /// [`Self::on_field`] for the selected text, which stands on the
+    /// selection's fill in the field.
+    fn on_selection(self, r: &ResolvedTheme, state: WidgetState) -> Dim {
+        let field = super::dim::ground_of(r, [self.drawn(r, state)]);
+        let fill = crate::hsla(r.colors.text_selection.background);
+        self.dim(r).on(state, field, |_| {
+            super::frame::or_filled(PartStyle::default(), fill)
+        })
+    }
+
     /// [`Self::text`]'s colour as it is drawn.
     fn ink(self, r: &ResolvedTheme, state: WidgetState) -> Option<Hsla> {
-        crate::text_color_of(&self.dim(r).text(state, |s| self.text(r, s)))
+        let dim = self.on_field(self.dim(r), r, state);
+        crate::text_color_of(&dim.text(state, |s| self.text(r, s)))
     }
 
     fn rings(self) -> RingHomes {
@@ -587,6 +618,9 @@ struct Letters {
     text: Option<Hsla>,
     placeholder: Option<Hsla>,
     selected: Hsla,
+    /// The selected text's as `dim` leaves it on the selection's fill
+    /// ([`Kind::on_selection`]).
+    selected_drawn: Hsla,
     caret: Hsla,
     spelling: Option<Hsla>,
     /// The placeholder the field draws itself and its colour, as gpui-base
@@ -603,7 +637,7 @@ impl Letters {
             Kind::Line => TextRow::of(&r.input, &kind.text(r, state)),
             Kind::Area => None,
         };
-        let dim = kind.dim(r);
+        let dim = kind.on_field(kind.dim(r), r, state);
         let placeholder = dim.text(state, |s| kind.placeholder(r, s));
         let dim = dim.at(state);
         let selected = crate::hsla(r.colors.text_selection.foreground);
@@ -616,6 +650,7 @@ impl Letters {
                 Some(_) => selected,
                 None => shown(selected),
             },
+            selected_drawn: shown(kind.on_selection(r, state).faded_at(state, selected)),
             caret: crate::hsla(r.colors.caret),
             spelling: r.colors.spelling_error.map(crate::hsla),
             apart: None,
@@ -629,16 +664,30 @@ impl Letters {
         mut own: Vec<TextDecoration>,
         selected: Option<std::ops::Range<usize>>,
     ) -> Vec<TextDecoration> {
-        own.extend(selected.map(|range| {
-            let style = HighlightStyle {
-                color: Some(self.selected),
-                ..HighlightStyle::default()
-            };
-            TextDecoration::new(range, style)
-        }));
+        let lettered = |colour| {
+            move |range| {
+                let style = HighlightStyle {
+                    color: Some(colour),
+                    ..HighlightStyle::default()
+                };
+                TextDecoration::new(range, style)
+            }
+        };
         match self.dim {
-            Some(opacity) => dimmed_decorations(own, opacity),
-            None => own,
+            // At full alpha its colour takes the place of any under it.
+            Some(opacity) if self.selected_drawn.a >= 1.0 => {
+                let mut own = dimmed_decorations(own, selected.as_ref(), opacity);
+                own.extend(selected.map(lettered(self.selected_drawn)));
+                own
+            }
+            Some(opacity) => {
+                own.extend(selected.map(lettered(self.selected)));
+                dimmed_decorations(own, None, opacity)
+            }
+            None => {
+                own.extend(selected.map(lettered(self.selected)));
+                own
+            }
         }
     }
 
@@ -789,8 +838,14 @@ fn step_arrow_size(arrow: &IconStyle) -> Option<(f32, f32)> {
 impl Steps {
     fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
         let kind = Kind::Line;
-        let arrow = |r: &ResolvedTheme, state: WidgetState| {
-            Kind::Line.dim(r).icon(state, |s| r.input.step_arrow(s))
+        // An enabled field's fill is not dimmed under an arrow at its bound.
+        let off = state.contains(WidgetState::DISABLED);
+        let stand = move |dim: Dim, r: &ResolvedTheme, at: WidgetState| match off {
+            true => Kind::Line.on_field(dim, r, at),
+            false => dim,
+        };
+        let arrow = move |r: &ResolvedTheme, state: WidgetState| {
+            stand(Kind::Line.dim(r), r, state).icon(state, |s| r.input.step_arrow(s))
         };
         let colour = |extra: WidgetState| {
             let icon = arrow(r, state | extra);
@@ -798,7 +853,7 @@ impl Steps {
             // rest does not answer the pointer on its label.
             let text = || {
                 let at = (state | extra) & WidgetState::DISABLED;
-                let dim = Dim::by(r, r.button.disabled_opacity);
+                let dim = stand(Dim::by(r, r.button.disabled_opacity), r, at);
                 crate::text_color_of(&dim.text(at, |s| r.button.label(s)))
             };
             icon.stated
@@ -2000,8 +2055,10 @@ fn time_field(
         )
     });
     let selection = &r.colors.text_selection;
-    let [chosen, chosen_text] = [selection.background, selection.foreground]
-        .map(|colour| colour_at(crate::hsla(colour), kind.dim(r).at(at)));
+    let chosen = colour_at(crate::hsla(selection.background), kind.dim(r).at(at));
+    let chosen_text = kind
+        .on_selection(r, at)
+        .faded_at(at, crate::hsla(selection.foreground));
     let mut field = gpui_base::TimeField::new(id.clone(), state)
         .disabled(disabled)
         .font_features(tabular_figures())

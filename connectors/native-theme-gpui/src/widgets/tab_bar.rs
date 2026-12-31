@@ -506,14 +506,16 @@ fn hover_label(
     }
 }
 
-/// `tab.label` at `state`, as a disabled tab is dimmed ([`Dim::on`]).
+/// `tab.label` at `state`, as a disabled bar's tab is dimmed ([`Dim::on`]).
 fn tab_label(
     r: &native_theme::ResolvedTheme,
     state: native_theme::WidgetState,
 ) -> native_theme::TextStyle {
     let t = &r.tab;
-    let bar = super::dim::ground_of(r, [t.bar(native_theme::WidgetState::NONE)]);
-    let dim = Dim::of(r).on(state, bar, |s| t.tab(s));
+    let dim = Dim::of(r);
+    let bar = dim.part(state & native_theme::WidgetState::DISABLED, |s| t.bar(s));
+    let bar = super::dim::ground_of(r, [bar]);
+    let dim = dim.on(state, bar, |s| t.tab(s));
     dim.text(state, |s| t.label(s))
 }
 

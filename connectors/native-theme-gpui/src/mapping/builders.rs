@@ -76,15 +76,15 @@ pub(crate) fn toggle(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let b = &r.button;
     let disabled = b.body(WidgetState::DISABLED);
-    let style = geometry::button_disabled_from(
-        Some(fill(&disabled, "button.body(DISABLED).fill")?),
-        fill(&b.body(WidgetState::NONE), "button.body(NONE).fill")?,
-        text_color(
-            &b.label(WidgetState::DISABLED),
-            "button.label(DISABLED).color",
-        )?,
-        stated(b.disabled_opacity, "button.disabled_opacity")?,
-    );
+    let own = fill(&disabled, "button.body(DISABLED).fill")?;
+    let rest = fill(&b.body(WidgetState::NONE), "button.body(NONE).fill")?;
+    let text = text_color(
+        &b.label(WidgetState::DISABLED),
+        "button.label(DISABLED).color",
+    )?;
+    let opacity = stated(b.disabled_opacity, "button.disabled_opacity")?;
+    let text = faded_label(r, text, [own, rest], opacity);
+    let style = geometry::button_disabled_from(Some(own), rest, text, opacity);
     Ok(
         match state_stroke_color(&disabled, "button.body(DISABLED).stroke.color") {
             Some(pen) => style.border_color(pen),
@@ -399,24 +399,24 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::input_fill`]: `input.disabled_background`, a soft
 /// option, where a rule states it for `DISABLED` (module doc of `next`), else
-/// unset, so the fill at rest stands in as on the 0.7.2 path.
+/// unset, so the fill at rest stands in as on the 0.7.2 path. A disabled
+/// field fades by `input.disabled_opacity`, an opaque fill and the text on it
+/// as one ([`faded_field`]); the text is halved by gpui-base on top of that,
+/// as every disabled field's is (gpui-base `input/base/element.rs`,
+/// `TextElement::prepaint`).
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let i = &r.input;
-    Ok(geometry::field_fill(
-        &geometry::FieldFill {
-            rest: fill(&i.field(WidgetState::NONE), "input.field(NONE).fill")?,
-            disabled_fill: state_fill_of(
-                &i.field(WidgetState::DISABLED),
-                "input.field(DISABLED).fill",
-            )?,
-            disabled_text: text_color(
-                &i.text(WidgetState::DISABLED),
-                "input.text(DISABLED).color",
-            )?,
-            disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
-        },
-        disabled,
-    ))
+    let field = geometry::FieldFill {
+        rest: fill(&i.field(WidgetState::NONE), "input.field(NONE).fill")?,
+        disabled_fill: state_fill_of(
+            &i.field(WidgetState::DISABLED),
+            "input.field(DISABLED).fill",
+        )?,
+        disabled_text: text_color(&i.text(WidgetState::DISABLED), "input.text(DISABLED).color")?,
+        disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
+    };
+
+    Ok(geometry::field_fill(&faded_field(r, field), disabled))
 }
 
 /// The combo box trigger's frame, as [`super::geometry::select`] and `combobox` read it.
@@ -463,24 +463,24 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
-/// [`input_fill`] reads the input's.
+/// [`input_fill`] reads the input's, an opaque fill and the text on it
+/// faded as one too.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
-    Ok(geometry::field_fill(
-        &geometry::FieldFill {
-            rest: fill(&c.field(WidgetState::NONE), "combo_box.field(NONE).fill")?,
-            disabled_fill: state_fill_of(
-                &c.field(WidgetState::DISABLED),
-                "combo_box.field(DISABLED).fill",
-            )?,
-            disabled_text: text_color(
-                &c.label(WidgetState::DISABLED),
-                "combo_box.label(DISABLED).color",
-            )?,
-            disabled_opacity: stated(c.disabled_opacity, "combo_box.disabled_opacity")?,
-        },
-        disabled,
-    ))
+    let field = geometry::FieldFill {
+        rest: fill(&c.field(WidgetState::NONE), "combo_box.field(NONE).fill")?,
+        disabled_fill: state_fill_of(
+            &c.field(WidgetState::DISABLED),
+            "combo_box.field(DISABLED).fill",
+        )?,
+        disabled_text: text_color(
+            &c.label(WidgetState::DISABLED),
+            "combo_box.label(DISABLED).color",
+        )?,
+        disabled_opacity: stated(c.disabled_opacity, "combo_box.disabled_opacity")?,
+    };
+
+    Ok(geometry::field_fill(&faded_field(r, field), disabled))
 }
 
 /// [`super::geometry::menu_item`]: `menu.row_height` at the item's maximum
@@ -1731,6 +1731,38 @@ fn inactive_halves(
     Ok(bar.text_color(text))
 }
 
+/// `text`, a disabled control's label, for an element that fades the control
+/// by `opacity`, its fill `own` at `DISABLED` and `rest` at rest: where that
+/// is one opaque fill, which the opacity then dims too, the two fade as one,
+/// as the widgets' disabled parts do (docs/platform-facts.md §2.1.6).
+/// gpui fades each colour by itself, so the label is the opaque one that
+/// gives over the window's background, at the inverse of the opacity, which
+/// gpui multiplies it by.
+fn faded_label(r: &ResolvedTheme, text: Hsla, [own, rest]: [Hsla; 2], opacity: f32) -> Hsla {
+    let one = own == rest && own.a >= 1.0 && opacity > 0.0 && opacity < 1.0;
+    let ground = r.colors.window.background.map(hsla);
+    match ground.filter(|ground| one && ground.a >= 1.0) {
+        Some(ground) => {
+            let drawn = crate::colors::over(ground, text.opacity(opacity));
+            Hsla {
+                a: drawn.a / opacity,
+                ..drawn
+            }
+        }
+        None => text,
+    }
+}
+
+/// `field` with its disabled text as [`faded_label`] fades it.
+fn faded_field(r: &ResolvedTheme, field: geometry::FieldFill) -> geometry::FieldFill {
+    let fills = [field.disabled_fill.unwrap_or(field.rest), field.rest];
+    let text = faded_label(r, field.disabled_text, fills, field.disabled_opacity);
+    geometry::FieldFill {
+        disabled_text: text,
+        ..field
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -1765,6 +1797,57 @@ mod tests {
             default_hover_frame(&stroked(red, PartStated::STROKE), &default),
             Some(hsla(red))
         );
+        Ok(())
+    }
+
+    /// The label of a disabled Button, Input and Combobox on one opaque fill
+    /// at rest and disabled, faded with it as one by the element's opacity
+    /// over the window's background, and as the theme states it on the
+    /// translucent fill adwaita gives each.
+    #[test]
+    fn a_disabled_label_fades_with_its_opaque_fill_as_one() -> Mapped<()> {
+        use native_theme::{ComboBoxRule, InputRule, Paint};
+        type Build = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
+        let cases: [(&str, Build); 3] = [
+            ("button", button_disabled),
+            ("input", |r| input_fill(r, true)),
+            ("combo box", |r| combo_box_fill(r, true)),
+        ];
+        let opaque = || PartPatch::new().fill(Paint::Solid(Color::rgb(0.2, 0.4, 0.8)));
+        let patch = ThemePatch::new()
+            .button(ButtonRule::new().body(opaque()))
+            .input(InputRule::new().field(opaque()))
+            .combo_box(ComboBoxRule::new().field(opaque()));
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let plain = Theme::preset(Preset::Adwaita).resolve(&ctx);
+            let mut filled = plain.clone();
+            filled.apply_patch(&patch);
+            let ground = plain.colors.window.background.map(hsla);
+            let ground = ground.ok_or(Unmapped("colors.window.background"))?;
+            for (what, build) in cases {
+                let at = format!("{what}, {:?}", ctx.scheme);
+                let colour = |r| -> Mapped<(Hsla, f32)> {
+                    let style = build(r)?;
+                    let text = style.text.color.ok_or(Unmapped("the label's colour"))?;
+                    Ok((text, style.opacity.ok_or(Unmapped("the opacity"))?))
+                };
+                let (stated, opacity) = colour(&plain)?;
+                assert!(opacity < 1.0, "{at}: adwaita fades it");
+                assert!(stated.a <= 1.0, "{at}: as stated on a translucent fill");
+                let want = crate::colors::over(ground, stated.opacity(opacity));
+                let (raised, _) = colour(&filled)?;
+                let drawn = raised.opacity(opacity);
+                let near = |a: f32, b: f32| (a - b).abs() <= 1.0 / 255.0;
+                let (got, wanted) = (gpui::Rgba::from(drawn), gpui::Rgba::from(want));
+                assert!(
+                    near(got.r, wanted.r)
+                        && near(got.g, wanted.g)
+                        && near(got.b, wanted.b)
+                        && near(got.a, 1.0),
+                    "{at}: want {want:?}, drawn {drawn:?}"
+                );
+            }
+        }
         Ok(())
     }
 

@@ -119,7 +119,8 @@ impl DropDownLook {
     fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
-        let label_at = |s| crate::text_color_of(&dim.text(s, |s| r.combo_box.label(s)));
+        let on = |s| on_field(r, s, dim);
+        let label_at = |s| crate::text_color_of(&on(s).text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
         let pointed = under_pointer(state, r.combo_box.interaction.is_some());
         let hover_label = label_at(pointed).unwrap_or(label);
@@ -143,8 +144,10 @@ impl DropDownLook {
             field,
             label,
             hover_label,
-            placeholder: crate::text_color_of(&dim.text(state, |s| r.combo_box.placeholder(s)))
-                .or_else(|| crate::text_color_of(&dim.text(state, |s| r.input.placeholder(s)))),
+            placeholder: crate::text_color_of(
+                &on(state).text(state, |s| r.combo_box.placeholder(s)),
+            )
+            .or_else(|| crate::text_color_of(&on(state).text(state, |s| r.input.placeholder(s)))),
             chevron: chevron_colour,
             hover_chevron,
             arrow,
@@ -166,6 +169,12 @@ impl DropDownLook {
     }
 }
 
+/// `dim` for what stands on `combo_box.field` at `state`, over the window's
+/// background.
+fn on_field(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Dim {
+    dim.on(state, r.colors.window.background, |s| r.combo_box.field(s))
+}
+
 /// `combo_box.chevron`'s colour at `state` and with HOVER added, dimmed by
 /// `dim` in a disabled trigger, each `None` where unstated.
 fn chevron_colours(
@@ -174,7 +183,7 @@ fn chevron_colours(
     dim: Dim,
 ) -> (Option<Hsla>, Option<Hsla>) {
     let colour = |state: WidgetState| {
-        let icon = dim.icon(state, |s| r.combo_box.chevron(s));
+        let icon = on_field(r, state, dim).icon(state, |s| r.combo_box.chevron(s));
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))
@@ -2349,9 +2358,11 @@ fn edit_arrow(
             .text_color(cx.theme().muted_foreground)
             .child(Icon::new(IconName::ChevronDown));
     };
-    let text = |s: WidgetState| crate::text_color_of(&dim.text(s, |s| r.input.text(s)));
+    let on_field =
+        move |r: &ResolvedTheme, s| dim.on(s, r.colors.window.background, |s| r.input.field(s));
+    let text = |s: WidgetState| crate::text_color_of(&on_field(r, s).text(s, |s| r.input.text(s)));
     let colour = |s: WidgetState| {
-        let icon = dim.icon(s, |s| r.combo_box.edit_chevron(s));
+        let icon = on_field(r, s).icon(s, |s| r.combo_box.edit_chevron(s));
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))
@@ -2380,7 +2391,7 @@ fn edit_arrow(
         _ => None,
     };
     let tint = Tint::of(r, at, move |r, s| {
-        dim.icon(s, |s| r.combo_box.edit_chevron(s))
+        on_field(r, s).icon(s, |s| r.combo_box.edit_chevron(s))
     })
     .filter(|_| mark.is_some() && chevron.stated.contains(IconStated::COLOR));
     let glyph = match mark {
@@ -2402,7 +2413,10 @@ fn edit_arrow(
     }
     let disabled = at.contains(WidgetState::DISABLED);
     column
-        .text_color(colour(at).unwrap_or_else(|| dim.own_label(at, cx.theme().muted_foreground)))
+        .text_color(
+            colour(at)
+                .unwrap_or_else(|| on_field(r, at).own_label(at, cx.theme().muted_foreground)),
+        )
         .when(!disabled, |c| {
             c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
                 c.hover(move |s| s.text_color(hover))
@@ -2981,7 +2995,7 @@ fn themed(
         .text_color(look.chevron.unwrap_or_else(|| match dim.at(at) {
             // Dimmed by its colours alone: the disabled label's.
             None if disabled => look.label,
-            by => colour_at(cx.theme().muted_foreground, by),
+            _ => on_field(r, at, dim).faded_at(at, cx.theme().muted_foreground),
         }))
         .when(!disabled, |a| {
             a.when_some(look.hover_chevron, |a, c| {

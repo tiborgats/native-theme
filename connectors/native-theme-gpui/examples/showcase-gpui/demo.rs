@@ -6984,7 +6984,7 @@ pub(crate) fn disabled_select(
             id,
             info::inputs::select(cx.theme(), resolved(cx)).instance(
                 "disabled",
-                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, each that is the look at rest faded once by combo_box.disabled_opacity where stated (native-theme-gpui/widgets/dim.rs, Dim)",
+                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, each that is the look at rest faded once by combo_box.disabled_opacity where stated, the label and the arrow with an opaque field as one (native-theme-gpui/widgets/dim.rs, Dim)",
             ),
         )
         .debug_selector(move || id.into())

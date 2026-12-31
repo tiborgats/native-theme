@@ -16,9 +16,9 @@ use gpui_base::{LayoutDirection, Placement};
 use gpui_component::table::ColumnSort;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Size};
 use native_theme::{
-    HeaderLinePlacement, IconStated, IconStyle, ListInteraction, ListKind, ListQuery, ListVariant,
-    MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated, TitleAlign,
-    WidgetState,
+    Color, HeaderLinePlacement, IconStated, IconStyle, ListInteraction, ListKind, ListQuery,
+    ListVariant, MarkShape, PartStated, PartStyle, RasterRule, ResolvedTheme, TextStated,
+    TitleAlign, WidgetState,
 };
 
 use super::dim::Dim;
@@ -269,13 +269,22 @@ struct HeadTitle {
     weight: Option<FontWeight>,
 }
 
+/// What dims what stands on `list.header` at `state`, which covers `under`,
+/// the view's ground.
+fn on_header(r: &ResolvedTheme, state: WidgetState, under: Option<Color>) -> Dim {
+    Dim::of(r).on(state, under, |s| r.list.header(table(s)))
+}
+
 impl HeadTitle {
-    fn of(r: &ResolvedTheme, state: WidgetState) -> Self {
+    /// The title at `state` over a view whose ground is `under`.
+    fn of(r: &ResolvedTheme, state: WidgetState, under: Option<Color>) -> Self {
         let label = |state| r.list.header_label(table(state));
         let opacity = item_opacity(r, state, label);
-        let text = Dim::of(r).label(state, label);
+        let dim = on_header(r, state, under);
+        let text = dim.label(state, label);
         Self {
-            colour: crate::text_color_of(&text).map(|colour| colour_at(colour, opacity)),
+            colour: crate::text_color_of(&text)
+                .map(|colour| opacity.map_or(colour, |opacity| dim.faded(opacity, colour))),
             weight: text
                 .stated
                 .contains(TextStated::WEIGHT)
@@ -507,9 +516,15 @@ impl TableLook {
         let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
         let text = |state| {
             let text = |s| l.item_label(table(s));
-            let row = super::dim::ground_of(r, [container.clone(), l.row(table(state))]);
+            // A disabled row of an enabled view keeps its fill.
+            let row = match disabled {
+                true => dim.part(state, |s| l.row(table(s))),
+                false => l.row(table(state)),
+            };
+            let row = super::dim::ground_of(r, [container.clone(), row]);
             let dim = dim.on(state, row, |s| l.highlight(table(s)));
             crate::text_color_of(&dim.label(state, text))
+                .map(|colour| dim.inside(opacity(state), colour))
         };
         let selected = |focus: WidgetState| {
             let state = view | WidgetState::SELECTED | focus;
@@ -548,7 +563,7 @@ impl TableLook {
                 opacity: opacity(view),
             })
         });
-        let title = |state| HeadTitle::of(r, state);
+        let title = |state| HeadTitle::of(r, state, under);
         let mut rest = dim.part_over(view, under, |s| l.header_rest(table(s)));
         if !rest.stated.contains(PartStated::FILL) {
             rest.fill = header.rest.fill.clone();
@@ -578,7 +593,7 @@ impl TableLook {
             separator,
             section_lines,
             foot,
-            arrow: sort_arrow(r, view),
+            arrow: sort_arrow(r, view, under),
             arrow_gap: l.sort_arrow_gap.and_then(super::length),
             hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
             ground: ground(view)?,
@@ -1887,8 +1902,9 @@ fn current_ring(pad: Edges<Pixels>, line: Option<bool>, off: bool, cx: &App) -> 
 /// stroke, else `combo_box.chevron`'s, in `list.sort_arrow`'s colour where
 /// stated, pointing up for an ascending sort or down by
 /// `list.ascending_arrow_up`; `None` where any of the shape, the size, the
-/// stroke and the way is unstated. `view` is `DISABLED` in a disabled view.
-fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
+/// stroke and the way is unstated. `view` is `DISABLED` in a disabled view,
+/// whose ground is `under`.
+fn sort_arrow(r: &ResolvedTheme, view: WidgetState, under: Option<Color>) -> Option<SortArrow> {
     let own = r.list.sort_arrow(table(view));
     let title = item_opacity(r, view, |s| r.list.header_label(table(s)));
     let opacity = item_icon_opacity(title, |s| r.list.sort_arrow(table(s)));
@@ -1909,7 +1925,11 @@ fn sort_arrow(r: &ResolvedTheme, view: WidgetState) -> Option<SortArrow> {
         colour: own
             .stated
             .contains(IconStated::COLOR)
-            .then(|| colour_at(crate::icon_color(&own), opacity)),
+            .then(|| crate::icon_color(&own))
+            .map(|colour| {
+                let dim = on_header(r, view, under);
+                opacity.map_or(colour, |opacity| dim.faded(opacity, colour))
+            }),
         ascending_up: r.list.ascending_arrow_up?,
     })
 }

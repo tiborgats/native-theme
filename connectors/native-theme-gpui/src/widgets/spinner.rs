@@ -581,6 +581,16 @@ impl RenderOnce for Spinner {
             fill = super::drop_down::eight_bits(tint);
             text = fill;
         }
+        // A tint above full alpha is meant for an element that fades it back
+        // (`Dim::inside`), which 8 bits do not hold.
+        let raised = self.tint.filter(|tint| tint.a > 1.);
+        let one_colour = move |colour| {
+            let own = color(colour);
+            match raised {
+                Some(tint) => Hsla { a: tint.a, ..own },
+                None => own,
+            }
+        };
         let reduce = cx.reduce_motion();
         let (set, icon_theme) = match self.icons {
             IconChoice::System => (Some(system_icon_set()), None),
@@ -625,7 +635,10 @@ impl RenderOnce for Spinner {
                 Some((busy_icon(key, cx)?, colour))
             });
             if let Some((bytes, colour)) = busy {
-                let icon = svg().data(&bytes).size_full().text_color(color(colour));
+                let icon = svg()
+                    .data(&bytes)
+                    .size_full()
+                    .text_color(one_colour(colour));
                 return root
                     .child(
                         div()
@@ -673,7 +686,7 @@ impl RenderOnce for Spinner {
                 },
                 colour,
             )) => {
-                let icon = svg().data(bytes).size_full().text_color(color(colour));
+                let icon = svg().data(bytes).size_full().text_color(one_colour(colour));
                 let holder = div()
                     .absolute()
                     .size_full()

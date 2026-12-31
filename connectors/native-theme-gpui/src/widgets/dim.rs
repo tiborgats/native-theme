@@ -18,11 +18,21 @@ use crate::icons::OwnColours;
 /// disabled colour and no opacity, takes the theme's disabled text's colour
 /// ([`Dim::label`]), but a chosen part's on whose fill that could hardly be
 /// read ([`Dim::on`]).
+///
+/// The opacity fades a widget as a whole, as GNOME does (§2.1.6): a label or
+/// a mark on a part it fades too, whose fill as stated is opaque, is mixed
+/// with what lies under the part, not with the faded fill. gpui has no group
+/// opacity, so it is drawn opaque, in its colour at the opacity over that
+/// ground ([`Dim::faded`]). One on a part of no fill or of a translucent one,
+/// or on a fill no opacity fades, is drawn at the opacity.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Dim {
     opacity: Option<f32>,
     /// `colors.disabled_text`, where no opacity dims.
     text: Option<Color>,
+    /// The opaque colour under the part a label stands on, where the opacity
+    /// dims that part's opaque fill too ([`Dim::on`]).
+    under: Option<Color>,
 }
 
 impl Dim {
@@ -34,6 +44,7 @@ impl Dim {
         Self {
             opacity,
             text: opacity.is_none().then_some(r.colors.disabled_text),
+            under: None,
         }
     }
 
@@ -42,10 +53,13 @@ impl Dim {
         Self::by(r, Some(r.colors.disabled_opacity))
     }
 
-    /// This for the label of `part` at `state`, which lies over `ground`.
-    /// The theme's disabled text's colour is made for the plain ground: a
-    /// chosen part (`SELECTED`, `CHECKED`) whose fill it could hardly be
-    /// read on ([`hardly_read`]) keeps its own label.
+    /// This for the label and the marks of `part` at `state`, which lies over
+    /// `ground`, as that is drawn. The theme's disabled text's colour is made
+    /// for the plain ground: a chosen part (`SELECTED`, `CHECKED`) whose fill
+    /// it could hardly be read on ([`hardly_read`]) keeps its own label.
+    /// Where the opacity dims the part's opaque fill, they are faded over
+    /// `ground` ([`Dim::faded`]); a part of no fill leaves them on the one
+    /// told before it.
     pub(super) fn on(
         mut self,
         state: WidgetState,
@@ -63,7 +77,62 @@ impl Dim {
                 self.text = None;
             }
         }
+        if self.at(state).is_some() {
+            let off = part(state);
+            let fill = off.fill.fallback_color();
+            let fill = fill.filter(|f| f.a > 0.0 && off.stated.contains(PartStated::FILL));
+            if let Some(fill) = fill {
+                let whole = !off.stated.contains(PartStated::OPACITY) || off.opacity >= 1.0;
+                let dimmed = whole
+                    && fill.a >= 1.0
+                    && enabled_looks(state, &off, &part)
+                        .is_some_and(|looks| looks.iter().any(|look| look.fill == off.fill));
+                self.under = ground.filter(|ground| dimmed && ground.a >= 1.0);
+            }
+        }
         self
+    }
+
+    /// `own`, a label's or a mark's colour, as `opacity` dims it: at it, or
+    /// on a part whose opaque fill it dims too ([`Dim::on`]) the opaque
+    /// colour that gives over the part's ground.
+    pub(super) fn faded(self, opacity: f32, own: gpui::Hsla) -> gpui::Hsla {
+        if self.under.is_none() {
+            return own.opacity(opacity);
+        }
+        let gpui::Rgba { r, g, b, a } = own.into();
+        crate::hsla(self.fade(opacity, Color::new(r, g, b, a)))
+    }
+
+    /// `own` at `state`: [`Dim::faded`] where the opacity dims it there.
+    pub(super) fn faded_at(self, state: WidgetState, own: gpui::Hsla) -> gpui::Hsla {
+        self.at(state)
+            .map_or(own, |opacity| self.faded(opacity, own))
+    }
+
+    /// [`Dim::faded`] of a colour of the model.
+    fn fade(self, opacity: f32, own: Color) -> Color {
+        let faded = own.mul_alpha(opacity);
+        self.under
+            .map_or(faded, |ground| faded.composite_over(ground))
+    }
+
+    /// The colour of a label or a mark in `own` inside an element drawn at
+    /// `opacity`, which dims what else that holds (a picture, a caller's own
+    /// colours): `own`, which the element fades, or where [`Dim::faded`] is
+    /// opaque that colour at the inverse of the opacity, which gpui
+    /// multiplies it by (`Hsla::opacity` limits the factor, not the result).
+    pub(super) fn inside(self, opacity: Option<f32>, own: gpui::Hsla) -> gpui::Hsla {
+        match opacity.filter(|o| *o > 0.0 && self.under.is_some()) {
+            Some(opacity) => {
+                let faded = self.faded(opacity, own);
+                gpui::Hsla {
+                    a: faded.a / opacity,
+                    ..faded
+                }
+            }
+            None => own,
+        }
     }
 
     /// The opacity at `state`, for what no stated colour reaches: a picture,
@@ -79,7 +148,7 @@ impl Dim {
     pub(super) fn own_label(self, state: WidgetState, own: gpui::Hsla) -> gpui::Hsla {
         match self.text.filter(|_| state.contains(WidgetState::DISABLED)) {
             Some(text) => crate::hsla(text),
-            None => super::colour_at(own, self.at(state)),
+            None => self.faded_at(state, own),
         }
     }
 
@@ -120,13 +189,9 @@ impl Dim {
         let Some(opacity) = self.at(state) else {
             return off;
         };
-        let looks = [
-            part(state.difference(WidgetState::DISABLED)),
-            part(WidgetState::NONE),
-        ];
-        if looks.iter().all(|look| look.opacity != off.opacity) {
+        let Some(looks) = enabled_looks(state, &off, part) else {
             return off;
-        }
+        };
         let same = |alike: fn(&PartStyle, &PartStyle) -> bool| looks.iter().any(|l| alike(l, &off));
         let [fill, stroke, shadows] = [
             same(|a, b| a.fill == b.fill),
@@ -201,7 +266,7 @@ impl Dim {
         let resting = colour(&text(state.difference(WidgetState::DISABLED))) == shown
             || colour(&plain(WidgetState::NONE)) == shown;
         if resting {
-            off.color = off.color.mul_alpha(opacity);
+            off.color = self.fade(opacity, off.color);
         }
         off
     }
@@ -217,7 +282,7 @@ impl Dim {
         if let Some(opacity) = self.picture(state, icon)
             && off.stated.contains(IconStated::COLOR)
         {
-            off.color = off.color.mul_alpha(opacity);
+            off.color = self.fade(opacity, off.color);
         }
         off
     }
@@ -253,6 +318,23 @@ impl Dim {
             || drawn(WidgetState::NONE) == off;
         resting.then_some(opacity)
     }
+}
+
+/// `part` with `state` but for `DISABLED`, and at rest: the looks one of
+/// whose properties `off`, the part at `state`, has where it is dimmed;
+/// `None` where the part's opacity at `state` is neither's, a disabled look
+/// of the whole part.
+fn enabled_looks(
+    state: WidgetState,
+    off: &PartStyle,
+    part: impl Fn(WidgetState) -> PartStyle,
+) -> Option<[PartStyle; 2]> {
+    let looks = [
+        part(state.difference(WidgetState::DISABLED)),
+        part(WidgetState::NONE),
+    ];
+    let alike = looks.iter().any(|look| look.opacity == off.opacity);
+    alike.then_some(looks)
 }
 
 /// The contrast ratio a disabled text keeps on a chosen fill to be read

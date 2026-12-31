@@ -364,7 +364,7 @@ impl FadedSection {
             let filled = |colour| or_filled(PartStyle::default(), colour);
             let gpui::Rgba { r, g, b, a } = t.background.into();
             let under = Color::new(r, g, b, a);
-            let panel = super::dim::filled_over(under, &filled(t.sidebar));
+            let panel = super::dim::filled_over(under, &filled(colour_at(t.sidebar, opacity)));
             let item = |at: WidgetState| match at.contains(WidgetState::SELECTED) {
                 true => filled(t.sidebar_accent),
                 false => PartStyle::default(),
@@ -575,7 +575,7 @@ impl Look {
         };
         let container = edged(container, (side == Side::Right) != rtl);
         PartFrame::new(&container, "sidebar.container")?;
-        ItemLook::of(r, WidgetState::NONE)?;
+        ItemLook::of(r, WidgetState::NONE, &container)?;
         let header = Dim::of(r).label(state, |at| s.section_header(at));
         let header = if header.stated.is_empty() {
             None
@@ -638,13 +638,17 @@ struct ItemLook {
     style: IconStyle,
     enabled: [Hsla; 3],
     /// What dims the label and the icon ([`item_opacity`],
-    /// [`item_icon_opacity`]).
+    /// [`item_icon_opacity`]), whose colours above are drawn inside it
+    /// ([`Dim::inside`]).
     opacity: Option<f32>,
     icon_opacity: Option<f32>,
+    /// [`Dim::on`] the item at the state, under the pointer and pressed.
+    dims: [Dim; 3],
 }
 
 impl ItemLook {
-    fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+    /// The look of an item at `state` in `panel`, as that is drawn.
+    fn of(r: &ResolvedTheme, state: WidgetState, panel: &PartStyle) -> Mapped<Self> {
         let s = &r.sidebar;
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
@@ -656,10 +660,10 @@ impl ItemLook {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
+        let panel = super::dim::ground_of(r, [panel.clone()]);
+        let dim_at = |at| Dim::of(r).on(at, panel, |at| s.item(at));
         let colour = |at| {
-            let panel = super::dim::ground_of(r, [s.container(WidgetState::NONE)]);
-            let dim = Dim::of(r).on(at, panel, |at| s.item(at));
-            let label = dim.label(at, |at| s.item_label(at));
+            let label = dim_at(at).label(at, |at| s.item_label(at));
             crate::text_color(&label, "sidebar.item_label.color")
         };
         let style = s.item_icon(state);
@@ -669,6 +673,7 @@ impl ItemLook {
         } else {
             pointed | WidgetState::PRESSED
         };
+        let dims = [state, pointed, pressed].map(dim_at);
         let enabled = [
             colour(state.difference(WidgetState::DISABLED))?,
             colour(pointed.difference(WidgetState::DISABLED))?,
@@ -683,17 +688,20 @@ impl ItemLook {
             }
         };
         let opacity = item_opacity(r, state, |at| s.item_label(at));
+        let icon_opacity = item_icon_opacity(opacity, |at| s.item_icon(at));
+        let [rest, over, down] = dims;
         Ok(Self {
             parts,
             opacity,
-            icon_opacity: item_icon_opacity(opacity, |at| s.item_icon(at)),
+            icon_opacity,
             rest: s.item(WidgetState::NONE),
-            icon: icon(colour),
-            icon_hovered: icon(hovered),
-            icon_pressed: icon(pressed),
-            colour,
-            hovered,
-            pressed,
+            icon: rest.inside(icon_opacity, icon(colour)),
+            icon_hovered: over.inside(icon_opacity, icon(hovered)),
+            icon_pressed: down.inside(icon_opacity, icon(pressed)),
+            colour: rest.inside(opacity, colour),
+            hovered: over.inside(opacity, hovered),
+            pressed: down.inside(opacity, pressed),
+            dims,
             font: LabelFont::of(
                 &s.item_label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
@@ -1302,7 +1310,10 @@ impl RowContext<'_> {
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {
-            t.look(|r| ItemLook::of(r, state).or_else(|_| ItemLook::of(r, WidgetState::NONE)))
+            let panel = &self.look.container;
+            t.look(|r| {
+                ItemLook::of(r, state, panel).or_else(|_| ItemLook::of(r, WidgetState::NONE, panel))
+            })
         });
         let disabled = self.disabled;
         let Some(look) = look else {
@@ -1360,15 +1371,16 @@ impl RowContext<'_> {
         let on_selection = selected && self.focused;
         let (hovered, held) = (look.hovered, look.pressed);
         let own = look.own;
-        let ink = |drawn: Hsla, enabled: Hsla| match &icon {
-            Some((_, icon)) => icon.ink(own, drawn, &look.style, enabled),
+        let ink = |dim: Dim, drawn: Hsla, enabled: Hsla| match &icon {
+            Some((_, icon)) => icon.ink((own, dim), drawn, &look.style, enabled),
             None => drawn,
         };
         let [enabled, enabled_hovered, enabled_pressed] = look.enabled;
+        let [dim, dim_hovered, dim_pressed] = look.dims;
         let (icon_colour, icon_hovered, icon_pressed) = (
-            ink(look.icon, enabled),
-            ink(look.icon_hovered, enabled_hovered),
-            ink(look.icon_pressed, enabled_pressed),
+            ink(dim, look.icon, enabled),
+            ink(dim_hovered, look.icon_hovered, enabled_hovered),
+            ink(dim_pressed, look.icon_pressed, enabled_pressed),
         );
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);

@@ -930,7 +930,8 @@ builders! {
     /// `button.body(DISABLED).fill` and `button.label(DISABLED).color`, the
     /// whole button faded by `button.disabled_opacity`
     /// (docs/platform-facts.md §2.1.6: the data makes the mechanism the
-    /// platform does not use an identity); and the border colour
+    /// platform does not use an identity), the label with an opaque fill as
+    /// one ([`input_fill`]); and the border colour
     /// `button.body(DISABLED).stroke.color` where a rule states it for
     /// `DISABLED`, else unset, so [`button`]'s border at rest, which upstream
     /// replays over its disabled style, stands (0.8.0 spec §10, rule 0). Apply it
@@ -1230,7 +1231,9 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// gpui-base's dim rather than replacing it, since the editor halves the
 /// alpha of a disabled field's text whatever its colour (gpui-base
 /// `input/base/element.rs:4158-4159`), and `input.disabled_opacity` fades it
-/// with the rest of the field.
+/// with the rest of the field, as one with it where that fades an opaque
+/// fill: gpui fades each colour by itself, so the text is then the opaque one
+/// that shows, over `colors.window.background`, at the inverse of the opacity.
 pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     builders::input_fill(r, disabled)
 }
@@ -1240,7 +1243,8 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
 /// for a trigger built with `disabled`: `combo_box.field(NONE).fill`, or
 /// disabled `combo_box.field(DISABLED).fill` where a rule states it for
 /// `DISABLED` (the enabled fill where none does) and the text in
-/// `combo_box.label(DISABLED).color`, faded by `combo_box.disabled_opacity`.
+/// `combo_box.label(DISABLED).color`, faded by `combo_box.disabled_opacity`,
+/// with an opaque fill as one ([`input_fill`]).
 /// Apply it after [`select`] or [`combobox`]; `widgets::DropDown` draws its own.
 ///
 /// Colour, carried for the reason [`input_fill`] is: upstream fills an
