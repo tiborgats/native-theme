@@ -23301,9 +23301,11 @@ fn disabled_row_caption(r: &native_theme::ResolvedTheme) -> &'static str {
 }
 
 /// What the Layout page says of its tables that select columns or nothing:
-/// that the current cell is ringed only where the theme states a frame for
-/// it, `list.item_focus`'s fill or line.
-fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+/// that a click on a header selects its column, and Shift and Control
+/// several, only where the theme states Qt's item view
+/// ([`selects_several`]), and that the current cell is ringed only where it
+/// states a frame for it, `list.item_focus`'s fill or line.
+fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> String {
     let query = |flags| native_theme::ListQuery::new(flags).variant(list_kind(true));
     let rings = [
         WidgetState::FOCUSED,
@@ -23313,22 +23315,28 @@ fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
     .any(|flags| {
         (r.list.item_focus(query(flags)).stated).intersects(PartStated::FILL | PartStated::STROKE)
     });
-    if rings {
-        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
-         or a header, several with Shift or Control; the second selects nothing, its current \
-         cell ringed while it holds the focus."
+    let columns = if selects_several(r) {
+        "by a click on a cell or a header, several with Shift or Control"
     } else {
-        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
-         or a header, several with Shift or Control; the second selects nothing, and its \
-         current cell is not marked, as this theme states no frame for it."
-    }
+        "one at a time, by a click on a cell"
+    };
+    let nothing = if rings {
+        "its current cell ringed while it holds the focus"
+    } else {
+        "and its current cell is not marked, as this theme states no frame for it"
+    };
+    format!(
+        "The connector's widgets::Table: the first selects its columns, {columns}; the second \
+         selects nothing, {nothing}."
+    )
 }
 
 /// The Layout page's tables beside the styled one, each the
 /// connector's `widgets::Table` of the Basic table's columns, Name and
 /// Size, [`BASIC_WIDE`] wide: over [`BASIC_TABLE_ROWS`] one selecting
-/// several columns ([`State::selected_columns`]; `Table::column_selection`,
-/// as a KDE table under `SelectColumns`, kde-more.md K1182, K1183), one
+/// columns, several where the theme states Qt's item view
+/// ([`State::selected_columns`]; `Table::column_selection`, as a KDE table
+/// under `SelectColumns`, kde-more.md K1182, K1183), one
 /// selecting nothing (`Table::no_selection`, as one under `NoSelection`,
 /// K1184); and one choosing a row of [`DISABLED_ROW_TABLE`], whose second
 /// is disabled (`Table::disabled_rows`). A line naming the home where the
@@ -37901,7 +37909,9 @@ mod tests {
 
     /// Under every preset the samples say what is drawn: the Layout page's
     /// checkable list that a click on a row's text selects it only where the
-    /// theme places a box in a row, its second table that the current cell is
+    /// theme places a box in a row, its first table that a header selects
+    /// its column and Shift and Control several only where the theme states
+    /// Qt's item view, its second table that the current cell is
     /// ringed only where the theme frames it, the Extra page's group box that the theme
     /// places the title only where it states a box; and the Display page's
     /// Popover and Card hold their names in from their edges, by the part's
@@ -37929,6 +37939,23 @@ mod tests {
                 .any(|(content, _)| content.contains("its current cell ringed"));
             if ringed != (*preset == Preset::KdeBreeze) {
                 faults.push(format!("{name}: the current cell, ringed: {ringed}"));
+            }
+            // A press on a header selects its column, and Shift and Control
+            // count, only under Qt's item view model.
+            let columns = |said: &str| {
+                (texts(&mut ui).iter()).any(|(content, _)| {
+                    content.contains("the first selects its columns") && content.contains(said)
+                })
+            };
+            let said = [
+                "a header",
+                "several with Shift or Control",
+                "one at a time, by a click on a cell;",
+            ]
+            .map(columns);
+            let qt = selects_several(shown);
+            if said != [qt, qt, !qt] {
+                faults.push(format!("{name}: the table of columns, said: {said:?}"));
             }
             // A table binds the arrows only where the theme says how a list
             // behaves.
