@@ -13,12 +13,15 @@ use gpui::{
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
 use native_theme::{
-    IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    WidgetState,
 };
 
 use super::button::bands_inside;
 use super::dim::Dim;
-use super::frame::{FramePointer, or_rounded, padding_inside, pointer_area};
+use super::frame::{
+    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+};
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
 use super::{
@@ -47,6 +50,16 @@ const HEADER_OPACITY: f32 = 0.7;
 /// unstated: gpui-component's `gap_x_2` (`sidebar/menu.rs`), at the
 /// window's rem.
 const ICON_GAP: gpui::Rems = gpui::rems(0.5);
+
+/// An item's least height and side padding, the space between two items and
+/// the panel's padding where the theme states nothing of an item at rest:
+/// gpui-component's `h_7` and `p_2`, whose upper and lower part a row that
+/// high leaves no room for, `gap_2` (`sidebar/menu.rs`), and `px_3`, `pt_3`
+/// and `pb_3` (`sidebar/mod.rs`).
+const ROW_HEIGHT: gpui::Rems = gpui::rems(1.75);
+const ROW_PADDING: gpui::Rems = gpui::rems(0.5);
+const ROW_GAP: gpui::Rems = gpui::rems(0.5);
+const PANEL_PADDING: gpui::Rems = gpui::rems(0.75);
 
 /// The group an item's text takes its hovered colour from.
 const GROUP: &str = "native-sidebar-item";
@@ -97,8 +110,9 @@ impl SidebarItem {
         self
     }
 
-    /// What a click on it, Enter and Space, and Up, Down, Home and End
-    /// reaching it do: choosing it is the application's.
+    /// What a click on it, Enter and Space, and, where the theme states
+    /// `sidebar.interaction`, Up, Down, Home and End reaching it do:
+    /// choosing it is the application's.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
@@ -113,8 +127,9 @@ struct Section {
 }
 
 /// A panel of items at a window's side: `sidebar.container` in a
-/// [`PartFrame`], its line on the edge towards the content, `sidebar.width`
-/// wide unless the application sets a width, and as high as its place;
+/// [`PartFrame`], its line on the edge towards the content alone, or on the
+/// sides the theme states one by one, `sidebar.width` wide unless the
+/// application sets a width, and as high as its place;
 /// items that pass its height scroll.
 ///
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
@@ -122,14 +137,20 @@ struct Section {
 /// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
 /// view's rows. Its text is `sidebar.item_label`'s; its icon stands
 /// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
-/// size. Every size is the resting item's, so no state moves anything. A
+/// size. Every size is the resting item's, so no state moves anything;
+/// where the theme states nothing of an item at rest, as every preset but
+/// kde-breeze, it has no fill there and the rows and the panel's padding
+/// are laid as gpui-component's. A
 /// section's header is `sidebar.section_header`, in gpui-component's look
 /// where the theme states none.
 ///
 /// The whole sidebar is one Tab stop. Where the theme leaves
 /// `sidebar.interaction` unstated, a click on an item chooses it, telling
-/// its handler, and the sidebar answers no key and no other button: what
-/// follows is KDE's page list, where the theme states it (kde-breeze).
+/// its handler, no other button does, and the keys are gpui-component's
+/// `SidebarMenu`'s (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and
+/// End move the current item, at first the chosen one, and choose nothing;
+/// Enter and Space tell its handler; none with a modifier. What follows is
+/// KDE's page list, where the theme states it (kde-breeze).
 ///
 /// Its current item is the chosen one, as
 /// KDE's page list always has its current item selected (kde-more.md
@@ -168,7 +189,8 @@ struct Section {
 ///
 /// gpui-component's `Sidebar` fixes its rows' sizes itself;
 /// `geometry::sidebar` gives it the theme's width. It stands in without a
-/// native theme, and where the theme states no item or no panel.
+/// native theme, and where the theme states neither an item, in any state,
+/// nor a panel.
 pub struct Sidebar {
     id: ElementId,
     sections: Vec<Section>,
@@ -192,8 +214,10 @@ impl Sidebar {
 
     /// Whether the whole sidebar is disabled: each part is drawn at its
     /// state with DISABLED, the chosen item at DISABLED and SELECTED, and
-    /// the item under the pointer with HOVER, as Qt draws a disabled view;
-    /// where the theme states a part's look with DISABLED as without it,
+    /// the item under the pointer with HOVER, as Qt draws a disabled view,
+    /// only where the theme states `sidebar.interaction` (kde-breeze), as
+    /// gpui-component's disabled item takes no hover style; where the theme
+    /// states a part's look with DISABLED as without it,
     /// `colors.disabled_opacity` dims the part, an item's icon with its
     /// label.
     /// It takes no press, no wheel and no focus.
@@ -242,9 +266,9 @@ impl Sidebar {
         };
         let faded = ThemeSource::of(cx)
             .filter(|_| self.disabled)
-            .and_then(|ThemeSource::Next(r)| Dim::of(r).at(WidgetState::DISABLED));
+            .map(|ThemeSource::Next(r)| Dim::of(r));
         let sections = self.sections.into_iter().map(|section| {
-            if let Some(opacity) = faded {
+            if let Some(dim) = faded {
                 let row = |item: SidebarItem| FadedRow {
                     label: item.label,
                     icon: item.icon.and_then(|icon| icon.upstream().ok()),
@@ -253,11 +277,18 @@ impl Sidebar {
                 return UpstreamSection::Faded(FadedSection {
                     label: section.label,
                     rows: section.items.into_iter().map(row).collect(),
-                    opacity,
+                    dim,
                 });
             }
-            let menu = SidebarMenu::new().children(section.items.into_iter().map(|item| {
+            let items = section.items.into_iter().enumerate();
+            let menu = SidebarMenu::new().children(items.map(|(ix, item)| {
+                // An item follows the pointer only while it is not chosen
+                // (`sidebar/menu.rs`, `is_hoverable`): one that kept its id
+                // when another was chosen would keep the hovered letters of
+                // before until the pointer moves.
+                let id = if item.selected { "chosen" } else { "item" };
                 SidebarMenuItem::new(item.label)
+                    .id((id, ix))
                     .active(item.selected)
                     .disable(self.disabled)
                     .when_some(
@@ -279,12 +310,15 @@ impl Sidebar {
         Upstream::new(self.id)
             .side(self.side)
             .children(sections)
-            .when_some(faded, |panel, opacity| {
-                let t = cx.theme();
-                panel
-                    .bg(t.sidebar.opacity(opacity))
-                    .border_color(t.sidebar_border.opacity(opacity))
-            })
+            .when_some(
+                faded.and_then(|dim| dim.at(WidgetState::DISABLED)),
+                |panel, opacity| {
+                    let t = cx.theme();
+                    panel
+                        .bg(t.sidebar.opacity(opacity))
+                        .border_color(t.sidebar_border.opacity(opacity))
+                },
+            )
             .refine_style(&width)
             .refine_style(&self.style)
             .into_any_element()
@@ -300,15 +334,18 @@ enum UpstreamSection {
 }
 
 /// A disabled section in gpui-component's look (`sidebar/group.rs`,
-/// `sidebar/menu.rs`) under a theme that dims by an opacity: its heading
-/// and its chosen item's fill, which `SidebarGroup` and `SidebarMenuItem`
-/// draw undimmed and take no colour for, at that opacity, its labels in the
-/// grey `SidebarMenuItem` gives a disabled one.
+/// `sidebar/menu.rs`) as the theme dims: under one that dims by an opacity
+/// its heading and its chosen item's fill and label, which `SidebarGroup`
+/// and `SidebarMenuItem` draw undimmed and take no colour for, at that
+/// opacity, its other labels in the grey `SidebarMenuItem` gives a disabled
+/// one; under one that dims by its colours every label in the theme's
+/// disabled text's colour ([`Dim::own_label`]), but the chosen item's on
+/// whose fill that could hardly be read ([`Dim::on`]).
 #[derive(Clone)]
 struct FadedSection {
     label: Option<SharedString>,
     rows: Vec<FadedRow>,
-    opacity: f32,
+    dim: Dim,
 }
 
 #[derive(Clone)]
@@ -321,6 +358,26 @@ struct FadedRow {
 impl FadedSection {
     fn drawn(self, id: ElementId, window: &Window, cx: &App) -> AnyElement {
         let t = cx.theme();
+        let off = WidgetState::DISABLED;
+        let opacity = self.dim.at(off);
+        let chosen = {
+            let filled = |colour| or_filled(PartStyle::default(), colour);
+            let gpui::Rgba { r, g, b, a } = t.background.into();
+            let under = Color::new(r, g, b, a);
+            let panel = super::dim::filled_over(under, &filled(t.sidebar));
+            let item = |at: WidgetState| match at.contains(WidgetState::SELECTED) {
+                true => filled(t.sidebar_accent),
+                false => PartStyle::default(),
+            };
+            let on = off | WidgetState::SELECTED;
+            self.dim
+                .on(on, Some(panel), item)
+                .own_label(on, t.sidebar_accent_foreground)
+        };
+        let idle = match opacity {
+            Some(_) => t.muted_foreground,
+            None => self.dim.own_label(off, t.muted_foreground),
+        };
         let rows = self.rows.into_iter().enumerate().map(|(ix, row)| {
             let drawn = div()
                 .id(ix)
@@ -338,11 +395,12 @@ impl FadedSection {
                 .gap_x_2()
                 .rounded(t.radius)
                 .text_sm()
-                .text_color(t.muted_foreground)
+                .text_color(idle)
                 .when(row.selected, |drawn| {
                     drawn
                         .font_medium()
-                        .bg(t.sidebar_accent.opacity(self.opacity))
+                        .bg(colour_at(t.sidebar_accent, opacity))
+                        .text_color(chosen)
                 })
                 .children(row.icon)
                 .child(
@@ -364,7 +422,7 @@ impl FadedSection {
             })
             .children(
                 self.label
-                    .map(|label| header(None, Some(self.opacity), label, window, cx)),
+                    .map(|label| header(None, Some(self.dim), label, window, cx)),
             )
             .child(
                 div()
@@ -435,15 +493,54 @@ fn mirrored(mut part: PartStyle) -> PartStyle {
     part
 }
 
+/// `part` with a line the theme states for every side alike, the general
+/// border with no word of sides, on the edge towards the content alone, the
+/// left one where `left`, as gpui-component's `Sidebar` lays its line
+/// (`sidebar/mod.rs`, `border_r_1`, `border_l_1`); one stated by sides stays.
+fn edged(mut part: PartStyle, left: bool) -> PartStyle {
+    if let Stroke::Uniform {
+        width,
+        color,
+        align,
+    } = part.stroke
+    {
+        let line = StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        };
+        let none = StrokeSide::default;
+        let (left, right) = if left { (line, none()) } else { (none(), line) };
+        part.stroke = Stroke::sides(none(), right, none(), left, align);
+    }
+    part
+}
+
+/// `part`, a panel the theme states nothing of, in gpui-component's fill
+/// and line (`sidebar/mod.rs`, `Sidebar::render`), dimmed by `opacity`.
+fn own_panel(part: PartStyle, left: bool, opacity: Option<f32>, cx: &App) -> PartStyle {
+    let t = cx.theme();
+    let mut part = or_filled(part, colour_at(t.sidebar, opacity));
+    let gpui::Rgba { r, g, b, a } = colour_at(t.sidebar_border, opacity).into();
+    part.stroke = Stroke::uniform(1.0, Color::new(r, g, b, a));
+    part.stated |= PartStated::STROKE;
+    edged(part, left)
+}
+
 /// What a sidebar paints, from `SidebarWidget`.
 struct Look {
     container: PartStyle,
+    /// Whether the theme states nothing of an item at rest: its rows, the
+    /// gaps between them and the panel's padding are gpui-component's where
+    /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
+    own_rows: bool,
     width: Option<Pixels>,
-    gap: Pixels,
+    /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
+    /// gpui-component's sizes, else none).
+    gap: Option<Pixels>,
     /// A header's font and colour, where the theme states them.
     header: Option<(LabelFont, Hsla)>,
-    /// What dims a colour the theme leaves unstated.
-    faded: Option<f32>,
+    /// What dims a disabled one's colour the theme leaves unstated.
+    faded: Option<Dim>,
     inset: Option<f32>,
     /// `None` where the theme leaves it unstated ([`ICON_GAP`]).
     icon_gap: Option<Pixels>,
@@ -451,28 +548,35 @@ struct Look {
     icon: Option<Pixels>,
     /// Whether the theme states `sidebar.interaction` (kde-breeze's
     /// `KPageView`): its keys, its press rules and its wait; where it does
-    /// not, a click chooses an item and the sidebar answers no key.
+    /// not, a click chooses an item and the keys are gpui-component's.
     page_view: bool,
 }
 
 impl Look {
-    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`.
-    fn of(r: &ResolvedTheme, side: Side, state: WidgetState) -> Mapped<Self> {
+    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`, read
+    /// from right to left where `rtl`. An error where the theme states
+    /// neither the panel nor an item in any state.
+    fn of(r: &ResolvedTheme, side: Side, rtl: bool, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
         let container = Dim::of(r).part(state, |at| s.container(at));
-        if container.stated.is_empty() {
-            return Err(Unmapped("sidebar.container"));
-        }
-        if s.item(WidgetState::NONE).stated.is_empty() {
+        let item_states = [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ];
+        if container.stated.is_empty() && item_states.iter().all(|at| s.item(*at).stated.is_empty())
+        {
             return Err(Unmapped("sidebar.item"));
         }
         let container = match side {
             Side::Left => container,
             Side::Right => mirrored(container),
         };
+        let container = edged(container, (side == Side::Right) != rtl);
         PartFrame::new(&container, "sidebar.container")?;
         ItemLook::of(r, WidgetState::NONE)?;
-        let header = s.section_header(state);
+        let header = Dim::of(r).label(state, |at| s.section_header(at));
         let header = if header.stated.is_empty() {
             None
         } else {
@@ -492,10 +596,11 @@ impl Look {
         let icon = s.item_icon(WidgetState::NONE);
         Ok(Self {
             container,
+            own_rows: s.item(WidgetState::NONE).stated.is_empty(),
             width: s.width.and_then(super::length),
-            gap: s.item_gap.and_then(super::length).unwrap_or_default(),
+            gap: s.item_gap.and_then(super::length),
             header,
-            faded: Dim::of(r).at(state),
+            faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
             inset: s.icon_inset.filter(|v| v.is_finite()),
             icon_gap: s.icon_text_gap.and_then(super::length),
             icon_room: s.icon_room.and_then(super::length).unwrap_or_default(),
@@ -516,17 +621,22 @@ struct ItemLook {
     rest: PartStyle,
     colour: Hsla,
     hovered: Hsla,
+    /// Pressed, under the pointer that presses it ([`FrameParts::pointed`]);
+    /// a disabled item's is the hovered one.
+    pressed: Hsla,
     font: LabelFont,
-    /// What an icon of one colour is painted in, at the state and under
-    /// the pointer: the theme's, else the text's.
+    /// What an icon of one colour is painted in, at the state, under the
+    /// pointer and pressed: the theme's, else the text's.
     icon: Hsla,
     icon_hovered: Hsla,
+    icon_pressed: Hsla,
     /// How an icon in its own colours is drawn.
     own: OwnColours,
     /// `sidebar.item_icon` at the state, and `sidebar.item_label`'s colour
-    /// in the enabled item and under the pointer ([`ButtonIcon::ink`]).
+    /// in the enabled item, under the pointer and pressed
+    /// ([`ButtonIcon::ink`]).
     style: IconStyle,
-    enabled: [Hsla; 2],
+    enabled: [Hsla; 3],
     /// What dims the label and the icon ([`item_opacity`],
     /// [`item_icon_opacity`]).
     opacity: Option<f32>,
@@ -539,17 +649,32 @@ impl ItemLook {
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
         let item = |at| or_rounded(s.item(at), r.layout.corner_radius);
+        let answers = s.interaction.is_some();
         let parts = if state.contains(WidgetState::DISABLED) {
-            FrameParts::inert(state, |at| Dim::of(r).part(at, item))
+            FrameParts::inert(state, answers, |at| Dim::of(r).part(at, item))
         } else {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
-        let colour = |at| crate::text_color(&s.item_label(at), "sidebar.item_label.color");
+        let colour = |at| {
+            let panel = super::dim::ground_of(r, [s.container(WidgetState::NONE)]);
+            let dim = Dim::of(r).on(at, panel, |at| s.item(at));
+            let label = dim.label(at, |at| s.item_label(at));
+            crate::text_color(&label, "sidebar.item_label.color")
+        };
         let style = s.item_icon(state);
-        let on = state.difference(WidgetState::DISABLED);
-        let enabled = [colour(on)?, colour(on | WidgetState::HOVER)?];
-        let (colour, hovered) = (colour(state)?, colour(state | WidgetState::HOVER)?);
+        let pointed = under_pointer(state, answers);
+        let pressed = if state.contains(WidgetState::DISABLED) {
+            pointed
+        } else {
+            pointed | WidgetState::PRESSED
+        };
+        let enabled = [
+            colour(state.difference(WidgetState::DISABLED))?,
+            colour(pointed.difference(WidgetState::DISABLED))?,
+            colour(pressed.difference(WidgetState::DISABLED))?,
+        ];
+        let (colour, hovered, pressed) = (colour(state)?, colour(pointed)?, colour(pressed)?);
         let icon = |text| {
             if style.stated.contains(IconStated::COLOR) {
                 crate::icon_color(&style)
@@ -565,8 +690,10 @@ impl ItemLook {
             rest: s.item(WidgetState::NONE),
             icon: icon(colour),
             icon_hovered: icon(hovered),
+            icon_pressed: icon(pressed),
             colour,
             hovered,
+            pressed,
             font: LabelFont::of(
                 &s.item_label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
@@ -788,10 +915,22 @@ impl RenderOnce for Sidebar {
         } else {
             WidgetState::NONE
         };
-        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, state)));
-        let Some(look) = look else {
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
+        let Some(mut look) = look else {
             return self.fallback(cx);
         };
+        if look.container.stated.is_empty() {
+            let left = (self.side == Side::Right) != rtl;
+            let opacity = look.faded.and_then(|dim| dim.at(state));
+            look.container = own_panel(look.container, left, opacity, cx);
+        }
+        let rem = window.rem_size();
+        let row_gap = look.gap.unwrap_or(if look.own_rows {
+            ROW_GAP.to_pixels(rem)
+        } else {
+            px(0.)
+        });
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
             return self.fallback(cx);
         };
@@ -894,13 +1033,13 @@ impl RenderOnce for Sidebar {
                         group.role(Role::Group).aria_label(name)
                     })
                     .children(header)
-                    .child(div().flex().flex_col().gap(look.gap).children(rows)),
+                    .child(div().flex().flex_col().gap(row_gap).children(rows)),
             );
         }
-        let gap = f32::from(look.gap);
+        let gap = f32::from(row_gap);
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
-            let wait = wait.clone();
+            let (wait, page_view) = (wait.clone(), look.page_view);
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 // Any key the sidebar receives ends the wait a press
                 // started, with nothing scrolled (kde-more.md K363).
@@ -918,8 +1057,9 @@ impl RenderOnce for Sidebar {
                     })
                 };
                 let handler = |ix: usize| handlers.get(ix).cloned().flatten();
-                if key == "space" && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1
-                {
+                let control =
+                    page_view && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
+                if key == "space" && control {
                     cx.stop_propagation();
                     if !event.is_held {
                         let click = click(current, KeyboardButton::Space);
@@ -930,7 +1070,6 @@ impl RenderOnce for Sidebar {
                 }
                 // Page Up and Page Down, Left and Right are the same with
                 // Control as without (probe Q1, K468, K469).
-                let control = modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
                 let either = matches!(key, "pageup" | "pagedown" | "left" | "right");
                 if modifiers.modified() && !(either && control) {
                     return;
@@ -951,7 +1090,7 @@ impl RenderOnce for Sidebar {
                     "down" => current.saturating_add(1).min(count.saturating_sub(1)),
                     "home" => 0,
                     "end" => count.saturating_sub(1),
-                    "pageup" | "pagedown" => {
+                    "pageup" | "pagedown" if page_view => {
                         let Some(page) = page() else {
                             cx.stop_propagation();
                             return;
@@ -963,23 +1102,24 @@ impl RenderOnce for Sidebar {
                         }
                     }
                     // A list with a current item keeps Left and Right and
-                    // does nothing with them (probe Q1, K468: 64 of 64).
+                    // does nothing with them (probe Q1, K468: 64 of 64), and
+                    // so does gpui-component's menu without submenus.
                     "left" | "right" => {
                         cx.stop_propagation();
                         return;
                     }
                     "enter" | "space" => {
-                        // Enter goes on to what holds the side bar, a
+                        // KDE's Enter goes on to what holds the side bar, a
                         // dialog's default button (kde-more.md K363).
-                        if key == "space" {
+                        if key == "space" || !page_view {
                             cx.stop_propagation();
                         }
                         // Enter and Return activate the current item alone,
-                        // its handler told, drawn unselected or not; Space
-                        // selects an unselected one again and does nothing
-                        // on a selected one (kde-more.md K360).
+                        // its handler told, drawn unselected or not; KDE's
+                        // Space selects an unselected one again and does
+                        // nothing on a selected one (kde-more.md K360).
                         let unselected = chosen != Some(current) || walk.read(cx).unselected;
-                        let tells = key != "space" || unselected;
+                        let tells = key != "space" || unselected || !page_view;
                         if key == "space" && unselected {
                             walk.update(cx, |walk, _| walk.unselected = false);
                         }
@@ -1005,7 +1145,8 @@ impl RenderOnce for Sidebar {
                     walk.unselected &= target == current;
                 });
                 // The page list chooses the item a key reaches (K278).
-                if target != current
+                if page_view
+                    && target != current
                     && let Some(f) = handler(target)
                 {
                     f(&click(target, KeyboardButton::Enter), window, cx);
@@ -1016,8 +1157,13 @@ impl RenderOnce for Sidebar {
                 window.refresh();
             }
         };
+        let own = if look.own_rows {
+            f32::from(PANEL_PADDING.to_pixels(rem))
+        } else {
+            0.0
+        };
         let [top, right, bottom, left] =
-            padding_inside(&look.container, [0.0; 4], "sidebar.container").map(px);
+            padding_inside(&look.container, [own; 4], "sidebar.container").map(px);
         let list = scroll_area(
             (id.clone(), "items"),
             &scroll,
@@ -1033,7 +1179,7 @@ impl RenderOnce for Sidebar {
             .debug_selector(move || format!("{name}"))
             .role(Role::Tree)
             .track_focus(&focus.tab_stop(count > 0 && !disabled))
-            .when(!disabled && look.page_view, |panel| {
+            .when(!disabled, |panel| {
                 panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
             })
             // A press on a disabled sidebar moves no focus: gpui focuses a
@@ -1071,10 +1217,10 @@ impl RenderOnce for Sidebar {
 }
 
 /// A section's header: `stated`, the theme's font and its colour, else
-/// gpui-component's look, dimmed by `opacity` where there is one.
+/// gpui-component's look, a disabled one's as `off` dims it.
 fn header(
     stated: Option<&(LabelFont, Hsla)>,
-    opacity: Option<f32>,
+    off: Option<Dim>,
     label: SharedString,
     window: &Window,
     cx: &App,
@@ -1083,7 +1229,8 @@ fn header(
         Some((font, colour)) => font.text().text_color(*colour),
         None => {
             let own = cx.theme().sidebar_foreground.opacity(HEADER_OPACITY);
-            div().text_xs().text_color(colour_at(own, opacity))
+            let colour = off.map_or(own, |dim| dim.own_label(WidgetState::DISABLED, own));
+            div().text_xs().text_color(colour)
         }
     };
     let rem = window.rem_size();
@@ -1164,7 +1311,14 @@ impl RowContext<'_> {
         let id = ElementId::from((self.id.clone(), format!("item-{ix}")));
         let frame = PartFrame::answering((id.clone(), "fill"), &look.parts, "sidebar.item").ok();
         let margin = margin_of(&look.rest);
-        let mut room = padding_inside(&look.rest, [0.0; 4], "sidebar.item");
+        let rem = window.rem_size();
+        let own = if self.look.own_rows {
+            let side = f32::from(ROW_PADDING.to_pixels(rem));
+            [0.0, side, 0.0, side]
+        } else {
+            [0.0; 4]
+        };
+        let mut room = padding_inside(&look.rest, own, "sidebar.item");
         for (side, margin) in room.iter_mut().zip(margin) {
             *side += margin;
         }
@@ -1196,19 +1350,25 @@ impl RowContext<'_> {
             Some((size, _)) => f32::from(line.max(*size)) + f32::from(self.look.icon_room),
             None => f32::from(line),
         };
+        let high = if self.look.own_rows {
+            high.max(f32::from(ROW_HEIGHT.to_pixels(rem)))
+        } else {
+            high
+        };
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
         let on_selection = selected && self.focused;
-        let hovered = look.hovered;
+        let (hovered, held) = (look.hovered, look.pressed);
         let own = look.own;
         let ink = |drawn: Hsla, enabled: Hsla| match &icon {
             Some((_, icon)) => icon.ink(own, drawn, &look.style, enabled),
             None => drawn,
         };
-        let [enabled, enabled_hovered] = look.enabled;
-        let (icon_colour, icon_hovered) = (
+        let [enabled, enabled_hovered, enabled_pressed] = look.enabled;
+        let (icon_colour, icon_hovered, icon_pressed) = (
             ink(look.icon, enabled),
             ink(look.icon_hovered, enabled_hovered),
+            ink(look.icon_pressed, enabled_pressed),
         );
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);
@@ -1380,16 +1540,21 @@ impl RowContext<'_> {
             .children(current)
             .children(icon.map(|(size, icon)| {
                 at_opacity(div(), look.icon_opacity)
+                    .id("icon")
                     .flex()
                     .flex_none()
                     .debug_selector(move || format!("native-sidebar-icon-{ix}"))
                     .relative()
                     .text_color(icon_colour)
                     .group_hover(GROUP, move |s| s.text_color(icon_hovered))
+                    .group_active(GROUP, move |s| s.text_color(icon_pressed))
                     .child(icon.drawn_as(size, own, on_selection))
             }))
             .child(
                 at_opacity(look.font.text(), look.opacity)
+                    // A text's colour is laid out: gpui gives it the hovered
+                    // one there only of an element with an id.
+                    .id("label")
                     .debug_selector(move || format!("native-sidebar-text-{ix}"))
                     .relative()
                     .flex_1()
@@ -1398,6 +1563,7 @@ impl RowContext<'_> {
                     .text_start(cx)
                     .text_color(look.colour)
                     .group_hover(GROUP, move |s| s.text_color(hovered))
+                    .group_active(GROUP, move |s| s.text_color(held))
                     .child(item.label),
             )
             .into_any_element()
@@ -1445,6 +1611,63 @@ mod tests {
         assert_eq!(page_items(55.0, 26.0, 4.0), 0, "one whole and a part");
     }
 
+    /// A uniform line, a preset's own or a patch's, stands on the edge
+    /// towards the content alone, and one stated by sides is drawn as
+    /// stated, mirrored at the window's other side: under every preset, at
+    /// both sides, in both reading directions.
+    #[test]
+    fn a_uniform_line_stands_on_the_contents_edge_alone() -> Mapped<()> {
+        use native_theme::{Direction, PartPatch, Preset, SidebarRule};
+        use native_theme::{StrokeAlign, Theme, ThemeContext, ThemePatch};
+        let patched = |r: &ResolvedTheme, line: Stroke| {
+            let mut r = r.clone();
+            let panel = SidebarRule::new().container(PartPatch::new().stroke(line));
+            r.apply_patch(&ThemePatch::new().sidebar(panel));
+            r
+        };
+        let wide = |width| StrokeSide {
+            width,
+            paint: Paint::Solid(Color::BLACK),
+        };
+        let mut own = 0;
+        for &preset in Preset::ALL {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ThemeContext::light().with_direction(direction);
+                let r = Theme::preset(preset).resolve(&ctx);
+                let rtl = direction == Direction::Rtl;
+                let align = StrokeAlign::default();
+                let by_sides = Stroke::sides(wide(1.0), wide(2.0), wide(3.0), wide(4.0), align);
+                let by_sides = patched(&r, by_sides);
+                let uniform = patched(&r, Stroke::uniform(2.0, Color::BLACK));
+                for (side, stated) in [
+                    (Side::Left, [1.0, 2.0, 3.0, 4.0]),
+                    (Side::Right, [1.0, 4.0, 3.0, 2.0]),
+                ] {
+                    let what = format!("{preset:?} {direction:?} {side:?}");
+                    let drawn = |r: &ResolvedTheme| {
+                        let look = Look::of(r, side, rtl, WidgetState::NONE)?;
+                        let line = bands_inside(&look.container, "sidebar.container");
+                        Ok::<_, Unmapped>(line.map(Option::unwrap_or_default))
+                    };
+                    let edge = |width| match (side == Side::Right) != rtl {
+                        true => [0.0, 0.0, 0.0, width],
+                        false => [0.0, width, 0.0, 0.0],
+                    };
+                    assert_eq!(drawn(&uniform)?, edge(2.0), "{what}, uniform");
+                    assert_eq!(drawn(&by_sides)?, stated, "{what}, by sides");
+                    if let Stroke::Uniform { width, .. } =
+                        r.sidebar.container(WidgetState::NONE).stroke
+                    {
+                        own += 1;
+                        assert_eq!(drawn(&r)?, edge(width), "{what}, its own");
+                    }
+                }
+            }
+        }
+        assert!(own > 0, "precondition: a preset states a uniform line");
+        Ok(())
+    }
+
     /// The line is on the edge away from the window's side, in both reading
     /// directions.
     #[test]
@@ -1460,7 +1683,8 @@ mod tests {
         ] {
             let ctx = ThemeContext::light().with_direction(direction);
             let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
-            let look = Look::of(&r, side, WidgetState::NONE)?;
+            let rtl = direction == Direction::Rtl;
+            let look = Look::of(&r, side, rtl, WidgetState::NONE)?;
             let line = bands_inside(&look.container, "sidebar.container");
             assert_eq!(
                 line.map(Option::unwrap_or_default),

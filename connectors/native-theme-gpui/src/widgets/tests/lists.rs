@@ -1177,8 +1177,26 @@ fn a_selected_checkable_row_is_lettered_in_its_label_colour(base: &mut TestAppCo
             );
             told_unfocused += usize::from(!own && !same(unfocused, chosen));
             if !own {
-                let (inked, _, _) = lettered(base, &r, |row| row.disabled(true));
-                assert!(same(inked, muted), "{what}, disabled: {inked:?}");
+                // Of a rule of its own, faded, or of the disabled text.
+                let (off, fade) = (label(WidgetState::DISABLED), r.colors.disabled_opacity);
+                let want = match off.filter(|off| Some(*off) != label(WidgetState::NONE)) {
+                    Some(ruled) => ruled,
+                    None if fade < 1.0 => off.map_or(muted, |off| off.opacity(fade)),
+                    None => crate::hsla(r.colors.disabled_text),
+                };
+                let looks: [fn(ListRow) -> ListRow; 4] = [
+                    |row| row.disabled(true),
+                    |row| row.disabled(true).view_focused(false),
+                    |row| row.disabled(true).selected(false),
+                    |row| row.disabled(true).checked(false).selected(false),
+                ];
+                for look in looks {
+                    let (inked, _, _) = lettered(base, &r, look);
+                    assert!(
+                        same(inked, want),
+                        "{what}, disabled: {inked:?}, not {want:?}"
+                    );
+                }
                 let (inked, _, _) = lettered(base, &r, |row| row.text_color(gpui::green()));
                 assert!(same(inked, gpui::green()), "{what}, own colour: {inked:?}");
             }

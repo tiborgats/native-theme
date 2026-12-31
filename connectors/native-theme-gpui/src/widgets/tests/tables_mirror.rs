@@ -619,6 +619,114 @@ fn without_qts_item_view_the_presses_are_the_tables_own(base: &mut TestAppContex
     assert_eq!(current, None, "no current cell of Qt's");
 }
 
+/// Under every preset that states no `list.interaction`, whose table's keys
+/// and presses are `DataTable`'s own, a disabled row is never selected, as
+/// gpui-component's `List` selects no disabled item: a press on it gives
+/// the table the focus alone, and the keys that would go to it go on to the
+/// next enabled row, round the table's end where it loops, and from the
+/// table's end back; in a table that selects cells too.
+#[gpui::test]
+fn without_qts_item_view_a_disabled_row_is_never_selected(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{self, Cell as One, None as Nothing, Row};
+    fn told(cx: &mut VisualTestContext, state: &PartedState) -> TableSelection {
+        redraw(cx);
+        cx.update(|_, cx| state.read(cx).selection())
+    }
+    let mut seen = 0;
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        if r.list.interaction.is_some() {
+            continue;
+        }
+        seen += 1;
+        for (disabled, loops, keys) in [
+            (
+                1,
+                false,
+                vec![
+                    ("down", Row(0)),
+                    ("down", Row(2)),
+                    ("up", Row(0)),
+                    ("up", Row(0)),
+                ],
+            ),
+            (
+                0,
+                false,
+                vec![
+                    ("down", Row(1)),
+                    ("up", Row(1)),
+                    ("end", Row(11)),
+                    ("home", Row(1)),
+                    ("down", Row(2)),
+                    ("pageup", Row(1)),
+                ],
+            ),
+            (0, true, vec![("up", Row(11)), ("down", Row(1))]),
+            (
+                11,
+                false,
+                vec![
+                    ("end", Row(10)),
+                    ("down", Row(10)),
+                    ("up", Row(9)),
+                    ("pagedown", Row(10)),
+                ],
+            ),
+            (11, true, vec![("up", Row(10)), ("down", Row(0))]),
+        ] {
+            let mut app = base.clone();
+            app.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+            let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+            let size = (Some(12), px(200.));
+            let build = rows_build(Some(disabled), size, px(400.), held.clone());
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            let state = held.borrow().clone().expect("the table was drawn");
+            cx.update(|window, cx| {
+                window.activate_window();
+                state.update(cx, |table, _| table.loop_selection = loops);
+            });
+            cx.run_until_parked();
+            redraw(cx);
+            if disabled < 3 {
+                let at = centre(bounds(cx, parted_cell(disabled, 1)));
+                cx.simulate_click(at, Modifiers::none());
+                assert_eq!(told(cx, &state), Nothing, "{preset:?}, a press on it");
+            }
+            let focus = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+            if disabled < 3 {
+                assert!(
+                    cx.update(|window, _| focus.is_focused(window)),
+                    "{preset:?}, the press gives the focus"
+                );
+            }
+            cx.update(|window, cx| focus.focus(window, cx));
+            for (key, want) in keys {
+                cx.simulate_keystrokes(key);
+                assert_eq!(told(cx, &state), want, "{preset:?}, {key} by {disabled}");
+            }
+            if disabled != 1 {
+                continue;
+            }
+            cx.update(|_, cx| {
+                state.update(cx, |table, cx| {
+                    table.cell_selectable = true;
+                    table.set_selected_cell(0, 1, cx);
+                });
+            });
+            redraw(cx);
+            cx.simulate_keystrokes("down");
+            assert_eq!(told(cx, &state), One(2, 1), "{preset:?}, Down, cells");
+            let at = centre(bounds(cx, parted_cell(1, 1)));
+            cx.simulate_click(at, Modifiers::none());
+            assert_eq!(told(cx, &state), One(2, 1), "{preset:?}, a press, cells");
+            cx.simulate_keystrokes("up");
+            assert_eq!(told(cx, &state), One(0, 1), "{preset:?}, Up, cells");
+        }
+    }
+    assert!(seen > 0, "precondition: a preset states none");
+}
+
 /// `QHeaderView`'s line rules are kde-breeze's alone
 /// (`list.header_line_placement` `AliasedClipped`, K721): with the
 /// placement and `layout.raster_rule` unstated every section, the last one
@@ -5653,20 +5761,12 @@ fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> 
 /// Probe Q2 (K478): in a table that selects rows, focused, the pointer on
 /// a cell of the selected row lights that cell alone, opaque #44bfff in
 /// light and dark, the row's other cells keeping its fill, where the mirror,
-/// which draws the row selected itself, drew no hover there. So too with
-/// `list.interaction` unstated, the table's own press selecting the row and
-/// the mirror still recording it (the review of round 27, S1).
+/// which draws the row selected itself, drew no hover there.
 #[gpui::test]
 fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
     let lit = crate::hsla(native_theme::Color::from_srgb8(0x44, 0xbf, 0xff, 0xff));
-    let mut themes = Vec::new();
     for context in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::KdeBreeze, &context);
-        let mut unstated = r.clone();
-        unstated.list.interaction = None;
-        themes.extend([(context.clone(), r), (context, unstated)]);
-    }
-    for (context, r) in themes {
         let mut app = cx.clone();
         let (cx, state) = rows_window_under(&mut app, &r, (None, px(200.)));
         let at = centre(bounds(cx, parted_cell(1, 1)));
@@ -5696,6 +5796,209 @@ fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
             assert!(!fills(cx, beside), "{context:?}: {beside}");
         }
     }
+}
+
+/// A press of any button in the room beside a table's columns, level with
+/// its header and its rows, gives the table the focus and keeps it there,
+/// as one below its rows, in every preset where the table's box ends at
+/// its last column: kde-breeze's left to right, all right to left.
+#[gpui::test]
+fn a_press_beside_the_columns_gives_the_table_the_focus(base: &mut TestAppContext) {
+    let mut beside = 0;
+    for &preset in Preset::ALL {
+        for rtl in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            app.update(|cx| {
+                if rtl {
+                    gpui_base::LayoutDirection::Rtl.set_global(cx);
+                }
+            });
+            let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+            let build = rows_build(None, (None, px(200.)), px(400.), held.clone());
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            let state = held.borrow().clone().expect("the table was drawn");
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            redraw(cx);
+            let (room, table) = (
+                bounds(cx, "native-table-place"),
+                bounds(cx, "native-table-place-box"),
+            );
+            if room.size.width - table.size.width < px(10.) {
+                continue;
+            }
+            beside += 1;
+            let x = if rtl {
+                room.left() + px(5.)
+            } else {
+                room.right() - px(5.)
+            };
+            let row = whole_cell(cx, parted_cell(1, 1)).center().y;
+            let header = room.top() + px(5.);
+            for (y, button) in [
+                (row, gpui::MouseButton::Left),
+                (header, gpui::MouseButton::Left),
+                (row, gpui::MouseButton::Middle),
+                (row, gpui::MouseButton::Right),
+            ] {
+                let what = format!("{preset:?}, right to left {rtl}, {button:?} at {y}");
+                cx.update(|window, cx| window.blur(cx));
+                for time in ["taken", "kept"] {
+                    cx.simulate_mouse_down(point(x, y), button, Modifiers::none());
+                    cx.simulate_mouse_up(point(x, y), button, Modifiers::none());
+                    redraw(cx);
+                    let focused = cx.update(|window, cx| {
+                        gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+                    });
+                    assert!(focused, "{what}: not {time}");
+                }
+            }
+        }
+    }
+    assert!(beside > Preset::ALL.len(), "precondition: rooms beside");
+}
+
+/// Where `list.interaction` is unstated the pointer lights what a click
+/// selects: over a cell and past the last column the whole row, to the
+/// table's end, at rest and selected, in both directions, and in a table
+/// that selects cells the cell; a disabled row never. Where it is stated,
+/// the cell in either table, and nothing past the last.
+#[gpui::test]
+fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestAppContext) {
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    const WIDTH: f32 = 400.;
+    let mut lit_rows = 0;
+    for &preset in Preset::ALL {
+        for (context, rtl) in [
+            (ThemeContext::light(), false),
+            (ThemeContext::light(), true),
+            (ThemeContext::dark(), false),
+        ] {
+            let r = preset_resolved(preset, &context);
+            let what = format!("{preset:?} {:?}, right to left {rtl}", context.scheme);
+            let qt = r.list.interaction.is_some();
+            let fill = |state| {
+                let query = ListQuery::new(state).variant(ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                });
+                crate::fill_of(&r.list.highlight(query), "list.highlight")
+                    .ok()
+                    .flatten()
+            };
+            let mut app = cx.clone();
+            app.update(|cx| {
+                if rtl {
+                    gpui_base::LayoutDirection::Rtl.set_global(cx);
+                } else {
+                    gpui_base::LayoutDirection::Ltr.set_global(cx);
+                }
+            });
+            let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+            let build = rows_build(Some(2), (None, px(200.)), px(WIDTH), held.clone());
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            let state = held.borrow().clone().expect("the table was drawn");
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            let columns: f32 = WIDTHS.iter().sum();
+            // Right to left the table's own box ends with its columns, the
+            // room past them no part of its rows.
+            let whole = if rtl { columns } else { WIDTH };
+            // The widest box of `colour` over the row of `cell`, the pointer
+            // at `x` in it, but for what an opaque ground over the whole row
+            // covers, component's own hover under a disabled one.
+            let widest = |cx: &mut VisualTestContext, cell, x: Pixels, colour: Hsla| {
+                redraw(cx);
+                // With the strip of row headers in a table that selects
+                // cells.
+                let whole = f32::from(bounds(cx, "native-table-place-box").size.width);
+                let row = whole_cell(cx, cell);
+                cx.simulate_mouse_move(point(x, row.center().y), None, Modifiers::none());
+                redraw(cx);
+                let scale = cx.update(|window, _| window.scale_factor());
+                let row = Bounds::new(
+                    point(px(0.), row.top()),
+                    gpui::size(px(2. * WIDTH), row.size.height),
+                );
+                let mut widest = 0_f32;
+                for q in super::button::quads_within(cx, row) {
+                    let wide = q.bounds.size.width.0 / scale;
+                    match q.background.as_solid() {
+                        Some(c) if super::button::same(c, colour) => widest = widest.max(wide),
+                        Some(c) if c.a >= 1. && (wide - whole).abs() <= 1.5 => {
+                            let high = q.bounds.size.height.0 / scale;
+                            if (high - f32::from(row.size.height)).abs() <= 1.5 {
+                                widest = 0.;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                widest
+            };
+            let place = bounds(cx, "native-table-place-box");
+            let past = if rtl {
+                place.left() - px((WIDTH - columns) / 2.)
+            } else {
+                place.right() - px((WIDTH - columns) / 2.)
+            };
+            for cells in [false, true] {
+                state.update(cx, |table, cx| {
+                    table.cell_selectable = cells;
+                    cx.notify();
+                });
+                redraw(cx);
+                // macOS lights nothing under the pointer.
+                let Some(lit) = fill(WidgetState::HOVER).filter(|fill| fill.a > 0.) else {
+                    continue;
+                };
+                let over = centre(bounds(cx, parted_cell(1, 1))).x;
+                let row = !(qt || cells);
+                lit_rows += usize::from(row);
+                let cell = WIDTHS[1];
+                let near = |got: f32, want: f32| (got - want).abs() <= 1.5;
+                let got = widest(cx, parted_cell(1, 1), over, lit);
+                let want = if row { whole } else { cell };
+                assert!(near(got, want), "{what}, cells {cells}: {got} for {want}");
+                if !qt {
+                    let got = widest(cx, parted_cell(1, 1), past, lit);
+                    let want = if row && !rtl { whole } else { 0. };
+                    assert!(near(got, want), "{what}, cells {cells}, past: {got}");
+                    let off = fill(WidgetState::DISABLED | WidgetState::HOVER);
+                    for colour in [Some(lit), off].into_iter().flatten() {
+                        let got = widest(cx, parted_cell(2, 1), over, colour);
+                        assert!(near(got, 0.), "{what}, cells {cells}, disabled: {got}");
+                    }
+                }
+            }
+            // A click past the last column selects the row it lit.
+            state.update(cx, |table, cx| {
+                table.cell_selectable = false;
+                cx.notify();
+            });
+            redraw(cx);
+            if qt {
+                continue;
+            }
+            let row = whole_cell(cx, parted_cell(1, 1));
+            let at = if rtl { row.center().x } else { past };
+            cx.simulate_click(point(at, row.center().y), Modifiers::none());
+            redraw(cx);
+            let selection = cx.update(|_, cx| state.read(cx).selection());
+            assert_eq!(
+                selection,
+                gpui_component::table::TableSelection::Row(1),
+                "{what}"
+            );
+            if let Some(lit) = fill(WidgetState::SELECTED | WidgetState::HOVER) {
+                let over = row.center().x;
+                let got = widest(cx, parted_cell(1, 1), over, lit);
+                assert!((got - whole).abs() <= 1.5, "{what}, selected: {got}");
+            }
+        }
+    }
+    assert!(lit_rows > 0, "precondition: a theme lights its rows");
 }
 
 /// K275 (1), the ruling's F1 and F2: a disabled row of an enabled view

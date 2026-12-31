@@ -591,6 +591,32 @@ fn a_message_is_titled_and_closed(cx: &mut TestAppContext) {
     assert!(told("role", "Alert") || told("role", "alert"), "{nodes:?}");
 }
 
+/// Where the theme states no room for a toolbar's button, a message's close
+/// button is gpui-component's `Alert`'s, 1.25 rem square, in every preset;
+/// none of them states a message, and has kde-breeze's here.
+#[gpui::test]
+fn a_messages_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
+    let message = kde(&ThemeContext::light()).message;
+    for (preset, mut r) in super::second_homes::roomless() {
+        r.message = message.clone();
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                Message::new("m", StatusKind::Error, "Text")
+                    .on_close(|_, _, _| {})
+                    .into_any_element()
+            }),
+        );
+        let side = cx.update(|window, _| window.rem_size()) * 1.25;
+        let close = bounds(cx, "m-close").size;
+        for given in [close.width, close.height] {
+            assert!((given - side).abs() < px(0.5), "{preset:?}: {close:?}");
+        }
+    }
+}
+
 /// Tab reaches each item with a handler, one by one; Enter runs it; an item
 /// the keyboard is at has the theme's look for it.
 #[gpui::test]
@@ -729,6 +755,40 @@ fn a_tag_is_pressed_and_removed_apart(cx: &mut TestAppContext) {
     focus_next(cx);
     activate_key(cx, "enter");
     assert_eq!(*log.borrow(), ["click", "click", "remove"]);
+}
+
+/// Under every preset a tag with a remove button is as high as one without,
+/// the theme's own or gpui-component's.
+#[gpui::test]
+fn a_remove_button_makes_no_tag_higher(cx: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    let tag = |id: &'static str, tag: Tag| {
+                        div().flex().debug_selector(move || id.into()).child(tag)
+                    };
+                    div()
+                        .flex()
+                        .items_start()
+                        .child(tag("without", Tag::new("a", "Ada")))
+                        .child(tag("with", Tag::new("b", "Ada").on_remove(|_, _, _| {})))
+                        .into_any_element()
+                }),
+            );
+            settle(cx);
+            let [without, with] = ["without", "with"].map(|id| bounds(cx, id));
+            assert_eq!(
+                with.size.height, without.size.height,
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+            assert!(with.size.width > without.size.width, "the button is laid");
+        }
+    }
 }
 
 /// K756's gate: a closable tag's text box ends `tag.remove_gap` before its
@@ -1036,25 +1096,70 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
-/// K278's gate: where the theme leaves `sidebar.interaction` unstated
-/// (kde-breeze's look kept), the focused sidebar answers no key, a right
-/// or a middle press chooses nothing, and a click chooses its item, each
-/// click of a double click too, and one with Control on the chosen current
-/// item, which KDE's page list unselects (K554).
+/// Under every preset but kde-breeze, and under it with `sidebar.interaction`
+/// unstated, the focused sidebar answers gpui-component's keys
+/// (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and End move the
+/// current item, stopping at the ends, and choose nothing, a held key too;
+/// Enter and Space choose it, the chosen one again, and go no further; Left,
+/// Right, Page Up, Page Down and a key with Control do nothing.
 #[gpui::test]
-fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContext) {
+fn without_kpageview_a_sidebar_answers_gpui_components_keys(base: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            assert_eq!(
+                r.sidebar.interaction.is_some(),
+                preset == Preset::KdeBreeze,
+                "precondition: {preset:?}"
+            );
+            r.sidebar.interaction = None;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let chosen = Chosen::default();
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(1), &chosen));
+            cx.simulate_keystrokes("tab");
+            focus_next(cx);
+            settle(cx);
+            for (keys, want) in [
+                (&["down"][..], None),
+                (&["enter"], Some(2)),
+                (&["down", "up", "up"], None),
+                (&["space"], Some(0)),
+                (&["up", "enter"], Some(0)),
+                (&["end"], None),
+                (&["enter"], Some(2)),
+                (&["home"], None),
+                (
+                    &["left", "right", "pagedown", "ctrl-space", "ctrl-down"],
+                    None,
+                ),
+                (&["space"], Some(0)),
+                (&["enter"], Some(0)),
+            ] {
+                chosen.borrow_mut().clear();
+                for key in keys {
+                    activate_key(cx, key);
+                    settle(cx);
+                }
+                let told: Vec<usize> = want.into_iter().collect();
+                assert_eq!(*chosen.borrow(), told, "{what}: {keys:?}");
+            }
+        }
+    }
+}
+
+/// K278's gate: where the theme leaves `sidebar.interaction` unstated
+/// (kde-breeze's look kept), a right or a middle press chooses nothing, and
+/// a click chooses its item, each click of a double click too, and one with
+/// Control on the chosen current item, which KDE's page list unselects
+/// (K554).
+#[gpui::test]
+fn without_kpageview_a_click_alone_presses_a_sidebar_item(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
     let mut r = kde(&ThemeContext::light());
     r.sidebar.interaction = None;
     let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
-    cx.simulate_keystrokes("tab");
-    focus_next(cx);
     settle(cx);
-    for key in ["down", "home", "end", "enter", "space", "ctrl-space"] {
-        activate_key(cx, key);
-        settle(cx);
-    }
-    assert!(chosen.borrow().is_empty(), "no key: {:?}", chosen.borrow());
     for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
         let at = bounds(cx, ITEMS[2]).center();
         cx.simulate_mouse_down(at, button, Modifiers::default());
@@ -1837,10 +1942,135 @@ fn under_adwaita_each_is_as_component_draws_it(cx: &mut TestAppContext) {
     assert_eq!(pressed.get(), 1);
 }
 
+/// The distinct colours of the letters between the top and the bottom of
+/// `row`.
+#[cfg(feature = "gpui-fast")]
+fn letters_in(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Hsla> {
+    cx.update(|window, _| {
+        let row = row.scale(window.scale_factor());
+        let mut inks: Vec<gpui::Hsla> = Vec::new();
+        for (glyph, colour) in scene_read::scene_glyphs(window) {
+            let y = glyph.center().y;
+            let within = y >= row.top() && y < row.bottom();
+            if within && !inks.iter().any(|ink| same(*ink, colour)) {
+                inks.push(colour);
+            }
+        }
+        inks
+    })
+}
+
+/// Every preset states its hovered, pressed or chosen item, most of them
+/// none at rest: the sidebar is the theme's under each, the item under the
+/// pointer filled and lettered as `sidebar.item` and `sidebar.item_label`
+/// state it at `HOVER`, the one pressed under it at `HOVER` and `PRESSED`,
+/// the chosen one at `SELECTED`, and an item no longer chosen as at rest, the pointer still where it chose the other.
+#[cfg(feature = "gpui-fast")]
 #[gpui::test]
-fn under_adwaita_the_sidebar_is_components(cx: &mut TestAppContext) {
+fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            r.typography.line_height_multiplier = 1.5;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let chosen = Chosen::default();
+            let mut app = super::dimmed::lettered(cx);
+            app.update(|cx| cx.set_reduce_motion(true));
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(0), &chosen));
+            away(cx);
+            settle(cx);
+            if cx.debug_bounds("side").is_none() {
+                faults.push(format!("{what}: gpui-component's sidebar"));
+                continue;
+            }
+            let mut check = |cx: &mut VisualTestContext, ix: usize, state: WidgetState| {
+                let row = bounds(cx, ITEMS[ix]);
+                let ink = crate::text_color_of(&r.sidebar.item_label(state));
+                let inks = letters_in(cx, row);
+                if inks.len() != 1 || !inks.iter().zip(ink).all(|(a, b)| same(*a, b)) {
+                    faults.push(format!("{what}, {ix} {state:?}: {inks:?}, not {ink:?}"));
+                }
+                let fill = crate::fill_of(&r.sidebar.item(state), "sidebar.item");
+                let fill = fill.ok().flatten().filter(|fill| fill.a > 0.0);
+                let quads = quads_within(cx, row);
+                let mut fills = quads.iter().filter_map(|q| q.background.as_solid());
+                let drawn = match fill {
+                    Some(fill) => fills.any(|c| same(c, fill)),
+                    None => fills.all(|c| c.is_transparent()),
+                };
+                if !drawn {
+                    faults.push(format!("{what}, {ix} {state:?}: the fill, not {fill:?}"));
+                }
+            };
+            check(cx, 0, WidgetState::SELECTED | unfocused);
+            check(cx, 1, unfocused);
+            let at = bounds(cx, ITEMS[1]).center();
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            settle(cx);
+            check(cx, 1, WidgetState::HOVER | unfocused);
+            // The press gives the sidebar the focus.
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+            settle(cx);
+            check(cx, 1, WidgetState::HOVER | WidgetState::PRESSED);
+            cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+            assert_eq!(*chosen.borrow(), [1], "{what}");
+            let after = bounds(cx, "after").center();
+            cx.simulate_click(after, Modifiers::default());
+            settle(cx);
+            check(cx, 0, unfocused);
+            check(cx, 1, WidgetState::SELECTED | unfocused);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// gpui-component's sidebar, where the theme's cannot be drawn: an item a
+/// click chose and a click on another left, the pointer going straight from
+/// one to the other, has its resting letters again, under every preset.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_item_a_stock_sidebar_left_is_lettered_at_rest(cx: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = super::dimmed::with_a_stock_side_bar(preset_resolved(preset, &ctx));
+            r.typography.line_height_multiplier = 1.5;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let chosen = Chosen::default();
+            let mut app = super::dimmed::lettered(cx);
+            app.update(|cx| cx.set_reduce_motion(true));
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(2), &chosen));
+            away(cx);
+            settle(cx);
+            // Its rows under its 12 px inset, 28 px high and 8 px apart.
+            let rem = cx.update(|window, _| window.rem_size());
+            let row = |ix: f32| {
+                Bounds::new(
+                    point(px(0.), rem * (0.75 + 2.25 * ix)),
+                    gpui::size(px(200.), rem * 1.75),
+                )
+            };
+            let rest = letters_in(cx, row(0.));
+            assert_eq!(rest.len(), 1, "{what}: {rest:?}");
+            for ix in [0., 1.] {
+                let at = row(ix).center();
+                cx.simulate_mouse_move(at, None, Modifiers::default());
+                settle(cx);
+                cx.simulate_click(at, Modifiers::default());
+                settle(cx);
+            }
+            assert_eq!(*chosen.borrow(), [0, 1], "{what}");
+            assert_eq!(letters_in(cx, row(0.)), rest, "{what}");
+        }
+    }
+}
+
+#[gpui::test]
+fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = super::dimmed::with_a_stock_side_bar(r);
     let cx = window_with_preset_resolved(cx, &r, sidebar(Some(0), &chosen));
     settle(cx);
     assert!(cx.debug_bounds("side").is_none(), "none of ours is drawn");
@@ -3080,6 +3310,52 @@ fn invalid_title_text() -> native_theme::OsColors {
     let mut colours = native_theme::OsColors::default();
     colours.kde_title_text_invalid = [true; 2];
     colours
+}
+
+/// K107: in a full-screen window the title bar draws nothing and takes no
+/// room where the theme states `window.fullscreen_title_bar` `false`, its
+/// window decorated by itself or by the system, and stands there again after;
+/// elsewhere it stays.
+#[gpui::test]
+fn a_full_screen_window_has_no_title_bar_where_the_theme_says_so(cx: &mut TestAppContext) {
+    let mut gone = 0;
+    for &preset in Preset::ALL {
+        for client in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let hides = r.window.fullscreen_title_bar == Some(false);
+            gone += usize::from(hides);
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(|_, _| {
+                    let title = div().debug_selector(|| "bars-title".into()).child("Title");
+                    div()
+                        .w(px(640.))
+                        .debug_selector(|| "bars-place".into())
+                        .child(crate::widgets::TitleBar::new().child(title))
+                        .into_any_element()
+                }),
+            );
+            if client {
+                let handle = cx.update(|window, _| window.window_handle());
+                let tiling = gpui::Tiling::default();
+                cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+            }
+            for full in [false, true, false] {
+                if cx.update(|window, _| window.is_fullscreen()) != full {
+                    cx.update(|window, _| window.toggle_fullscreen());
+                }
+                cx.update(|window, _| window.refresh());
+                redraw(cx);
+                let what = format!("{preset:?}, client {client}, full screen {full}");
+                let shown = !(full && hides);
+                assert_eq!(cx.debug_bounds("bars-title").is_some(), shown, "{what}");
+                let room = bounds(cx, "bars-place").size.height;
+                assert_eq!(room > px(0.), shown, "{what}: {room:?} high");
+            }
+        }
+    }
+    assert!(gone > 0, "precondition: a preset states it");
 }
 
 /// The connector's title bar of `r` in a window that draws its own

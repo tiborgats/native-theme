@@ -13,9 +13,12 @@ use gpui_base::{
     AccordionTrigger, LayoutDirection, LogicalStyledExt as _, Placement,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _};
-use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
+use native_theme::{
+    ArrowSide, IconStated, IconStyle, MarkShape, PartStated, TextStyle, WidgetState,
+};
 
 use super::dim::Dim;
+use super::frame::under_pointer;
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
@@ -140,7 +143,8 @@ impl ExpanderLook {
         PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
         let font = dim.text(state, |s| e.header_label(s));
         let arrow = dim.icon(state, |s| e.arrow(s));
-        let hovered = dim.icon(state | WidgetState::HOVER, |s| e.arrow(s));
+        let pointed = under_pointer(state, disabled_answers(r));
+        let hovered = dim.icon(pointed, |s| e.arrow(s));
         Ok(Self {
             line: stated(
                 crate::stroke_color_of(&container),
@@ -169,10 +173,7 @@ impl ExpanderLook {
                 .then_some(arrow.stroke_width)
                 .flatten(),
             mark: r.marks.arrow.clone(),
-            hover: crate::state_fill_of(
-                &e.header(state | WidgetState::HOVER),
-                "expander.header(HOVER).fill",
-            )?,
+            hover: crate::state_fill_of(&e.header(pointed), "expander.header(HOVER).fill")?,
             header_height: header.min_size[1],
             padding: crate::padding_of(&header),
             arrow_side: e.arrow_side,
@@ -189,10 +190,18 @@ impl ExpanderLook {
 fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FrameParts {
     let part = |s| r.expander.header(s);
     if state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(state, |s| Dim::of(r).part(s, part))
+        FrameParts::inert(state, disabled_answers(r), |s| Dim::of(r).part(s, part))
     } else {
         FrameParts::of(state, part)
     }
+}
+
+/// Whether a disabled expander's title row answers the pointer
+/// ([`under_pointer`]): `expander` has no `interaction` of its own, and the
+/// row is pressed as a button is, so where the theme states
+/// `button.interaction` (kde-breeze).
+fn disabled_answers(r: &native_theme::ResolvedTheme) -> bool {
+    r.button.interaction.is_some()
 }
 
 /// `value`, read at the theme's `home`: the expander draws upstream's own
@@ -279,8 +288,8 @@ type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 /// * each title row `expander.header` at rest, hovered and pressed
 ///   ([`PartFrame::answering`]), its least height
 ///   `expander.header(NONE).min_size[1]`, growing with its text, padded by
-///   `expander.header(NONE).padding`, its title in
-///   `expander.header_label(NONE)`;
+///   `expander.header(NONE).padding`, rounded where it meets the corners of
+///   the frame round it, its title in `expander.header_label(NONE)`;
 /// * its arrow `marks.arrow` at `expander.arrow`'s size, line and colour, on
 ///   the `arrow_side` the theme states, `arrow_gap` from the title, pointing
 ///   at the title while closed and down while open where it leads, down
@@ -325,8 +334,10 @@ impl Expander {
 
     /// Whether the whole expander is disabled: its frame, title rows,
     /// titles and arrows are asked `DISABLED`, the row under the pointer
-    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
-    /// states it no disabled look of its own, and no row opens, closes or takes the focus. What its
+    /// `HOVER` too where the theme states `button.interaction` (kde-breeze;
+    /// the expander has none of its own), each dimmed by
+    /// `colors.disabled_opacity` where the theme states it no disabled look
+    /// of its own, and no row opens, closes or takes the focus. What its
     /// items hold is the caller's to disable.
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -432,9 +443,10 @@ impl RenderOnce for Expander {
             "expander.header_label(NONE)",
         );
         let t = cx.theme();
-        let [border, muted, foreground, accordion] =
-            [t.border, t.muted_foreground, t.foreground, t.accordion]
-                .map(|own| super::colour_at(own, dim.at(state)));
+        let [border, accordion] =
+            [t.border, t.accordion].map(|own| super::colour_at(own, dim.at(state)));
+        let [muted, foreground] =
+            [t.muted_foreground, t.foreground].map(|own| dim.own_label(state, own));
         let radius_lg = t.radius_lg;
         let rtl = LayoutDirection::global(cx).is_rtl();
         // The title row's own focus indicator, for a focus that followed no
@@ -480,6 +492,7 @@ impl RenderOnce for Expander {
         let upstream_fill = look.fill.is_none().then_some(accordion);
         let spaced = look.frame_enabled.and(self.gap);
         let last = self.items.len().saturating_sub(1);
+        let corners = inner_corners(&container, sides, radius, look.line.is_none());
         let Self {
             id,
             items,
@@ -579,7 +592,16 @@ impl RenderOnce for Expander {
                         EXPANDER_FOCUS_UNDERLINE_SELECTOR,
                     ))
                 });
-                let row = PartFrame::answering((id.clone(), ix), &header_parts, "expander.header")
+                // The frame clips the row to a rectangle (gpui), so the row
+                // itself is rounded where it meets the frame's corners.
+                let at_top = own_frames || (shared_frame && ix == 0);
+                let at_bottom = own_frames || (shared_frame && ix == last);
+                let rounded = within_corners(&header_parts, corners, at_top, at_bottom && !open);
+                let row = PartFrame::answering((id.clone(), ix), &rounded, "expander.header")
+                    // A line no frame draws beside a round corner.
+                    .or_else(|_| {
+                        PartFrame::answering((id.clone(), ix), &header_parts, "expander.header")
+                    })
                     .map(|frame| {
                         let frame = frame
                             .pt(top)
@@ -688,16 +710,19 @@ impl RenderOnce for Expander {
                     .w_full()
                     .when_some(spaced.filter(|_| open), |item, gap| item.gap(gap));
                 let parted = shared_frame && ix < last;
+                let [top_left, top_right, bottom_right, bottom_left] = corners.map(px);
                 let item = div()
                     .w_full()
                     .relative()
                     .when_some(upstream_fill, |item, fill| item.bg(fill))
-                    .when(shared_frame, |item| {
-                        item.when(parted, |item| {
-                            item.border_b(line_width).border_color(between)
-                        })
-                        .when(ix == 0, |item| item.rounded_t(radius))
-                        .when(ix == last, |item| item.rounded_b(radius))
+                    .when(parted, |item| {
+                        item.border_b(line_width).border_color(between)
+                    })
+                    .when(at_top, |item| {
+                        item.rounded_tl(top_left).rounded_tr(top_right)
+                    })
+                    .when(at_bottom, |item| {
+                        item.rounded_br(bottom_right).rounded_bl(bottom_left)
                     })
                     .child(base)
                     .children(parts.as_ref().map(|observer| {
@@ -799,6 +824,54 @@ fn framed_by(
                 .into_any_element()
         }
         Err(_) => content.into_any_element(),
+    }
+}
+
+/// The radii of the corners inside the frame [`framed_by`] draws, top left,
+/// top right, bottom right, bottom left: its corners' (`upstream_line`: all
+/// `radius`) less its line, `sides` wide.
+fn inner_corners(
+    container: &native_theme::PartStyle,
+    sides: [Pixels; 4],
+    radius: Pixels,
+    upstream_line: bool,
+) -> [f32; 4] {
+    let outer = if upstream_line {
+        [f32::from(radius); 4]
+    } else if container.stated.contains(PartStated::CORNERS) {
+        super::ring_corners(&container.corners, "expander.container.corners").unwrap_or_default()
+    } else {
+        [0.0; 4]
+    };
+    let [top, right, bottom, left] = sides.map(f32::from);
+    let [top_left, top_right, bottom_right, bottom_left] = outer;
+    [
+        top_left - top.max(left),
+        top_right - top.max(right),
+        bottom_right - bottom.max(right),
+        bottom_left - bottom.max(left),
+    ]
+    .map(|radius| radius.max(0.0))
+}
+
+/// `parts`, a title row's looks, rounded at the corners it touches of the
+/// frame round it, `corners` ([`inner_corners`]): the upper ones where
+/// `top`, the lower ones where `bottom`.
+fn within_corners(parts: &FrameParts, corners: [f32; 4], top: bool, bottom: bool) -> FrameParts {
+    let [top_left, top_right, bottom_right, bottom_left] = corners.map(Some);
+    let outer = [
+        top_left.filter(|_| top),
+        top_right.filter(|_| top),
+        bottom_right.filter(|_| bottom),
+        bottom_left.filter(|_| bottom),
+    ];
+    let met = |part: &native_theme::PartStyle| {
+        super::list_row::meeting(part.clone(), [0.0; 4], outer).unwrap_or_else(|_| part.clone())
+    };
+    FrameParts {
+        rest: met(&parts.rest),
+        hovered: met(&parts.hovered),
+        pressed: met(&parts.pressed),
     }
 }
 

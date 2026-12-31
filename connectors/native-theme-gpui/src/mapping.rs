@@ -655,6 +655,39 @@ fn upstream_colors(r: &ResolvedTheme) -> std::sync::Arc<ThemeColor> {
     }
 }
 
+/// The fill of gpui-component's quiet surfaces on `window`, whose text is
+/// `text`: `window` moved toward `text` by gpui-component's own step, the
+/// share of the way from its `background` to its `foreground` at which its
+/// `muted` lies ([`quiet_step`]). Its `muted` itself is made for its own
+/// window, and shows on no other.
+fn quiet_fill(upstream: &ThemeColor, window: Hsla, text: Hsla) -> Hsla {
+    match quiet_step(upstream) {
+        Some(step) => crate::colors::over(window, text.opacity(step)),
+        None => upstream.muted,
+    }
+}
+
+/// The share of the way from `theme`'s `background` to its `foreground` at
+/// which its `muted` lies, by the channels of sRGB; `None` where the two are
+/// one colour.
+fn quiet_step(theme: &ThemeColor) -> Option<f32> {
+    let channels = |colour: Hsla| {
+        let gpui::Rgba { r, g, b, .. } = colour.into();
+        [r, g, b]
+    };
+    let from = channels(theme.background);
+    let ends = from
+        .into_iter()
+        .zip(channels(theme.foreground))
+        .zip(channels(theme.muted));
+    let (mut along, mut whole) = (0.0, 0.0);
+    for ((from, to), own) in ends {
+        along += (own - from) * (to - from);
+        whole += (to - from) * (to - from);
+    }
+    (whole > 0.0).then_some(along / whole)
+}
+
 /// A hovered menu item's fill, `accent`, which gpui-component paints a
 /// hovered item in over its unfilled rest (gpui-component 0.10.0
 /// `menu/menu_item.rs:134-137`): `menu.item(HOVER).fill` where a rule states
@@ -860,7 +893,14 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     };
     Ok(WidgetColors {
         bg: fill(&frame, "window.frame(normal).fill")?,
-        muted: upstream.muted,
+        muted: quiet_fill(
+            &upstream,
+            fill(&frame, "window.frame(normal).fill")?,
+            hsla(stated(
+                r.colors.window.foreground,
+                "colors.window.foreground",
+            )?),
+        ),
         menu_hover_bg: menu_hover_fill(r)?,
         menu_hover_fg: menu_hover_label(
             &r.menu.item(WidgetState::HOVER),

@@ -2791,17 +2791,6 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       scope ruling 2026-12-27). The wheel is built (test `under_qtabbar_a_notch_of_the_wheel_chooses_the_tab_beside`);
       `tab_bar.rs` `keys_select` returns on any modifier, so Ctrl+Left and Ctrl+Right do nothing, and Ctrl+Tab and
       Ctrl+Shift+Tab are not handled.
-- [ ] [error 0.8.4] (gpui audit, minor 4) The gpui connector asks a disabled part with HOVER while the pointer is over
-      it, as Qt's disabled widgets are drawn (`widgets/frame.rs` `FrameParts::inert`, `widgets/list_row.rs`), under
-      every preset; README Limits ("Disabled views") says so too. Left: a datum stating that a disabled part answers
-      the pointer (core), then the HOVER only where it is stated; under `None` the toolkit's own, gpui-component's
-      disabled parts taking no hover style. Crates: native-theme, gpui; size S; checked: the audit; release in the
-      sorting: 0.8.3.
-      *Retagged 2026-12-28* (the 0.8.3 close-out; gpui round 37j, item 7, stopped with nothing changed): the connector
-      draws what the theme resolves for `DISABLED | HOVER`, so under kde-breeze it draws Qt's disabled widget under
-      the pointer; whether the other presets' hover rules should leave `DISABLED` out is the other desktops' preset
-      data, 0.8.4's. gpui-component 0.13.0's list item takes a hover only on a selectable item; no core datum says
-      whether a disabled part answers the pointer.
 - [ ] [error 0.8.4] (gpui sweep F7) A chart's grid is `separator.color` under every preset (`colors.rs`
       `assign_list_table`, `tc.chart_grid`), a colour stated for the separator widget; gpui-component's own fallback
       is `border.opacity(0.6)` (`theme/schema.rs`, `apply_config`). The mapping is issue #4's D2, a decision:
@@ -5155,6 +5144,8 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
       context menu at Qt's centre truncated in viewport coordinates, Shift+F10 none under the KDE datum (branches
       `v0.8.3-gpui-w14` and `v0.8.3-gpui-w16` at 60e941b0d, `menu.rs`; KQ-72); the list and the tree have no Menu key
       there yet.
+      *2026-12-30:* the Shift+F10 part is built: in a `ViewFrame` or a `TablePlace` it opens none under `QtItemView`
+      and goes on to the window (test `shift_f10_in_a_qt_view_opens_no_menu`); the Menu key is left.
 
 ### gpui and egui: the open drop-down's first row (0.8.4)
 
@@ -5212,13 +5203,6 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       the drag's start at `timings.drag_threshold_px`, K544, K724), and `widgets/tab_bar.rs` has no drag. Written,
       not compiled: branch `v0.8.3-gpui-w15` (af4e505d3: `TabBar::on_move`, `tab_bar/drag.rs`); to rebase, compile
       and review. Crate: gpui; size not estimated; checked: gpui writer 15's report; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] gpui's tab bar compares its strip's width one layout late (review 37b S1): `TabBar::render`
-      reads `scroll.bounds()`, the previous frame's layout, and only a tab click or a scroll button records the
-      width (`width_taken`), so on GPUI Fast the first wheel over the strip can snap it back to the current tab, and
-      on the official engine a resize that hides the current tab scrolls nothing until an unrelated redraw (read
-      from the code, not run). Written, not compiled: branch `v0.8.3-gpui-w15` (b46eeaf47: a prepaint `width_probe`,
-      test `a_sideways_scroll_over_the_strip_stays`). Crate: gpui; size not estimated; checked: review 37b, gpui
-      writer 15's report; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] gpui's text does not follow the system's font hinting (the gpui specification's row 31, its Open
       8), as at v0.8.2: gpui's Linux text system rasterises every glyph with hinting on and lays text out without it
       (docs/archive/todo_v0.8.3_kde-spec-gpui.md, row 31), so the `[toolkit]` entry `(limits, design run 4: Glyph shapes and

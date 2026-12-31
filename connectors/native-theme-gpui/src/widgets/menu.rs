@@ -1009,12 +1009,13 @@ impl MenuLook {
         let panel = panel_of(r);
         PartFrame::new(&panel, "menu.panel")?;
         let [above, _, below, _] = crate::padding_of(&m.panel(WidgetState::NONE));
+        let dim = Dim::of(r);
         let rows = ROW_STATES.map(|s| {
             let opacity = RowOpacity::of(r, s);
             RowState {
                 frame: m.item(s),
-                text: crate::text_color_of(&m.item_label(s)),
-                shortcut: crate::text_color_of(&m.shortcut(s)),
+                text: crate::text_color_of(&dim.label(s, |s| m.item_label(s))),
+                shortcut: crate::text_color_of(&dim.label(s, |s| m.shortcut(s))),
                 arrow: icon_colour(&m.submenu_arrow(s)),
                 icon: m.icon(s),
                 own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),
@@ -1161,14 +1162,16 @@ impl Skin {
 /// gpui-component's own where the theme states none (0.8.0 spec §10, rule
 /// 0), in rems: a row's height and side padding (`menu/popup_menu.rs`,
 /// `PopupMenu::render_item`: `rems(1.625)`, `INNER_PADDING`), the panel's
-/// least width and padding and the gap before a shortcut (`PopupMenu::render`:
-/// `min_w(rems(8.))`, `p_1`; `gap_3`), an item's icon (`item_icon`,
+/// least and greatest width, padding and the gap before a shortcut
+/// (`PopupMenu::render`: `min_w(rems(8.))`, `max_w(rems(31.25))`, `p_1`;
+/// `gap_3`), an item's icon (`item_icon`,
 /// `xsmall`: gpui's `size_3`), and a menu title's padding
 /// (`menu/app_menu_bar.rs`: a Small compact ghost Button, `px_1p5`,
 /// `py_0p5`).
 const KIT_ROW_HEIGHT: f32 = 1.625;
 const KIT_ROW_PADDING: f32 = 0.5;
 const KIT_MIN_WIDTH: f32 = 8.0;
+const KIT_MAX_WIDTH: f32 = 31.25;
 pub(super) const KIT_PANEL_PADDING: f32 = 0.25;
 const KIT_SHORTCUT_GAP: f32 = 0.75;
 const KIT_ICON: f32 = 0.75;
@@ -1330,6 +1333,10 @@ pub enum MenuEvent {
 /// opens in (`gpui_base::layer_priority`; over the page alone, `POPUP_PRIORITY`
 /// itself), so a menu opened from an application's own `deferred` layer is
 /// over it only where that layer's priority is no higher.
+///
+/// Its panel is as wide as `menu.width_columns` makes it; where the theme
+/// states none, as wide as its rows from gpui-component's least to its
+/// greatest width, a longer label ending with an ellipsis.
 pub struct Menu {
     rows: Vec<Row>,
     over: Option<OverRow>,
@@ -2589,6 +2596,11 @@ impl Render for Menu {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
+        // Where the theme states no width rule the panel is no wider than
+        // gpui-component's, and a longer label ends with an ellipsis.
+        let capped = theme
+            .as_ref()
+            .is_none_or(|r| r.menu.width_columns.is_none());
         let icons = self
             .rows
             .iter()
@@ -2620,7 +2632,9 @@ impl Render for Menu {
             });
             let element = match row {
                 Row::Separator => separator(skin.look(), window, cx),
-                Row::Section(label) => section(skin.look(), label.clone(), rtl, window, cx),
+                Row::Section(label) => {
+                    section(skin.look(), label.clone(), (rtl, capped), window, cx)
+                }
                 Row::Item(item) | Row::Submenu(item, _) => {
                     position = position.saturating_add(1);
                     // One row alone, `QMenu`'s current action (K225): an open
@@ -2785,6 +2799,7 @@ impl Render for Menu {
                     Some(width) => panel.min_w(px(width)),
                     None => panel.min_w(rems(KIT_MIN_WIDTH)),
                 })
+                .when(capped, |panel| panel.max_w(rems(KIT_MAX_WIDTH)))
                 .pt(px(top))
                 .pr(px(right))
                 .pb(px(bottom))
@@ -2917,6 +2932,7 @@ fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyE
         .flex()
         .flex_col()
         .min_w(rems(KIT_MIN_WIDTH))
+        .max_w(rems(KIT_MAX_WIDTH))
         .popover_style(cx)
         .text_color(cx.theme().popover_foreground)
         .child(rows)
@@ -2974,17 +2990,22 @@ fn separator(look: Option<&MenuLook>, window: &Window, cx: &App) -> AnyElement {
 /// A heading: its text in `menu.section_label` (where it states nothing, the item's font, and
 /// gpui-component's heading's `muted_foreground`, `PopupMenuItem::Label` drawn disabled) at its
 /// padding's leading side, centred in the box below the top padding, then the separator's line
-/// from the text's end and `gap` to the trailing padding (S §2.6).
+/// from the text's end and `gap` to the trailing padding (S §2.6). In a panel no wider than
+/// gpui-component's (`capped`) a longer text ends with an ellipsis.
 fn section(
     look: Option<&MenuLook>,
     label: SharedString,
-    rtl: bool,
+    (rtl, capped): (bool, bool),
     window: &Window,
     cx: &App,
 ) -> AnyElement {
     let Some(look) = look else {
         return div()
+            .debug_selector(|| "native-menu-section".into())
             .px(rems(KIT_ROW_PADDING))
+            .min_w_0()
+            .whitespace_nowrap()
+            .text_ellipsis()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(label)
@@ -2994,7 +3015,13 @@ fn section(
         Some(font) => font.text(),
         None => look.font.text(),
     }
-    .flex_none()
+    .map(|text| {
+        if capped {
+            text.min_w_0().whitespace_nowrap().text_ellipsis()
+        } else {
+            text.flex_none()
+        }
+    })
     .debug_selector(|| "native-menu-section-text".into())
     .text_color(look.section_text.unwrap_or(cx.theme().muted_foreground))
     .child(label);
@@ -3207,8 +3234,9 @@ impl RowParts<'_> {
             .debug_selector(self.selector("label"))
             .flex_1()
             .min_w_0()
-            // A row that does not grow has no room for a second line.
-            .when(look.exact, |label| {
+            // A row that does not grow has no room for a second line, and
+            // gpui-component's ends a label its panel is too narrow for.
+            .when(look.exact || r.menu.width_columns.is_none(), |label| {
                 label.whitespace_nowrap().text_ellipsis()
             })
             .when_some(drop, |label, drop| label.self_start().mt(px(drop)))
@@ -3390,6 +3418,9 @@ impl RowParts<'_> {
                 div()
                     .debug_selector(self.selector("label"))
                     .flex_1()
+                    .min_w_0()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .child(self.label.clone()),
             )
             .when_some(self.shortcut.clone(), |row, keys| {
@@ -3631,8 +3662,9 @@ impl MenuBar {
 
     /// Disables the bar or enables it again. A disabled bar asks its fill
     /// and every title with `DISABLED`, a title under the pointer with
-    /// `HOVER` too, each dimmed by `colors.disabled_opacity` where the theme
-    /// states it no disabled look, and opens no menu; one open is closed.
+    /// `HOVER` too where the theme states `menu.interaction` (kde-breeze),
+    /// each dimmed by `colors.disabled_opacity` where the theme states it no
+    /// disabled look, and opens no menu; one open is closed.
     pub fn set_disabled(&mut self, disabled: bool, window: &mut Window, cx: &mut Context<Self>) {
         if disabled && self.held().is_some() {
             self.close(window, cx);
@@ -3936,12 +3968,19 @@ impl MenuBar {
             true => r.menu.item(state),
             false => bar.item(state),
         };
-        let label = |state| match as_row {
-            true => r.menu.item_label(state),
-            false => bar.item_label(state),
+        let label = |state| {
+            Dim::of(r).label(state, |state| match as_row {
+                true => r.menu.item_label(state),
+                false => bar.item_label(state),
+            })
         };
-        // A disabled menu row does not answer the pointer.
-        let hovered = if disabled && as_row { state } else { hovered };
+        // A disabled menu row does not answer the pointer, a disabled title
+        // of the bar's own look only where the theme states how menus behave.
+        let hovered = if disabled && (as_row || r.menu.interaction.is_none()) {
+            state
+        } else {
+            hovered
+        };
         // A disabled title has no gpui-component fill to keep: its ghost
         // Button does not answer the pointer disabled.
         let stated = disabled

@@ -375,6 +375,30 @@ fn window_icon_lead(
     }
 }
 
+/// The window's icon `lead` and the title `label` as one child of a title
+/// bar, at its start: the icon first, last from right to left in the title
+/// bar's direction. gpui-component's bar and the connector's spread their
+/// children (title_bar.rs, `justify_between`), which would part the two.
+fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
+    let rtl = title_bar_rtl(cx);
+    let (first, last) = if rtl { (None, lead) } else { (lead, None) };
+    div()
+        .debug_selector(|| "title-bar-title".into())
+        .flex()
+        .flex_row()
+        .items_center()
+        // The icon stands at its margin from the bar's top.
+        .h_full()
+        .min_w_0()
+        .when(rtl, |title| title.ml_auto())
+        .children(first)
+        // Plain text, not a Label: `Label::render` sets `foreground` on its own
+        // element (label.rs:244), which would hide the title-bar font's colour
+        // `native_theme_gpui::geometry::title_bar` gives the bar.
+        .child(label)
+        .children(last)
+}
+
 /// A `TitleBar` refined by `native_theme_gpui::geometry::title_bar`, reading `label`,
 /// holding the application's menus (`app_menus`) where the platform has no
 /// menu bar of its own and the bar is not the window manager's own
@@ -437,27 +461,15 @@ pub(crate) fn title_bar(
         None => bar_info,
     };
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
-    let (first, last) = if title_bar_rtl(cx) {
-        (None, lead)
-    } else {
-        (lead, None)
-    };
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        // The window's icon first, where the theme places one there; last
-        // from right to left in the title bar's direction.
-        .children(first)
-        // Plain text, not a Label: `Label::render` sets `foreground` on its own
-        // element (label.rs:244), which would hide the title-bar font's colour
-        // `native_theme_gpui::geometry::title_bar` just gave the bar.
-        .child(label)
+        .child(icon_and_title(cx, lead, label))
         .when(holds_menus, |bar| {
             bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        })
-        .children(last);
+        });
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 
@@ -1640,18 +1652,7 @@ pub(crate) fn title_bar_sample(
         &mut bar_info,
     );
     let (lead, bar_info) = window_icon_lead(cx, icon, bar_info);
-    // The window's icon first, as in the window's own title bar; last from
-    // right to left in the title bar's direction.
-    let (first, last) = if title_bar_rtl(cx) {
-        (None, lead)
-    } else {
-        (lead, None)
-    };
-    let bar = bar
-        .children(first)
-        // Plain text, as in the window's own title bar.
-        .child(label)
-        .children(last);
+    let bar = bar.child(icon_and_title(cx, lead, label));
     div().relative().child(bar).child(
         div()
             .info(ui, id, bar_info)
@@ -7583,6 +7584,9 @@ pub(crate) struct BodyRow {
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
+    /// The table's source names it disabled
+    /// (`widgets::TableSource::row_disabled`).
+    pub disabled: bool,
     /// The table's view has not the focus, which draws a selected row of
     /// `widgets::TableParts::row` as such a view's.
     pub unfocused: bool,
@@ -9240,8 +9244,8 @@ pub(crate) type OnClose = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)
 
 /// A message of `severity` reading `message`, titled with the severity's
 /// name: the connector's `widgets::Message` where the theme states one, else
-/// an `Alert`. One with `on_close` is an `Alert` under every theme, with
-/// upstream's close button running it, so the page shows both.
+/// an `Alert`. One with `on_close` ends in the close button of whichever is
+/// drawn, which runs it.
 pub(crate) fn severity_alert(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -9251,9 +9255,10 @@ pub(crate) fn severity_alert(
     on_close: Option<OnClose>,
 ) -> Stateful<Div> {
     #[cfg(feature = "widgets")]
-    if on_close.is_none()
-        && let Some(message_info) =
-            value(cx, |r| info::feedback::native_message(r, severity)).flatten()
+    if let Some(message_info) = value(cx, |r| {
+        info::feedback::native_message(r, severity, on_close.is_some())
+    })
+    .flatten()
     {
         return widgets::Message::new(
             SharedString::from(format!("{id}-message")),
@@ -9261,6 +9266,9 @@ pub(crate) fn severity_alert(
             message,
         )
         .title(severity.name())
+        .when_some(on_close, |message, on_close| {
+            message.on_close(move |event, window, cx| on_close(event, window, cx))
+        })
         .info(
             ui,
             id,
@@ -11370,14 +11378,17 @@ pub(crate) fn scroll_area(
 }
 
 /// The Accordion of the Layout page: an item per `(title, answer id,
-/// answer)`, the first open, their title rows refined by
-/// `native_theme_gpui::geometry::accordion_title`. Each answer is a small Label that
+/// answer)`, open as `open` says, their title rows refined by
+/// `native_theme_gpui::geometry::accordion_title`; a click on a title hands
+/// `on_toggle` which are open after it. Each answer is a small Label that
 /// reports itself.
 pub(crate) fn accordion(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     items: [(&'static str, &'static str, SharedString); 3],
+    open: [bool; 3],
+    on_toggle: impl Fn(&[bool; 3], &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     // Which of the title rows and the edges the builders refine, where a
     // 0.8.0 theme is installed.
@@ -11387,8 +11398,7 @@ pub(crate) fn accordion(
             native_theme_gpui::geometry::accordion(r).is_ok(),
         )
     });
-    let mut accordion_info =
-        info::layout::accordion(cx.theme(), cx.reduce_motion(), items.len(), parts);
+    let mut accordion_info = info::layout::accordion(cx.theme(), cx.reduce_motion(), open, parts);
     // `AccordionItem::title_style` takes a refinement rather than being one.
     let title_style = native_info(
         StyleRefinement::default(),
@@ -11406,7 +11416,7 @@ pub(crate) fn accordion(
     );
     items
         .into_iter()
-        .enumerate()
+        .zip(open)
         .fold(
             // The edge colour lands on the Accordion's card and on each
             // item's line (accordion.rs:116-122, :406-410).
@@ -11416,13 +11426,16 @@ pub(crate) fn accordion(
                 native_theme_gpui::geometry::accordion,
                 "accordion",
                 &mut accordion_info,
-            ),
-            |accordion, (ix, (title, answer_id, answer))| {
+            )
+            .on_toggle_click(move |open, window, cx| {
+                on_toggle(&[0, 1, 2].map(|ix| open.contains(&ix)), window, cx)
+            }),
+            |accordion, ((title, answer_id, answer), open)| {
                 accordion.item(|item| {
                     let item = refined(item, edge.as_ref())
                         .title_style(title_style.clone())
                         .title(title)
-                        .open(ix == 0)
+                        .open(open)
                         .child(label(ui, cx, answer_id, answer));
                     match hover.clone() {
                         Some(hover) => item.hover(move |_| hover),
@@ -12430,12 +12443,20 @@ pub(crate) fn role_dialog(
                 Role::Help,
                 widgets::DialogButton::new("Help").on_click(|_, _| false),
             ),
-            (Role::Accept, widgets::DialogButton::new("OK")),
+            // OK's and Cancel's icons are KDE's (kde-more.md K67); no fact
+            // names Help's or Apply's.
+            (
+                Role::Accept,
+                widgets::DialogButton::new("OK").icon("dialog-ok"),
+            ),
             (
                 Role::Apply,
                 widgets::DialogButton::new("Apply").on_click(|_, _| false),
             ),
-            (Role::Reject, widgets::DialogButton::new("Cancel")),
+            (
+                Role::Reject,
+                widgets::DialogButton::new("Cancel").icon("dialog-cancel"),
+            ),
         ])
         .child(
             div()
@@ -14951,6 +14972,20 @@ struct TableLine<'a> {
     align: Option<native_theme::TitleAlign>,
     /// Whether the last cell has the line down its right edge too.
     after_last: bool,
+    /// What the cell under the pointer alone takes; `None` where its row
+    /// does, or neither.
+    lit: Option<LitCell>,
+}
+
+/// The fill, text colour and outline the cell under the pointer takes in a
+/// body row of [`files_table`], and the radii of the row's lower corners.
+#[derive(Clone, Copy)]
+struct LitCell {
+    row: usize,
+    fill: Hsla,
+    text: Option<Hsla>,
+    edge: Option<(Hsla, Pixels)>,
+    lower_corners: Pixels,
 }
 
 /// The fills a header section of [`files_table`] takes on its own, each
@@ -15157,6 +15192,9 @@ pub(crate) fn selection_pair(
 /// hover its outline follows (`files_table`).
 const TABLE_ROW_GROUP: &str = "showcase-table-row";
 
+/// The same of a cell, where the cell under the pointer is lit alone.
+const TABLE_CELL_GROUP: &str = "showcase-table-cell";
+
 /// What [`files_table`] paints under a 0.8.0 theme, each value read at its
 /// home: where the theme states no value gpui can take at a home the frame,
 /// the header or a row needs, [`TableLook::of`] names it and the Basic
@@ -15243,6 +15281,10 @@ struct TableLook<'a> {
     /// and its width is above 0; else no outline, as gpui-component draws
     /// none round a hovered row.
     hover_edge: Option<(Hsla, Pixels)>,
+    /// Whether the pointer lights the cell under it alone, as KDE's table
+    /// does (kde-more.md K217), where the theme states `list.interaction`;
+    /// elsewhere the row, which a click selects.
+    lights_cells: bool,
     /// The selected row's fill and text ([`selection_pair`]).
     selected: (Hsla, Hsla),
 }
@@ -15327,6 +15369,7 @@ impl<'a> TableLook<'a> {
                         px(width),
                     ))
                 }),
+            lights_cells: l.interaction.is_some(),
             selected: selection_pair(r, window_active)?,
             header_label,
             item_label,
@@ -15355,8 +15398,9 @@ impl<'a> TableLook<'a> {
 /// under the pointer and pressed where the theme states those fills
 /// (`SectionFills`); the rows in `list.item_label(NONE)`, the row at
 /// `selected` in `selection_pair`'s fill and text colour, which follow the
-/// window's state, every other row filled and lettered as
-/// [`TableLook`] says under the pointer and outlined in
+/// window's state, every other row, or where the theme states
+/// `list.interaction` the cell of one under the pointer alone, filled and
+/// lettered as [`TableLook`] says under the pointer and outlined in
 /// `list.highlight(HOVER)`'s stroke; a line inside the header's bottom edge
 /// and one down the first column's right edge through every row, and, where
 /// `list.grid_line_after_last_column` is `Some(true)`, down the last
@@ -15449,6 +15493,26 @@ pub(crate) fn files_table(
                             },
                         )
                         .children(listed.map(|listed| elements::record(ui, listed)))
+                        .when_some(spec.lit, |cell, lit| {
+                            let round = lit.lower_corners;
+                            let outline = lit.edge.map(|(edge, width)| {
+                                hover_edge(cx, edge, width, TABLE_CELL_GROUP)
+                                    .when(ix == 0, |b| b.rounded_bl(round))
+                                    .when(ix == 1, |b| b.rounded_br(round))
+                            });
+                            cell.group(TABLE_CELL_GROUP)
+                                .when(ix == 0, |cell| cell.rounded_bl(round))
+                                .when(ix == 1, |cell| cell.rounded_br(round))
+                                .hover(move |s| {
+                                    let s = s.bg(lit.fill);
+                                    match lit.text {
+                                        Some(text) => s.text_color(text),
+                                        None => s,
+                                    }
+                                })
+                                .children(outline)
+                                .debug_selector(move || format!("{id}-cell-{}-{ix}", lit.row))
+                        })
                         // A header section is filled on its own, as Breeze
                         // fills one; where it meets the frame its fill is
                         // rounded as the header's is.
@@ -15506,6 +15570,7 @@ pub(crate) fn files_table(
         sections: Some(look.sections),
         align: look.header_align,
         after_last: false,
+        lit: None,
     })
     .rounded_tl(inner)
     .rounded_tr(inner)
@@ -15513,9 +15578,9 @@ pub(crate) fn files_table(
     .debug_selector(move || format!("{id}-header"))
     .w_full();
     let last = rows.len().checked_sub(1);
-    // An unselected row's outline under the pointer, a box over the row
-    // (`hover_edge`): square but on the last row's bottom corners, which
-    // meet the frame.
+    // An unselected row's outline under the pointer, a box over the row or
+    // the cell under the pointer (`hover_edge`): square but on the last
+    // row's bottom corners, which meet the frame.
     let edge = look.hover_edge;
     // Under the pointer, a row that is not the selected one takes the
     // list's hover fill and text colour (`TableLook`).
@@ -15523,6 +15588,7 @@ pub(crate) fn files_table(
     let hover_text = look.hover_text;
     let body = rows.iter().enumerate().map(|(ix, cells)| {
         let is_selected = ix == selected.row;
+        let lights_row = !is_selected && !look.lights_cells;
         let (fill, text) = if is_selected {
             (Some(look.selected.0), look.selected.1)
         } else {
@@ -15544,12 +15610,19 @@ pub(crate) fn files_table(
             sections: None,
             align: None,
             after_last: look.line_after_last,
+            lit: (look.lights_cells && !is_selected).then_some(LitCell {
+                row: ix,
+                fill: hover,
+                text: hover_text,
+                edge,
+                lower_corners: if Some(ix) == last { inner } else { px(0.) },
+            }),
         })
         .id(("table-row", ix))
         .when(Some(ix) == last, |row| {
             row.rounded_bl(inner).rounded_br(inner)
         })
-        .when(!is_selected, |row| {
+        .when(lights_row, |row| {
             row.hover(move |s| {
                 let s = s.bg(hover);
                 match hover_text {
@@ -15558,7 +15631,7 @@ pub(crate) fn files_table(
                 }
             })
         })
-        .when_some(edge.filter(|_| !is_selected), |row, (edge, width)| {
+        .when_some(edge.filter(|_| lights_row), |row, (edge, width)| {
             row.group(TABLE_ROW_GROUP).child(
                 hover_edge(cx, edge, width, TABLE_ROW_GROUP)
                     .when(Some(ix) == last, |b| b.rounded_bl(inner).rounded_br(inner)),

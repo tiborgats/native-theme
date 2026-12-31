@@ -1456,7 +1456,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/mapping.rs:954",
+                    "native-theme-gpui/mapping.rs:994",
                 )),
                 _ => None,
             };
@@ -2347,8 +2347,17 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         ),
         None => String::new(),
     };
+    // With no room stated a toolbar's icon alone has none of the above.
+    let alone = if toolbar
+        && padding_of(&rest).iter().all(Option::is_none)
+        && rest.min_size.iter().all(Option::is_none)
+    {
+        "an icon alone 2rem square, gpui-component's medium icon button's size_8: the theme states neither a padding nor a least size of toolbar.button; with a label, "
+    } else {
+        ""
+    };
     format!(
-        "padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
+        "{alone}padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
     )
 }
 
@@ -2760,7 +2769,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "secondary_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::SecondaryActive),
-            "native-theme-gpui/mapping.rs:954",
+            "native-theme-gpui/mapping.rs:994",
         ))
         .colors(edge_claim(
             "border",
@@ -2794,13 +2803,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "secondary_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::SecondaryActive),
-            "native-theme-gpui/mapping.rs:954",
+            "native-theme-gpui/mapping.rs:994",
         ))
         .colors(stated_claim(
             "fill",
             "button_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::ButtonActive),
-            "native-theme-gpui/mapping.rs:1001",
+            "native-theme-gpui/mapping.rs:1041",
         ))
         .colors(edge_claim(
             "border",
@@ -2840,7 +2849,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "secondary_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:954",
+                "native-theme-gpui/mapping.rs:994",
             ))
             .colors(edge_claim(
                 "hovered border",
@@ -2859,7 +2868,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "pressed fill",
                 "secondary_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:954",
+                "native-theme-gpui/mapping.rs:994",
             ))
             .colors(edge_claim(
                 "pressed border",
@@ -2907,13 +2916,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "secondary_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:954",
+                "native-theme-gpui/mapping.rs:994",
             ))
             .colors(stated_claim(
                 "hovered fill",
                 "button_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::ButtonActive),
-                "native-theme-gpui/mapping.rs:1001",
+                "native-theme-gpui/mapping.rs:1041",
             ))
             .colors(edge_claim(
                 "hovered border",
@@ -2932,13 +2941,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "pressed fill",
                 "secondary_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:954",
+                "native-theme-gpui/mapping.rs:994",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::ButtonActive),
-                "native-theme-gpui/mapping.rs:1001",
+                "native-theme-gpui/mapping.rs:1041",
             ))
             .colors(edge_claim(
                 "pressed border",

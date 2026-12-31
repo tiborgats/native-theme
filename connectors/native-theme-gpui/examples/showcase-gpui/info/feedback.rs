@@ -246,7 +246,7 @@ pub fn native_progress(
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:611",
+            "native-theme-gpui/widgets/progress.rs:638",
         ))
         .config(
             "short fill",
@@ -291,9 +291,9 @@ fn progress_look(
     let radius = px_text(f32::from(look.radius));
     let info = WidgetInfo::new("ProgressBar")
         .config("drawn by", "native_theme_gpui::widgets::ProgressBar, on gpui-base's headless Progress, every part from the theme (docs/archive/todo_gpui-widgets-spec.md)")
-        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:121"))
-        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:120"))
-        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:112"))
+        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:125"))
+        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:124"))
+        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:116"))
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
@@ -859,7 +859,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
         .into_iter()
         .fold(info, WidgetInfo::color)
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags in the theme's look below, and this one shows the variant as upstream draws it")
+        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags by those builders below, and this one shows the variant as upstream draws it")
         .instance("label", label.to_string())
 }
 
@@ -1242,9 +1242,10 @@ pub fn drawn_toast(
 
 /// A theme-drawn `widgets::Message` of `severity` under `r`; `None` where
 /// the theme leaves the message without a value it needs, so that
-/// gpui-component's `Alert` stands in. The caller adds what it says.
+/// gpui-component's `Alert` stands in. With the message's close button
+/// where `closable`. The caller adds what it says.
 #[cfg(feature = "widgets")]
-pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
+pub fn native_message(r: &NtTheme, severity: Severity, closable: bool) -> Option<WidgetInfo> {
     let kind = severity.status();
     let label = r.message.label(kind);
     let icon = r.message.icon(kind);
@@ -1258,8 +1259,14 @@ pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
         return None;
     }
     let gap = r.message.icon_text_gap?;
+    let info = WidgetInfo::new("Message");
+    let info = if closable {
+        info.instance("close", "a flat button with dialog-close at the end, a Tab stop; a click on it hides the message until the Feedback page is shown again (native-theme-gpui/widgets/message.rs, Message::on_close)")
+    } else {
+        info
+    };
     Some(
-        WidgetInfo::new("Message")
+        info
             .variant(severity.name())
             .colors(stated_claim(
                 "fill",

@@ -19,6 +19,23 @@ type PartAt = fn(&ResolvedTheme, WidgetState) -> PartStyle;
 /// the homes of the part's own ring.
 type Case = (&'static str, fn() -> Build, PartAt, RingHomes);
 
+/// The title row of an expander's one closed item, which meets its frame at
+/// every corner: rounded at least as the frame is inside its line.
+fn title_in_its_frame(r: &ResolvedTheme, state: WidgetState) -> PartStyle {
+    let title = r.expander.header(StyleQuery::new(state));
+    let frame = r.expander.container(WidgetState::NONE);
+    let line = crate::stroke_width_of(&frame).unwrap_or_default();
+    let round = frame.stated.contains(native_theme::PartStated::CORNERS);
+    let outer = match crate::widgets::ring_corners(&frame.corners, "expander.container") {
+        Ok(radii) if round => radii.map(|radius| Some((radius - line).max(0.0))),
+        _ => [None; 4],
+    };
+    match crate::widgets::list_row::meeting(title.clone(), [0.0; 4], outer) {
+        Ok(rounded) => rounded,
+        Err(_) => title,
+    }
+}
+
 const CASES: [Case; 8] = [
     (
         "text field",
@@ -99,7 +116,7 @@ const CASES: [Case; 8] = [
                     .into_any_element()
             })
         },
-        |r, s| r.expander.header(StyleQuery::new(s)),
+        title_in_its_frame,
         RingHomes::EXPANDER,
     ),
     (

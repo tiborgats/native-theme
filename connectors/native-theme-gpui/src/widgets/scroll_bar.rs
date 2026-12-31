@@ -151,7 +151,8 @@ impl ScrollBar {
     /// Whether the view the bar scrolls is disabled: the track and the
     /// handle are asked `DISABLED`, each dimmed by `colors.disabled_opacity`
     /// where the theme states it no disabled look, the handle under the
-    /// pointer lighter still as an enabled one is, and the bar takes no
+    /// pointer lighter still as an enabled one is only where the theme
+    /// states `scrollbar.interaction` (kde-breeze), and the bar takes no
     /// press and no wheel.
     /// gpui-base's own bar has no such state.
     #[must_use]
@@ -520,6 +521,16 @@ impl Bar {
         if self.disabled {
             view |= WidgetState::DISABLED;
         }
+        // A disabled bar answers the pointer only as `QScrollBar`'s does.
+        let memory = if self.disabled && !self.qt {
+            Memory {
+                on_bar: false,
+                on_thumb: false,
+                ..memory
+            }
+        } else {
+            memory
+        };
         let on_track = if memory.on_bar {
             WidgetState::HOVER
         } else {
@@ -550,7 +561,7 @@ impl Bar {
         // pointer is (K206, K922); gpui-base draws a dragged handle in its
         // active style alone, the pressed one.
         let thumbs = if self.disabled {
-            FrameParts::inert(rest, part)
+            FrameParts::inert(rest, self.qt, part)
         } else if self.qt {
             FrameParts::pointed(rest, part)
         } else {

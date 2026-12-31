@@ -176,17 +176,18 @@ impl Tag {
             .refine_style(&self.style)
             .child(self.label.clone())
             .when_some(self.on_remove, |tag, f| {
-                tag.child(
-                    Upstream::new((id, "remove"))
-                        .ghost()
-                        .xsmall()
-                        .icon(IconName::Close)
-                        .accessibility_label("Remove")
-                        .on_click(move |event, window, cx| {
-                            cx.stop_propagation();
-                            f(event, window, cx);
-                        }),
-                )
+                let button = Upstream::new((id, "remove"))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .accessibility_label("Remove")
+                    .on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        f(event, window, cx);
+                    });
+                // In a box of no height, centred on the text's line, so the
+                // tag is as high as one without it.
+                tag.child(div().h_0().flex().flex_none().items_center().child(button))
             });
         match self.on_click {
             None => tag.into_any_element(),

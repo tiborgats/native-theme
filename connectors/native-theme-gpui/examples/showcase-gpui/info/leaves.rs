@@ -1652,17 +1652,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table",
         &["list.highlight(HOVER).fill"],
-        "gpui: list.highlight(HOVER).fill, an unselected row's fill under the pointer; upstream's list_hover, which a hovered ListItem paints, where unstated (demo::files_table, TableLook)",
+        "gpui: list.highlight(HOVER).fill, an unselected row's fill under the pointer, its cell's alone where the theme states list.interaction; upstream's list_hover, which a hovered ListItem paints, where unstated (demo::files_table, TableLook)",
     ),
     (
         "basic.table",
         &["list.item_label(HOVER).color"],
-        "gpui: list.item_label(HOVER).color where a rule states it for HOVER, an unselected row's text under the pointer; else the row keeps its text, as a hovered ListItem does (demo::files_table, TableLook)",
+        "gpui: list.item_label(HOVER).color where a rule states it for HOVER, an unselected row's text under the pointer, its cell's alone where the theme states list.interaction; else the row keeps its text, as a hovered ListItem does (demo::files_table, TableLook)",
     ),
     (
         "basic.table",
         &["list.highlight(HOVER).stroke.color"],
-        "gpui: list.highlight(HOVER)'s stroke where a rule states it for HOVER and its width is above 0, an unselected row's outline under the pointer, a box over the row, square but on the last row's bottom corners; none where not, as upstream draws none (demo::files_table, TableLook)",
+        "gpui: list.highlight(HOVER)'s stroke where a rule states it for HOVER and its width is above 0, an unselected row's outline under the pointer, a box over the row, or over its cell alone where the theme states list.interaction, square but on the last row's bottom corners; none where not, as upstream draws none (demo::files_table, TableLook)",
     ),
     (
         "basic.table",
@@ -1766,17 +1766,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.list.row_3",
         &["list.highlight(HOVER|DISABLED).fill"],
-        "gpui: list.highlight(HOVER|DISABLED).fill, the disabled row's fill under the pointer, inset by the highlight's margin (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.highlight(HOVER|DISABLED).fill, the disabled row's fill under the pointer where the theme states list.interaction, inset by the highlight's margin (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_3",
         &["list.highlight(HOVER|DISABLED).stroke.color"],
-        "gpui: list.highlight(HOVER|DISABLED).stroke.color, the disabled row's outline under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.highlight(HOVER|DISABLED).stroke.color, the disabled row's outline under the pointer where the theme states list.interaction (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_3",
         &["list.item_label(HOVER|DISABLED).color"],
-        "gpui: list.item_label(HOVER|DISABLED).color, the disabled row's label under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.item_label(HOVER|DISABLED).color, the disabled row's label under the pointer where the theme states list.interaction (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_",

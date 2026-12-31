@@ -395,11 +395,22 @@ pub fn group_box(
 pub fn accordion(
     t: &Theme,
     reduce_motion: bool,
-    items: usize,
+    open: [bool; 3],
     refined: Option<(bool, bool)>,
 ) -> WidgetInfo {
+    let shown: Vec<_> = (1..)
+        .zip(open)
+        .filter(|(_, open)| *open)
+        .map(|(item, _)| format!("item {item} open"))
+        .collect();
+    let shown = if shown.is_empty() {
+        "none open".into()
+    } else {
+        shown.join(", ")
+    };
     upstream_accordion(WidgetInfo::new("Accordion"), t, reduce_motion, refined)
-        .instance("items", format!("{items}, the first open. Accordion::item takes a closure over an AccordionItem that the Accordion builds and renders itself (gpui-component/accordion.rs, Accordion::item), so an item cannot be wrapped: the Accordion reports for its items and their titles. Each answer is a Label that reports itself"))
+        .instance("items", format!("{}, {shown}. Accordion::item takes a closure over an AccordionItem that the Accordion builds and renders itself (gpui-component/accordion.rs, Accordion::item), so an item cannot be wrapped: the Accordion reports for its items and their titles. Each answer is a Label that reports itself", open.len()))
+        .instance("click", "a title opens its item and closes the others, or closes it; the showcase keeps the state")
 }
 
 /// The Basic page's two expanders where no native theme is installed:
@@ -503,7 +514,7 @@ fn upstream_accordion(
             format!("radius_lg: {}px", t.radius_lg.as_f32()),
         )
         .not_themeable("padding", if styled {
-            "per-Size literals, py_2 / px_3 on the title row and pb_2 / px_3 under the content at the default Size -- rems -- each followed by the caller's title_style or content_style (gpui-component/accordion.rs, AccordionItem::render), so both are reachable. geometry::accordion_title sets only the title row's height and colour"
+            "per-Size literals, py_2 / px_3 on the title row and pb_2 / px_3 under the content at the default Size -- rems -- each followed by the caller's title_style or content_style (gpui-component/accordion.rs, AccordionItem::render), so both are reachable. geometry::accordion_title sets the title row's padding above and below, where expander.header(NONE) states it, and leaves its px_3, the content's too"
         } else {
             "per-Size literals, py_2 / px_3 on the title row and pb_2 / px_3 under the content at the default Size -- rems -- each followed by the caller's title_style or content_style (gpui-component/accordion.rs, AccordionItem::render), so both are reachable"
         })
@@ -855,42 +866,42 @@ pub fn native_expander(
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:151",
         ),
         (true, false) => edge_claim(
             "each item's frame",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:447",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:147",
+            "native-theme-gpui/widgets/expander.rs:151",
         ),
         (false, false) => edge_claim(
             "frame and the line between items",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:447",
         ),
     };
     let title = stated_claim(
         "title",
         "expander.header_label(NONE).color",
         text_color_of(&r.expander.header_label(WidgetState::NONE)),
-        "native-theme-gpui/widgets/expander.rs:153",
+        "native-theme-gpui/widgets/expander.rs:157",
     )
     .unwrap_or_else(|| {
         claim(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:436",
+            "native-theme-gpui/widgets/expander.rs:449",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -917,14 +928,14 @@ pub fn native_expander(
             "arrow",
             "expander.arrow(NONE).color",
             icon_color_of(&r.expander.arrow(WidgetState::NONE)),
-            "native-theme-gpui/widgets/expander.rs:154",
+            "native-theme-gpui/widgets/expander.rs:158",
         )
         .unwrap_or_else(|| {
             claim(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:436",
+                "native-theme-gpui/widgets/expander.rs:449",
             )
         }),
     );
@@ -932,7 +943,7 @@ pub fn native_expander(
         "arrow, hovered",
         "expander.arrow(HOVER).color",
         state_icon_color_of(&r.expander.arrow(WidgetState::HOVER)),
-        "native-theme-gpui/widgets/expander.rs:160",
+        "native-theme-gpui/widgets/expander.rs:164",
     );
     let info = match hovered {
         Some(hovered) => info.color(hovered),
@@ -961,7 +972,7 @@ pub fn native_expander(
             &r.expander.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:174",
+        "native-theme-gpui/widgets/expander.rs:176",
     );
     let info = match hover.read {
         Ok(Some(hover)) => info.color(hover),
@@ -985,7 +996,7 @@ pub fn native_expander(
             &r.expander.container(WidgetState::NONE),
             "expander.container(NONE).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:151",
+        "native-theme-gpui/widgets/expander.rs:155",
     );
     let info = match fill.read {
         Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
@@ -1274,20 +1285,20 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:316",
+            "native-theme-gpui/widgets/tab_bar.rs:320",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:317",
+            "native-theme-gpui/widgets/tab_bar.rs:321",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:481",
+            "native-theme-gpui/widgets/tab_bar.rs:485",
         ))
         .colors(stated_claim(
             "hovered unselected tab, in place of its fill, over the bar",
@@ -1303,13 +1314,13 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:315",
+                    "native-theme-gpui/widgets/tab_bar.rs:318",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:500",
+                    "native-theme-gpui/widgets/tab_bar.rs:504",
                 ),
             },
         )
@@ -1322,7 +1333,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:332",
+            "native-theme-gpui/widgets/tab_bar.rs:336",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>| match stated {
@@ -1902,7 +1913,7 @@ pub fn segmented(
                 None => "none: the theme states no segmented_control.segment_gap, so neighbours adjoin".to_string(),
             };
             info.config("why its own", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment's fills, lines, corners and motion per state and position, and the labels' colours, would have no receiver there")
-                .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line, corners, shadow and motion, as the PartFrame draws them")
+                .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
                 .config("keyboard", "every enabled segment is a Tab stop of its own, in order; Space or Enter chooses the focused segment; the arrow keys move nothing; a disabled segment is no Tab stop")
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
@@ -2792,25 +2803,47 @@ pub fn disabled_widget(
 }
 
 /// The connector's `widgets::Sidebar` under `native`, whose items are
-/// `labels` in two sections; where no theme is installed, or it leaves the
-/// sidebar without a value the widget needs, gpui-component's own `Sidebar`
-/// stands in.
+/// `labels` in two sections; where no theme is installed, or it states
+/// neither the panel nor an item in any state, gpui-component's own
+/// `Sidebar` stands in.
 #[cfg(feature = "widgets")]
 pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> WidgetInfo {
     let drawn = native.filter(|r| {
-        let item = r.sidebar.item(WidgetState::NONE);
-        !r.sidebar.container(WidgetState::NONE).stated.is_empty()
-            && super::part_drawn(
-                &item,
-                "sidebar.item",
-                &r.sidebar.item_label(WidgetState::NONE),
-                "sidebar.item_label",
-            )
+        let label = r.sidebar.item_label(WidgetState::NONE);
+        let parts = [
+            r.sidebar.container(WidgetState::NONE),
+            r.sidebar.item(WidgetState::NONE),
+            r.sidebar.item(WidgetState::HOVER),
+            r.sidebar.item(WidgetState::PRESSED),
+            r.sidebar.item(WidgetState::SELECTED),
+        ];
+        parts.iter().any(|part| !part.stated.is_empty())
+            && parts
+                .iter()
+                .all(|part| native_theme_gpui::widgets::PartFrame::new(part, "sidebar").is_ok())
+            && text_color_of(&label).is_some()
+            && native_theme_gpui::label_font_unmapped(&label, "sidebar.item_label").is_none()
     });
     let info = WidgetInfo::new("Sidebar").variant("native_theme_gpui::widgets::Sidebar");
+    let answers = drawn.is_none_or(|r| r.sidebar.interaction.is_some());
     let info = match drawn {
         Some(r) => {
             let label = r.sidebar.item_label(WidgetState::NONE);
+            let info = if r.sidebar.container(WidgetState::NONE).stated.is_empty() {
+                info.color(claim(
+                    "bg",
+                    "sidebar",
+                    t.sidebar,
+                    "gpui-component/sidebar/mod.rs:457",
+                ))
+            } else {
+                info
+            };
+            let current = if answers {
+                "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (K301, K360); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+            } else {
+                "the chosen item, until a key moves it"
+            };
             info.colors(stated_claim(
                 "fill",
                 "sidebar.container(NONE).fill",
@@ -2876,8 +2909,8 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 stroke_width_of(&r.sidebar.item_focus(WidgetState::FOCUSED)),
                 "showcase",
             ))
-            .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
-            .config("current item", "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (K301, K360); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content alone, or on the sides the theme states one by one, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("current item", current)
             .config("item corners", if r.sidebar.item(WidgetState::NONE).stated.contains(native_theme::PartStated::CORNERS) { "sidebar.item(NONE).corners" } else { "layout.corner_radius, as gpui-component's own item: the theme states no sidebar.item(NONE).corners (native-theme-gpui/widgets/sidebar.rs, ItemLook::of)" })
             .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
         }
@@ -2888,14 +2921,21 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 t.sidebar,
                 "gpui-component/sidebar/mod.rs:457",
             ))
-            .config("drawn by", "gpui-component's own Sidebar: no native theme is installed, or it leaves sidebar.container, sidebar.item or sidebar.item_label without a value gpui can take (native-theme-gpui/widgets/sidebar.rs, Sidebar::fallback)"),
+            .config("drawn by", "gpui-component's own Sidebar: no native theme is installed, or it states neither sidebar.container nor sidebar.item in any state, or one in a form gpui cannot take (native-theme-gpui/widgets/sidebar.rs, Sidebar::fallback)"),
     };
     info.config(
         "keys",
-        "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
+        if answers {
+            "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar"
+        } else {
+            "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+        },
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
-    .instance("width", "the sample's own, which a caller's style sets over sidebar.width, and over SIDEBAR_WIDTH where the theme states none (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)")
+    .instance("width", match native.and_then(|r| r.sidebar.width) {
+        Some(width) => format!("{}px, sidebar.width", px_text(width)),
+        None => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
+    })
 }
 
 /// A Sidebar sample's item labelled `label`, `active` or not, `collapsed`

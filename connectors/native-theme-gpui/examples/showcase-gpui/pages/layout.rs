@@ -55,7 +55,7 @@ const GROUP_BOXES: [(&str, GroupBoxKind, &str, &str); 3] = [
     ),
 ];
 
-/// The GroupBoxes in the theme's own frame, as `(id, title, content)`.
+/// The GroupBoxes by `geometry::group_box`, as `(id, title, content)`.
 const THEMED_GROUP_BOXES: [(&str, Option<&str>, &str); 2] = [
     (
         "layout-group-box-themed",
@@ -81,6 +81,11 @@ const SIDEBAR_HEADER: &str = "Workspace";
 /// showcase's own: room for the header and the three items, in rems, so it
 /// grows with the text as the rows do (`h_7`, sidebar/menu.rs:828).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
+
+/// How wide the connector's Sidebar sample is where the theme states no
+/// `sidebar.width`: the showcase's own.
+#[cfg(feature = "widgets")]
+pub(crate) const NATIVE_SIDEBAR_WIDTH: gpui::Pixels = px(220.);
 
 /// The toolkits native-theme has a connector for, as `(toolkit, crate)`:
 /// the workspace's `connectors/` members less the widget crate beside one
@@ -137,12 +142,15 @@ impl Showcase {
                 })
                 .ok();
         };
+        let width = crate::support::resolved(cx)
+            .and_then(|r| r.sidebar.width)
+            .map_or(NATIVE_SIDEBAR_WIDTH, px);
         vec![
             demo::heading(
                 ui,
                 cx,
                 "layout-heading-native-sidebar",
-                "Sidebar in the theme's look (widgets::Sidebar)",
+                "Sidebar (widgets::Sidebar)",
             )
             .into_any_element(),
             demo::native_sidebar(
@@ -154,7 +162,7 @@ impl Showcase {
                     (label, icon, drawn)
                 }),
                 self.sidebar_choice,
-                gpui::size(px(220.).into(), SIDEBAR_HEIGHT.into()),
+                gpui::size(width.into(), SIDEBAR_HEIGHT.into()),
                 std::rc::Rc::new(on_choose),
             )
             .into_any_element(),
@@ -238,6 +246,10 @@ impl Showcase {
         let presets = native_theme::Preset::ALL.len();
         let toggle_collapsible = cx.listener(|this, _ev, _w, cx| {
             this.collapsible_open = !this.collapsible_open;
+            cx.notify();
+        });
+        let toggle_accordion = cx.listener(|this, open: &[bool; 3], _w, cx| {
+            this.accordion_open = *open;
             cx.notify();
         });
         let pick_step = cx.listener(|this, step: &usize, _w, cx| {
@@ -458,6 +470,8 @@ impl Showcase {
                         )),
                     ),
                 ],
+                self.accordion_open,
+                toggle_accordion,
             ))
             .child(demo::heading(
                 ui,
@@ -525,7 +539,7 @@ impl Showcase {
                 ui,
                 cx,
                 "layout-heading-themed-group-box",
-                "GroupBox in the theme's frame (with a title, and without)",
+                "GroupBox by geometry::group_box (with a title, and without)",
             ))
             .child(with_gap(h_flex(), widget_gap).items_start().children(
                 THEMED_GROUP_BOXES.map(|(id, title, content)| {

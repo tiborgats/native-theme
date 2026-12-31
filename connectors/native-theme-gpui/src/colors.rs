@@ -86,7 +86,7 @@ pub(crate) fn hsla_to_hex(c: Hsla) -> String {
 /// signatures.
 ///
 /// Most fields are direct reads from the resolved theme's per-widget structs;
-/// `muted` is gpui-component's own.
+/// `muted` lies gpui-component's own step from `bg`.
 struct ResolvedColors {
     bg: Hsla,
     // The item highlight gpui-component calls `accent` (menu, list, completion
@@ -148,11 +148,11 @@ struct ResolvedColors {
 /// `next` module.
 pub(crate) struct WidgetColors {
     pub(crate) bg: Hsla,
-    /// gpui-component's own `muted` (gpui-component 1.0.0
-    /// `theme/theme_color.rs`, `ThemeColor::light` and `ThemeColor::dark`,
-    /// from `theme/default-theme.json`'s `muted.background`), what
-    /// `theme/schema.rs` `ThemeColor::apply_config` gives a theme that leaves
-    /// it out (`apply_background_color!(muted)`, no fallback): the model
+    /// `bg` moved toward the window's text by gpui-component's own step, the
+    /// share at which its `muted` lies between its `background` and its
+    /// `foreground` (gpui-component 1.0.0 `theme/theme_color.rs`,
+    /// `ThemeColor::light` and `ThemeColor::dark`; `mapping::quiet_fill`),
+    /// as its own `muted` is made for its own window: the model
     /// states no colour for any of its readers (a code block, a key cap, a
     /// chat bubble, a diff's cells; KDE draws code with no fill, and has no
     /// key cap, K124). The token chip, the one reader with a model part, is
@@ -1451,15 +1451,35 @@ mod tests {
         Ok(())
     }
 
-    /// The model states no colour for any reader of `muted`: it is
-    /// gpui-component's own, for every theme, and stays so when the stored
-    /// config is applied again, as a mode switch applies it.
+    /// The model states no colour for any reader of `muted`: it lies as far
+    /// from the window's fill toward the window's text as gpui-component's
+    /// own lies between its two, for every theme, in each channel, and stays
+    /// so when the stored config is applied again, as a mode switch applies
+    /// it.
     #[test]
-    fn muted_is_gpui_components_own() -> Mapped<()> {
+    fn muted_lies_gpui_components_own_step_from_the_window() -> Mapped<()> {
+        let channels = |c: Hsla| {
+            let c: gpui::Rgba = c.into();
+            [c.r, c.g, c.b]
+        };
         for (name, r) in every_theme() {
             let theme = crate::to_theme(&r)?;
-            let own = upstream_of(&r).muted;
-            assert_eq!(theme.colors.muted, own, "{name}: muted");
+            let c = &theme.colors;
+            let up = upstream_of(&r);
+            let [from, to, at] = [up.background, up.foreground, up.muted].map(channels);
+            let [window, text, own] =
+                [c.background, over(c.background, c.foreground), c.muted].map(channels);
+            for ch in 0..3 {
+                // gpui-component's three are greys, one step in each channel.
+                let step = (at[ch] - from[ch]) / (to[ch] - from[ch]);
+                let meant = window[ch] + step * (text[ch] - window[ch]);
+                assert!(
+                    (own[ch] - meant).abs() < 0.5 / 255.,
+                    "{name}: channel {ch} of muted is {}, meant {meant}",
+                    own[ch]
+                );
+            }
+            let own = c.muted;
             let stored = if r.is_dark() {
                 theme.dark_theme.clone()
             } else {

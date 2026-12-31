@@ -15,7 +15,7 @@ use gpui_component::StyledExt as _;
 use native_theme::TabIndicatorSide;
 
 use super::dim::Dim;
-use super::frame::{round_half_toward_zero, round_half_toward_zero_wide};
+use super::frame::{round_half_toward_zero, round_half_toward_zero_wide, under_pointer};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
@@ -282,11 +282,11 @@ impl TabLook {
         use native_theme::{PartStated, WidgetState};
         let t = &r.tab;
         let chosen = state | WidgetState::SELECTED;
-        let hovered = state | WidgetState::HOVER;
+        let hovered = under_pointer(state, focus_stays_on_selected(r));
         let dim = Dim::of(r);
         let tab_at = |at| dim.part(at, |s| t.tab(s));
         let line_at = |at| dim.part(at, |s| t.indicator(s));
-        let label_at = |at| dim.text(at, |s| t.label(s));
+        let label_at = |at| tab_label(r, at);
         let tab = tab_at(state);
         let selected = tab_at(chosen);
         let line = line_at(chosen);
@@ -312,7 +312,11 @@ impl TabLook {
                 idle: fill(&tab, "tab.tab(NONE).fill")?,
                 idle_text: text_color(&label_at(state), "tab.label(NONE).color")?,
                 hover: state_fill_of(&tab_at(hovered), "tab.tab(HOVER).fill")?,
-                hover_text: hover_label(label_at, state, "tab.label(HOVER).color")?,
+                hover_text: if hovered == state {
+                    text_color(&label_at(state), "tab.label(NONE).color")?
+                } else {
+                    hover_label(label_at, state, "tab.label(HOVER).color")?
+                },
                 active: fill(&selected, "tab.tab(SELECTED).fill")?,
                 active_text: text_color(&label_at(chosen), "tab.label(SELECTED).color")?,
                 border,
@@ -500,6 +504,17 @@ fn hover_label(
             "tab.label(SELECTED).color",
         ),
     }
+}
+
+/// `tab.label` at `state`, as a disabled tab is dimmed ([`Dim::on`]).
+fn tab_label(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> native_theme::TextStyle {
+    let t = &r.tab;
+    let bar = super::dim::ground_of(r, [t.bar(native_theme::WidgetState::NONE)]);
+    let dim = Dim::of(r).on(state, bar, |s| t.tab(s));
+    dim.text(state, |s| t.label(s))
 }
 
 /// The selected tab's fill and the line all round it at `chosen`, its state
@@ -743,7 +758,9 @@ fn paint_qt_selected_tab(
 
 /// Whether the theme keeps the focus of a tab bar on the selected tab, its
 /// keys selecting: `tab.interaction` `QTabBar` (kde-more.md K164, K231,
-/// K936). Elsewhere gpui-base's `Tabs`, whose arrows move the focus.
+/// K936). Elsewhere gpui-base's `Tabs`, whose arrows move the focus. A
+/// disabled bar's tabs answer the pointer by it too ([`under_pointer`]):
+/// `GtkNotebook`'s rules tell of no disabled tab's hover.
 fn focus_stays_on_selected(r: &native_theme::ResolvedTheme) -> bool {
     r.tab.interaction == Some(native_theme::TabInteraction::QTabBar)
 }
@@ -1034,9 +1051,10 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
-/// state with `DISABLED`, a tab under the pointer with `HOVER` too, each
-/// dimmed by `colors.disabled_opacity` where the theme states it no
-/// disabled look.
+/// state with `DISABLED`, a tab under the pointer with `HOVER` too where the
+/// theme states `tab.interaction` `QTabBar` (kde-breeze; elsewhere a
+/// disabled bar's tabs answer no pointer), each dimmed by
+/// `colors.disabled_opacity` where the theme states it no disabled look.
 ///
 /// The bar stands on a line, laid before its tabs. Under `tab.layout`
 /// `QTabBar` (kde-breeze) it is the bottom side of `tab.bar`'s stroke: on
@@ -1048,7 +1066,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// is the same side as thick as stated on the bar's last rows, across the
 /// whole bar, taking no room, a tab with no fill showing it
 /// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
-/// gpui-component's, 1 px in its `border` token at the bar's bottom, none
+/// gpui-component's, 1 px in its `border` token at the bar's bottom, over
+/// the resting tabs' fills and covered by the selected tab's, none
 /// under a selected tab that curves out at its feet, and none over its pages.
 /// [`on_part_bounds`](Self::on_part_bounds) is told its bounds as
 /// [`Part::TabBarLine`].
@@ -1316,19 +1335,41 @@ struct Shown {
     labels: Vec<SharedString>,
 }
 
-/// The strip's width as last laid out, taken into `current` by a click or a
-/// press that scrolls the strip itself: what it scrolls to is not undone by
-/// the render after it taking a width gpui's layout alone changed since the
-/// last render, which no entity tells the bar of (GPUI Fast draws a view
-/// from its last render until it is notified) and which would scroll back
-/// to the current tab.
-fn width_taken(current: &gpui::Entity<Option<Shown>>, scroll: &ScrollHandle, cx: &mut App) {
-    let width = scroll.bounds().size.width;
-    current.update(cx, |shown, _| {
-        if let Some(shown) = shown {
-            shown.width = width;
-        }
-    });
+/// A box of no size, laid after the strip, that reads the strip's width as
+/// this frame lays it out (`scroll`'s bounds, set as the strip is
+/// prepainted): where it differs from the width `current` last took, it
+/// takes it and scrolls the current tab `selected` just into view in the
+/// next frame, which it asks for (`wrap`: a bar that wraps does not
+/// scroll). A render reads the bounds of the frame before it, so a width
+/// gpui's layout alone changed would else be seen first by whatever render
+/// comes next, a wheel over the strip or a fade among them, and the strip
+/// would jump back to the current tab then.
+fn width_probe(
+    current: gpui::Entity<Option<Shown>>,
+    scroll: ScrollHandle,
+    selected: usize,
+    total: usize,
+    wrap: bool,
+) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let width = scroll.bounds().size.width;
+            let changed = current.update(cx, |shown, _| match shown {
+                Some(shown) if shown.width != width => {
+                    shown.width = width;
+                    true
+                }
+                _ => false,
+            });
+            if changed && !wrap && selected < total {
+                scroll.scroll_to_item(selected);
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size(px(0.))
 }
 
 impl RenderOnce for TabBar {
@@ -1410,18 +1451,21 @@ impl RenderOnce for TabBar {
         super::inert::keep_focus_out(&row_focus, disabled, window, cx);
         let focused = focused.filter(|_| !disabled);
         // The bar first shown, a change of the current tab, from anywhere,
-        // of the strip's width or of the tabs scrolls the current tab just
-        // into view, as `QTabBar` keeps its current tab visible (not
-        // measured); the focus moved to
-        // a tab in the same frame scrolls to that tab after it, the strip's
-        // first width being taken while it is laid out.
+        // or of the tabs scrolls the current tab just into view, as
+        // `QTabBar` keeps its current tab visible (not measured); a change
+        // of the strip's width does so from the frame that lays it out
+        // (`width_probe`). The focus moved to a tab in the same frame
+        // scrolls to that tab after it.
         let selected = self.selected;
+        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         let shown = Shown {
             selected,
-            width: scroll.bounds().size.width,
+            width: current
+                .read(cx)
+                .as_ref()
+                .map_or_else(|| scroll.bounds().size.width, |shown: &Shown| shown.width),
             labels: self.tabs.iter().map(|tab| tab.label.clone()).collect(),
         };
-        let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         if current.read(cx).as_ref() != Some(&shown) {
             current.update(cx, |v, _| *v = Some(shown));
             if !self.wrap && selected < self.tabs.len() {
@@ -1558,7 +1602,7 @@ impl RenderOnce for TabBar {
         let parts = |at| {
             let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s));
             if disabled {
-                super::FrameParts::inert(at, part)
+                super::FrameParts::inert(at, focus_stays_on_selected(r), part)
             } else {
                 super::FrameParts::of(at, part)
             }
@@ -1584,6 +1628,7 @@ impl RenderOnce for TabBar {
         let Ok(bar_line) = line::BarLine::of(r, state, self.pages, cx) else {
             return self.fallback();
         };
+        let kit_line = bar_line.as_ref().and_then(line::KitLine::of);
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
         let opening = match look.border_sides {
             Some([_, right, bottom, left]) if qt_layout && bottom <= px(0.) => {
@@ -1714,7 +1759,6 @@ impl RenderOnce for TabBar {
                 let written = written.get(ix).cloned().flatten();
                 let on_click = self.on_click.clone();
                 let scroll = scroll.clone();
-                let shown = current.clone();
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
                 // so nothing is inset from its bottom side.
@@ -1919,6 +1963,15 @@ impl RenderOnce for TabBar {
                             }
                             .text_color(look.idle_text)
                             .border_color(transparent_black())
+                            // Over the tab's fill, under its parts.
+                            .children(kit_line.clone().map(|line| {
+                                line.part()
+                                    .absolute()
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom))
+                            }))
                         }
                     })
                     .when_some(
@@ -2028,7 +2081,6 @@ impl RenderOnce for TabBar {
                     .when_some(on_click, |tab, on_click| {
                         tab.on_click(move |_, window, cx| {
                             scroll.scroll_to_item(ix);
-                            width_taken(&shown, &scroll, cx);
                             cx.notify(view);
                             on_click(&ix, window, cx)
                         })
@@ -2269,13 +2321,7 @@ impl RenderOnce for TabBar {
                     shown.then(|| buttons.room()),
                     overflowed,
                 );
-                let stepped: Rc<dyn Fn(&mut App)> = {
-                    let (current, scroll) = (current.clone(), scroll.clone());
-                    Rc::new(move |cx: &mut App| {
-                        width_taken(&current, &scroll, cx);
-                        cx.notify(view);
-                    })
-                };
+                let stepped: Rc<dyn Fn(&mut App)> = Rc::new(move |cx: &mut App| cx.notify(view));
                 let element = shown.then(|| {
                     scroll::buttons(buttons, &scroll, total, rtl, disabled, &held, stepped)
                 });
@@ -2304,10 +2350,11 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
         let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
         let line_painter =
-            bar_line.map(|bar_line| line::painter(bar_line, stated_tabs, opening, observer));
+            bar_line.map(|line| line::painter(line, stated_tabs, opening, kit_line, observer));
         div()
             .id(self.id)
             .relative()
@@ -2327,6 +2374,7 @@ impl RenderOnce for TabBar {
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
             .children(overflow_probe)
+            .child(width_check)
             .into_any_element()
     }
 }

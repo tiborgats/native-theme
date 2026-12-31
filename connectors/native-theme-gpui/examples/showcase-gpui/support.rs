@@ -1300,6 +1300,11 @@ pub(crate) fn sample_table_mut(state: &mut SampleTableState) -> &mut SampleTable
     }
 }
 
+/// The Data page's `DataTable`'s disabled row, by its place in the rows as
+/// given (`SampleTableDelegate::unsorted`): the fourth, whose person is
+/// offline.
+pub(crate) const DISABLED_TABLE_ROW: usize = 3;
+
 /// The Data page's `DataTable` rows, and what the table's events said about
 /// them.
 ///
@@ -1453,6 +1458,13 @@ impl SampleTableDelegate {
         }
     }
 
+    /// Whether the row shown at `row_ix` is the disabled one
+    /// ([`DISABLED_TABLE_ROW`]), wherever a sort put it; always `false`
+    /// without the `widgets` feature, whose table knows no disabled row.
+    fn row_off(&self, row_ix: usize) -> bool {
+        cfg!(feature = "widgets") && self.order.get(row_ix) == Some(&DISABLED_TABLE_ROW)
+    }
+
     /// Whether row `row_ix` is the selected row the table paints as one
     /// (`BodyRow::selection_shown`).
     #[cfg(feature = "widgets")]
@@ -1531,6 +1543,11 @@ sample_table_delegate! {
 
     fn rows_count(&self, _cx: &App) -> usize {
         self.rows.len()
+    }
+
+    #[cfg(feature = "widgets")]
+    fn row_disabled(&self, row_ix: usize, _cx: &App) -> bool {
+        self.row_off(row_ix)
     }
 
     /// Upstream asks only for the columns `columns_count` gives it
@@ -1657,6 +1674,7 @@ sample_table_delegate! {
             selected: self.selected_row == Some(row_ix),
             selection_shown: self.selection_shown,
             right_clicked: self.right_clicked_row == Some(row_ix),
+            disabled: self.row_off(row_ix),
             unfocused: self.unfocused(),
         };
         let cells = self.rows.get(row_ix).map(|cells| cells.join(", "));
@@ -1688,10 +1706,13 @@ sample_table_delegate! {
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
-        // `widgets::TableParts`: the selected row's text in
+        // `widgets::TableParts`: the selected row's and column's text in
         // `list.item_label(SELECTED)`, and the grid's line down its right edge.
         #[cfg(feature = "widgets")]
-        let text = self.parts.cell(text, self.row_shown_selected(row_ix));
+        let text = self.parts.cell(
+            text,
+            self.row_shown_selected(row_ix) || self.selected_column == Some(col_ix),
+        );
         text
     }
 }

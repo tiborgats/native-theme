@@ -93,7 +93,10 @@ pub trait TableSource: Sized + 'static {
     /// step over it or stop short of it, it is never made current nor
     /// selected by the mirror, and a press anywhere on it gives the table
     /// the focus and changes neither the current cell nor the selection
-    /// (kde-more.md K274 (6), K275, K277). Where the application draws its
+    /// (kde-more.md K274 (6), K275, K277), under every theme, as
+    /// gpui-component's `List` never selects a disabled item. A range or
+    /// Select All in a table of several selected rows
+    /// (`TableState::multiple`) spans it. Where the application draws its
     /// rows and cells with [`super::TableParts::row`] and
     /// [`super::TableParts::cell`], they draw it as a disabled row
     /// (K275 (1)). It is asked only for a row below
@@ -489,6 +492,8 @@ pub struct TableMirror<S: TableSource> {
     /// The strip of row headers the mirror draws, where a
     /// [`super::TablePlace`] holding a table that selects cells shows one.
     strip: Cell<Option<Strip>>,
+    /// Whether the table selects cells ([`TableMirror::select_cells`]).
+    cells: Cell<bool>,
 }
 
 /// The strip of row headers a [`TableMirror`] draws in a
@@ -581,6 +586,7 @@ impl<S: TableSource> TableMirror<S> {
             wait: None,
             presses: Cell::new(Presses::default()),
             strip: Cell::new(None),
+            cells: Cell::new(false),
         }
     }
 
@@ -1338,6 +1344,85 @@ impl<S: TableSource> TableMirror<S> {
         act
     }
 
+    /// `key` in a table whose keys are component's (`table/state.rs`,
+    /// `TableState::action_select_next` and those beside it), which knows
+    /// no disabled row: where the row it would select is one
+    /// [`TableSource::row_disabled`] names, the next enabled one that way is
+    /// selected in its place, round the end where the table loops
+    /// (`TableState::loop_selection`), as component's `List` steps over a
+    /// disabled item, from a page's or the table's end the nearest one back;
+    /// the selection stays where there is none. Whether it took the key.
+    pub(super) fn stepped_over(
+        table: &mut TableState<Self>,
+        key: CurrentKey,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let selection = table.selection();
+        let (from, col) = match selection {
+            TableSelection::Row(row) => (Some(row), None),
+            TableSelection::Cell(row, col) => (Some(row), Some(col)),
+            _ => (None, None),
+        };
+        let along = matches!(key, CurrentKey::Home | CurrentKey::End);
+        let column = matches!(selection, TableSelection::Column(_));
+        if (col.is_none() && !table.row_selectable) || (along && (col.is_some() || column)) {
+            return false;
+        }
+        let page = match Self::in_view(table, cx) {
+            Some(view) => view.fit,
+            None => table.visible_range().rows().len(),
+        }
+        .max(1);
+        let loops = table.loop_selection;
+        let source = &table.delegate().source;
+        let rows = source.rows_count(cx);
+        let enabled = |row: &usize| !source.row_disabled(*row, cx);
+        let mut way: Box<dyn Iterator<Item = usize>> = match (key, from) {
+            (CurrentKey::Up, Some(at)) => {
+                let round = (at..rows).rev().filter(move |_| loops);
+                Box::new((0..at).rev().chain(round))
+            }
+            (CurrentKey::Down, Some(at)) => {
+                let round = (0..=at).filter(move |_| loops);
+                Box::new((at.saturating_add(1)..rows).chain(round))
+            }
+            (CurrentKey::PageUp, Some(at)) => Box::new(at.saturating_sub(page)..at),
+            (CurrentKey::PageDown, Some(at)) => {
+                let end = at.saturating_add(page).saturating_add(1).min(rows);
+                Box::new((at.saturating_add(1)..end).rev())
+            }
+            (CurrentKey::End, _) => Box::new((0..rows).rev()),
+            (CurrentKey::Up, None) if loops => Box::new((0..rows).rev()),
+            (CurrentKey::PageDown, None) => {
+                let end = page.saturating_add(1).min(rows);
+                Box::new((0..end).rev().chain(end..rows))
+            }
+            (CurrentKey::Up | CurrentKey::Down | CurrentKey::PageUp | CurrentKey::Home, _) => {
+                Box::new(0..rows)
+            }
+            _ => return false,
+        };
+        // With no row selected component may start from one it remembers,
+        // which it tells no one.
+        let first = way.next();
+        let steps = match from {
+            Some(_) => first.is_some_and(|row| !enabled(&row)),
+            None => !(0..rows).all(|row| enabled(&row)),
+        };
+        if !steps {
+            return false;
+        }
+        let to = first.into_iter().chain(way).find(enabled);
+        if let Some(to) = to.filter(|to| Some(*to) != from) {
+            match col {
+                Some(col) => table.set_selected_cell(to, col, cx),
+                None => table.set_selected_row(to, cx),
+            }
+            Self::reveal(table, to, cx);
+        }
+        true
+    }
+
     /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
     pub fn data_table(state: &Entity<TableState<Self>>, cx: &App) -> DataTable<Self> {
         let size = state.read(cx).delegate().source.size(cx);
@@ -1405,6 +1490,13 @@ impl<S: TableSource> TableMirror<S> {
     /// [`super::TablePlace`] holding the table shows, `None` for none.
     pub(super) fn show_strip(&self, strip: Option<Strip>) {
         self.strip.set(strip);
+    }
+
+    /// Whether the table a [`super::TablePlace`] holds selects cells
+    /// (`TableState::cell_selectable`), which the pointer then lights
+    /// ([`super::TableParts::cell`]).
+    pub(super) fn select_cells(&self, cells: bool) {
+        self.cells.set(cells);
     }
 
     /// `row`, the element the source handed for the header or a row, with
@@ -2148,6 +2240,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
+            cells: self.cells.get(),
             scale: Some(window.scale_factor()),
             place,
         };
@@ -2158,19 +2251,29 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             StripRow::Filler
         };
         let row = self.with_strip(row, at, window, cx);
-        if !(disabled && self.held.get()) {
+        if !disabled {
             return row;
         }
         // A press anywhere on a disabled row, its header, its bottom line and
         // the room past its last cell too, is the mirror's, taken before
         // component's row and row header take it: all but one on a scroll
         // bar laid over the row, at its far end or along the table's
-        // bottom, which is the bar's.
+        // bottom, which is the bar's. Where no place moves the current cell
+        // it gives the table the focus alone.
+        let held = self.held.get();
         let table = cx.entity().downgrade();
         row.capture_any_mouse_down(move |event, window, cx| {
             let taken = table.update(cx, |table, cx| {
-                !Self::on_the_bar(table, event.position)
-                    && Self::cell_pressed(table, (row_ix, 0), event, window, cx)
+                if Self::on_the_bar(table, event.position) {
+                    return false;
+                }
+                if held {
+                    return Self::cell_pressed(table, (row_ix, 0), event, window, cx);
+                }
+                if event.button == MouseButton::Left {
+                    table.focus_handle(cx).focus(window, cx);
+                }
+                true
             });
             if taken.unwrap_or(false) && event.button == MouseButton::Left {
                 cx.stop_propagation();
@@ -2260,6 +2363,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             current,
             disabled,
             chosen: selected,
+            cells: self.cells.get(),
             press,
             reach,
             release,

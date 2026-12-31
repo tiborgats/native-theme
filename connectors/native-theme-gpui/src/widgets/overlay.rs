@@ -14,9 +14,9 @@ use std::rc::Rc;
 use gpui::{
     AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Edges, Empty, Entity,
     FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Length,
-    MouseButton, ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size,
+    MouseButton, ParentElement, Pixels, Rems, Render, RenderOnce, ScrollHandle, SharedString, Size,
     StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
-    div, point, prelude::FluentBuilder as _, px, relative,
+    div, point, prelude::FluentBuilder as _, px, relative, rems,
 };
 use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
@@ -33,7 +33,7 @@ use native_theme::{
 
 use centred::{Centred, Centring};
 
-use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height};
+use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
 use super::frame::{Fade, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
@@ -134,14 +134,17 @@ pub(super) struct RoleRow {
     pub(super) reject: Option<usize>,
 }
 
+/// The roles of the two-button form's buttons ([`Dialog::buttons`]).
+const PAIR: [DialogButtonRole; 2] = [DialogButtonRole::Accept, DialogButtonRole::Reject];
+
 impl RoleRow {
     /// The row of buttons of `roles`, in the application's order, as
     /// `dialog` places them: by `DialogWidget::button_places`, the
     /// application's order where it places none (kde-more.md K375, K376).
     /// The default button is what `dialog.default_button` names: none, or the
     /// first of the application's buttons of its role (K374, K377); where
-    /// unstated, the first accepting button in the row's order, as the
-    /// two-button form's accepting button is its default.
+    /// unstated, the first accepting button in the row's order. The
+    /// two-button form's is the one of [`PAIR`]'s.
     pub(super) fn of(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Self {
         let order = dialog
             .button_places(roles)
@@ -187,8 +190,9 @@ impl RoleRow {
 ///   (K942).
 /// * `QDialog` (K234, K585, K932): Enter presses the button or follows the
 ///   link that has the focus where the theme states `button.interaction`,
-///   and where what has the focus takes no Enter it presses the accepting
-///   button, where there is one; Control with Enter accepts from any field.
+///   and where what has the focus takes no Enter it presses the default
+///   button, where there is one; Control with Enter presses the default
+///   button from any field.
 /// * Neither, and the press outside under `QDialog`: as gpui-component's
 ///   dialog, a left press outside the panel rejects it and Enter goes to the
 ///   focused control first, the dialog's `Confirm` where that takes none
@@ -214,8 +218,12 @@ impl Dialog {
         self
     }
 
-    /// Its two buttons, placed as `dialog.button_order` says: `accept`, the
-    /// dialog's default button, and `reject`.
+    /// Its two buttons, placed as `dialog.button_order` says: `accept` and
+    /// `reject`. The default one, drawn apart and pressed by Return and
+    /// Enter where the dialog's keys press one, is what
+    /// `dialog.default_button` names, as in
+    /// [`role_buttons`](Self::role_buttons): none (kde-breeze, K377), or the
+    /// one of its role; where unstated, `accept`.
     #[must_use]
     pub fn buttons(mut self, accept: DialogButton, reject: DialogButton) -> Self {
         self.accept = Some(accept);
@@ -923,9 +931,9 @@ enum DialogRules {
     /// gpui-base `dialog.rs`).
     Kit,
     /// `QDialog` (kde-more.md K234, K584 to K586, K932, K933): the first
-    /// focus on the first control or the accepting button, Control with
-    /// Enter accepting from any field; a press outside, not measured, as
-    /// gpui-base's.
+    /// focus on the first control or the default button, Control with
+    /// Enter pressing that button from any field; a press outside, not
+    /// measured, as gpui-base's.
     QDialog,
     /// `KirigamiDialog`, kde-breeze's (K377, K234, K189): the first focus on
     /// the dialog itself, Enter pressing no button, Tab from the footer's
@@ -990,8 +998,8 @@ fn kept_of(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Kept {
 
 /// Takes the focus from the dialog's own handle `dialog`, where it still is
 /// as the first frame is drawn, to the first control of the Tab order, and
-/// to the accepting button where that control is a push button, as a
-/// `QDialog` does (kde-more.md K234, K932); with no control but the title's
+/// to the default button ([`keys::ACCEPT`]) where that control is a push
+/// button, as a `QDialog` does (kde-more.md K234, K932); with no control but the title's
 /// close button it stays on the dialog. Under Kirigami's rules it stays on
 /// the dialog the first time it opens (K377), and when it opens `again`
 /// goes where the focus was as it last closed (K939): to the Tab stop at the
@@ -1162,8 +1170,8 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// gpui-component. The dialog takes the focus and keeps it within, and gives
 /// it back when it is gone. The focus starts on the first control, the
 /// body's before the dialog's buttons, or, where the theme states
-/// `dialog.interaction` `QDialog`, on the accepting button where that
-/// control is a push button; where it states `KirigamiDialog`, on the dialog
+/// `dialog.interaction` `QDialog`, on the default button, the accepting one
+/// where there is none, where that control is a push button; where it states `KirigamiDialog`, on the dialog
 /// itself the first time it opens, and when it opens again where the focus
 /// was as it last closed: the Tab stop at the same place in the Tab order,
 /// the title's close button or a control of the content, the accepting
@@ -1297,26 +1305,36 @@ fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App)
 /// application gives no name.
 const CLOSE: &str = "Close";
 
+/// The side of gpui-component's close button of a dialog and a sheet, a
+/// small ghost button with an icon alone (`dialog/dialog.rs`, `sheet.rs`;
+/// `button/button.rs`, `RenderOnce for Button`: `size_6`), and its icon's
+/// (`icon.rs`, `RenderOnce for Icon`: `size_3p5`).
+const KIT_CLOSE: [Rems; 2] = [rems(1.5), rems(0.875)];
+
 /// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
 /// (K136, K191), each by its name; where the
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
-/// gpui-component's glyph where it has none of that either. With
-/// `takes_focus` it is a Tab stop, though a toolbar's button is none under
-/// the theme. With `margin` its box is a toolbar's button's, its margin
-/// round it, as Kirigami lays a dialog's close button (kde-more.md K255:
-/// 34 x 34 under kde-breeze, K149); else its frame alone, where the
-/// overlay states its place.
+/// gpui-component's glyph where it has none of that either. A `dialog`'s is
+/// a Tab stop, though a toolbar's button is none under the theme, and its
+/// box is a toolbar's button's, its margin round it, as Kirigami lays it
+/// (kde-more.md K255: 34 x 34 under kde-breeze, K149); another's is its
+/// frame alone, where the overlay states its place. Where the theme states
+/// no room for a toolbar's button ([`roomless`]) its side and its icon's are
+/// gpui-component's, `kit`.
 fn close_button(
     id: &'static str,
     label: Option<SharedString>,
-    takes_focus: bool,
-    margin: bool,
+    dialog: bool,
+    kit: [Rems; 2],
     act: Act,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let size = icon_size(true, window, cx);
+    let kit = ThemeSource::of(cx)
+        .filter(|ThemeSource::Next(r)| roomless(r))
+        .map(|_| kit.map(|size| size.to_pixels(window.rem_size())));
+    let size = kit.map_or_else(|| icon_size(true, window, cx), |[_, icon]| icon);
     let own = on_a_button(ButtonQuery::default(), true, cx);
     let mut named = |name| named_icon(Named::File(ByName(name)), size, own, window, cx);
     let icon = match (named("window-close-symbolic"), named("window-close")) {
@@ -1330,12 +1348,16 @@ fn close_button(
         None => ButtonIcon::from(gpui_component::IconName::Close),
     };
     let button = Button::new(id).toolbar();
-    let button = if margin { button } else { button.bare() };
+    let button = if dialog { button } else { button.bare() };
+    let button = match kit {
+        Some([side, icon]) => button.square(side).icon_sized(icon),
+        None => button,
+    };
     div()
         .flex_none()
         .child(
             button
-                .takes_focus(takes_focus)
+                .takes_focus(dialog)
                 .icon(icon)
                 .accessibility_label(label.unwrap_or(CLOSE.into()))
                 .on_click(move |_, window, cx| act(window, cx)),
@@ -1350,6 +1372,9 @@ fn close_height(window: &Window, cx: &App) -> Option<f32> {
     let size = f32::from(icon_size(true, window, cx));
     let ThemeSource::Next(r) = ThemeSource::of(cx)?;
     ButtonLook::of(r, ButtonQuery::default(), true).ok()?;
+    if roomless(r) {
+        return None;
+    }
     icon_button_height(r, true, false, size)
 }
 
@@ -1455,7 +1480,12 @@ impl DialogLayer {
             .iter()
             .map(|(_, button)| self.act(Some(button), &dialog.on_close))
             .collect();
-        let (accepting, rejecting) = match &row {
+        // The two buttons' default, by its place in `PAIR`; the accepting one
+        // without a theme of the model's.
+        let default = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(RoleRow::of(&r.dialog, &PAIR).default)))
+            .unwrap_or(Some(0));
+        let (entered, rejecting) = match &row {
             Some(row) => {
                 let at = |index: Option<usize>| {
                     index
@@ -1464,10 +1494,18 @@ impl DialogLayer {
                 };
                 (at(row.default), at(row.reject))
             }
-            None => (dialog.accept.as_ref(), dialog.reject.as_ref()),
+            None => {
+                let entered = match default {
+                    Some(0) => dialog.accept.as_ref(),
+                    Some(_) => dialog.reject.as_ref(),
+                    None => None,
+                };
+                (entered, dialog.reject.as_ref())
+            }
         };
-        let accepts = accepting.is_some();
-        let accept = self.act(accepting, &dialog.on_close);
+        let enters = entered.is_some();
+        let enter = self.act(entered, &dialog.on_close);
+        let accept = self.act(dialog.accept.as_ref(), &dialog.on_close);
         let reject = self.act(rejecting, &dialog.on_close);
 
         let edge = window_paddings(window);
@@ -1500,8 +1538,9 @@ impl DialogLayer {
         let panel = Panel {
             look: &look,
             dialog,
-            accept: accept.clone(),
+            accept,
             reject: reject.clone(),
+            default,
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
@@ -1617,10 +1656,10 @@ impl DialogLayer {
             .on_ok(move |_, window, cx| {
                 if rules == DialogRules::Kirigami {
                     // Enter presses no button of Kirigami's dialog (K377).
-                } else if accepts {
-                    accept(window, cx);
+                } else if enters {
+                    enter(window, cx);
                 } else {
-                    // With nothing to accept it is no key of the dialog's.
+                    // With no default button it is no key of the dialog's.
                     cx.propagate();
                 }
                 false
@@ -1712,6 +1751,8 @@ struct Panel<'a> {
     dialog: Dialog,
     accept: Act,
     reject: Act,
+    /// The default one of the two buttons, by its place in [`PAIR`].
+    default: Option<usize>,
     /// The row by roles where the application gave one, with each button's
     /// act in the application's order.
     row: Option<(RoleRow, Vec<Act>)>,
@@ -1778,7 +1819,15 @@ impl Panel<'_> {
                     .tab_group()
                     .tab_index(2)
                     .key_context(keys::CLOSE)
-                    .child(close_button(id, close_label, true, true, act, window, cx))
+                    .child(close_button(
+                        id,
+                        close_label,
+                        true,
+                        KIT_CLOSE,
+                        act,
+                        window,
+                        cx,
+                    ))
             });
             // A title of several lines is as high as gpui lays it; one beside
             // the close button is centred in the button's stated box.
@@ -1855,6 +1904,12 @@ impl Panel<'_> {
         let footer = footer.then(|| {
             let (buttons, align) = match self.row {
                 Some((row, acts)) => {
+                    let accepts = |at: &usize| {
+                        let role = roles.get(*at).map(|(role, _)| *role);
+                        role == Some(DialogButtonRole::Accept)
+                    };
+                    let entered = row.default;
+                    let entered = entered.or_else(|| row.order.iter().copied().find(accepts));
                     let mut roles: Vec<Option<DialogButton>> =
                         roles.into_iter().map(|(_, b)| Some(b)).collect();
                     let buttons = row
@@ -1867,7 +1922,7 @@ impl Panel<'_> {
                             Some(row_button(
                                 ("native-dialog-button", at),
                                 b,
-                                row.default == Some(at),
+                                (entered == Some(at), row.default == Some(at)),
                                 icon,
                                 act,
                                 window,
@@ -1883,7 +1938,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-accept",
                             b,
-                            true,
+                            (self.default != Some(1), self.default == Some(0)),
                             icon,
                             self.accept,
                             window,
@@ -1895,7 +1950,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-reject",
                             b,
-                            false,
+                            (self.default == Some(1), self.default == Some(1)),
                             icon,
                             self.reject,
                             window,
@@ -1970,11 +2025,12 @@ impl Panel<'_> {
     }
 }
 
-/// One of a dialog's buttons.
+/// One of a dialog's buttons: whether it is the one the focus comes back to
+/// ([`keys::ACCEPT`]), and whether it is drawn as the default one.
 fn row_button(
     id: impl Into<gpui::ElementId>,
     button: DialogButton,
-    accept: bool,
+    (accept, default): (bool, bool),
     icon: Option<&'static str>,
     act: Act,
     window: &mut Window,
@@ -1995,7 +2051,7 @@ fn row_button(
         .child(
             Button::new(id)
                 .label(button.label)
-                .default_button(accept)
+                .default_button(default)
                 .when_some(icon, |b, icon| b.icon(icon))
                 .on_click(move |_, window, cx| act(window, cx)),
         )

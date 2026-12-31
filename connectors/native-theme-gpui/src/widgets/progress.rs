@@ -13,7 +13,7 @@ use gpui_base::{
     ProgressTrack, Transition, transition,
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
-use native_theme::WidgetState;
+use native_theme::{Color, WidgetState};
 
 use super::dim::Dim;
 use super::{
@@ -98,17 +98,21 @@ impl ProgressBarLook {
     /// others unstated, states it in a form gpui cannot draw, or gives a
     /// length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
-        Self::at(r, WidgetState::NONE)
+        Self::at(r, WidgetState::NONE, r.colors.window.background)
     }
 
     /// [`ProgressBarLook::of`] with `state`, none or `DISABLED`, added to
-    /// both parts' own.
-    pub(super) fn at(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+    /// both parts' own, on `ground`.
+    pub(super) fn at(
+        r: &native_theme::ResolvedTheme,
+        state: WidgetState,
+        ground: Option<Color>,
+    ) -> Mapped<Self> {
         let p = &r.progress_bar;
         let dim = Dim::of(r);
         let track = dim.part(state, |s| p.track(s));
-        let filled = over_groove(r, state, |s| p.fill(s));
-        let line = over_groove(r, state, |s| p.track(s));
+        let filled = dim.part_over(state, ground, |s| p.fill(s));
+        let line = dim.part_over(state, ground, |s| p.track(s));
         let (border, border_widths) = control_line(&line, "progress_bar.track(NONE).stroke.color")?;
         finite(
             Self::from_reads(&ProgressBarReads {
@@ -169,9 +173,8 @@ impl ValueText {
         };
         Ok(Self {
             font,
-            colour: crate::text_color_of(&label).or_else(|| {
-                crate::text_color_of(body).map(|own| super::colour_at(own, dim.at(state)))
-            }),
+            colour: crate::text_color_of(&label)
+                .or_else(|| crate::text_color_of(body).map(|own| dim.own_label(state, own))),
             gap: p.label_gap.or(r.layout.widget_gap).and_then(length),
             end_inset: p.label_end_inset.and_then(length),
         })
@@ -252,7 +255,9 @@ struct ProgressBarReads {
 /// bar shows no value, as gpui-component's `Progress`. A
 /// disabled bar ([`disabled`](Self::disabled)) asks every part with
 /// `DISABLED`, and `colors.disabled_opacity` dims a part the theme states
-/// no disabled look for.
+/// no disabled look for, the fill and the lines over the
+/// [`backdrop`](Self::backdrop), which no theme can tell: a bar on a card or
+/// in a dialog names it.
 ///
 /// As wide as its container, and at least `min_width`. Without a native
 /// theme it renders gpui-component's `Progress`.
@@ -263,6 +268,7 @@ pub struct ProgressBar {
     loading: bool,
     shows_value: bool,
     disabled: bool,
+    backdrop: Option<Hsla>,
     style: StyleRefinement,
     observer: Option<PartBounds>,
 }
@@ -278,6 +284,7 @@ impl ProgressBar {
             loading: false,
             shows_value: false,
             disabled: false,
+            backdrop: None,
             style: StyleRefinement::default(),
             observer: None,
         }
@@ -296,6 +303,16 @@ impl ProgressBar {
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// The opaque colour under the bar, which a disabled one's fill and
+    /// lines are faded over, as [`Slider::backdrop`](super::Slider::backdrop):
+    /// the card's or the dialog's it stands on; the window's,
+    /// `colors.window.background`, where not given.
+    #[must_use]
+    pub fn backdrop(mut self, backdrop: Hsla) -> Self {
+        self.backdrop = Some(backdrop);
         self
     }
 
@@ -363,7 +380,13 @@ impl RenderOnce for ProgressBar {
         } else {
             WidgetState::NONE
         };
-        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| ProgressBarLook::at(r, state)));
+        let backdrop = self.backdrop.map(|colour| {
+            let gpui::Rgba { r, g, b, a } = colour.into();
+            Color::new(r, g, b, a)
+        });
+        let ground = |r: &native_theme::ResolvedTheme| backdrop.or(r.colors.window.background);
+        let look =
+            ThemeSource::of(cx).and_then(|t| t.look(|r| ProgressBarLook::at(r, state, ground(r))));
         let Some(look) = look else {
             return self.fallback();
         };
@@ -381,9 +404,9 @@ impl RenderOnce for ProgressBar {
         let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let (stated, stripes) = (value_motion(r), Stripes::of(r, state));
+        let (stated, stripes) = (value_motion(r), Stripes::of(r, state, ground(r)));
         let short_fill = r.progress_bar.short_fill;
-        let Ok(frames) = Frames::of(r, &look, state, self.loading) else {
+        let Ok(frames) = Frames::of(r, &look, (state, ground(r)), self.loading) else {
             return self.fallback();
         };
         let motion = cx.theme().motion_tokens();
@@ -581,12 +604,12 @@ struct Frames {
 }
 
 impl Frames {
-    /// The frames at `state`, none or `DISABLED`; the fill's with
-    /// `INDETERMINATE` too where `loading`.
+    /// The frames at `state`, none or `DISABLED`, on `ground`; the fill's
+    /// with `INDETERMINATE` too where `loading`.
     fn of(
         r: &native_theme::ResolvedTheme,
         look: &ProgressBarLook,
-        state: WidgetState,
+        (state, ground): (WidgetState, Option<Color>),
         loading: bool,
     ) -> Mapped<Self> {
         use native_theme::{Corners, PartStated, PartStyle};
@@ -596,7 +619,11 @@ impl Frames {
             part
         };
         let p = &r.progress_bar;
-        let track = rounded(over_groove(r, state, |s| p.track(s)));
+        let dim = Dim::of(r);
+        // What lies over the groove is faded over the ground, not over the
+        // groove, which would show through it, as
+        // `SliderLook::faded_over` fades a rail's fill.
+        let track = rounded(dim.part_over(state, ground, |s| p.track(s)));
         let track = || {
             PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
                 .map(|frame| frame.filled([look.track; 3]))
@@ -606,7 +633,7 @@ impl Frames {
         } else {
             state
         };
-        let fill = rounded(over_groove(r, fill_state, |s| p.fill(s)));
+        let fill = rounded(dim.part_over(fill_state, ground, |s| p.fill(s)));
         let own = fill.stated.contains(PartStated::STROKE);
         let filled = PartFrame::new(&fill, "progress_bar.fill(NONE).stroke.color")?;
         let clear = gpui::transparent_black();
@@ -624,19 +651,6 @@ impl Frames {
             },
         })
     }
-}
-
-/// `part` at `state`, which lies over the bar's groove, as it is drawn: a
-/// disabled one the theme dims is faded over the window's background, not
-/// over the groove, which would show through it, as
-/// [`SliderLook::faded_over`](super::SliderLook::faded_over) fades a rail's
-/// fill.
-fn over_groove(
-    r: &native_theme::ResolvedTheme,
-    state: WidgetState,
-    part: impl Fn(WidgetState) -> native_theme::PartStyle,
-) -> native_theme::PartStyle {
-    Dim::of(r).part_over(state, r.colors.window.background, part)
 }
 
 /// How a known value's fill goes to a new value: over
@@ -686,14 +700,18 @@ impl Stripes {
     /// the theme states no period, one pair moves in gpui-component's
     /// sweep's, [`LOADING_PERIOD`]; where it states 0, they stand still
     /// (Breeze's animation turned off, probe Q5, K492). `state` is none
-    /// or `DISABLED`.
-    fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<Self> {
+    /// or `DISABLED`, a dimmed stripe faded over `ground`.
+    fn of(
+        r: &native_theme::ResolvedTheme,
+        state: WidgetState,
+        ground: Option<Color>,
+    ) -> Option<Self> {
         let p = &r.progress_bar;
         let stripes = p.indeterminate_stripes.as_ref()?;
         let width = length(stripes.width).filter(|width| *width > px(0.))?;
         let dim = Dim::of(r);
         let first = fill(
-            &over_groove(r, WidgetState::INDETERMINATE | state, |s| p.fill(s)),
+            &dim.part_over(WidgetState::INDETERMINATE | state, ground, |s| p.fill(s)),
             "progress_bar.fill(INDETERMINATE).fill",
         )
         .ok()?;
@@ -705,7 +723,7 @@ impl Stripes {
             }
             _ => {
                 let own = crate::hsla(stripes.color);
-                match (dim.at(state), r.colors.window.background) {
+                match (dim.at(state), ground) {
                     (Some(opacity), Some(ground)) => {
                         let ground = crate::hsla(ground);
                         super::faded(ground, ground, own, opacity)

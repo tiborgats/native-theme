@@ -376,6 +376,69 @@ fn a_frame_after_a_step_keeps_the_strip_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(handle.offset(), stepped, "the strip stayed");
 }
 
+/// The first sideways scroll over the strip stays where it left it: no
+/// frame after it takes the strip's width for a changed one and brings the
+/// current tab back.
+#[gpui::test]
+fn a_sideways_scroll_over_the_strip_stays(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let cx = scrolled_tab_window(cx, &handle, |_| {});
+    assert_eq!(handle.offset().x, px(0.), "precondition: at the start");
+    let at = bounds(cx, TAB_STRIP_SELECTOR).center();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(-40.), px(0.))),
+        ..Default::default()
+    });
+    redraw(cx);
+    let scrolled = handle.offset();
+    assert!(scrolled.x < px(0.), "the wheel moved no strip");
+    repaint(cx);
+    repaint(cx);
+    assert_eq!(handle.offset(), scrolled, "the strip jumped back");
+}
+
+/// A bar made narrower by its place alone, its owner drawing nothing anew
+/// for it, shows its current tab again in the frame it asks for itself.
+#[gpui::test]
+fn a_narrower_bar_shows_its_current_tab_unasked(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let width = Rc::new(Cell::new(1200.));
+    let (tracked, laid) = (handle.clone(), width.clone());
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let bar = TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(7)
+                .track_scroll(&tracked);
+            div()
+                .flex_none()
+                .w(px(laid.get()))
+                .child(bar)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    repaint(cx);
+    width.set(180.);
+    // The frame of the change, and the one the bar asks for.
+    repaint(cx);
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    let (tab, strip) = (bounds(cx, "tab7"), bounds(cx, TAB_STRIP_SELECTOR));
+    assert!(
+        tab.right() <= strip.right() + px(0.5),
+        "the current tab ends at {:?}, past the strip's end {:?}",
+        tab.right(),
+        strip.right()
+    );
+}
+
 /// GN-77, GN-81a: the back button while the first tab is current cannot
 /// page, so it is insensitive: under the pointer and pressed it takes none
 /// of the fills an enabled button takes.
@@ -1242,6 +1305,7 @@ fn a_widened_notebook_drops_its_buttons_and_lays_its_padding_again(cx: &mut Test
         "precondition: the tabs overflow 200"
     );
     width.set(2000.0);
+    repaint(cx);
     settle(cx);
     assert!(
         cx.debug_bounds(SCROLL_BACK_SELECTOR).is_none()

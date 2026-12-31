@@ -127,7 +127,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
         ThemeToken::Muted => (
             claim("value", "muted", t.muted, "native-theme-gpui/colors.rs:378"),
             |i| {
-                i.config("model", "none: no platform states a fill for a code block, a key cap or a chat bubble").config("source", "gpui-component's own (gpui-component/theme/default-theme.json, muted.background), what ThemeColor::apply_config gives a theme without the key (gpui-component/theme/schema.rs); an unselected InputToken takes tag.container(NONE)'s fill instead (geometry::input_token)")
+                i.config("model", "none: no platform states a fill for a code block, a key cap or a chat bubble").config("source", "window.frame(normal).fill moved toward colors.window.foreground by gpui-component's own step, the share of the way at which its muted lies between its background and its foreground (gpui-component/theme/default-theme.json, muted.background); an unselected InputToken takes tag.container(NONE)'s fill instead (geometry::input_token)")
             },
         ),
         ThemeToken::MutedForeground => (
@@ -269,7 +269,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/mapping.rs:953",
+                "native-theme-gpui/mapping.rs:993",
             ),
             |i| {
                 i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -280,7 +280,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/mapping.rs:954",
+                "native-theme-gpui/mapping.rs:994",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
@@ -305,7 +305,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/mapping.rs:1000",
+                "native-theme-gpui/mapping.rs:1040",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "the push button's own hovered fill, painted in place of the rest fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -316,7 +316,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/mapping.rs:1001",
+                "native-theme-gpui/mapping.rs:1041",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "the push button's own pressed fill, painted in place of the rest fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -354,7 +354,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_hover",
                 t.button_secondary_hover,
-                "native-theme-gpui/mapping.rs:1002",
+                "native-theme-gpui/mapping.rs:1042",
             ),
             |i| {
                 i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "button_hover's value, the push button's own hovered fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
@@ -365,7 +365,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_active",
                 t.button_secondary_active,
-                "native-theme-gpui/mapping.rs:1003",
+                "native-theme-gpui/mapping.rs:1043",
             ),
             |i| {
                 i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button_active's value, the push button's own pressed fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")

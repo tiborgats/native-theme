@@ -25,12 +25,12 @@ use gpui_component::{
     StyleSized as _, StyledExt as _, ThemeStyled as _,
 };
 use native_theme::{
-    Color, ColorSwatch, Edges, IconStated, ListQuery, MarkShape, PartStated, PartStyle,
+    Color, ColorSwatch, Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle,
     ResolvedTheme, TextStyle, WidgetState,
 };
 
 use super::dim::Dim;
-use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
+use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
 use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
@@ -68,13 +68,15 @@ pub struct DropDownLook {
     pub field: FrameParts,
     /// `combo_box.label(state).color`.
     label: Hsla,
-    /// `combo_box.label(state | HOVER).color`, the label's where unstated.
+    /// `combo_box.label(state | HOVER).color`, the label's where unstated;
+    /// a disabled trigger's keeps its own but under `combo_box.interaction`.
     hover_label: Hsla,
     /// `combo_box.placeholder(state).color` (kde-more.md K820), else
     /// `input.placeholder(state).color`.
     placeholder: Option<Hsla>,
     /// `combo_box.chevron(state).color`; `None` where unstated, for the
-    /// toolkit's `muted_foreground`.
+    /// toolkit's `muted_foreground`, or the label's colour in a disabled
+    /// trigger no opacity dims.
     chevron: Option<Hsla>,
     /// `combo_box.chevron(state | HOVER).color`.
     hover_chevron: Option<Hsla>,
@@ -110,7 +112,7 @@ impl DropDownLook {
     /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        Self::dimmed(r, state, Dim::by(None))
+        Self::dimmed(r, state, Dim::default())
     }
 
     /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
@@ -119,7 +121,8 @@ impl DropDownLook {
         PartFrame::answering("look", &field, "combo_box.field")?;
         let label_at = |s| crate::text_color_of(&dim.text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
-        let hover_label = label_at(state | WidgetState::HOVER).unwrap_or(label);
+        let pointed = under_pointer(state, r.combo_box.interaction.is_some());
+        let hover_label = label_at(pointed).unwrap_or(label);
         let chevron = r.combo_box.chevron(state);
         let (chevron_colour, hover_chevron) = chevron_colours(r, state, dim);
         let size = (chevron.stated.contains(IconStated::SIZE)
@@ -219,6 +222,20 @@ fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle,
     } else {
         (own, "combo_box.item_label")
     }
+}
+
+/// [`row_text`] as a row is lettered in it, before an opacity dims it
+/// ([`Dim::label`]), on the fill it lies on: `list.highlight` in a list of
+/// `colours` whose swatch is stated, else `combo_box.item`.
+fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
+    let (_, home) = row_text(r, state, colours);
+    let item = |s| match swatch_of(r, colours) {
+        Some(_) => r.list.highlight(ListQuery::new(s)),
+        None => r.combo_box.item(s),
+    };
+    let panel = super::dim::ground_of(r, [panel_part(r).0]);
+    let dim = Dim::of(r).on(state, panel, item);
+    (dim.label(state, |s| row_text(r, s, colours).0), home)
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its
@@ -1260,7 +1277,8 @@ impl DropRow {
     /// pointer's row, laid `highlight_margin` inside it, the content over it
     /// in `list.item_label`'s font and colour. A disabled row is never the
     /// current one, and a held button changes nothing on it (kde-more.md
-    /// K213, K214). Where gpui cannot draw the highlight the content lies in
+    /// K213, K214); where the theme states no `list.interaction` it does not
+    /// answer the pointer. Where gpui cannot draw the highlight the content lies in
     /// a [`ListRow`], gpui-component's then.
     fn coloured(self, r: &ResolvedTheme, swatch: ColorSwatch, window: &Window) -> AnyElement {
         let height = row_height(r, true).map(px).unwrap_or_else(|| {
@@ -1272,16 +1290,12 @@ impl DropRow {
             (false, true) => WidgetState::SELECTED,
             (false, false) => WidgetState::NONE,
         };
-        let held = if self.disabled {
-            WidgetState::HOVER
-        } else {
-            WidgetState::HOVER | WidgetState::PRESSED
-        };
+        let answers = r.list.interaction.is_some();
         let part = |s: WidgetState| r.list.highlight(ListQuery::new(s));
-        let highlight = FrameParts {
-            rest: part(state),
-            hovered: part(state | WidgetState::HOVER),
-            pressed: part(state | held),
+        let highlight = if self.disabled {
+            FrameParts::inert(state, answers, part)
+        } else {
+            FrameParts::pointed(state, part)
         };
         let pointer = FramePointer::through_keys();
         let margin = swatch.highlight_margin;
@@ -1295,13 +1309,13 @@ impl DropRow {
                 .child(div().w_full().h(height).child(self.content))
                 .into_any_element();
         };
-        let (text, home) = row_text(r, state, true);
+        let (text, home) = row_label(r, state, true);
         let label = match LabelFont::of(&text, r.typography.line_height_multiplier, home) {
             Ok(font) => font.text(),
             Err(_) => div(),
         };
         let label = at_opacity(label, item_opacity(r, state, |s| row_text(r, s, true).0));
-        let (hovered, _) = row_text(r, state | WidgetState::HOVER, true);
+        let (hovered, _) = row_label(r, under_pointer(state, answers), true);
         let selector = self.id.to_string();
         div()
             .id(self.id)
@@ -1409,7 +1423,7 @@ impl DropRow {
                 .child(self.content)
                 .into_any_element();
         };
-        let (text, home) = row_text(r, state, self.swatch);
+        let (text, home) = row_label(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
         let colour = crate::text_color_of(&text);
         // The check mark is lettered as the row's text and dims with it.
@@ -2020,7 +2034,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   `combo_box.arrow_area_width` is
 ///   stated, the arrow's column lies `combo_box.edit_arrow_inset` from the
 ///   trailing edge (K250), else at the line's inner edge, the field's
-///   trailing padding between it and the text (K45).
+///   trailing padding between it and the text (K45); without a column the
+///   arrow is the field's last content, inside that padding, as a
+///   [`DropDown`]'s.
 /// * **Width:** where the application gives it none and the theme states
 ///   `combo_box.text_end_room`, `input.field`'s line and padding on the
 ///   leading side, the widest text in `input.text`'s font, as a
@@ -2029,8 +2045,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
 ///   the pointer on the column alone; its colour, where unstated, the
-///   field's text's (K160). `marks.arrow` at its size and stroke, else
-///   component's chevron. A press on the column opens or closes the list.
+///   field's text's (K160). `marks.arrow` at its size and stroke, each
+///   `combo_box.chevron`'s where unstated, else component's chevron. A
+///   press on the column opens or closes the list.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
 ///   the row's title and gives the field the focus back.
 /// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
@@ -2144,35 +2161,38 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         // Component fades its own field's suffix.
         let framed = theme.is_some_and(|r| super::TextField::frames(r, false));
-        let dim = Dim::by(
-            theme
-                .and_then(|r| r.input.disabled_opacity)
-                .filter(|_| framed),
-        );
+        let dim = theme
+            .filter(|_| framed)
+            .map(|r| Dim::by(r, r.input.disabled_opacity))
+            .unwrap_or_default();
         let arrow = edit_arrow(theme, at, dim, &id, cx);
         let column = theme.and_then(|r| {
             r.combo_box
                 .arrow_area_width
                 .filter(|w| w.is_finite() && *w >= 0.0)
         });
-        // The trailing padding, and the column's distance from the trailing
+        // The trailing padding, and the arrow's distance from the trailing
         // edge, which the frame lays out no room for: `edit_arrow_inset`
-        // (K250), else the line's part inside the field on that side.
+        // (K250), else the line's part inside the field on that side, and
+        // the padding where the theme states no column, the arrow then the
+        // field's last content, as a plain drop-down's ([`themed`]).
         let (trail, band) = theme
             .map(|r| {
                 let rest = r.input.field(WidgetState::NONE);
-                let padding = crate::padding_of(&rest);
-                let bands = inside(&rest, "input.field");
-                let (trail, band) = if rtl {
-                    (padding[3].unwrap_or_default(), bands[3])
-                } else {
-                    (padding[1].unwrap_or_default(), bands[1])
-                };
+                let side = if rtl { 3 } else { 1 };
+                let at = |sides: [Option<f32>; 4]| sides.into_iter().nth(side).flatten();
+                let padding = at(crate::padding_of(&rest));
+                let band = at(inside(&rest, "input.field").map(Some)).unwrap_or_default();
                 let inset = r
                     .combo_box
                     .edit_arrow_inset
                     .filter(|inset| inset.is_finite() && *inset >= 0.0);
-                (trail, inset.unwrap_or(band))
+                let within = if framed && column.is_none() {
+                    band + padding.unwrap_or(f32::from(Size::Medium.input_px()))
+                } else {
+                    band
+                };
+                (padding.unwrap_or_default(), inset.unwrap_or(within))
             })
             .unwrap_or_default();
         let toggle = state.clone();
@@ -2221,13 +2241,11 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // component's suffix keeps its own end padding and fades a second
         // time where the field is disabled (input.rs, `Input::render`).
         let field = if framed {
-            let field = field.when(column.is_some(), |input| {
-                if rtl {
-                    input.pl(px(0.))
-                } else {
-                    input.pr(px(0.))
-                }
-            });
+            let field = if rtl {
+                field.pl(px(0.))
+            } else {
+                field.pr(px(0.))
+            };
             super::TextField::input(&input, field).trailing(suffix)
         } else {
             super::TextField::input(&input, field.suffix(suffix))
@@ -2340,16 +2358,21 @@ fn edit_arrow(
             .or_else(|| text(s).map(|text| crate::at_icon_opacity(&icon, text)))
     };
     let chevron = r.combo_box.edit_chevron(at);
-    let size = (chevron.stated.contains(IconStated::SIZE)
-        && chevron.size.is_finite()
-        && chevron.size > 0.0)
-        .then_some(chevron.size);
-    let stroke = chevron
-        .stated
-        .contains(IconStated::STROKE_WIDTH)
-        .then_some(chevron.stroke_width)
-        .flatten()
-        .filter(|w| w.is_finite() && *w > 0.0);
+    // The plain box's arrow's, where this one's is unstated.
+    let plain = r.combo_box.chevron(at);
+    let size_of = |icon: &IconStyle| {
+        (icon.stated.contains(IconStated::SIZE) && icon.size.is_finite() && icon.size > 0.0)
+            .then_some(icon.size)
+    };
+    let stroke_of = |icon: &IconStyle| {
+        icon.stated
+            .contains(IconStated::STROKE_WIDTH)
+            .then_some(icon.stroke_width)
+            .flatten()
+            .filter(|w| w.is_finite() && *w > 0.0)
+    };
+    let size = size_of(&chevron).or(size_of(&plain));
+    let stroke = stroke_of(&chevron).or(stroke_of(&plain));
     let mark = match (r.marks.arrow.as_ref(), size, stroke) {
         (Some(mark), Some(size), Some(stroke)) => {
             Some(Mark::in_text_colour(mark, px(size), px(stroke)))
@@ -2379,9 +2402,7 @@ fn edit_arrow(
     }
     let disabled = at.contains(WidgetState::DISABLED);
     column
-        .text_color(
-            colour(at).unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
-        )
+        .text_color(colour(at).unwrap_or_else(|| dim.own_label(at, cx.theme().muted_foreground)))
         .when(!disabled, |c| {
             c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
                 c.hover(move |s| s.text_color(hover))
@@ -2886,7 +2907,7 @@ fn themed(
         )
     });
     let disabled = at.contains(WidgetState::DISABLED);
-    let dim = Dim::by(r.combo_box.disabled_opacity);
+    let dim = Dim::by(r, r.combo_box.disabled_opacity);
     let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
@@ -2957,10 +2978,11 @@ fn themed(
         .flex_none()
         .items_center()
         .justify_center()
-        .text_color(
-            look.chevron
-                .unwrap_or_else(|| colour_at(cx.theme().muted_foreground, dim.at(at))),
-        )
+        .text_color(look.chevron.unwrap_or_else(|| match dim.at(at) {
+            // Dimmed by its colours alone: the disabled label's.
+            None if disabled => look.label,
+            by => colour_at(cx.theme().muted_foreground, by),
+        }))
         .when(!disabled, |a| {
             a.when_some(look.hover_chevron, |a, c| {
                 a.group_hover(GROUP, move |s| s.text_color(c))

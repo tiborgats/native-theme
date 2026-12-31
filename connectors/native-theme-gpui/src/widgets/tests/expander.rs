@@ -300,6 +300,97 @@ fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) 
     }
 }
 
+/// Under every preset a title row's fill, and an item's under it, is
+/// rounded as the frame round it is inside its line, where it meets the
+/// frame's corners: the first item's upper ones and a closed last item's
+/// lower ones in one frame, all of a closed item's in its own; at rest,
+/// under the pointer, pressed and disabled.
+#[gpui::test]
+fn an_items_fills_keep_inside_the_frames_corners(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    let mut read = 0;
+    for &preset in Preset::ALL {
+        for (ctx, disabled) in [ThemeContext::light(), ThemeContext::dark()]
+            .into_iter()
+            .flat_map(|ctx| [(ctx.clone(), false), (ctx, true)])
+        {
+            let r = preset_resolved(preset, &ctx);
+            let e = &r.expander;
+            if e.frame_enabled == Some(false) {
+                continue;
+            }
+            let own = e.frame_enabled == Some(true);
+            let laid: Laid = Rc::default();
+            let kept = laid.clone();
+            let mut app = cx.clone();
+            app.update(|cx| cx.set_reduce_motion(true));
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    Expander::new("expander")
+                        .parts(keeping(&kept))
+                        .disabled(disabled)
+                        .item(ExpanderItem::new("Open").open(true).child("Content"))
+                        .item(ExpanderItem::new("Closed").child("Content"))
+                        .into_any_element()
+                }),
+            );
+            cx.simulate_scale_factor_change(1.0);
+            redraw(cx);
+            let radius = crate::radius_of(&e.container(WidgetState::NONE)).map_or_else(
+                || cx.update(|_, cx| gpui_component::Theme::global(cx).radius_lg),
+                px,
+            );
+            // The least of an inner corner: the line is no wider than 1 at 1.
+            let inner = f32::from(radius) - 1.0;
+            for (ix, pressed) in [(0, false), (1, false), (0, true), (1, true)] {
+                let header = laid_at(&laid, Part::ExpanderHeader(ix)).scale(1.0);
+                let item = laid_at(&laid, Part::ExpanderItem(ix)).scale(1.0);
+                let at = laid_at(&laid, Part::ExpanderHeader(ix)).center();
+                cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+                if pressed {
+                    let left = gpui::MouseButton::Left;
+                    cx.simulate_mouse_down(at, left, gpui::Modifiers::default());
+                }
+                repaint(cx);
+                let fills: Vec<_> = cx.update(|window, _| {
+                    scene_quads(window)
+                        .into_iter()
+                        .filter(|q| q.background.as_solid().is_some_and(|c| c.a > 0.0))
+                        .filter(|q| q.bounds.size.width.0 >= header.size.width.0 - 4.0)
+                        .filter(|q| {
+                            let (top, bottom) = (q.bounds.top().0, q.bounds.bottom().0);
+                            top >= item.top().0 - 0.01 && bottom <= item.bottom().0 + 0.01
+                        })
+                        .collect()
+                });
+                let what = format!("{preset:?} {:?}, {ix}, {pressed}, {disabled}", ctx.scheme);
+                for q in fills {
+                    read += 1;
+                    let c = q.corner_radii;
+                    if (own || ix == 0) && q.bounds.top().0 <= item.top().0 + 1.01 {
+                        let least = c.top_left.0.min(c.top_right.0);
+                        assert!(least >= inner - 0.01, "{what}: {c:?}, not {inner}");
+                    }
+                    if ix == 1 && q.bounds.bottom().0 >= item.bottom().0 - 1.01 {
+                        let least = c.bottom_left.0.min(c.bottom_right.0);
+                        assert!(least >= inner - 0.01, "{what}: {c:?}, not {inner}");
+                    }
+                }
+                if pressed {
+                    // Off the row, so that no item turns.
+                    let off = gpui::point(px(0.), px(0.));
+                    cx.simulate_mouse_move(off, None, gpui::Modifiers::default());
+                    let left = gpui::MouseButton::Left;
+                    cx.simulate_mouse_up(off, left, gpui::Modifiers::default());
+                }
+            }
+        }
+    }
+    assert!(read > 0, "no fill was read");
+}
+
 /// The arrow stands on the side the theme states: before its title where
 /// it leads (kde-breeze), after it where it trails, the start and the end
 /// swapped right to left.

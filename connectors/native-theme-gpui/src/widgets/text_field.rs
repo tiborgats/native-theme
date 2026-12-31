@@ -404,34 +404,75 @@ fn doubled(colour: Hsla) -> Hsla {
     }
 }
 
-/// An application's decoration in a disabled field, dimmed by `opacity`; its
-/// letters' colour at twice that, the one gpui-base halves. gpui lays a
-/// letters' colour below full alpha over the field's own
-/// (`TextStyle::highlight`), so where twice `opacity` is below it the
-/// decoration fades out instead; a colour the application gave translucent
-/// lies over the field's disabled one, which is dimmed already.
-fn dimmed_decoration(mut decoration: TextDecoration, opacity: f32) -> TextDecoration {
+/// A disabled field's decorations, an application's and the selected text's,
+/// dimmed by `opacity`; their letters' colour at twice that, the one
+/// gpui-base halves. gpui lays a letters' colour below full alpha over the
+/// field's own (`TextStyle::highlight`), so where twice `opacity` is below
+/// it the text they cover fades out instead ([`dimming_fades`]); a colour
+/// the application gave translucent lies over the field's disabled one,
+/// which is dimmed already.
+fn dimmed_decorations(mut decorations: Vec<TextDecoration>, opacity: f32) -> Vec<TextDecoration> {
     let at = |colour: Hsla| colour.opacity(opacity);
-    let style = &mut decoration.style;
-    if let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0) {
-        let shown = doubled(at(*colour));
-        if shown.a >= 1.0 {
-            *colour = shown;
-        } else {
-            style.fade_out = Some(match style.fade_out {
-                Some(faded) => 1.0 - (1.0 - faded) * shown.a,
-                None => 1.0 - shown.a,
-            });
+    let share = 2.0 * opacity;
+    let fades = if share < 1.0 {
+        dimming_fades(&decorations, share)
+    } else {
+        Vec::new()
+    };
+    for TextDecoration { style, .. } in &mut decorations {
+        if share < 1.0 {
+            style.fade_out = None;
+        } else if let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0) {
+            *colour = doubled(at(*colour));
+        }
+        style.background_color = style.background_color.map(at);
+        if let Some(line) = style.underline.as_mut() {
+            line.color = line.color.map(at);
+        }
+        if let Some(line) = style.strikethrough.as_mut() {
+            line.color = line.color.map(at);
         }
     }
-    style.background_color = style.background_color.map(at);
-    if let Some(line) = style.underline.as_mut() {
-        line.color = line.color.map(at);
-    }
-    if let Some(line) = style.strikethrough.as_mut() {
-        line.color = line.color.map(at);
-    }
-    decoration
+    decorations.extend(fades);
+    decorations
+}
+
+/// What fades the text `decorations` cover out to `share` of its colour
+/// where one of them letters it, on top of what the decorations fade it
+/// themselves, each stretch once: gpui joins the fades of two decorations
+/// over one text (`HighlightStyle::highlight`), which would dim it twice.
+fn dimming_fades(decorations: &[TextDecoration], share: f32) -> Vec<TextDecoration> {
+    let mut ends: Vec<usize> = decorations
+        .iter()
+        .flat_map(|decoration| [decoration.range.start, decoration.range.end])
+        .collect();
+    ends.sort_unstable();
+    ends.dedup();
+    let stretches = ends.iter().zip(ends.iter().skip(1));
+    stretches
+        .filter_map(|(&start, &end)| {
+            let over = decorations
+                .iter()
+                .filter(|over| over.range.start <= start && over.range.end >= end)
+                .map(|over| over.style);
+            let lettered = over
+                .clone()
+                .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
+            let own = over
+                .fold(HighlightStyle::default(), HighlightStyle::highlight)
+                .fade_out;
+            let faded = match (lettered, own) {
+                (true, Some(faded)) => 1.0 - (1.0 - faded) * share,
+                (true, None) => 1.0 - share,
+                (false, own) => own?,
+            };
+            let style = HighlightStyle {
+                fade_out: Some(faded),
+                ..HighlightStyle::default()
+            };
+            Some(TextDecoration::new(start..end, style))
+        })
+        .collect()
 }
 
 /// Which field's parts a frame and its letters are read from.
@@ -477,15 +518,31 @@ impl Kind {
 
     /// What dims a disabled field's parts.
     fn dim(self, r: &ResolvedTheme) -> Dim {
-        Dim::by(match self {
+        let opacity = match self {
             Self::Line => r.input.disabled_opacity,
             Self::Area => r.text_area.disabled_opacity,
-        })
+        };
+        Dim::by(r, opacity)
     }
 
     /// [`Self::part`] as it is drawn.
     fn drawn(self, r: &ResolvedTheme, state: WidgetState) -> PartStyle {
         self.dim(r).part(state, |s| self.part(r, s))
+    }
+
+    /// The frame's looks at `state` and the fades between them; a disabled
+    /// field's stays at rest but where the theme states how fields behave
+    /// (`input.interaction`), as gpui-component's `Input` has no hovered
+    /// look.
+    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
+        let part = |s| self.drawn(r, s);
+        if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
+            return (FrameParts::inert(state, false, part), None);
+        }
+        (
+            FrameParts::of(state, part),
+            Fading::of(r, state, move |r, s| self.drawn(r, s)),
+        )
     }
 
     /// [`Self::text`]'s colour as it is drawn.
@@ -565,16 +622,23 @@ impl Letters {
         }
     }
 
-    /// The decoration that letters the selected text, `range`.
-    fn selection(&self, range: std::ops::Range<usize>) -> TextDecoration {
-        let style = HighlightStyle {
-            color: Some(self.selected),
-            ..HighlightStyle::default()
-        };
-        let decoration = TextDecoration::new(range, style);
+    /// `own`, the application's decorations, and the one that letters the
+    /// selected text, `selected`, over them.
+    fn decorations(
+        &self,
+        mut own: Vec<TextDecoration>,
+        selected: Option<std::ops::Range<usize>>,
+    ) -> Vec<TextDecoration> {
+        own.extend(selected.map(|range| {
+            let style = HighlightStyle {
+                color: Some(self.selected),
+                ..HighlightStyle::default()
+            };
+            TextDecoration::new(range, style)
+        }));
         match self.dim {
-            Some(opacity) => dimmed_decoration(decoration, opacity),
-            None => decoration,
+            Some(opacity) => dimmed_decorations(own, opacity),
+            None => own,
         }
     }
 
@@ -734,7 +798,7 @@ impl Steps {
             // rest does not answer the pointer on its label.
             let text = || {
                 let at = (state | extra) & WidgetState::DISABLED;
-                let dim = Dim::by(r.button.disabled_opacity);
+                let dim = Dim::by(r, r.button.disabled_opacity);
                 crate::text_color_of(&dim.text(at, |s| r.button.label(s)))
             };
             icon.stated
@@ -1756,14 +1820,11 @@ fn layered<S: FieldState>(
     if !kind.frames(r) {
         return build(None);
     }
-    let Ok(frame) = PartFrame::answering(
-        (id.clone(), "field"),
-        &FrameParts::of(at, |s| kind.drawn(r, s)),
-        kind.home(),
-    ) else {
+    let (parts, fading) = kind.looks(r, at);
+    let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
-    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s)));
+    let frame = frame.fading(fading);
     let edit_focus = r.combo_box.edit_focus.as_ref().filter(|_| edit);
     let ring: Option<FocusRing> = seen.and_then(|by_key| match edit_focus {
         Some(focus) => theme.ring(
@@ -1806,13 +1867,7 @@ fn layered<S: FieldState>(
         style.muted_foreground = gpui::transparent_black();
         (placeholder, if off { colour.opacity(0.5) } else { colour })
     });
-    let mut decorations = own.decorations;
-    if let Some(opacity) = kind.dim(r).at(at) {
-        decorations = decorations
-            .into_iter()
-            .map(|decoration| dimmed_decoration(decoration, opacity))
-            .collect();
-    }
+    let decorations = own.decorations;
     let field = build(Some(&letters));
     let released = state.downgrade();
     let state = state.clone();
@@ -1824,12 +1879,10 @@ fn layered<S: FieldState>(
                 // handler on every frame (input.rs, `Input::render`).
                 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
                 s.menu_on_right_click(menu_handler);
-                let mut all = decorations;
                 let range = s.selected();
-                if s.selection_focused(window, cx) && !range.is_empty() {
-                    all.push(letters.selection(range));
-                }
-                s.decorate(all, cx);
+                let selected = Some(range)
+                    .filter(|range| s.selection_focused(window, cx) && !range.is_empty());
+                s.decorate(letters.decorations(decorations, selected), cx);
             });
         },
         |_, (), _, _| {},
@@ -1929,10 +1982,10 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let parts = FrameParts::of(at, |s| kind.drawn(r, s));
+    let (parts, fading) = kind.looks(r, at);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
-        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.drawn(r, s))));
+        .map(|frame| frame.fading(fading));
     let (Some(frame), Ok(refinement)) =
         (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
     else {

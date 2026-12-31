@@ -13,7 +13,7 @@ use gpui::{
 use gpui_base::{Toggle, ToggleGroup};
 use gpui_component::ActiveTheme as _;
 use native_theme::{
-    CornerRadius, Corners, Direction, PartStated, PartStyle, StyleQuery, WidgetState,
+    CornerRadius, Corners, Direction, PartStated, PartStyle, Stroke, StyleQuery, WidgetState,
 };
 
 use super::dim::Dim;
@@ -104,8 +104,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
 /// the pointer's `HOVER` and `PRESSED`) and its position in the row
 /// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
-/// fade. Where the theme states no corners there, an end segment's outer
-/// corners are concentric with the track ([`SegmentedLook::segment_corners`]).
+/// fade; no line in a track the theme outlines. Where the theme states no
+/// corners there, an end segment's outer corners are concentric with the
+/// track ([`SegmentedLook::segment_corners`]).
 /// The label is `segmented_control.label` at the segment's state, in its
 /// font where gpui can letter it, else gpui-component's `text_sm`
 /// ([`SEGMENT_LABEL_SIZE`]); the segment is padded by its stated padding
@@ -114,7 +115,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// ([`SEGMENT_HEIGHT`] where unstated). A disabled segment's parts, and a
 /// disabled control's track and lines too, are each dimmed once by
 /// `segmented_control.disabled_opacity` where the theme states no other look
-/// for them at `DISABLED`.
+/// for them at `DISABLED`. A disabled segment answers the pointer only where
+/// the theme states `button.interaction`, as gpui-component's takes no
+/// hover.
 ///
 /// **Row.** Neighbours lie `segment_gap` apart, a negative gap their overlap
 /// (KDE: their lines share a column, kde-more.md K19); where it is unstated
@@ -328,7 +331,7 @@ impl RenderOnce for SegmentedControl {
         let ThemeSource::Next(r) = theme;
         let t = cx.theme();
         let look = SegmentedLook::of(r);
-        let dim = Dim::by(r.segmented_control.disabled_opacity);
+        let dim = Dim::by(r, r.segmented_control.disabled_opacity);
         let whole = if self.disabled {
             WidgetState::DISABLED
         } else {
@@ -350,28 +353,40 @@ impl RenderOnce for SegmentedControl {
                 let corners = look.segment_corners(f32::from(radius), ix, count, rem);
                 let at = position(ix, count);
                 let stated = |s: WidgetState| {
-                    with_corners(
-                        r.segmented_control.segment(StyleQuery::new(s).position(at)),
-                        corners,
-                    )
+                    let mut part = r.segmented_control.segment(StyleQuery::new(s).position(at));
+                    // One outline: the control's own, where it has one.
+                    if look.frame.is_some_and(|(_, width)| width > 0.0) {
+                        part.stroke = Stroke::None;
+                    }
+                    with_corners(part, corners)
                 };
                 let part = |s: WidgetState| dim.part(s, stated);
-                let label = |s: WidgetState| dim.text(s, |s| r.segmented_control.label(s));
-                let parts = FrameParts::of(state, part);
+                let own_text = |s: WidgetState| {
+                    if s.contains(WidgetState::SELECTED) {
+                        look.selected_text.unwrap_or(t.tab_active_foreground)
+                    } else {
+                        look.text.unwrap_or(t.tab_foreground)
+                    }
+                };
+                let track = super::dim::ground_of(r, [r.segmented_control.track(whole)]);
+                let dimmed = |s: WidgetState| dim.on(s, track, stated);
+                let label = |s: WidgetState| dimmed(s).text(s, |s| r.segmented_control.label(s));
+                // Under Qt's buttons a disabled segment answers the pointer
+                // as they do; elsewhere not, as gpui-component's disabled tab.
+                let parts = if state.contains(WidgetState::DISABLED) && !qt {
+                    FrameParts::inert(state, false, part)
+                } else {
+                    FrameParts::of(state, part)
+                };
                 let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
-                let selected_or = |own: Option<Hsla>, upstream: Hsla| {
-                    colour_at(own.unwrap_or(upstream), dim.at(state))
-                };
-                let text = crate::text_color_of(&label(state)).unwrap_or(
-                    if state.contains(WidgetState::SELECTED) {
-                        selected_or(look.selected_text, t.tab_active_foreground)
-                    } else {
-                        selected_or(look.text, t.tab_foreground)
-                    },
-                );
+                let own_label = |own: Hsla| dimmed(state).own_label(state, own);
+                let text =
+                    crate::text_color_of(&label(state)).unwrap_or(own_label(own_text(state)));
                 let hover_text = crate::state_text_color_of(&label(state | WidgetState::HOVER))
-                    .unwrap_or(selected_or(look.hover_text, t.tab_active_foreground));
+                    .unwrap_or(own_label(
+                        look.hover_text.unwrap_or(t.tab_active_foreground),
+                    ));
                 Drawn {
                     parts,
                     held,

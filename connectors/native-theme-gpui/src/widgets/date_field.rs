@@ -37,6 +37,10 @@ use super::{
 };
 use crate::{Mapped, Unmapped};
 
+/// gpui-component's `gap_3` between the parts of its date picker's popup
+/// (`time/date_picker.rs`, `DatePicker`).
+const KIT_GAP: gpui::Rems = gpui::rems(0.75);
+
 /// KDE's date table, whose numbers core states by its methods: the
 /// navigation row's group gap, the names' and today's weights, the line
 /// under the names and the cell's text room (kde-more.md K133, K187, K242).
@@ -1139,6 +1143,11 @@ struct CalendarLook {
     /// device column ([`names_end`]) and below 1 its cells as Qt lays them
     /// ([`names_below_one`]); else gpui-component's for these.
     kdate: bool,
+    /// The space between two controls of a row and over the bottom row:
+    /// none in KDE's date table, whose adjoin (kde-more.md K187), else
+    /// `layout.widget_gap`, and gpui-component's between the parts of its
+    /// date picker's popup where unstated ([`KIT_GAP`]).
+    gap: Pixels,
     names_ground: Option<Hsla>,
     names: Hsla,
     line: Hsla,
@@ -1407,6 +1416,14 @@ impl CalendarLook {
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
         Ok(Self {
             kdate,
+            gap: if kdate {
+                px(0.)
+            } else {
+                r.layout
+                    .widget_gap
+                    .and_then(super::length)
+                    .unwrap_or(kit.gap)
+            },
             names_ground: if kdate {
                 ground(window.background)
             } else {
@@ -1472,6 +1489,7 @@ impl CalendarLook {
         };
         Self {
             kdate: false,
+            gap: KIT_GAP.to_pixels(window.rem_size()),
             names_ground: None,
             names: t.muted_foreground,
             line: gpui::transparent_black(),
@@ -1526,8 +1544,13 @@ impl CalendarLook {
 ///   are gpui-component's calendar's: the names in its muted colour on no
 ///   ground and no line, the other months' days muted, today on `accent`.
 /// * **Bottom row:** today by the icon `go-jump-today` (no button where the
-///   icon theme has none; the N key goes there too), the date to type, and
-///   the year's ISO weeks.
+///   icon theme has none; the N key goes there too), the date to type, as
+///   high as `geometry::input` makes a field, and the year's ISO weeks.
+///
+/// The controls of both rows, and the bottom row and the grid, stand
+/// `layout.widget_gap` apart, gpui-component's date picker's `gap_3` where
+/// unstated; in KDE's date table they adjoin but for the space between the
+/// top row's groups (kde-more.md K187).
 ///
 /// Without a theme, and where it states what gpui cannot draw, its parts
 /// are gpui-component's.
@@ -1736,7 +1759,7 @@ fn calendar(
         .unwrap_or(kit);
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
-    let bottom = bottom(state, window, cx).into_any_element();
+    let bottom = bottom(state, look.gap, window, cx).into_any_element();
     let inside = state.read(cx).inside.clone();
     div()
         .flex()
@@ -1972,17 +1995,21 @@ fn navigation(
         )
         .children(field);
 
-    let group = || div().flex().flex_row_dir(cx).flex_none().items_center();
+    let gap = look.gap;
+    let group = || {
+        let group = div().flex().flex_row_dir(cx).flex_none().items_center();
+        group.gap(gap)
+    };
     div()
         .flex()
         .flex_row_dir(cx)
         .items_center()
-        // gpui-base's calendar spreads its header's items over the row with
-        // no gap (`Calendar`'s `justify_between`).
+        // gpui-base's calendar spreads its header's items over the row
+        // (`Calendar`'s `justify_between`).
         .when(look.kdate, |row| {
             row.justify_center().gap(px(KDATE.group_gap()))
         })
-        .when(!look.kdate, |row| row.justify_between())
+        .when(!look.kdate, |row| row.justify_between().gap(gap))
         // A press on an arrow, the month or the year gives no control the
         // focus, as KDatePicker's (kde-more.md K330); without this the
         // calendar's focus trap would take it, as the buttons refuse it. A
@@ -2405,9 +2432,10 @@ impl Day {
     }
 }
 
-/// The bottom row.
+/// The bottom row, `gap` between its controls and over it.
 fn bottom(
     state: &Entity<DateFieldState>,
+    gap: Pixels,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
@@ -2430,17 +2458,26 @@ fn bottom(
     let s = state.read(cx);
     let (line, weeks) = (s.line.clone(), s.weeks.clone());
     let state = state.clone();
+    // As high as the theme's field, as the week's drop-down beside it is.
+    let refinement =
+        ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
+    let input = Input::new(&line).when_some(refinement.as_ref(), |mut input, style| {
+        gpui::Refineable::refine(input.style(), style);
+        input
+    });
     div()
         .flex()
         .flex_row_dir(cx)
         .items_center()
+        .gap(gap)
+        .mt(gap)
         .children(today)
         .child(
             div()
                 .debug_selector(|| "native-date-line".into())
                 .flex_1()
                 .min_w_0()
-                .child(TextField::input(&line, Input::new(&line))),
+                .child(TextField::input(&line, input)),
         )
         .child(
             div().flex_none().child(

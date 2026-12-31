@@ -87,10 +87,13 @@ fn adwaita() -> ResolvedTheme {
 }
 
 /// kde-breeze's look with Qt Widgets' dialog rules (`dialog.interaction`
-/// `QDialog`), which no preset states since kde-breeze states Kirigami's.
+/// `QDialog`) and an accepting button as its default one, which no preset
+/// states since kde-breeze states Kirigami's.
 fn qt_dialog() -> ResolvedTheme {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
     let mut r = kde();
     r.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    r.dialog.default_button = Some(DialogDefaultButton::Role(DialogButtonRole::Accept));
     r
 }
 
@@ -3410,6 +3413,143 @@ fn right_to_left_the_overlays_are_mirrored(cx: &mut TestAppContext) {
     }
 }
 
+/// Where the theme states no room for a toolbar's button, a dialog's and a
+/// sheet's close button are gpui-component's own, 1.5 rem square, and a
+/// toast's is, 1.25 rem, in every preset; the push button's padding made
+/// one 72 px wide under Material.
+#[gpui::test]
+fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
+    for (preset, r) in super::second_homes::roomless() {
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        open(&mut cx, |dialog| sample(dialog, 40.));
+        settle(&mut cx);
+        let side = cx.update(|window, _| window.rem_size()) * 1.5;
+        let close = bounds(&mut cx, "native-dialog-close");
+        assert_eq!(close.size, size(side, side), "{preset:?}: a dialog's");
+        cx.simulate_click(close.center(), Modifiers::default());
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-0"), "{preset:?}: it closes");
+        let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, |sheet| sheet);
+        assert_eq!(opened, Shown::Ours, "{preset:?}");
+        let close = bounds(&mut cx, "native-sheet-close");
+        assert_eq!(close.size, size(side, side), "{preset:?}: a sheet's");
+
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        toast(&mut cx, "Saved");
+        let at = bounds(&mut cx, "native-toast").center();
+        point_at(&mut cx, at);
+        settle(&mut cx);
+        let side = cx.update(|window, _| window.rem_size()) * 1.25;
+        let close = bounds(&mut cx, "native-toast-close").size;
+        // On whole pixels: Monterey's rem of 13 gives 16.25.
+        for given in [close.width, close.height] {
+            assert!((given - side).abs() < px(0.5), "{preset:?}: {close:?}");
+        }
+    }
+}
+
+/// A sheet's title starts where the text under it does, `card.container`'s
+/// padding inside the panel, under every preset that states one, both
+/// directions; elsewhere each has gpui-component's own.
+#[gpui::test]
+fn a_sheets_title_starts_where_its_body_does(base: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for rtl in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let card = r.card.container(native_theme::WidgetState::NONE);
+            let [_, right, _, left] = crate::padding_of(&card);
+            if (if rtl { right } else { left }).is_none() {
+                continue;
+            }
+            told += 1;
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _) = themed(&mut app, &r);
+            if rtl {
+                cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+                refresh(&mut cx);
+            }
+            let line = || div().debug_selector(|| "line".into()).child("Text");
+            let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, move |sheet| {
+                sheet.child(line())
+            });
+            assert_eq!(opened, Shown::Ours, "{preset:?}");
+            let title = bounds(&mut cx, "native-sheet-title");
+            let line = bounds(&mut cx, "line");
+            let off = if rtl {
+                title.right() - line.right()
+            } else {
+                title.left() - line.left()
+            };
+            assert!(
+                off.abs() <= px(0.5),
+                "{preset:?}, right to left {rtl}: {title:?} over {line:?}"
+            );
+        }
+    }
+    assert!(told > 0, "precondition: a theme states the card's padding");
+}
+
+/// The two-button form draws and enters the default button
+/// `dialog.default_button` names: none (kde-breeze, K377), the button of its
+/// role, or, where unstated, the accepting one.
+#[gpui::test]
+fn two_buttons_have_the_default_the_theme_names(base: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, DialogButtonRole, DialogDefaultButton, WidgetState};
+    let fill = |r: &ResolvedTheme, state| {
+        crate::fill_of(&r.button.body(ButtonQuery::new(state)), "button.body")
+            .ok()
+            .flatten()
+    };
+    for (named, accept, reject) in [
+        (Some(DialogDefaultButton::None), false, false),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            true,
+            false,
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Reject)),
+            false,
+            true,
+        ),
+        (None, true, false),
+    ] {
+        let mut r = qt_dialog();
+        r.dialog.default_button = named;
+        let (plain, apart) = (fill(&r, WidgetState::NONE), fill(&r, WidgetState::DEFAULT));
+        assert_ne!(plain, apart, "precondition: a default button's own fill");
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        open(&mut cx, two_buttons(&log));
+        settle(&mut cx);
+        for (name, default) in [
+            ("native-dialog-accept", accept),
+            ("native-dialog-reject", reject),
+        ] {
+            let button = bounds(&mut cx, name);
+            let painted: Vec<Hsla> = super::button::quads_within(&mut cx, button)
+                .into_iter()
+                .filter_map(|q| q.background.as_solid())
+                .collect();
+            let shows = |fill: Option<Hsla>| {
+                fill.is_some_and(|fill| painted.iter().any(|c| super::button::same(*c, fill)))
+            };
+            assert_eq!(shows(apart), default, "{named:?}, {name}: {painted:?}");
+        }
+        press(&mut cx, "enter");
+        let want: &[&str] = match (accept, reject) {
+            (true, _) => &["ok"],
+            (_, true) => &["cancel"],
+            _ => &[],
+        };
+        assert_eq!(*log.borrow(), want, "{named:?}: Enter");
+    }
+}
+
 /// With motion reduced a dialog is there whole in its first frame, and
 /// gone at once.
 #[gpui::test]
@@ -3577,6 +3717,79 @@ fn role_row(dialog: Dialog, pressed: &Rc<RefCell<Vec<&'static str>>>) -> Dialog 
         (Role::Accept, button("OK")),
         (Role::Help, button("Help")),
     ])
+}
+
+/// K939 of a row by roles, kde-breeze (`KirigamiDialog`, no default
+/// button): the dialog closed by any of its footer's buttons starts on its
+/// accepting one when it opens again, and Space presses that.
+#[gpui::test]
+fn a_role_row_opened_again_starts_on_its_accepting_button(base: &mut TestAppContext) {
+    for closed_by in ["native-dialog-button-0", "native-dialog-button-1"] {
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &kde());
+        let pressed = Rc::new(RefCell::new(Vec::new()));
+        let told = pressed.clone();
+        let build = move |dialog: Dialog| role_row(dialog, &told);
+        open(&mut cx, build.clone());
+        settle(&mut cx);
+        assert_eq!(place(&mut cx), "dialog", "the first time");
+        click(&mut cx, closed_by);
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-0"), "{closed_by} closes it");
+        pressed.borrow_mut().clear();
+        open(&mut cx, build);
+        settle(&mut cx);
+        assert_eq!(place(&mut cx), "accept", "closed by {closed_by}");
+        press(&mut cx, "space");
+        assert_eq!(*pressed.borrow(), ["OK"], "closed by {closed_by}");
+    }
+}
+
+/// Under `QDialog`'s rules a dialog of buttons alone opens with the focus on
+/// the button `dialog.default_button` names, in both forms, and on the
+/// accepting one where it names none.
+#[gpui::test]
+fn the_opening_focus_is_the_default_buttons(base: &mut TestAppContext) {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
+    for (named, want) in [
+        (
+            DialogDefaultButton::Role(DialogButtonRole::Accept),
+            ["ok", "OK"],
+        ),
+        (
+            DialogDefaultButton::Role(DialogButtonRole::Reject),
+            ["cancel", "Cancel"],
+        ),
+        (DialogDefaultButton::None, ["ok", "OK"]),
+    ] {
+        let mut r = qt_dialog();
+        r.dialog.default_button = Some(named);
+        for (by_roles, want) in [false, true].into_iter().zip(want) {
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _) = themed(&mut app, &r);
+            let pressed: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+            let told = pressed.clone();
+            open(&mut cx, move |dialog| {
+                if by_roles {
+                    return role_row(dialog, &told);
+                }
+                let say = |word: &'static str| {
+                    let told = told.clone();
+                    move |_: &mut Window, _: &mut App| {
+                        told.borrow_mut().push(word);
+                        true
+                    }
+                };
+                dialog.title("Title").buttons(
+                    DialogButton::new("OK").on_click(say("ok")),
+                    DialogButton::new("Cancel").on_click(say("cancel")),
+                )
+            });
+            settle(&mut cx);
+            press(&mut cx, "space");
+            assert_eq!(*pressed.borrow(), [want], "{named:?}, by roles {by_roles}");
+        }
+    }
 }
 
 /// kde-breeze's row by roles (kde-more.md K66, K375, K376): Help, OK, Apply

@@ -370,7 +370,7 @@ fn press(
 /// (kde-more.md K1001). Under any other rule a press back puts the tab at
 /// the strip's leading edge, as gpui reveals a tab, and a held button does
 /// not repeat. `held` keeps the repeat; `stepped` runs after each step (the
-/// bar drawn again, the strip's width taken).
+/// bar drawn again).
 pub(crate) fn buttons(
     look: &ButtonsLook,
     scroll: &ScrollHandle,

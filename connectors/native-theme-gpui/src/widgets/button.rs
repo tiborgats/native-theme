@@ -232,7 +232,7 @@ impl ButtonLook {
     /// its place then.
     pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
         let kind = Kind::of(r, query.variant.variant, toolbar);
-        Self::dimmed(r, query, kind, Dim::by(None))
+        Self::dimmed(r, query, kind, Dim::default())
     }
 
     /// [`ButtonLook::of`], a disabled button's parts dimmed by `dim`.
@@ -253,11 +253,11 @@ impl ButtonLook {
         });
         PartFrame::answering("look", &body, homes.body)?;
         let label = |extra| {
-            dim.text_beside(
-                query.state | extra,
-                |s| label_at(r, query.state(s), kind),
-                |s| label_at(r, s.into(), kind),
-            )
+            let state = query.state | extra;
+            let text = |s| label_at(r, query.state(s), kind);
+            let body = |s| body_at(r, query.state(s), kind);
+            let dim = dim.on(state, r.colors.window.background, body);
+            dim.text_beside(state, text, |s| label_at(r, s.into(), kind))
         };
         let label_colors = ButtonColors {
             rest: text_color(&label(WidgetState::NONE), homes.label)?,
@@ -667,6 +667,21 @@ pub(super) fn icon_button_height(
     Some(margin_top + content.max(rest.min_size[1].unwrap_or_default()) + margin_bottom)
 }
 
+/// The side of gpui-component's `xsmall` button with an icon alone, an
+/// `Alert`'s and a notification's close button (`button/button.rs`,
+/// `RenderOnce for Button`: `size_5`), and its icon's (`icon.rs`,
+/// `RenderOnce for Icon`: `size_3`).
+pub(super) const KIT_XSMALL: [Rems; 2] = [rems(1.25), rems(0.75)];
+
+/// Whether `r` states no room for a toolbar's button: no padding, no least
+/// size. One with a label then has the push button's paddings
+/// ([`Button::toolbar`]), wide for an icon alone.
+pub(super) fn roomless(r: &ResolvedTheme) -> bool {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let stated = crate::padding_of(&part).into_iter().chain(part.min_size);
+    stated.flatten().next().is_none()
+}
+
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
@@ -720,6 +735,7 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
     mnemonics: bool,
@@ -756,6 +772,7 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            square: None,
             menu: None,
             mnemonics: false,
             mark: None,
@@ -768,6 +785,12 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// Its frame `side` square round its icon, in place of its paddings.
+    pub(super) fn square(mut self, side: Pixels) -> Self {
+        self.square = Some(side);
         self
     }
 
@@ -838,7 +861,9 @@ impl Button {
         self
     }
 
-    /// A toolbar's button: `toolbar.button*` in place of `button.*`.
+    /// A toolbar's button: `toolbar.button*` in place of `button.*`. Where
+    /// the theme states it neither a padding nor a least size, one with an
+    /// icon alone is gpui-component's icon button, [`BUTTON_HEIGHT`] square.
     #[must_use]
     pub fn toolbar(mut self) -> Self {
         self.toolbar = true;
@@ -1174,7 +1199,7 @@ impl Button {
             )
         });
         let query = self.query(shown);
-        let dim = Dim::by(r.button.disabled_opacity);
+        let dim = Dim::by(r, r.button.disabled_opacity);
         let Ok(look) = ButtonLook::dimmed(r, query, kind, dim) else {
             return Err(self.fallback(menu));
         };
@@ -1285,8 +1310,13 @@ impl Button {
             style,
             lettering,
             icon_last,
+            square,
             ..
         } = self;
+        // A toolbar's icon alone where the theme states it no room is
+        // gpui-component's icon button.
+        let own_square = || BUTTON_HEIGHT.to_pixels(window.rem_size());
+        let square = square.or_else(|| (toolbar && !labelled && roomless(r)).then(own_square));
         let (font, room) = match lettering {
             Some((font, labels)) => {
                 let room = font.room_for(font.weight, labels);
@@ -1447,7 +1477,11 @@ impl Button {
             inside(right, 1),
             inside(bottom, 2),
             inside(left, 3),
-        ];
+        ]
+        .map(|padding| match square {
+            Some(_) => Some(0.0),
+            None => padding,
+        });
         let side = |v: Option<f32>| match v {
             Some(v) => gpui::DefiniteLength::from(px(v)),
             None if labelled => BUTTON_PADDING_X.into(),
@@ -1537,6 +1571,10 @@ impl Button {
             .when_some(spaced_width, |base, w| {
                 let least = rest.min_size[0].unwrap_or_default();
                 base.min_w(px(w.max(least) + margin_left + margin_right))
+            })
+            .when_some(square, |base, side| {
+                base.w(side + px(margin_left + margin_right))
+                    .h(side + px(margin_top + margin_bottom))
             })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {

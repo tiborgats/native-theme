@@ -392,7 +392,8 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// or [`on_close_window`](Self::on_close_window)'s. The window's icon of the
 /// layout is the application's child, [`window_icon`](crate::icons::window_icon).
 /// The children stand between the two ends, spaced as gpui-component's bar
-/// spaces them (`justify_between`).
+/// spaces them (`justify_between`): one group at the start and one at the
+/// end, so the icon and the title are given as one child.
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour
@@ -415,6 +416,11 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// state ([`system_colors`](Self::system_colors)) the glyphs KWin leaves
 /// out are left out. A translucent fill or glyph is laid over the bar's
 /// fill, as KWin lays it.
+///
+/// In a full-screen window nothing of the bar is drawn, its children
+/// included, and it takes no room where the theme states
+/// `window.fullscreen_title_bar` `false` (kde-breeze, kde-more.md K107),
+/// whoever decorates the window; elsewhere it stays, as gpui-component's.
 ///
 /// Under a theme that states no layout, a property the button does not
 /// draw (named by [`caption_unmapped`]), or none installed, and on every other platform or decoration, it
@@ -510,6 +516,13 @@ impl ParentElement for TitleBar {
 
 impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let none_at_fullscreen = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.window.fullscreen_title_bar)))
+            .flatten()
+            == Some(false);
+        if none_at_fullscreen && window.is_fullscreen() {
+            return gpui::Empty.into_any_element();
+        }
         let own = cfg!(target_os = "linux")
             && matches!(window.window_decorations(), Decorations::Client { .. });
         let maximized = window.is_maximized();

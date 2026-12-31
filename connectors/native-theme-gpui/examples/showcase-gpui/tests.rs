@@ -2138,6 +2138,17 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
         px(height),
         "the bar at the stated height"
     );
+    // The title begins where the icon's margin ends, at the bar's start,
+    // though the bar spreads its children.
+    let bar = bounds_of(&mut cx, LAYOUT_TITLE_BAR);
+    let title = bounds_of(&mut cx, "title-bar-title");
+    assert!(bar.contains(&title.center()), "the sample's title");
+    assert_eq!(title.left(), bar.left(), "the icon and the title together");
+    assert!(
+        title.right() < bar.center().x,
+        "the title ends at {:?} in {bar:?}",
+        title.right()
+    );
     let none = place(&mut cx, "adwaita", 16);
     assert!(none.is_none(), "adwaita places no icon: {none:?}");
 }
@@ -11013,6 +11024,54 @@ fn two_paginations_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
+/// The full Pagination's Widget Info names the fill its current page is
+/// drawn in, in every preset: gpui-component's selected one where the
+/// theme states none for a checked flat button (material-3).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let mut drawn = 0;
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let info = settle_on(&mut cx, &showcase, DATA_PAGINATION);
+        let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+        let line = text.lines().find(|line| line.contains("current page"));
+        let named = line
+            .and_then(|line| line.split_once("fill "))
+            .map(|(_, rest)| rest.split([',', ' ']).next().unwrap_or_default());
+        assert!(named.is_some(), "{preset}: no fill named: {text}");
+        let away = gpui::point(px(1.), px(1.));
+        cx.simulate_mouse_move(away, None, gpui::Modifiers::default());
+        draw(&mut cx);
+        draw(&mut cx);
+        let area = bounds_of(&mut cx, DATA_PAGINATION);
+        let painted: Vec<String> = cx.update(|window, _| {
+            let area = area.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| area.contains(&q.bounds.center()))
+                .filter_map(|q| q.background.as_solid())
+                .map(|c| crate::info::as_rgba(c).to_string())
+                .collect()
+        });
+        let clear = |c: &str| c.len() == 9 && c.ends_with("00");
+        // A preset that draws none, or a clear one, says so.
+        if named.is_some_and(|c| c == "none" || clear(c)) {
+            let seen: Vec<_> = painted.iter().filter(|c| !clear(c)).collect();
+            assert!(seen.is_empty(), "{preset}: {named:?}, but {seen:?}");
+            continue;
+        }
+        drawn += 1;
+        assert!(
+            painted.iter().any(|c| Some(c.as_str()) == named),
+            "{preset}: {named:?} is not painted: {painted:?}"
+        );
+    }
+    assert!(drawn > 0, "precondition: a preset fills the current page");
+}
+
 /// What a List row's info is titled by: `widgets::ListRow` with the
 /// `widgets` feature, which draws it, else the `ListItem` it is.
 const LIST_ROW_KIND: &str = if cfg!(feature = "widgets") {
@@ -11083,6 +11142,65 @@ fn a_table_row_reports_what_the_table_paints_on_it(cx: &mut TestAppContext) {
     assert!(
         selected.first() != texts.get(1),
         "the selected row shows the info it had unselected: {selected:?}"
+    );
+}
+
+/// The Data page's DataTable has one disabled row among its enabled ones:
+/// its info says so and claims its label at `DISABLED`, a click on it
+/// selects nothing and the keys step over it, whether the theme states
+/// `list.interaction` or not, and after a sort the same row of the data is
+/// the disabled one at its new place.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_data_table_has_a_disabled_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let off = |cx: &mut VisualTestContext| -> Vec<usize> {
+        (0..5)
+            .filter(|ix| {
+                let id = format!("data-table-row-{ix}");
+                let info = settle_on(cx, &showcase, id.leak());
+                info.is_some_and(|info| info.title().contains("disabled"))
+            })
+            .collect()
+    };
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Data);
+        assert_eq!(off(&mut cx), [3], "{preset}: the disabled row");
+        let info = settle_on(&mut cx, &showcase, "data-table-row-3");
+        let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+        assert!(
+            text.contains("list.item_label(") && text.contains("DISABLED).color"),
+            "{preset}: {text}"
+        );
+        assert!(text.contains("the keys step over it"), "{preset}: {text}");
+        let selected = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                this.table_state.read(cx).selected_row()
+            })
+        };
+        let before = selected(&mut cx);
+        click(&mut cx, "data-table-row-3");
+        assert_eq!(selected(&mut cx), before, "{preset}: a click on it");
+        click(&mut cx, "data-table-row-2");
+        cx.simulate_keystrokes("down");
+        assert_eq!(selected(&mut cx), Some(4), "{preset}: Down over it");
+        cx.simulate_keystrokes("up");
+        assert_eq!(selected(&mut cx), Some(2), "{preset}: Up over it");
+    }
+    // Ascending by the name, then descending: one of them moves the row.
+    let was = table_rows(&mut cx, &showcase);
+    let mut places = Vec::new();
+    for _ in 0..2 {
+        click_sort(&mut cx, 0);
+        let now = table_rows(&mut cx, &showcase);
+        let place = now.iter().position(|row| Some(row) == was.get(3));
+        assert_eq!(off(&mut cx), place.into_iter().collect::<Vec<_>>());
+        places.push(place);
+    }
+    assert!(
+        places.iter().any(|place| *place != Some(3)),
+        "precondition: a sort moved the row: {places:?}"
     );
 }
 
@@ -11378,6 +11496,83 @@ fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
     );
     select(&mut cx, &|table, cx| table.set_selected_row(1, cx));
     assert_eq!(marked(&mut cx), [true, true, true], "row 1 selected");
+}
+
+/// The cells of a selected column are lettered as a selected row's, in
+/// `list.item_label(SELECTED)`, and the other columns' as before, in every
+/// preset whose table selects a column. Read in the GPUI Fast form, which
+/// paints glyphs under [`PaintedGlyphs`].
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
+#[gpui::test]
+fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    without_motion(&mut cx);
+    let near = |a: gpui::Hsla, b: gpui::Hsla| {
+        let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+        [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+            .iter()
+            .all(|(x, y)| (x - y).abs() <= 1.5 / 255.0)
+    };
+    let mut told = 0;
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let label = theme(&mut cx, &showcase).map(|r| {
+            [WidgetState::SELECTED, WidgetState::NONE].map(|state| {
+                let query = ListQuery::new(state).variant(ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                });
+                native_theme_gpui::text_color_of(&r.list.item_label(query))
+            })
+        });
+        let Some([Some(chosen), Some(rest)]) = label else {
+            continue;
+        };
+        told += usize::from(!near(chosen, rest));
+        showcase.update_in(&mut cx, |this, window, cx| {
+            window.activate_window();
+            this.table_state.update(cx, |table, cx| {
+                gpui::Focusable::focus_handle(table, cx).focus(window, cx);
+                table.set_selected_col(1, cx);
+            });
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "data-table-row-1");
+        for (column, want) in [(1, chosen), (0, rest)] {
+            let head = bounds_of(&mut cx, HEAD_CELLS[column]);
+            let inks = cx.update(|window, _| {
+                let s = window.scale_factor();
+                let (row, head) = (row.scale(s), head.scale(s));
+                scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(b, _)| {
+                        (row.top()..row.bottom()).contains(&b.origin.y)
+                            && (head.left()..head.right()).contains(&b.origin.x)
+                    })
+                    .map(|(_, colour)| colour)
+                    .collect::<Vec<_>>()
+            });
+            assert!(!inks.is_empty(), "{preset}: column {column} has no text");
+            assert!(
+                inks.iter().all(|ink| near(*ink, want)),
+                "{preset}, column {column}: {inks:?}, not {want:?}"
+            );
+        }
+    }
+    assert!(told > 0, "precondition: a theme letters them apart");
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
 }
 
 /// A header dragged to another place takes its cells with it
@@ -13202,8 +13397,8 @@ fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
 }
 
 /// Under kde-breeze the Feedback page's messages, tags and badges are the
-/// connector's, painted in the fill their infos claim, and the closable
-/// message stays gpui-component's Alert.
+/// connector's, painted in the fill their infos claim, the closable message
+/// as the others, which goes with a click on its close button.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
@@ -13214,6 +13409,7 @@ fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Feedback);
     for (id, title, role) in [
         (FEEDBACK_ALERT_INFO, "Message · Info", "fill"),
+        (crate::FEEDBACK_ALERT_SUCCESS, "Message · Success", "fill"),
         ("feedback-alert-warning", "Message · Warning", "fill"),
         ("feedback-alert-error", "Message · Error", "fill"),
         ("feedback-themed-tag", "Tag · the theme's", "bg"),
@@ -13233,8 +13429,22 @@ fn the_status_samples_are_drawn_from_the_theme(cx: &mut TestAppContext) {
         assert!(claimed.is_some(), "{id} claims no {role}: {info:?}");
         assert_eq!(painted_fill(&mut cx, id), claimed, "{id}");
     }
-    let closable = settle_on(&mut cx, &showcase, crate::FEEDBACK_ALERT_SUCCESS);
-    assert_eq!(closable.map(|info| info.kind), Some("Alert"));
+    let closable = bounds_of(&mut cx, crate::FEEDBACK_ALERT_SUCCESS);
+    let close = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_label(window, "Close")
+            .into_iter()
+            .map(|button| button.bounds().center())
+            .find(|at| closable.contains(at))
+    });
+    assert!(close.is_some(), "the message has no close button");
+    let Some(close) = close else {
+        return;
+    };
+    click_at(&mut cx, close);
+    assert!(
+        cx.debug_bounds(crate::FEEDBACK_ALERT_SUCCESS).is_none(),
+        "a click on the close button leaves the message shown"
+    );
 }
 
 /// The Feedback page's filter tag is chosen and let go by a click, and the
@@ -13297,6 +13507,76 @@ fn the_native_sidebar_chooses_an_item(cx: &mut TestAppContext) {
     assert_eq!(choice(&mut cx), 0, "a disabled one's row chooses nothing");
     click_at(&mut cx, at);
     assert_eq!(choice(&mut cx), 1);
+}
+
+/// The Layout page's `widgets::Sidebar` is as wide as the theme states,
+/// and as the page says where it states no width.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut stated = 0;
+    for preset in ["kde-breeze", "adwaita", "windows-11"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Layout);
+        let width = cx.update(|_, cx| crate::support::resolved(cx).and_then(|r| r.sidebar.width));
+        stated += usize::from(width.is_some());
+        assert_eq!(
+            bounds_of(&mut cx, crate::LAYOUT_NATIVE_SIDEBAR).size.width,
+            width.map_or(crate::pages::layout::NATIVE_SIDEBAR_WIDTH, px),
+            "{preset}"
+        );
+    }
+    assert!(stated > 0, "precondition: a preset states a width");
+}
+
+/// The Overlays page names a mark only where the theme shapes it, and pads
+/// the panels an application fills by the theme's container margin where
+/// they state no padding of their own.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_part_frames_show_what_the_theme_has(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for (preset, shaped) in [("kde-breeze", true), ("adwaita", false)] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Overlays);
+        let (mark, none) = ("overlays-mark-check", "overlays-marks-none");
+        let (there, absent) = if shaped { (mark, none) } else { (none, mark) };
+        assert!(cx.debug_bounds(there).is_some(), "{preset}: no {there}");
+        assert!(cx.debug_bounds(absent).is_none(), "{preset}: {absent}");
+    }
+    let info = settle_on(&mut cx, &showcase, "overlays-frame-card");
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    let margin = cx
+        .update(|_, cx| crate::support::metric(cx, native_theme_gpui::geometry::container_margin));
+    let Some(margin) = margin else {
+        panic!("adwaita states a container margin");
+    };
+    assert!(
+        text.contains(&format!(
+            "left unstated, layout.container_margin's {margin}"
+        )),
+        "{text}"
+    );
+    let card = bounds_of(&mut cx, "overlays-frame-card");
+    assert!(card.size.height > margin * 2., "{card:?}, padded {margin}");
+}
+
+/// No heading says that a sample is in the theme's look: a theme may state
+/// nothing for it, and gpui-component's is then shown.
+#[test]
+fn no_heading_claims_the_themes_look() {
+    for page in [
+        include_str!("pages/data.rs"),
+        include_str!("pages/feedback.rs"),
+        include_str!("pages/layout.rs"),
+        include_str!("pages/overlays.rs"),
+    ] {
+        assert!(!page.contains("in the theme's"));
+    }
+    let data = include_str!("pages/data.rs");
+    let table = data.split("if cfg!(feature = \"widgets\") {").nth(1);
+    assert!(table.is_some_and(|table| table.trim_start().starts_with("\"Table (3 cols")));
 }
 
 /// Under kde-breeze the titled GroupBox in the theme's frame claims its
@@ -14476,6 +14756,32 @@ fn the_role_dialog_shows_its_four_roles_and_closes_by_two(cx: &mut TestAppContex
         draw(&mut cx);
         assert_eq!(!a_dialog_is_open(&mut cx), closes, "button {index}");
     }
+}
+
+/// Under kde-breeze OK and Cancel of the dialog by roles show the icons
+/// they have in the Dialog beside it (kde-more.md K67), where the icon
+/// theme has them.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_role_dialogs_ok_and_cancel_have_the_other_dialogs_icons(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let icons = |cx: &mut VisualTestContext, trigger| {
+        click(cx, trigger);
+        draw(cx);
+        assert!(a_dialog_is_open(cx), "{trigger} did not open it");
+        let has = ["native-icon-dialog-ok", "native-icon-dialog-cancel"]
+            .map(|name| cx.debug_bounds(name).is_some());
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert!(!a_dialog_is_open(cx), "Escape did not close it");
+        has
+    };
+    let want = icons(&mut cx, OVERLAYS_DIALOG_TRIGGER);
+    let got = icons(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+    assert_eq!(got, want);
 }
 
 /// K269: under kde-breeze the Overlays page's Dialog stands at
@@ -16495,7 +16801,10 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
             "Marker spinner",
             feedback::marker(&t, MarkerKind::Spinner, "text", false, None),
         ),
-        ("Accordion", layout::accordion(&t, false, 3, None)),
+        (
+            "Accordion",
+            layout::accordion(&t, false, [true, false, false], None),
+        ),
         ("Carousel", layout::carousel(&t, false)),
         (
             "Breadcrumb",
@@ -17083,6 +17392,23 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
         close(&mut cx).and_then(|(_, focused)| focused) == Some(true),
         "200 presses of Tab never focused the Success Alert's close button"
     );
+    // Under a theme that states a message the close button is the flat tool
+    // button of `widgets::Message`, with `button.body`'s own fills.
+    let flat = |r: &native_theme::ResolvedTheme, state| {
+        let query = native_theme::ButtonQuery::new(state).variant(native_theme::ButtonKind {
+            variant: native_theme::ButtonVariant::Flat,
+            ..native_theme::ButtonKind::default()
+        });
+        native_theme_gpui::fill_of(&r.button.body(query), "button.body")
+            .ok()
+            .flatten()
+    };
+    let own = theme(&mut cx, &showcase)
+        .filter(|_| cfg!(feature = "widgets"))
+        .map(|r| {
+            use native_theme::WidgetState;
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| flat(&r, state))
+        });
     let claims = read(&mut cx, &showcase, |_, cx| {
         let info = crate::info::feedback::severity_alert(
             Theme::global(cx),
@@ -17113,6 +17439,9 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
         (Some(hovered), Some(pressed)),
         "the closable Alert's Widget Info claims other hover and pressed fills"
     );
+    let own = own.map(|[hovered, pressed]| hovered.zip(pressed));
+    assert!(own != Some(None), "precondition: a flat button has fills");
+    let (hovered, pressed) = own.flatten().unwrap_or((hovered, pressed));
     hover(&mut cx, button.center());
     draw(&mut cx);
     assert!(
@@ -20144,6 +20473,61 @@ fn a_hovered_table_row_takes_the_hover_border(cx: &mut TestAppContext) {
             "{row} under the pointer: the outline is not list.highlight(HOVER)'s stroke on an unselected row alone"
         );
     }
+}
+
+/// The pointer lights the cell under it alone in the Basic table where the
+/// theme states `list.interaction`, as KDE's table does, and the whole row,
+/// which a click selects, where it does not: the fill of
+/// `list.highlight(HOVER)`, on neither at rest.
+#[gpui::test]
+fn the_basic_tables_pointer_lights_a_cell_or_its_row(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let far = point(px(1200.), px(8900.));
+    let mut kinds = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "windows-11", "material-3"] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        let r = theme(&mut cx, &showcase);
+        let stated = r.as_ref().and_then(|r| {
+            let part = r
+                .list
+                .highlight(crate::demo::table_query(WidgetState::HOVER));
+            native_theme_gpui::fill_of(&part, "list.highlight")
+                .ok()
+                .flatten()
+        });
+        let Some(fill) = stated else {
+            continue;
+        };
+        let alone = r.is_some_and(|r| r.list.interaction.is_some());
+        kinds.push(alone);
+        hover(&mut cx, far);
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "basic-table-row-0");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let lit = |cx: &mut VisualTestContext| -> f32 {
+            quads_inside(cx, "basic-table-row-0")
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(fill))
+                .map(|q| q.bounds.size.width.0 / scale)
+                .fold(0., f32::max)
+        };
+        assert_eq!(lit(&mut cx), 0., "{preset}: at rest");
+        let width = f32::from(row.size.width);
+        for quarter in [0.25, 0.75] {
+            let at = point(row.left() + row.size.width * quarter, row.center().y);
+            hover(&mut cx, at);
+            draw(&mut cx);
+            let want = if alone { width / 2. } else { width };
+            let got = lit(&mut cx);
+            assert!(
+                (got - want).abs() <= 1.,
+                "{preset}, at {quarter}: {got} of {width} lit, not {want}"
+            );
+        }
+    }
+    assert!(kinds.contains(&true) && kinds.contains(&false), "{kinds:?}");
 }
 
 /// Install the bundled `preset` in its light variant.
@@ -31427,8 +31811,8 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
         "toolbar.button_icon",
         "native-theme-gpui/widgets/button.rs:340",
     );
-    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:954");
-    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1001");
+    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:994");
+    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1041");
     // gpui-component's of a variant the theme has no rule for.
     const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:49");
     const OUTLINED_LABEL: Leaf = (
@@ -32826,7 +33210,7 @@ fn the_accordions_info_claims_upstreams_colours_where_a_builder_lacks_one() {
         (Some((false, true)), true, false),
         (Some((true, true)), true, true),
     ] {
-        let info = crate::info::layout::accordion(&t, false, 3, refined);
+        let info = crate::info::layout::accordion(&t, false, [false; 3], refined);
         let claimed = roles(&info);
         for role in edges {
             assert_eq!(
@@ -35774,7 +36158,8 @@ fn words(text: &str) -> std::collections::BTreeSet<&str> {
 /// sized (M9-035): their size note names their resting body's padding
 /// (`toolbar.button`, and the toggle's flat `button.body`), and upstream's
 /// height (`h_8`) and side padding (`px_2p5`) only for what the theme leaves
-/// unstated, under adwaita, kde-breeze and windows-11.
+/// unstated, and the size of its icon button (`size_8`) where it states a
+/// toolbar's button no room, under adwaita, kde-breeze and windows-11.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
@@ -35837,6 +36222,14 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 said.contains("px_2p5"),
                 left.is_none() || right.is_none(),
                 "{preset} {selector}: upstream's px_2p5 is named against the stated padding:\n{note}"
+            );
+            // Its icon alone is upstream's icon button where the theme
+            // states a toolbar's button no room.
+            let room = own.iter().chain(&rest.min_size).any(Option::is_some);
+            assert_eq!(
+                said.contains("size_8"),
+                home == "toolbar.button" && !room,
+                "{preset} {selector}: upstream's size_8 is named against the stated room:\n{note}"
             );
             assert_eq!(
                 note.contains(&format!("{home}({at}).padding")),
@@ -39275,6 +39668,31 @@ fn marks_after_click_and_tab(
     let on = cx.update(|_, cx| Theme::global(cx).focus_ring);
     let (band, line) = focus_marks(cx, bounds);
     (clicked, (band.len(), line.len()), on)
+}
+
+/// The Layout page's Accordion keeps which of its items is open: a click on
+/// a closed title opens it and closes the other, one on the open title
+/// closes it, and its Widget Info says which.
+#[gpui::test]
+fn the_accordions_titles_open_and_close_their_items(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let open_now = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.accordion_open);
+    assert_eq!(open_now(&mut cx), [true, false, false]);
+    // The last title lies at the Accordion's foot while its item is closed,
+    // the first at its head.
+    let accordion = bounds_of(&mut cx, "layout-accordion");
+    let last = point(accordion.left() + px(12.), accordion.bottom() - px(12.));
+    let first = point(accordion.left() + px(12.), accordion.top() + px(12.));
+    click_at(&mut cx, last);
+    assert_eq!(open_now(&mut cx), [false, false, true], "the last title");
+    let info = settle_on(&mut cx, &showcase, "layout-accordion");
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    assert!(text.contains("3, item 3 open"), "{text}");
+    for want in [[true, false, false], [false; 3], [true, false, false]] {
+        click_at(&mut cx, first);
+        assert_eq!(open_now(&mut cx), want, "the first title");
+    }
 }
 
 /// An upstream Accordion marks a header that has the keyboard focus inside
