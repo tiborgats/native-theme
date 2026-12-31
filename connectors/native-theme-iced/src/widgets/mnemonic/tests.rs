@@ -1100,7 +1100,8 @@ fn keys_over_a_context_menu_in_another_overlay_do_not_panic() -> TestResult {
         })
         .into()
     }
-    let holders: [(&str, fn() -> El<'static>); 3] = [
+    type Holder = (&'static str, fn() -> El<'static>);
+    let holders: [Holder; 3] = [
         ("a bar's row", || {
             let menu = Menu::new(vec![Item::new(row())]).width(100.0);
             MenuBar::new(vec![Item::with_menu(iced_widget::text("Under"), menu)]).into()
