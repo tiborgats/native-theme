@@ -13,7 +13,7 @@ use gpui::{
 use gpui_base::{Toggle, ToggleGroup};
 use gpui_component::ActiveTheme as _;
 use native_theme::{
-    CornerRadius, Corners, Direction, PartStated, PartStyle, StyleQuery, WidgetState,
+    CornerRadius, Corners, Direction, PartStated, PartStyle, Stroke, StyleQuery, WidgetState,
 };
 
 use super::dim::Dim;
@@ -104,8 +104,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
 /// the pointer's `HOVER` and `PRESSED`) and its position in the row
 /// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
-/// fade. Where the theme states no corners there, an end segment's outer
-/// corners are concentric with the track ([`SegmentedLook::segment_corners`]).
+/// fade; no line in a track the theme outlines. Where the theme states no
+/// corners there, an end segment's outer corners are concentric with the
+/// track ([`SegmentedLook::segment_corners`]).
 /// The label is `segmented_control.label` at the segment's state, in its
 /// font where gpui can letter it, else gpui-component's `text_sm`
 /// ([`SEGMENT_LABEL_SIZE`]); the segment is padded by its stated padding
@@ -352,10 +353,12 @@ impl RenderOnce for SegmentedControl {
                 let corners = look.segment_corners(f32::from(radius), ix, count, rem);
                 let at = position(ix, count);
                 let stated = |s: WidgetState| {
-                    with_corners(
-                        r.segmented_control.segment(StyleQuery::new(s).position(at)),
-                        corners,
-                    )
+                    let mut part = r.segmented_control.segment(StyleQuery::new(s).position(at));
+                    // One outline: the control's own, where it has one.
+                    if look.frame.is_some_and(|(_, width)| width > 0.0) {
+                        part.stroke = Stroke::None;
+                    }
+                    with_corners(part, corners)
                 };
                 let part = |s: WidgetState| dim.part(s, stated);
                 let label = |s: WidgetState| dim.text(s, |s| r.segmented_control.label(s));

@@ -113,6 +113,55 @@ fn outline(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpui::Q
         })
 }
 
+/// Where the theme outlines the track no segment draws a line of its own,
+/// at rest, under the pointer or pressed, whichever it is, in every preset.
+#[gpui::test]
+fn in_an_outlined_track_no_segment_is_outlined(cx: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &context);
+            if crate::SegmentedLook::of(&r).frame.is_none() {
+                continue;
+            }
+            let segment = |state| r.segmented_control.segment(StyleQuery::new(state));
+            let lines = [WidgetState::HOVER, WidgetState::PRESSED]
+                .map(|state| crate::stroke_width_of(&segment(state)));
+            told += usize::from(lines.iter().flatten().any(|width| *width > 0.0));
+            let mut app = TestAppContext::build(cx.dispatcher.clone(), None);
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(|_, _| {
+                    let segments = LABELS.iter().enumerate().map(|(ix, label)| {
+                        Segment::new(*label).debug_selector(move || format!("seg-{ix}"))
+                    });
+                    div()
+                        .flex()
+                        .p(px(20.))
+                        .child(SegmentedControl::new("seg").segments(segments).selected(1))
+                        .into_any_element()
+                }),
+            );
+            settle(cx);
+            for name in SEGMENTS {
+                let what = format!("{preset:?} {:?}, {name}", context.scheme);
+                let middle = bounds(cx, name).center();
+                cx.simulate_mouse_move(middle, None, Modifiers::default());
+                settle(cx);
+                let line = outline(cx, name).map(|q| q.border_widths.top.0);
+                assert_eq!(line, None, "{what}, hovered");
+                cx.simulate_mouse_down(middle, gpui::MouseButton::Left, Modifiers::default());
+                settle(cx);
+                let line = outline(cx, name).map(|q| q.border_widths.top.0);
+                assert_eq!(line, None, "{what}, pressed");
+                cx.simulate_mouse_up(middle, gpui::MouseButton::Left, Modifiers::default());
+            }
+        }
+    }
+    assert!(told > 0, "precondition: a theme outlines both");
+}
+
 /// K25: a hovered, pressed, focused or selected segment is painted after
 /// the others, the later one last. Official GPUI only: GPUI Fast's scene
 /// is not in paint order (`scene_read.rs`).
