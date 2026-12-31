@@ -1937,8 +1937,8 @@ fn letters_in(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Hsla
 /// Every preset states its hovered, pressed or chosen item, most of them
 /// none at rest: the sidebar is the theme's under each, the item under the
 /// pointer filled and lettered as `sidebar.item` and `sidebar.item_label`
-/// state it at `HOVER`, the chosen one at `SELECTED`, and an item no longer
-/// chosen as at rest, the pointer still where it chose the other.
+/// state it at `HOVER`, the one pressed under it at `HOVER` and `PRESSED`,
+/// the chosen one at `SELECTED`, and an item no longer chosen as at rest, the pointer still where it chose the other.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
@@ -1961,12 +1961,12 @@ fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
             }
             let mut check = |cx: &mut VisualTestContext, ix: usize, state: WidgetState| {
                 let row = bounds(cx, ITEMS[ix]);
-                let ink = crate::text_color_of(&r.sidebar.item_label(state | unfocused));
+                let ink = crate::text_color_of(&r.sidebar.item_label(state));
                 let inks = letters_in(cx, row);
                 if inks.len() != 1 || !inks.iter().zip(ink).all(|(a, b)| same(*a, b)) {
                     faults.push(format!("{what}, {ix} {state:?}: {inks:?}, not {ink:?}"));
                 }
-                let fill = crate::fill_of(&r.sidebar.item(state | unfocused), "sidebar.item");
+                let fill = crate::fill_of(&r.sidebar.item(state), "sidebar.item");
                 let fill = fill.ok().flatten().filter(|fill| fill.a > 0.0);
                 let quads = quads_within(cx, row);
                 let mut fills = quads.iter().filter_map(|q| q.background.as_solid());
@@ -1978,19 +1978,23 @@ fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
                     faults.push(format!("{what}, {ix} {state:?}: the fill, not {fill:?}"));
                 }
             };
-            check(cx, 0, WidgetState::SELECTED);
-            check(cx, 1, WidgetState::NONE);
+            check(cx, 0, WidgetState::SELECTED | unfocused);
+            check(cx, 1, unfocused);
             let at = bounds(cx, ITEMS[1]).center();
             cx.simulate_mouse_move(at, None, Modifiers::default());
             settle(cx);
-            check(cx, 1, WidgetState::HOVER);
-            cx.simulate_click(at, Modifiers::default());
+            check(cx, 1, WidgetState::HOVER | unfocused);
+            // The press gives the sidebar the focus.
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+            settle(cx);
+            check(cx, 1, WidgetState::HOVER | WidgetState::PRESSED);
+            cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
             assert_eq!(*chosen.borrow(), [1], "{what}");
             let after = bounds(cx, "after").center();
             cx.simulate_click(after, Modifiers::default());
             settle(cx);
-            check(cx, 0, WidgetState::NONE);
-            check(cx, 1, WidgetState::SELECTED);
+            check(cx, 0, unfocused);
+            check(cx, 1, WidgetState::SELECTED | unfocused);
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));

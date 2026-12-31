@@ -606,17 +606,22 @@ struct ItemLook {
     rest: PartStyle,
     colour: Hsla,
     hovered: Hsla,
+    /// Pressed, under the pointer that presses it ([`FrameParts::pointed`]);
+    /// a disabled item's is the hovered one.
+    pressed: Hsla,
     font: LabelFont,
-    /// What an icon of one colour is painted in, at the state and under
-    /// the pointer: the theme's, else the text's.
+    /// What an icon of one colour is painted in, at the state, under the
+    /// pointer and pressed: the theme's, else the text's.
     icon: Hsla,
     icon_hovered: Hsla,
+    icon_pressed: Hsla,
     /// How an icon in its own colours is drawn.
     own: OwnColours,
     /// `sidebar.item_icon` at the state, and `sidebar.item_label`'s colour
-    /// in the enabled item and under the pointer ([`ButtonIcon::ink`]).
+    /// in the enabled item, under the pointer and pressed
+    /// ([`ButtonIcon::ink`]).
     style: IconStyle,
-    enabled: [Hsla; 2],
+    enabled: [Hsla; 3],
     /// What dims the label and the icon ([`item_opacity`],
     /// [`item_icon_opacity`]).
     opacity: Option<f32>,
@@ -642,11 +647,17 @@ impl ItemLook {
         };
         let style = s.item_icon(state);
         let pointed = under_pointer(state, answers);
+        let pressed = if state.contains(WidgetState::DISABLED) {
+            pointed
+        } else {
+            pointed | WidgetState::PRESSED
+        };
         let enabled = [
             colour(state.difference(WidgetState::DISABLED))?,
             colour(pointed.difference(WidgetState::DISABLED))?,
+            colour(pressed.difference(WidgetState::DISABLED))?,
         ];
-        let (colour, hovered) = (colour(state)?, colour(pointed)?);
+        let (colour, hovered, pressed) = (colour(state)?, colour(pointed)?, colour(pressed)?);
         let icon = |text| {
             if style.stated.contains(IconStated::COLOR) {
                 crate::icon_color(&style)
@@ -662,8 +673,10 @@ impl ItemLook {
             rest: s.item(WidgetState::NONE),
             icon: icon(colour),
             icon_hovered: icon(hovered),
+            icon_pressed: icon(pressed),
             colour,
             hovered,
+            pressed,
             font: LabelFont::of(
                 &s.item_label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
@@ -1328,16 +1341,17 @@ impl RowContext<'_> {
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
         let on_selection = selected && self.focused;
-        let hovered = look.hovered;
+        let (hovered, held) = (look.hovered, look.pressed);
         let own = look.own;
         let ink = |drawn: Hsla, enabled: Hsla| match &icon {
             Some((_, icon)) => icon.ink(own, drawn, &look.style, enabled),
             None => drawn,
         };
-        let [enabled, enabled_hovered] = look.enabled;
-        let (icon_colour, icon_hovered) = (
+        let [enabled, enabled_hovered, enabled_pressed] = look.enabled;
+        let (icon_colour, icon_hovered, icon_pressed) = (
             ink(look.icon, enabled),
             ink(look.icon_hovered, enabled_hovered),
+            ink(look.icon_pressed, enabled_pressed),
         );
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);
@@ -1509,12 +1523,14 @@ impl RowContext<'_> {
             .children(current)
             .children(icon.map(|(size, icon)| {
                 at_opacity(div(), look.icon_opacity)
+                    .id("icon")
                     .flex()
                     .flex_none()
                     .debug_selector(move || format!("native-sidebar-icon-{ix}"))
                     .relative()
                     .text_color(icon_colour)
                     .group_hover(GROUP, move |s| s.text_color(icon_hovered))
+                    .group_active(GROUP, move |s| s.text_color(icon_pressed))
                     .child(icon.drawn_as(size, own, on_selection))
             }))
             .child(
@@ -1530,6 +1546,7 @@ impl RowContext<'_> {
                     .text_start(cx)
                     .text_color(look.colour)
                     .group_hover(GROUP, move |s| s.text_color(hovered))
+                    .group_active(GROUP, move |s| s.text_color(held))
                     .child(item.label),
             )
             .into_any_element()
