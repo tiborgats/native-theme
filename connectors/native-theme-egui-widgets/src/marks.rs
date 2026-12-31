@@ -103,6 +103,11 @@ impl Arrow {
         }
     }
 
+    /// The part's size, where stated.
+    pub(crate) fn size(&self) -> Option<f32> {
+        self.size
+    }
+
     /// This arrow in the size and the pen of `other` where its own part states none.
     pub(crate) fn or(self, other: Self) -> Self {
         Self {

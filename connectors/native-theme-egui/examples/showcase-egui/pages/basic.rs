@@ -1622,7 +1622,7 @@ fn icon_buttons(
                         [
                             look.fill_note("toolbar.button(CHECKED).fill"),
                             look.text_note(
-                                "toolbar.button_label(CHECKED).color, else \
+                                "toolbar.button_label(CHECKED).color, else, over a stated fill, \
                                  button.label(CHECKED).color",
                             ),
                         ]
@@ -1731,20 +1731,21 @@ fn icon_buttons(
 /// `r`, each asked with the checked flag alone and `None` where no rule states it, as the widgets
 /// crate's tool button reads them at rest: the fill `toolbar.button(CHECKED).fill`, the
 /// toolbar's checked fill, and the text colour `toolbar.button_label(CHECKED).color`, the
-/// toolbar's checked label, where a rule states it, else `button.label(CHECKED).color`, the
-/// checked button text (the table of homes' `toolbar.button_checked_background` and
-/// `button.checked_text_color`), as iced's tool button letters it
+/// toolbar's checked label, where a rule states it, else, over a stated fill,
+/// `button.label(CHECKED).color`, the checked button text (the table of homes'
+/// `toolbar.button_checked_background` and `button.checked_text_color`), as iced's tool button
+/// letters it
 /// (`styles::toolbar_button_from`). Neither falls back to a state other than the checked one:
 /// what the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own
 /// selected button's, as the toggle's ([`toggle_on_at`], 0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
+    let fill = r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED)));
     ToggleOn {
-        fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
+        fill,
         text: r.and_then(|r| {
+            let push = || native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED));
             native_theme_egui::state_text_color_of(&r.toolbar.button_label(NtState::CHECKED))
-                .or_else(|| {
-                    native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED))
-                })
+                .or_else(|| fill.and_then(|_| push()))
         }),
     }
 }
@@ -2143,7 +2144,8 @@ impl RowLook {
     /// selected or under the pointer, `list.highlight(<state>)`'s fill and stroke and
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
-    /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
+    /// hovered, a disabled one under the pointer where the theme states `list.interaction`
+    /// `QtItemView` alone, `UNFOCUSED_VIEW` too while the window is not active, egui's
     /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
     /// on every row while the list lacks it, `focused` false, a selected one and a hovered one,
     /// as the table's (D38, kde-more.md K310),
@@ -2187,8 +2189,11 @@ impl RowLook {
             view.union(NtState::UNFOCUSED_VIEW)
         };
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
+        // a disabled row lights up in Qt's item view, the one measured (kde-more.md K275 (1));
+        // elsewhere not, as egui hovers no disabled widget
+        let lights = l.interaction == Some(ListInteraction::QtItemView);
         let hovered = response.is_some_and(|response| {
-            response.hovered() || !response.enabled() && response.contains_pointer()
+            response.hovered() || lights && !response.enabled() && response.contains_pointer()
         });
         let mut state = view;
         if selected {
@@ -2509,6 +2514,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 let dead = i == LIST_DISABLED;
                                 let selected = state.basic_list == Some(i) && !dead;
                                 let focused = state.basic_list_focused;
+                                let lit = demo::rows_focused(ui, focused);
                                 // ringed while the list holds the focus in an active window
                                 let current =
                                     qt && focused && window && state.basic_list_current == Some(i);
@@ -2529,7 +2535,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                             r,
                                             (edges, inner_radius),
                                             &text,
-                                            (selected, focused, current),
+                                            (selected, lit, current),
                                             (row_height, inset, line),
                                             &font,
                                         )
@@ -3046,7 +3052,7 @@ fn in_view(
 /// `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus ([`paint_item_focus`]; kde-more.md
 /// K267: under kde-breeze dark a 1 px #23262a line on an unselected row alone), round the row
 /// less the part's margin: no row of the list carries a leading icon, so the box is the whole
-/// row. `focused`: whether the list held the keyboard focus in the last pass. Its
+/// row. `focused`: whether the rows are a focused list's ([`demo::rows_focused`]). Its
 /// response, its text's rectangle, and its *Not themeable* line where egui's own row gives it a
 /// property.
 fn list_row(

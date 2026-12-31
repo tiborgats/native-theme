@@ -111,7 +111,7 @@ fn swatch_row(
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state |= WidgetState::DISABLED;
-        if response.contains_pointer() {
+        if response.contains_pointer() && reads::disabled_row_lights(r) {
             state |= WidgetState::HOVER;
         }
     } else {

@@ -12740,7 +12740,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
         }
         "button.disabled_opacity" => {
             "styles::button: the alpha of each Disabled colour that is the one at rest times \
-             button.disabled_opacity (iced has no widget opacity), another drawn as stated"
+             button.disabled_opacity (iced has no widget opacity), the label on an opaque fill \
+             faded as one with it over colors.window.background, another drawn as stated"
                 .to_owned()
         }
         "button.body(NONE).shadows" => {
@@ -17523,10 +17524,50 @@ fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
     BASIC_WIDE - left - right - stated_sides(&frame, Padding::ZERO).x()
 }
 
+/// The width a sorted column of the Basic table needs to show its `title`
+/// whole, as `widgets::Table` lays it out: the title in
+/// `list.header_label`'s wider look, unselected or `SELECTED`; the sort
+/// arrow and its gap, `list.sort_arrow_gap`, else `layout.widget_gap`; and
+/// the header's lines and padding, the rows' on a side it leaves unstated.
+/// The arrow is as large as `list.sort_arrow(NONE)` or the drop-down's
+/// ([`arrow_size`]) where the theme states which way it points
+/// (`list.ascending_arrow_up`), else as the title's text.
+fn sorted_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
+    let query = |state| native_theme::ListQuery::new(state).variant(list_kind(true));
+    let label = |state| r.list.header_label(query(state));
+    let width = |state| {
+        let style = label(state);
+        let (size, line) = stated_text_box(&style, &r.typography);
+        let line = line.to_absolute(iced::Pixels(size)).0;
+        let text = MeasuredText::new(title.to_owned(), size, line, measured_font(&style));
+        text.extent().width
+    };
+    let own = r.list.sort_arrow(query(WidgetState::NONE));
+    let arrow = if r.list.ascending_arrow_up.is_none() {
+        stated_text_box(&label(WidgetState::NONE), &r.typography).0
+    } else if own.stated.contains(native_theme::IconStated::SIZE) {
+        own.size
+    } else {
+        arrow_size(r)
+    };
+    let gap = r.list.sort_arrow_gap.or(r.layout.widget_gap);
+    let header = r.list.header(query(WidgetState::NONE));
+    let [_, right, _, left] = line_widths(&header);
+    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), Padding::ZERO);
+    width(WidgetState::NONE).max(width(WidgetState::SELECTED))
+        + arrow
+        + gap.unwrap_or_default()
+        + left
+        + right
+        + stated_sides(&header, rows).x()
+}
+
 /// The Basic page's table (Basic v3), the one the gpui and egui showcases
 /// build: the connector's `widgets::Table`, [`BASIC_WIDE`] wide, of two
 /// columns, Name and Size, each half the view inside its frame
-/// ([`table_view_width`]), over
+/// ([`table_view_width`]), but a sorted one whose title and arrow need more
+/// ([`sorted_column_width`]) as wide as they need, the other then the rest
+/// of the view, over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
 /// header sorts by its column ([`Message::BasicTableSorted`]); each row's
@@ -17550,16 +17591,27 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     let at = move |i: usize| if turned { last.saturating_sub(i) } else { i };
     // Each column half the view, as the gpui and egui showcases halve it:
     // the connector's `Fill` columns share only the width their titles and
-    // cells leave free.
-    let half = Length::Fixed(table_view_width(r) / 2.0);
-    let columns = ["Name", "Size"]
+    // cells leave free. A sorted title that needs more than its half (which
+    // the table lays on whole pixels) has its column sized to it.
+    const TITLES: [&str; 2] = ["Name", "Size"];
+    let half = table_view_width(r) / 2.0;
+    let sorted = state.basic_table_sort.map(|(column, _)| column);
+    let wide = sorted
+        .and_then(|column| TITLES.get(column))
+        .is_some_and(|title| sorted_column_width(r, title) > half.floor());
+    let columns = TITLES
         .into_iter()
         .enumerate()
         .map(|(i, title)| {
             let way = state
                 .basic_table_sort
                 .and_then(|(column, way)| (column == i).then_some(way));
-            Column::titled(r, title).width(half).sort(way)
+            let width = match way {
+                _ if !wide => Length::Fixed(half),
+                Some(_) => Length::Shrink,
+                None => Fill,
+            };
+            Column::titled(r, title).width(width).sort(way)
         })
         .collect();
     let mut rows: Vec<Vec<Element<'_, Message>>> = BASIC_TABLE_ROWS
@@ -18742,6 +18794,7 @@ fn disabled_buttons_info(state: &State) -> String {
         match next.button.disabled_opacity {
             Some(opacity) => format!(
                 "each colour that is the one at rest faded by button.disabled_opacity ({opacity}), \
+                 the label on an opaque fill as one with it over colors.window.background, \
                  another as stated"
             ),
             None =>
@@ -23206,7 +23259,7 @@ fn disabled_row_table_info(state: &State) -> String {
     .collect();
     let dimmed = format!(
         "a part whose look at DISABLED is the one at rest is faded by colors.disabled_opacity \
-         ({}), another is drawn as stated",
+         ({}), a label on an opaque fill so faded as one with it, another is drawn as stated",
         next.colors.disabled_opacity
     );
     let pointer = if lit {
@@ -23250,9 +23303,11 @@ fn disabled_row_caption(r: &native_theme::ResolvedTheme) -> &'static str {
 }
 
 /// What the Layout page says of its tables that select columns or nothing:
-/// that the current cell is ringed only where the theme states a frame for
-/// it, `list.item_focus`'s fill or line.
-fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+/// that a click on a header selects its column, and Shift and Control
+/// several, only where the theme states Qt's item view
+/// ([`selects_several`]), and that the current cell is ringed only where it
+/// states a frame for it, `list.item_focus`'s fill or line.
+fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> String {
     let query = |flags| native_theme::ListQuery::new(flags).variant(list_kind(true));
     let rings = [
         WidgetState::FOCUSED,
@@ -23262,22 +23317,28 @@ fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
     .any(|flags| {
         (r.list.item_focus(query(flags)).stated).intersects(PartStated::FILL | PartStated::STROKE)
     });
-    if rings {
-        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
-         or a header, several with Shift or Control; the second selects nothing, its current \
-         cell ringed while it holds the focus."
+    let columns = if selects_several(r) {
+        "by a click on a cell or a header, several with Shift or Control"
     } else {
-        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
-         or a header, several with Shift or Control; the second selects nothing, and its \
-         current cell is not marked, as this theme states no frame for it."
-    }
+        "one at a time, by a click on a cell"
+    };
+    let nothing = if rings {
+        "its current cell ringed while it holds the focus"
+    } else {
+        "and its current cell is not marked, as this theme states no frame for it"
+    };
+    format!(
+        "The connector's widgets::Table: the first selects its columns, {columns}; the second \
+         selects nothing, {nothing}."
+    )
 }
 
 /// The Layout page's tables beside the styled one, each the
 /// connector's `widgets::Table` of the Basic table's columns, Name and
 /// Size, [`BASIC_WIDE`] wide: over [`BASIC_TABLE_ROWS`] one selecting
-/// several columns ([`State::selected_columns`]; `Table::column_selection`,
-/// as a KDE table under `SelectColumns`, kde-more.md K1182, K1183), one
+/// columns, several where the theme states Qt's item view
+/// ([`State::selected_columns`]; `Table::column_selection`, as a KDE table
+/// under `SelectColumns`, kde-more.md K1182, K1183), one
 /// selecting nothing (`Table::no_selection`, as one under `NoSelection`,
 /// K1184); and one choosing a row of [`DISABLED_ROW_TABLE`], whose second
 /// is disabled (`Table::disabled_rows`). A line naming the home where the
@@ -34857,6 +34918,59 @@ mod tests {
         Ok(())
     }
 
+    /// Under every preset, light and dark, the title of the Basic table's
+    /// sorted column is whole, whichever column and way, beside a column
+    /// whose title is whole too, and the two columns end at the view; under
+    /// kde-breeze each stays half the view.
+    #[test]
+    fn the_basic_tables_sorted_title_is_whole_under_every_preset() {
+        use native_theme_iced::widgets::Sort;
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let mut state = loaded(preset, dark);
+            state.side_panel_visible = false;
+            for (column, title) in ["Name", "Size"].into_iter().enumerate() {
+                for way in [Sort::Ascending, Sort::Descending] {
+                    state.basic_table_sort = Some((column, way));
+                    let r = state.shown();
+                    let what = format!("{preset} dark {dark}, {title} {way:?}");
+                    let (drawn, found) = drawn_frame(&state);
+                    let rect = |id: &str| match drawn.get(id) {
+                        Some(rect) => *rect,
+                        None => panic!("{what}: {id} is not drawn"),
+                    };
+                    let sections = [
+                        rect("basic.table.header.name"),
+                        rect("basic.table.header.size"),
+                    ];
+                    for (shown, section) in ["Name", "Size"].into_iter().zip(sections) {
+                        let label = r.list.header_label(WidgetState::NONE);
+                        let line: Element<'_, Message> = TextLine::new(r, &label, shown).into();
+                        let mut alone =
+                            Simulator::with_size(Settings::default(), WINDOW_SIZE, line);
+                        let whole = texts(&mut alone).first().map(|(_, bounds)| bounds.width);
+                        let laid = (found.iter())
+                            .find(|(text, at)| text == shown && section.contains(at.center()))
+                            .map(|(_, at)| at.width);
+                        match (laid, whole) {
+                            (Some(laid), Some(whole)) if laid + 0.01 >= whole => {}
+                            cut => faults.push(format!("{what}: {shown} laid, whole: {cut:?}")),
+                        }
+                    }
+                    let view = table_view_width(r);
+                    let [name, size] = sections.map(|section| section.width);
+                    if (name + size - view).abs() > 0.01 {
+                        faults.push(format!("{what}: {name} and {size} in a view of {view}"));
+                    }
+                    if preset == "kde-breeze" && (name, size) != (view / 2.0, view / 2.0) {
+                        faults.push(format!("{what}: {name} and {size}, not halves of {view}"));
+                    }
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
     /// Under kde-breeze, whose views run Qt's item view model, the Basic
     /// list and table select several rows (kde-more.md K281, K1173): a
     /// click on the first row selects it alone, a Ctrl+click on the second
@@ -37797,7 +37911,9 @@ mod tests {
 
     /// Under every preset the samples say what is drawn: the Layout page's
     /// checkable list that a click on a row's text selects it only where the
-    /// theme places a box in a row, its second table that the current cell is
+    /// theme places a box in a row, its first table that a header selects
+    /// its column and Shift and Control several only where the theme states
+    /// Qt's item view, its second table that the current cell is
     /// ringed only where the theme frames it, the Extra page's group box that the theme
     /// places the title only where it states a box; and the Display page's
     /// Popover and Card hold their names in from their edges, by the part's
@@ -37825,6 +37941,23 @@ mod tests {
                 .any(|(content, _)| content.contains("its current cell ringed"));
             if ringed != (*preset == Preset::KdeBreeze) {
                 faults.push(format!("{name}: the current cell, ringed: {ringed}"));
+            }
+            // A press on a header selects its column, and Shift and Control
+            // count, only under Qt's item view model.
+            let columns = |said: &str| {
+                (texts(&mut ui).iter()).any(|(content, _)| {
+                    content.contains("the first selects its columns") && content.contains(said)
+                })
+            };
+            let said = [
+                "a header",
+                "several with Shift or Control",
+                "one at a time, by a click on a cell;",
+            ]
+            .map(columns);
+            let qt = selects_several(shown);
+            if said != [qt, qt, !qt] {
+                faults.push(format!("{name}: the table of columns, said: {said:?}"));
             }
             // A table binds the arrows only where the theme says how a list
             // behaves.

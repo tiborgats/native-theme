@@ -736,6 +736,54 @@ fn a_drop_downs_rows_are_measured_as_qt_measures_them_where_the_theme_states_it(
     Ok(())
 }
 
+/// Over every preset and in both directions an editable drop-down as wide as its rows shows its
+/// longest row whole: between the field's leading padding and the arrow.
+#[test]
+fn an_editable_drop_down_shows_its_longest_row_whole() -> TestResult {
+    const ROWS: [&str; 2] = [
+        "Short",
+        "A row that is longer than every other row of the list",
+    ];
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let theme = NtTheme::preset(preset);
+            let r = theme.resolve(&ThemeContext::light().with_direction(direction));
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let mut shown = None;
+            for _ in 0..3 {
+                let _ = pass(&ctx, idle(), |ui| {
+                    let mut text = ROWS[1].to_owned();
+                    let combo = ComboBox::from_id_salt("rows");
+                    let edited = combo.show_editable(ui, &mut text, 2, |row| ROWS[row]);
+                    shown = Some(edited.response);
+                });
+            }
+            let field = shown.ok_or("not shown")?;
+            let parts = Parts::of(&field).ok_or("no parts")?;
+            let words = parts.get("text").ok_or("no text")?;
+            let arrow = parts.get("arrow").ok_or("no arrow")?;
+            let margin = native_theme_egui::input_margin(&r)?;
+            let (from, to) = if direction == Direction::Rtl {
+                let end = field.rect.right() - f32::from(margin.right);
+                (arrow.right(), end)
+            } else {
+                let start = field.rect.left() + f32::from(margin.left);
+                (start, arrow.left())
+            };
+            if words.width() > to - from + 1.0 {
+                let room = to - from;
+                wrong.push(format!(
+                    "{preset:?} {direction:?}: {} in {room}",
+                    words.width()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// kde-more.md K250 (and U79): a drop-down is as wide as its leading line and padding, its widest
 /// row and `combo_box.text_end_room`, the plain one and the one of colours by their own padding,
 /// so their text + 36, the editable one by the text field's, so its text + 38, under a theme
@@ -1142,6 +1190,67 @@ fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
             assert_eq!(chosen, "Cherry", "{name}: a press on a row");
         }
     }
+    Ok(())
+}
+
+/// Over every preset and without an atlas, in both forms: a disabled row of a drop-down's list is
+/// chosen by no press on it, nor by the arrow keys and Enter or Space, which reach the rows after
+/// it.
+#[test]
+fn a_disabled_row_is_never_chosen() -> TestResult {
+    let mut wrong = Vec::new();
+    let presets = Preset::ALL.iter().copied().map(Some).chain([None]);
+    for (preset, editable) in presets.flat_map(|p| [(p, false), (p, true)]) {
+        let opened = || -> Result<Combo, String> {
+            let ctx = match preset {
+                Some(preset) => installed(&NtTheme::preset(preset)),
+                None => egui::Context::default(),
+            };
+            let mut combo = Combo::of(ctx, editable);
+            combo.rows[2] = Item::new("Blueberry").enabled(false);
+            combo.click(opener(&combo)?);
+            for _ in 0..3 {
+                combo.frame(idle());
+            }
+            if !combo.is_open() {
+                return Err(format!("{preset:?}, editable {editable}: not open"));
+            }
+            Ok(combo)
+        };
+        let chosen = |combo: &Combo| {
+            if editable {
+                combo.text.clone()
+            } else {
+                FRUITS[combo.selected].to_owned()
+            }
+        };
+        let mut combo = opened()?;
+        combo.click(combo.row("Blueberry")?);
+        if chosen(&combo) != "Banana" {
+            wrong.push(format!("{preset:?}, editable {editable}: by a press"));
+        }
+        for key in [egui::Key::Enter, egui::Key::Space] {
+            let mut reached = Vec::new();
+            for steps in 1..=FRUITS.len() + 1 {
+                let mut combo = opened()?;
+                for _ in 0..steps {
+                    combo.press(egui::Key::ArrowDown);
+                    combo.frame(idle());
+                }
+                combo.press(key);
+                reached.push(chosen(&combo));
+            }
+            if reached.iter().any(|row| row == "Blueberry") {
+                wrong.push(format!("{preset:?}, editable {editable}: by {key:?}"));
+            }
+            if key == egui::Key::Enter && !reached.iter().any(|row| row == "Cherry") {
+                wrong.push(format!(
+                    "{preset:?}, editable {editable}: Cherry not reached"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 

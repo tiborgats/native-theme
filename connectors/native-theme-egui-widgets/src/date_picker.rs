@@ -9,7 +9,8 @@ use native_theme_egui::egui;
 use native_theme_egui::icons::IconKey;
 use native_theme_egui::native_theme::{CalendarInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{
-    NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup, role_modifier,
+    NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup,
+    role_modifier,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square};
@@ -79,7 +80,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 /// (`egui_extras-0.38.0/src/datepicker/popup.rs`). Here the calendar is put together from
 /// `calendar`, `list`, `link` and the widgets of this crate, as KDE's `KDatePicker` lays it:
 ///
-/// - *The popup* is a menu's (`Role::Menu`): its panel, and its way in and out. Above the days
+/// - *The popup* is a menu's (`Role::Menu`): its panel, a side it leaves without a padding, as
+///   its rows pad themselves, at egui's own menu margin, and its way in and out. Above the days
 ///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
 ///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves
@@ -430,7 +432,7 @@ impl DatePickerButton<'_> {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
         let today = self.today.or_else(today);
         let calendar = id.with("calendar");
-        let mut popup = menu_popup(ui, opener, calendar)
+        let mut popup = padded(ui, r, menu_popup(ui, opener, calendar))
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
@@ -450,7 +452,7 @@ impl DatePickerButton<'_> {
                 today,
             };
             if sized {
-                let frame = egui::Frame::popup(ui.style());
+                let frame = panel_frame(ui.style(), r);
                 crate::combo_box::qt_sized_frame(ui, r, frame, |ui| {
                     parts.show(ui, shown, fresh, state)
                 })
@@ -516,6 +518,41 @@ fn menu_popup<'a>(ui: &egui::Ui, opener: &egui::Response, id: egui::Id) -> egui:
         Some(style) => popup.style(style),
         None => popup,
     }
+}
+
+/// The frame of a menu's panel in `style` for what is no menu, whose rows would pad themselves:
+/// a side neither `menu.panel(NONE)` nor, with some room, `popover.panel` states is egui's own
+/// menu margin.
+fn panel_frame(style: &egui::Style, r: Option<&ResolvedTheme>) -> egui::Frame {
+    let mut frame = egui::Frame::popup(style);
+    let Some(r) = r else {
+        return frame;
+    };
+    let stated = |part| {
+        let [_, right, _, left] = padding_of(part);
+        [left, right].map(|side| side.and_then(scope::length))
+    };
+    let menu = r.menu.panel(WidgetState::NONE);
+    let [left, right] = stated(&menu);
+    let popover = stated(&r.popover.panel).map(|side| side.filter(|room| *room > 0.0));
+    let [popover_left, popover_right] = popover;
+    let own = egui::Style::default().spacing.menu_margin;
+    if left.or(popover_left).is_none() {
+        frame.inner_margin.left = own.left;
+    }
+    if right.or(popover_right).is_none() {
+        frame.inner_margin.right = own.right;
+    }
+    frame
+}
+
+/// `popup`, a [`menu_popup`] that is no menu, in its [`panel_frame`].
+fn padded<'a>(ui: &egui::Ui, r: Option<&ResolvedTheme>, popup: egui::Popup<'a>) -> egui::Popup<'a> {
+    let mut style = (**ui.style()).clone();
+    if let Some(menu) = role_modifier(ui, Role::Menu, RoleVariant::Normal) {
+        menu.apply(&mut style);
+    }
+    popup.frame(panel_frame(&style, r))
 }
 
 /// `response` named `name`, which a tooltip shows.
@@ -847,7 +884,8 @@ impl Parts<'_, '_> {
                 .align(align)
                 .gap(0.0)
         } else {
-            menu_popup(ui, &button, popup)
+            let r = self.themed.map(|(_, r)| r);
+            padded(ui, r, menu_popup(ui, &button, popup))
         };
         panel
             .kind(egui::PopupKind::Popup)

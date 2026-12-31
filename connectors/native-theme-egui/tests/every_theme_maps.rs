@@ -36,6 +36,7 @@ const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "radio.indicator(NONE).fill"),
     ("TransparentFill", "radio.indicator(CHECKED).fill"),
     ("TransparentFill", "radio.indicator(HOVER|CHECKED).fill"),
+    ("TransparentFill", "radio.indicator(PRESSED|CHECKED).fill"),
     ("TransparentFill", "radio.indicator(DISABLED).fill"),
     ("TransparentFill", "radio.indicator(DISABLED|CHECKED).fill"),
 ];

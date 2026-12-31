@@ -12,6 +12,7 @@ use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::list::tests::{
     assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, unstated_disabled, wait_of,
+    window_under,
 };
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
@@ -1334,9 +1335,16 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     .ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
-                assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
+                // The chosen row's fill lies on the panel's, drawn dimmed.
+                let panel = crate::fill_of(&r.sidebar.container(WidgetState::DISABLED), "panel")?;
+                let under = window_under(&r, enabled).map(|window| match (i, panel, dim) {
+                    (0, Some(panel), Some(dim)) => over(window, panel.scale_alpha(dim)),
+                    _ => window,
+                });
+                let paint = (color, dim, under);
+                assert_dimmed_once(drawn, text, paint, &format!("{what}: label"))?;
                 if MarkPaint::of(&r.sidebar.item_icon(flags)) == MarkPaint::default() {
-                    let paint = (Color::BLACK, dim);
+                    let paint = (Color::BLACK, dim, None);
                     assert_dimmed_once(drawn, (*icon, *icon), paint, &format!("{what}: icon"))?;
                 }
             }
@@ -1378,7 +1386,8 @@ fn a_disabled_side_bars_header_is_dimmed_once() -> TestResult {
                 .ok_or("no header colour")?;
             let dim = dim.filter(|_| !enabled);
             let what = format!("{what}, the side bar enabled {enabled}: its header");
-            assert_dimmed_once((&window, &shot), (title, title), (color, dim), &what)?;
+            let paint = (color, dim, window_under(&r, enabled));
+            assert_dimmed_once((&window, &shot), (title, title), paint, &what)?;
         }
     }
     Ok(())

@@ -522,17 +522,21 @@ impl Look {
                 .unwrap_or_default(),
         };
         let line = day.size(ui, "0").y;
-        let own_row = match r {
-            Some(r) => {
-                let [top, _, bottom, _] = padding_of(&r.list.row(WidgetState::NONE));
-                [top, bottom]
-                    .into_iter()
-                    .flatten()
-                    .filter_map(scope::length)
-                    .fold(line, |height, side| height + side)
-            }
-            None => line.max(ui.spacing().interact_size.y),
-        };
+        // a list row: its padding round the text, its least height at least; without either, egui's
+        // own row at least, not the popup's, which is a menu item's
+        let own = egui::Style::default().spacing.interact_size.y;
+        let own_row = r.map_or(line.max(own), |r| {
+            let row = r.list.row(WidgetState::NONE);
+            let [top, _, bottom, _] = padding_of(&row);
+            let sides = [top, bottom].map(|side| side.and_then(scope::length));
+            let padded = sides
+                .into_iter()
+                .flatten()
+                .fold(line, |height, side| height + side);
+            let least = row.min_size[1].and_then(scope::length);
+            let own = matches!(sides, [None, _] | [_, None]).then_some(own);
+            least.or(own).map_or(padded, |least| padded.max(least))
+        });
         let stated_row = r
             .and_then(|r| r.calendar.cell_min_height)
             .and_then(scope::length);

@@ -599,6 +599,66 @@ fn a_menu_of_eguis_own_buttons_scrolls_in_eguis_area() -> TestResult {
     Ok(())
 }
 
+/// Over every preset without QMenu's scrollers the rows of a menu taller than its window are as
+/// high as a short menu's, no word broken by the scroll bar's room, the menu the wider for the
+/// bar; and in a window with room for them all, all are shown.
+#[test]
+fn without_qmenu_a_tall_menus_rows_are_whole() -> TestResult {
+    let (mut wrong, mut cases) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        if light(&theme).menu.interaction.is_some() {
+            continue;
+        }
+        cases += 1;
+        let opened = |count, high| -> Result<Vec<egui::Rect>, String> {
+            Ok(Menu::open_with(installed_still(&theme), count, (high, 1.0), false)?.rows())
+        };
+        let few = opened(3, HIGH)?;
+        let short = few.first().ok_or("no rows")?.height();
+        let tops: Vec<f32> = few.iter().map(|row| row.top()).collect();
+        let step = tops.windows(2).map(|pair| match pair {
+            [above, below] => below - above,
+            _ => 0.0,
+        });
+        let step = step.fold(short, f32::max);
+        let tall = opened(ROWS, HIGH)?;
+        let broken = |row: &&egui::Rect| (row.height() - short).abs() > 0.5;
+        if let Some(row) = tall.iter().find(broken) {
+            wrong.push(format!("{preset:?}: {row:?}, not {short} high"));
+        }
+        // a window all the rows fit in, higher than egui's `default_area_size`
+        let window = (ROWS as f32 + 4.0) * step;
+        let whole = opened(ROWS, window)?;
+        let last = whole.last().ok_or("no rows")?.bottom();
+        let first = whole.first().ok_or("no rows")?.top();
+        let laid = last - first;
+        assert!(laid > 400.0, "{preset:?}: the case, {laid}");
+        let mut menu = Menu::open_with(installed_still(&theme), ROWS, (window, 1.0), false)?;
+        let (out, _) = menu.pass(vec![])?;
+        let shown = flat_shapes_seen(&out, &format!("Row {}", ROWS - 1));
+        if !shown {
+            wrong.push(format!("{preset:?}: the last row is cut in {window}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(cases > 0, "every preset scrolls as QMenu");
+    Ok(())
+}
+
+/// Whether the text `words` is painted within its clip.
+fn flat_shapes_seen(out: &egui::FullOutput, words: &str) -> bool {
+    out.shapes.iter().any(|clipped| {
+        let one = std::slice::from_ref(clipped);
+        flat(one).iter().any(|shape| match shape {
+            egui::Shape::Text(text) if text.galley.text() == words => {
+                clipped.clip_rect.contains_rect(text.visual_bounding_rect())
+            }
+            _ => false,
+        })
+    })
+}
+
 /// Where the theme states no `menu.interaction` `QMenu` (adwaita), a menu taller than its
 /// window scrolls in egui's own area, cut to the window's whole height.
 #[test]

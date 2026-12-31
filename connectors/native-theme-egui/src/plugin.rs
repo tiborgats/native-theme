@@ -96,13 +96,22 @@ enum Indicator {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScopeLook {
     radius: CornerRadius,
+    /// The corners round egui's own `Slider`, not round the box of its number, in a slider's
+    /// scope, whose style holds the rail's and the box's.
+    slider: Option<CornerRadius>,
     rings: PartRings,
     indicator: Option<(Indicator, f32)>,
 }
 
 impl ScopeLook {
-    /// The look of a scope of `role` in `style`, whose part states `rings`.
-    pub(crate) fn of(role: crate::Role, style: &egui::Style, rings: PartRings) -> Self {
+    /// The look of a scope of `role` in `style`, made from the scheme's `base`, whose part states
+    /// `rings`.
+    pub(crate) fn of(
+        role: crate::Role,
+        style: &egui::Style,
+        base: &egui::Style,
+        rings: PartRings,
+    ) -> Self {
         let indicator = match role {
             crate::Role::Checkbox => Some(Indicator::Square),
             crate::Role::Radio => Some(Indicator::Circle),
@@ -110,15 +119,26 @@ impl ScopeLook {
         };
         Self {
             radius: style.visuals.widgets.active.corner_radius,
+            slider: (role == crate::Role::Slider)
+                .then_some(base.visuals.widgets.active.corner_radius),
             rings,
             indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
         }
+    }
+
+    /// The corners of the ring round `widget`: egui's `Slider` senses drags alone, the box of its
+    /// number clicks too (egui-0.38.0 `src/widgets/slider.rs`, `src/widgets/drag_value.rs`).
+    fn corners(&self, widget: &egui::WidgetRect) -> CornerRadius {
+        self.slider
+            .filter(|_| !widget.sense.senses_click())
+            .unwrap_or(self.radius)
     }
 
     /// The look of a caller's own `style`: the scheme's ring round the whole widget.
     pub(crate) fn own(style: &egui::Style) -> Self {
         Self {
             radius: style.visuals.widgets.active.corner_radius,
+            slider: None,
             rings: PartRings::default(),
             indicator: None,
         }
@@ -442,8 +462,13 @@ pub fn ring_as_editable_combo_box(ui: &egui::Ui) {
     let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
         return;
     };
-    let rings = atlas.styles(ui.ctx()).edit_rings;
-    let look = ScopeLook::of(crate::Role::Input, ui.style(), rings);
+    let styles = atlas.styles(ui.ctx());
+    let look = ScopeLook::of(
+        crate::Role::Input,
+        ui.style(),
+        &styles.base,
+        styles.edit_rings,
+    );
     record_scope(ui.ctx(), ui.unique_id(), look, true);
 }
 
@@ -1707,7 +1732,10 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
             .and_then(|indicator| indicator_of(ctx, &widget, indicator))
             .unwrap_or_else(|| {
                 let base = ui.style().visuals.widgets.active.corner_radius;
-                (widget.rect, scope.map_or(base, |look| look.radius))
+                (
+                    widget.rect,
+                    scope.map_or(base, |look| look.corners(&widget)),
+                )
             }),
     };
     let rect = edge.expand(ring.offset);

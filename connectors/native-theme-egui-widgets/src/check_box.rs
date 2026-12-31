@@ -6,7 +6,7 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas, stroke_color_over};
+use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, stroke_color_over};
 
 use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
@@ -18,7 +18,8 @@ use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
 ///
 /// **Tier W**, overlaid (the 0.8.3 spec, E12). egui's `Checkbox` in the `Role::Checkbox` scope
 /// (`Selected` while checked, `Disabled` or `SelectedDisabled` while disabled), its mixed state
-/// laid over the unchecked box as the connector's [`mixed_checkbox`] lays it. Where the theme
+/// laid over the unchecked box as the connector's [`mixed_checkbox`] lays it: the checked box
+/// where the theme states nothing for a mixed one. Where the theme
 /// states the mark for the state shown, `marks.check` while checked or `marks.mixed` while
 /// mixed, egui's own mark is made transparent and the theme's painted over the box
 /// ([`marks::shape`]), in a square of `checkbox.checkmark`'s size centred on the box (the box's
@@ -198,7 +199,7 @@ impl egui::Widget for CheckBox<'_> {
                     let last = ui.ctx().read_response(id);
                     let mut held = WidgetState::PRESSED;
                     if indeterminate {
-                        held |= WidgetState::INDETERMINATE;
+                        held |= mixed_checkbox_state(r);
                     } else if *checked {
                         held |= WidgetState::CHECKED;
                     }
@@ -237,7 +238,8 @@ impl egui::Widget for CheckBox<'_> {
 /// gives the mark none, the enabled one's, for the fade to dim.
 fn mixed_disabled(r: &ResolvedTheme, visuals: &mut egui::Visuals) {
     let c = &r.checkbox;
-    let state = WidgetState::DISABLED | WidgetState::INDETERMINATE;
+    let mixed = mixed_checkbox_state(r);
+    let state = WidgetState::DISABLED | mixed;
     let part = c.indicator(state);
     let fill = fade::own_disabled(state, |q| {
         reads::fill_of(
@@ -249,7 +251,7 @@ fn mixed_disabled(r: &ResolvedTheme, visuals: &mut egui::Visuals) {
     });
     let line = fade::own_disabled(state, |q| reads::stroke_color_of(&c.indicator(q)));
     let mark = |q| reads::icon(&c.checkmark(q));
-    let mark = fade::own_disabled(state, mark).or_else(|| mark(WidgetState::INDETERMINATE));
+    let mark = fade::own_disabled(state, mark).or_else(|| mark(mixed));
     let label = visuals.widgets.inactive.text_color();
     visuals.override_text_color.get_or_insert(label);
     let widgets = &mut visuals.widgets;
@@ -425,7 +427,7 @@ fn add_box(
     if own_box {
         let mut state = painted.state;
         if indeterminate {
-            state |= WidgetState::INDETERMINATE;
+            state |= mixed_checkbox_state(painted.r);
         } else if *checked {
             state |= WidgetState::CHECKED;
         }

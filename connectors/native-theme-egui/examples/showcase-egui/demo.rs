@@ -2403,6 +2403,16 @@ pub(crate) fn value<T>(
     atlas.shown(ui.ctx()).map(build)
 }
 
+/// Whether the rows of a list the showcase paints itself are drawn as a focused list's, `holds`
+/// whether one of them has egui's focus, as `table::Table`'s are (`Table::focused`): where the
+/// theme states `list.interaction` a press gives the list the focus, so while it has it; where it
+/// states none egui gives none at a click, so unless the window is inactive or another widget
+/// has the focus.
+pub(crate) fn rows_focused(ui: &egui::Ui, holds: bool) -> bool {
+    let stated = value(ui, |r| r.list.interaction).flatten().is_some();
+    holds || !stated && ui.input(|i| i.focused) && ui.memory(egui::Memory::focused).is_none()
+}
+
 /// One of the four layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
 /// `container_margin`, `window_margin` or `section_gap`), as `build` reads it from the theme's
 /// layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
@@ -3113,16 +3123,31 @@ fn tab_fades(
 
 /// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
 /// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
-/// `DISABLED`, with `hover` on the tab under the pointer; an unstated one the scope's.
+/// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
+/// a label nothing dims in the theme's disabled text; the chosen tab keeps its selected label where
+/// that text could hardly be read on its fill (`native_theme_egui::disabled_label`).
 fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     use native_theme::WidgetState as S;
     let off = S::DISABLED | hover;
+    let alpha = ui.visuals().disabled_alpha();
+    let (under, strip) = (ui.stack().bg_color(), ui.visuals().panel_fill);
     let stated = value(ui, |r| {
+        let bar = drawn_fill(&r.tab.bar(S::DISABLED)).unwrap_or(strip);
         [off, off | S::SELECTED].map(|state| {
             let tab = r.tab.tab(state);
+            let query =
+                |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
+            let label = native_theme_egui::disabled_label(
+                r,
+                state,
+                alpha,
+                under.blend(bar),
+                |q| r.tab.tab(query(q)),
+                |q| r.tab.label(query(q)),
+            );
             (
                 drawn_fill(&tab),
-                native_theme_egui::text_color_of(&r.tab.label(state)),
+                native_theme_egui::text_color_of(&label),
                 native_theme_egui::stroke_color_of(&tab),
             )
         })
@@ -3328,9 +3353,10 @@ fn stated_top_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
     radius.is_finite().then_some(radius)
 }
 
-/// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
-/// meets another tab, as Breeze joins its tabs into one bar round only at its outer ends
-/// (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says whether the tab is
+/// An unselected tab's corners in a bar whose tabs join: `top`'s on the side where the tab ends
+/// the bar, square where it meets another tab, as Breeze joins its tabs into one bar round only
+/// at its outer ends (compare-egui-2's report, row 8, from Breeze's own picture). `ends` says
+/// whether the tab is
 /// the first and the last of the bar in its order, which `rtl` lays from the right.
 pub(crate) fn outer_ends(
     top: egui::CornerRadius,
@@ -4184,7 +4210,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// which keeps every tab the size its padding gives; and a tab is rounded on its two top corners
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
-/// each, an unselected tab only at the bar's outer ends ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
+/// each, an unselected tab only at the bar's outer ends where the tabs join, no gap between them
+/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
 /// theme states no line under the row, so none is drawn there. Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
@@ -4308,6 +4335,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     // The flares in the selected tab's own fill and outline.
                     let flare_paint = (ui.visuals().selection.bg_fill, idle.bg_stroke);
                     let gap = ui.spacing().item_spacing.x;
+                    let qt_bar = value(ui, |r| r.tab.interaction).flatten()
+                        == Some(native_theme::TabInteraction::QTabBar);
                     // Room for the end tabs' flares, inside the row's clip.
                     if let Some(r) = flare {
                         ui.add_space(r);
@@ -4334,7 +4363,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         } else {
                             egui::Sense::click()
                         };
-                        let corners = if selected {
+                        let corners = if selected || gap > 0.0 {
                             top
                         } else {
                             let last = index.checked_add(1) == Some(bar.tabs.len());
@@ -4360,7 +4389,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             })
                             .corner_radius(corners);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
+                        // a disabled tab lights up under the pointer in Qt's bar alone; elsewhere
+                        // not, as egui hovers no disabled widget
                         let over = off
+                            && qt_bar
                             && ui
                                 .ctx()
                                 .read_response(ui.next_auto_id())

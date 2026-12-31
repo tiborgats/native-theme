@@ -216,7 +216,8 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// [`section`](super::section)), each of which records itself; where the last pass recorded
 /// none (a menu of egui's own buttons alone), the menu scrolls in egui's own `ScrollArea`, as
 /// where the theme states no such scrollers or no atlas is installed: a menu taller than the
-/// window, its scroll bar shown. A menu that fits is laid as it is.
+/// window is as high as it, its scroll bar shown beside the rows, in a room of its own. A menu
+/// that fits is laid as it is.
 pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let look = atlas
@@ -251,7 +252,22 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
         let out = egui::ScrollArea::vertical()
             .id_salt(key)
             .max_height(room)
+            // egui sizes a new popup in a room of its own (`Spacing::default_area_size`), which
+            // the area would keep to
+            .min_scrolled_height(room)
             .show(ui, |ui| ui.scope_builder(tagged, add));
+        // that pass lays no scroll bar, so the room the bar takes is added to the rows' width,
+        // which else would break to give it up; in whole pixels, to which the area rounds its
+        // room, down too
+        if ui.is_sizing_pass() {
+            let bar = if out.content_size.y > room + EDGE {
+                ui.spacing().scroll.allocated_width()
+            } else {
+                0.0
+            };
+            let scale = ui.pixels_per_point();
+            ui.set_min_width(((out.content_size.x + bar) * scale).ceil() / scale);
+        }
         let first = out.inner.response.rect.top();
         kept.natural = Some(out.content_size.y);
         kept.rows = laid_rows(ui, key, first);

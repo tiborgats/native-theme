@@ -244,8 +244,8 @@ pub(crate) fn show(
         );
     }
     // The companion crate's busy bar (the 0.8.3 spec's E21): the theme's stripes over the whole
-    // bar, moving in the reading direction, still under reduced motion; egui's own bar at 0
-    // where the theme states no stripes.
+    // bar, moving in the reading direction, still under reduced motion; egui's own pulse
+    // over the whole bar where the theme states no stripes.
     demo::widget(
         reg,
         ui,

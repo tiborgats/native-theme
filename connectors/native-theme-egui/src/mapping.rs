@@ -24,9 +24,9 @@ use std::time::Duration;
 
 use egui::{Color32, FontId};
 use native_theme::{
-    Contrast, CornerRadius, DialogButtonOrder, FontStyle, MotionPreference, Orientation,
-    PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated,
-    TextStyle, WidgetState, WindowState,
+    ButtonInteraction, Contrast, CornerRadius, DialogButtonOrder, ExpanderWidget, FontStyle,
+    MotionPreference, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme,
+    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -571,6 +571,78 @@ pub fn warning_text_color(r: &ResolvedTheme) -> Color32 {
 #[must_use]
 pub fn disabled_text_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.disabled_text)
+}
+
+/// The style of a disabled part's label, `label` at `state`, one with
+/// `DISABLED`, in a `Ui` that fades what is disabled in it by `alpha`
+/// (`Visuals::disabled_alpha`). A platform dims a disabled part by a
+/// colour or by an opacity (`docs/platform-facts.md` §2.1.6); where the
+/// theme states neither for the part, no rule for `DISABLED` its label's
+/// colour and an `alpha` of 1, the label takes `colors.disabled_text`, its
+/// colour of disabled text, where it would look as an enabled one's. A chosen
+/// part (`SELECTED`, `CHECKED`) keeps its selected label where the disabled
+/// text could hardly be read on its fill (as on the macOS presets' accent fills):
+/// where its contrast ratio there is under 2 and under nine tenths of the one
+/// it has on the part not chosen, each colour composited over what lies under
+/// it, the fills of `part`, the part the label lies on, over `ground`, and
+/// that over the window's background. In any other case the label is the
+/// theme's own answer.
+#[must_use]
+pub fn disabled_label(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    alpha: f32,
+    ground: Color32,
+    part: impl Fn(StyleQuery) -> PartStyle,
+    label: impl Fn(StyleQuery) -> TextStyle,
+) -> TextStyle {
+    let query = StyleQuery::new(state);
+    let mut style = label(query);
+    let ruled = label(query.asking(WidgetState::DISABLED)).from_state;
+    let [chosen, rest] = disabled_contrast(r, state, ground, part);
+    let lost = chosen < READS_FROM && chosen < KEPT_CONTRAST * rest;
+    if state.contains(WidgetState::DISABLED)
+        && alpha >= 1.0
+        && !lost
+        && !ruled.contains(TextStated::COLOR)
+    {
+        style.color = r.colors.disabled_text;
+        style.stated |= TextStated::COLOR;
+    }
+    style
+}
+
+/// The contrast ratio from which `colors.disabled_text` is taken to read on a
+/// chosen part's fill ([`disabled_label`]): no look but a tolerance, near
+/// which no preset has a ratio that [`KEPT_CONTRAST`] leaves to it.
+const READS_FROM: f32 = 2.0;
+
+/// The share of the disabled text's contrast ratio on the part not chosen
+/// under which it is taken to be lost on the chosen one's fill
+/// ([`disabled_label`]): a tolerance as [`READS_FROM`].
+const KEPT_CONTRAST: f32 = 0.9;
+
+/// The contrast ratio of `colors.disabled_text` on the fill of `part` at
+/// `state` and on the one it has there not chosen, over `ground`
+/// ([`disabled_label`]).
+pub(crate) fn disabled_contrast(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    ground: Color32,
+    part: impl Fn(StyleQuery) -> PartStyle,
+) -> [f32; 2] {
+    let [red, green, blue, alpha] = ground.to_srgba_unmultiplied();
+    let ground = native_theme::Color::from_srgb8(red, green, blue, alpha);
+    let ground = match r.colors.window.background {
+        Some(window) => ground.composite_over(window),
+        None => ground,
+    };
+    let chosen = WidgetState::SELECTED | WidgetState::CHECKED;
+    [state, state.difference(chosen)].map(|state| {
+        let fill = part(StyleQuery::new(state)).fill.flatten_over(ground);
+        let text = r.colors.disabled_text.composite_over(fill);
+        text.contrast_ratio(fill)
+    })
 }
 
 /// `colors.selection.unfocused_background` as an `egui::Color32`: the
@@ -1971,15 +2043,19 @@ pub fn text_area_line(ui: &mut egui::Ui, r: &ResolvedTheme) -> Mapped<()> {
     Ok(())
 }
 
-/// The arrow's colour [`expander_icon`] paints in,
-/// `expander.arrow(NONE).color`; `None` where the theme states none.
-pub(crate) fn expander_arrow(r: &ResolvedTheme) -> Option<Color32> {
-    reads::icon(&r.expander.arrow(WidgetState::NONE)).map(to_color32)
+/// The arrow's colour [`expander_icon`] paints in at `state`,
+/// `expander.arrow`'s; `None` where the theme states none.
+pub(crate) fn expander_arrow(expander: &ExpanderWidget, state: WidgetState) -> Option<Color32> {
+    reads::icon(&expander.arrow(state)).map(to_color32)
 }
 
-/// The expander's arrow, in `expander.arrow(NONE).color`, for
+/// The expander's arrow, in `expander.arrow`'s colour in the state the header
+/// is in (`HOVER`, `PRESSED`, `FOCUSED`, `DISABLED`), for
 /// `CollapsingHeader::icon` (`egui/src/containers/collapsing_header.rs:480`),
-/// egui's own arrow where the theme states no colour. egui's own arrow,
+/// egui's own arrow where the theme states no colour. A disabled header under
+/// the pointer is asked at `HOVER` too where the theme runs its buttons as
+/// Qt's (`button.interaction` `QAbstractButton`), whose disabled controls take
+/// the pointer's look (kde-more.md K223). egui's own arrow,
 /// `egui::collapsing_header::paint_default_icon` (`:336`), fills with the
 /// `fg_stroke.color` of the state it is in (`:337`, `:351-355`), which is
 /// the header text's colour too. The closure sets that colour to the
@@ -1987,11 +2063,51 @@ pub(crate) fn expander_arrow(r: &ResolvedTheme) -> Option<Color32> {
 /// calls `paint_default_icon` — egui's shape, egui's rotation — and
 /// restores the `Ui`'s previous `Arc<Style>` with `Ui::set_style`
 /// (`egui/src/ui.rs:387`), because it is handed the header's parent `Ui`
-/// (`:592`), whose later widgets must not see the change. Owns one
-/// `Option<Color32>`, so it is `'static` as `icon` requires.
+/// (`:592`), whose later widgets must not see the change. Owns the theme's
+/// `expander`, so it is `'static` as `icon` requires.
 #[must_use = "hand the closure to CollapsingHeader::icon"]
 pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
-    crate::accessors::expander_icon_from(expander_arrow(r))
+    let expander = r.expander.clone();
+    let qt = r.button.interaction == Some(ButtonInteraction::QAbstractButton);
+    crate::accessors::expander_icon_from(move |response| {
+        let mut state = WidgetState::NONE;
+        let hovered = if response.enabled() {
+            response.hovered()
+        } else {
+            state |= WidgetState::DISABLED;
+            qt && response.contains_pointer()
+        };
+        if hovered {
+            state |= WidgetState::HOVER;
+        }
+        if response.is_pointer_button_down_on() {
+            state |= WidgetState::PRESSED;
+        }
+        if response.has_focus() {
+            state |= WidgetState::FOCUSED;
+        }
+        expander_arrow(&expander, state)
+    })
+}
+
+/// The state a mixed check box's indicator and mark are asked in:
+/// `INDETERMINATE` where a rule of `r` states anything of either for it,
+/// alone or with `HOVER`, `PRESSED` or `DISABLED`, else `CHECKED`. A theme
+/// that says nothing of a mixed box answers `INDETERMINATE` with the
+/// unchecked one, on which the mixed mark, drawn in the checked box's
+/// colour, cannot be seen.
+#[must_use]
+pub fn mixed_checkbox_state(r: &ResolvedTheme) -> WidgetState {
+    use WidgetState as S;
+    let mixed = S::INDETERMINATE;
+    let stated = [S::NONE, S::HOVER, S::PRESSED, S::DISABLED]
+        .into_iter()
+        .any(|with| {
+            let q = StyleQuery::new(mixed | with).asking(mixed);
+            let (part, mark) = (r.checkbox.indicator(q), r.checkbox.checkmark(q));
+            !part.from_state.is_empty() || !mark.from_state.is_empty()
+        });
+    if stated { mixed } else { S::CHECKED }
 }
 
 /// Lay the mixed check box of `r` over `visuals`, the visuals of a scope
@@ -2006,7 +2122,9 @@ pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Re
 /// a hovered or pressed value the theme states for `HOVER` or `PRESSED`
 /// by 0.8.0 spec §2's two queries (`from_state`: the flag alone, or the combined
 /// state asking it) is the combined state's, an unstated one egui's own
-/// treatment of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns
+/// treatment of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Where no
+/// rule states anything for `INDETERMINATE`, the checked box is laid so
+/// ([`mixed_checkbox_state`]), its mark the dash. Returns
 /// the notes on values written otherwise than stated, as the atlas's.
 #[must_use = "the notes report values written otherwise than stated"]
 pub fn mixed_checkbox(

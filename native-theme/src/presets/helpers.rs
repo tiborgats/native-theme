@@ -13,7 +13,8 @@ use crate::style::{FontSize, TextStated, TextStyle};
 
 /// The selectors of `states` and the colour `text` states, for the rules that
 /// state that resting colour for each of `states`, where the platform keeps
-/// it (spec §2, `from_state`); no selector where `text` states no colour.
+/// it (spec §2, `from_state`); no selector where `text` states no colour, and
+/// one of a state without `DISABLED` leaves a disabled part to its own rules.
 pub(crate) fn rest_color_rules<const N: usize>(
     text: &TextStyle,
     states: [WidgetState; N],
@@ -23,7 +24,10 @@ pub(crate) fn rest_color_rules<const N: usize>(
         .contains(TextStated::COLOR)
         .then_some(TextProp::Color(text.color));
     let selectors = match color {
-        Some(_) => states.into_iter().map(RuleSelector::on).collect(),
+        Some(_) => states
+            .into_iter()
+            .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED.difference(state)))
+            .collect(),
         None => Vec::new(),
     };
     (selectors, color)

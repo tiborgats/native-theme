@@ -655,11 +655,78 @@ fn a_primary_button_keeps_the_accent_fill_when_hovered_pressed_or_checked() {
             theme.button.body(pressed_hover),
             theme.button.body(ButtonQuery::new(WidgetState::PRESSED))
         );
-        let disabled = ButtonQuery::primary().state(WidgetState::DISABLED);
-        assert_eq!(
-            theme.button.label(disabled).color,
-            theme.colors.disabled_text
-        );
+    }
+}
+
+/// A disabled button of every variant, on or off, keeps the fill and the label's colour it has
+/// enabled with the pointer away, the primary one the accent's text on the accent: GNOME fades
+/// the whole widget and changes no colour (platform-facts.md, "2.1.6 Global Geometry",
+/// `disabled_opacity`; "2.3 Button", `disabled_text_color`; gnome-black-box.md GN-51). Of both
+/// schemes, and of a palette whose accent's text is another colour than the window's.
+#[test]
+fn a_disabled_button_keeps_the_enabled_ones_colours() {
+    let palettes = [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
+        Theme::preset(Preset::Adwaita)
+            .with_palette(distinct_palette(ctx.scheme))
+            .resolve(&ctx)
+    });
+    for theme in both_schemes().into_iter().chain(palettes) {
+        for variant in [
+            ButtonVariant::Standard,
+            ButtonVariant::Primary,
+            ButtonVariant::Flat,
+            ButtonVariant::Destructive,
+        ] {
+            for state in [WidgetState::NONE, WidgetState::CHECKED] {
+                let on = ButtonQuery::from(variant).state(state);
+                let off = ButtonQuery::from(variant).state(state | WidgetState::DISABLED);
+                let (enabled, disabled) = (theme.button.label(on), theme.button.label(off));
+                assert_eq!(disabled.color, enabled.color, "{variant:?} {state:?}");
+                assert_eq!(
+                    theme.button.body(off).fill,
+                    theme.button.body(on).fill,
+                    "{variant:?} {state:?}"
+                );
+                if variant == ButtonVariant::Primary {
+                    assert_eq!(disabled.color, theme.colors.accent.foreground, "{state:?}");
+                }
+            }
+            // stated for the state, not taken from the resting rule
+            let disabled = ButtonQuery::from(variant).state(WidgetState::DISABLED);
+            assert!(
+                theme
+                    .button
+                    .label(disabled)
+                    .from_state
+                    .contains(crate::style::TextStated::COLOR),
+                "{variant:?}"
+            );
+        }
+    }
+}
+
+/// A disabled row of a list keeps the fill and the label's colour it has enabled, the selected one
+/// the selection's text on the selection: GNOME fades the whole widget and changes no colour
+/// (platform-facts.md, "2.1.6 Global Geometry", `disabled_opacity`). Of both schemes, and of a
+/// palette whose selection's text is another colour than the window's.
+#[test]
+fn a_disabled_row_keeps_the_enabled_ones_colours() {
+    let palettes = [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
+        Theme::preset(Preset::Adwaita)
+            .with_palette(distinct_palette(ctx.scheme))
+            .resolve(&ctx)
+    });
+    for theme in both_schemes().into_iter().chain(palettes) {
+        for state in [WidgetState::NONE, WidgetState::SELECTED] {
+            let off = state | WidgetState::DISABLED;
+            let (enabled, disabled) = (theme.list.item_label(state), theme.list.item_label(off));
+            assert_eq!(disabled.color, enabled.color, "{state:?}");
+            assert_eq!(
+                theme.list.highlight(off).fill,
+                theme.list.highlight(state).fill,
+                "{state:?}"
+            );
+        }
     }
 }
 
@@ -1013,6 +1080,27 @@ fn a_disabled_control_states_its_rest_fill_and_a_checked_one_keeps_the_accent() 
                 "{name}"
             );
             assert_eq!(part(disabled | checked).fill, part(checked).fill, "{name}");
+        }
+    }
+}
+
+/// The radio states what the check box states under the pointer and pressed, one rule for both in
+/// libadwaita (gnome.md 3.16, `_checks.scss`): off and pressed the trough's fill with no outline,
+/// and a chosen one's dot the accent's text in every state.
+#[test]
+fn a_radio_states_the_check_box_s_states() {
+    use crate::style::PartStated;
+    for theme in both_schemes() {
+        let pressed = theme.radio.indicator(WidgetState::PRESSED);
+        let of_check = theme.checkbox.indicator(WidgetState::PRESSED);
+        assert!(pressed.from_state.contains(PartStated::FILL));
+        assert_eq!(pressed.fill, of_check.fill);
+        assert_eq!(pressed.stroke, Stroke::None);
+        assert_eq!(of_check.stroke, Stroke::None);
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let dot = theme.radio.dot(state | WidgetState::CHECKED);
+            assert!(theme.radio.dot(state).from_state.contains(PartStated::FILL));
+            assert_eq!(dot.fill, Paint::Solid(theme.colors.accent.foreground));
         }
     }
 }

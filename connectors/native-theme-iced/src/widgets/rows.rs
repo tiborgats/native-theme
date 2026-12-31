@@ -1192,8 +1192,10 @@ impl<'a, Message, Renderer> From<Element<'a, Message, Theme, Renderer>>
 pub(crate) struct RowPaint {
     pub(crate) under: Option<Fitted>,
     pub(crate) look: RowLook,
-    /// What dims the label and the icon.
+    /// What dims the label and the icon in a disabled view, and in an enabled
+    /// one, whose own part is not dimmed with them.
     pub(crate) dim: Dim,
+    pub(crate) dim_in_enabled: Dim,
     pub(crate) icon: MarkPaint,
 }
 
@@ -1204,9 +1206,19 @@ impl RowPaint {
         self.look.text().map_or(text, ink)
     }
 
-    /// [`Self::ink`] dimmed: the colour the label is drawn in.
-    pub(crate) fn label(&self, text: Color) -> Color {
-        self.dim.ink(self.ink(text))
+    /// What dims the label and the icon in a view `enabled` or not.
+    pub(crate) fn dim_in(&self, enabled: bool) -> Dim {
+        if enabled {
+            self.dim_in_enabled
+        } else {
+            self.dim
+        }
+    }
+
+    /// [`Self::ink`] dimmed: the colour the label is drawn in, in a view
+    /// `enabled` or not.
+    pub(crate) fn label(&self, text: Color, enabled: bool) -> Color {
+        self.dim_in(enabled).ink(self.ink(text))
     }
 }
 
@@ -2889,7 +2901,7 @@ where
                         renderer,
                         theme,
                         &renderer::Style {
-                            text_color: paint.label(style.text_color),
+                            text_color: paint.label(style.text_color, self.enabled),
                         },
                         label,
                         cursor,
@@ -2898,7 +2910,7 @@ where
                 }
                 if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
                     let text = (!icon.own_colors).then_some(color);
-                    paint.dim.icon(paint.icon, icon.own_colors).draw_icon(
+                    (paint.dim_in(self.enabled).icon(paint.icon, text)).draw_icon(
                         renderer,
                         &icon.handle,
                         text,

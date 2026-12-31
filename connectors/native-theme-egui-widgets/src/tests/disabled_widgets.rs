@@ -12,8 +12,8 @@ use crate::slider::{RangeSlider, TickSide};
 use crate::table::{Sort, Table};
 use crate::{menu, reads};
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStyle, TextStyle,
-    WidgetState as S,
+    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, TextStated,
+    TextStyle, WidgetState as S,
 };
 
 type Color = egui::Color32;
@@ -214,6 +214,12 @@ fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Op
         faded: if kept { label.rest } else { label.faded },
         ..label
     });
+    // a tool button that is on takes the scope's fill and label where the toolbar states neither
+    let scopes = tool && on && {
+        let (body, text) = (look(held), words(held));
+        !body.from_state.contains(PartStated::FILL) && !text.from_state.contains(TextStated::COLOR)
+    };
+    let label = label.filter(|_| !scopes);
     let mut parts = vec![
         label,
         icon(held, |state| match tool {
@@ -520,6 +526,7 @@ fn cases() -> Vec<Case> {
                 vec![fill("track", S::INDETERMINATE, track)]
             },
         )
+        .faded_as_one()
         .among_others(),
     );
     cases.push(case(
@@ -921,8 +928,9 @@ fn drawn_by(ctx: &egui::Context, add: impl Fn(&mut egui::Ui)) -> Vec<Ink> {
 /// Colours of disabled parts as their sources give them, not as the resolved theme does:
 /// kde-breeze's placeholder (kde-more.md K896) and a grey icon of the window's text on the window
 /// (K224), ios-13's button label (WebKit's `tertiaryLabel`, 0.298 of it), adwaita's primary
-/// button's, the plain button's at rest at a half, and the one of a scheme with no disabled
-/// effect, Breeze's ButtonText.
+/// button's, white as enabled, at a half (platform-facts.md §2.1.3 `accent_text_color` and
+/// §2.1.6 `disabled_opacity`), light and dark, and the one of a scheme with no disabled effect,
+/// Breeze's ButtonText.
 #[test]
 fn disabled_parts_are_drawn_in_the_colours_of_the_facts() -> TestResult {
     let hint = |ui: &mut egui::Ui| {
@@ -944,7 +952,7 @@ fn disabled_parts_are_drawn_in_the_colours_of_the_facts() -> TestResult {
     let clear = Color::from_rgba_unmultiplied;
     let (kde, ios) = (Preset::KdeBreeze, Preset::Ios13);
     let adwaita = NtTheme::preset(Preset::Adwaita);
-    let labels: [(NtTheme, bool, Add, Color); 6] = [
+    let labels: [(NtTheme, bool, Add, Color); 7] = [
         (
             NtTheme::preset(kde),
             false,
@@ -969,7 +977,13 @@ fn disabled_parts_are_drawn_in_the_colours_of_the_facts() -> TestResult {
             push,
             clear(0xeb, 0xeb, 0xf5, 0x4c),
         ),
-        (adwaita, false, primary, clear(0x2e, 0x34, 0x36, 0x80)),
+        (
+            adwaita.clone(),
+            false,
+            primary,
+            clear(0xff, 0xff, 0xff, 0x80),
+        ),
+        (adwaita, true, primary, clear(0xff, 0xff, 0xff, 0x80)),
         (
             undimmed_kde(),
             false,

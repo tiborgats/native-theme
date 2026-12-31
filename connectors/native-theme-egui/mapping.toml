@@ -3018,6 +3018,8 @@ note    = "egui paints the dot in fg_stroke, in which it letters a label with no
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "no rule states a dot for HOVER, alone or with CHECKED" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "no rule states a dot for PRESSED, alone or with CHECKED" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "radio", variant = "selected" },
 ]
 
@@ -3028,8 +3030,8 @@ sinks   = [{ path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio",
 
 ["radio.dot(HOVER|CHECKED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for HOVER or HOVER|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for HOVER, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for HOVER or HOVER|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, the dot's colour at rest, radio.dot(CHECKED).fill"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for HOVER, alone or with CHECKED; else radio.dot(CHECKED).fill" }]
 
 ["radio.dot(NONE).max_size[0]"]
 leaf    = "checkbox.radio_dot_diameter"
@@ -3056,8 +3058,8 @@ upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.dot
 
 ["radio.dot(PRESSED|CHECKED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for PRESSED or PRESSED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for PRESSED, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for PRESSED or PRESSED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, the dot's colour at rest, radio.dot(CHECKED).fill"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for PRESSED, alone or with CHECKED; else radio.dot(CHECKED).fill" }]
 
 ["radio.indicator(CHECKED).fill"]
 leaf    = "checkbox.checked_background"
@@ -5884,8 +5886,13 @@ upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui
 
 ["slider.track(NONE).corners"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no rail radius; the rail's radius, egui's Slider drawing the rail and its trailing fill in inactive.corner_radius (egui-0.38.0/src/widgets/slider_core.rs, paint_rail and paint_fill), capped at half the rail height; unstated, egui's own, not the base style's button corners (style::roles::slider)"
-sinks   = [{ path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "the radius is below half the slider rail height, §6.8" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no rail radius; the rail's radius, egui's Slider drawing the rail and its trailing fill in inactive.corner_radius (egui-0.38.0/src/widgets/slider_core.rs, paint_rail and paint_fill), capped at half the rail height; unstated, egui's own in every state, as the box of the slider's number takes the state's, not the base style's button corners (style::roles::slider)"
+sinks   = [
+  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "the radius is below half the slider rail height, §6.8" },
+  { path = "visuals.widgets.hovered.corner_radius", scope = "slider", when = "unstated: egui's own; stated, the base style's stays" },
+  { path = "visuals.widgets.active.corner_radius", scope = "slider", when = "unstated: egui's own; stated, the base style's stays" },
+  { path = "visuals.widgets.open.corner_radius", scope = "slider", when = "unstated: egui's own; stated, the base style's stays" },
+]
 probe   = 1.0
 
 ["slider.track(NONE).fill"]

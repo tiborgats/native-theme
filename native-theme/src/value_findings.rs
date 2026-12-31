@@ -82,6 +82,8 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 use crate::widgets::ResolvedTheme;
 use crate::window::{CaptionButtonKind, EdgeFlags, WindowState};
 
+mod disabled;
+
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// The variable that names a list in place of the workspace's.

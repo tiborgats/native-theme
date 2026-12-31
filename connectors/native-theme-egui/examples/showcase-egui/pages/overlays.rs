@@ -69,6 +69,21 @@ pub(crate) fn menu_icon_size(r: Option<&ResolvedTheme>) -> Option<f32> {
     icon.stated.contains(IconStated::SIZE).then_some(icon.size)
 }
 
+/// A button that opens one of the page's overlays, at least `min` large, on a row of its own:
+/// egui lays a label narrower than its button in the middle there, and at the left in a top-down
+/// `Ui`.
+fn trigger(
+    reg: &mut Registry,
+    ui: &mut egui::Ui,
+    kind: &'static str,
+    text: &str,
+    min: egui::Vec2,
+) -> egui::Response {
+    let button = |ui: &mut egui::Ui| ui.add(Button::new(text).min_size(min));
+    ui.horizontal(|ui| demo::scoped(reg, ui, Role::Button, RoleVariant::Normal, kind, button))
+        .inner
+}
+
 pub(crate) fn show(
     reg: &mut Registry,
     state: &mut DemoState,
@@ -86,9 +101,7 @@ pub(crate) fn show(
         "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window), coming in by \
          Ui::native_entrance",
     );
-    let open = demo::scoped(reg, ui, Role::Button, normal, "open window button", |ui| {
-        ui.add(Button::new("Open window").min_size(min))
-    });
+    let open = trigger(reg, ui, "open window button", "Open window", min);
     if open.clicked() {
         state.window_open = true;
     }
@@ -149,9 +162,7 @@ pub(crate) fn show(
         "Dialog of the widgets crate (Surface::Dialog, body Role::Dialog), its buttons by \
          dialog::buttons",
     );
-    let open = demo::scoped(reg, ui, Role::Button, normal, "open modal button", |ui| {
-        ui.add(Button::new("Open modal").min_size(min))
-    });
+    let open = trigger(reg, ui, "open modal button", "Open modal", min);
     if open.clicked() {
         state.modal_open = true;
     }
@@ -420,6 +431,7 @@ pub(crate) fn show(
                 let r = match image {
                     Some(Some(image)) => ui.menu_button((image.clone(), "With icon"), |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "icon menu (open)");
+                        demo::menu_rows(ui);
                         demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
                             let mut item = menu::Item::new("Edit").icon(image);
                             let selected = icon_size.zip(over_highlight);
@@ -455,8 +467,24 @@ pub(crate) fn show(
                                 ui.add(item)
                             },
                         );
-                        demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
-                            ui.button("An item")
+                        // an icon here too: the crate's item keeps no room for the icon it lacks
+                        let copy = icon_size.and_then(|size| {
+                            let icon_theme = icon_theme.as_deref();
+                            demo::role_image(ui, IconRole::ActionCopy, *set, icon_theme, size)
+                        });
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
+                            let mut item = menu::Item::new("Copy");
+                            if let Some(copy) = copy {
+                                item = item.icon(copy);
+                            }
+                            let selected = icon_size.zip(over_highlight);
+                            if let Some(selected) = selected.and_then(|(size, colour)| {
+                                let icon = (IconRole::ActionCopy, *set);
+                                demo::selected_image(ui, icon, icon_theme.as_deref(), size, colour)
+                            }) {
+                                item = item.icon_selected(selected);
+                            }
+                            ui.add(item)
                         });
                     }),
                     Some(None) => ui.menu_button("With icon (not in this set)", |ui| {
@@ -529,14 +557,7 @@ pub(crate) fn show(
         "Dialog of four roles (K66): Help, OK, Apply and Cancel by dialog::role_buttons, in the \
          order and at the end the theme states",
     );
-    let open = demo::scoped(
-        reg,
-        ui,
-        Role::Button,
-        normal,
-        "open role dialog button",
-        |ui| ui.add(Button::new("Open").min_size(min)),
-    );
+    let open = trigger(reg, ui, "open role dialog button", "Open", min);
     reg.place(ui, "overlays-role-dialog-trigger", open.rect);
     if open.clicked() {
         state.role_dialog_open = true;

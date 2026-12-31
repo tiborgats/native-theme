@@ -1745,6 +1745,205 @@ fn the_mixed_box_under_the_pointer_asks_the_state_alone() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// On every preset that states nothing for `INDETERMINATE`, the mixed box is the checked cell's
+/// in every entry, its mark in the checked mark's colour ([`super::mixed_checkbox_state`]); a rule
+/// that states the mixed box's fill alone makes the mixed state the one asked.
+#[test]
+fn a_mixed_box_no_rule_states_is_the_checked_box() -> Result<(), Box<dyn std::error::Error>> {
+    let mut silent = 0;
+    for &(key, preset) in PRESETS {
+        let (_, mixed, r) = mixed_over_normal(preset, "")?;
+        if super::mixed_checkbox_state(&r) == WidgetState::INDETERMINATE {
+            continue;
+        }
+        silent += 1;
+        let checked = patched_light(preset, "")?;
+        let checked = &checked
+            .scheme(egui::Theme::Light)
+            .cell(crate::Role::Checkbox, crate::RoleVariant::Selected)
+            .visuals
+            .widgets;
+        let w = &mixed.widgets;
+        for (name, m, c) in [
+            ("resting", w.inactive, checked.inactive),
+            ("hovered", w.hovered, checked.hovered),
+            ("pressed", w.active, checked.active),
+        ] {
+            assert_eq!(m.bg_fill, c.bg_fill, "{key}: the {name} fill");
+            assert_eq!(m.bg_stroke, c.bg_stroke, "{key}: the {name} outline");
+        }
+        assert_eq!(
+            w.inactive.fg_stroke.color, checked.inactive.fg_stroke.color,
+            "{key}: the mark"
+        );
+        let rule = "[[widgets.checkbox.rules]]\nstates = [\"indeterminate\"]\nindicator.fill = \"#ff00ff\"\n";
+        let (_, mixed, r) = mixed_over_normal(preset, rule)?;
+        assert_eq!(
+            super::mixed_checkbox_state(&r),
+            WidgetState::INDETERMINATE,
+            "{key}"
+        );
+        let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+        assert_eq!(mixed.widgets.inactive.bg_fill, magenta, "{key}: stated");
+    }
+    assert!(silent > 0, "every preset states a mixed box");
+    Ok(())
+}
+
+/// Over every preset, light and dark, the disabled text on the fill of each chosen part whose
+/// label nothing else dims either reads there as on the part not chosen or is clearly lost, no
+/// case near the two tolerances of [`super::disabled_label`]; only where it is lost, both macOS
+/// presets' fills, does the part keep its selected label.
+#[test]
+fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
+-> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{ListQuery, StyleQuery, TabQuery, TextStated};
+    type Part<'a> = &'a dyn Fn(StyleQuery) -> native_theme::PartStyle;
+    type Label<'a> = &'a dyn Fn(StyleQuery) -> native_theme::TextStyle;
+    let off = WidgetState::SELECTED | WidgetState::DISABLED;
+    let (mut table, mut near, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    for &(key, preset) in PRESETS {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let tab = |q: StyleQuery| TabQuery::new(q.state).asking(q.asked);
+            let list = |q: StyleQuery| ListQuery::new(q.state).asking(q.asked);
+            let (dim, sc) = (r.colors.disabled_opacity, &r.segmented_control);
+            let segments = sc.disabled_opacity.unwrap_or(dim);
+            let dead = StyleQuery::new(WidgetState::DISABLED);
+            let parts: [(&str, f32, native_theme::PartStyle, Part<'_>, Label<'_>); 4] = [
+                (
+                    "tab",
+                    dim,
+                    r.tab.bar(tab(dead)),
+                    &|q| r.tab.tab(tab(q)),
+                    &|q| r.tab.label(tab(q)),
+                ),
+                (
+                    "side bar item",
+                    dim,
+                    r.sidebar.container(dead),
+                    &|q| r.sidebar.item(q),
+                    &|q| r.sidebar.item_label(q),
+                ),
+                (
+                    "column title",
+                    dim,
+                    r.list.header(list(dead)),
+                    &|q| r.list.header(list(q)),
+                    &|q| r.list.header_label(list(q)),
+                ),
+                (
+                    "segment",
+                    segments,
+                    sc.track(dead),
+                    &|q| sc.segment(q),
+                    &|q| sc.label(q),
+                ),
+            ];
+            for (name, alpha, under, part, label) in parts {
+                let ruled = label(StyleQuery::new(off).asking(WidgetState::DISABLED)).from_state;
+                if alpha < 1.0 || ruled.contains(TextStated::COLOR) {
+                    continue;
+                }
+                let ground = super::fill_of(&under, "the ground")?.unwrap_or_default();
+                let [on, rest] = super::disabled_contrast(&r, off, ground, part);
+                let quotient = on / rest;
+                let ink = super::disabled_label(&r, off, alpha, ground, part, label).color;
+                let selected = label(StyleQuery::new(WidgetState::SELECTED)).color;
+                let at = (key, r.scheme(), name);
+                let stays = ink == selected;
+                if stays {
+                    kept.push(at);
+                }
+                assert!(
+                    stays || ink == r.colors.disabled_text,
+                    "{at:?}: another colour"
+                );
+                let line = format!("{at:?}: {on:.2} on the fill, {rest:.2} at rest, {quotient:.3}");
+                let lost = quotient >= 0.95 || quotient <= 0.88;
+                let reads = on <= 1.8 || on >= 2.2;
+                if on < 2.0 && !lost || quotient < 0.9 && !reads {
+                    near.push(line.clone());
+                }
+                table.push(format!("{line}, its own {stays}"));
+            }
+        }
+    }
+    let table = table.join("\n");
+    assert!(near.is_empty(), "near a tolerance: {near:#?}");
+    let (light, dark) = (native_theme::Scheme::Light, native_theme::Scheme::Dark);
+    let want = [
+        ("macos-monterey", light, "side bar item"),
+        ("macos-monterey", dark, "tab"),
+        ("macos-monterey", dark, "side bar item"),
+        ("macos-monterey", dark, "segment"),
+        ("macos-tahoe", light, "tab"),
+        ("macos-tahoe", light, "side bar item"),
+        ("macos-tahoe", light, "segment"),
+        ("macos-tahoe", dark, "tab"),
+        ("macos-tahoe", dark, "side bar item"),
+        ("macos-tahoe", dark, "segment"),
+    ];
+    assert_eq!(kept, want, "keep their selected label:\n{table}");
+    Ok(())
+}
+
+/// Over every preset a label is lettered, disabled, in `colors.disabled_text` where no rule for
+/// `DISABLED` colours it and nothing fades it, a chosen tab's but where that text is lost on its
+/// fill, and in the theme's own answer in any other case: faded, enabled, or with a rule of its
+/// own.
+#[test]
+fn a_disabled_label_nothing_dims_is_the_disabled_text() -> Result<(), Box<dyn std::error::Error>> {
+    let rule = "[[widgets.tab.rules]]\nstates = [\"disabled\"]\nlabel.color = \"#ff00ff\"\n";
+    let own = ThemePatch::from_toml(rule)?;
+    let mut silent = 0;
+    for &(key, preset) in PRESETS {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let bar = super::fill_of(&r.tab.bar(WidgetState::DISABLED), "tab.bar")?;
+        let bar = bar.unwrap_or_default();
+        let label = |r: &native_theme::ResolvedTheme, state, alpha| {
+            let query =
+                |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
+            super::disabled_label(
+                r,
+                state,
+                alpha,
+                bar,
+                |q| r.tab.tab(query(q)),
+                |q| r.tab.label(query(q)),
+            )
+            .color
+        };
+        let theirs = |state| r.tab.label(native_theme::TabQuery::new(state)).color;
+        let patched = Theme::preset(preset)
+            .with_patch(own.clone())
+            .resolve(&ThemeContext::light());
+        for held in [WidgetState::NONE, WidgetState::SELECTED] {
+            let off = held | WidgetState::DISABLED;
+            let asked = native_theme::TabQuery::new(off).asking(WidgetState::DISABLED);
+            let ruled = r.tab.label(asked).from_state;
+            // light, of the presets only macos-tahoe's chosen tab has an accent fill
+            let lost = key == "macos-tahoe" && held == WidgetState::SELECTED;
+            let want = if ruled.contains(native_theme::TextStated::COLOR) || lost {
+                theirs(off)
+            } else {
+                silent += 1;
+                r.colors.disabled_text
+            };
+            assert_eq!(label(&r, off, 1.0), want, "{key} {held:?}");
+            assert_eq!(label(&r, off, 0.5), theirs(off), "{key} {held:?}: faded");
+            assert_eq!(label(&r, held, 1.0), theirs(held), "{key} {held:?}: on");
+            assert_eq!(
+                label(&patched, off, 1.0),
+                Color::rgb(1.0, 0.0, 1.0),
+                "{key} {held:?}: ruled"
+            );
+        }
+    }
+    assert!(silent > 0, "every preset states a disabled tab's label");
+    Ok(())
+}
+
 /// A see-through outline stated for the mixed state is drawn over the fill under it, as the
 /// connector's cells draw one ([`crate::style::line::Line::over`]): one inside the box's edge
 /// is composited over the box's fill (egui fills a rect up to the stroke's inner edge, epaint
@@ -2993,8 +3192,11 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_asked()
             [base, value],
             magenta,
             |r| {
-                let [_, hovered, pressed] = source(r).radio_checked.mark;
-                of([hovered, pressed]).map(crate::convert::to_color32)
+                // with no rule for the flag the dot keeps the colour it has at rest
+                let [rest, hovered, pressed] = source(r).radio_checked.mark;
+                of([hovered, pressed])
+                    .filter(|dot| Some(*dot) != rest)
+                    .map(crate::convert::to_color32)
             },
         )?;
     }
@@ -3042,6 +3244,95 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_asked()
         },
     )?;
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Over every preset, light and dark, the chosen radio's dot hovered and pressed is the colour
+/// the theme states for that state, alone or with `CHECKED`, else the one it has at rest, never
+/// egui's own text colour, black or white on the theme's fill.
+#[test]
+fn a_chosen_radios_dot_is_the_themes_in_every_state() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::PartStated;
+    let (mut silent, mut stated) = (Vec::new(), Vec::new());
+    for &(key, preset) in PRESETS {
+        let atlas = patched_light(preset, "")?;
+        for (scheme, ctx) in [
+            (egui::Theme::Light, ThemeContext::light()),
+            (egui::Theme::Dark, ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let dot = |state: WidgetState| {
+                let query = native_theme::StyleQuery::new(state | WidgetState::CHECKED);
+                let part = r.radio.dot(query.asking(state));
+                Ok::<_, super::Unmapped>((part.from_state, super::fill_of(&part, "radio.dot")?))
+            };
+            let Some(rest) = dot(WidgetState::NONE)?.1 else {
+                continue;
+            };
+            let on = &atlas
+                .scheme(scheme)
+                .cell(Role::Radio, RoleVariant::Selected);
+            let w = &on.visuals.widgets;
+            assert_eq!(
+                w.inactive.fg_stroke.color, rest,
+                "{key} {scheme:?}: at rest"
+            );
+            for (state, drawn) in [
+                (WidgetState::HOVER, w.hovered.fg_stroke.color),
+                (WidgetState::PRESSED, w.active.fg_stroke.color),
+            ] {
+                let (from_state, own) = dot(state)?;
+                let own = own.filter(|_| from_state.contains(PartStated::FILL));
+                match own {
+                    Some(_) => stated.push(key),
+                    None => silent.push(key),
+                }
+                assert_eq!(drawn, own.unwrap_or(rest), "{key} {scheme:?} {state:?}");
+            }
+        }
+    }
+    assert!(!silent.is_empty(), "every preset states the dot's states");
+    for key in ["adwaita", "windows-11"] {
+        assert!(stated.contains(&key), "{key} states no dot: {stated:?}");
+    }
+    Ok(())
+}
+
+/// An unchosen radio button pressed is the theme's own circle, `radio.indicator(PRESSED)`'s fill,
+/// not egui's mid grey for a pressed widget: over every preset, light and dark; under the
+/// pointer likewise where the theme states one.
+#[test]
+fn an_unchosen_radio_pressed_takes_the_themes_fill() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::PartStated;
+    let grey = egui::Visuals::light().widgets.active.bg_fill;
+    for &(key, preset) in PRESETS {
+        let atlas = patched_light(preset, "")?;
+        for (scheme, ctx) in [
+            (egui::Theme::Light, ThemeContext::light()),
+            (egui::Theme::Dark, ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let off = &atlas.scheme(scheme).cell(Role::Radio, RoleVariant::Normal);
+            let w = &off.visuals.widgets;
+            for (state, drawn) in [
+                (WidgetState::HOVER, w.hovered.bg_fill),
+                (WidgetState::PRESSED, w.active.bg_fill),
+            ] {
+                let part = r.radio.indicator(state);
+                let own = super::fill_of(&part, "radio.indicator")?
+                    .filter(|_| part.from_state.contains(PartStated::FILL));
+                if state == WidgetState::PRESSED {
+                    assert!(own.is_some(), "{key} {scheme:?}: no pressed circle stated");
+                    assert_ne!(drawn, grey, "{key} {scheme:?}: egui's own grey");
+                }
+                if let Some(own) = own {
+                    assert_eq!(drawn, own, "{key} {scheme:?} {state:?}");
+                }
+            }
+        }
+    }
     Ok(())
 }
 

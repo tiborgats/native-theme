@@ -195,7 +195,8 @@ impl NativeThemeUiExt for egui::Ui {
             carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
-        let look = ScopeLook::of(role, &style, styles.part_rings(role, variant));
+        let rings = styles.part_rings(role, variant);
+        let look = ScopeLook::of(role, &style, &styles.base, rings);
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
@@ -229,7 +230,8 @@ impl NativeThemeUiExt for egui::Ui {
             carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
-        let look = ScopeLook::of(role, &style, styles.part_rings(role, variant));
+        let rings = styles.part_rings(role, variant);
+        let look = ScopeLook::of(role, &style, &styles.base, rings);
         record_scope(self.ctx(), self.unique_id(), look, true);
         register_popup(self, role);
         self.set_style(style);

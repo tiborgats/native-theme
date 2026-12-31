@@ -110,6 +110,7 @@ moves = [
   { row = "styles::button_toggle.background", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Active)", "(true, Hovered)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Disabled)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_toggle.text_color", statuses = ["(true, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."button.body(CHECKED).stroke.color"]
@@ -473,20 +474,24 @@ moves = [
   { row = "styles::button.background", statuses = ["Active"] },
   { row = "styles::button.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button.border", statuses = ["Active"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.background", statuses = ["Active", "Hovered", "Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_default.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Active"] },
   { row = "styles::button_primary.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Hovered", "Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.background", statuses = ["(false, Active)"] },
   { row = "styles::button_toggle.background", statuses = ["(false, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(false, Active)", "(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_toggle.text_color", statuses = ["(false, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::toolbar_button.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark"] },
 ]
 
@@ -520,12 +525,14 @@ moves = [
   { row = "styles::button_default.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Active"] },
   { row = "styles::button_primary.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Hovered", "Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::toolbar_button.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark"] },
@@ -1323,6 +1330,7 @@ moves = [
   { row = "styles::button_danger.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_danger.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_danger.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_danger.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox_status(Danger).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Danger).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Danger).icon_color", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1411,6 +1419,7 @@ moves = [
   { row = "styles::button_success.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_success.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_success.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_success.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox_status(Success).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Success).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Success).icon_color", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1490,6 +1499,7 @@ moves = [
   { row = "styles::button_warning.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_warning.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_warning.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_warning.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox_status(Warning).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Warning).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Warning).icon_color", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1514,8 +1524,12 @@ leaves = ["defaults.background_color"]
 moves = [
   { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::widgets::List (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::ProgressBar (filled part, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::ProgressBar (value unknown, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::widgets::SideBar (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::widgets::TabBar (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "crate::widgets::Table (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "palette.background" },
   { row = "styles::aw::color_picker.bar_border_color", statuses = ["Focused"] },
   { row = "styles::aw::color_picker.border_color", statuses = ["Focused"] },
@@ -1524,6 +1538,11 @@ moves = [
   { row = "styles::aw::selection_list.background", statuses = ["Focused", "Pressed"] },
   { row = "styles::aw::time_picker.clock_number_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed"] },
   { row = "styles::button_background.background", statuses = ["Active", "Disabled", "Hovered", "Pressed"] },
+  { row = "styles::button_danger.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_success.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_warning.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.background", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.icon_color", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -2058,7 +2077,9 @@ moves = [
 [homes."list.container(NONE).fill"]
 leaves = ["list.background_color"]
 moves = [
+  { row = "crate::widgets::List (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::List (frame)" },
+  { row = "crate::widgets::Table (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::Table (frame)" },
   { row = "styles::aw::selection_list.background", statuses = ["Active", "Disabled"] },
   { row = "styles::aw::selection_list.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -3094,6 +3115,7 @@ moves = [
 [homes."sidebar.container(NONE).fill"]
 leaves = ["sidebar.background_color"]
 moves = [
+  { row = "crate::widgets::SideBar (disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "crate::widgets::SideBar (panel)" },
   { row = "styles::aw::sidebar.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::sidebar.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -4511,7 +4533,7 @@ homes = ["combo_box.item(NONE).fill", "combo_box.item(NONE).stroke.color", "comb
 homes = ["list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::List (disabled)"]
-homes = ["focus_ring.stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
+homes = ["colors.window.background", "focus_ring.stroke.color", "list.container(NONE).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
 
 [rows."crate::widgets::List (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
@@ -4850,7 +4872,7 @@ homes = ["focus_ring.stroke.color"]
 homes = ["sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::SideBar (disabled)"]
-homes = ["colors.disabled_text", "focus_ring.stroke.color", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color", "sidebar.item_focus(FOCUSED|DISABLED).fill", "sidebar.item_focus(FOCUSED|DISABLED).stroke.color", "sidebar.item_label(SELECTED).color"]
+homes = ["colors.disabled_text", "colors.window.background", "focus_ring.stroke.color", "sidebar.container(NONE).fill", "sidebar.item(HOVER).fill", "sidebar.item(SELECTED).fill", "sidebar.item_focus(FOCUSED).fill", "sidebar.item_focus(FOCUSED).stroke.color", "sidebar.item_focus(FOCUSED|DISABLED).fill", "sidebar.item_focus(FOCUSED|DISABLED).stroke.color", "sidebar.item_label(SELECTED).color"]
 
 [rows."crate::widgets::SideBar (panel)"]
 homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).stroke.color"]
@@ -5018,7 +5040,7 @@ homes = ["slider.track(NONE).fill"]
 homes = ["tab.bar(NONE).fill"]
 
 [rows."crate::widgets::TabBar (disabled)"]
-homes = ["colors.disabled_text", "tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
+homes = ["colors.disabled_text", "colors.window.background", "tab.indicator(SELECTED).fill", "tab.label(HOVER).color", "tab.label(SELECTED).color", "tab.tab(HOVER).fill", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (flares)"]
 homes = ["tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
@@ -5132,7 +5154,7 @@ homes = ["list.item_label(NONE).color", "list.row(NONE; alternate=true).fill"]
 homes = ["list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::Table (disabled)"]
-homes = ["colors.disabled_text", "focus_ring.stroke.color", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
+homes = ["colors.disabled_text", "colors.window.background", "focus_ring.stroke.color", "list.container(NONE).fill", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
 
 [rows."crate::widgets::Table (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
@@ -5580,7 +5602,7 @@ homes = ["button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(N
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).fill", "button.body(HOVER).stroke.color", "button.body(NONE).fill", "button.body(NONE).stroke.color", "button.body(PRESSED).fill", "button.body(PRESSED).stroke.color"]
 
 [rows."styles::button.text_color"]
-homes = ["button.label(DISABLED).color", "button.label(HOVER).color", "button.label(NONE).color", "button.label(PRESSED).color"]
+homes = ["button.body(NONE).fill", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(NONE).color", "button.label(PRESSED).color"]
 
 [rows."styles::button_background.background"]
 homes = ["button.body(HOVER).fill", "button.body(HOVER; variant=Flat).fill", "button.body(PRESSED).fill", "button.body(PRESSED; variant=Flat).fill", "colors.window.background"]
@@ -5598,7 +5620,7 @@ homes = ["button.body(DISABLED).fill", "colors.error.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.error.fill"]
 
 [rows."styles::button_danger.text_color"]
-homes = ["button.label(DISABLED).color", "colors.error.fill", "colors.error.foreground"]
+homes = ["button.label(DISABLED).color", "colors.error.fill", "colors.error.foreground", "colors.window.background"]
 
 [rows."styles::button_default.background"]
 homes = ["button.body(DEFAULT).fill", "button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(HOVER; variant=Primary).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED; variant=Primary).fill"]
@@ -5607,7 +5629,7 @@ homes = ["button.body(DEFAULT).fill", "button.body(DISABLED).fill", "button.body
 homes = ["button.body(DEFAULT).fill", "button.body(DEFAULT).stroke.color", "button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(DISABLED; variant=Primary).stroke.color", "button.body(HOVER).fill", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Primary).fill", "button.body(HOVER; variant=Primary).stroke.color", "button.body(NONE).fill", "button.body(NONE).stroke.color", "button.body(NONE; variant=Primary).fill", "button.body(NONE; variant=Primary).stroke.color", "button.body(PRESSED).fill", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Primary).fill", "button.body(PRESSED; variant=Primary).stroke.color"]
 
 [rows."styles::button_default.text_color"]
-homes = ["button.label(DEFAULT).color", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color"]
+homes = ["button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.label(DEFAULT).color", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "colors.window.background"]
 
 [rows."styles::button_flat.background"]
 homes = ["button.body(CHECKED).fill", "button.body(CHECKED; variant=Flat).fill", "button.body(HOVER).fill", "button.body(HOVER; variant=Flat).fill", "button.body(HOVER; variant=Primary).fill", "button.body(HOVER|CHECKED).fill", "button.body(HOVER|CHECKED; variant=Flat).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED; variant=Flat).fill", "button.body(PRESSED; variant=Primary).fill", "button.body(PRESSED|CHECKED).fill", "button.body(PRESSED|CHECKED; variant=Flat).fill"]
@@ -5631,7 +5653,7 @@ homes = ["button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(H
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(DISABLED; variant=Primary).stroke.color", "button.body(HOVER).fill", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Primary).fill", "button.body(HOVER; variant=Primary).stroke.color", "button.body(NONE).fill", "button.body(NONE).stroke.color", "button.body(NONE; variant=Primary).fill", "button.body(NONE; variant=Primary).stroke.color", "button.body(PRESSED).fill", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Primary).fill", "button.body(PRESSED; variant=Primary).stroke.color"]
 
 [rows."styles::button_primary.text_color"]
-homes = ["button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color"]
+homes = ["button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "colors.window.background"]
 
 [rows."styles::button_success.background"]
 homes = ["button.body(DISABLED).fill", "colors.success.fill"]
@@ -5640,7 +5662,7 @@ homes = ["button.body(DISABLED).fill", "colors.success.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.success.fill"]
 
 [rows."styles::button_success.text_color"]
-homes = ["button.label(DISABLED).color", "colors.success.fill", "colors.success.foreground"]
+homes = ["button.label(DISABLED).color", "colors.success.fill", "colors.success.foreground", "colors.window.background"]
 
 [rows."styles::button_toggle.background"]
 homes = ["button.body(CHECKED).fill", "button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(HOVER; variant=Primary).fill", "button.body(HOVER|CHECKED).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED; variant=Primary).fill", "button.body(PRESSED|CHECKED).fill"]
@@ -5649,7 +5671,7 @@ homes = ["button.body(CHECKED).fill", "button.body(DISABLED).fill", "button.body
 homes = ["button.body(CHECKED).fill", "button.body(CHECKED).stroke.color", "button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(HOVER).fill", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Primary).fill", "button.body(HOVER|CHECKED).fill", "button.body(HOVER|CHECKED).stroke.color", "button.body(NONE).fill", "button.body(NONE).stroke.color", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Primary).fill", "button.body(PRESSED|CHECKED).fill", "button.body(PRESSED|CHECKED).stroke.color"]
 
 [rows."styles::button_toggle.text_color"]
-homes = ["button.label(CHECKED).color", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(HOVER|CHECKED).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "button.label(PRESSED|CHECKED).color"]
+homes = ["button.body(CHECKED).fill", "button.body(NONE).fill", "button.label(CHECKED).color", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(HOVER|CHECKED).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "button.label(PRESSED|CHECKED).color"]
 
 [rows."styles::button_warning.background"]
 homes = ["button.body(DISABLED).fill", "colors.warning.fill"]
@@ -5658,7 +5680,7 @@ homes = ["button.body(DISABLED).fill", "colors.warning.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.warning.fill"]
 
 [rows."styles::button_warning.text_color"]
-homes = ["button.label(DISABLED).color", "colors.warning.fill", "colors.warning.foreground"]
+homes = ["button.label(DISABLED).color", "colors.warning.fill", "colors.warning.foreground", "colors.window.background"]
 
 [rows."styles::checkbox.background"]
 homes = ["checkbox.indicator(CHECKED).fill", "checkbox.indicator(DISABLED).fill", "checkbox.indicator(DISABLED|CHECKED).fill", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER|CHECKED).fill", "checkbox.indicator(NONE).fill", "colors.accent.fill", "colors.view.background", "colors.window.background"]

@@ -216,6 +216,37 @@ fn a_disabled_radio_s_ring_takes_the_disabled_content_checked_or_not() {
     }
 }
 
+/// The radio's hovered and pressed looks (v0_192/_md-comp-radio-button.scss): not chosen, its ring
+/// in on-surface (`:57`, `:64-65`), pressed under primary at the pressed opacity (`:66-69`), as the
+/// check box; chosen, its ring and its dot in primary, as at rest (`:40`, `:46`).
+#[test]
+fn a_radio_under_the_pointer_and_pressed_takes_its_own_tokens() {
+    use crate::style::PartStated;
+    for theme in both_schemes() {
+        let c = match theme.context.scheme {
+            Scheme::Dark => DARK,
+            _ => LIGHT,
+        };
+        let ring = Stroke::uniform(CHECKBOX_BORDER_WIDTH, c.on_surface);
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(theme.radio.indicator(state).stroke, ring, "{state:?}");
+            let checked = state | WidgetState::CHECKED;
+            let dot = theme.radio.dot(checked);
+            assert!(dot.from_state.contains(PartStated::FILL), "{state:?}");
+            assert_eq!(dot.fill, Paint::Solid(c.primary), "{state:?}");
+            assert_eq!(
+                theme.radio.indicator(checked).stroke,
+                Stroke::uniform(CHECKBOX_BORDER_WIDTH, c.primary),
+                "{state:?}"
+            );
+        }
+        assert_eq!(
+            theme.radio.indicator(WidgetState::PRESSED).fill,
+            Paint::Solid(c.primary.mul_alpha(PRESSED_STATE_LAYER_OPACITY))
+        );
+    }
+}
+
 /// Right to left mirrors the per-side values the preset states unequal on
 /// the left and the right, the combo box's padding, and nothing else.
 #[test]

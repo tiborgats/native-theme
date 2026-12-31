@@ -16,7 +16,7 @@ use crate::indicator::{
     Outline, fill_end, inset_box, line_centre, line_inset, off_half, under_line,
 };
 use crate::parts::Parts;
-use crate::{reads, scope, text};
+use crate::{fade, reads, scope, text};
 
 /// The home of the busy bar's first bands.
 const BUSY_FILL_HOME: &str = "progress_bar.fill(INDETERMINATE).fill";
@@ -76,7 +76,7 @@ const WHOLE: f32 = 100.0;
 /// `ProgressBarAnimated` off, K492), drawn at their first place with no note. egui's `ProgressBar` has no
 /// such picture: its `animate` pulses the fill and turns an arc at its end
 /// (`egui-0.38.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`). Without the stripes, or without
-/// an atlas, the busy bar is egui's own at 0, `egui::ProgressBar::new(0.0).animate(true)`. In
+/// an atlas, the busy bar is egui's own with `animate`, filled whole, its fill pulsing. In
 /// both forms its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
 /// progress, which a busy bar has not.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
@@ -86,6 +86,7 @@ pub struct ProgressBar {
     desired_width: Option<f32>,
     animate: bool,
     shown: Option<Shown>,
+    backdrop: Option<egui::Color32>,
 }
 
 /// The text beside the groove that says the value.
@@ -113,6 +114,7 @@ impl ProgressBar {
             desired_width: None,
             animate: false,
             shown: None,
+            backdrop: None,
         }
     }
 
@@ -139,6 +141,7 @@ impl ProgressBar {
             desired_width: None,
             animate: false,
             shown: None,
+            backdrop: None,
         }
     }
 
@@ -155,6 +158,13 @@ impl ProgressBar {
     /// holds still, as the crate's [`Spinner`](crate::spinner::Spinner) does.
     pub fn animate(mut self, animate: bool) -> Self {
         self.animate = animate;
+        self
+    }
+
+    /// The colour under the bar, which a disabled one is faded over as one widget; defaults to
+    /// `colors.window.background` when omitted.
+    pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
+        self.backdrop = Some(backdrop);
         self
     }
 }
@@ -289,23 +299,86 @@ impl egui::Widget for ProgressBar {
             desired_width,
             animate,
             shown,
+            backdrop,
         } = self;
         let Some(progress) = progress else {
-            return busy(ui, desired_width);
+            return busy(ui, desired_width, backdrop);
         };
         let shown = shown.as_ref();
-        determinate(ui, progress, shown, desired_width, animate)
+        determinate(ui, (progress, animate), shown, desired_width, backdrop)
+    }
+}
+
+/// A disabled bar faded as one widget over its backdrop, where a disabled `Ui` dims by an
+/// opacity: egui fades each shape on its own, which shows the groove through the fill.
+#[derive(Debug, Clone, Copy)]
+struct AsOne {
+    ground: egui::Color32,
+    alpha: f32,
+    /// The painter's opacity before the fade, which the composed colours are painted at.
+    before: f32,
+}
+
+impl AsOne {
+    /// The fade of a bar on `backdrop` in the calling `ui` under `r`; `None` where nothing is
+    /// faded, or there is no backdrop and the theme states no `colors.window.background` to fade
+    /// over, and egui's own stands.
+    fn of(ui: &egui::Ui, r: &NtResolvedTheme, backdrop: Option<egui::Color32>) -> Option<Self> {
+        let (alpha, before) = fade::outer_fade(ui)?;
+        let ground = backdrop.or(reads::window_background(r))?;
+        Some(Self {
+            ground,
+            alpha,
+            before,
+        })
+    }
+
+    /// What `parts`, each over the one before it on the ground, show faded.
+    fn over(&self, parts: &[egui::Color32]) -> egui::Color32 {
+        let shown = parts.iter().fold(self.ground, |under, c| under.blend(*c));
+        fade::faded(self.ground, shown, self.alpha)
+    }
+
+    /// The colours egui paints a bar in, of `visuals`: the groove's fill, the bar's over it, and
+    /// the text and the turning arc over both.
+    fn lay(&self, visuals: &mut egui::Visuals) {
+        let (track, fill) = (visuals.extreme_bg_color, visuals.selection.bg_fill);
+        visuals.extreme_bg_color = self.over(&[track]);
+        visuals.selection.bg_fill = self.over(&[track, fill]);
+        let text = &mut visuals.override_text_color;
+        *text = text.map(|c| self.over(&[track, fill, c]));
+        for colour in [
+            &mut visuals.selection.stroke.color,
+            &mut visuals.widgets.noninteractive.fg_stroke.color,
+        ] {
+            *colour = self.over(&[track, fill, *colour]);
+        }
+    }
+
+    /// `painter` for a part that takes the fade by itself: at the opacity of the disabled `Ui`.
+    fn apart(&self, painter: &egui::Painter) -> egui::Painter {
+        let mut painter = painter.clone();
+        painter.set_opacity(self.before * self.alpha);
+        painter
     }
 }
 
 /// The busy bar: the stripes where the installed theme states them, else egui's own animated
-/// bar at 0 with its value cleared.
-fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
+/// bar with its value cleared, filled whole as the stripes fill it: at 0 egui draws no more than
+/// its rounded ends, of a square bar nothing.
+fn busy(
+    ui: &mut egui::Ui,
+    desired_width: Option<f32>,
+    backdrop: Option<egui::Color32>,
+) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
     let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
-        let response = determinate(ui, 0.0, None, desired_width, true);
+        // egui animates only a bar short of the whole (`ProgressBar::ui`)
+        let whole: f32 = 1.0;
+        let pulsing = (whole.next_down(), true);
+        let response = determinate(ui, pulsing, None, desired_width, backdrop);
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
@@ -321,10 +394,15 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
     let least = least_width(desired_width, bar.min_width);
+    let as_one = AsOne::of(ui, r, backdrop);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
+        if let Some(as_one) = as_one {
+            ui.set_opacity(as_one.before);
+        }
         (
             striped(
                 ui,
+                as_one,
                 (desired_width, least),
                 (&look, still),
                 (&bar, &track, &fill),
@@ -338,6 +416,7 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
 /// on the line, at least `least` ([`least_width`]).
 fn striped(
     ui: &mut egui::Ui,
+    as_one: Option<AsOne>,
     (desired_width, least): (Option<f32>, f32),
     (look, still): (&Busy, bool),
     (bar, track, fill): (&Bar, &PartStyle, &PartStyle),
@@ -361,18 +440,30 @@ fn striped(
         &mut Vec::new(),
     )
     .unwrap_or(ui.visuals().extreme_bg_color);
+    // each part's colour over those under it, faded with them where the bar is faded as one
+    let shown = |under: &[egui::Color32], colour: egui::Color32| match as_one {
+        Some(as_one) => as_one.over(&[under, &[colour]].concat()),
+        None => colour,
+    };
+    let bed = look.first;
+    let look = &Busy {
+        first: shown(&[ground], look.first),
+        second: shown(&[ground], look.second),
+        ..*look
+    };
     let outline = match bar.outline {
-        Some((line, color)) => egui::Stroke::new(line, color),
+        Some((line, color)) => egui::Stroke::new(line, shown(&[ground], color)),
         None => egui::Stroke::NONE,
     };
     Outline::Box(rect, track_radius.into()).paint_at(
         painter,
-        Some(ground),
+        Some(shown(&[], ground)),
         outline,
         (under_line(track), line_inset(track)),
     );
     if bar.outline.is_none() && sided(track) {
-        native_theme_egui::paint_edges(painter, rect, track);
+        let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
+        native_theme_egui::paint_edges(&painter, rect, track);
     }
     let radius = reads::radius(fill, Some(rect.width()), Some(rect.height()))
         .filter(|r| r.is_finite())
@@ -389,7 +480,7 @@ fn striped(
         .filter(|w| *w > 0.0)
         .zip(reads::stroke_color_of(fill));
     let line = match line {
-        Some((line, color)) => egui::Stroke::new(line, color),
+        Some((line, color)) => egui::Stroke::new(line, shown(&[ground, bed], color)),
         None => egui::Stroke::NONE,
     };
     // the bands end under the line as a fill does, each staying where it is on the bar
@@ -558,14 +649,14 @@ fn at_end(bar: egui::Rect, inset: f32, width: f32, rtl: bool) -> egui::Rect {
     egui::Rect::from_x_y_ranges(left..=left + width, bar.y_range())
 }
 
-/// A bar showing `progress`, and what `shown` says beside it: egui's own in the role's scope,
-/// with the theme's outline.
+/// A bar showing `progress`, pulsing where `animate`, and what `shown` says beside it: egui's own
+/// in the role's scope, with the theme's outline.
 fn determinate(
     ui: &mut egui::Ui,
-    progress: f32,
+    (progress, animate): (f32, bool),
     shown: Option<&Shown>,
     desired_width: Option<f32>,
-    animate: bool,
+    backdrop: Option<egui::Color32>,
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let still = atlas
@@ -608,12 +699,26 @@ fn determinate(
     // The track where its stroke is stated per side and not reduced to one outline.
     let sided = Some(track).filter(sided);
     let least = least_width(desired_width, min_width);
+    let as_one = AsOne::of(ui, r, backdrop);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
+        let (groove, filling) = {
+            let visuals = ui.visuals();
+            (visuals.extreme_bg_color, visuals.selection.bg_fill)
+        };
         let laid = |ui: &mut egui::Ui| {
             let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
             let bar = match stated {
                 Some(radius) => bar.corner_radius(radius),
                 None => bar,
+            };
+            // The bar faded as one is painted in the composed colours, at the opacity before the
+            // fade; the text beside the groove takes the fade by itself.
+            let egui_paints = |ui: &mut egui::Ui, bar: egui::ProgressBar| {
+                if let Some(as_one) = as_one {
+                    as_one.lay(ui.visuals_mut());
+                    ui.set_opacity(as_one.before);
+                }
+                ui.add(bar)
             };
             let first = text::next_shape(ui);
             // The whole bar, where the groove is a part of it.
@@ -637,7 +742,7 @@ fn determinate(
                             .max_rect(groove)
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
-                    let response = inner.add(bar.desired_width(long));
+                    let response = egui_paints(&mut inner, bar.desired_width(long));
                     if let Some(Shown::Text(words)) = shown {
                         response.widget_info(|| {
                             let mut info = egui::WidgetInfo::labeled(
@@ -654,7 +759,7 @@ fn determinate(
                 }
                 None => {
                     let bar = sized(lettered(bar), ui, desired_width, min_width);
-                    ui.add(bar)
+                    egui_paints(ui, bar)
                 }
             };
             let outer = response.rect;
@@ -709,14 +814,27 @@ fn determinate(
                 return response;
             }
             let fill_at = egui::layers::ShapeIdx(after_track);
+            let mut painter = ui.painter().clone();
+            let (mut track_line, mut fill_line) = (track_line, fill_line);
+            if let Some(as_one) = as_one {
+                painter.set_opacity(as_one.before);
+                if let Some((line, _)) = &mut track_line {
+                    line.color = as_one.over(&[groove, line.color]);
+                }
+                if let Some((line, _)) = &mut fill_line {
+                    line.color = as_one.over(&[groove, filling, line.color]);
+                }
+            }
             lay_lines(
-                ui,
+                &painter,
                 radius,
                 &[(first, outer, track_line), (fill_at, place, fill_line)],
             );
             if let Some(track) = sided.filter(|_| outline.is_none()) {
                 // A line on some sides only, which no one outline holds: each side as stated.
-                native_theme_egui::paint_edges(ui.painter(), outer, &track);
+                let painter =
+                    as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(&painter));
+                native_theme_egui::paint_edges(&painter, outer, &track);
             }
             response
         };
@@ -737,10 +855,9 @@ type Lined = (
 /// (kde.md B1, B3): for each part, the fill egui painted at its index, its box and its line
 /// with the share of the line's width from its outer edge where the fill ends under it
 /// (kde-more.md K215), the line inside the box's edge at `corners`, and the fill ending there.
-/// The lines go through `ui`'s painter, so faded as egui fades the bar, and are then moved
-/// under what follows their fills.
-fn lay_lines(ui: &egui::Ui, corners: egui::CornerRadius, parts: &[Lined]) {
-    let painter = ui.painter();
+/// The lines go through `painter`, so faded as it fades, and are then moved under what follows
+/// their fills.
+fn lay_lines(painter: &egui::Painter, corners: egui::CornerRadius, parts: &[Lined]) {
     let mut laid = Vec::new();
     for &(at, rect, line) in parts {
         let Some((line, (under, inset))) = line else {
@@ -758,8 +875,8 @@ fn lay_lines(ui: &egui::Ui, corners: egui::CornerRadius, parts: &[Lined]) {
             painter.add(egui::Shape::Vec(drawn)),
         ));
     }
-    let layer = ui.layer_id();
-    ui.ctx().graphics_mut(|graphics| {
+    let layer = painter.layer_id();
+    painter.ctx().graphics_mut(|graphics| {
         let list = graphics.entry(layer);
         for (at, outline, end, path, drawn) in laid {
             let mut line = egui::Shape::Noop;

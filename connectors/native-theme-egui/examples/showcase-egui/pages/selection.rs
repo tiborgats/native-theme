@@ -224,7 +224,8 @@ fn fruit(row: usize) -> &'static str {
 pub(crate) const MIXED_NOTE: &str = "egui draws a mixed box as its unchecked one with a dash in \
      the mark's stroke (egui 0.37.0 src/widgets/checkbox.rs:135-141); the fill, outline and mark \
      the theme states for INDETERMINATE are laid over it per call (native_theme_egui::mixed_checkbox, \
-     pages::selection::mixed_look), each unstated one the unchecked box's, and under the pointer \
+     pages::selection::mixed_look), each unstated one the unchecked box's, or where the theme \
+     states nothing for INDETERMINATE the checked box's all (mixed_checkbox_state), and under the pointer \
      and pressed egui's own treatment of the hover or the press where the theme states none for \
      HOVER or PRESSED by either query (the flag alone, or the combined state asking it)";
 

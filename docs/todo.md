@@ -539,11 +539,16 @@ not look for one.
       `UNFOCUSED_VIEW` (0.8.0 M5 P2). Ask the rows by the view's own focus where the
       toolkit reports it.
 - [ ] [error 0.8.4] A macOS list datum: an AppKit table view takes the keyboard focus at a
-      click, so its selection then draws focused. egui 0.38 gives no focus at a click (only
-      `TextEdit` and `DragValue` ask for it), so under every macOS preset, whose list states no
-      interaction, a clicked egui table holds no focus and draws its selection in the
-      `UNFOCUSED_VIEW` grey: egui's own, kept (datums-decision §12, 2026-12-24). The model
-      needs a datum that says the view takes the focus at a press (a `list.interaction`
+      click, so its selection then draws focused, and one that was never given it draws the
+      unfocused grey. egui 0.38 gives no focus at a click (only `TextEdit` and `DragValue` ask
+      for it), so under every macOS preset, whose list states no interaction, a clicked egui
+      table holds no focus. *Since 0.8.3 (2026-12-30):* where the theme states no
+      `list.interaction` egui's rows are a focused view's unless another widget has the focus
+      or the window is inactive, as 0.8.2 drew them (tests
+      `a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere` and
+      `a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere`). Left: a
+      view not clicked yet draws its selection focused too, and a click gives it no keys. The
+      model needs a datum that says the view takes the focus at a press (a `list.interaction`
       variant, or a field of its own), measured on macOS, stated by the macOS presets, and
       read by the three connectors.
 
@@ -2385,8 +2390,10 @@ measurement (probe Q37 measures them). No connector draws a stand-in for them be
       `sidebar.icon_text_gap`, `sidebar.item_gap`, `input.step_column`, `combo_box.edit_arrow_inset` and
       `arrow_area_width`, `switch.label_gap`, `group_box.title_padding`). KDE's is built: kde-breeze states each and
       egui-widgets reads them (docs/archive/todo_closed.md, the `(sweep 9)` entry). Left: where a desktop preset
-      leaves one unstated, egui-widgets ends the chain in egui's `Spacing` (`button_padding`, `icon_width`,
-      `icon_spacing`, `item_spacing.y`), a value egui uses for other widgets; each platform's value by a measurement
+      leaves one unstated, egui-widgets ends the chain in egui's `Spacing` (`button_padding`,
+      `icon_spacing`, `item_spacing.y`), a value egui uses for other widgets, and for the two arrow columns in
+      the field's own padding and the plain drop-down's arrow (since 0.8.3:
+      `the_arrows_stand_at_the_fields_own_padding`); each platform's value by a measurement
       or a source, then its preset states it. `input.step_column` and `combo_box.edit_arrow_inset` are stated in
       kde.rs alone (a grep of the builders at 37a36cf50); the other fields were not read per preset. Crate:
       native-theme (presets), then egui-widgets; size M; checked: the sweep's table, the builders' grep; release in

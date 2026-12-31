@@ -298,6 +298,9 @@ pub(crate) struct ButtonLook {
     pub(crate) states: [[StateLook; 4]; 2],
     /// What dims a disabled button's icon.
     icon_dim: Dim,
+    /// The paint of a disabled expander header's arrow, where the theme
+    /// states a colour for it; else it is in the label's.
+    arrow_off: Option<MarkPaint>,
     /// The opacity a disabled button's body is drawn at, unchecked and
     /// checked: 1 where its style function dims it, which a toolbar's
     /// button's ([`crate::styles::toolbar_button`]) does not.
@@ -346,6 +349,7 @@ impl ButtonLook {
         Self {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
             icon_dim: Dim::default(),
+            arrow_off: None,
             body_dim: [1.0; 2],
             icon_size: None,
             rings: (None, None),
@@ -618,6 +622,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
     Ok(ButtonLook {
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
         icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
+        arrow_off: None,
         body_dim: [
             body_opacity(WidgetState::NONE)?,
             body_opacity(WidgetState::CHECKED)?,
@@ -1265,6 +1270,17 @@ where
             true,
         );
         button.enabled = None;
+        let off = WidgetState::DISABLED;
+        let dim = Dim::of(
+            r,
+            off,
+            |state| r.expander.header_label(state),
+            |state| r.expander.arrow(state),
+        );
+        let arrow_off = MarkPaint::of(&r.expander.arrow(off));
+        button.look.arrow_off = arrow_off
+            .color
+            .map(|color| dim.icon(arrow_off, Some(color)));
         button.look.rings = rings;
         button.look.underline = underline;
         button.look.takes_focus = true;
@@ -1904,9 +1920,10 @@ where
         let over = matches!(status, Status::Hovered | Status::Pressed);
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };
+        let text = (!own_colors).then(|| ink(style.text_color));
         self.icon.set(ButtonPaint {
             paint: match status {
-                Status::Disabled => self.look.icon_dim.icon(look.icon, own_colors),
+                Status::Disabled => self.look.icon_dim.icon(look.icon, text),
                 _ => look.icon,
             },
             own_colors,
@@ -1934,12 +1951,15 @@ where
                     draw(renderer);
                 }
             };
-            // A marked label's line is cut at the button's rect (K708).
-            if self.mnemonic.is_some() {
-                super::marked::with_push_button(layout.bounds(), || draw(renderer));
-            } else {
-                draw(renderer);
-            }
+            let arrow = self.look.arrow_off.filter(|_| status == Status::Disabled);
+            super::mark::with_expander_arrow(arrow, || {
+                // A marked label's line is cut at the button's rect (K708).
+                if self.mnemonic.is_some() {
+                    super::marked::with_push_button(layout.bounds(), || draw(renderer));
+                } else {
+                    draw(renderer);
+                }
+            });
         }
         let radius = style.border.radius.top_left;
         let rounded = |ring: Option<RingLook>| ring.map(|ring| RingLook { radius, ..ring });

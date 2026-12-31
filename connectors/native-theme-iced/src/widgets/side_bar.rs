@@ -111,6 +111,7 @@ fn edged(mut part: PartStyle, rtl: bool) -> PartStyle {
 pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
     let always = asked(enabled);
+    let off = WidgetState::DISABLED;
     let at = |flags: WidgetState| pointed(flags | always, s.interaction.is_some());
     let (frame_homes, item_homes) = if enabled {
         (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
@@ -141,14 +142,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
             let flags = at(flags);
-            let dim = dim.on(r, flags, |state| {
-                [s.container(WidgetState::DISABLED), s.item(state)]
-            });
+            let parts = |state| [s.container(state & off), s.item(state)];
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
                     .at_opacity(item_dim),
-                dim,
+                dim: dim.on(r, flags, parts),
+                dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&s.item_icon(flags)),
             })
         })
@@ -209,7 +209,11 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             icon_room: s.icon_room.unwrap_or_default(),
             gap: s.item_gap.unwrap_or_default(),
             header: text_color_of(&header(always)),
-            header_dim: Dim::of(r, always, header, |state| s.item_icon(state)),
+            header_dim: Dim::of(r, always, header, |state| s.item_icon(state)).on(
+                r,
+                always,
+                |state| [s.container(state & off)],
+            ),
             ring: (
                 ring(WidgetState::FOCUSED)?,
                 ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
