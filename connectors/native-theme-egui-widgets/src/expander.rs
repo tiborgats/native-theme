@@ -41,11 +41,14 @@ pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
 /// right to down in both directions: egui does not mirror its header, and the arrow follows the
 /// header it stands in. In its colour in the header's state ([`arrow_color`]), else
 /// the header's state's `fg_stroke`, the colour egui paints its own arrow in
-/// (`paint_default_icon`). Owns its values, so it is `'static` as `CollapsingHeader::icon`
-/// requires.
+/// (`paint_default_icon`), at the resting one's width in every state. Owns its values, so it is
+/// `'static` as `CollapsingHeader::icon` requires.
 fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
     move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| {
-        let mut stroke = ui.style().interact(response).fg_stroke;
+        let mut stroke = egui::Stroke::new(
+            ui.visuals().widgets.inactive.fg_stroke.width,
+            ui.style().interact(response).fg_stroke.color,
+        );
         if let Some(r) = ThemeAtlas::from_ctx(ui.ctx())
             .as_ref()
             .and_then(|atlas| atlas.resolved(ui.ctx()))
@@ -81,7 +84,7 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 ///   `typography.line_height_multiplier`, rounded up) and the wrapped title,
 ///   each with the padding above and below.
 /// * **Arrow:** `expander.arrow(NONE)`'s size, colour and stroke width (egui's
-///   `icon_width_inner` and the state's text colour and `fg_stroke` width where
+///   `icon_width_inner`, the state's text colour and the resting `fg_stroke` width where
 ///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
 ///   drop-down's chevron; never egui's triangle, which no preset's platform
 ///   draws. Its colour follows the header's state, by the fades the arrow
@@ -836,8 +839,9 @@ fn header(
     layers::paint_outer(ui, &part, drawn);
     let painter = ui.painter();
     painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
-    let own = visuals.fg_stroke;
-    let stroke = egui::Stroke::new(own.width, arrow_color(ui, &response, r, own.color));
+    let own = visuals.fg_stroke.color;
+    let width = ui.visuals().widgets.inactive.fg_stroke.width;
+    let stroke = egui::Stroke::new(width, arrow_color(ui, &response, r, own));
     let turn = turn(state.openness(ui.ctx()), trailing, layout.rtl);
     painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();

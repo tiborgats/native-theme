@@ -1501,7 +1501,7 @@ pub(crate) fn field_end(ui: &egui::Ui, r: Option<&NtResolvedTheme>) -> f32 {
 
 /// An open arrow in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
 /// its `paint_default_icon`) of the stated arrow size, stroked in the colour `combo_box.chevron`
-/// states for the state ([`Ink`]), else in the state's `fg_stroke`:
+/// states for the state ([`Ink`]), else in the state's `fg_stroke`, at the resting one's width:
 /// the glyph KDE, GNOME and Windows draw (`docs/platform-facts.md` §2.24, `arrow_icon_size`),
 /// where egui fills a triangle. The theme's `marks.arrow` in a square of
 /// `combo_box.chevron(NONE)`'s size at its stroke width where it states one ([`Arrow`]), else
@@ -1524,7 +1524,8 @@ fn paint_chevron(
     );
     let place = egui::Rect::from_center_size(centre, side);
     let mut painter = ui.painter().clone();
-    let mut stroke = visuals.fg_stroke;
+    let width = ui.visuals().widgets.inactive.fg_stroke.width;
+    let mut stroke = egui::Stroke::new(width, visuals.fg_stroke.color);
     if let Some(ink) = ink {
         stroke.color = ink.color;
         if let Some((_, before)) = fade::outer_fade(ui).filter(|_| ink.own_disabled) {
