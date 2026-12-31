@@ -1832,12 +1832,11 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
 /// Under every preset that states neither the arrow's column nor its inset
 /// for an editable field, its arrow stands as far from the field's trailing
 /// edge as a plain drop-down's from its own and is as large, in both
-/// reading directions. Under macos the plain box's end is its button's, so
-/// only the field's own padding is told there.
+/// reading directions.
 #[gpui::test]
 fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
     use native_theme::Direction;
-    let mut told = 0;
+    let (mut told, mut faults) = (0, Vec::new());
     for &preset in Preset::ALL {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let context = ThemeContext::light().with_direction(direction);
@@ -1873,25 +1872,102 @@ fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
             settle(window);
             let edit = ends(window, ["ec", "ec-arrow"], rtl);
             let what = format!("{preset:?} {direction:?}");
-            assert_eq!(edit[1], plain[1], "{what}: the arrow's size");
-            let side = if rtl { 3 } else { 1 };
-            let paddings = [
-                crate::padding_of(&r.input.field(WidgetState::NONE)),
-                crate::padding_of(&r.combo_box.field(WidgetState::NONE)),
-            ]
-            .map(|sides| sides.into_iter().nth(side).flatten());
-            if paddings[0] == paddings[1] {
-                assert_eq!(edit[0], plain[0], "{what}: from the edge");
+            if edit != plain {
+                faults.push(format!(
+                    "{what}: {edit:?} from the edge and wide, {plain:?}"
+                ));
             }
-            let padding = paddings[0].map_or(gpui_component::Size::Medium.input_px(), px);
-            assert!(
-                edit[0] >= padding,
-                "{what}: {:?} from the edge, the padding {padding:?}",
-                edit[0]
-            );
         }
     }
     assert!(told > 0, "precondition");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The same arrow's colour: under every preset, light and dark, that states
+/// `combo_box.edit_chevron` none, a plain drop-down's, at rest, under the
+/// pointer and disabled, given a mark for it, which a scene shows where it
+/// shows no svg.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn an_editable_fields_arrow_is_coloured_as_a_plain_ones(cx: &mut TestAppContext) {
+    use native_theme::{ComboBoxRule, IconPatch, IconStated, ThemePatch};
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let shape = || IconPatch::new().size(9.0).stroke_width(Some(1.5));
+    let patch =
+        ThemePatch::new().combo_box(ComboBoxRule::new().chevron(shape()).edit_chevron(shape()));
+    let (mut told, mut faults) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &context);
+            let own = r.combo_box.edit_chevron(WidgetState::NONE);
+            if own.stated.contains(IconStated::COLOR) || r.marks.arrow.is_some() {
+                continue;
+            }
+            told += 1;
+            r.marks.arrow = kde.marks.arrow.clone();
+            r.apply_patch(&patch);
+            for (off, over) in [(false, false), (false, true), (true, false)] {
+                let mut inks = |name: &'static str, build: Build| {
+                    let mut app = cx.clone();
+                    let window = window_with_preset_resolved(&mut app, &r, build);
+                    settle(window);
+                    let arrow = bounds(window, name);
+                    if over {
+                        window.simulate_mouse_move(arrow.center(), None, Modifiers::default());
+                        settle(window);
+                    }
+                    window.update(|window, _| {
+                        let arrow = arrow.scale(window.scale_factor());
+                        super::scene_read::scene_paths(window)
+                            .into_iter()
+                            .filter(|(path, _)| arrow.contains(&path.center()))
+                            .filter_map(|(_, colour)| colour.map(gpui::Rgba::from))
+                            .map(|c| [c.r, c.g, c.b, c.a].map(|c| (c * 255.0).round() as u8))
+                            .collect::<Vec<_>>()
+                    })
+                };
+                let plain = inks(
+                    "dd-arrow",
+                    Box::new(move |window, cx| {
+                        let state = window.use_keyed_state("plain", cx, |window, cx| {
+                            let items = SearchableVec::new(vec!["One", "Two"]);
+                            DropDownState::new(items, vec![IndexPath::default()], window, cx)
+                        });
+                        DropDown::new(&state)
+                            .id("dd")
+                            .disabled(off)
+                            .into_any_element()
+                    }),
+                );
+                let edit = inks(
+                    "ec-arrow",
+                    Box::new(move |window, cx| {
+                        let state = window.use_keyed_state("choices", cx, |window, cx| {
+                            let items = SearchableVec::new(vec!["One", "Two"]);
+                            DropDownState::new(items, Vec::new(), window, cx)
+                        });
+                        let input = window.use_keyed_state(
+                            "typed",
+                            cx,
+                            gpui_component::input::InputState::new,
+                        );
+                        EditableDropDown::new(&state, &input)
+                            .id("ec")
+                            .disabled(off)
+                            .into_any_element()
+                    }),
+                );
+                if plain.is_empty() || plain != edit {
+                    let at = context.scheme;
+                    faults.push(format!(
+                        "{preset:?} {at:?}, disabled {off}, pointed {over}: {edit:?} for {plain:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(told > 0, "precondition");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// The distance of the arrow of `field`'s selectors from the field's
