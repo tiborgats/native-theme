@@ -507,7 +507,8 @@ impl TableLook {
         let opacity = |state| item_opacity(r, state, |s| l.item_label(table(s)));
         let text = |state| {
             let text = |s| l.item_label(table(s));
-            let dim = dim.on(state, |s| l.highlight(table(s)), |s| text(s).color);
+            let row = super::dim::ground_of(r, [container.clone(), l.row(table(state))]);
+            let dim = dim.on(state, row, |s| l.highlight(table(s)));
             crate::text_color_of(&dim.label(state, text))
         };
         let selected = |focus: WidgetState| {

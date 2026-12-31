@@ -16,8 +16,8 @@ use crate::icons::OwnColours;
 /// its line. A state without `DISABLED` is the theme's own answer, and no
 /// other look is asked for. A label neither dims, the theme stating it no
 /// disabled colour and no opacity, takes the theme's disabled text's colour
-/// ([`Dim::label`]), but a chosen part's of another colour on a fill of its
-/// own ([`Dim::on`]).
+/// ([`Dim::label`]), but a chosen part's on whose fill that could hardly be
+/// read ([`Dim::on`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Dim {
     opacity: Option<f32>,
@@ -42,32 +42,24 @@ impl Dim {
         Self::by(r, Some(r.colors.disabled_opacity))
     }
 
-    /// This for the label, lettered in `letters` at a state, of `part` at
-    /// `state`. The theme's disabled text's colour is the resting label's
-    /// disabled form, made for the plain ground: a chosen part (`SELECTED`,
-    /// `CHECKED`) with a fill of its own whose label has another colour than
-    /// the unchosen one's keeps that colour.
-    pub(super) fn on<C: PartialEq>(
+    /// This for the label of `part` at `state`, which lies over `ground`.
+    /// The theme's disabled text's colour is made for the plain ground: a
+    /// chosen part (`SELECTED`, `CHECKED`) whose fill it could hardly be
+    /// read on ([`hardly_read`]) keeps its own label.
+    pub(super) fn on(
         mut self,
         state: WidgetState,
+        ground: Option<Color>,
         part: impl Fn(WidgetState) -> PartStyle,
-        letters: impl Fn(WidgetState) -> C,
     ) -> Self {
         let chosen = WidgetState::SELECTED | WidgetState::CHECKED;
-        if self.text.is_some() && state.contains(WidgetState::DISABLED) && state.intersects(chosen)
+        if let (Some(text), Some(ground)) = (self.text, ground)
+            && state.contains(WidgetState::DISABLED)
+            && state.intersects(chosen)
         {
-            let fill = |state| {
-                let part = part(state);
-                let fill = part.fill.fallback_color();
-                fill.filter(|fill| part.stated.contains(PartStated::FILL) && fill.a > 0.0)
-            };
-            let own = fill(state);
-            let resting =
-                state.difference(WidgetState::DISABLED | WidgetState::HOVER | WidgetState::PRESSED);
-            if own.is_some()
-                && own != fill(state.difference(chosen))
-                && letters(resting) != letters(resting.difference(chosen))
-            {
+            let resting = state.difference(chosen | WidgetState::HOVER | WidgetState::PRESSED);
+            let [chosen, resting] = [state, resting].map(|s| filled_over(ground, &part(s)));
+            if hardly_read(text, chosen, resting) {
                 self.text = None;
             }
         }
@@ -261,6 +253,38 @@ impl Dim {
             || drawn(WidgetState::NONE) == off;
         resting.then_some(opacity)
     }
+}
+
+/// The contrast ratio a disabled text keeps on a chosen fill to be read
+/// there, whatever it has on the resting ground.
+const READ: f32 = 2.0;
+
+/// The share of its contrast on the resting ground a disabled text keeps on
+/// a chosen fill to be read as well there: a tolerance, not a look.
+const AS_WELL: f32 = 0.9;
+
+/// Whether `text` could hardly be read on the fill `chosen` where it can on
+/// `resting`, both as they are drawn: its contrast there is under [`READ`]
+/// and under [`AS_WELL`] of its contrast on `resting`.
+pub(super) fn hardly_read(text: Color, chosen: Color, resting: Color) -> bool {
+    let contrast = |ground| text.composite_over(ground).contrast_ratio(ground);
+    let on = contrast(chosen);
+    on < READ && on < AS_WELL * contrast(resting)
+}
+
+/// The window's background with the fills of `parts` over it, each over the
+/// one before: what lies under a part in them.
+pub(super) fn ground_of<const N: usize>(r: &ResolvedTheme, parts: [PartStyle; N]) -> Option<Color> {
+    let window = r.colors.window.background?;
+    Some(parts.iter().fold(window, filled_over))
+}
+
+/// `part`'s fill as it shows over `ground`, `ground` where it has none.
+pub(super) fn filled_over(ground: Color, part: &PartStyle) -> Color {
+    part.fill
+        .fallback_color()
+        .filter(|_| part.stated.contains(PartStated::FILL))
+        .map_or(ground, |fill| fill.composite_over(ground))
 }
 
 /// `paint` in `change` of the one colour it is drawn in

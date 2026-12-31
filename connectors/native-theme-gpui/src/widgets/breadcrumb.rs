@@ -178,7 +178,8 @@ impl CrumbLook {
         PartFrame::answering("look", &parts, "breadcrumb.item")?;
         let label = b.item_label(state);
         let colour = |s| {
-            let dim = dim.on(s, |s| b.item(s), |s| b.item_label(s).color);
+            let bar = super::dim::ground_of(r, [b.container(WidgetState::NONE)]);
+            let dim = dim.on(s, bar, |s| b.item(s));
             let label = dim.text(s, |s| b.item_label(s));
             crate::text_color(&label, "breadcrumb.item_label.color")
         };

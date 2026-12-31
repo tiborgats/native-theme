@@ -339,8 +339,8 @@ enum UpstreamSection {
 /// and `SidebarMenuItem` draw undimmed and take no colour for, at that
 /// opacity, its other labels in the grey `SidebarMenuItem` gives a disabled
 /// one; under one that dims by its colours every label in the theme's
-/// disabled text's colour ([`Dim::own_label`]), but the chosen item's where
-/// it has another colour than the others ([`Dim::on`]).
+/// disabled text's colour ([`Dim::own_label`]), but the chosen item's on
+/// whose fill that could hardly be read ([`Dim::on`]).
 #[derive(Clone)]
 struct FadedSection {
     label: Option<SharedString>,
@@ -360,11 +360,19 @@ impl FadedSection {
         let t = cx.theme();
         let off = WidgetState::DISABLED;
         let opacity = self.dim.at(off);
-        // On its own fill, in its own colour or the others' ([`Dim::on`]).
-        let chosen = if t.sidebar_accent_foreground == t.sidebar_foreground {
-            self.dim.own_label(off, t.sidebar_accent_foreground)
-        } else {
-            colour_at(t.sidebar_accent_foreground, opacity)
+        let chosen = {
+            let filled = |colour| or_filled(PartStyle::default(), colour);
+            let gpui::Rgba { r, g, b, a } = t.background.into();
+            let under = Color::new(r, g, b, a);
+            let panel = super::dim::filled_over(under, &filled(t.sidebar));
+            let item = |at: WidgetState| match at.contains(WidgetState::SELECTED) {
+                true => filled(t.sidebar_accent),
+                false => PartStyle::default(),
+            };
+            let on = off | WidgetState::SELECTED;
+            self.dim
+                .on(on, Some(panel), item)
+                .own_label(on, t.sidebar_accent_foreground)
         };
         let idle = match opacity {
             Some(_) => t.muted_foreground,
@@ -649,7 +657,8 @@ impl ItemLook {
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| {
-            let dim = Dim::of(r).on(at, |at| s.item(at), |at| s.item_label(at).color);
+            let panel = super::dim::ground_of(r, [s.container(WidgetState::NONE)]);
+            let dim = Dim::of(r).on(at, panel, |at| s.item(at));
             let label = dim.label(at, |at| s.item_label(at));
             crate::text_color(&label, "sidebar.item_label.color")
         };

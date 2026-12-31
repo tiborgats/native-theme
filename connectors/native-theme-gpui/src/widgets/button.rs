@@ -256,7 +256,7 @@ impl ButtonLook {
             let state = query.state | extra;
             let text = |s| label_at(r, query.state(s), kind);
             let body = |s| body_at(r, query.state(s), kind);
-            let dim = dim.on(state, body, |s| text(s).color);
+            let dim = dim.on(state, r.colors.window.background, body);
             dim.text_beside(state, text, |s| label_at(r, s.into(), kind))
         };
         let label_colors = ButtonColors {

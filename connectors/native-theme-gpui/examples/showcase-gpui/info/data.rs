@@ -1573,7 +1573,7 @@ fn disabled_row_claims(
             super::percent_text(opacity)
         )
     } else {
-        "by nothing: the theme states the label's colour at DISABLED as at rest, and colors.disabled_opacity 100%".to_string()
+        "colors.disabled_text, the label alone: the theme states its colour at DISABLED as at rest, and colors.disabled_opacity 100% (native-theme-gpui/widgets/dim.rs, Dim::label)".to_string()
     };
     let info = info.config("dimmed", dimmed);
     let pointer = if answers {

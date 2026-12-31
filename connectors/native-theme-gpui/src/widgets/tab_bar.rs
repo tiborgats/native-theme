@@ -512,7 +512,8 @@ fn tab_label(
     state: native_theme::WidgetState,
 ) -> native_theme::TextStyle {
     let t = &r.tab;
-    let dim = Dim::of(r).on(state, |s| t.tab(s), |s| t.label(s).color);
+    let bar = super::dim::ground_of(r, [t.bar(native_theme::WidgetState::NONE)]);
+    let dim = Dim::of(r).on(state, bar, |s| t.tab(s));
     dim.text(state, |s| t.label(s))
 }
 

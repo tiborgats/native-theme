@@ -368,11 +368,8 @@ impl RenderOnce for SegmentedControl {
                         look.text.unwrap_or(t.tab_foreground)
                     }
                 };
-                let letters = |s: WidgetState| {
-                    let label = r.segmented_control.label(s);
-                    crate::text_color_of(&label).unwrap_or(own_text(s))
-                };
-                let dimmed = |s: WidgetState| dim.on(s, stated, letters);
+                let track = super::dim::ground_of(r, [r.segmented_control.track(whole)]);
+                let dimmed = |s: WidgetState| dim.on(s, track, stated);
                 let label = |s: WidgetState| dimmed(s).text(s, |s| r.segmented_control.label(s));
                 // Under Qt's buttons a disabled segment answers the pointer
                 // as they do; elsewhere not, as gpui-component's disabled tab.

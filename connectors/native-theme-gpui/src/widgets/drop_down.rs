@@ -225,12 +225,17 @@ fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle,
 }
 
 /// [`row_text`] as a row is lettered in it, before an opacity dims it
-/// ([`Dim::label`]).
+/// ([`Dim::label`]), on the fill it lies on: `list.highlight` in a list of
+/// `colours` whose swatch is stated, else `combo_box.item`.
 fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
     let (_, home) = row_text(r, state, colours);
-    let text = |s| row_text(r, s, colours).0;
-    let dim = Dim::of(r).on(state, |s| r.combo_box.item(s), |s| text(s).color);
-    (dim.label(state, text), home)
+    let item = |s| match swatch_of(r, colours) {
+        Some(_) => r.list.highlight(ListQuery::new(s)),
+        None => r.combo_box.item(s),
+    };
+    let panel = super::dim::ground_of(r, [panel_part(r).0]);
+    let dim = Dim::of(r).on(state, panel, item);
+    (dim.label(state, |s| row_text(r, s, colours).0), home)
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its

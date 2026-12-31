@@ -107,7 +107,8 @@ impl ListRowLook {
             .flatten();
         let style = |s: WidgetState| r.list.item_label(at(s));
         let label = |s: WidgetState| {
-            let dim = dim.on(s, |s| r.list.highlight(at(s)), |s| style(s).color);
+            let row = super::dim::ground_of(r, [r.list.container(s), r.list.row(at(s))]);
+            let dim = dim.on(s, row, |s| r.list.highlight(at(s)));
             crate::text_color_of(&dim.label(s, style))
         };
         Ok(Self {
