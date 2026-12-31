@@ -1320,9 +1320,10 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     flags |= WidgetState::DISABLED;
                 }
                 let label = |state| r.sidebar.item_label(state);
-                let item = |state| r.sidebar.item(state);
+                let ground = r.sidebar.container(WidgetState::DISABLED);
+                let layers = |state| [ground.clone(), r.sidebar.item(state)];
                 let own = unstated_disabled(&r, dim, label)
-                    .filter(|_| !crate::styles::keeps_chosen_label(&r, flags, item, label));
+                    .filter(|_| !crate::styles::keeps_chosen_label(&r, flags, layers));
                 let dim = dim.filter(|_| disabled);
                 let [label, icon] = parts.as_slice() else {
                     return Err("no label or icon".into());

@@ -628,6 +628,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let behaves = l.interaction.is_some();
     let at = |flags: WidgetState| pointed(flags | always, behaves);
     let q = |flags: WidgetState| table_query(flags, false);
+    let off = WidgetState::DISABLED;
     let (frame_homes, header_homes, separator_homes) = if enabled {
         (FRAME_HOMES, HEADER_HOMES, SEPARATOR_HOMES)
     } else {
@@ -694,7 +695,9 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 dim: Dim::of(r, always, label, |state| {
                     l.item_icon(table_query(state, alternate))
                 })
-                .on(r, at(flags), highlight, label),
+                .on(r, at(flags), |state| {
+                    [l.container(q(off)), row(state), highlight(state)]
+                }),
                 icon: MarkPaint::default(),
             })
         })
@@ -741,7 +744,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, header_part, header_label),
+                dim: header_dim.on(r, flags, |state| [l.container(q(off)), header_part(state)]),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),

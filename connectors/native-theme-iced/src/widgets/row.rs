@@ -208,18 +208,18 @@ impl Dim {
         }
     }
 
-    /// This on `part` asked with `state`, `label` its label's style by state:
-    /// a chosen part's label lettered for a fill of its own takes no
-    /// `colors.disabled_text` ([`keeps_chosen_label`]).
-    pub(crate) fn on(
+    /// This on a part asked with `state`, `layers` the parts drawn there by
+    /// state, the lowest first: a chosen part's label takes no
+    /// `colors.disabled_text` where that could hardly be read on its fill
+    /// ([`keeps_chosen_label`]).
+    pub(crate) fn on<const N: usize>(
         self,
         r: &ResolvedTheme,
         state: WidgetState,
-        part: impl Fn(WidgetState) -> PartStyle,
-        label: impl Fn(WidgetState) -> TextStyle,
+        layers: impl Fn(WidgetState) -> [PartStyle; N],
     ) -> Self {
         match self.label {
-            Some(Faint::Color(_)) if keeps_chosen_label(r, state, part, label) => Self {
+            Some(Faint::Color(_)) if keeps_chosen_label(r, state, layers) => Self {
                 label: None,
                 ..self
             },
