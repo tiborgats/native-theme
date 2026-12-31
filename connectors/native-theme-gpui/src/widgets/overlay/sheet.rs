@@ -19,7 +19,7 @@ use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 use super::super::frame::Fade;
 use super::super::{PartFrame, ThemeSource, scroll_area, shadows};
 use super::{
-    Act, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
+    Act, KIT_CLOSE, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
     panel_sides, upstream_takes, within,
 };
 use crate::Mapped;
@@ -301,7 +301,7 @@ impl SheetLayer {
             "native-sheet-close",
             sheet.close_label,
             false,
-            false,
+            KIT_CLOSE,
             act.clone(),
             window,
             cx,

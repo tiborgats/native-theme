@@ -3414,19 +3414,12 @@ fn right_to_left_the_overlays_are_mirrored(cx: &mut TestAppContext) {
 }
 
 /// Where the theme states no room for a toolbar's button, a dialog's and a
-/// sheet's close button are gpui-component's own, 1.5 rem square, in every
-/// preset; the push button's padding made one 72 px wide under Material.
+/// sheet's close button are gpui-component's own, 1.5 rem square, and a
+/// toast's is, 1.25 rem, in every preset; the push button's padding made
+/// one 72 px wide under Material.
 #[gpui::test]
 fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
-    let mut told = 0;
-    for &preset in Preset::ALL {
-        let r = preset_resolved(preset, &ThemeContext::light());
-        let tool = r.toolbar.button(native_theme::WidgetState::NONE);
-        let padded = crate::padding_of(&tool).iter().any(Option::is_some);
-        if padded || tool.min_size.iter().any(Option::is_some) {
-            continue;
-        }
-        told += 1;
+    for (preset, r) in super::second_homes::roomless() {
         let mut app = TestAppContext::build(base.dispatcher.clone(), None);
         let (mut cx, _) = themed(&mut app, &r);
         open(&mut cx, |dialog| sample(dialog, 40.));
@@ -3441,8 +3434,20 @@ fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext
         assert_eq!(opened, Shown::Ours, "{preset:?}");
         let close = bounds(&mut cx, "native-sheet-close");
         assert_eq!(close.size, size(side, side), "{preset:?}: a sheet's");
+
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        toast(&mut cx, "Saved");
+        let at = bounds(&mut cx, "native-toast").center();
+        point_at(&mut cx, at);
+        settle(&mut cx);
+        let side = cx.update(|window, _| window.rem_size()) * 1.25;
+        let close = bounds(&mut cx, "native-toast-close").size;
+        // On whole pixels: Monterey's rem of 13 gives 16.25.
+        for given in [close.width, close.height] {
+            assert!((given - side).abs() < px(0.5), "{preset:?}: {close:?}");
+        }
     }
-    assert!(told > 0, "precondition: a theme states none");
 }
 
 /// A sheet's title starts where the text under it does, `card.container`'s

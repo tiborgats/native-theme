@@ -18,7 +18,7 @@ use gpui_component::notification::{Notification, NotificationDelivery, Notificat
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, StatusKind};
 
-use super::super::button::BUTTON_ICON_SIZE;
+use super::super::button::{BUTTON_ICON_SIZE, KIT_XSMALL};
 use super::super::frame::{Fade, padding_inside};
 use super::super::paragraph::paragraph;
 use super::super::popup::Inert;
@@ -342,7 +342,7 @@ fn card(
         "native-toast-close",
         toast.close_label,
         false,
-        false,
+        KIT_XSMALL,
         std::rc::Rc::new(move |_, cx| by_button(cx)),
         window,
         cx,

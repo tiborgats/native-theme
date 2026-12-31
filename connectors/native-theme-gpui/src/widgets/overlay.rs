@@ -1314,26 +1314,25 @@ const KIT_CLOSE: [Rems; 2] = [rems(1.5), rems(0.875)];
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
 /// (K136, K191), each by its name; where the
 /// icon set has neither, the theme's `IconRole::WindowClose`, and
-/// gpui-component's glyph where it has none of that either. With
-/// `takes_focus` it is a Tab stop, though a toolbar's button is none under
-/// the theme. With `margin` its box is a toolbar's button's, its margin
-/// round it, as Kirigami lays a dialog's close button (kde-more.md K255:
-/// 34 x 34 under kde-breeze, K149); else its frame alone, where the
-/// overlay states its place. Where the theme states no room for a toolbar's
-/// button ([`roomless`]) it is as large as gpui-component's close button
-/// ([`KIT_CLOSE`]).
+/// gpui-component's glyph where it has none of that either. A `dialog`'s is
+/// a Tab stop, though a toolbar's button is none under the theme, and its
+/// box is a toolbar's button's, its margin round it, as Kirigami lays it
+/// (kde-more.md K255: 34 x 34 under kde-breeze, K149); another's is its
+/// frame alone, where the overlay states its place. Where the theme states
+/// no room for a toolbar's button ([`roomless`]) its side and its icon's are
+/// gpui-component's, `kit`.
 fn close_button(
     id: &'static str,
     label: Option<SharedString>,
-    takes_focus: bool,
-    margin: bool,
+    dialog: bool,
+    kit: [Rems; 2],
     act: Act,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let kit = ThemeSource::of(cx)
         .filter(|ThemeSource::Next(r)| roomless(r))
-        .map(|_| KIT_CLOSE.map(|size| size.to_pixels(window.rem_size())));
+        .map(|_| kit.map(|size| size.to_pixels(window.rem_size())));
     let size = kit.map_or_else(|| icon_size(true, window, cx), |[_, icon]| icon);
     let own = on_a_button(ButtonQuery::default(), true, cx);
     let mut named = |name| named_icon(Named::File(ByName(name)), size, own, window, cx);
@@ -1348,7 +1347,7 @@ fn close_button(
         None => ButtonIcon::from(gpui_component::IconName::Close),
     };
     let button = Button::new(id).toolbar();
-    let button = if margin { button } else { button.bare() };
+    let button = if dialog { button } else { button.bare() };
     let button = match kit {
         Some([side, icon]) => button.square(side).icon_sized(icon),
         None => button,
@@ -1357,7 +1356,7 @@ fn close_button(
         .flex_none()
         .child(
             button
-                .takes_focus(takes_focus)
+                .takes_focus(dialog)
                 .icon(icon)
                 .accessibility_label(label.unwrap_or(CLOSE.into()))
                 .on_click(move |_, window, cx| act(window, cx)),
@@ -1819,7 +1818,15 @@ impl Panel<'_> {
                     .tab_group()
                     .tab_index(2)
                     .key_context(keys::CLOSE)
-                    .child(close_button(id, close_label, true, true, act, window, cx))
+                    .child(close_button(
+                        id,
+                        close_label,
+                        true,
+                        KIT_CLOSE,
+                        act,
+                        window,
+                        cx,
+                    ))
             });
             // A title of several lines is as high as gpui lays it; one beside
             // the close button is centred in the button's stated box.
