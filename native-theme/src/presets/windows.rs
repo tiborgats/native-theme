@@ -2788,7 +2788,7 @@ fn button(
         // SystemColorHighlightTextColorBrush (Button_themeresources.xaml:79-80 at
         // microsoft-ui-xaml 8463f45), behind the highlight label (:83-84).
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(hc.highlight_text.unwrap_or(c.control_fill_hover))],
         )
         // Pressed, the outline flat ControlStrokeColorDefault: ButtonBorderBrushPressed =
@@ -2799,7 +2799,7 @@ fn button(
         // palette's `border` replaces as at rest, as the combo box's pressed outline; under high
         // contrast SystemColorHighlightTextColorBrush (Button_themeresources.xaml:88).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             std::iter::once(fill(hc.highlight_text.unwrap_or(c.control_fill_pressed))).chain(
                 pressed_outline
                     .or(neutral)
@@ -2812,7 +2812,7 @@ fn button(
         .rules(
             hover_outline
                 .or(neutral)
-                .map(|_| RuleSelector::on(WidgetState::HOVER)),
+                .map(|_| RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED)),
             hover_outline
                 .or(neutral)
                 .map(|color| outside_stroke(layout.border_width, color)),
@@ -2838,7 +2838,8 @@ fn button(
         // AccentControlElevationBorderBrush (:152, :36), restated over the HOVER rule's. Each
         // inside its edge, as the checked one.
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
             [
                 fill(
                     hc.button_text
@@ -2851,7 +2852,8 @@ fn button(
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [
                 fill(
                     hc.highlight_text
@@ -2883,7 +2885,7 @@ fn button(
             ],
         )
         .rule(
-            primary(WidgetState::PRESSED),
+            primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [
                 primary_outline.map_or(PartProp::Stroke(Stroke::None), |color| {
                     stroke(layout.border_width, color)
@@ -2949,7 +2951,7 @@ fn button(
         // Hovered, SubtleFillColorSecondary filling it and its outline; under high contrast
         // SystemColorHighlightTextColor in SystemColorHighlightColor.
         .rule(
-            flat(WidgetState::HOVER),
+            flat(WidgetState::HOVER).except(WidgetState::DISABLED),
             [
                 fill(hc.highlight_text.unwrap_or(c.subtle_fill)),
                 outside_stroke(layout.border_width, hc.highlight.unwrap_or(c.subtle_fill)),
@@ -2958,7 +2960,7 @@ fn button(
         // Pressed, SubtleFillColorTertiary filling it and its outline; under high contrast
         // SystemColorHighlightTextColor in both.
         .rule(
-            flat(WidgetState::PRESSED),
+            flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [
                 fill(hc.highlight_text.unwrap_or(c.subtle_fill_pressed)),
                 outside_stroke(
@@ -2991,7 +2993,7 @@ fn button(
         Some(hc.button_text.unwrap_or(c.window_foreground)),
     ))
     .rule(
-        RuleSelector::on(WidgetState::HOVER),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
         [TextProp::Color(hc.highlight.unwrap_or(c.window_foreground))],
     )
     .rule(
@@ -2999,7 +3001,7 @@ fn button(
         [TextProp::Color(roles.accent.foreground)],
     )
     .rule(
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [TextProp::Color(
             hc.highlight.unwrap_or(c.window_foreground_muted),
         )],
@@ -3011,14 +3013,16 @@ fn button(
     // checked label, TextOnAccentFillColorPrimary (:24), which the CHECKED rule after HOVER keeps;
     // under high contrast SystemColorButtonFaceColorBrush (:82).
     .rule(
-        RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED).except(WidgetState::DISABLED),
         [TextProp::Color(
             hc.highlight.unwrap_or(c.accent_text_secondary),
         )],
     )
     .rules(
-        hc.button_face
-            .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)),
+        hc.button_face.map(|_| {
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+        }),
         hc.button_face.map(TextProp::Color),
     )
     .rule(
@@ -3049,11 +3053,11 @@ fn button(
         )],
     )
     .rule(
-        flat(WidgetState::HOVER),
+        flat(WidgetState::HOVER).except(WidgetState::DISABLED),
         [TextProp::Color(hc.highlight.unwrap_or(c.window_foreground))],
     )
     .rule(
-        flat(WidgetState::PRESSED),
+        flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [TextProp::Color(
             hc.highlight.unwrap_or(c.window_foreground_muted),
         )],
@@ -3104,7 +3108,7 @@ fn indicator(
             PartProp::MaxSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.checkbox_hover)],
         )
         // Checked: CheckBoxCheckBackgroundFillChecked and …StrokeChecked = AccentFillColorDefaultBrush
@@ -3169,33 +3173,37 @@ fn checkbox(
     let checkmark = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Color(roles.accent.foreground)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [IconProp::Color(roles.accent.foreground)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [IconProp::Color(c.accent_text_secondary)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [IconProp::Color(
                 hc.button_face.unwrap_or(roles.accent.foreground),
             )],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [IconProp::Color(
                 hc.button_text.unwrap_or(c.accent_text_secondary),
             )],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [IconProp::Color(
                 hc.highlight.unwrap_or(roles.accent.foreground),
             )],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [IconProp::Color(
                 hc.highlight_text.unwrap_or(c.accent_text_secondary),
             )],
@@ -3244,7 +3252,9 @@ fn checkbox(
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER).except(checked_or_mixed),
+            RuleSelector::on(WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+                .except(checked_or_mixed),
             [stroke(
                 layout.border_width,
                 hc.highlight.unwrap_or(c.strong_stroke),
@@ -3261,28 +3271,32 @@ fn checkbox(
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [
                 fill(checked_hover),
                 stroke(layout.border_width, checked_hover),
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [
                 fill(checked_pressed),
                 stroke(layout.border_width, checked_pressed),
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [
                 fill(hc.highlight_text.unwrap_or(secondary)),
                 stroke(layout.border_width, hc.highlight.unwrap_or(secondary)),
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [
                 fill(mixed_pressed),
                 stroke(layout.border_width, mixed_pressed),
@@ -3353,8 +3367,10 @@ fn radio(
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
-                RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+                RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                    .except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                    .except(WidgetState::DISABLED),
             ],
             [fill(hc.button_text.unwrap_or(roles.accent.foreground))],
         )
@@ -3391,7 +3407,9 @@ fn radio(
             [fill(hc.highlight_text.unwrap_or(c.accent_fill))],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [stroke(
                 layout.border_width,
                 hc.highlight.unwrap_or(c.strong_stroke),
@@ -3409,14 +3427,16 @@ fn radio(
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [
                 fill(hc.button_face.unwrap_or(secondary)),
                 stroke(layout.border_width, hc.button_text.unwrap_or(secondary)),
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [
                 fill(checked_pressed),
                 stroke(layout.border_width, checked_pressed),
@@ -3526,11 +3546,14 @@ fn list(
         .rule(alternate, [fill(c.list_alternate_row)])
         .build();
     let highlight = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.subtle_fill)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.subtle_fill)],
+        )
         // ListViewItemBackgroundPressed = SubtleFillColorTertiary (ListViewItem_themeresources.xaml:171,
         // PressedBackground :256 at microsoft-ui-xaml 8463f45).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.subtle_fill_pressed)],
         )
         .rule(
@@ -3549,7 +3572,7 @@ fn list(
     };
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(hover_text)],
         )
         .rule(
@@ -3626,7 +3649,7 @@ fn scrollbar(
         SCROLLBAR_THUMB_WIDTH,
     )
     .rule(
-        RuleSelector::on(WidgetState::HOVER),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
         [fill(c.scrollbar_thumb_hover)],
     )
     .build();
@@ -3814,8 +3837,8 @@ fn input(
         .rules(
             hover_border.into_iter().flat_map(|_| {
                 [
-                    RuleSelector::on(WidgetState::HOVER),
-                    RuleSelector::on(WidgetState::PRESSED),
+                    RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                    RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 ]
             }),
             hover_border.map(|color| outside_stroke(layout.border_width, color)),
@@ -3846,8 +3869,8 @@ fn input(
     let text = RuleBuilder::new(label(&typography.body, Some(text_color)))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(text_color)],
         )
@@ -3887,7 +3910,7 @@ fn link(
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(LINK_BACKGROUND)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(LINK_BACKGROUND)],
         )
         .build();
@@ -3902,11 +3925,11 @@ fn link(
     if let Some((hover, pressed)) = states {
         label = label
             .rule(
-                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
                 [TextProp::Color(hover)],
             )
             .rule(
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 [TextProp::Color(pressed)],
             );
     }
@@ -3950,8 +3973,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.slider_thumb)],
         )
@@ -4030,8 +4053,8 @@ fn splitter(roles: &ColorRoles) -> SplitterWidget {
         .rules(
             roles.window.border.into_iter().flat_map(|_| {
                 [
-                    RuleSelector::on(WidgetState::HOVER),
-                    RuleSelector::on(WidgetState::PRESSED),
+                    RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                    RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 ]
             }),
             roles.window.border.map(fill),
@@ -4079,7 +4102,10 @@ fn menu(
             MENU_ITEM_PADDING_BOTTOM,
             MENU_ITEM_PADDING_HORIZONTAL,
         ))])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.subtle_fill)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.subtle_fill)],
+        )
         .build();
     let item_text = laid_over(
         label(
@@ -4098,7 +4124,7 @@ fn menu(
     };
     let item_label = RuleBuilder::new(item_text)
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(hover_text)],
         )
         .rule(
@@ -4170,11 +4196,11 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         // Background and the foregrounds only (TabView.xaml:315-334 at microsoft-ui-xaml 8463f45);
         // the selected states set TabViewSelectedItemBorderBrush (:344, :363).
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.tab_hover), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.tab_pressed), PartProp::Stroke(Stroke::None)],
         )
         .rule(
@@ -4191,13 +4217,13 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
     // `HOVER` (spec §2, `from_state`), before the selected rule.
     let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground_muted)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.window_foreground_muted)],
         )
         // TabViewItemHeaderForegroundPressed = TextFillColorTertiary (TabView_themeresources.xaml:13;
         // TabView.xaml:328; Common_themeresources_any.xaml:211).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.inactive_title)],
         )
         .rule(
@@ -4265,11 +4291,11 @@ fn toolbar(
     // SystemColorHighlightColor (generic.xaml:2079-2080), behind the highlight-text label.
     let button = RuleBuilder::new(PartStyle::default())
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(hc.highlight.unwrap_or(c.subtle_fill))],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(hc.highlight.unwrap_or(c.subtle_fill_pressed))],
         )
         // Checked and checked hovered, AppBarToggleButtonBorderBrushChecked, …CheckedPointerOver =
@@ -4293,7 +4319,8 @@ fn toolbar(
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [hc.highlight
                 .map_or(PartProp::Stroke(Stroke::None), |color| {
                     stroke(TOOLBAR_TOGGLE_BORDER_WIDTH, color)
@@ -4313,13 +4340,17 @@ fn toolbar(
         // disabled …CheckedDisabled = SystemColorGrayTextColorBrush (:77), outside high contrast
         // AccentFillColorDisabledBrush (:12).
         .rules(
-            hc.highlight_text
-                .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)),
+            hc.highlight_text.map(|_| {
+                RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+            }),
             hc.highlight_text.map(fill),
         )
         .rules(
-            hc.highlight_text
-                .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)),
+            hc.highlight_text.map(|_| {
+                RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+            }),
             hc.highlight_text.map(fill),
         )
         .rule(
@@ -4346,11 +4377,11 @@ fn toolbar(
         .rules(selectors, color)
         .rules(
             hc.highlight_text
-                .map(|_| RuleSelector::on(WidgetState::HOVER)),
+                .map(|_| RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED)),
             hc.highlight_text.map(TextProp::Color),
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(
                 hc.highlight_text.unwrap_or(c.window_foreground_muted),
             )],
@@ -4375,12 +4406,15 @@ fn toolbar(
             )],
         )
         .rules(
-            hc.highlight
-                .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)),
+            hc.highlight.map(|_| {
+                RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+            }),
             hc.highlight.map(TextProp::Color),
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [TextProp::Color(
                 hc.highlight.unwrap_or(c.accent_text_secondary),
             )],
@@ -4449,9 +4483,12 @@ fn sidebar(
     // Pressed: NavigationViewItemBackgroundPressed = SubtleFillColorTertiary
     // (NavigationView_themeresources.xaml:77 at microsoft-ui-xaml 8463f45).
     let item = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.subtle_fill)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.subtle_fill)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.subtle_fill_pressed)],
         )
         .rule(
@@ -4470,11 +4507,11 @@ fn sidebar(
         // NavigationViewItemForegroundPressed = TextFillColorSecondary (:89).
         RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
             .rule(
-                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
                 [TextProp::Color(c.window_foreground)],
             )
             .rule(
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 [TextProp::Color(c.window_foreground_muted)],
             )
             .rule(
@@ -4553,18 +4590,21 @@ fn switch(c: &SchemeColors, hc: &HighContrast, typography: &Typography) -> Switc
             [fill(c.accent_fill), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.switch_hover_off)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [fill(switch_hover_on(c))],
         )
         // ToggleSwitchFillOffPressed = ControlAltFillColorQuarternary (ToggleSwitch_themeresources.xaml:137,
         // the Pressed state :294 at microsoft-ui-xaml 8463f45); a checked switch keeps its checked
         // look.
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [fill(c.alt_fill_quarternary)],
         )
         .rule(
@@ -4632,8 +4672,8 @@ fn switch_label(
     typography: &Typography,
 ) -> RuleSet<TextStyle, TextProp> {
     let same = [
-        RuleSelector::on(WidgetState::HOVER),
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         RuleSelector::on(WidgetState::CHECKED),
     ];
     RuleBuilder::new(label(&typography.body, None))
@@ -4760,7 +4800,7 @@ fn combo_box(
         // `docs/todo_v0.7.1_model-completeness-spike-w-coverage.md` on `v0.8.0-rc1`, row
         // ComboBoxBorderBrushPointerOver).
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             std::iter::once(fill(c.control_fill_hover)).chain(
                 highlight
                     .map(|color| outside_stroke(layout.border_width, color))
@@ -4784,7 +4824,7 @@ fn combo_box(
         // `docs/todo_v0.7.1_model-completeness-spike-w-coverage.md` on `v0.8.0-rc1`, row
         // ComboBoxBorderBrushPressed).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             std::iter::once(fill(c.control_fill_pressed)).chain(
                 highlight
                     .or(rest_border)
@@ -4804,11 +4844,11 @@ fn combo_box(
     // TextFillColorSecondary (:252, Pressed state :439).
     let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.window_foreground)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.window_foreground_muted)],
         )
         .rule(
@@ -4876,16 +4916,23 @@ fn segmented_control(
         // Background and the foregrounds only (SegmentedItem.xaml:427-476).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
             ],
             [PartProp::Stroke(Stroke::None)],
         )
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.subtle_fill)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.subtle_fill)],
+        )
         // SegmentedItemBackgroundPressed = SubtleFillColorTertiary (SegmentedItem.xaml:132 at
         // Windows Community Toolkit v8.2.251219).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.subtle_fill_pressed)],
         )
         .rule(
@@ -4905,7 +4952,7 @@ fn segmented_control(
     let segment_label = RuleBuilder::new(segment_text)
         .rules(selectors, color)
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.window_foreground_muted)],
         )
         .rule(
@@ -4985,8 +5032,8 @@ fn expander(
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.view_background)],
         )

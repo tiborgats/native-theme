@@ -658,8 +658,8 @@ fn a_primary_button_keeps_the_accent_fill_when_hovered_pressed_or_checked() {
     }
 }
 
-/// A disabled button of every variant, on or off and with the pointer on it, keeps the fill and
-/// the label's colour it has enabled, the primary one the accent's text on the accent: GNOME fades
+/// A disabled button of every variant, on or off, keeps the fill and the label's colour it has
+/// enabled with the pointer away, the primary one the accent's text on the accent: GNOME fades
 /// the whole widget and changes no colour (platform-facts.md, "2.1.6 Global Geometry",
 /// `disabled_opacity`; "2.3 Button", `disabled_text_color`; gnome-black-box.md GN-51). Of both
 /// schemes, and of a palette whose accent's text is another colour than the window's.
@@ -677,13 +677,7 @@ fn a_disabled_button_keeps_the_enabled_ones_colours() {
             ButtonVariant::Flat,
             ButtonVariant::Destructive,
         ] {
-            for state in [
-                WidgetState::NONE,
-                WidgetState::HOVER,
-                WidgetState::PRESSED,
-                WidgetState::CHECKED,
-                WidgetState::CHECKED | WidgetState::HOVER,
-            ] {
+            for state in [WidgetState::NONE, WidgetState::CHECKED] {
                 let on = ButtonQuery::from(variant).state(state);
                 let off = ButtonQuery::from(variant).state(state | WidgetState::DISABLED);
                 let (enabled, disabled) = (theme.button.label(on), theme.button.label(off));

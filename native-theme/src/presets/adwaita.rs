@@ -2321,11 +2321,11 @@ fn button(
             [layer(BUTTON_CHECKED_ALPHA)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [layer(BUTTON_HOVER_ALPHA)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [layer(BUTTON_PRESSED_ALPHA)],
         )
         // Hovered and pressed, the outline as at rest: a raised button's :hover and :active set
@@ -2336,8 +2336,8 @@ fn button(
                 .into_iter()
                 .flat_map(|_| {
                     [
-                        RuleSelector::on(WidgetState::HOVER),
-                        RuleSelector::on(WidgetState::PRESSED),
+                        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                     ]
                 }),
             border(roles, BUTTON_BORDER_WIDTH),
@@ -2346,11 +2346,13 @@ fn button(
         // text at BUTTON_CHECKED_HOVER_ALPHA and BUTTON_CHECKED_PRESSED_ALPHA (_buttons.scss:44-55
         // at libadwaita 1.10.0), after the HOVER and PRESSED rules so that they win.
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
             [layer(BUTTON_CHECKED_HOVER_ALPHA)],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [layer(BUTTON_CHECKED_PRESSED_ALPHA)],
         )
         .rule(
@@ -2372,11 +2374,11 @@ fn button(
             [PartProp::Fill(Paint::None), PartProp::Shadows(None)],
         )
         .rule(
-            flat(WidgetState::HOVER),
+            flat(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
         )
         .rule(
-            flat(WidgetState::PRESSED),
+            flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
                 c.row_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
@@ -2390,11 +2392,11 @@ fn button(
             ))],
         )
         .rule(
-            flat(WidgetState::CHECKED | WidgetState::HOVER),
+            flat(WidgetState::CHECKED | WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.row_foreground.mul_alpha(FLAT_CHECKED_HOVER_ALPHA))],
         )
         .rule(
-            flat(WidgetState::CHECKED | WidgetState::PRESSED),
+            flat(WidgetState::CHECKED | WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.row_foreground.mul_alpha(FLAT_CHECKED_PRESSED_ALPHA))],
         )
         .build();
@@ -2404,8 +2406,8 @@ fn button(
     let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::CHECKED),
             ],
             [TextProp::Color(c.window_foreground)],
@@ -2476,11 +2478,13 @@ fn indicator(
         // filled it with an uncited `button_hover`; the rest fill stated for HOVER (spec §2,
         // `from_state`); a checked one keeps its checked look.
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.checkbox_background)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [stroke(layout.border_width, c.trough_hover)],
         )
         .rule(
@@ -2488,11 +2492,13 @@ fn indicator(
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [fill(checked_hover)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [fill(checked_pressed)],
         )
         // Disabled, the fill as at rest, stated for DISABLED (spec §2, `from_state`): `check,
@@ -2507,7 +2513,9 @@ fn indicator(
         // both (_checks.scss:42-44 at libadwaita 1.10.0; gnome.md 3.16). A checked one keeps its
         // checked look.
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [fill(c.trough_active), PartProp::Stroke(Stroke::None)],
         )
 }
@@ -2562,8 +2570,8 @@ fn checkbox(
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
             [IconProp::Color(roles.accent.foreground)],
@@ -2579,11 +2587,13 @@ fn checkbox(
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [fill(checked_hover)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE)
+                .except(WidgetState::DISABLED),
             [fill(checked_pressed)],
         )
         .build();
@@ -2619,8 +2629,8 @@ fn radio(
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
             [fill(roles.accent.foreground)],
@@ -2678,10 +2688,13 @@ fn list(
         .rule(alternate, [PartProp::Fill(Paint::None)])
         .build();
     let highlight = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
         // `row.activatable:active`: $view_active_color (_lists.scss:75-78 at libadwaita 1.10.0).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.view_active)],
         )
         .rule(
@@ -2693,7 +2706,7 @@ fn list(
     // `from_state`), before the rules of the states that replace it.
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(typography.body.color)],
         )
         .rule(
@@ -2775,11 +2788,11 @@ fn scrollbar(c: &SchemeColors, roles: &ColorRoles, overlay: bool) -> ScrollbarWi
         SCROLLBAR_THUMB_WIDTH,
     )
     .rule(
-        RuleSelector::on(WidgetState::HOVER),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
         [fill(c.scrollbar_thumb_hover)],
     )
     .rule(
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [fill(c.scrollbar_thumb_pressed)],
     )
     .build();
@@ -2915,8 +2928,8 @@ fn input(
         .rules(
             border(roles, INPUT_BORDER_WIDTH).into_iter().flat_map(|_| {
                 [
-                    RuleSelector::on(WidgetState::HOVER),
-                    RuleSelector::on(WidgetState::PRESSED),
+                    RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                    RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 ]
             }),
             border(roles, INPUT_BORDER_WIDTH),
@@ -2931,8 +2944,8 @@ fn input(
     let text = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(c.window_foreground)],
         )
@@ -2962,7 +2975,7 @@ fn link(roles: &ColorRoles, typography: &Typography) -> LinkWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(LINK_BACKGROUND)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(LINK_BACKGROUND)],
         )
         .build();
@@ -2977,8 +2990,8 @@ fn link(roles: &ColorRoles, typography: &Typography) -> LinkWidget {
         })])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
             [TextProp::Color(roles.link)],
@@ -3009,8 +3022,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.slider_thumb_hover)],
         )
@@ -3077,8 +3090,8 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
         .base([line.clone()])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [line],
         )
@@ -3126,13 +3139,16 @@ fn menu(
                 direction,
             )),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.menu_hover)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.menu_hover)],
+        )
         .build();
     // `menu.hover_text_color`: 0.7.2 adwaita.toml (uncited), stated for `HOVER` (spec §2,
     // `from_state`), before the disabled rule.
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.window_foreground)],
         )
         .rule(
@@ -3255,15 +3271,19 @@ fn tab(
         // (`tab.indicator` below).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.hover_layer)],
         )
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
             ],
             [PartProp::Stroke(Stroke::None)],
         )
@@ -3283,8 +3303,12 @@ fn tab(
         )
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
             ],
             [
                 fill(layer_of(c.row_foreground, hover_line_alpha)),
@@ -3299,8 +3323,8 @@ fn tab(
     let tab_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::SELECTED),
             ],
             [TextProp::Color(c.window_foreground)],
@@ -3392,11 +3416,11 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
             PartProp::Margin(Edges::ZERO),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
                 c.row_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
@@ -3506,11 +3530,11 @@ fn sidebar(
     // (_sidebars.scss:126-129 at libadwaita 1.10.0).
     let item = RuleBuilder::new(PartStyle::default())
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.sidebar_hover)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.active_layer)],
         )
         .rule(
@@ -3523,8 +3547,8 @@ fn sidebar(
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(c.window_foreground)],
         )
@@ -3594,24 +3618,28 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
             [fill(roles.accent.fill)],
         )
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.row_foreground.mul_alpha(TROUGH_HOVER_ALPHA))],
         )
         // An on switch hovered and pressed: libadwaita's layers over the accent
         // ([`checked_layers`]; `&:checked { &:hover …; &:active … }`, _switch.scss:41-46 at
         // libadwaita 1.10.0), where 0.7.2 took its uncited `switch.hover_checked_background`.
         .rule(
-            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [fill(checked_hover)],
         )
         // `switch:active`: $trough_active_color (_switch.scss:9 at libadwaita 1.10.0); a checked
         // switch takes its pressed layer.
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [fill(c.trough_active)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [fill(checked_pressed)],
         )
         // Disabled, the off track as at rest, stated for DISABLED (spec §2, `from_state`):
@@ -3669,8 +3697,8 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
 /// _labels.scss:8-10; _colors.scss:320, :327).
 fn switch_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, TextProp> {
     let same = [
-        RuleSelector::on(WidgetState::HOVER),
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         RuleSelector::on(WidgetState::CHECKED),
         RuleSelector::on(WidgetState::DISABLED),
     ];
@@ -3775,14 +3803,14 @@ fn combo_box(
         // :hover and :active set only its background (_buttons.scss:35-42; _dropdowns.scss:1-12
         // adds no outline, at libadwaita 1.10.0).
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             std::iter::once(layer(BUTTON_HOVER_ALPHA)).chain(border(roles, COMBO_BOX_BORDER_WIDTH)),
         )
         // Pressed: the trigger is a raised button, `&:active { background-color:
         // $button_active_color }` (_buttons.scss:3, :39-42; _dropdowns.scss:1-12 adds no fill, at
         // libadwaita 1.10.0).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             std::iter::once(layer(BUTTON_PRESSED_ALPHA))
                 .chain(border(roles, COMBO_BOX_BORDER_WIDTH)),
         )
@@ -3863,8 +3891,12 @@ fn segmented_control(
         // line is drawn only under prefers-contrast: more (:73-77).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
             ],
             [PartProp::Stroke(Stroke::None)],
         )
@@ -3873,14 +3905,14 @@ fn segmented_control(
         // _toggle-group.scss:65-67, _colors.scss:268 at libadwaita 1.10.0), the toolbar's
         // TOOLBAR_BUTTON_HOVER_ALPHA, where 0.7.2 stated an uncited solid.
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(layer_of(c.row_foreground, TOOLBAR_BUTTON_HOVER_ALPHA))],
         )
         // Pressed: AdwToggleGroup's toggle :active, $active_color, the window text at 16 %
         // (_toggle-group.scss:69-70, _colors.scss:269 at libadwaita 1.10.0), the toolbar's
         // TOOLBAR_BUTTON_PRESSED_ALPHA.
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(layer_of(
                 c.row_foreground,
                 TOOLBAR_BUTTON_PRESSED_ALPHA,
@@ -3967,11 +3999,14 @@ fn expander(
             )),
             focus_ring(roles, EXPANDER_HEADER_FOCUS_RING_OFFSET),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
         // Pressed: the header is a %boxed_list_row (_lists.scss:524-526), whose activatable
         // :active fill is the text at 8 % (_lists.scss:352-360 at libadwaita 1.10.0).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.view_active)],
         )
         .build();

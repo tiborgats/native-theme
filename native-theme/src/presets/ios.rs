@@ -1576,11 +1576,11 @@ fn button(
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), Some(MIN_HIT_TARGET)]),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.control_hover), rest_border.clone()],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.button_pressed), rest_border],
         )
         // The flat variant, UIKit's plain button, draws no fill at rest, pressed and disabled
@@ -1596,8 +1596,8 @@ fn button(
         .rules(
             [
                 flat(WidgetState::NONE),
-                flat(WidgetState::HOVER),
-                flat(WidgetState::PRESSED),
+                flat(WidgetState::HOVER).except(WidgetState::DISABLED),
+                flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [PartProp::Fill(Paint::None)],
         )
@@ -1606,7 +1606,8 @@ fn button(
             [fill(c.button_checked)],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [fill(c.button_checked_pressed)],
         )
         .rule(primary(), [fill(roles.accent.fill)])
@@ -1627,8 +1628,8 @@ fn button(
         .rules(
             [
                 flat(WidgetState::NONE),
-                flat(WidgetState::HOVER),
-                flat(WidgetState::PRESSED),
+                flat(WidgetState::HOVER).except(WidgetState::DISABLED),
+                flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [PartProp::Stroke(Stroke::None)],
         )
@@ -1639,11 +1640,11 @@ fn button(
     // RenderThemeIOS's adjustment reads only `element.active()` (RenderThemeIOS.mm:862).
     let label = RuleBuilder::new(label(&typography.body, Some(c.system_blue)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.system_blue)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.system_blue)],
         )
         .rule(
@@ -1651,7 +1652,8 @@ fn button(
             [TextProp::Color(c.button_checked_foreground)],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [TextProp::Color(c.button_checked_pressed_foreground)],
         )
         .rule(primary(), [TextProp::Color(roles.accent.foreground)])
@@ -1710,7 +1712,10 @@ fn indicator(c: &SchemeColors, roles: &ColorRoles) -> RuleBuilder<PartStyle, Par
         // at WebKit 31adf9d), so HOVER states no fill, where 0.7.2 took its uncited
         // `checkbox.hover_background`: a connector draws its toolkit's own hovered fill (spec
         // §10, rule 0); the outline stays the rest one, stated.
-        .rule(RuleSelector::on(WidgetState::HOVER), [rest_edge])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [rest_edge],
+        )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
             [fill(roles.accent.fill), no_edge.clone()],
@@ -1720,14 +1725,15 @@ fn indicator(c: &SchemeColors, roles: &ColorRoles) -> RuleBuilder<PartStyle, Par
         // checked (RenderThemeIOS.mm:1390-1393; the colour map :1027), its gradient dropped
         // (:1399-1401).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [
                 fill(c.background.mul_alpha(PRESSED_STATE_OPACITY)),
                 pressed_edge,
             ],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED | WidgetState::CHECKED)
+                .except(WidgetState::DISABLED),
             [
                 fill(roles.accent.fill.mul_alpha(PRESSED_STATE_OPACITY)),
                 no_edge,
@@ -1782,11 +1788,11 @@ fn checkbox(
     let checkmark = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Color(roles.accent.foreground)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [IconProp::Color(roles.accent.foreground)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [IconProp::Color(
                 roles.accent.foreground.mul_alpha(PRESSED_STATE_OPACITY),
             )],
@@ -1810,7 +1816,8 @@ fn checkbox(
                 [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
             )
             .rule(
-                RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE),
+                RuleSelector::on(WidgetState::PRESSED | WidgetState::INDETERMINATE)
+                    .except(WidgetState::DISABLED),
                 [
                     fill(roles.accent.fill.mul_alpha(PRESSED_STATE_OPACITY)),
                     PartProp::Stroke(Stroke::None),
@@ -1842,11 +1849,11 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
     let dot = RuleBuilder::new(PartStyle::default())
         .base([fill(roles.accent.foreground)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(roles.accent.foreground)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(
                 roles.accent.foreground.mul_alpha(PRESSED_STATE_OPACITY),
             )],
@@ -1898,9 +1905,12 @@ fn list(
     // Touched, the measured highlight (`list_pressed`), the text as at rest (ios-host run
     // 45230061151, `press1."<a>".table_row.pressed` `uikit_text_color` #000000 / #ffffff).
     let highlight = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.list_pressed)],
         )
         .rule(
@@ -1912,7 +1922,8 @@ fn list(
     // (spec §2, `from_state`), before the rules of the states that replace it.
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rules(
-            [WidgetState::HOVER, WidgetState::PRESSED].map(RuleSelector::on),
+            [WidgetState::HOVER, WidgetState::PRESSED]
+                .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
             [TextProp::Color(typography.body.color)],
         )
         .rule(
@@ -1957,10 +1968,13 @@ fn scrollbar(c: &SchemeColors, roles: &ColorRoles) -> ScrollbarWidget {
         SCROLLBAR_THUMB_WIDTH,
     )
     .rule(
-        RuleSelector::on(WidgetState::HOVER),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
         [fill(c.scrollbar_hover)],
     )
-    .rule(RuleSelector::on(WidgetState::PRESSED), [fill(c.gray)])
+    .rule(
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+        [fill(c.gray)],
+    )
     .build();
     ScrollbarWidget::new(
         WidgetOrigin::Native,
@@ -2063,13 +2077,16 @@ fn input(
         ])
         .base(text_field.then_some(PartProp::MinSize([None, Some(MIN_HIT_TARGET)])))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [outline(layout, roles.accent.fill)],
         )
         // (WebKit) a pressed field keeps its rest border: html.css has no :active rule for it
         // (its border html.css:466) and paintTextFieldDecorations reads no state
         // (RenderThemeIOS.mm:271-292); stated for `PRESSED` (spec §2, `from_state`).
-        .rule(RuleSelector::on(WidgetState::PRESSED), [rest_border])
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [rest_border],
+        )
         .rule(
             RuleSelector::on(WidgetState::FOCUSED),
             [outline(layout, roles.accent.fill)],
@@ -2083,7 +2100,7 @@ fn input(
     // RenderThemeIOS reads no hover state.
     let text = RuleBuilder::new(label(&typography.body, Some(c.label)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.label)],
         )
         .rule(
@@ -2112,7 +2129,7 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(TRANSPARENT)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.link_hover_layer)],
         )
         .build();
@@ -2125,11 +2142,11 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
         // `link.hover_text_color`: 0.7.2 ios-13.toml (uncited), the rest colour, stated for
         // `HOVER` (spec §2, `from_state`), before the rules of the states that replace it.
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(roles.link)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.link_pressed)],
         )
         .rule(
@@ -2173,7 +2190,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
             PartProp::MaxSize(thumb_size),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.slider_thumb_hover)],
         )
         // Touched, the thumb as at rest: 0 of its pixels change, still #ffffff (ios-host run
@@ -2242,7 +2259,7 @@ fn splitter(roles: &ColorRoles) -> SplitterWidget {
     let handle = RuleBuilder::new(PartStyle::default())
         .base(roles.window.border.map(fill))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(roles.accent.fill)],
         )
         .build();
@@ -2277,13 +2294,13 @@ fn menu(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> MenuWi
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(roles.selection.background)],
         )
         .build();
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(roles.selection.foreground)],
         )
         .rule(
@@ -2340,15 +2357,19 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
             Some(TAB_MIN_WIDTH),
             Some(TAB_MIN_HEIGHT),
         ])])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
         // Touched, an unselected tab bar item as at rest: no pixel of it changes by more than the
         // bar material's spread (ios-host run 45230061151, `changed_parts.toml`
         // `press1."<a>".tab_bar.pressed` `max_level_change` 5 / 3).
         .rules(
-            roles
-                .window
-                .background
-                .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED)),
+            roles.window.background.map(|_| {
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED)
+            }),
             roles.window.background.map(fill),
         )
         .rule(
@@ -2360,7 +2381,8 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
     // (spec §2, `from_state`), before the selected rule; touched, as at rest (the same read).
     let label = RuleBuilder::new(label(&typography.body, None))
         .rules(
-            [WidgetState::HOVER, WidgetState::PRESSED].map(RuleSelector::on),
+            [WidgetState::HOVER, WidgetState::PRESSED]
+                .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
             [TextProp::Color(typography.body.color)],
         )
         .rule(
@@ -2451,9 +2473,12 @@ fn sidebar(
     // and dims its text (`sidebar_pressed_label`) (ios-host run 45230061151,
     // `press1."<a>".sidebar_row.{normal,pressed}` `fill`, `uikit_background_color`).
     let item = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(Color::TRANSPARENT)],
         )
         .rule(
@@ -2463,7 +2488,7 @@ fn sidebar(
         .build();
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.label)))
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.sidebar_pressed_label)],
         )
         .rule(
@@ -2532,7 +2557,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
             PartProp::MaxSize(size),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.switch_hover_off)],
         )
         .rule(
@@ -2540,14 +2565,17 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
             [fill(c.system_green)],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
             [fill(c.switch_hover_on)],
         )
         // (WebKit) a pressed off track as at rest: switchTrackColor reads on or off, the contrast,
         // the scheme and the animation's progress, no pressed state (RenderThemeCocoa.mm:258-338);
         // the pressed overlay is macOS's alone (:467-472, :691-694).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::CHECKED),
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::CHECKED),
             [fill(c.switch_off)],
         )
         .rule(
@@ -2694,14 +2722,14 @@ fn combo_box(
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(MIN_HIT_TARGET)]),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.control_hover), edge.clone()],
         )
         // (WebKit) a pressed select: adjustMenuListButtonStyle takes adjustButtonLikeControlStyle
         // (RenderThemeIOS.mm:459), which multiplies an active control's background and text by
         // PRESSED_STATE_OPACITY (:862-870).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [
                 fill(c.secondary_fill.mul_alpha(PRESSED_STATE_OPACITY)),
                 edge,
@@ -2716,11 +2744,11 @@ fn combo_box(
     // no :hover rule, adjustButtonLikeControlStyle reads only `active()` (RenderThemeIOS.mm:862).
     let label = RuleBuilder::new(label(&typography.body, Some(c.system_blue)))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.system_blue)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(
                 c.system_blue.mul_alpha(PRESSED_STATE_OPACITY),
             )],
@@ -2768,7 +2796,7 @@ fn segmented_control(
     let segment = RuleBuilder::new(PartStyle::default())
         .base([PartProp::MinSize([None, Some(SEGMENT_HEIGHT)])])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.control_hover)],
         )
         .rule(
@@ -2780,7 +2808,9 @@ fn segmented_control(
     // as at rest.
     let label = RuleBuilder::new(label(&typography.body, None))
         .rule(
-            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::SELECTED),
             [TextProp::Color(c.segment_pressed_label)],
         )
         .rule(
@@ -2843,9 +2873,12 @@ fn expander(
     // `uikit_background_color`).
     let header = RuleBuilder::new(PartStyle::default())
         .base([PartProp::MinSize([None, Some(EXPANDER_HEADER_HEIGHT)])])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.row_hover)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.row_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(Color::TRANSPARENT)],
         )
         .build();
@@ -2858,7 +2891,7 @@ fn expander(
         header,
         RuleBuilder::new(label(&typography.body, None))
             .rule(
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 [TextProp::Color(c.expander_pressed_label)],
             )
             .build(),
