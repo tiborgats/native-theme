@@ -4,6 +4,7 @@
 //! [`mark`], [`expander_arrow`], and the number input's arrows
 //! (`number_arrows`, feature `iced_aw`).
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 
 use iced_core::layout::{self, Layout};
@@ -561,10 +562,28 @@ pub(crate) fn faded_paint(
     }
 }
 
+thread_local! {
+    /// The paint of the arrow in the disabled expander's header being drawn
+    /// ([`with_expander_arrow`]).
+    static EXPANDER_ARROW: Cell<Option<MarkPaint>> = const { Cell::new(None) };
+}
+
+/// `draw` with `paint` stated for each [`expander_arrow`] it draws in place
+/// of the arrow's own: the arrow is made by the application, which is not
+/// asked whether the header is disabled. The arrow's own where `None`.
+pub(super) fn with_expander_arrow<R>(paint: Option<MarkPaint>, draw: impl FnOnce() -> R) -> R {
+    let before = EXPANDER_ARROW.with(|cell| cell.replace(paint));
+    let drawn = draw();
+    EXPANDER_ARROW.with(|cell| cell.set(before));
+    drawn
+}
+
 /// A written mark laid out at its size.
 struct MarkLeaf {
     mark: Written,
     paint: MarkPaint,
+    /// Whether this is an [`expander_arrow`].
+    expander: bool,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for MarkLeaf
@@ -595,11 +614,13 @@ where
         _cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        let stated = EXPANDER_ARROW.with(Cell::get).filter(|_| self.expander);
+        let paint = stated.unwrap_or(self.paint);
         self.mark.draw(
             renderer,
             layout.bounds().center(),
-            self.paint.over(style.text_color),
-            self.paint.opacity,
+            paint.over(style.text_color),
+            paint.opacity,
             *viewport,
         );
     }
@@ -644,6 +665,7 @@ where
     Ok(Element::new(MarkLeaf {
         mark,
         paint: MarkPaint::of(style),
+        expander: false,
     }))
 }
 
@@ -728,7 +750,13 @@ where
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        let color = self.color.map_or(style.text_color, ink);
+        let color = match EXPANDER_ARROW.with(Cell::get) {
+            Some(paint) => {
+                let color = paint.over(style.text_color);
+                paint.opacity.map_or(color, |own| color.scale_alpha(own))
+            }
+            None => self.color.map_or(style.text_color, ink),
+        };
         self.paint(renderer, bounds, color, *viewport);
     }
 }
@@ -754,7 +782,11 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 /// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
 /// down expanded; trailing, down collapsed and up expanded). Its colour,
 /// where the arrow states none, is the text colour handed down, inside the
-/// header the title's.
+/// header the title's. In a disabled [`super::Button::expander_header`] it is
+/// `expander.arrow(DISABLED)`'s; where that is the one at rest it is dimmed
+/// as the title is, by `colors.disabled_opacity` or, where the theme dims by
+/// no opacity, in `colors.disabled_text`. In iced's own button, which tells
+/// it no status, a stated colour stays the one at rest.
 ///
 /// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
 /// is the renderer's own chevron for the turn (the icon font's
@@ -800,6 +832,7 @@ where
         return Ok(Element::new(MarkLeaf {
             mark,
             paint: MarkPaint::of(&style),
+            expander: true,
         }));
     }
     Ok(Element::new(Chevron {

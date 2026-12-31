@@ -3366,17 +3366,26 @@ pub(crate) fn unstated_disabled(
     (dim.is_none() && alike && !stated).then(|| crate::to_color(r.colors.disabled_text))
 }
 
+/// The window's background of `r`, over which the text of a disabled view is
+/// faded as one with the view's own opaque fill (adwaita's list and table).
+pub(crate) fn window_under(r: &ResolvedTheme, enabled: bool) -> Option<Color> {
+    let window = r.colors.window.background.map(crate::to_color);
+    window.filter(|_| !enabled)
+}
+
 /// That the middle of `at` in `shot` is `color`, dimmed by `dim` once, over
-/// the row's ground two pixels before `first`, the row's leading part.
+/// the row's ground two pixels before `first`, the row's leading part; or
+/// over `under` where that is what lies under the fill it is dimmed with.
 pub(crate) fn assert_dimmed_once(
     (window, shot): (&Window<'_>, &[u8]),
     (first, at): (Rectangle, Rectangle),
-    (color, dim): (Color, Option<f32>),
+    (color, dim, under): (Color, Option<f32>, Option<Color>),
     what: &str,
 ) -> TestResult {
     let [r, g, b] = px(window, shot, first.x - 2.0, at.center_y()).ok_or("no ground")?;
+    let under = under.filter(|_| dim.is_some());
     let color = dim.map_or(color, |dim| color.scale_alpha(dim));
-    let want = over(Color::from_rgb8(r, g, b), color);
+    let want = over(under.unwrap_or(Color::from_rgb8(r, g, b)), color);
     let got = px(window, shot, at.center_x(), at.center_y());
     assert!(near(got, want, 2.0), "{what}: {got:?}, not {want:?}");
     Ok(())
@@ -3461,9 +3470,10 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     crate::text_color_of(&r.list.item_label(flags)).ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
-                assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
+                let paint = (color, dim, window_under(&r, enabled));
+                assert_dimmed_once(drawn, text, paint, &format!("{what}: label"))?;
                 if MarkPaint::of(&r.list.item_icon(flags)) == MarkPaint::default() {
-                    let paint = (Color::BLACK, dim);
+                    let paint = (Color::BLACK, dim, None);
                     assert_dimmed_once(drawn, (*icon, *icon), paint, &format!("{what}: icon"))?;
                 }
             }
@@ -3500,9 +3510,11 @@ fn a_disabled_label_and_icon_are_dimmed_each_on_its_own() {
         }
         style
     };
-    let opacity = |dim: Dim, own_colors, at: &dyn Fn(WidgetState) -> native_theme::IconStyle| {
-        dim.icon(MarkPaint::of(&at(off)), own_colors).opacity
-    };
+    let opacity =
+        |dim: Dim, own_colors: bool, at: &dyn Fn(WidgetState) -> native_theme::IconStyle| {
+            let text = (!own_colors).then_some(Color::BLACK);
+            dim.icon(MarkPaint::of(&at(off)), text).opacity
+        };
     let plain = Dim::of(&r, off, label, icon);
     let faint = theme.map(crate::toolkit::styles::Faint::Opacity);
     assert_eq!(plain.label, faint);

@@ -12740,7 +12740,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
         }
         "button.disabled_opacity" => {
             "styles::button: the alpha of each Disabled colour that is the one at rest times \
-             button.disabled_opacity (iced has no widget opacity), another drawn as stated"
+             button.disabled_opacity (iced has no widget opacity), the label on an opaque fill \
+             faded as one with it over colors.window.background, another drawn as stated"
                 .to_owned()
         }
         "button.body(NONE).shadows" => {
@@ -18793,6 +18794,7 @@ fn disabled_buttons_info(state: &State) -> String {
         match next.button.disabled_opacity {
             Some(opacity) => format!(
                 "each colour that is the one at rest faded by button.disabled_opacity ({opacity}), \
+                 the label on an opaque fill as one with it over colors.window.background, \
                  another as stated"
             ),
             None =>
@@ -23257,7 +23259,7 @@ fn disabled_row_table_info(state: &State) -> String {
     .collect();
     let dimmed = format!(
         "a part whose look at DISABLED is the one at rest is faded by colors.disabled_opacity \
-         ({}), another is drawn as stated",
+         ({}), a label on an opaque fill so faded as one with it, another is drawn as stated",
         next.colors.disabled_opacity
     );
     let pointer = if lit {

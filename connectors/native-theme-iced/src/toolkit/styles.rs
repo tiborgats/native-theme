@@ -323,7 +323,9 @@ fn disabled_border(
 /// where it does not. Where the theme states a disabled `opacity`, each of
 /// the three is dimmed once: one stated other than the theme's button's at
 /// rest is drawn as stated, else it is faded by the opacity ([`faded`]), the
-/// border its stroke over the fill. Where it states none, a disabled colour
+/// border its stroke over the fill, and the label as one with an opaque fill
+/// that is faded too, over `ground`, the window's background
+/// ([`faded_as_one`]). Where it states none, a disabled colour
 /// it states is drawn as stated, and one it leaves to iced is faded as
 /// iced's own classes fade a
 /// disabled button, to [`ICED_DISABLED_BUTTON_ALPHA`]; the border is its
@@ -335,7 +337,7 @@ fn disabled_button(
     label: Option<Color>,
     idle_label: Color,
     outline: Outline,
-    opacity: Option<f32>,
+    (opacity, ground): (Option<f32>, Color),
     (rest_fill, rest_label, rest_outline): (Color, Color, Outline),
 ) -> (Color, Color, Border) {
     match opacity {
@@ -348,8 +350,10 @@ fn disabled_button(
                 if own_fill { fill } else { faded(fill, opacity) },
                 if own_label {
                     label
-                } else {
+                } else if own_fill || fill.a < 1.0 {
                     faded(label, opacity)
+                } else {
+                    faded_as_one(ground, fill, label, opacity)
                 },
                 disabled_border((outline, rest_outline), (fill, own_fill), opacity),
             )
@@ -649,7 +653,7 @@ pub(crate) fn button_from(
                     source.disabled_label,
                     label,
                     outline.with(source.disabled_border_color),
-                    opacity,
+                    (opacity, source.window_background),
                     (idle, label, outline),
                 );
                 (Some(Background::Color(fill)), label, border)
@@ -728,6 +732,7 @@ pub(crate) fn button_toggle_from(
                 let rest_line = checked_line.and(source.checked_borders.rest);
                 let rest = (fill, rest_label, outline.with_state(rest_line));
                 let outline = outline.with_state(checked_line);
+                let opacity = (opacity, source.window_background);
                 match source.disabled_background {
                     Some(_) => disabled_button(
                         source.checked_disabled_background,
@@ -995,7 +1000,8 @@ pub(crate) fn toolbar_button_from(
 /// where the platform states a disabled fill, which it gives every button
 /// class; where it states none it dims by opacity alone
 /// (`docs/platform-facts.md` §2.1.6), and the class keeps its idle pair, faded
-/// by `button.disabled_opacity` ([`disabled_button`]). A fill, a label
+/// by `button.disabled_opacity`, the label as one with an opaque fill
+/// ([`disabled_button`]). A fill, a label
 /// or a border property at rest the theme leaves unstated (`None`) is
 /// `class`'s at rest (spec §10, rule 0).
 pub(crate) fn class_button(
@@ -1063,7 +1069,7 @@ pub(crate) fn class_button(
                     label,
                     idle_label,
                     outline.with(source.disabled_border_color),
-                    opacity,
+                    (opacity, source.window_background),
                     (plain, plain_label, outline),
                 );
                 (Some(Background::Color(fill)), label, border)

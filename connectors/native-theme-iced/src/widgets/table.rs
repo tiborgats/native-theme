@@ -684,6 +684,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
             let query = table_query(at(flags), alternate);
             let label = |state| l.item_label(table_query(state, alternate));
+            let dim = Dim::of(r, always, label, |state| {
+                l.item_icon(table_query(state, alternate))
+            });
+            let parts = |state| [l.container(q(state & off)), row(state), highlight(state)];
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -692,12 +696,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     Some(&l.item_label(query)),
                 )?
                 .at_opacity(highlight_dim),
-                dim: Dim::of(r, always, label, |state| {
-                    l.item_icon(table_query(state, alternate))
-                })
-                .on(r, at(flags), |state| {
-                    [l.container(q(off)), row(state), highlight(state)]
-                }),
+                dim: dim.on(r, at(flags), parts),
+                dim_in_enabled: dim.on_enabled(r, at(flags), parts),
                 icon: MarkPaint::default(),
             })
         })
@@ -744,7 +744,9 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, |state| [l.container(q(off)), header_part(state)]),
+                dim: header_dim.on(r, flags, |state| {
+                    [l.container(q(state & off)), header_part(state)]
+                }),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -3326,7 +3328,7 @@ where
                         let color = if inner { paint.line } else { look.rest_line };
                         let undimmed = paint.text.map_or(style.text_color, ink);
                         let text = paint.dim.ink(undimmed);
-                        let arrow_paint = paint.dim.icon(paint.arrow, false);
+                        let arrow_paint = paint.dim.icon(paint.arrow, Some(undimmed));
                         let sort = self.sorts.get(i).copied().flatten();
                         let arrow = sort.map(|sort| match (sort, &look.arrows) {
                             (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
@@ -4053,7 +4055,7 @@ where
                             renderer,
                             theme,
                             &renderer::Style {
-                                text_color: paint.label(style.text_color),
+                                text_color: paint.label(style.text_color, self.shared.enabled),
                             },
                             content,
                             cursor,

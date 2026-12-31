@@ -12,7 +12,7 @@ use crate::widgets::drop_down::tests::{
 };
 use crate::widgets::list::tests::{
     ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, unstated_disabled, wait_of,
-    wheel_by,
+    wheel_by, window_under,
 };
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -5649,7 +5649,8 @@ fn a_disabled_rows_cells_are_dimmed_once() -> TestResult {
                     };
                     let what = format!("{what}, the table enabled {enabled}, ({i}, {column})");
                     let dim = dim.filter(|_| disabled);
-                    assert_dimmed_once((&window, &shot), (at, at), (color, dim), &what)?;
+                    let paint = (color, dim, window_under(&r, enabled));
+                    assert_dimmed_once((&window, &shot), (at, at), paint, &what)?;
                 }
             }
         }
@@ -5688,7 +5689,8 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             // the padding
             let title = *titles.get(1).ok_or("no second title")?;
             let what = format!("{what}, the table enabled {enabled}: its title");
-            assert_dimmed_once((&window, &shot), (title, title), (color, dim), &what)?;
+            let paint = (color, dim, window_under(&r, enabled));
+            assert_dimmed_once((&window, &shot), (title, title), paint, &what)?;
         }
     }
     Ok(())

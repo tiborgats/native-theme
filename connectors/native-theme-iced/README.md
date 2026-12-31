@@ -887,7 +887,11 @@ let controls: Column<'_, Message> = column![
   disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
   is 1 (`material-3`, `windows-11`, the macOS presets) it takes
   `colors.disabled_text`, an icon of one colour beside it too; so does an
-  expander's title and a segment's label. A chosen row, tab, cell or segment
+  expander's title, its arrow in `widgets::Button::expander_header`, and a
+  segment's label. Where the opacity dims the opaque fill under it too (the
+  accent button and the side bar of `adwaita`), a label, a tick or an icon of
+  one colour is faded as one with it, over what lies under that fill, and
+  does not show the faded fill through. A chosen row, tab, cell or segment
   keeps its selected label where the disabled text could hardly be read on
   its fill (the macOS presets' accent fills, and `macos-monterey`'s grey
   ones in dark).
@@ -2091,7 +2095,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   on the checked box where the theme states no mixed one either
   (`material-3`, the macOS presets).
   iced's button tells its content no status,
-  so `expander_arrow` takes the hovered state from the application.
+  so `expander_arrow` takes the hovered state from the application, and in
+  iced's own button, not in `Button::expander_header`, a disabled header's
+  arrow keeps the colour the theme states for it at rest.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the
   step buttons' places whether they show or not: do not call

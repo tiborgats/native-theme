@@ -10,11 +10,11 @@ use native_theme::{
 };
 
 use super::mark::MarkPaint;
-use crate::opacity::ink;
+use crate::opacity::{ink, undone};
 use crate::paint::{Look, paint_part};
-use crate::styles::{faint_label, keeps_chosen_label};
-use crate::toolkit::styles::Faint;
-use crate::{Mapped, text_color_of};
+use crate::styles::{composite_over, faint_label, keeps_chosen_label};
+use crate::toolkit::styles::{Faint, faded, faded_as_one};
+use crate::{Mapped, fill_of, text_color_of};
 
 /// The ellipsis a shortened label ends in.
 const ELLIPSIS: &str = "\u{2026}";
@@ -164,12 +164,77 @@ impl RowLook {
 /// opacity 1 (material-3, windows-11, the macOS presets), takes
 /// `colors.disabled_text` ([`faint_label`]), and an icon of one colour
 /// beside it, stated no disabled look, does too.
+///
+/// Where the opacity dims the opaque fill under them as well
+/// ([`Self::on`]), the label and an icon of one colour are faded as one with
+/// it: each drawn in the opaque colour it has at the opacity over what lies
+/// under the filled part. Faded over the faded fill instead they would show
+/// it through, as a platform that fades the whole widget does not
+/// (platform-facts.md §2.1.6). On no fill, on a translucent one and on one
+/// with a disabled look of its own they are at the opacity alone, as is an
+/// icon in its own colours.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Dim {
     /// The label's.
     pub(crate) label: Option<Faint>,
     /// The icon's opacity.
     icon: Option<f32>,
+    /// The fill faded as one with them.
+    fill: Option<DimmedFill>,
+}
+
+/// An opaque fill `colors.disabled_opacity` dims with what lies on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DimmedFill {
+    /// The fill as stated.
+    color: Color,
+    /// The opaque colour under the filled part, as drawn: the window's
+    /// background and the fills of the parts between.
+    ground: Color,
+}
+
+impl DimmedFill {
+    /// What dims a label with the topmost fill among `layers`, the parts
+    /// under it by state, the lowest first and the view's own, asked with
+    /// `state`: `None` where that fill is translucent or not dimmed
+    /// ([`part_opacity`]), where there is none, and where the theme states
+    /// no window background or a fill iced cannot draw, which the part's own
+    /// look reports. The view's own part is a disabled one's where
+    /// `view_disabled`, else an enabled one's, which is not dimmed.
+    fn of<const N: usize>(
+        r: &ResolvedTheme,
+        state: WidgetState,
+        view_disabled: bool,
+        layers: impl Fn(WidgetState) -> [PartStyle; N],
+    ) -> Option<Self> {
+        let opacity = r.colors.disabled_opacity;
+        if opacity >= 1.0 || !state.contains(WidgetState::DISABLED) {
+            return None;
+        }
+        let home = "a disabled part";
+        let base = resting(state);
+        let [rest, off, now] = [base, base | WidgetState::DISABLED, state].map(layers);
+        let mut ground = crate::to_color(r.colors.window.background?);
+        let mut found = None;
+        for (i, ((rest, off), now)) in rest.iter().zip(&off).zip(&now).enumerate() {
+            let enabled = i == 0 && !view_disabled;
+            let part = if enabled { rest } else { now };
+            let Some(color) = fill_of(part, home).ok()?.filter(|fill| fill.a > 0.0) else {
+                continue;
+            };
+            let dims = !enabled && alike(rest, off, home).ok()?;
+            found = (dims && color.a >= 1.0).then_some(Self { color, ground });
+            let drawn = if dims { faded(color, opacity) } else { color };
+            ground = composite_over(drawn, ground);
+        }
+        found
+    }
+
+    /// `color`, at full opacity, faded by `opacity` as one with the fill
+    /// under it.
+    fn fade(self, color: Color, opacity: f32) -> Color {
+        faded_as_one(self.ground, self.color, color, opacity)
+    }
 }
 
 impl Dim {
@@ -192,6 +257,7 @@ impl Dim {
         Self {
             label: faint_label(r, label),
             icon: (paint(off) == paint(rest)).then_some(r.colors.disabled_opacity),
+            fill: None,
         }
     }
 
@@ -208,49 +274,98 @@ impl Dim {
         }
     }
 
-    /// This on a part asked with `state`, `layers` the parts drawn there by
-    /// state, the lowest first: a chosen part's label takes no
-    /// `colors.disabled_text` where that could hardly be read on its fill
-    /// ([`keeps_chosen_label`]).
+    /// This on a part of a disabled view asked with `state`, `layers` the
+    /// parts drawn there by state, the view's own first and each over the
+    /// one before: with the opaque fill it is dimmed with, and a chosen
+    /// part's label taking no `colors.disabled_text` where that could hardly
+    /// be read on its fill ([`keeps_chosen_label`]).
     pub(crate) fn on<const N: usize>(
         self,
         r: &ResolvedTheme,
         state: WidgetState,
         layers: impl Fn(WidgetState) -> [PartStyle; N],
     ) -> Self {
+        let on = Self {
+            fill: DimmedFill::of(r, state, true, &layers),
+            ..self
+        };
         match self.label {
-            Some(Faint::Color(_)) if keeps_chosen_label(r, state, layers) => Self {
-                label: None,
-                ..self
-            },
-            _ => self,
+            Some(Faint::Color(_)) if keeps_chosen_label(r, state, layers) => {
+                Self { label: None, ..on }
+            }
+            _ => on,
+        }
+    }
+
+    /// [`Self::on`] for a disabled part of an enabled view, whose own part is
+    /// not dimmed and which is never chosen.
+    pub(crate) fn on_enabled<const N: usize>(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        layers: impl Fn(WidgetState) -> [PartStyle; N],
+    ) -> Self {
+        Self {
+            fill: DimmedFill::of(r, state, false, layers),
+            ..self
         }
     }
 
     /// `color`, the label's at the opacity drawn at now, dimmed.
     pub(crate) fn ink(self, color: Color) -> Color {
-        match self.label {
-            Some(Faint::Color(disabled)) => ink(disabled),
-            Some(faint) => faint.ink(color),
-            None => color,
+        match (self.label, self.fill) {
+            (Some(Faint::Color(disabled)), _) => ink(disabled),
+            (Some(Faint::Opacity(opacity)), Some(fill)) => ink(fill.fade(undone(color), opacity)),
+            (Some(faint), None) => faint.ink(color),
+            (None, _) => color,
         }
     }
 
-    /// `paint`, the icon's, dimmed, for an icon in its `own_colors` or in the
-    /// label's colour undimmed. One in the label's colour, the theme stating
-    /// none for it, is dimmed as the label is: a disabled label's own colour
-    /// is the icon's too.
-    pub(crate) fn icon(self, paint: MarkPaint, own_colors: bool) -> MarkPaint {
-        let as_label = !own_colors && paint.color.is_none();
-        if let (Some(Faint::Color(disabled)), Some(_), false) = (self.label, self.icon, own_colors)
-        {
+    /// `paint`, the icon's, dimmed, for an icon in `text`'s place, the
+    /// label's colour undimmed at the opacity drawn at now, or in its own
+    /// colours where that is `None`. One in the label's colour, the theme
+    /// stating none for it, is dimmed as the label is: a disabled label's own
+    /// colour is the icon's too.
+    pub(crate) fn icon(self, paint: MarkPaint, text: Option<Color>) -> MarkPaint {
+        let as_label = text.is_some() && paint.color.is_none();
+        if let (Some(Faint::Color(disabled)), Some(_), Some(_)) = (self.label, self.icon, text) {
             return MarkPaint {
                 color: Some(disabled),
                 ..paint
             };
         }
-        paint.dimmed(self.icon.filter(|_| !as_label || self.label.is_some()))
+        let dim = self.icon.filter(|_| !as_label || self.label.is_some());
+        match (text, dim, self.fill) {
+            (Some(text), Some(opacity), Some(fill)) => {
+                let whole = undone(paint.over(text));
+                let own = match paint.opacity {
+                    Some(own) => faded(whole, own),
+                    None => whole,
+                };
+                MarkPaint {
+                    color: Some(fill.fade(own, opacity)),
+                    opacity: None,
+                    ..paint
+                }
+            }
+            _ => paint.dimmed(dim),
+        }
     }
+}
+
+/// `state` without the pointer's, the focus's and the disabled flag.
+fn resting(state: WidgetState) -> WidgetState {
+    state.difference(PASSING).difference(WidgetState::DISABLED)
+}
+
+/// Whether the part `off`, a disabled one, looks as `rest` does, the one at
+/// rest.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+fn alike(rest: &PartStyle, off: &PartStyle, home: &'static str) -> Mapped<bool> {
+    Ok(Look::of(rest, home, None)? == Look::of(off, home, None)?)
 }
 
 /// The colour of a text of a widget asked with `always` beside its own flags,
@@ -292,10 +407,9 @@ pub(crate) fn part_opacity(
     if !always.contains(WidgetState::DISABLED) {
         return Ok(1.0);
     }
-    let base = state.difference(PASSING).difference(WidgetState::DISABLED);
-    let rest = Look::of(&part(base), home, None)?;
-    let off = Look::of(&part(base | WidgetState::DISABLED), home, None)?;
-    Ok(if off == rest {
+    let base = resting(state);
+    let off = part(base | WidgetState::DISABLED);
+    Ok(if alike(&part(base), &off, home)? {
         r.colors.disabled_opacity
     } else {
         1.0
