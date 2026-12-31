@@ -359,12 +359,30 @@ fn a_disabled_part_lights_up_only_where_the_theme_says_so() -> TestResult {
 /// expander's title and a column's do not look enabled in a disabled `Ui`: each is lettered
 /// otherwise than in an enabled one, by the theme's rule or its fade, and where the theme states
 /// neither (material-3, windows-11, macOS) in `colors.disabled_text`
-/// (`native_theme_egui::disabled_label`).
+/// (`native_theme_egui::disabled_label`); but the chosen side bar item of both macOS presets,
+/// on whose accent fill that text could hardly be read: it keeps its selected label. A segment,
+/// chosen or not, the same.
 #[test]
 fn a_disabled_title_or_item_does_not_look_enabled() -> TestResult {
     use native_theme_egui::native_theme::{ResolvedTheme, StyleQuery, TextStated};
     type Label = fn(&ResolvedTheme, StyleQuery) -> TextStyle;
-    let parts: [(&str, S, Show, Label); 5] = [
+    let parts: [(&str, S, Show, Label); 7] = [
+        (
+            "segment",
+            S::NONE,
+            |ui| {
+                ui.add(SegmentedControl::new(&mut 1, ["Row", "Week"]));
+            },
+            |r, q| r.segmented_control.label(q),
+        ),
+        (
+            "chosen segment",
+            S::SELECTED,
+            |ui| {
+                ui.add(SegmentedControl::new(&mut 0, ["Row", "Week"]));
+            },
+            |r, q| r.segmented_control.label(q),
+        ),
         (
             "side bar item",
             S::NONE,
@@ -448,13 +466,33 @@ fn a_disabled_title_or_item_does_not_look_enabled() -> TestResult {
                 };
                 let (on, off) = (drawn(false), drawn(true));
                 let case = format!("{preset:?} {scheme:?} {name}");
-                if off.is_none() || on == off {
-                    wrong.push(format!("{case}: {off:?}, enabled {on:?}"));
-                }
                 let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
                 let r = atlas.resolved(&ctx).ok_or("no theme")?;
                 let q = StyleQuery::new(held | S::DISABLED).asking(S::DISABLED);
                 let ruled = label(r, q).from_state.contains(TextStated::COLOR);
+                if name.contains("segment") {
+                    let own = r.segmented_control.disabled_opacity;
+                    alpha = own.unwrap_or(alpha);
+                }
+                let macos = match preset {
+                    Preset::MacosTahoe => true,
+                    // its light chosen segment is white
+                    Preset::MacosMonterey => {
+                        scheme == egui::Theme::Dark || name != "chosen segment"
+                    }
+                    _ => false,
+                };
+                if macos && held == S::SELECTED {
+                    if off.is_none() || on != off {
+                        wrong.push(format!("{case}: {off:?}, not the enabled {on:?}"));
+                    }
+                    continue;
+                }
+                // a white label faded over a white window is white still, on its faded fill (ios-13)
+                let white = alpha < 1.0 && on == Some(egui::Color32::WHITE);
+                if off.is_none() || (on == off && !white) {
+                    wrong.push(format!("{case}: {off:?}, enabled {on:?}"));
+                }
                 if alpha >= 1.0 && !ruled {
                     silent.push(preset);
                     let want = native_theme_egui::disabled_text_color(r);

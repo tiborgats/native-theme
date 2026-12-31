@@ -658,11 +658,12 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
         .ok()
         .flatten()
         .filter(|_| part.from_state.contains(PartStated::FILL));
-    let alpha = ui.visuals().disabled_alpha();
+    let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
     let off = WidgetState::DISABLED;
     let label = |q: StyleQuery| r.expander.header_label(q);
+    let header = |q: StyleQuery| r.expander.header(q);
     let text = reads::state_text_color_of(&label(off.into()))
-        .or_else(|| text_color_of(&disabled_label(r, off, alpha, label)));
+        .or_else(|| text_color_of(&disabled_label(r, off, alpha, ground, header, label)));
     let w = &mut ui.visuals_mut().widgets;
     for entry in [&mut w.inactive, &mut w.noninteractive] {
         if let Some(fill) = fill {

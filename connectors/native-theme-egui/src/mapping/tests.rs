@@ -1790,9 +1790,108 @@ fn a_mixed_box_no_rule_states_is_the_checked_box() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// Over every preset, light and dark, the disabled text on the fill of each chosen part whose
+/// label nothing else dims either reads there as on the part not chosen or is clearly lost, no
+/// case near the two tolerances of [`super::disabled_label`]; only where it is lost, both macOS
+/// presets' fills, does the part keep its selected label.
+#[test]
+fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
+-> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{ListQuery, StyleQuery, TabQuery, TextStated};
+    type Part<'a> = &'a dyn Fn(StyleQuery) -> native_theme::PartStyle;
+    type Label<'a> = &'a dyn Fn(StyleQuery) -> native_theme::TextStyle;
+    let off = WidgetState::SELECTED | WidgetState::DISABLED;
+    let (mut table, mut near, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    for &(key, preset) in PRESETS {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let tab = |q: StyleQuery| TabQuery::new(q.state).asking(q.asked);
+            let list = |q: StyleQuery| ListQuery::new(q.state).asking(q.asked);
+            let (dim, sc) = (r.colors.disabled_opacity, &r.segmented_control);
+            let segments = sc.disabled_opacity.unwrap_or(dim);
+            let dead = StyleQuery::new(WidgetState::DISABLED);
+            let parts: [(&str, f32, native_theme::PartStyle, Part<'_>, Label<'_>); 4] = [
+                (
+                    "tab",
+                    dim,
+                    r.tab.bar(tab(dead)),
+                    &|q| r.tab.tab(tab(q)),
+                    &|q| r.tab.label(tab(q)),
+                ),
+                (
+                    "side bar item",
+                    dim,
+                    r.sidebar.container(dead),
+                    &|q| r.sidebar.item(q),
+                    &|q| r.sidebar.item_label(q),
+                ),
+                (
+                    "column title",
+                    dim,
+                    r.list.header(list(dead)),
+                    &|q| r.list.header(list(q)),
+                    &|q| r.list.header_label(list(q)),
+                ),
+                (
+                    "segment",
+                    segments,
+                    sc.track(dead),
+                    &|q| sc.segment(q),
+                    &|q| sc.label(q),
+                ),
+            ];
+            for (name, alpha, under, part, label) in parts {
+                let ruled = label(StyleQuery::new(off).asking(WidgetState::DISABLED)).from_state;
+                if alpha < 1.0 || ruled.contains(TextStated::COLOR) {
+                    continue;
+                }
+                let ground = super::fill_of(&under, "the ground")?.unwrap_or_default();
+                let [on, rest] = super::disabled_contrast(&r, off, ground, part);
+                let quotient = on / rest;
+                let ink = super::disabled_label(&r, off, alpha, ground, part, label).color;
+                let selected = label(StyleQuery::new(WidgetState::SELECTED)).color;
+                let at = (key, r.scheme(), name);
+                let stays = ink == selected;
+                if stays {
+                    kept.push(at);
+                }
+                assert!(
+                    stays || ink == r.colors.disabled_text,
+                    "{at:?}: another colour"
+                );
+                let line = format!("{at:?}: {on:.2} on the fill, {rest:.2} at rest, {quotient:.3}");
+                let lost = quotient >= 0.95 || quotient <= 0.88;
+                let reads = on <= 1.8 || on >= 2.2;
+                if on < 2.0 && !lost || quotient < 0.9 && !reads {
+                    near.push(line.clone());
+                }
+                table.push(format!("{line}, its own {stays}"));
+            }
+        }
+    }
+    let table = table.join("\n");
+    assert!(near.is_empty(), "near a tolerance: {near:#?}");
+    let (light, dark) = (native_theme::Scheme::Light, native_theme::Scheme::Dark);
+    let want = [
+        ("macos-monterey", light, "side bar item"),
+        ("macos-monterey", dark, "tab"),
+        ("macos-monterey", dark, "side bar item"),
+        ("macos-monterey", dark, "segment"),
+        ("macos-tahoe", light, "tab"),
+        ("macos-tahoe", light, "side bar item"),
+        ("macos-tahoe", light, "segment"),
+        ("macos-tahoe", dark, "tab"),
+        ("macos-tahoe", dark, "side bar item"),
+        ("macos-tahoe", dark, "segment"),
+    ];
+    assert_eq!(kept, want, "keep their selected label:\n{table}");
+    Ok(())
+}
+
 /// Over every preset a label is lettered, disabled, in `colors.disabled_text` where no rule for
-/// `DISABLED` colours it and nothing fades it, and in the theme's own answer in any other case:
-/// faded, enabled, or with a rule of its own.
+/// `DISABLED` colours it and nothing fades it, a chosen tab's but where that text is lost on its
+/// fill, and in the theme's own answer in any other case: faded, enabled, or with a rule of its
+/// own.
 #[test]
 fn a_disabled_label_nothing_dims_is_the_disabled_text() -> Result<(), Box<dyn std::error::Error>> {
     let rule = "[[widgets.tab.rules]]\nstates = [\"disabled\"]\nlabel.color = \"#ff00ff\"\n";
@@ -1800,11 +1899,19 @@ fn a_disabled_label_nothing_dims_is_the_disabled_text() -> Result<(), Box<dyn st
     let mut silent = 0;
     for &(key, preset) in PRESETS {
         let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let bar = super::fill_of(&r.tab.bar(WidgetState::DISABLED), "tab.bar")?;
+        let bar = bar.unwrap_or_default();
         let label = |r: &native_theme::ResolvedTheme, state, alpha| {
-            super::disabled_label(r, state, alpha, |q| {
-                r.tab
-                    .label(native_theme::TabQuery::new(q.state).asking(q.asked))
-            })
+            let query =
+                |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
+            super::disabled_label(
+                r,
+                state,
+                alpha,
+                bar,
+                |q| r.tab.tab(query(q)),
+                |q| r.tab.label(query(q)),
+            )
             .color
         };
         let theirs = |state| r.tab.label(native_theme::TabQuery::new(state)).color;
@@ -1815,7 +1922,9 @@ fn a_disabled_label_nothing_dims_is_the_disabled_text() -> Result<(), Box<dyn st
             let off = held | WidgetState::DISABLED;
             let asked = native_theme::TabQuery::new(off).asking(WidgetState::DISABLED);
             let ruled = r.tab.label(asked).from_state;
-            let want = if ruled.contains(native_theme::TextStated::COLOR) {
+            // light, of the presets only macos-tahoe's chosen tab has an accent fill
+            let lost = key == "macos-tahoe" && held == WidgetState::SELECTED;
+            let want = if ruled.contains(native_theme::TextStated::COLOR) || lost {
                 theirs(off)
             } else {
                 silent += 1;

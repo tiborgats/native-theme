@@ -12,7 +12,7 @@ use native_theme_egui::native_theme::{
     CornerRadius, Direction, GroupPosition, PartStated, PartStyle,
     ResolvedTheme as NtResolvedTheme, StyleQuery, TextStyle, WidgetState,
 };
-use native_theme_egui::{Note, focus_by_key, padding_of, register_focus_shape};
+use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register_focus_shape};
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
@@ -381,7 +381,19 @@ pub(super) fn show(
                 motion::shown(ui.ctx(), (response.id, None), r, parts_of, state, at);
             let corners = corners_of(&part).unwrap_or_else(|| outer_corners(ui, place, laying.rtl));
             register_focus_shape(ui.ctx(), response.id, response.rect, corners);
-            let label = SegmentLook::of(r, state, place).label.unwrap_or_else(|| {
+            let label = if state.contains(WidgetState::DISABLED) {
+                reads::text_color_of(&disabled_label(
+                    r,
+                    state,
+                    ui.visuals().disabled_alpha(),
+                    ui.stack().bg_color().blend(track_fill),
+                    |q| sc.segment(q.position(place)),
+                    |q| sc.label(q.position(place)),
+                ))
+            } else {
+                SegmentLook::of(r, state, place).label
+            };
+            let label = label.unwrap_or_else(|| {
                 let v = ui.visuals();
                 if chosen {
                     v.override_text_color.unwrap_or(v.selection.stroke.color)

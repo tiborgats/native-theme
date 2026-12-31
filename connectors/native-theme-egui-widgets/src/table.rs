@@ -4604,9 +4604,14 @@ impl Look {
         }
         let q = query(state, false);
         let part = r.list.header(q);
-        let label = native_theme_egui::disabled_label(r, state, themed.disabled_alpha, |q| {
-            r.list.header_label(query(q.state, false).asking(q.asked))
-        });
+        let label = native_theme_egui::disabled_label(
+            r,
+            state,
+            themed.disabled_alpha,
+            themed.header_fill,
+            |q| r.list.header(query(q.state, false).asking(q.asked)),
+            |q| r.list.header_label(query(q.state, false).asking(q.asked)),
+        );
         let colour = reads::text_color_of(&label).unwrap_or(themed.text);
         // a section without a fill of its own state shows the header's under it
         let section = |state| {

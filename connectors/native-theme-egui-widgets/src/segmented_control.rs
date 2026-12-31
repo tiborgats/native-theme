@@ -5,8 +5,10 @@ use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
     Direction, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
 };
-use native_theme_egui::padding_of;
-use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of,
+    text_color_of,
+};
 
 use crate::expander::Padding;
 use crate::parts::Parts;
@@ -67,7 +69,10 @@ pub(crate) mod boxes;
 ///   segments and the labels are drawn as the theme states them for `DISABLED` (and
 ///   `DISABLED|SELECTED`), and the whole is faded as one widget by
 ///   `segmented_control.disabled_opacity` over [`Self::backdrop`] (the crate's *Disabled*);
-///   with no backdrop and no window background, by egui's own fade.
+///   with no backdrop and no window background, by egui's own fade. Where the theme states
+///   neither a label's colour nor an opacity, the labels take the theme's disabled text, but for
+///   a selected one that could hardly be read so on its fill
+///   (`native_theme_egui::disabled_label`).
 ///
 /// With no atlas installed, it adds the same buttons in the calling `Ui`'s
 /// style, in a row with no frame.
@@ -205,6 +210,27 @@ impl DisabledLook {
             ),
             label: reads::state_text_color_of(&sc.label(off)),
             selected_label: reads::ruled_text(&sc.label(off), &sc.label(chosen)),
+        }
+    }
+
+    /// This look in the scope `ui` over the group's fill `group`: with a label no rule colours,
+    /// where nothing dims it, as `native_theme_egui::disabled_label` letters it.
+    fn lettered(self, ui: &egui::Ui, r: &NtResolvedTheme, group: egui::Color32) -> Self {
+        let alpha = ui.visuals().disabled_alpha();
+        if alpha < 1.0 {
+            return self;
+        }
+        let ground = ui.stack().bg_color().blend(self.track.unwrap_or(group));
+        let sc = &r.segmented_control;
+        let label = |state: WidgetState| {
+            let state = state | WidgetState::DISABLED;
+            let (segment, label) = (|q| sc.segment(q), |q| sc.label(q));
+            text_color_of(&disabled_label(r, state, alpha, ground, segment, label))
+        };
+        Self {
+            label: self.label.or_else(|| label(WidgetState::NONE)),
+            selected_label: self.selected_label.or_else(|| label(WidgetState::SELECTED)),
+            ..self
         }
     }
 
@@ -371,7 +397,8 @@ impl egui::Widget for SegmentedControl<'_> {
                     lay_over_group(ui.visuals_mut(), hover);
                     keep_resting_margin(ui.visuals_mut());
                     if !ui.is_enabled() {
-                        look.disabled.lay(&mut outline, ui.visuals_mut());
+                        let disabled = look.disabled.lettered(ui, r, outline.group);
+                        disabled.lay(&mut outline, ui.visuals_mut());
                     }
                     if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();

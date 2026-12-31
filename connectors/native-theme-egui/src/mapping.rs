@@ -579,23 +579,70 @@ pub fn disabled_text_color(r: &ResolvedTheme) -> Color32 {
 /// colour or by an opacity (`docs/platform-facts.md` §2.1.6); where the
 /// theme states neither for the part, no rule for `DISABLED` its label's
 /// colour and an `alpha` of 1, the label takes `colors.disabled_text`, its
-/// colour of disabled text, where it would look as an enabled one's. In
-/// any other case it is the theme's own answer.
+/// colour of disabled text, where it would look as an enabled one's. A chosen
+/// part (`SELECTED`, `CHECKED`) keeps its selected label where the disabled
+/// text could hardly be read on its fill (as on the macOS presets' accent fills):
+/// where its contrast ratio there is under 2 and under nine tenths of the one
+/// it has on the part not chosen, each colour composited over what lies under
+/// it, the fills of `part`, the part the label lies on, over `ground`, and
+/// that over the window's background. In any other case the label is the
+/// theme's own answer.
 #[must_use]
 pub fn disabled_label(
     r: &ResolvedTheme,
     state: WidgetState,
     alpha: f32,
+    ground: Color32,
+    part: impl Fn(StyleQuery) -> PartStyle,
     label: impl Fn(StyleQuery) -> TextStyle,
 ) -> TextStyle {
     let query = StyleQuery::new(state);
     let mut style = label(query);
     let ruled = label(query.asking(WidgetState::DISABLED)).from_state;
-    if state.contains(WidgetState::DISABLED) && alpha >= 1.0 && !ruled.contains(TextStated::COLOR) {
+    let [chosen, rest] = disabled_contrast(r, state, ground, part);
+    let lost = chosen < READS_FROM && chosen < KEPT_CONTRAST * rest;
+    if state.contains(WidgetState::DISABLED)
+        && alpha >= 1.0
+        && !lost
+        && !ruled.contains(TextStated::COLOR)
+    {
         style.color = r.colors.disabled_text;
         style.stated |= TextStated::COLOR;
     }
     style
+}
+
+/// The contrast ratio from which `colors.disabled_text` is taken to read on a
+/// chosen part's fill ([`disabled_label`]): no look but a tolerance, near
+/// which no preset has a ratio that [`KEPT_CONTRAST`] leaves to it.
+const READS_FROM: f32 = 2.0;
+
+/// The share of the disabled text's contrast ratio on the part not chosen
+/// under which it is taken to be lost on the chosen one's fill
+/// ([`disabled_label`]): a tolerance as [`READS_FROM`].
+const KEPT_CONTRAST: f32 = 0.9;
+
+/// The contrast ratio of `colors.disabled_text` on the fill of `part` at
+/// `state` and on the one it has there not chosen, over `ground`
+/// ([`disabled_label`]).
+pub(crate) fn disabled_contrast(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    ground: Color32,
+    part: impl Fn(StyleQuery) -> PartStyle,
+) -> [f32; 2] {
+    let [red, green, blue, alpha] = ground.to_srgba_unmultiplied();
+    let ground = native_theme::Color::from_srgb8(red, green, blue, alpha);
+    let ground = match r.colors.window.background {
+        Some(window) => ground.composite_over(window),
+        None => ground,
+    };
+    let chosen = WidgetState::SELECTED | WidgetState::CHECKED;
+    [state, state.difference(chosen)].map(|state| {
+        let fill = part(StyleQuery::new(state)).fill.flatten_over(ground);
+        let text = r.colors.disabled_text.composite_over(fill);
+        text.contrast_ratio(fill)
+    })
 }
 
 /// `colors.selection.unfocused_background` as an `egui::Color32`: the

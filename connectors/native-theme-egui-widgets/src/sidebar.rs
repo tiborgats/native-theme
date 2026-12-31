@@ -176,7 +176,9 @@ pub struct SidebarResponse {
 ///   `PRESSED`, `FOCUS_VISIBLE` (the selected row of a side bar a key focused) and
 ///   `UNFOCUSED_VIEW` while the side bar or its window lacks the focus; in a disabled `Ui`
 ///   `DISABLED`, and `SELECTED` with it, the text in the theme's disabled text where nothing dims
-///   it (`native_theme_egui::disabled_label`). Its height is the resting item's in every state. A
+///   it (`native_theme_egui::disabled_label`); a chosen item keeps its selected label where the
+///   disabled text could hardly be read on its fill (as on the macOS presets' accent fills). Its
+///   height is the resting item's in every state. A
 ///   margin, a least height or an icon room the theme leaves unstated adds nothing; an unstated
 ///   padding is egui's `button_padding`, an unstated gap egui's `item_spacing`.
 /// - *The icon* stands `sidebar.icon_inset` from the fill's leading edge (the padding where
@@ -1196,7 +1198,8 @@ impl Metrics {
         } else {
             WidgetState::DISABLED
         };
-        let style = disabled_label(r, state, ui.visuals().disabled_alpha(), header);
+        let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+        let style = disabled_label(r, state, alpha, ground, |q| s.item(q), header);
         let (lead, trail) = self.ends();
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - lead - trail).max(0.0);
@@ -1232,8 +1235,8 @@ impl Metrics {
         let from = side.map_or(lead, |side| inset + side + self.icon_text_gap);
         let m = self.margin;
         let room = (ui.available_width() - m.left - m.right - from - trail).max(0.0);
-        let alpha = ui.visuals().disabled_alpha();
-        let style = disabled_label(r, q, alpha, |q| s.item_label(q));
+        let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+        let style = disabled_label(r, q, alpha, ground, |q| s.item(q), |q| s.item_label(q));
         let rich = text::rich(ui, atlas, &style, &*item.text);
         let whole = text::line(ui, rich.clone(), f32::INFINITY).size().x;
         let galley = text::line(ui, rich, room);

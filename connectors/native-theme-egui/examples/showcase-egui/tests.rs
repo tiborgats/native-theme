@@ -25897,7 +25897,9 @@ fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
 
 /// In a disabled `Ui` the Basic page's tabs do not look like enabled ones, over every preset,
 /// light and dark: each label is another colour than the enabled tab's, a rule's or the fade's,
-/// and where the theme states neither `colors.disabled_text` (`native_theme_egui::disabled_label`).
+/// and where the theme states neither `colors.disabled_text`, but for the chosen tab of macos-tahoe
+/// and of macos-monterey dark, on whose fill that text could hardly be read
+/// (`native_theme_egui::disabled_label`).
 #[test]
 fn a_disabled_tab_looks_disabled() -> Result<(), String> {
     let (mut wrong, mut silent) = (Vec::new(), 0);
@@ -25943,7 +25945,9 @@ fn a_disabled_tab_looks_disabled() -> Result<(), String> {
                         .filter_map(|tab| {
                             out.shapes.iter().find_map(|s| match &s.shape {
                                 egui::Shape::Text(t)
-                                    if tab.contains(t.visual_bounding_rect().center()) =>
+                                    if tab
+                                        .intersect(s.clip_rect)
+                                        .contains(t.visual_bounding_rect().center()) =>
                                 {
                                     let ink = t.override_text_color.unwrap_or(t.fallback_color);
                                     let own = t.galley.job.sections.first().map(|s| s.format.color);
@@ -25969,13 +25973,23 @@ fn a_disabled_tab_looks_disabled() -> Result<(), String> {
                 .into_iter()
                 .zip(on.iter().zip(&off))
             {
-                if on == off {
-                    wrong.push(format!("{at} {held:?}: {off:?} as the enabled one"));
-                }
                 let state = held | native_theme::WidgetState::DISABLED;
                 let q =
                     native_theme::TabQuery::new(state).asking(native_theme::WidgetState::DISABLED);
                 let ruled = r.tab.label(q).from_state;
+                let lost = matches!(
+                    (preset, theme),
+                    ("macos-tahoe", _) | ("macos-monterey", egui::Theme::Dark)
+                );
+                if lost && held == native_theme::WidgetState::SELECTED {
+                    if on != off {
+                        wrong.push(format!("{at} {held:?}: {off:?}, not its own {on:?}"));
+                    }
+                    continue;
+                }
+                if on == off {
+                    wrong.push(format!("{at} {held:?}: {off:?} as the enabled one"));
+                }
                 if alpha >= 1.0 && !ruled.contains(native_theme::TextStated::COLOR) {
                     silent += 1;
                     let want = ground.blend(native_theme_egui::disabled_text_color(r));

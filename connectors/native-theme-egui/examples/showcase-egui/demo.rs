@@ -3124,18 +3124,27 @@ fn tab_fades(
 /// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
 /// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
 /// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
-/// a label nothing dims in the theme's disabled text (`native_theme_egui::disabled_label`).
+/// a label nothing dims in the theme's disabled text; the chosen tab keeps its selected label where
+/// that text could hardly be read on its fill (`native_theme_egui::disabled_label`).
 fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     use native_theme::WidgetState as S;
     let off = S::DISABLED | hover;
     let alpha = ui.visuals().disabled_alpha();
+    let (under, strip) = (ui.stack().bg_color(), ui.visuals().panel_fill);
     let stated = value(ui, |r| {
+        let bar = drawn_fill(&r.tab.bar(S::DISABLED)).unwrap_or(strip);
         [off, off | S::SELECTED].map(|state| {
             let tab = r.tab.tab(state);
-            let label = native_theme_egui::disabled_label(r, state, alpha, |q| {
-                r.tab
-                    .label(native_theme::TabQuery::new(q.state).asking(q.asked))
-            });
+            let query =
+                |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
+            let label = native_theme_egui::disabled_label(
+                r,
+                state,
+                alpha,
+                under.blend(bar),
+                |q| r.tab.tab(query(q)),
+                |q| r.tab.label(query(q)),
+            );
             (
                 drawn_fill(&tab),
                 native_theme_egui::text_color_of(&label),
