@@ -1097,7 +1097,9 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// Whether the row can be chosen, as a Qt item's `ItemIsEnabled` flag
     /// says. A disabled row of an enabled view has its part, highlight,
     /// label and icon asked with `DISABLED` too, never with `SELECTED`,
-    /// with `HOVER` under the pointer; the view's frame is asked as the
+    /// with `HOVER` under the pointer where the theme states how the view
+    /// behaves (`list.interaction`, `sidebar.interaction`: kde-breeze),
+    /// elsewhere as away from it; the view's frame is asked as the
     /// view is (kde-more.md K275 (1): KDE's disabled row keeps the view's
     /// ground, with no line, its text in the disabled colour, grey under
     /// the pointer, never drawn selected; its icon Qt's `Disabled` mode,
@@ -1891,7 +1893,9 @@ where
                 return;
             }
             if let Event::Window(window::Event::RedrawRequested(_)) = event {
-                unfocus_disabled(|operation| self.operate(tree, layout, renderer, operation));
+                unfocus_disabled(|operation| {
+                    crate::scale::operate_on(self, tree, layout, renderer, operation);
+                });
             }
         }
         let Some(state) = state_mut::<State>(tree) else {
@@ -2732,9 +2736,13 @@ where
                     // A control in a row disabled since the last frame
                     // loses the focus it held.
                     unfocus_disabled(|operation| {
-                        element
-                            .as_widget_mut()
-                            .operate(child, content, renderer, operation);
+                        crate::scale::operate_on(
+                            element.as_widget_mut(),
+                            child,
+                            content,
+                            renderer,
+                            operation,
+                        );
                     });
                 }
                 element.as_widget_mut().update(

@@ -21,12 +21,12 @@ use native_theme::{
     ResolvedTheme, RowEdge, TitleAlign, WidgetState,
 };
 
-use super::drop_down::{Reveal, moved};
+use super::drop_down::{Reveal, moved, text_size};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
-use super::mark::{MarkPaint, Turn, Unwritten, Written};
+use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity,
+    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -461,6 +461,8 @@ pub(crate) struct HeaderPaint {
     pub(crate) text: Option<Color>,
     pub(crate) arrow: MarkPaint,
     pub(crate) line: Option<Color>,
+    /// What dims a disabled table's title and sort arrow.
+    dim: Dim,
 }
 
 /// A sorted column's arrows, written once, for an ascending and a
@@ -552,13 +554,16 @@ pub(crate) struct TableLook {
     /// too, where `list.header(NONE)` states no line: the
     /// [`Self::rest_line`]'s, else the grid's ([`header_grid`]).
     header_foot: Option<Color>,
-    /// What dims a disabled table's titles and sort arrows.
-    header_dim: Dim,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
-    /// The sort arrows, where `list.ascending_arrow_up` states their way.
+    /// The sort arrows, where `list.ascending_arrow_up` states their way;
+    /// else the renderer's chevron, up for an ascending sort.
     pub(crate) arrows: Option<SortArrows>,
+    /// That chevron's size, a drop-down's glyph's: `combo_box.chevron`'s,
+    /// else `combo_box.label`'s; none where neither is stated, the
+    /// renderer's default text size.
+    pub(crate) own_arrow: Option<f32>,
     /// `list.sort_arrow_gap`, none where unstated.
     pub(crate) arrow_gap: f32,
     /// `list.header_align`, where stated; else the title stands at the
@@ -579,6 +584,11 @@ pub(crate) struct TableLook {
     /// binds no key, a press on a cell chooses its row, and a double click
     /// is iced's own click's ([`super::rows::pairing`]).
     pub(crate) qt: bool,
+    /// The pointer lights the cell it is on alone, as Qt's view does (K217):
+    /// where the theme states how the view behaves (`list.interaction`);
+    /// else all a press there selects, nothing in a table that selects
+    /// nothing.
+    pub(crate) lights_cell: bool,
     /// The double-click interval of a press on a cell
     /// ([`super::rows::pairing`]).
     pub(crate) double_click: Option<Duration>,
@@ -593,7 +603,8 @@ pub(crate) struct TableLook {
 }
 
 /// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
-/// where not `enabled`, the current cell's frame too, which a disabled row
+/// where not `enabled` ([`pointed`] by `list.interaction`), the current
+/// cell's frame too, which a disabled row
 /// of an enabled table draws, its grid then in `list.grid_color_disabled`
 /// where stated; the room its cells and headers are laid in is the enabled
 /// table's.
@@ -614,7 +625,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     let always = asked(enabled);
+    let behaves = l.interaction.is_some();
+    let at = |flags: WidgetState| pointed(flags | always, behaves);
     let q = |flags: WidgetState| table_query(flags, false);
+    let off = WidgetState::DISABLED;
     let (frame_homes, header_homes, separator_homes) = if enabled {
         (FRAME_HOMES, HEADER_HOMES, SEPARATOR_HOMES)
     } else {
@@ -629,7 +643,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         always,
         frame_homes,
         "list.container(NONE; table).fades",
-        |flags| l.container(q(flags)),
+        |flags| l.container(q(pointed(flags, behaves))),
     )?;
     let (inset, inner_radius) = frame_room(
         &l.container(q(WidgetState::NONE)),
@@ -668,7 +682,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let under_dim = part_opacity(r, always, flags, row, row_home)?;
             let highlight = |state| l.highlight(table_query(state, alternate));
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
-            let query = table_query(flags | always, alternate);
+            let query = table_query(at(flags), alternate);
+            let label = |state| l.item_label(table_query(state, alternate));
             Ok(RowPaint {
                 under: row_under(&l.row(query), row_home)?.map(|under| under.at_opacity(under_dim)),
                 look: RowLook::of(
@@ -677,12 +692,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     Some(&l.item_label(query)),
                 )?
                 .at_opacity(highlight_dim),
-                dim: Dim::of(
-                    r,
-                    always,
-                    |state| l.item_label(table_query(state, alternate)),
-                    |state| l.item_icon(table_query(state, alternate)),
-                ),
+                dim: Dim::of(r, always, label, |state| {
+                    l.item_icon(table_query(state, alternate))
+                })
+                .on(r, at(flags), |state| {
+                    [l.container(q(off)), row(state), highlight(state)]
+                }),
                 icon: MarkPaint::default(),
             })
         })
@@ -706,7 +721,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 .into_iter()
                 .zip(homes)
                 .map(move |(flags, home)| {
-                    let query = table_query(flags | always, alternate);
+                    let query = table_query(at(flags), alternate);
                     focus_frame(&l.item_focus(query), home)
                 })
         })
@@ -719,14 +734,17 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let rest_dim = line_opacity(r, always, |state| separator(state, separators))?;
     let grid_dim = line_opacity(r, always, |state| Ok(grid_at(state)))?;
     let header_part = |state| l.header(q(state));
+    let header_label = |state| l.header_label(q(state));
+    let header_dim = Dim::of(r, always, header_label, |state| l.sort_arrow(q(state)));
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
             let dim = part_opacity(r, always, flags, header_part, home)?;
-            let flags = flags | always;
+            let flags = at(flags);
             Ok(HeaderPaint {
                 part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
+                dim: header_dim.on(r, flags, |state| [l.container(q(off)), header_part(state)]),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -734,12 +752,6 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         })
         .collect::<Mapped<Vec<_>>>()?;
     let rest_line = separator(always, separators)?.map(|line| line.scale_alpha(rest_dim));
-    let header_dim = Dim::of(
-        r,
-        always,
-        |state| l.header_label(q(state)),
-        |state| l.sort_arrow(q(state)),
-    );
     let row = l.row(q(WidgetState::NONE));
     let header = header_room(l);
     let header_look = Look::of(&header, "list.header(NONE)", None)?;
@@ -836,7 +848,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             |flags| {
                 let home = "list.header(..; table)";
                 let dim = part_opacity(r, always, flags, header_part, home)?;
-                let look = Look::of(&header_part(flags | always), home, None)?;
+                let look = Look::of(&header_part(at(flags)), home, None)?;
                 Ok(look.at_opacity(dim))
             },
         )?,
@@ -860,9 +872,13 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         rest_line,
         header_foot,
-        header_dim,
         rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
+        own_arrow: Some(r.combo_box.chevron(WidgetState::NONE))
+            .filter(|chevron| chevron.stated.contains(IconStated::SIZE))
+            .map(|chevron| chevron.size)
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .or_else(|| text_size(&r.combo_box.label(WidgetState::NONE))),
         arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
         align: l.header_align,
         ring: (
@@ -875,6 +891,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             Some(native_theme::HeaderLinePlacement::AliasedClipped)
         ),
         qt,
+        lights_cell: behaves,
         double_click,
         double_distance,
         reveal_wait: reveal_wait(r, qt),
@@ -1015,7 +1032,8 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
         self
     }
 
-    /// The column's sort, which its header shows as the theme's arrow.
+    /// The column's sort, which its header shows as the theme's arrow, or
+    /// where the theme states none as the widget's own, up for ascending.
     #[must_use]
     pub fn sort(mut self, sort: Option<Sort>) -> Self {
         self.sort = sort;
@@ -1156,7 +1174,10 @@ where
 /// `list.sort_arrow`'s colour where stated, else the title's, flush with
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
-/// down where `Some(false)`, none where unstated. A line in
+/// down where `Some(false)`; where unstated it is this widget's own, the
+/// renderer's chevron as a [`super::DropDown`] without a stated arrow draws
+/// it, at that size and in the title's colour, up for an ascending sort. A
+/// line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
 /// `separator.thickness`, stands on each header's last column but the
@@ -1174,7 +1195,9 @@ where
 /// A cell is drawn as a list's row is, by the crate's row painter, queried
 /// as a table: `list.row` where it states a fill or a line (an alternate
 /// row's stripe), then `list.highlight` in the cell's state, cell by cell
-/// (a selected row's cells each, a hovered or pressed cell alone); its
+/// (a selected row's cells each; a hovered or pressed cell alone where the
+/// theme states `list.interaction` (kde-breeze, K217), else every cell a
+/// press there selects, its row's or its column's); its
 /// content the caller's element in `list.item_label`'s colour, inside
 /// `list.row(NONE)`'s padding, centred down the cell. A row is at least
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
@@ -1343,7 +1366,8 @@ where
     /// The rows at `rows` disabled, as rows whose items lack Qt's
     /// `ItemIsEnabled` flag. Each cell of one has its row's part, highlight
     /// and label asked with `DISABLED` too, never with `SELECTED`, with
-    /// `HOVER` on the cell under the pointer alone; the grid round it is
+    /// `HOVER` on the cell under the pointer alone where the theme states
+    /// `list.interaction` (kde-breeze), else with none; the grid round it is
     /// the table's, the frame and the headers asked as the table is
     /// (kde-more.md K275 (1): KDE's disabled row keeps the view's ground,
     /// with no line, its text in the disabled colour, grey on the hovered
@@ -1413,8 +1437,10 @@ where
     /// Whether the table takes the pointer and the keys. A disabled one asks
     /// each part it draws, the frame, the headers with their titles, lines
     /// and sort arrows, the rows, their highlights and labels and the scroll
-    /// bars, with `DISABLED` too, its chosen row with `SELECTED` and the
-    /// cell or header under the pointer with `HOVER` as ever, and draws its
+    /// bars, with `DISABLED` too, its chosen row with `SELECTED` as ever and
+    /// what is under the pointer with `HOVER` only where the theme states
+    /// how it behaves (`list.interaction`, the handles by
+    /// `scrollbar.interaction`: kde-breeze), and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
     /// sorts nothing, does not scroll and is no Tab stop, nor is a control
     /// in it, also where its current row is removed ([`Table::row_keys`];
@@ -2397,9 +2423,13 @@ where
         };
         let hp = look.header_padding;
         let free = layout::Limits::new(Size::ZERO, Size::INFINITE);
-        let arrow_room = |sort: Option<Sort>| match (sort, &look.arrows) {
-            (Some(_), Some(arrows)) => arrows.ascending.size + look.arrow_gap,
-            _ => 0.0,
+        let arrow_size = match &look.arrows {
+            Some(arrows) => arrows.ascending.size,
+            None => look.own_arrow.unwrap_or(renderer.default_size().0),
+        };
+        let arrow_room = |sort: Option<Sort>| match sort {
+            Some(_) => arrow_size + look.arrow_gap,
+            None => 0.0,
         };
         let titles: Vec<layout::Node> = self
             .headers
@@ -2621,7 +2651,9 @@ where
                 return;
             }
             if let Event::Window(window::Event::RedrawRequested(_)) = event {
-                unfocus_disabled(|operation| self.operate(tree, layout, renderer, operation));
+                unfocus_disabled(|operation| {
+                    crate::scale::operate_on(self, tree, layout, renderer, operation);
+                });
             }
         }
         let Some(state) = state_mut::<State>(tree) else {
@@ -3295,13 +3327,15 @@ where
                         // rest's own, in the rest's state (F5, K429).
                         let color = if inner { paint.line } else { look.rest_line };
                         let undimmed = paint.text.map_or(style.text_color, ink);
-                        let text = look.header_dim.ink(undimmed);
-                        let arrow_paint = look.header_dim.icon(paint.arrow, false);
-                        let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
-                            (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
-                            (Some(Sort::Descending), Some(arrows)) => Some(&arrows.descending),
-                            _ => None,
-                        };
+                        let text = paint.dim.ink(undimmed);
+                        let arrow_paint = paint.dim.icon(paint.arrow, false);
+                        let sort = self.sorts.get(i).copied().flatten();
+                        let arrow = sort.map(|sort| match (sort, &look.arrows) {
+                            (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
+                            (Sort::Descending, Some(arrows)) => Ok(&arrows.descending),
+                            (Sort::Ascending, None) => Err(Turn::Up),
+                            (Sort::Descending, None) => Err(Turn::Down),
+                        });
                         // What stands over the section's fill in a layer of
                         // its own: a section lower than its rounded corner
                         // needs is filled in a layer of its own
@@ -3351,20 +3385,40 @@ where
                             }
                             if let Some(arrow) = arrow {
                                 let hp = look.header_padding;
-                                let half = arrow.size / 2.0;
+                                let size = arrow.map_or_else(
+                                    |_| look.own_arrow.unwrap_or(renderer.default_size().0),
+                                    |arrow| arrow.size,
+                                );
+                                let half = size / 2.0;
                                 let x = if look.rtl {
                                     drawn.x + hp.left + half
                                 } else {
                                     section.x + section.width - hp.right - half
                                 };
                                 let y = section.y + (section.height - look.header_line) / 2.0;
-                                arrow.draw(
-                                    renderer,
-                                    Point::new(x, y),
-                                    arrow_paint.over(undimmed),
-                                    arrow_paint.opacity,
-                                    clip,
-                                );
+                                match arrow {
+                                    Ok(arrow) => arrow.draw(
+                                        renderer,
+                                        Point::new(x, y),
+                                        arrow_paint.over(undimmed),
+                                        arrow_paint.opacity,
+                                        clip,
+                                    ),
+                                    Err(turn) => Chevron {
+                                        turn,
+                                        size: Some(size),
+                                        color: None,
+                                    }
+                                    .paint(
+                                        renderer,
+                                        Rectangle::new(
+                                            Point::new(x - half, y - half),
+                                            Size::new(size, size),
+                                        ),
+                                        text,
+                                        clip,
+                                    ),
+                                }
                             }
                         });
                     }
@@ -3558,10 +3612,11 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         cornered
     }
 
-    /// The part of a row beside its last column, `rest`, drawn as its cells
-    /// at rest in `paint` ([`Self::paint_cell_parts`], a selected row's in
-    /// the state `chosen`), then the grid's line at its foot, inside the
-    /// view `clip` and the frame's inside `frame`.
+    /// The part of a row beside its last column, `rest`, drawn in `paint`,
+    /// its cells' at rest or, in a row the pointer lights whole, its lit
+    /// cells' ([`Self::paint_cell_parts`], a selected row's in the state
+    /// `chosen`), then the grid's line at its foot, inside the view `clip`
+    /// and the frame's inside `frame`.
     fn draw_rest(
         &self,
         renderer: &mut Renderer,
@@ -3780,8 +3835,13 @@ where
                     // A control in a row disabled since the last frame
                     // loses the focus it held.
                     unfocus_disabled(|operation| {
-                        cell.as_widget_mut()
-                            .operate(child, content, renderer, operation);
+                        crate::scale::operate_on(
+                            cell.as_widget_mut(),
+                            child,
+                            content,
+                            renderer,
+                            operation,
+                        );
                     });
                 }
                 if !off {
@@ -3884,6 +3944,20 @@ where
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let current = self.shared.current.get();
+        let lit = |from: Option<CellAt>, cell: CellAt| {
+            from.is_some_and(|from| {
+                if look.lights_cell {
+                    from == cell
+                } else {
+                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
+                }
+            })
+        };
+        let pointer_on = |cell: CellAt| match (lit(hovered, cell), state.pressed) {
+            (true, None) => 1,
+            (true, pressed) if lit(pressed, cell) => 2,
+            _ => 0,
+        };
         let mut children = tree.children.iter();
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
@@ -3913,14 +3987,7 @@ where
                 if !shown {
                     continue;
                 }
-                let at = Some((r, c));
-                let pointer = if state.pressed == at && hovered == at {
-                    2
-                } else if hovered == at && state.pressed.is_none() {
-                    1
-                } else {
-                    0
-                };
+                let pointer = pointer_on((r, c));
                 let Some(paint) =
                     cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i))
                 else {
@@ -4008,11 +4075,18 @@ where
                 .last()
                 .filter(|_| shown && look.rows_across)
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
-            let paint = cell_index(alternate, chosen, 0, view).and_then(|i| cells_look.get(i));
+            // It is lit with the row alone too.
+            let pointer = if !look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
+                pointer_on((r, 0))
+            } else {
+                0
+            };
+            let paint =
+                cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
                 let selected = chosen.then_some(Chosen {
                     alternate,
-                    pointer: 0,
+                    pointer,
                     view,
                 });
                 self.draw_rest(renderer, rest, (clip, frame), paint, selected);

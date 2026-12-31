@@ -78,6 +78,34 @@ fn the_slide_bar_is_the_groove() -> TestResult {
     Ok(())
 }
 
+/// Under every preset the bar's line is the groove's, none where the theme
+/// states none for it, where `iced_aw`'s own black line stood; there a line
+/// the application gave the bar stays.
+#[test]
+fn a_groove_without_a_line_gives_the_slide_bar_none() -> TestResult {
+    let mut without = 0;
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let track = r.slider.track(WidgetState::NONE);
+            let bar = slide_bar(&r, SlideBar::new(0.0..=1.0_f32, 0.5, |_| ()))?;
+            if !track.stated.contains(PartStated::STROKE) {
+                without += 1;
+                assert_eq!(bar.border_width, 0.0, "{preset:?} {:?}", context.scheme);
+                let red = Color::from_rgb(1.0, 0.0, 0.0);
+                for (width, color) in [(2.0, Color::BLACK), (1.0, red)] {
+                    let mut given = SlideBar::new(0.0..=1.0_f32, 0.5, |_| ());
+                    (given.border_width, given.border_color) = (width, color);
+                    let bar = slide_bar(&r, given)?;
+                    assert_eq!((bar.border_width, bar.border_color), (width, color));
+                }
+            }
+        }
+    }
+    assert!(without > 0, "a preset that states no line");
+    Ok(())
+}
+
 /// The year, month and day each picker submitted last.
 type Told = Rc<[Cell<Option<(i32, u32, u32)>>; 2]>;
 

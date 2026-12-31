@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 
 use iced_core::time::Instant;
-use iced_core::{Element, Length, Size, Theme, svg};
+use iced_core::{Element, Event, Layout, Length, Point, Size, Theme, mouse, svg};
 use iced_widget::text_editor::Content;
-use native_theme::{Preset, ResolvedTheme, ThemeContext, WidgetState};
+use native_theme::{Preset, ResolvedTheme, TextStyle, ThemeContext, WidgetState};
 
+use super::table::table_query;
 use super::text_field::tests::{El, Swatch, TestResult, Window};
 use super::*;
 use crate::Mapped;
@@ -168,6 +169,213 @@ fn tool(r: &ResolvedTheme, on: bool, icon: Icon, checked: bool) -> Mapped<El<'st
         .checked(checked)
         .on_press_maybe(on.then_some(()))
         .into())
+}
+
+/// A view's label by state.
+type Label = fn(&ResolvedTheme, WidgetState) -> TextStyle;
+
+/// A view, enabled or not, whose last label is a [`swatch`] on a part chosen
+/// or not.
+type Chosen = fn(&ResolvedTheme, bool, bool) -> Mapped<El<'static>>;
+
+/// Under every preset that dims by no opacity, the label of a chosen row,
+/// tab, cell or segment of a disabled view, where the theme letters it as an
+/// enabled view's, is in `colors.disabled_text`, so that it differs from an
+/// enabled view's; but in its own colour where that text could hardly be
+/// read on its fill: its contrast there under 2 and under nine tenths of the
+/// one on the ground the part shows unchosen, both as drawn. Only fills of
+/// the macOS presets are such: the accent, and macos-monterey's greys in
+/// dark. No case lies near either limit, so that neither decides one by a
+/// hair.
+#[test]
+fn a_disabled_views_chosen_label_is_kept_where_the_disabled_text_is_hardly_read() -> TestResult {
+    let view = WidgetState::UNFOCUSED_VIEW;
+    let views: [(&str, WidgetState, Label, Chosen); 7] = [
+        (
+            "list",
+            view,
+            |r, x| r.list.item_label(x),
+            |r, on, chosen| {
+                let rows = [swatch(), swatch()].map(ListRow::new);
+                let list = List::new(r, rows, Some(usize::from(chosen)), |_| ())?;
+                Ok(list.enabled(on).into())
+            },
+        ),
+        (
+            "side bar",
+            view,
+            |r, x| r.sidebar.item_label(x),
+            |r, on, chosen| {
+                let rows = [swatch(), swatch()].map(ListRow::new);
+                let bar = SideBar::new(r, rows, usize::from(chosen), |_| ())?;
+                Ok(bar.width(120.0).enabled(on).into())
+            },
+        ),
+        (
+            "table",
+            view,
+            |r, x| r.list.item_label(table_query(x, false)),
+            |r, on, chosen| {
+                let rows = vec![vec![swatch()], vec![swatch()], vec![swatch()]];
+                let row = if chosen { 2 } else { 0 };
+                let table = Table::new(r, vec![Column::new(swatch())], rows, Some(row), |_| ())?;
+                Ok(table.stripes(true).enabled(on).into())
+            },
+        ),
+        (
+            "table's alternate row",
+            view,
+            |r, x| r.list.item_label(table_query(x, true)),
+            |r, on, chosen| {
+                let rows = vec![vec![swatch()], vec![swatch()]];
+                let row = usize::from(chosen);
+                let table = Table::new(r, vec![Column::new(swatch())], rows, Some(row), |_| ())?;
+                Ok(table.stripes(true).enabled(on).into())
+            },
+        ),
+        (
+            "table's column title",
+            WidgetState::NONE,
+            |r, x| r.list.header_label(table_query(x, false)),
+            |r, on, chosen| {
+                // Wider than its label, whose neighbour lies clear of it.
+                let column = || Column::new(swatch()).width(60.0);
+                let table = Table::new(r, vec![column(), column()], Vec::new(), None, |_| ())?;
+                let table = table.column_selection([usize::from(chosen)], true, |_| ());
+                Ok(table.enabled(on).into())
+            },
+        ),
+        (
+            "tab bar",
+            WidgetState::NONE,
+            |r, x| r.tab.label(x),
+            |r, on, chosen| {
+                let tabs = vec![swatch(), swatch()];
+                let bar = TabBar::new(r, tabs, usize::from(chosen), |_| ())?;
+                Ok(bar.enabled(on).into())
+            },
+        ),
+        (
+            "segmented control",
+            WidgetState::NONE,
+            |r, x| r.segmented_control.label(x),
+            |r, on, chosen| {
+                let segments = vec![swatch(), swatch()];
+                let control = Segmented::new(r, segments, usize::from(chosen), |_| ())?;
+                Ok(control.enabled(on).into())
+            },
+        ),
+    ];
+    let contrast = |color: [f32; 3], under: Rgb| {
+        let [r, g, b] = color.map(|channel| channel / 255.0);
+        let [under_r, under_g, under_b] = under;
+        native_theme::Color::rgb(r, g, b).contrast_ratio(native_theme::Color::from_srgb8(
+            under_r, under_g, under_b, 255,
+        ))
+    };
+    let (mut wrong, mut kept, mut table) = (Vec::new(), Vec::new(), Vec::new());
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            if r.colors.disabled_opacity < 1.0 {
+                continue;
+            }
+            for (view, always, label, make) in views {
+                let segment = view == "segmented control";
+                if segment
+                    && r.segmented_control
+                        .disabled_opacity
+                        .is_some_and(|o| o < 1.0)
+                {
+                    continue;
+                }
+                let (chosen, off) = (always | WidgetState::SELECTED, WidgetState::DISABLED);
+                let color = |state| crate::text_color_of(&label(&r, state));
+                let case = format!("{preset:?} {scheme}: {view}");
+                if color(chosen | off) != color(chosen) {
+                    table.push(format!("{case}: a disabled look stated"));
+                    continue;
+                }
+                let drawn = |on, chosen| {
+                    let element = make(&r, on, chosen).map_err(|e| format!("{e:?}"))?;
+                    label_on_its_fill(&r, element)
+                };
+                let ((on, _), (off, fill)) = (drawn(true, true)?, drawn(false, true)?);
+                let (_, ground) = drawn(false, false)?;
+                let laid = |color: iced_core::Color, under: Rgb| {
+                    let [r, g, b, _] = color.into_rgba8();
+                    mixed(under.map(f32::from), [r, g, b], color.a)
+                };
+                let disabled = crate::to_color(r.colors.disabled_text);
+                let [on_fill, on_ground] =
+                    [fill, ground].map(|under| contrast(laid(disabled, under), under));
+                let share = on_fill / on_ground;
+                let keeps = on_fill < 2.0 && share < 0.9;
+                table.push(format!(
+                    "{case}: {on_fill:.2} on {fill:?}, {on_ground:.2} on {ground:?}, {share:.3}, \
+                     kept {keeps}"
+                ));
+                if keeps {
+                    kept.push(preset);
+                }
+                if (on_fill < 2.0 && share > 0.88 && share < 0.95)
+                    || (share < 0.9 && on_fill > 1.8 && on_fill < 2.2)
+                {
+                    wrong.push(format!("{case}: {on_fill:.2}, {share:.3}: near a limit"));
+                }
+                let want = if keeps {
+                    laid(color(chosen).ok_or("no chosen label")?, fill)
+                } else {
+                    laid(disabled, fill)
+                };
+                if !near(off, want) || (!keeps && off == on) {
+                    wrong.push(format!(
+                        "{case}, kept {keeps}: {off:?} on {fill:?}, not {want:?}, enabled {on:?}"
+                    ));
+                }
+            }
+        }
+    }
+    let table = table.join("\n");
+    assert!(
+        kept.contains(&Preset::MacosMonterey) && kept.contains(&Preset::MacosTahoe),
+        "{table}"
+    );
+    assert!(
+        kept.iter()
+            .all(|preset| matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe)),
+        "{table}"
+    );
+    assert!(wrong.is_empty(), "{}\n\n{table}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The colour drawn in the last [`swatch`] of `element`, a label, and the one
+/// two pixels before it.
+fn label_on_its_fill(r: &ResolvedTheme, element: El<'_>) -> Result<(Rgb, Rgb), String> {
+    fn last(layout: Layout<'_>, found: &mut Option<Point>) {
+        let bounds = layout.bounds();
+        if layout.children().next().is_none() && bounds.size() == Size::new(16.0, 16.0) {
+            *found = Some(Point::new(bounds.x, bounds.center_y()));
+        }
+        for child in layout.children() {
+            last(child, found);
+        }
+    }
+    let mut window = on_the_ground(r, element)?;
+    let mut found = None;
+    last(Layout::new(&window.node), &mut found);
+    let at = found.ok_or("no swatch")?;
+    let shot = window.shot(1.0);
+    let color = |x: f32| {
+        window
+            .pixel(&shot, 1.0, x as u32, at.y as u32)
+            .ok_or("the swatch lies outside the window")
+    };
+    Ok((color(at.x + 8.0)?, color(at.x - 2.0)?))
 }
 
 /// Every widget with a switch that disables all of it, and its parts under
@@ -398,14 +606,14 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("groove", GROOVE),
-                part("fill", ACCENT).over(&[GROOVE]),
+                part("fill", ACCENT),
                 part("label", INK),
             ],
         ),
         (
             "busy progress bar",
             |r, on, _| Ok(ProgressBar::new(r, None)?.enabled(on).into()),
-            vec![part("fill", ACCENT).over(&[GROOVE])],
+            vec![part("fill", ACCENT)],
         ),
         (
             "segmented control",
@@ -561,6 +769,15 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
 /// `element` drawn on the window's colours of `r`, red, green and blue by
 /// pixel, after one frame: an iced widget knows it is enabled only then.
 fn shot(r: &ResolvedTheme, element: El<'_>) -> Result<Vec<Rgb>, String> {
+    let shot = on_the_ground(r, element)?.shot(SCALE);
+    Ok(shot
+        .chunks(4)
+        .filter_map(|pixel| pixel.first_chunk::<3>().copied())
+        .collect())
+}
+
+/// A window of `element` on the window's colours of `r`, one frame old.
+fn on_the_ground<'a>(r: &ResolvedTheme, element: El<'a>) -> Result<Window<'a>, String> {
     let window = &r.colors.window;
     let (Some(ground), Some(ink)) = (window.background, window.foreground) else {
         return Err("no window colours".into());
@@ -577,11 +794,7 @@ fn shot(r: &ResolvedTheme, element: El<'_>) -> Result<Vec<Rgb>, String> {
         });
     let mut window = Window::new(element.into(), SIZE)?;
     let _ = window.redraw_at(Instant::now());
-    let shot = window.shot(SCALE);
-    Ok(shot
-        .chunks(4)
-        .filter_map(|pixel| pixel.first_chunk::<3>().copied())
-        .collect())
+    Ok(window)
 }
 
 fn shown(r: &ResolvedTheme, make: Make, on: bool) -> Result<Vec<Rgb>, String> {
@@ -662,27 +875,137 @@ fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
     Ok(())
 }
 
+/// The middle of every box laid out in `window`.
+fn middles(window: &Window<'_>) -> Vec<Point> {
+    fn gather(layout: Layout<'_>, into: &mut Vec<Point>) {
+        into.push(layout.bounds().center());
+        for child in layout.children() {
+            gather(child, into);
+        }
+    }
+    let mut middles = Vec::new();
+    gather(Layout::new(&window.node), &mut middles);
+    middles
+}
+
+/// Under every preset that does not state how its lists behave
+/// (`list.interaction`), a disabled widget, and a disabled row of an enabled
+/// list, side bar and table, looks under the pointer as it does away from
+/// it, wherever the pointer stands on it.
+#[test]
+fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
+    type Rows = Vec<ListRow<'static, (), iced::Renderer>>;
+    fn off(rows: Rows) -> Rows {
+        rows.into_iter().map(|row| row.enabled(false)).collect()
+    }
+    let mut cases: Vec<(&str, Make)> = cases()
+        .into_iter()
+        .map(|(widget, make, _)| (widget, make))
+        .collect();
+    cases.extend([
+        (
+            "rows of a list",
+            (|r, _, _| Ok(List::new(r, off(rows()), Some(1), |_| ())?.into())) as Make,
+        ),
+        ("rows of a side bar", |r, _, _| {
+            Ok(SideBar::new(r, off(rows()), 1, |_| ())?.width(120.0).into())
+        }),
+        ("rows of a table", |r, _, _| {
+            let columns = vec![Column::new(swatch()), Column::new(swatch())];
+            let rows = (0..3).map(|_| vec![swatch(), swatch()]).collect();
+            Ok(Table::new(r, columns, rows, Some(1), |_| ())?
+                .stripes(true)
+                .disabled_rows(0..3)
+                .into())
+        }),
+    ]);
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            if r.list.interaction.is_some() {
+                continue;
+            }
+            for (widget, make) in &cases {
+                let content = Text::with_text("Value");
+                let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;
+                let mut window = on_the_ground(&r, element)?;
+                let rest = window.shot(1.0);
+                for at in middles(&window) {
+                    let cursor = mouse::Cursor::Available(at);
+                    let moved = mouse::Event::CursorMoved { position: at };
+                    let _ = window.event(Event::Mouse(moved), cursor);
+                    let _ = window.frame(Instant::now(), cursor);
+                    if window.shot_under(1.0, cursor) != rest {
+                        wrong.push(format!("{preset:?} {scheme}: {widget} at {at:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a disabled widget can be told from an
+/// enabled one: each is drawn otherwise, the headers of a table without rows
+/// and an expander's header too, also where the theme's opacity is 1 and it
+/// states no disabled look for the part (material-3, windows-11, the macOS
+/// presets). A progress bar without a text is none of them: the themes state
+/// no disabled look for its groove and its fill.
+#[test]
+fn a_disabled_widget_looks_disabled_under_every_preset() -> TestResult {
+    let mut cases: Vec<(&str, Make)> = cases()
+        .into_iter()
+        .filter(|(widget, ..)| !["busy progress bar", "scroll area"].contains(widget))
+        .map(|(widget, make, _)| (widget, make))
+        .collect();
+    cases.extend([
+        (
+            "headers of a table",
+            (|r, on, _| {
+                let columns = vec![Column::new(swatch()), Column::new(swatch())];
+                Ok(Table::new(r, columns, Vec::new(), None, |_| ())?
+                    .enabled(on)
+                    .into())
+            }) as Make,
+        ),
+        ("an expander's header", |r, on, _| {
+            let arrow = expander_arrow(r, false, false)?;
+            let style = crate::styles::expander(r)?;
+            Ok(Button::expander_header(r, style, arrow, swatch(), 6.0)?
+                .on_press_maybe(on.then_some(()))
+                .into())
+        }),
+    ]);
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL.iter().copied() {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = theme(preset, &ctx);
+            for (widget, make) in &cases {
+                let (on, off) = (shown(&r, *make, true)?, shown(&r, *make, false)?);
+                let other = on.iter().zip(&off).filter(|(a, b)| a != b).count();
+                if other < EDGE {
+                    wrong.push(format!("{preset:?} {scheme}: {widget}, {other} pixels"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Under kde-breeze, which states another look for every disabled part, the
 /// theme's opacity and those of its widgets are 1, and were they another
-/// they would dim nothing, but for a link, which
-/// [`crate::styles::button_link`] fades by the opacity whatever its stated
-/// colour, and the buttons and fields that [`crate::styles::button`] and
-/// [`crate::styles::text_input`] style, which fade so by `button`'s and
-/// `input`'s, as they did in 0.8.2.
+/// they would dim nothing.
 #[test]
 fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
-    const STYLED: [&str; 10] = [
-        "push button",
-        "primary button",
-        "default button",
-        "danger button",
-        "success button",
-        "warning button",
-        "combo box",
-        "number field",
-        "text field",
-        "empty text field",
-    ];
     let mut wrong = Vec::new();
     for (scheme, ctx) in [
         ("light", ThemeContext::light()),
@@ -698,25 +1021,15 @@ fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
             &mut faint.radio.disabled_opacity,
             &mut faint.slider.disabled_opacity,
             &mut faint.segmented_control.disabled_opacity,
-        ] {
-            assert_eq!(*of_its_own, Some(1.0));
-            *of_its_own = Some(0.5);
-        }
-        let styled = faint.clone();
-        for of_its_own in [
             &mut faint.button.disabled_opacity,
             &mut faint.input.disabled_opacity,
+            &mut faint.text_area.disabled_opacity,
         ] {
             assert_eq!(*of_its_own, Some(1.0));
             *of_its_own = Some(0.5);
         }
-        for (widget, make, _) in (cases().into_iter()).filter(|(name, ..)| *name != "link button") {
-            let faint = if STYLED.contains(&widget) {
-                &styled
-            } else {
-                &faint
-            };
-            let (own, dimmed) = (shown(&r, make, false)?, shown(faint, make, false)?);
+        for (widget, make, _) in cases() {
+            let (own, dimmed) = (shown(&r, make, false)?, shown(&faint, make, false)?);
             let mut seen: BTreeMap<(Rgb, Rgb), usize> = BTreeMap::new();
             for (own, dimmed) in own.into_iter().zip(dimmed).filter(|(a, b)| a != b) {
                 *seen.entry((own, dimmed)).or_default() += 1;
@@ -739,7 +1052,41 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
     type Stack = fn(&ResolvedTheme) -> Mapped<Vec<Option<iced_core::Color>>>;
     const OFF: WidgetState = WidgetState::DISABLED;
     let field: Stack = |r| Ok(vec![crate::fill_of(&r.combo_box.field(OFF), "field")?]);
-    let table: [(&str, &str, Stack); 7] = [
+    let body: Stack = |r| Ok(vec![crate::fill_of(&r.button.body(OFF), "body")?]);
+    let label: Stack = |r| {
+        let fill = crate::fill_of(&r.button.body(OFF), "body")?;
+        Ok(vec![fill, crate::text_color_of(&r.button.label(OFF))])
+    };
+    let input: Stack = |r| Ok(vec![crate::fill_of(&r.input.field(OFF), "input")?]);
+    let value: Stack = |r| {
+        let fill = crate::fill_of(&r.input.field(OFF), "input")?;
+        Ok(vec![fill, crate::text_color_of(&r.input.text(OFF))])
+    };
+    let area: Stack = |r| Ok(vec![crate::fill_of(&r.text_area.field(OFF), "area")?]);
+    let area_text: Stack = |r| {
+        let fill = crate::fill_of(&r.text_area.field(OFF), "area")?;
+        Ok(vec![fill, crate::text_color_of(&r.text_area.text(OFF))])
+    };
+    let table: [(&str, &str, Stack); 24] = [
+        ("push button", "fill", body),
+        ("push button", "label", label),
+        ("primary button", "fill", body),
+        ("primary button", "label", label),
+        ("default button", "fill", body),
+        ("danger button", "fill", body),
+        ("danger button", "label", label),
+        ("success button", "fill", body),
+        ("warning button", "fill", body),
+        ("link button", "label", |r| {
+            Ok(vec![crate::text_color_of(&r.link.label(OFF))])
+        }),
+        ("text field", "field", input),
+        ("text field", "text", value),
+        ("combo box", "field", input),
+        ("combo box", "text and arrow", value),
+        ("number field", "field", input),
+        ("text area", "field", area),
+        ("text area", "text", area_text),
         ("flat button", "label", |r| {
             let flat = native_theme::ButtonQuery::flat().state(OFF);
             Ok(vec![crate::text_color_of(&r.button.label(flat))])
@@ -773,6 +1120,7 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
             r.button.disabled_opacity,
             r.combo_box.disabled_opacity,
             r.slider.disabled_opacity,
+            r.input.disabled_opacity,
         ] {
             assert_eq!(opacity, Some(0.3));
         }

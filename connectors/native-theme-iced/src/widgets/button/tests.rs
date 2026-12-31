@@ -293,6 +293,146 @@ fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
     Ok(())
 }
 
+/// Under a theme without a raster rule of its own (every bundled preset but
+/// kde-breeze) a button's fill and line are iced's one quad of its style,
+/// pixel for pixel as an iced container of that style, at scale 1 and at 1.5,
+/// on either renderer (`ICED_TEST_BACKEND`): macos-monterey dark's
+/// translucent line of half a pixel alike on all four sides, no darker dot in
+/// the round corners of windows-11's default button.
+#[test]
+fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
+    let (mut wrong, mut seen) = (Vec::new(), Vec::new());
+    for preset in Preset::ALL.iter().copied() {
+        if preset == Preset::KdeBreeze {
+            continue;
+        }
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let ground = to_color(r.colors.window.background.ok_or("no window colour")?);
+            let on_ground = |element: El<'static>| -> El<'static> {
+                iced_widget::container(element)
+                    .padding(20.0)
+                    .width(SIZE.width)
+                    .height(SIZE.height)
+                    .style(move |_| iced_widget::container::background(ground))
+                    .into()
+            };
+            for kind in KINDS {
+                for (status, scale) in [
+                    (Status::Active, 1.0),
+                    (Status::Active, 1.5),
+                    (Status::Hovered, 1.0),
+                    (Status::Pressed, 1.0),
+                    (Status::Disabled, 1.0),
+                ] {
+                    let label = iced_widget::Space::new().width(41.0).height(16.0);
+                    let button: Ours = Button::new(&r, kind, label)?
+                        .on_press_maybe((status != Status::Disabled).then_some(()));
+                    let style = (button.style)(&Theme::Light, status);
+                    let shadowed = (button.look.state(false, status))
+                        .is_some_and(|look| !look.shadows.is_empty());
+                    if shadowed || style.background.is_none() || style.border.width == 0.0 {
+                        continue;
+                    }
+                    let name = format!("{preset:?} {:?} {kind:?} {status:?}", context.scheme);
+                    let mut window = Window::new(on_ground(button.into()), SIZE)?;
+                    let b = into_status(&mut window, status).ok_or("no button")?;
+                    let over = mouse::Cursor::Available(b.center());
+                    let got = match status {
+                        Status::Hovered | Status::Pressed => window.shot_under(scale, over),
+                        Status::Active | Status::Disabled => window.shot(scale),
+                    };
+                    let quad = iced_widget::container(iced_widget::Space::new())
+                        .width(b.width)
+                        .height(b.height)
+                        .style(move |_| iced_widget::container::Style {
+                            background: style.background,
+                            border: style.border,
+                            ..iced_widget::container::Style::default()
+                        });
+                    let want = Window::new(on_ground(quad.into()), SIZE)?.shot(scale);
+                    let monterey = (preset, context.scheme)
+                        == (Preset::MacosMonterey, native_theme::Scheme::Dark);
+                    if monterey && status == Status::Active && scale == 1.0 {
+                        // The outermost pixel in the middle of each side,
+                        // where no round corner reaches.
+                        let (left, top) = (b.x.round(), b.y.round());
+                        let right = (b.x + b.width).round() - 1.0;
+                        let bottom = (b.y + b.height).round() - 1.0;
+                        let (x, y) = (b.center_x(), b.center_y());
+                        let sides = [(x, top), (right, y), (x, bottom), (left, y)]
+                            .map(|(x, y)| window.pixel(&got, scale, x as u32, y as u32));
+                        let [first, others @ ..] = &sides;
+                        // Alike but for a step of the renderer's rounding.
+                        let alike = |side: &Option<[u8; 3]>| match (side, first) {
+                            (Some(a), Some(b)) => a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1),
+                            _ => false,
+                        };
+                        if !others.iter().all(alike) {
+                            wrong.push(format!("{name}: sides {sides:?}"));
+                        }
+                    }
+                    let apart = (got.chunks(4).zip(want.chunks(4)))
+                        .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 1))
+                        .count();
+                    if apart > 0 {
+                        wrong.push(format!("{name} at {scale}: {apart} pixels"));
+                    }
+                    seen.push((preset, context.scheme, kind));
+                }
+            }
+        }
+    }
+    let dark = native_theme::Scheme::Dark;
+    assert!(seen.contains(&(Preset::MacosMonterey, dark, ButtonKind::Plain)));
+    assert!(seen.contains(&(Preset::Windows11, dark, ButtonKind::Default)));
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A link has no body to cast a shadow, whatever shadow the theme states for
+/// a push button's: under every preset, in every state, none is drawn, and
+/// what shows round its text is the ground alone. Nor has a flat button that
+/// shows no fill.
+#[test]
+fn a_link_and_an_unfilled_flat_button_cast_no_shadow() -> TestResult {
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            for kind in [ButtonKind::Link, ButtonKind::Flat] {
+                for status in [
+                    Status::Active,
+                    Status::Hovered,
+                    Status::Pressed,
+                    Status::Disabled,
+                ] {
+                    let label = iced_widget::Space::new().width(41.0).height(16.0);
+                    let button: Ours = Button::new(&r, kind, label)?
+                        .on_press_maybe((status != Status::Disabled).then_some(()));
+                    let style = (button.style)(&Theme::Light, status);
+                    let lined = style.border.width > 0.0 && style.border.color.a > 0.0;
+                    if lined || painted(style.background).a > 0.0 {
+                        continue;
+                    }
+                    let mut window = Window::new(framed(button), SIZE)?;
+                    let _ = into_status(&mut window, status).ok_or("no button")?;
+                    let shot = window.shot(1.0);
+                    let drawn = (shot.chunks(4)).filter(|p| *p != [255; 4]).count();
+                    if drawn > 0 {
+                        let scheme = context.scheme;
+                        wrong.push(format!(
+                            "{preset:?} {scheme:?} {kind:?} {status:?}: {drawn}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Breeze's button shadow (K7) is drawn at rest and hovered, and goes
 /// while the button is pressed, checked or disabled.
 #[test]

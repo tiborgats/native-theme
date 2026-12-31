@@ -46,7 +46,9 @@ pub(crate) struct Look {
     /// The colour of the content's text; `None` where the part states none.
     pub(crate) text: Option<Color>,
     /// The stroke's colour is the one iced is handed, already laid over the
-    /// fill ([`Look::of_style`]): a translucent one lies on no fill.
+    /// fill ([`Look::of_style`]). Under Qt's raster rule a translucent one
+    /// lies on no fill; under none the fill and the stroke are iced's one
+    /// quad ([`paint_part`]).
     given: bool,
     /// The opacity the whole part is drawn at ([`Look::at_opacity`]): 1 but
     /// for a disabled part its theme dims.
@@ -176,6 +178,9 @@ impl Look {
     /// colour iced is handed holds the fill already where it is translucent,
     /// and the fill ends at its inner edge; under an opaque one, which is
     /// the line as stated, the fill ends where the line's alignment says.
+    /// Under no raster rule such a line over no inner shadow is one quad with
+    /// its fill, which ends where iced ends it: at the line's inner edge on
+    /// `wgpu`, under the whole line on `tiny-skia`.
     fn fill_insets(&self) -> [f32; 4] {
         match &self.line {
             Some(Lines::Uniform {
@@ -968,7 +973,8 @@ pub(crate) fn snapped_as_iced() -> bool {
 /// fading alike ([`own_part`]); a line on some sides that runs round its
 /// corners, and one laid as one with its fill, are cells of their exact
 /// cover too ([`round_cells`]). Under no raster rule iced draws the part's
-/// fill and its line as quads.
+/// fill and its line as quads: a style function's ([`Look::of_style`]) with
+/// a line all round as one, iced's own of a fill and a border.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1061,6 +1067,23 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         look.shadows.iter().partition(|layer| layer.inset);
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
+    // A style function's fill and line, under no raster rule of the theme,
+    // are iced's own quad: snapped once, the line where the fill is not.
+    // As two quads iced rounds each to whole pixels by itself, and the fill
+    // reaches under a translucent line on one side and not on another.
+    let iced_quad = match &look.line {
+        Some(Lines::Uniform { width, color, .. })
+            if look.given
+                && !one_shape
+                && inner.is_empty()
+                && look.inset.is_none()
+                && !look.clip
+                && !crate::scale::qt_raster() =>
+        {
+            fill.map(|fill| (fill, *width, *color))
+        }
+        _ => None,
+    };
     let scale = crate::scale::current();
     // Below scale 1 a line Qt's 1 px pen draws ([`pen_ring`]), not one of
     // Qt Quick's scene graph ([`crate::scale::with_scene_graph`]), and a fill
@@ -1136,6 +1159,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     let laid_as_one = match &look.line {
         Some(Lines::Uniform { width, color, .. })
             if !one_shape
+                && iced_quad.is_none()
                 && inner.is_empty()
                 && !outer.is_empty()
                 && *width > 0.0
@@ -1156,10 +1180,30 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             fill: Some((1.0, 0.0)),
             line: None,
         }
+    } else if let Some((fill, width, color)) = iced_quad {
+        Over {
+            fill: Some((f64::from(fill.a), f64::from(width * scale))),
+            line: Some(f64::from(color.a)),
+        }
     } else {
         laid_over(look, fill, one_shape, scale)
     };
     shadows(renderer, bounds, radii, &outer, over);
+    if let Some((fill, width, color)) = iced_quad {
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let border = Border {
+            width,
+            color: ink(color),
+            radius: Radius {
+                top_left,
+                top_right,
+                bottom_right,
+                bottom_left,
+            },
+        };
+        renderer.fill_quad(quad(bounds, border), ink(fill));
+        return false;
+    }
     let insets = if one_shape || laid_as_one.is_some() {
         [0.0; 4]
     } else {

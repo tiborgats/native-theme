@@ -271,7 +271,8 @@ pub(crate) struct ToggleLook {
     /// The radio button's dot's side.
     pub(crate) dot: f32,
     /// The check box's marks, on and mixed, where the theme states a shape
-    /// [`super::mark()`] draws.
+    /// [`super::mark()`] draws; else none on, where iced's own check stands
+    /// ([`iced_check`]), and [`minus`] mixed.
     pub(crate) marks: [Option<Written>; 2],
     /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
     /// along its lines while the check changes, the partial mark only at
@@ -488,6 +489,20 @@ fn marked_by_label(r: &ResolvedTheme, control: Control, q: WidgetState) -> bool 
         == (true, false)
 }
 
+/// The state a check box at `q` is drawn in: a mixed one's `CHECKED` in
+/// place of `INDETERMINATE` where the theme states neither a fill nor a line
+/// for a mixed box (material-3, macOS), which would be the unchecked one.
+fn drawn_at(r: &ResolvedTheme, q: WidgetState) -> WidgetState {
+    const MIXED: WidgetState = WidgetState::INDETERMINATE;
+    let states_mixed =
+        (r.checkbox.indicator(MIXED).from_state).intersects(PartStated::FILL | PartStated::STROKE);
+    if q.contains(MIXED) && !states_mixed {
+        q.difference(MIXED) | WidgetState::CHECKED
+    } else {
+        q
+    }
+}
+
 /// The box of the whole `control` at `q`.
 fn container(r: &ResolvedTheme, control: Control, q: WidgetState) -> PartStyle {
     match control {
@@ -513,7 +528,9 @@ fn container_look(r: &ResolvedTheme, control: Control, q: WidgetState) -> Mapped
 /// unstated) and the label's colour; the indicator's least size, iced's
 /// own where unstated, and the dot's, iced's half of the circle where
 /// unstated; the label gap; the marks `marks.check` and `marks.mixed` in
-/// `checkbox.checkmark(CHECKED)` and `(INDETERMINATE)`; the indicator's
+/// `checkbox.checkmark(CHECKED)` and `(INDETERMINATE)`, the mixed one
+/// [`minus`] where the theme states none, all of a mixed box in `CHECKED`
+/// where the theme states no mixed box ([`drawn_at`]); the indicator's
 /// focus ring where its part states one, else the global ring round the
 /// whole control ([`part_ring_look`]); the indicator's fades and how its
 /// lines are laid; the container ([`ContainerLook`]); and the disabled
@@ -555,7 +572,9 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             RingHomes::RADIO,
         ),
     };
+    let asked = |q: WidgetState| drawn_at(r, q);
     let state = |q: WidgetState| -> Mapped<StateLook> {
+        let q = asked(q);
         let (indicator, label) = parts(r, control, q);
         let by_label = marked_by_label(r, control, q);
         Ok(StateLook {
@@ -621,10 +640,11 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             .as_ref()
             .and_then(|shape| Written::of(shape, &r.checkbox.checkmark(q), Turn::Down).ok())
     };
+    let mixed = asked(WidgetState::INDETERMINATE);
     let marks = match control {
         Control::Checkbox => [
             mark(&r.marks.check, WidgetState::CHECKED),
-            mark(&r.marks.mixed, WidgetState::INDETERMINATE),
+            mark(&r.marks.mixed, mixed).or_else(|| minus(&r.checkbox.checkmark(mixed), size)),
         ],
         Control::Radio => [None, None],
     };
@@ -682,6 +702,36 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     })
 }
 
+/// Lucide's `minus` (native-theme's `icons/lucide/minus.svg`), the mark
+/// gpui-component's check box draws while mixed: a line with round ends from
+/// (5, 12) to (19, 12) of its box of 24, 2 wide.
+const MINUS: [[f32; 2]; 2] = [[5.0 / 24.0, 0.5], [19.0 / 24.0, 0.5]];
+
+/// [`MINUS`]' width, in shares of its box.
+const MINUS_STROKE: f32 = 2.0 / 24.0;
+
+/// The mark of a mixed box `side` wide where the theme states no
+/// `marks.mixed` that can be drawn, for which iced has none of its own:
+/// Lucide's `minus` at the size and the stroke width `style` states, where
+/// it states none at the share of the box iced's own check takes and at
+/// Lucide's width.
+fn minus(style: &native_theme::IconStyle, side: f32) -> Option<Written> {
+    let size = if style.stated.contains(IconStated::SIZE) {
+        style.size
+    } else {
+        side * ICED_CHECK
+    };
+    let stroke = style
+        .stroke_width
+        .filter(|_| style.stated.contains(IconStated::STROKE_WIDTH))
+        .unwrap_or(size * MINUS_STROKE);
+    let shape = native_theme::MarkShape::Lines {
+        lines: Arc::from([Arc::from(MINUS)]),
+        round_ends: true,
+    };
+    Written::at(&shape, size, Some(stroke), Turn::Down).ok()
+}
+
 /// The side of iced's own check box's box: an iced `Checkbox` with no
 /// label laid out (its `DEFAULT_SIZE` is private).
 fn iced_checkbox_size() -> f32 {
@@ -710,8 +760,8 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// the label. The mark is `marks.check`, and `marks.mixed` while mixed, in
 /// `checkbox.checkmark`'s size, stroke and colour ([`super::mark()`]); where
 /// the theme states no shape, or one the mark cannot be drawn from, the
-/// mark is iced's own check glyph, and a mixed box has none: iced has no
-/// mark for it. The focus ring goes round the box where
+/// mark is iced's own check glyph, and a mixed box's, for which iced has
+/// none, Lucide's `minus`. The focus ring goes round the box where
 /// `checkbox.indicator` states a focus, else round the whole control
 /// (`focus_ring`).
 ///
@@ -799,6 +849,16 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
     #[must_use]
     pub fn on_toggle_maybe(mut self, on_toggle: Option<impl Fn(bool) -> Message + 'a>) -> Self {
         self.on_toggle = on_toggle.map(|f| Box::new(f) as Box<dyn Fn(bool) -> Message + 'a>);
+        self
+    }
+
+    /// As a list's row of the theme: at least `least` high, `padding` above
+    /// and below its content, which stays in the middle.
+    pub(super) fn in_a_row(mut self, least: Option<f32>, padding: Padding) -> Self {
+        let container = &mut Arc::make_mut(&mut self.look).container;
+        container.padding.top += padding.top;
+        container.padding.bottom += padding.bottom;
+        container.min_size.height = container.min_size.height.max(least.unwrap_or_default());
         self
     }
 
@@ -1545,9 +1605,12 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     }
 }
 
-/// iced's own check mark, as its check box draws it (iced_widget 0.14.2
-/// `src/checkbox.rs`, `draw`): the renderer's `CHECKMARK_ICON` of its icon
-/// font at 0.7 of the box, centred.
+/// The share of its box's height iced's check box sets its check mark at
+/// (iced_widget 0.14.2 `src/checkbox.rs`, `draw`).
+const ICED_CHECK: f32 = 0.7;
+
+/// iced's own check mark, as its check box draws it: the renderer's
+/// `CHECKMARK_ICON` of its icon font at [`ICED_CHECK`] of the box, centred.
 fn iced_check<Renderer: text::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1558,7 +1621,7 @@ fn iced_check<Renderer: text::Renderer>(
         text::Text {
             content: Renderer::CHECKMARK_ICON.to_string(),
             font: Renderer::ICON_FONT,
-            size: Pixels(bounds.height * 0.7),
+            size: Pixels(bounds.height * ICED_CHECK),
             line_height: text::LineHeight::default(),
             bounds: bounds.size(),
             align_x: text::Alignment::Center,

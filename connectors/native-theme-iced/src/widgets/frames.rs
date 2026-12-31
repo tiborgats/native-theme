@@ -45,7 +45,9 @@ pub fn labeled_frame<'a, Message, Renderer>(
 /// the pointer, held and at rest; [`crate::widgets::Slider`] is the theme's
 /// slider.
 ///
-/// A value the theme leaves unstated stays `bar`'s own.
+/// A value the theme leaves unstated stays `bar`'s own, but for the black
+/// line `iced_aw` gives every new bar: a groove the theme states no line for
+/// has none unless `bar` was given another.
 ///
 /// # Errors
 ///
@@ -74,8 +76,17 @@ where
     )?;
     let [_, height] = track.min_size;
     let own = Background::Color(bar.background.unwrap_or(Color::TRANSPARENT));
+    // `iced_aw`'s own line, which the theme's groove has not; another is one
+    // the application gave the bar.
+    let new = SlideBar::new(0.0..=1.0_f32, 0.0, |_| ());
+    let own_width = if (bar.border_width, bar.border_color) == (new.border_width, new.border_color)
+    {
+        0.0
+    } else {
+        bar.border_width
+    };
     let (_, border_color, border_width, border_radius) =
-        groove.or((own, bar.border_color, bar.border_width, bar.border_radius));
+        groove.or((own, bar.border_color, own_width, bar.border_radius));
     let mut bar = bar;
     bar.height = bar.height.or(height.map(Length::Fixed));
     bar.color = active.unwrap_or(bar.color);

@@ -2136,6 +2136,9 @@ struct State {
     /// The Layout tab's column-selecting table's selected columns
     /// ([`selection_tables_demo`]).
     selected_columns: Vec<usize>,
+    /// The chosen row of the Layout tab's table with a disabled one, a row
+    /// of [`DISABLED_ROW_TABLE`].
+    disabled_row_table: Option<usize>,
     /// The Basic tab's table's sorted column and its way; as it opens, none,
     /// the rows in [`BASIC_TABLE_ROWS`]' order.
     basic_table_sort: Option<(usize, native_theme_iced::widgets::Sort)>,
@@ -2524,6 +2527,7 @@ impl State {
             basic_table_selected: vec![BASIC_TABLE_SELECTED],
             check_rows: ([true, false, false], Some(1)),
             selected_columns: Vec::new(),
+            disabled_row_table: Some(0),
             basic_table_sort: None,
             window_active: true,
             basic_number: BASIC_NUMBER,
@@ -3274,6 +3278,8 @@ enum Message {
     /// select columns or nothing: never sent, those tables choosing no row
     /// (`Table::column_selection`, `Table::no_selection`).
     NothingChosen,
+    /// A row of the Layout tab's table with a disabled one chosen.
+    DisabledRowTableSelected(usize),
     /// The Basic table's selection, a row of [`BASIC_TABLE_ROWS`].
     BasicTableSelected(usize),
     /// The Basic table's choice cleared (Ctrl+Space or Ctrl+click on a cell
@@ -3334,8 +3340,7 @@ enum Message {
     AwListSelected(usize, String),
     AwCardToggled,
     /// A press on a picker's button: shows it, and does nothing while one is
-    /// shown, as a press on a blank part of a picker reaches what lies under
-    /// it.
+    /// shown (its button by a key).
     AwPickerOpened(AwPicker),
     /// The shown picker's cancel button.
     AwPickerClosed,
@@ -3698,6 +3703,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::CheckRowSelected(row) => state.check_rows.1 = Some(row),
         Message::ColumnsSelected(columns) => state.selected_columns = columns,
         Message::NothingChosen => {}
+        Message::DisabledRowTableSelected(row) => state.disabled_row_table = Some(row),
         Message::BasicTableSelected(i) => state.basic_table_selected = vec![i],
         Message::BasicTableDeselected => state.basic_table_selected.clear(),
         Message::BasicTableRows(rows) => state.basic_table_selected = rows,
@@ -3875,6 +3881,12 @@ fn view(state: &State) -> Element<'_, Message> {
     } else {
         window.into()
     };
+    // A press on a blank part of a shown picker goes through it, and it may
+    // lie over any part of the window: none may reach what is there.
+    let covered = state
+        .aw_picker
+        .map(|_| opaque(space().width(Fill).height(Fill)));
+    let window: Element<'_, Message> = stack![window].push(covered).into();
     let page: Element<'_, Message> = match state.overlay {
         // No backdrop: the model states none, so the window stays as it is
         // under the dialog, and `opaque` keeps the pointer off it.
@@ -12554,9 +12566,10 @@ fn input_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Op
              placeholder, value, selection)"
         }
         "input.disabled_opacity" => {
-            "native_theme_iced::styles::text_input: the Disabled fill and border, and the value where \
-             input.text(DISABLED).color is stated, faded by input.disabled_opacity; not faded \
-             where it is unstated, as iced's own disabled field is not"
+            "native_theme_iced::styles::text_input: the Disabled fill, border and value, each \
+             faded by input.disabled_opacity where it is the one at rest and drawn as stated \
+             where the theme states another; not faded where the opacity is unstated, as iced's \
+             own disabled field is not"
         }
         "caret.blink_on_ms" | "caret.blink_off_ms" | "caret.blink_timeout_ms"
             if theme_field && text_field_maps(r) =>
@@ -12726,8 +12739,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
             )
         }
         "button.disabled_opacity" => {
-            "styles::button: the Disabled colours' alpha times button.disabled_opacity (iced \
-             has no widget opacity)"
+            "styles::button: the alpha of each Disabled colour that is the one at rest times \
+             button.disabled_opacity (iced has no widget opacity), another drawn as stated"
                 .to_owned()
         }
         "button.body(NONE).shadows" => {
@@ -14846,6 +14859,7 @@ enum UnlistedKey {
     Grid,
     PaneGrid,
     Table,
+    DisabledRowTable,
     Canvas,
     QrCode,
     Markdown,
@@ -14907,6 +14921,7 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::Grid => grid_info(state),
         UnlistedKey::PaneGrid => pane_grid_info(state),
         UnlistedKey::Table => table_info(state),
+        UnlistedKey::DisabledRowTable => disabled_row_table_info(state),
         UnlistedKey::Canvas => canvas_info(state),
         UnlistedKey::QrCode => qr_code_info(state),
         UnlistedKey::Markdown => markdown_info(state),
@@ -17934,6 +17949,21 @@ fn widget_slider_maps(r: &native_theme::ResolvedTheme) -> bool {
     native_theme_iced::widgets::Slider::new(r, 0.0..=100.0, 0.0_f32, Message::SliderChanged).is_ok()
 }
 
+/// Whether the marks a [`SliderSpec`] asks for are drawn along
+/// `orientation` under `r`: `widgets::Slider` draws one where the theme
+/// states its fill and a length, iced's own slider none.
+fn slider_marks_drawn(r: &native_theme::ResolvedTheme, orientation: Orientation) -> bool {
+    let s = &r.slider;
+    widget_slider_maps(r)
+        && s.tick_length > 0.0
+        && [WidgetState::NONE, WidgetState::CHECKED]
+            .into_iter()
+            .any(|state| {
+                let query = StyleQuery::new(state).orientation(orientation);
+                drawn_fill(&s.tick(query)).is_some_and(|fill| fill.a > 0.0)
+            })
+}
+
 /// The groove's thickness and the handle's length along and across a
 /// slider along `orientation` as [`themed_slider`] draws it on the
 /// installed 0.8.0 theme: the track's height horizontal, its width
@@ -18710,7 +18740,10 @@ fn disabled_buttons_info(state: &State) -> String {
              button.label(DISABLED).color"
         },
         match next.button.disabled_opacity {
-            Some(opacity) => format!("faded by button.disabled_opacity ({opacity})"),
+            Some(opacity) => format!(
+                "each colour that is the one at rest faded by button.disabled_opacity ({opacity}), \
+                 another as stated"
+            ),
             None =>
                 "faded as iced fades a disabled button: button.disabled_opacity unstated".to_owned(),
         }
@@ -19408,17 +19441,30 @@ fn checkbox_widget_info(state: &State) -> String {
                  and line"
             .to_owned(),
     };
-    let mixed_s = if mark_written(
-        next.marks.mixed.as_ref(),
-        &c.checkmark(WidgetState::INDETERMINATE),
-    ) {
-        "marks.mixed at checkbox.checkmark(<state>|INDETERMINATE)'s size, in its colour; a \
-         click on a mixed box asks for on"
-            .to_owned()
+    // A theme that states no mixed box has it drawn as the checked one.
+    let states_mixed = (c.indicator(WidgetState::INDETERMINATE).from_state)
+        .intersects(PartStated::FILL | PartStated::STROKE);
+    let (mixed, mixed_name, mixed_box) = if states_mixed {
+        (WidgetState::INDETERMINATE, "INDETERMINATE", "")
     } else {
-        "none: iced has no mixed mark, so a mixed box is its state's fill and line alone \
-         (only kde-breeze states marks.mixed); a click on it asks for on"
-            .to_owned()
+        (
+            on,
+            "CHECKED",
+            "; the box is the checked one, as the theme states no mixed one",
+        )
+    };
+    let mixed_s = if mark_written(next.marks.mixed.as_ref(), &c.checkmark(mixed)) {
+        format!(
+            "marks.mixed at checkbox.checkmark(<state>|{mixed_name})'s size, in its \
+             colour{mixed_box}; a click on a mixed box asks for on"
+        )
+    } else {
+        format!(
+            "Lucide's minus, the theme stating no marks.mixed: checkbox.checkmark(<state>|\
+             {mixed_name})'s size and stroke width where stated, else 0.7 of the box, iced's \
+             own check's share of it, in its colour{mixed_box}; a click on a mixed box asks \
+             for on"
+        )
     };
     let label_s = themed_font_row("checkbox.label(NONE)", &c.label(off));
     let widget = toggle_widget_rows("Checkbox", "checkbox", "off | on | mixed");
@@ -20506,9 +20552,6 @@ fn view_selection(state: &State) -> Element<'_, Message> {
             .into(),
     };
     let picking = state.aw_picker == Some(AwPicker::Custom);
-    // A press on a blank part of the picker goes through it: none may reach
-    // the combo box.
-    let covered = stack![colours].push(picking.then(|| opaque(space().width(Fill).height(Fill))));
     let chosen = match state.colour_selected {
         ColourRow::Listed(colour) => Some(colour),
         ColourRow::Custom => state.colour_custom,
@@ -20518,7 +20561,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
         ColorPicker::new(
             picking,
             chosen.unwrap_or(AW_COLOUR),
-            covered,
+            colours,
             Message::AwPickerClosed,
             Message::CustomColourChosen,
         )
@@ -20690,8 +20733,7 @@ fn slider_widget_rows(
         ),
     ];
     if specs.iter().any(|spec| spec.marks.is_some()) {
-        rows.push((
-            "marks",
+        let row = if slider_marks_drawn(r, orientation) {
             format!(
                 "crate::widgets::Slider ({o}, marks, <state>) — slider.tick(<state>|CHECKED) \
                  up to the value, slider.tick(<state>) beyond it, slider.tick_length long, \
@@ -20699,8 +20741,13 @@ fn slider_widget_rows(
                  from the groove, the first and the last under the handle's centre at the ends; \
                  marks above (left) alone lay the groove 1 px nearer them and the slider's \
                  edge cuts them (S §3.1)"
-            ),
-        ));
+            )
+        } else {
+            "none: asked for (Slider::ticks), but the theme states no slider.tick(..).fill or \
+             a slider.tick_length of 0"
+                .to_owned()
+        };
+        rows.push(("marks", row));
     }
     if specs.iter().any(|spec| !spec.enabled) {
         rows.push((
@@ -21037,10 +21084,26 @@ fn view_range(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
+    // The page speaks of marks only where the theme has them drawn.
+    let (step_title, step_caption) = if slider_marks_drawn(next, Orientation::Horizontal) {
+        (
+            "Slider with Step (5-unit increments) and Tick Marks",
+            "Tab to a slider: the arrows move it by its step, Page Up and Page Down \
+             by 20, Home and End to its ends. The marks up to the value are drawn \
+             in the passed marks' colour.",
+        )
+    } else {
+        (
+            "Slider with Step (5-unit increments)",
+            "Tab to a slider: the arrows move it by its step, Page Up and Page Down \
+             by 20, Home and End to its ends. This theme states no tick marks, so \
+             none are drawn.",
+        )
+    };
     let step_slider = hoverable(
         UnlistedKey::SteppedSlider,
         column![
-            title("Slider with Step (5-unit increments) and Tick Marks"),
+            title(step_title),
             row![
                 themed_slider(
                     next,
@@ -21055,11 +21118,7 @@ fn view_range(state: &State) -> Element<'_, Message> {
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
-            caption(
-                "Tab to a slider: the arrows move it by its step, Page Up and Page Down \
-                 by 20, Home and End to its ends. The marks up to the value are drawn \
-                 in the passed marks' colour."
-            ),
+            caption(step_caption),
             row![
                 themed_slider(
                     next,
@@ -21717,6 +21776,27 @@ fn role_dialog_buttons_tagged<'a>(
     tagged_dialog.into()
 }
 
+/// The room a text in a box of `part` needs inside its padding: on each side
+/// where the part has none, unstated or stated as 0 for rows that have their
+/// own (material-3's popover), `layout.container_margin`, as the page's
+/// other cards hold it, none where that is unstated too.
+fn margin_where_unstated(r: &native_theme::ResolvedTheme, part: &PartStyle) -> Padding {
+    let margin = r.layout.container_margin.unwrap_or_default();
+    let [top, right, bottom, left] = native_theme_iced::padding_of(part).map(|stated| {
+        if stated.is_some_and(|side| side > 0.0) {
+            0.0
+        } else {
+            margin
+        }
+    });
+    Padding {
+        top,
+        right,
+        bottom,
+        left,
+    }
+}
+
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
 /// status bar, a tool bar, a card with the theme's close button in its
 /// head (`native_theme_iced::widgets::close_button`) and a dialog panel,
@@ -21759,6 +21839,14 @@ fn boxes(state: &State) -> Element<'_, Message> {
                 .into()
         } else {
             text(name).body(next).into()
+        };
+        let content = if matches!(name, "Popover" | "Card") {
+            let (part_of, _) = shown.part;
+            container(content)
+                .padding(margin_where_unstated(next, &part_of(next)))
+                .into()
+        } else {
+            content
         };
         match (shown.make)(next, content) {
             Ok(boxed) => boxed,
@@ -21823,8 +21911,9 @@ fn boxes_info(state: &State) -> String {
                 "crate::widgets::popover | status_bar | tool_bar | card | dialog — the \
                  part's every shadow layer, fill, stroke (one line on a side where the \
                  part states sides) and corners; its padding inside the stroke, none on a \
-                 side the part leaves unstated; the content in the text colour, the \
-                 card's inherited",
+                 side the part leaves unstated, where the page gives the popover's and the \
+                 card's content layout.container_margin; the content in the text colour, \
+                 the card's inherited",
             ),
             (
                 "close button",
@@ -22355,12 +22444,20 @@ fn layout_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f3
     least.map(|least| (least - r.separator.thickness).max(content))
 }
 
+/// The padding a header cell of the Layout page's table holds on the
+/// installed 0.8.0 theme: the sides `list.header(NONE).padding` states, the
+/// cells' ([`layout_cell_padding`]) on a side it leaves unstated, as
+/// `widgets::Table` pads its header.
+fn layout_header_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    stated_sides(&r.list.header(WidgetState::NONE), layout_cell_padding(r))
+}
+
 /// The Layout page's table header cells' height on the installed 0.8.0
 /// theme, whose text styles hold the text scale already, where it states a
 /// header height: at least `list.header(NONE).min_size[1]`
 /// (`native_theme_iced::list_header_height`), grown to hold the header's label,
 /// `list.header_label(NONE)`'s line box ([`line_box`]), inside the
-/// cell's padding `pad` and no rule.
+/// cell's padding `pad` ([`layout_header_padding`]) and no rule.
 /// `None` where the theme states no header height: the cell is then its
 /// label's line box and padding.
 fn layout_header_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
@@ -22387,18 +22484,24 @@ fn table_info(state: &State) -> String {
     let next = state.shown();
     let line_width_s = format!("{:.0}px, separator.thickness", next.separator.thickness);
     let pad = layout_cell_padding(next);
+    let header_pad = layout_header_padding(next);
+    let header_pad_s = format!(
+        "top {}px, right {}px, bottom {}px, left {}px: list.header(NONE).padding's stated \
+         sides, as widgets::Table's header; the cells' on a side it leaves unstated",
+        header_pad.top, header_pad.right, header_pad.bottom, header_pad.left
+    );
     let header_height_s = match (
         native_theme_iced::list_header_height(next),
-        layout_header_height(next, pad),
+        layout_header_height(next, header_pad),
     ) {
         (Some(h), Some(drawn)) if drawn > h => format!(
             "{}: list.header(NONE).min_size[1] {}, grown to hold its label's line box \
-             (line_box) and the cell padding",
+             (line_box) and the header padding",
             px_text(drawn),
             px_text(h)
         ),
         (Some(h), _) => format!("{}, list.header(NONE).min_size[1]", px_text(h)),
-        (None, _) => "its label's line box (line_box) and the cell padding: \
+        (None, _) => "its label's line box (line_box) and the header padding: \
                       list.header(NONE).min_size[1] unstated"
             .to_string(),
     };
@@ -22510,6 +22613,7 @@ fn table_info(state: &State) -> String {
         &[
             ("separator_x / separator_y", &line_width_s),
             ("cell padding", &pad_s),
+            ("header padding", &header_pad_s),
             ("header", &header_s),
             ("header height", &header_height_s),
             (
@@ -22843,7 +22947,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // iced pads a table's cells outside them (iced_widget 0.14.2
     // `src/table.rs:259`, `:312`), where nothing a cell draws reaches, so the
     // table pads nothing and each cell pads itself by the list's row padding
-    // ([`layout_cell_padding`]), as the Basic table's cells do: a
+    // ([`layout_cell_padding`]), as the Basic table's cells do, a header
+    // cell by the header's ([`layout_header_padding`]): a
     // header cell is filled with `list.header(NONE).fill` to its edges, as
     // the Basic table's header row is. A header cell is
     // [`layout_header_height`] tall where the theme states a header
@@ -22856,7 +22961,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // where unstated, the text keeps the colour around it and the header
     // no fill, as iced's table draws (`container::Style::default()`).
     let cell_pad = layout_cell_padding(next);
-    let header_height = layout_header_height(next, cell_pad);
+    let header_pad = layout_header_padding(next);
+    let header_height = layout_header_height(next, header_pad);
     let header_label = next.list.header_label(WidgetState::NONE);
     let item_label = next.list.item_label(WidgetState::NONE);
     let (header_label, item_label) = (&header_label, &item_label);
@@ -22883,7 +22989,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let header_cell =
         |title: &'static str, width: f32, radius: iced::border::Radius| -> Element<'_, Message> {
             container(TextLine::new(next, header_label, title).color_maybe(head_ink))
-                .padding(cell_pad)
+                .padding(header_pad)
                 .align_x(head_align)
                 .width(Length::Fixed(width))
                 .height(header_height.map_or(Length::Shrink, Length::Fixed))
@@ -22903,9 +23009,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             .align_y(iced::Center)
             .into()
     };
-    // The four columns' widths, each its text's and its cells' padding.
+    // The four columns' widths, each its text's and its cells' padding, the
+    // header's where that is wider.
     let [role_w, size_w, weight_w, line_w] =
-        LAYOUT_TEXT_WIDTHS.map(|width: f32| width + cell_pad.x());
+        LAYOUT_TEXT_WIDTHS.map(|width: f32| width + cell_pad.x().max(header_pad.x()));
     let scale_table = table(
         [
             table::column(
@@ -22999,8 +23106,22 @@ const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders first", "Previ
 /// longest row, as egui's showcase lays it.
 const CHECK_LIST_WIDTH: f32 = 240.0;
 
+/// Whether `r` places a check box in a list's row, which
+/// `widgets::CheckRow` then draws as a row of its own: the size of
+/// `list.item_check` stated, and its margin at the row's start and before
+/// the text.
+fn places_a_rows_box(r: &native_theme::ResolvedTheme) -> bool {
+    let part = r.list.item_check(WidgetState::NONE);
+    r.context.direction == native_theme::Direction::Ltr
+        && part.min_size.iter().all(Option::is_some)
+        && part
+            .stated
+            .contains(PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT)
+}
+
 /// The Layout page's checkable list: a [`native_theme_iced::widgets::CheckRow`]
-/// of [`CHECK_ROWS`] each, the row [`State::check_rows`]`.1` selected, in a
+/// of [`CHECK_ROWS`] each (a check box each where the theme places none in a
+/// row, [`places_a_rows_box`]), the row [`State::check_rows`]`.1` selected, in a
 /// view that never holds the focus (drawn `UNFOCUSED_VIEW`, kde-more.md
 /// K1007); a press on a row's text selects it, a click on its box toggles
 /// its check alone (K1007); the third row disabled.
@@ -23023,42 +23144,146 @@ fn check_list_demo<'a>(state: &'a State) -> Element<'a, Message> {
             };
         rows = rows.push(row);
     }
+    let words = if places_a_rows_box(next) {
+        "The connector's widgets::CheckRow: a click on a box toggles it, on the text \
+         selects the row; the third row disabled."
+    } else {
+        "The connector's widgets::CheckRow: this theme places no box in a list's row, so \
+         each is a check box as high as one, and a click anywhere on it toggles it; the \
+         third disabled."
+    };
     column![
         text("Checkable list").text(&section_title(next), typography),
-        text(
-            "The connector's widgets::CheckRow: a click on a box toggles it, on the \
-             text selects the row; the third row disabled."
-        )
-        .body(next),
+        text(words).body(next),
         rows,
     ]
     .spacing(gap.widget)
     .into()
 }
 
-/// The Layout page's tables that select otherwise than rows, each the
+/// The rows of the Layout page's table with a disabled one, a name and a
+/// size: data of the page.
+const DISABLED_ROW_TABLE: [(&str, &str); 3] =
+    [("a.txt", "1 KB"), ("b.png", "20 KB"), ("c.pdf", "300 KB")];
+/// The disabled row of [`DISABLED_ROW_TABLE`].
+const DISABLED_ROW: usize = 1;
+
+/// The Widget Info of the Layout page's table with a disabled row: what
+/// that row draws beside the enabled ones, from `list.*` asked with
+/// `DISABLED`, and what the pointer and the keys do on it.
+fn disabled_row_table_info(state: &State) -> String {
+    let next = state.shown();
+    let l = &next.list;
+    let query = |flags: WidgetState| native_theme::ListQuery::new(flags).variant(list_kind(true));
+    let label = |flags: WidgetState| native_theme_iced::text_color_of(&l.item_label(query(flags)));
+    let off = WidgetState::DISABLED;
+    let lit = l.interaction.is_some();
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "text",
+            "Table",
+            "cell, unselected, rest",
+            "list.item_label(NONE).color",
+            label(WidgetState::NONE),
+        ),
+        toggle_paint(
+            "disabled row's text",
+            "Table",
+            "disabled",
+            "list.item_label(DISABLED).color",
+            label(off),
+        ),
+        toggle_paint(
+            "disabled row's cell under the pointer",
+            "Table",
+            "disabled",
+            "list.highlight(HOVER|DISABLED).fill",
+            drawn_fill(&l.highlight(query(off | WidgetState::HOVER))).filter(|_| lit),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let dimmed = format!(
+        "a part whose look at DISABLED is the one at rest is faded by colors.disabled_opacity \
+         ({}), another is drawn as stated",
+        next.colors.disabled_opacity
+    );
+    let pointer = if lit {
+        "the hovered cell alone, asked with HOVER beside DISABLED, as list.interaction is stated"
+    } else {
+        "the disabled row looks as away from it: the theme states no list.interaction"
+    };
+    widget_tooltip(
+        "Table with a disabled row (native_theme_iced::widgets::Table::disabled_rows)",
+        &colours,
+        &[
+            ("dimming", &dimmed),
+            ("under the pointer", pointer),
+            (
+                "ground, grid, headers",
+                "the table's: list.container, list.grid_color and list.header without DISABLED",
+            ),
+            (
+                "keys",
+                "a press on the disabled row chooses nothing, and Up and Down pass over it",
+            ),
+        ],
+        &[],
+    )
+}
+
+/// What the Layout page says of its tables that select columns or nothing:
+/// that the current cell is ringed only where the theme states a frame for
+/// it, `list.item_focus`'s fill or line.
+fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+    let query = |flags| native_theme::ListQuery::new(flags).variant(list_kind(true));
+    let rings = [
+        WidgetState::FOCUSED,
+        WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+    ]
+    .into_iter()
+    .any(|flags| {
+        (r.list.item_focus(query(flags)).stated).intersects(PartStated::FILL | PartStated::STROKE)
+    });
+    if rings {
+        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
+         or a header, several with Shift or Control; the second selects nothing, its current \
+         cell ringed while it holds the focus."
+    } else {
+        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
+         or a header, several with Shift or Control; the second selects nothing, and its \
+         current cell is not marked, as this theme states no frame for it."
+    }
+}
+
+/// The Layout page's tables beside the styled one, each the
 /// connector's `widgets::Table` of the Basic table's columns, Name and
-/// Size, over [`BASIC_TABLE_ROWS`], [`BASIC_WIDE`] wide: one selecting
+/// Size, [`BASIC_WIDE`] wide: over [`BASIC_TABLE_ROWS`] one selecting
 /// several columns ([`State::selected_columns`]; `Table::column_selection`,
 /// as a KDE table under `SelectColumns`, kde-more.md K1182, K1183), one
 /// selecting nothing (`Table::no_selection`, as one under `NoSelection`,
-/// K1184). A line naming the home where the connector maps no table of
-/// the theme.
+/// K1184); and one choosing a row of [`DISABLED_ROW_TABLE`], whose second
+/// is disabled (`Table::disabled_rows`). A line naming the home where the
+/// connector maps no table of the theme.
 fn selection_tables_demo(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Table};
     let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
     let item_label = next.list.item_label(WidgetState::NONE);
-    // The table selecting columns where `of_columns`, else nothing.
-    let table = |of_columns: bool| -> Element<'_, Message> {
-        let columns = ["Name", "Size"]
+    let titled = || {
+        ["Name", "Size"]
             .into_iter()
             .map(|title| Column::titled(next, title))
-            .collect();
-        let line = |content: &'static str| -> Element<'_, Message> {
-            TextLine::new(next, &item_label, content).into()
-        };
+            .collect()
+    };
+    let line = |content: &'static str| -> Element<'_, Message> {
+        TextLine::new(next, &item_label, content).into()
+    };
+    // The table selecting columns where `of_columns`, else nothing.
+    let table = |of_columns: bool| -> Element<'_, Message> {
+        let columns = titled();
         let rows = BASIC_TABLE_ROWS
             .iter()
             .map(|(_, name, size)| vec![line(name), line(size)])
@@ -23079,16 +23304,48 @@ fn selection_tables_demo(state: &State) -> Element<'_, Message> {
         container(table).width(Length::Fixed(BASIC_WIDE)).into()
     };
     let (columns, nothing) = (table(true), table(false));
+    let rows = DISABLED_ROW_TABLE
+        .iter()
+        .map(|(name, size)| vec![line(name), line(size)])
+        .collect();
+    let disabled_row: Element<'_, Message> = match Table::new(
+        next,
+        titled(),
+        rows,
+        state.disabled_row_table,
+        Message::DisabledRowTableSelected,
+    ) {
+        Ok(table) => container(
+            table
+                .id("layout-disabled-row-table")
+                .disabled_rows([DISABLED_ROW]),
+        )
+        .width(Length::Fixed(BASIC_WIDE))
+        .into(),
+        Err(unmapped) => text(format!("The table is not drawn: {unmapped}"))
+            .body(next)
+            .into(),
+    };
+    let disabled_row = hoverable(
+        UnlistedKey::DisabledRowTable,
+        column![
+            text("Table with a disabled row").text(&section_title(next), typography),
+            text(
+                "A click or the arrows choose a row; the second is disabled: a click \
+                 on it chooses nothing, and the arrows pass over it."
+            )
+            .body(next),
+            disabled_row,
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
     column![
         text("Tables selecting columns or nothing").text(&section_title(next), typography),
-        text(
-            "The connector's widgets::Table: the first selects its columns, by a \
-             click on a cell or a header, several with Shift or Control; the second \
-             selects nothing, its current cell ringed while it holds the focus."
-        )
-        .body(next),
+        text(selection_tables_caption(next)).body(next),
         columns,
         nothing,
+        disabled_row,
     ]
     .spacing(gap.widget)
     .into()
@@ -23107,16 +23364,17 @@ frame with a `Settings` value. The showcase builds that value from the
 resolved theme: heading sizes from `text_scale`, the base size from
 `typography.body`, a code block's from `typography.monospace` and the link
 colour below from `link.label(NONE).color`; `widgets::RichText` draws the
-inline code, the list markers and the quotes in the theme's `rich_text`.
+inline code, the list markers and the quotes in the theme's `rich_text`,
+and as iced does what the theme leaves unstated there.
 
 - headings, lists and rules come from the parser
 - [a link, in the platform's own link colour](https://github.com/tiborgats/native-theme)
-- inline `code` in `rich_text.code_label`, on `rich_text.code`'s box
+- inline `code` in `rich_text.code_label`, on the box of a stated `rich_text.code`
 
-1. a number in `rich_text.number`
-2. at its column's `number_align` side
+1. a number in a stated `rich_text.number`
+2. at its column's stated `number_align` side
 
-> A block quote on `rich_text.quote`'s box, in `quote_label`'s text.
+> A block quote on the box of a stated `rich_text.quote`, in `quote_label`'s text.
 
 ```rust
 let settings = markdown::Settings::with_text_size(size, style);
@@ -24225,6 +24483,29 @@ fn group_box_info(state: &State) -> String {
     )
 }
 
+/// What the card beside the Extra page's side bar says of a press and the
+/// keys, which `widgets::SideBar` binds where `sidebar.interaction` names
+/// them.
+fn side_bar_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    if r.sidebar.interaction.is_some() {
+        "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and End \
+         then choose and scroll it into view."
+    } else {
+        "A press on a row chooses it and gives the side bar the focus; the theme names no keys \
+         for it, and none is bound."
+    }
+}
+
+/// What the Extra page's group box says of its title: where the theme states
+/// no box it is `iced_aw`'s frame, which holds the title in its line.
+fn group_box_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+    if r.group_box.container(WidgetState::NONE).stated == PartStated::default() {
+        "The theme states no group box: this is iced_aw's frame, its title in the line."
+    } else {
+        "The title stands inside the line, where the theme puts it."
+    }
+}
+
 /// The Widget Info of the Extra page's iced_aw badges.
 fn aw_badge_info(state: &State) -> String {
     let next = state.shown();
@@ -24240,10 +24521,7 @@ fn aw_badge_info(state: &State) -> String {
             state,
             "styles::aw::badge(Information)",
             native_theme_iced::styles::aw::badge(next, StatusKind::Information),
-            (
-                "iced_aw::style::badge::primary",
-                iced_aw::style::badge::primary,
-            ),
+            ("iced_aw::style::badge::info", iced_aw::style::badge::info),
             aw_badge_inks,
             &[(
                 AwStatus::Active,
@@ -24368,8 +24646,9 @@ fn aw_date_picker_info(state: &State) -> String {
             ),
             (
                 "OK and Cancel",
-                "iced's own button in the palette's primary colour: iced_aw takes no \
-                 style for them",
+                "iced's own button in the palette's primary colour, always in its disabled \
+                 look though they work: iced_aw makes them anew for each frame, and takes \
+                 no style for them",
             ),
         ],
     )
@@ -24408,7 +24687,9 @@ fn aw_color_picker_info(state: &State) -> String {
             (
                 "OK and Cancel, the text",
                 "iced's own button and text in the palette's colours and the window's \
-                 default size: iced_aw takes no style and no size for them",
+                 default size, the buttons always in iced's disabled look though they \
+                 work: iced_aw makes them anew for each frame, and takes no style and no \
+                 size for them",
             ),
             (
                 "the bars, the saturation and hue areas",
@@ -24421,7 +24702,8 @@ fn aw_color_picker_info(state: &State) -> String {
             ),
             (
                 "a press on a blank part",
-                "goes through the picker to what lies under it",
+                "goes through the picker to what lies under it: this window covers itself \
+                 while a picker is shown",
             ),
         ],
     )
@@ -24457,12 +24739,20 @@ fn aw_time_picker_info(state: &State) -> String {
             "crate::widgets::NumberField, the hour's of 0 to 23 and the minute's of 0 to 59: \
              the Basic page's Number input names what it reads",
         )],
-        &[(
-            "the clock",
-            "KDE shows none: its time picker is the two number fields. The dots, the hand \
-             and the number chosen are iced_aw's own: no part of the theme's model is a \
-             clock's",
-        )],
+        &[
+            (
+                "the clock",
+                "KDE shows none: its time picker is the two number fields. The dots, the \
+                 hand and the number chosen are iced_aw's own: no part of the theme's model \
+                 is a clock's",
+            ),
+            (
+                "OK and Cancel",
+                "iced's own button in the palette's primary colour, always in its disabled \
+                 look though they work: iced_aw makes them anew for each frame, and takes \
+                 no style for them",
+            ),
+        ],
     )
 }
 
@@ -25329,10 +25619,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::GroupBox,
         column![
             title("Group box (native_theme_iced::widgets::group_box)"),
-            boxed(
-                "Group box",
-                "The title stands inside the line, where the theme puts it."
-            ),
+            boxed("Group box", group_box_caption(next)),
             native_theme_iced::widgets::labeled_frame(next, labeled_frame())
                 .unwrap_or_else(|_| labeled_frame()),
         ]
@@ -25969,11 +26256,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                                     "The side bar is as high as this card: the rows past its \
                                      end scroll, under the wheel."
                                 ),
-                                caption(
-                                    "A press on a row chooses it and gives the side bar the \
-                                     focus; Up, Down, Home and End then choose and scroll it \
-                                     into view."
-                                ),
+                                caption(side_bar_keys(next)),
                             ]
                             .spacing(gap.widget),
                         )
@@ -29169,10 +29452,13 @@ mod tests {
     /// ([`AsHighAsItsRow`]). The card's last line lies beside the bar.
     #[test]
     fn the_side_bar_sample_is_as_high_as_its_card() -> Result<(), String> {
-        const LAST_LINE: &str = "A press on a row chooses it and gives the side bar the focus; \
-                                 Up, Down, Home and End then choose and scroll it into view.";
         for preset in Preset::ALL.iter().map(|preset| preset.as_str()) {
             let state = extra_state(preset, AppColorMode::Light);
+            let last_line = side_bar_keys(state.shown());
+            let names_keys = last_line.contains("Up, Down");
+            if names_keys != state.shown().sidebar.interaction.is_some() {
+                return Err(format!("{preset}: {last_line:?} of the side bar's keys"));
+            }
             let mut ui = interface(&state);
             let bar = ui
                 .find(selector::id("side-bar"))
@@ -29181,7 +29467,7 @@ mod tests {
                 .ok_or_else(|| format!("{preset}: the side bar is not visible"))?;
             let line = texts(&mut ui)
                 .into_iter()
-                .find(|(content, _)| content == LAST_LINE)
+                .find(|(content, _)| content == last_line)
                 .map(|(_, bounds)| bounds)
                 .ok_or_else(|| format!("{preset}: the card's last line is not drawn"))?;
             if bar.y > line.y || bar.y + bar.height < line.y + line.height {
@@ -34949,8 +35235,8 @@ mod tests {
 
     /// The Layout page's table's stated header height holds its text at
     /// every text scale on the installed 0.8.0 theme, whose text styles hold the text scale already: a header
-    /// cell, which holds its padding ([`layout_cell_padding`]) and no
-    /// rule, is at least `list.header(NONE).min_size[1]` tall where the theme
+    /// cell, which holds its padding (the sides `list.header(NONE).padding`
+    /// states, else the cells') and no rule, is at least `list.header(NONE).min_size[1]` tall where the theme
     /// states it, grown to hold the line box of `list.header_label(NONE)`
     /// ([`line_box`]) and the padding; that line box and padding where
     /// it states none, as the rows' cells are. The Table info prints the
@@ -34973,8 +35259,10 @@ mod tests {
                 let l = &next.list;
                 let row = l.row(native_theme::ListVariant::Table);
                 let [top, _, bottom, _] = native_theme_iced::padding_of(&row);
-                let pad_y = top.unwrap_or(ICED_TABLE_CELL_PAD.top)
-                    + bottom.unwrap_or(ICED_TABLE_CELL_PAD.bottom);
+                let header = l.header(WidgetState::NONE);
+                let [own_top, _, own_bottom, _] = native_theme_iced::padding_of(&header);
+                let pad_y = own_top.or(top).unwrap_or(ICED_TABLE_CELL_PAD.top)
+                    + (own_bottom.or(bottom)).unwrap_or(ICED_TABLE_CELL_PAD.bottom);
                 let line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
                 let stated = l.header(WidgetState::NONE).min_size[1];
                 header_stated.insert(stated.is_some());
@@ -35510,7 +35798,9 @@ mod tests {
                 Some((_, bounds)) => *bounds,
                 None => panic!("{preset} (dark: {dark}): {label:?} is not drawn"),
             };
-            let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default() + pad.x();
+            let header_pad = layout_header_padding(state.shown());
+            let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default()
+                + pad.x().max(header_pad.x());
             assert!(
                 near(header.width, column),
                 "{preset} (dark: {dark}): the first header cell is {}px wide, want {column}px",
@@ -36213,8 +36503,9 @@ mod tests {
         // The first header cell, its fill, spans its column from the table's
         // left edge: the cell holds its padding, which iced's own table
         // padding would leave unfilled outside it.
+        let next = state.shown();
         let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default()
-            + layout_cell_padding(state.shown()).x();
+            + (layout_cell_padding(next).x()).max(layout_header_padding(next).x());
         if (header.x - table.x).abs() > 0.01 || (header.width - column).abs() > 0.01 {
             faults.push(format!(
                 "the first header cell is {header:?}, not the {column} px column at the \
@@ -37440,6 +37731,141 @@ mod tests {
         }
     }
 
+    /// The Range page's stepped slider is titled with tick marks, its caption
+    /// says how they are drawn, and its Widget Info names their home, under
+    /// the presets whose slider draws them alone; under the others the
+    /// caption and the Widget Info say that none are. Drawn: marks every 10
+    /// show another picture than marks at the ends.
+    #[test]
+    fn the_range_page_names_tick_marks_only_where_they_are_drawn() {
+        let mut faults = Vec::new();
+        let mut drawing = 0;
+        for (preset, dark) in Preset::ALL.iter().flat_map(|p| [(p, false), (p, true)]) {
+            let mut state = basic_installed(preset.as_str(), dark);
+            state.active_tab = Tab::Range;
+            let next = state.shown();
+            let marked = |every: f32| {
+                let spec = SliderSpec {
+                    marks: RANGE_STEPPED.marks.map(|(_, side)| (every, side)),
+                    ..RANGE_STEPPED
+                };
+                let slider = themed_slider(
+                    next,
+                    Orientation::Horizontal,
+                    50.0,
+                    Message::StepSliderChanged,
+                    spec,
+                );
+                frame_after(&state, slider, Size::new(300.0, 60.0), |_| ()).0
+            };
+            let drawn = marked(10.0) != marked(100.0);
+            drawing += usize::from(drawn);
+            let mut ui = interface(&state);
+            let page = texts(&mut ui);
+            let says = |what: &str| page.iter().any(|(content, _)| content.contains(what));
+            let info = stepped_slider_info(&state);
+            let row = |start: &str| info.lines().any(|line| line.trim().starts_with(start));
+            let said = [
+                says("and Tick Marks"),
+                says("The marks up to the value"),
+                !says("so none are drawn"),
+                row("marks: crate::widgets::Slider"),
+                !row("marks: none"),
+            ];
+            if said != [drawn; 5] {
+                faults.push(format!(
+                    "{} dark {dark}: drawn {drawn}, said {said:?}",
+                    preset.as_str()
+                ));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+        assert!(drawing > 0, "no preset draws tick marks");
+    }
+
+    /// Under every preset the samples say what is drawn: the Layout page's
+    /// checkable list that a click on a row's text selects it only where the
+    /// theme places a box in a row, its second table that the current cell is
+    /// ringed only where the theme frames it, the Extra page's group box that the theme
+    /// places the title only where it states a box; and the Display page's
+    /// Popover and Card hold their names in from their edges, by the part's
+    /// padding or by `layout.container_margin`.
+    #[test]
+    fn the_samples_say_and_keep_what_the_theme_states() {
+        let mut faults = Vec::new();
+        for preset in Preset::ALL {
+            let name = preset.as_str();
+            let state = page_state(name, Tab::Layout);
+            let mut ui = interface(&state);
+            let selects = (texts(&mut ui).iter())
+                .any(|(content, _)| content.contains("on the text selects the row"));
+            let shown = state.shown();
+            if selects != places_a_rows_box(shown) {
+                faults.push(format!("{name}: the checkable list, selects: {selects}"));
+            }
+            let boxed = shown.group_box.container(WidgetState::NONE).stated;
+            let places = group_box_caption(shown).contains("where the theme puts it");
+            if places != (boxed != PartStated::default()) {
+                faults.push(format!("{name}: the group box, places: {places}"));
+            }
+            // kde-breeze alone states a frame for a list's current item.
+            let ringed = (texts(&mut ui).iter())
+                .any(|(content, _)| content.contains("its current cell ringed"));
+            if ringed != (*preset == Preset::KdeBreeze) {
+                faults.push(format!("{name}: the current cell, ringed: {ringed}"));
+            }
+            for part in [
+                shown.popover.panel.clone(),
+                shown.card.container(WidgetState::NONE),
+            ] {
+                let own = native_theme_iced::padding_of(&part).map(Option::unwrap_or_default);
+                let added = margin_where_unstated(shown, &part);
+                let sides = [added.top, added.right, added.bottom, added.left];
+                let bare = own.iter().zip(sides).any(|(own, added)| own + added <= 0.0);
+                if bare && shown.layout.container_margin.is_some() {
+                    faults.push(format!(
+                        "{name}: a box's text at its edge: {own:?} {sides:?}"
+                    ));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// The Layout page's table with a disabled row among enabled ones: a
+    /// click on the first or the third chooses it, one on the second
+    /// nothing; its Widget Info names the row's text asked with `DISABLED`,
+    /// and its hovered fill only under a theme that states how its lists
+    /// behave.
+    #[test]
+    fn the_layout_page_shows_a_disabled_row_in_a_table() {
+        for preset in Preset::ALL {
+            let mut state = page_state(preset.as_str(), Tab::Layout);
+            for (row, chosen) in [(2, 2), (DISABLED_ROW, 2), (0, 0)] {
+                let name = DISABLED_ROW_TABLE.get(row).map_or("", |(name, _)| name);
+                drive(&mut state, |ui| click_last_text(ui, name));
+                assert_eq!(
+                    state.disabled_row_table,
+                    Some(chosen),
+                    "{}: a click on row {row}",
+                    preset.as_str()
+                );
+            }
+            let info = unlisted_info(&state, UnlistedKey::DisabledRowTable);
+            assert!(
+                info.contains("list.item_label(DISABLED).color"),
+                "{}: {info}",
+                preset.as_str()
+            );
+            assert_eq!(
+                info.contains("list.highlight(HOVER|DISABLED).fill"),
+                state.shown().list.interaction.is_some(),
+                "{}: {info}",
+                preset.as_str()
+            );
+        }
+    }
+
     /// The Range page lays itself out on the installed 0.8.0 theme alone
     /// ([`view_range`]): kde-breeze with, on the 0.8.0 theme only, a 13 px
     /// progress bar girth, a 30 px slider handle, a body on a 23 px line, a
@@ -37797,9 +38223,12 @@ mod tests {
         if !near(header.height, 41.0) || !near(header.width, 160.0 + 18.0) {
             faults.push(format!("the first header cell is {header:?}"));
         }
-        // kde-breeze centres a table's titles in the cell inside its padding.
+        // kde-breeze centres a table's titles in the cell inside the header's
+        // padding.
+        let pad = layout_header_padding(next);
+        let middle = pad.left + (header.width - pad.x()) / 2.0;
         match at("text_scale role") {
-            Some(title) if near(title.center_x() - table.x, 11.0 + 160.0 / 2.0) => {}
+            Some(title) if near(title.center_x() - table.x, middle) => {}
             other => faults.push(format!("the title in the table {table:?}: {other:?}")),
         }
         match at("section_heading") {
@@ -51888,6 +52317,45 @@ mod tests {
             (state.aw_picker, state.colour_selected, state.colour_custom),
             (None, ColourRow::Custom, Some(chosen))
         );
+    }
+
+    /// While any of the pickers is shown, a press anywhere in the window
+    /// reaches the picker alone, as the README tells an application to have
+    /// it: no other control sends a message.
+    #[test]
+    fn a_shown_picker_silences_the_window() {
+        for (tab, picker) in [
+            (Tab::Selection, AwPicker::Custom),
+            (Tab::Extra, AwPicker::Date(0)),
+            (Tab::Extra, AwPicker::Date(1)),
+            (Tab::Extra, AwPicker::Time),
+            (Tab::Extra, AwPicker::Colour),
+        ] {
+            for theme in ["kde-breeze", "adwaita"] {
+                let mut state = page_state(theme, tab);
+                state.aw_picker = Some(picker);
+                for y in (0..WINDOW_SIZE.1 as u32).step_by(40) {
+                    let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+                    let mut sim = Simulator::with_size(Settings::default(), size, view(&state));
+                    for x in (0..WINDOW_SIZE.0 as u32).step_by(40) {
+                        sim.point_at(Point::new(x as f32, y as f32));
+                        let _ = sim.simulate(iced_test::simulator::click());
+                    }
+                    let told: Vec<_> = sim.into_messages().collect();
+                    assert!(
+                        told.iter().all(|message| matches!(
+                            message,
+                            Message::AwPickerClosed
+                                | Message::AwDateChosen(..)
+                                | Message::AwTimeChosen(_)
+                                | Message::AwColourChosen(_)
+                                | Message::CustomColourChosen(_)
+                        )),
+                        "{theme}, {picker:?}, presses at {y}: {told:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// A picker left open on one page is gone on the next, whose picker

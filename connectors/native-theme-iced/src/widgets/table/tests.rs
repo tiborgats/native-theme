@@ -11,7 +11,8 @@ use crate::widgets::drop_down::tests::{
     key_event, near, not_static_noto_sans, over, send, send_told,
 };
 use crate::widgets::list::tests::{
-    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, wait_of, wheel_by,
+    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, unstated_disabled, wait_of,
+    wheel_by,
 };
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -580,6 +581,73 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
     Ok(())
 }
 
+/// Over all presets the pointer lights what a press there selects, the row,
+/// the column or, where it selects nothing, nothing, but where the theme
+/// states how the view behaves (kde-breeze, K217) the cell alone; over a
+/// disabled row of a theme that does not, nothing.
+#[test]
+fn the_pointer_lights_what_a_press_selects() -> TestResult {
+    let swatch = || Element::new(Swatch(16.0));
+    let mut seen = 0;
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let alone = r.list.interaction.is_some();
+            // A preset may state no look for a hovered row.
+            let state = WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
+            let drawn = fill(&r.list.highlight(q(state))).is_ok_and(|color| color.a > 0.0);
+            for what in ["row", "rows", "columns", "nothing"] {
+                let table: Table<'_, (), iced::Renderer> = Table::new(
+                    &r,
+                    (0..2)
+                        .map(|_| Column::new(swatch()).width(Length::Fixed(80.0)))
+                        .collect(),
+                    (0..4).map(|_| vec![swatch(), swatch()]).collect(),
+                    None,
+                    |_| (),
+                )?
+                .stripes(false)
+                .disabled_rows([3]);
+                let table = match what {
+                    "row" => table,
+                    "rows" => table.selection([], |_| ()),
+                    "columns" => table.column_selection([], true, |_| ()),
+                    _ => table.no_selection(),
+                };
+                let mut window = Window::new(table.into(), SIZE)?;
+                let (_, _, rows) = nodes(&window);
+                let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
+                for (on, enabled) in [((1, 0), true), ((3, 0), false)] {
+                    let cell = rows.get(on.0).and_then(|row| row.get(on.1));
+                    let shot = shot_at(&mut window, at(cell.ok_or("no cell")?.center()));
+                    for (i, row) in rows.iter().enumerate().take(3) {
+                        for (c, cell) in row.iter().enumerate() {
+                            let (x, y) = (cell.x + 60.0, cell.center_y());
+                            let lit = px(&window, &shot, x, y) != px(&window, &rest, x, y);
+                            let wanted = enabled
+                                && match what {
+                                    _ if alone => (i, c) == on,
+                                    "row" | "rows" => i == on.0,
+                                    "columns" => c == on.1,
+                                    _ => false,
+                                };
+                            seen += usize::from(lit);
+                            assert_eq!(
+                                lit,
+                                wanted && drawn,
+                                "{preset:?} {:?} {what}, on {on:?}: cell {i}, {c}",
+                                context.scheme
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 0, "a preset lights a hovered row");
+    Ok(())
+}
+
 /// Each part of a disabled table is the theme's answer with `DISABLED`
 /// (kde-breeze, K222): the headers, their lines and titles, the cells, their
 /// labels and the grid, hovered and selected ones too; it answers no press
@@ -716,7 +784,7 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
 
 /// The sort arrow is `marks.arrow` at `list.sort_arrow`'s size and stroke
 /// (K817), up for an ascending sort under kde-breeze (K47), down for a
-/// descending one, none where the theme does not state its way.
+/// descending one; the widget's own where the theme does not state its way.
 #[test]
 fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
@@ -733,6 +801,62 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let mut r = kde();
     r.marks.arrow = None;
     assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a table with a sorted column shows
+/// an arrow in its header at the trailing padding, up for an ascending sort
+/// and down for a descending one, and none in a column not sorted; the
+/// title makes room for it.
+#[test]
+fn a_sorted_column_shows_which_way_under_every_preset() -> TestResult {
+    let wide = |sort: Option<Sort>, r: &ResolvedTheme| {
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            sorts: vec![sort, None],
+            ..Spec::default()
+        };
+        table_of(r, spec)
+    };
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let look = table_look(&r, true)?;
+            let (mut plain, _) = wide(None, &r)?;
+            let unsorted = plain.shot(1.0);
+            for sort in [Sort::Ascending, Sort::Descending] {
+                let (mut window, _) = wide(Some(sort), &r)?;
+                let (_, headers, _) = nodes(&window);
+                let section = *headers.first().ok_or("no header")?;
+                let size = match &look.arrows {
+                    Some(arrows) => arrows.ascending.size,
+                    None => look
+                        .own_arrow
+                        .unwrap_or(text::Renderer::default_size(&window.renderer).0),
+                };
+                let end = section.x + section.width - look.header_padding.right;
+                let shot = window.shot(1.0);
+                // The columns the arrow's ink spans in each of its rows.
+                let spans: Vec<u32> = (section.y as u32..(section.y + section.height) as u32)
+                    .filter_map(|y| {
+                        let ink: Vec<u32> = ((end - size) as u32..end.ceil() as u32)
+                            .filter(|x| {
+                                window.pixel(&shot, 1.0, *x, y)
+                                    != plain.pixel(&unsorted, 1.0, *x, y)
+                            })
+                            .collect();
+                        Some(ink.last()? - ink.first()?)
+                    })
+                    .collect();
+                let (Some(top), Some(bottom)) = (spans.first(), spans.last()) else {
+                    return Err(format!("{what} {sort:?}: no arrow").into());
+                };
+                let up = top < bottom;
+                assert_eq!(up, sort == Sort::Ascending, "{what} {sort:?}: {spans:?}");
+            }
+        }
+    }
     Ok(())
 }
 
@@ -5469,7 +5593,10 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             if !enabled {
                 flags |= WidgetState::DISABLED;
             }
-            let color = text_color_of(&r.list.header_label(q(flags))).ok_or("no title colour")?;
+            let color = unstated_disabled(&r, dim, |state| r.list.header_label(q(state)))
+                .filter(|_| !enabled)
+                .or_else(|| text_color_of(&r.list.header_label(q(flags))))
+                .ok_or("no title colour")?;
             let dim = dim.filter(|_| !enabled);
             // the second one, whose leading pixels lie in the header whatever
             // the padding

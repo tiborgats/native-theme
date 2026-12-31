@@ -23,6 +23,7 @@ use super::text_field::{
 };
 use crate::Mapped;
 use crate::fade::Fades;
+use crate::focus_ring::FocusRing;
 use crate::opacity::ink;
 
 #[cfg(test)]
@@ -665,7 +666,10 @@ where
     Message: Clone + 'a,
     Renderer: text::Renderer + svg::Renderer + 'a,
 {
+    /// The box, and round it while it holds the focus, the theme's ring, as
+    /// round a [`TextField`].
     fn from(combo_box: ComboBox<'a, T, Message, Renderer>) -> Self {
-        Element::new(combo_box.built())
+        let (ring, key_ring) = combo_box.field.rings();
+        FocusRing::keyed(Element::new(combo_box.built()), ring, key_ring).into()
     }
 }

@@ -150,24 +150,50 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
 }
 
 /// Where the theme places no box, the row is a check box lettered in
-/// `checkbox.label`'s font, size and line, pixel for pixel.
+/// `checkbox.label`'s font, size and line, its box and its label as large as
+/// a check box's, in the middle of a row as high as a [`super::super::List`]'s of the same text: the boxes
+/// of two rows do not touch.
 #[test]
-fn a_row_without_a_place_is_lettered_in_the_check_box_s_label() -> TestResult {
-    for preset in [Preset::Adwaita, Preset::Material3] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        assert!(CheckLook::of(&r)?.is_none(), "{preset:?} places no box");
+fn a_row_without_a_place_is_the_check_box_in_a_lists_row() -> TestResult {
+    let mut without = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if CheckLook::of(&r)?.is_some() {
+            continue;
+        }
+        without += 1;
         let words = "Show hidden files";
         let row = CheckRow::new(&r, words, true)?.on_toggle(|_| ());
-        let label = TextLine::new(&r, &r.checkbox.label(WidgetState::NONE), words);
-        let own = Checkbox::new(&r, label, Checked::On)?.on_toggle_maybe(Some(|_| ()));
-        let shot = |element: Element<'static, (), Theme, iced::Renderer>| -> Result<_, String> {
-            let mut window = Window::new(element, SIZE)?;
-            Ok((window.node.bounds(), window.shot(1.0)))
+        let label = || TextLine::new(&r, &r.checkbox.label(WidgetState::NONE), words);
+        let own = Checkbox::new(&r, label(), Checked::On)?.on_toggle_maybe(Some(|_| ()));
+        let size = Size::new(240.0, 80.0);
+        let got = Window::new(Element::from(row), size)?;
+        let want = Window::new(Element::from(own), size)?;
+        let (high, own_high) = (got.node.size().height, want.node.size().height);
+        assert_eq!(got.node.size().width, want.node.size().width, "{preset:?}");
+        let part = r.list.row(WidgetState::NONE);
+        let pad = crate::padding_with(&part, 0.0, Padding::new(AW_ROW_PADDING));
+        let least = part.min_size[1].unwrap_or_default();
+        assert_eq!(high, least.max(own_high + pad.y()), "{preset:?}");
+        assert!(high > own_high, "{preset:?}: the boxes would touch");
+        let parts = |window: &Window<'_>| -> Vec<Rectangle> {
+            (Layout::new(&window.node).children())
+                .map(|part| part.bounds())
+                .collect()
         };
-        let (got, want) = (shot(row.into())?, shot(own.into())?);
-        assert_eq!(got.0, want.0, "{preset:?}");
-        assert!(got.1 == want.1, "{preset:?}");
+        let (got, want) = (parts(&got), parts(&want));
+        assert_eq!(got.len(), 2, "{preset:?}: a box and a label");
+        for (got, want) in got.iter().zip(&want) {
+            assert_eq!(got.size(), want.size(), "{preset:?}");
+            assert_eq!(got.x, want.x, "{preset:?}");
+            let middle = pad.top + (high - pad.y()) / 2.0;
+            assert!(
+                (got.center_y() - middle).abs() <= 1.0,
+                "{preset:?}: {got:?}"
+            );
+        }
     }
+    assert!(without > 0, "a preset that places no box");
     Ok(())
 }
 

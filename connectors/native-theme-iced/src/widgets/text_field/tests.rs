@@ -621,6 +621,26 @@ fn icy(
     Ok(Element::new(change(input)))
 }
 
+/// Under a theme without a raster rule of its own a field's fill and line are
+/// iced's one quad: the field is drawn pixel for pixel as iced's own.
+#[test]
+fn a_fields_fill_and_line_are_iceds_one_quad() -> TestResult {
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            if r.layout.raster_rule.is_some() {
+                continue;
+            }
+            for scale in [1.0, 1.5] {
+                let ours = Window::new(ours(&r, "", |f| f)?, SIZE)?.shot(scale);
+                let icy = Window::new(icy(&r, "", |f| f)?, SIZE)?.shot(scale);
+                assert!(ours == icy, "{preset:?} {:?} at {scale}", context.scheme);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `element`, focused (its cursor at the end of its value), the graphemes
 /// `selected` selected, and redrawn now, drawn at `scale`.
 fn focused_shot(
@@ -1488,6 +1508,29 @@ fn click_lands_on_letter_after_scrolling() -> TestResult {
         window.operate(&mut text_operation::move_cursor_to_end(widget::Id::new(ID)));
         // Clicks this close are a double click to iced: wait one out.
         std::thread::sleep(Duration::from_millis(400));
+    }
+    Ok(())
+}
+
+/// A field without `on_input` takes no focus from a press, over all
+/// presets, and one with it does.
+#[test]
+fn a_press_on_a_disabled_field_gives_it_no_focus() -> TestResult {
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        for enabled in [true, false] {
+            let field: TextField<'_, (), iced::Renderer> = TextField::new(&r, "", "Text")?;
+            let field = if enabled {
+                field.on_input(|_| ())
+            } else {
+                field
+            };
+            let mut window = Window::new(field.width(120.0).into(), Size::new(200.0, 60.0))?;
+            let on = mouse::Cursor::Available(Point::new(40.0, 12.0));
+            let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+            let _ = window.event(press, on);
+            assert_eq!(window.holds_focus(), enabled, "{preset:?}");
+        }
     }
     Ok(())
 }

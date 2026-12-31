@@ -724,6 +724,38 @@ fn todays_track_keeps_its_shadows_spread() -> TestResult {
     Ok(())
 }
 
+/// Under no raster rule the track's fill and line are iced's one quad of its
+/// style, under every preset.
+#[test]
+fn todays_tracks_fill_and_line_are_iceds_one_quad() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let edge = Rectangle::new(Point::new(3.0, 3.0), Size::new(90.0, 30.0));
+    let mut seen = 0;
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let style = crate::styles::segmented_control(&r, false)?(&iced_core::Theme::Light);
+            let line = style.border;
+            if line.width == 0.0 || style.background == Some(line.color.into()) {
+                continue;
+            }
+            seen += 1;
+            let mut recorder = Recorder::default();
+            paint_part(&mut recorder, edge, &track_look(&style, track_spread(&r)));
+            let one = (recorder.0.iter())
+                .filter(|(quad, fill)| {
+                    quad.bounds == edge
+                        && (quad.border.width, quad.border.color) == (line.width, line.color)
+                        && Some(*fill) == style.background
+                })
+                .count();
+            assert_eq!(one, 1, "{preset:?} {:?}: {:?}", context.scheme, recorder.0);
+        }
+    }
+    assert!(seen > 0, "a preset lines the track");
+    Ok(())
+}
+
 /// A segment focused under kde-breeze keeps no focus through a theme that
 /// states no `button.interaction`.
 #[test]

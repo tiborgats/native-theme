@@ -384,8 +384,9 @@ where
 /// pressed and for a button that cannot step further, by the arrow's own
 /// fades. Where the theme leaves that colour unstated an arrow is in the
 /// field's text colour, `input.text(NONE).color`, and one that cannot step
-/// further in `input.text(DISABLED).color` faded by `input.disabled_opacity`
-/// where stated; the text colour handed down where the theme states none.
+/// further in `input.text(DISABLED).color`, faded by `input.disabled_opacity`
+/// where that is the one at rest; the text colour handed down where the
+/// theme states none.
 /// The buttons have no fill of their own. They stand in `input.step_column`
 /// where the theme states one, a long number cut where it starts, else in
 /// iced_aw's own places; from right to left that column stands at the

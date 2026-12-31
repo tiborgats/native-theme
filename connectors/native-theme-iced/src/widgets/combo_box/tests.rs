@@ -40,12 +40,12 @@ fn fruit() -> Vec<String> {
     ["Apple", "Banana", "Cherry"].map(str::to_owned).to_vec()
 }
 
-/// The combo box's state: the window's root, as iced's container keeps its
-/// content's state in its own tree.
+/// The combo box's state, under its ring's: the window's root, as iced's
+/// container keeps its content's state in its own tree.
 fn state<'t>(
     window: &'t Window<'_>,
 ) -> Option<&'t State<<iced::Renderer as text::Renderer>::Paragraph>> {
-    state_of(&window.tree)
+    window.tree.children.first().and_then(state_of)
 }
 
 fn is_open(window: &Window<'_>) -> bool {
@@ -160,6 +160,220 @@ fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
         .rings();
     assert_eq!(rings, drop_down_look(&unstated)?.rings);
     assert_ne!(rings.1, Some(ring));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a box holding the focus is drawn with
+/// its ring at the ring's place, after Tab and after a press, there but for
+/// a ring for keyboard focus only; without the focus it has none.
+#[test]
+fn a_focused_box_is_drawn_with_its_ring() -> TestResult {
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let mut ringed = 0;
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let made = || combo_box(&r, &options, "", &typed, &picked);
+            // A dark theme's ring may be as white as the window of a test.
+            let ground = r.colors.window.background.ok_or("no window colour")?;
+            let ground = crate::to_color(ground);
+            let (ring, key_ring) = made()?.field.rings();
+            let shown = ring.filter(|ring| !ring.keyboard_only);
+            for (how, want) in [("none", None), ("Tab", key_ring), ("a press", shown)] {
+                // The box as the window has it, and without its wrapper.
+                let bare: crate::widgets::text_field::tests::El<'_> = Element::new(made()?.built());
+                let mut shots = Vec::new();
+                let mut at = Rectangle::default();
+                for element in [made()?.into(), bare] {
+                    let element = iced_widget::container(element)
+                        .padding(20.0)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(move |_: &Theme| iced_widget::container::background(ground));
+                    let mut window = Window::new(element.into(), SIZE)?;
+                    at = field(&window).ok_or("no field")?;
+                    match how {
+                        "Tab" => {
+                            let _ = named(&mut window, key::Named::Tab);
+                            window
+                                .operate_chained(widget::operation::focusable::focus_next::<()>());
+                        }
+                        "a press" => {
+                            let _ = press(&mut window, at.center());
+                        }
+                        _ => {}
+                    }
+                    assert_eq!(window.holds_focus(), how != "none", "{preset:?} {how}");
+                    shots.push(shot(&mut window));
+                }
+                let [ours, bare] = shots.as_slice() else {
+                    return Err("two shots".into());
+                };
+                let quad = want.and_then(|ring| ring.quad(at)).map(|(quad, _)| quad);
+                let (from, to) = quad.map_or((at.x - 4.0, at.x + 4.0), |quad| {
+                    (quad.bounds.x, quad.bounds.x + quad.border.width)
+                });
+                let drawn = (from.floor() as i32..to.ceil() as i32).any(|x| {
+                    px(ours, x as f32, at.center_y()) != px(bare, x as f32, at.center_y())
+                });
+                assert_eq!(drawn, want.is_some(), "{preset:?} {how}: {quad:?}");
+                ringed += usize::from(drawn);
+            }
+        }
+    }
+    assert!(ringed > 0);
+    Ok(())
+}
+
+/// iced's own runtime over one element, as `iced_test`'s `Simulator` keeps
+/// it, its frames a second apart from the first and its operations run whole.
+struct Run<'a> {
+    ui: iced_test::runtime::UserInterface<'a, (), Theme, iced::Renderer>,
+    renderer: iced::Renderer,
+    cursor: mouse::Cursor,
+    now: Instant,
+}
+
+impl<'a> Run<'a> {
+    fn new(element: crate::widgets::text_field::tests::El<'a>) -> Result<Self, String> {
+        let mut renderer = crate::widgets::text_field::tests::renderer()?;
+        let cache = iced_test::runtime::user_interface::Cache::new();
+        let ui = iced_test::runtime::UserInterface::build(element, SIZE, cache, &mut renderer);
+        Ok(Self {
+            ui,
+            renderer,
+            cursor: mouse::Cursor::Unavailable,
+            now: Instant::now(),
+        })
+    }
+
+    fn event(&mut self, event: Event) {
+        let _ = self.ui.update(
+            &[event],
+            self.cursor,
+            &mut self.renderer,
+            &mut iced_core::clipboard::Null,
+            &mut Vec::new(),
+        );
+    }
+
+    fn key(&mut self, named: key::Named) {
+        self.event(key_event(keyboard::Key::Named(named), None, false));
+    }
+
+    fn click(&mut self, at: Point) {
+        self.cursor = mouse::Cursor::Available(at);
+        self.event(Event::Mouse(mouse::Event::CursorMoved { position: at }));
+        for event in iced_test::simulator::click() {
+            self.event(event);
+        }
+    }
+
+    fn operate(&mut self, operation: impl widget::Operation + 'static) {
+        let mut current: Box<dyn widget::Operation> = Box::new(operation);
+        loop {
+            self.ui.operate(&self.renderer, current.as_mut());
+            let widget::operation::Outcome::Chain(next) = current.finish() else {
+                break;
+            };
+            current = next;
+        }
+    }
+
+    fn found<S>(&mut self, selector: S) -> Option<Rectangle>
+    where
+        S: iced_test::Selector + Send,
+        S::Output: iced_test::selector::Bounded + Clone + Send,
+    {
+        use iced_test::selector::Bounded;
+        use widget::Operation;
+        let mut find = selector.find();
+        self.ui
+            .operate(&self.renderer, &mut widget::operation::black_box(&mut find));
+        match find.finish() {
+            widget::operation::Outcome::Some(Some(found)) => Some(found.bounds()),
+            _ => None,
+        }
+    }
+
+    fn shot(&mut self) -> Vec<u8> {
+        use iced_core::renderer::Headless;
+        for _ in 0..2 {
+            self.now += Duration::from_secs(1);
+            let frame = window::Event::RedrawRequested(self.now);
+            self.event(Event::Window(frame));
+        }
+        let style = renderer::Style {
+            text_color: Color::BLACK,
+        };
+        self.ui
+            .draw(&mut self.renderer, &Theme::Light, &style, self.cursor);
+        let physical = Size::new(SIZE.width as u32, SIZE.height as u32);
+        self.renderer.screenshot(physical, 1.0, Color::BLACK)
+    }
+}
+
+/// The ring of an editable box goes with its focus: under every preset,
+/// light and dark, focused by a press and by Tab, the box whose open list
+/// has a row taken with the mouse or with Enter, is left by Escape or by a
+/// press outside is drawn as after an operation, which asks it for its
+/// focus; where the theme states no `combo_box.interaction` a row taken
+/// gives the focus up, in the list's own events, which the box's ring does
+/// not see.
+#[test]
+fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let mut given_up = 0;
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let own_rule = r.combo_box.interaction.is_none();
+            for by_key in [false, true] {
+                for way in ["a row", "Enter", "Escape", "outside"] {
+                    let what = format!("{preset:?} {ctx:?}, by a key {by_key}: {way}");
+                    let ours = combo_box(&r, &options, "", &typed, &picked)?;
+                    let mut run = Run::new(framed(ours, None))?;
+                    let field = run.found(iced_test::selector::id(ID)).ok_or("no field")?;
+                    if by_key {
+                        run.key(key::Named::Tab);
+                        run.operate(widget::operation::focusable::focus_next::<()>());
+                    } else {
+                        run.click(field.center());
+                    }
+                    if !own_rule {
+                        run.key(key::Named::F4);
+                    }
+                    let _ = run.shot();
+                    let row = run.found("Banana").ok_or("no open list")?;
+                    let before = picked.borrow().len();
+                    match way {
+                        "a row" => run.click(row.center()),
+                        "Enter" => {
+                            run.key(key::Named::ArrowDown);
+                            run.key(key::Named::Enter);
+                        }
+                        "Escape" => run.key(key::Named::Escape),
+                        _ => run.click(Point::new(SIZE.width - 5.0, SIZE.height - 5.0)),
+                    }
+                    let taken = matches!(way, "a row" | "Enter");
+                    assert_eq!(picked.borrow().len() - before, usize::from(taken), "{what}");
+                    let left = run.shot();
+                    let held = run.found(iced_test::selector::is_focused()).is_some();
+                    if own_rule && taken {
+                        assert!(!held, "{what}: the focus given up");
+                        given_up += 1;
+                    }
+                    assert!(
+                        left == run.shot(),
+                        "{what}: the ring, the focus held: {held}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(given_up > 0);
     Ok(())
 }
 
@@ -807,6 +1021,9 @@ fn disabled() -> TestResult {
     let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
     let _ = send(&mut window, down, mouse::Cursor::Unavailable);
     assert!(!is_open(&window));
+    // Nor does a press on its text give it the focus.
+    let _ = press(&mut window, Point::new(at.x + 10.0, at.center_y()));
+    assert!(!window.holds_focus());
     Ok(())
 }
 

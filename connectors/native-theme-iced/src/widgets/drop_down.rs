@@ -22,7 +22,7 @@ use native_theme::{
 use super::appear::{Appear, Comings, overlay_index};
 use super::baseline::{Baseline, line_top};
 use super::mark::{MarkPaint, Turn, Written};
-use super::row::{Label, RowLook, paint_row};
+use super::row::{Label, RowLook, menu_row_height, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
@@ -114,6 +114,11 @@ pub(crate) struct ListLook {
     /// The first row's: `combo_box.first_row_padding` where stated, else
     /// [`Self::row_padding`] (K982).
     pub(crate) first_row_padding: Padding,
+    /// The height and the least height `menu.item(NONE)` states, where the
+    /// rows are the menu's; none in a list of its own.
+    pub(crate) row_size: [Option<f32>; 2],
+    /// The theme's text scale, above which a stated height grows.
+    pub(crate) text_scale: f32,
     /// The rows' text size, where stated.
     pub(crate) text_size: Option<f32>,
     /// The rows' text line, where stated ([`crate::stated_line`]).
@@ -638,7 +643,8 @@ pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
 /// none, as wide as its widest row; rows `menu.item(q)`
 /// ([`in_panel_corners`]), their text
-/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s, on each side it
+/// `menu.item_label(q)`, their height `menu.item(NONE)`'s
+/// ([`menu_row_height`]), their padding `menu.item(NONE)`'s, on each side it
 /// does not state the field's ([`DropDownLook::padding`]), which iced's
 /// `PickList` hands its menu. The first row's padding
 /// `combo_box.first_row_padding` where stated (K982), else the rows'.
@@ -704,6 +710,12 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     } else {
         r.menu.item_label(WidgetState::NONE)
     };
+    let row_size = if stated {
+        [None; 2]
+    } else {
+        let item = r.menu.item(WidgetState::NONE);
+        [item.max_size[1], item.min_size[1]].map(|h| h.filter(|h| h.is_finite()))
+    };
     Ok(ListLook {
         padding: padding_inside(&panel, Padding::new(line)),
         inner_radius: (look.radius() - line).max(0.0),
@@ -715,6 +727,8 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         ],
         row_padding,
         first_row_padding,
+        row_size,
+        text_scale: r.context.text_scale,
         text_size: text_size(&label),
         text_line: crate::stated_line(&label),
         baseline: Baseline::of(r, &label),
@@ -838,18 +852,24 @@ impl DropDownLook {
     }
 
     /// A list row's height for text `size` large: its line box
-    /// ([`Self::row_line`]) and the row padding above and below.
+    /// ([`Self::row_line`]) and the row padding above and below, a menu's
+    /// row as high as the menu's ([`menu_row_height`]).
     pub(crate) fn row_height(&self, size: f32) -> f32 {
-        self.row_line(size) + self.list.row_padding.top + self.list.row_padding.bottom
+        self.padded_height(size, &self.list.row_padding)
+    }
+
+    /// [`Self::row_height`] of a row padded by `pad`.
+    fn padded_height(&self, size: f32, pad: &Padding) -> f32 {
+        let content = self.row_line(size) + pad.top + pad.bottom;
+        menu_row_height(self.list.row_size, content, self.list.text_scale)
     }
 
     /// The heights of the list's rows of text `size` large: the first
     /// [`ListLook::first_row_padding`] round its line box, every other
     /// [`Self::row_height`].
     fn row_heights(&self, size: f32) -> RowHeights {
-        let first = &self.list.first_row_padding;
         RowHeights {
-            first: self.row_line(size) + first.top + first.bottom,
+            first: self.padded_height(size, &self.list.first_row_padding),
             row: self.row_height(size),
         }
     }
@@ -1116,6 +1136,21 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         self.heights.at(point.y - bounds.y, self.texts.len())
     }
 
+    /// [`row_text_padding`] of row `index`, its line in the middle of a row
+    /// of the height the menu states.
+    fn centred(&self, index: usize) -> Padding {
+        let pad = row_text_padding(self.look, self.colour_rows, index);
+        if self.look.row_size == [None; 2] {
+            return pad;
+        }
+        let spare = self.heights.height(index) - self.line - pad.top - pad.bottom;
+        Padding {
+            top: pad.top + spare / 2.0,
+            bottom: pad.bottom + spare / 2.0,
+            ..pad
+        }
+    }
+
     /// The look of row `index`, the pointer over it or not.
     fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
         let current = self.current.get() == Some(index);
@@ -1275,7 +1310,7 @@ where
             ..frame
         };
         for (index, label) in self.labels.iter().enumerate() {
-            let pad = row_text_padding(self.look, self.colour_rows, index);
+            let pad = self.centred(index);
             let row = Rectangle {
                 x: bounds.x,
                 y: bounds.y + self.heights.top(index),
@@ -2390,8 +2425,15 @@ where
             } else if qt.is_none() {
                 *qt = Some(bounding::text_width(plain.raw(), scale));
             }
-            widest = widest.max(plain.min_width());
-            widest_qt = widest_qt.max(qt.flatten().unwrap_or_else(|| plain.min_width()));
+            // In a face Qt's measure cannot be read from, whole pixels all
+            // the same: the list, a popup on whole pixels, ends where the
+            // field does.
+            let own = match self.look.whole_pixels {
+                true => plain.min_width().ceil(),
+                false => plain.min_width(),
+            };
+            widest = widest.max(own);
+            widest_qt = widest_qt.max(qt.flatten().unwrap_or(own));
         }
         let [min_width, min_height] = self.look.min;
         let leading = if self.look.rtl { pad.right } else { pad.left };

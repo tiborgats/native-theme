@@ -11,7 +11,7 @@ use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
 use crate::widgets::list::tests::{
-    assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, wait_of,
+    assert_dimmed_once, clicked_in_turn, dimming, press_at, release_at, unstated_disabled, wait_of,
 };
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
@@ -196,9 +196,122 @@ fn the_side_bar_draws_one_line_on_its_content_edge() -> TestResult {
     Ok(())
 }
 
+/// Under every preset, light and dark, in both reading directions, at rest,
+/// focused, hovered and disabled, a line stated for every side alike, the
+/// preset's own or a patch's, is drawn on the edge towards the content
+/// alone, and one stated by sides as stated; the rows keep the room of the
+/// line as stated on every side.
+#[test]
+fn a_line_stated_for_every_side_alike_is_drawn_on_the_contents_edge() -> TestResult {
+    let black = native_theme::Color::BLACK;
+    let wide = |width| StrokeSide {
+        width,
+        paint: Paint::Solid(black),
+    };
+    let align = native_theme::StrokeAlign::default();
+    let by_sides = Stroke::sides(wide(1.0), wide(2.0), wide(3.0), wide(4.0), align);
+    let mut uniform = 0;
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let own = native_theme::Theme::preset(*preset)
+                    .resolve(&context.clone().with_direction(direction));
+                let patched = |stroke: Stroke| {
+                    let mut r = own.clone();
+                    let panel = native_theme::PartPatch::new().stroke(stroke);
+                    r.apply_patch(
+                        &native_theme::ThemePatch::new()
+                            .sidebar(native_theme::SidebarRule::new().container(panel)),
+                    );
+                    r
+                };
+                for (named, r) in [
+                    ("its own", own.clone()),
+                    ("a uniform", patched(Stroke::uniform(2.0, black))),
+                    ("a sided", patched(by_sides.clone())),
+                ] {
+                    let what = format!("{preset:?} {:?} {direction:?}, {named}", r.context.scheme);
+                    let rest = r.sidebar.container(WidgetState::NONE);
+                    let stated = crate::paint::Look::of(&rest, "sidebar.container(NONE)", None)?
+                        .line_sides();
+                    let drawn = match (&rest.stroke, direction) {
+                        (Stroke::Uniform { width, .. }, Direction::Rtl) => [0.0, 0.0, 0.0, *width],
+                        (Stroke::Uniform { width, .. }, _) => [0.0, *width, 0.0, 0.0],
+                        _ => stated,
+                    };
+                    if drawn != stated && named == "its own" {
+                        uniform += 1;
+                    }
+                    let mut inset = stated;
+                    for (side, pad) in inset.iter_mut().zip(crate::padding_of(&rest)) {
+                        *side += pad.unwrap_or_default();
+                    }
+                    for enabled in [true, false] {
+                        let look = side_bar_look(&r, enabled)?.view;
+                        for state in &look.frame.looks {
+                            assert_eq!(state.line_sides(), drawn, "{what}, enabled {enabled}");
+                        }
+                        assert_eq!(
+                            look.inset, inset,
+                            "{what}, enabled {enabled}: the rows' room"
+                        );
+                    }
+                    let (window, _) = three(&r, 0)?;
+                    let (bar, rows) = nodes(&window);
+                    let first = rows.first().ok_or("no row")?.bounds();
+                    let [top, right, _, left] = inset;
+                    assert!(
+                        (first.y - bar.y - top).abs() < 0.01
+                            && (first.x - bar.x - left).abs() < 0.01
+                            && (bar.x + bar.width - first.x - first.width - right).abs() < 0.01,
+                        "{what}: the first row at {first:?} in {bar:?}, inset {inset:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(uniform > 0, "no preset states a line for every side alike");
+    Ok(())
+}
+
+/// adwaita's side bar, whose line the theme states for every side alike,
+/// paints it on the edge towards the content, the right one, the left one
+/// from right to left, and its own fill on the other three.
+#[test]
+fn a_line_stated_for_every_side_alike_is_painted_on_one_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let (mut window, _) = three(&r, 0)?;
+        let (bar, _) = nodes(&window);
+        let shot = window.shot(1.0);
+        let (right, bottom) = (bar.x + bar.width - 1.0, bar.y + bar.height - 1.0);
+        let (edge, other) = match direction {
+            Direction::Rtl => (bar.x, right),
+            _ => (right, bar.x),
+        };
+        // Two pixels in from the bottom, under the rows and clear of the line.
+        let fill = px(&window, &shot, bar.center_x(), bottom - 2.0);
+        assert!(fill.is_some(), "{direction:?}: no fill");
+        assert_ne!(
+            px(&window, &shot, edge, bar.center_y()),
+            fill,
+            "{direction:?}: the line"
+        );
+        for (x, y, side) in [
+            (other, bar.center_y(), "other side"),
+            (bar.center_x(), bar.y, "top"),
+            (bar.center_x(), bottom, "bottom"),
+        ] {
+            assert_eq!(px(&window, &shot, x, y), fill, "{direction:?}: the {side}");
+        }
+    }
+    Ok(())
+}
+
 /// The side bar's frame and its rows' boxes are rounded by the corners the
 /// theme states (backlog 3606, the receiver iced round 47 left untraced):
-/// kde-breeze with `sidebar.container` grey, lined black all round and 12
+/// kde-breeze with `sidebar.container` grey, lined black on each side and 12
 /// round, and `sidebar.item` 8 round, the middle row chosen. Over white,
 /// the frame's corner pixel is white and its left edge black halfway down;
 /// the chosen row's box, away from the frame's corners, holds its fill in
@@ -206,12 +319,14 @@ fn the_side_bar_draws_one_line_on_its_content_edge() -> TestResult {
 #[test]
 fn the_side_bars_frame_and_rows_are_rounded_as_stated() -> TestResult {
     let grey = native_theme::Color::rgb(0.5, 0.5, 0.5);
+    let line = || StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(native_theme::Color::BLACK),
+    };
+    let align = native_theme::StrokeAlign::default();
     let frame = native_theme::PartPatch::new()
-        .fill(native_theme::Paint::solid(grey))
-        .stroke(native_theme::Stroke::uniform(
-            1.0,
-            native_theme::Color::BLACK,
-        ))
+        .fill(Paint::solid(grey))
+        .stroke(Stroke::sides(line(), line(), line(), line(), align))
         .corners(native_theme::Corners::uniform(12.0));
     let item = native_theme::PartPatch::new().corners(native_theme::Corners::uniform(8.0));
     let r = native_theme::Theme::preset(Preset::KdeBreeze)
@@ -1204,12 +1319,19 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                 if disabled {
                     flags |= WidgetState::DISABLED;
                 }
+                let label = |state| r.sidebar.item_label(state);
+                let ground = r.sidebar.container(WidgetState::DISABLED);
+                let layers = |state| [ground.clone(), r.sidebar.item(state)];
+                let own = unstated_disabled(&r, dim, label)
+                    .filter(|_| !crate::styles::keeps_chosen_label(&r, flags, layers));
                 let dim = dim.filter(|_| disabled);
                 let [label, icon] = parts.as_slice() else {
                     return Err("no label or icon".into());
                 };
-                let color =
-                    crate::text_color_of(&r.sidebar.item_label(flags)).ok_or("no label colour")?;
+                let color = own
+                    .filter(|_| disabled)
+                    .or_else(|| crate::text_color_of(&r.sidebar.item_label(flags)))
+                    .ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
                 assert_dimmed_once(drawn, text, (color, dim), &format!("{what}: label"))?;
@@ -1243,8 +1365,16 @@ fn a_disabled_side_bars_header_is_dimmed_once() -> TestResult {
             if !enabled {
                 flags |= WidgetState::DISABLED;
             }
-            let color = crate::text_color_of(&r.sidebar.section_header(flags))
-                .or_else(|| crate::text_color_of(&r.sidebar.item_label(flags)))
+            let label = |state| {
+                let own = r.sidebar.section_header(state);
+                match crate::text_color_of(&own) {
+                    Some(_) => own,
+                    None => r.sidebar.item_label(state),
+                }
+            };
+            let color = unstated_disabled(&r, dim, label)
+                .filter(|_| !enabled)
+                .or_else(|| crate::text_color_of(&label(flags)))
                 .ok_or("no header colour")?;
             let dim = dim.filter(|_| !enabled);
             let what = format!("{what}, the side bar enabled {enabled}: its header");

@@ -22,7 +22,9 @@ use native_theme::{
     StyleQuery, WidgetState, scrollbar_thumb_line_states,
 };
 
-use super::row::{at_a_frames_corner, fill_inside, over_the_parts, paint_inside, part_opacity};
+use super::row::{
+    at_a_frames_corner, fill_inside, over_the_parts, paint_inside, part_opacity, pointed,
+};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
@@ -337,7 +339,8 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 
 /// The [`ScrollLook`] of `r` in the view `view` says: `view` is read for
 /// `UNFOCUSED_VIEW`, as `styles::scrollable` reads it, and for `DISABLED`,
-/// which every part of a disabled view's bars is asked with. Each bar's
+/// which every part of a disabled view's bars is asked with ([`pointed`] by
+/// `scrollbar.interaction`). Each bar's
 /// groove is `scrollbar.track(NONE)` asked with its orientation, its line
 /// drawn on the sides the theme states (KDE: the inner edge); its handle
 /// `scrollbar.thumb` with the orientation and the view, off the bar, on the
@@ -399,7 +402,7 @@ fn scroll_look_with(
         [iced.border, iced.scroller.border].map(|border| border.radius.top_left);
     let bar = |orientation: Orientation| -> Mapped<BarLook> {
         let along = |flags: WidgetState| StyleQuery::new(flags).orientation(orientation);
-        let q = |flags: WidgetState| along(always | flags);
+        let q = |flags: WidgetState| along(pointed(always | flags, s.interaction.is_some()));
         let vertical = orientation == Orientation::Vertical;
         let across = |[width, height]: [Option<f32>; 2]| if vertical { width } else { height };
         let track = s.track(q(WidgetState::NONE));

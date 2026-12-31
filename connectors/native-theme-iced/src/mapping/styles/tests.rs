@@ -2070,16 +2070,22 @@ fn a_track_with_no_stroke_and_no_separator_fill_has_no_separator_line() -> TestR
 }
 
 /// A segmented control whose theme states no disabled opacity is drawn
-/// disabled in the colours it states.
+/// disabled in the colours it states, but for its labels, which tell it from
+/// an enabled one, the chosen one's aside where `colors.disabled_text` could
+/// hardly be read on its fill.
 #[test]
 fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResult {
     use iced_widget::button::Status;
     for (preset, mut r) in every_preset() {
         r.segmented_control.disabled_opacity = None;
         let theme = to_theme(&r)?;
+        let [off, on] = [true, false].map(|disabled| super::segmented_control(&r, disabled));
+        let (off, on) = (off?(&theme), on?(&theme));
+        assert_ne!(off.text_color, on.text_color, "{preset:?}");
+        let text_color = on.text_color;
         assert_eq!(
-            super::segmented_control(&r, true)?(&theme),
-            super::segmented_control(&r, false)?(&theme),
+            iced_widget::container::Style { text_color, ..off },
+            on,
             "{preset:?}"
         );
         assert_eq!(
@@ -2093,7 +2099,16 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
             let disabled = segment(&theme, Status::Disabled);
             let active = segment(&theme, Status::Active);
             assert_eq!(disabled.background, active.background, "{preset:?}");
-            assert_eq!(disabled.text_color, active.text_color, "{preset:?}");
+            let s = &r.segmented_control;
+            let (chosen, off) = (WidgetState::SELECTED, WidgetState::DISABLED);
+            let track = s.track(WidgetState::NONE);
+            let keeps = super::keeps_chosen_label(&r, chosen, |q| [track.clone(), s.segment(q)]);
+            if selected && keeps {
+                let stated = crate::text_color_of(&s.label(chosen | off));
+                assert_eq!(Some(disabled.text_color), stated, "{preset:?}");
+            } else {
+                assert_ne!(disabled.text_color, active.text_color, "{preset:?}");
+            }
         }
     }
     Ok(())
@@ -3846,7 +3861,11 @@ fn an_expander_keeps_iceds_own_per_property() -> TestResult {
         };
         let stated_frame = expander_frame_from(&x)(&theme);
 
-        let s = ExpanderSource { label: None, ..x };
+        let s = ExpanderSource {
+            label: None,
+            disabled_label: None,
+            ..x
+        };
         for status in [Status::Active, Status::Disabled] {
             assert_eq!(
                 expander_from(&s)(&theme, status).text_color,
@@ -4158,8 +4177,9 @@ fn badge_style_for_every_kind() -> TestResult {
 }
 
 /// Where the theme states no group box and no badge, as every preset but
-/// kde-breeze does, the frame and the badge are `iced_aw`'s own in every
-/// status.
+/// kde-breeze does, the frame is `iced_aw`'s own, and the badge of each kind
+/// `iced_aw`'s own of that kind in every status, under the pointer as at
+/// rest: no two kinds are alike.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn every_function_with_the_parts_unstated() -> TestResult {
@@ -4181,9 +4201,33 @@ fn every_function_with_the_parts_unstated() -> TestResult {
             "{preset:?}"
         );
         for status in AW_STATUSES {
-            let ours = super::aw::badge(&r, StatusKind::Error)?(&theme, status);
-            let own = iced_aw::style::badge::primary(&theme, status);
-            assert_eq!(format!("{ours:?}"), format!("{own:?}"), "{preset:?}");
+            use iced_aw::style::{Status, badge};
+            let at_rest = match status {
+                Status::Hovered => Status::Active,
+                status => status,
+            };
+            let mut fills = Vec::new();
+            for (kind, own) in [
+                (
+                    StatusKind::Error,
+                    badge::danger as fn(&iced_core::Theme, Status) -> badge::Style,
+                ),
+                (StatusKind::Warning, badge::warning),
+                (StatusKind::Success, badge::success),
+                (StatusKind::Information, badge::info),
+            ] {
+                let ours = super::aw::badge(&r, kind)?(&theme, status);
+                let own = own(&theme, at_rest);
+                assert_eq!(
+                    format!("{ours:?}"),
+                    format!("{own:?}"),
+                    "{preset:?} {kind:?}"
+                );
+                fills.push(format!("{:?}", ours.background));
+            }
+            fills.sort();
+            fills.dedup();
+            assert_eq!(fills.len(), 4, "{preset:?} {status:?}: each kind its own");
         }
     }
     assert!(unstated > 0);
@@ -4931,19 +4975,78 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
                     &mut fills,
                 );
                 // The label at rest: the role's foreground where the theme
-                // states one, else iced's own (1005).
-                let label = unstated(
-                    super::super::status_text(&r, kind).unwrap_or(own_rest.text_color),
-                    own_rest.text_color,
-                    own.text_color,
-                    &mut labels,
-                );
+                // states one, else the text iced pairs with the state's fill.
+                let stated = super::super::status_text(&r, kind);
+                let label = match (stated, fill) {
+                    (None, Some(Background::Color(fill))) if fill != to_color(role.fill) => {
+                        iced_core::theme::palette::Pair::new(fill, theme.palette().text).text
+                    }
+                    _ => unstated(
+                        stated.unwrap_or(own_rest.text_color),
+                        own_rest.text_color,
+                        own.text_color,
+                        &mut labels,
+                    ),
+                };
                 assert_eq!(got.background, fill, "{preset:?} {what} {status:?}");
                 assert_eq!(got.text_color, label, "{preset:?} {what} {status:?}");
             }
         }
     }
     assert!(fills > 0, "no class button shows iced's hovered change");
+    Ok(())
+}
+
+/// Over all presets, light and dark, the letters of a danger, warning or
+/// success button in each state are told from its fill as well as at rest,
+/// or as well as the text iced's own palette pairs with that fill.
+#[test]
+fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
+    use iced_widget::button::{Status, Style};
+    let contrast = |style: &Style| match style.background {
+        Some(Background::Color(fill)) => Some(fill.relative_contrast(style.text_color)),
+        _ => None,
+    };
+    for preset in native_theme::Preset::ALL {
+        for context in [
+            native_theme::ThemeContext::light(),
+            native_theme::ThemeContext::dark(),
+        ] {
+            let r = native_theme::Theme::preset(*preset).resolve(&context);
+            let theme = to_theme(&r)?;
+            let danger = super::button_danger(&r)?;
+            let success = super::button_success(&r)?;
+            let warning = super::button_warning(&r)?;
+            for (what, kind, ours) in [
+                (
+                    "danger",
+                    StatusKind::Error,
+                    &danger as &dyn Fn(&iced_core::theme::Theme, Status) -> Style,
+                ),
+                ("success", StatusKind::Success, &success),
+                ("warning", StatusKind::Warning, &warning),
+            ] {
+                if super::super::status_text(&r, kind).is_some() {
+                    continue;
+                }
+                let rest = contrast(&ours(&theme, Status::Active)).ok_or("no fill")?;
+                for status in [Status::Hovered, Status::Pressed] {
+                    let style = ours(&theme, status);
+                    let got = contrast(&style).ok_or("no fill")?;
+                    let Some(Background::Color(fill)) = style.background else {
+                        continue;
+                    };
+                    let iced = iced_core::theme::palette::Pair::new(fill, theme.palette().text);
+                    let least = rest.min(fill.relative_contrast(iced.text));
+                    assert!(
+                        got >= least - 0.01,
+                        "{preset:?} {:?} {what} {status:?}: {got}, at rest {rest}",
+                        context.scheme
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -5831,6 +5934,49 @@ fn status_classes_take_the_role() -> TestResult {
         assert_eq!(bar.background, plain_bar.background, "{role:?}");
         assert_eq!(bar.border, plain_bar.border, "{role:?}");
     }
+    Ok(())
+}
+
+/// The filled part of a status bar can be told from its groove under every
+/// preset, light and dark, in every role: as drawn on the window, a channel
+/// of the two is a tenth of its range apart at least.
+#[test]
+fn a_status_bars_filled_part_shows_on_its_groove() -> TestResult {
+    use super::StatusRole;
+    let mut wrong = Vec::new();
+    for preset in Preset::ALL {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(*preset).resolve(&ctx);
+            let theme = to_theme(&r)?;
+            let window = to_color(r.colors.window.background.ok_or("no window colour")?);
+            for role in [
+                StatusRole::Accent,
+                StatusRole::Secondary,
+                StatusRole::Success,
+                StatusRole::Warning,
+                StatusRole::Danger,
+            ] {
+                let bar = super::progress_bar_status(&r, role)?(&theme);
+                let (Background::Color(fill), Background::Color(groove)) =
+                    (bar.bar, bar.background)
+                else {
+                    return Err(format!("{preset:?} {scheme} {role:?}: a gradient").into());
+                };
+                let groove = super::composite_over(groove, window);
+                let fill = super::composite_over(fill, groove);
+                let apart = [fill.r - groove.r, fill.g - groove.g, fill.b - groove.b];
+                if apart.iter().all(|apart| apart.abs() < 0.1) {
+                    wrong.push(format!(
+                        "{preset:?} {scheme} {role:?}: {fill:?} on {groove:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 

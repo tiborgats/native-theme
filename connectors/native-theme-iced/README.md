@@ -166,6 +166,9 @@ iced's own class's, no line and corners of 2, where the theme states them
 not; the accent's and the secondary role's box is iced's own class's, as
 no part of the model is theirs; it returns `Unmapped` for a line or
 corners iced cannot draw.
+`progress_bar_status`'s fill is the window's text colour where the theme has
+the groove in the role's own (`Secondary`'s under `adwaita`), which would
+leave the bar looking empty.
 `button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
 
@@ -252,7 +255,8 @@ let controls: Column<'_, Message> = column![
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
-  iced's own check glyph. Where the theme states `button.interaction`
+  iced's own check glyph and, for a mixed box, Lucide's `minus`. Where the
+  theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,
   at the release, the control drawn pressed while the key is held and let
@@ -557,7 +561,8 @@ let controls: Column<'_, Message> = column![
   `iced_aw`'s `LabeledFrame` with the group box's line and its width, its
   corners square (it draws the line as five thin quads, each rounded by no
   more than half its width), and its `SlideBar`, which has no style, with the
-  slider's groove.
+  slider's groove, without `iced_aw`'s own black line where the theme states
+  none for it; a line the application gives the bar stays there.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -618,7 +623,9 @@ let controls: Column<'_, Message> = column![
   not close: no preset states a tab's close button;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
-  `sidebar.*` states them: the panel's fill and its line, each row in its
+  `sidebar.*` states them: the panel's fill and its line, on the edge
+  towards the content alone where the theme states it for every side alike
+  and on the sides stated where it states them one by one, each row in its
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
@@ -751,12 +758,17 @@ let controls: Column<'_, Message> = column![
   them too, move its current cell along the rows, wrapping round, and
   choose its row (K271, K274), passing over a disabled row's cells; a wrap
   onto a disabled row leaves Tab to what is round the table (K275, K277).
+  The pointer lights a table's one cell under it where the theme states
+  `list.interaction` (`kde-breeze`, K217), else all a press there selects,
+  its row or its column, and nothing in a table that selects nothing.
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
   keeps the view's ground, with no line of its own, its parts asked with
   `DISABLED`, never `SELECTED`, `HOVER` under the pointer (a table's on
-  the hovered cell alone), the grid round it the view's (K275); a press on it chooses
+  the hovered cell alone) where the theme states how the view behaves
+  (`list.interaction`, `sidebar.interaction`: `kde-breeze`) and none
+  elsewhere, the grid round it the view's (K275); a press on it chooses
   nothing and keeps the current row; Up and Down pass over it, and Home,
   End, the page keys and a table's Control with Home and End stop at the
   nearest row not disabled short of their target (K274, K275; see Limits).
@@ -816,7 +828,8 @@ let controls: Column<'_, Message> = column![
   the box toggles the check without pressing the row (K1007). Where the
   theme places no box (every bundled preset but kde-breeze, and right to left
   under it, not measured), a `widgets::Checkbox` labelled by the text in
-  `checkbox.label`'s font, size and line.
+  `checkbox.label`'s font, size and line, as high as a `List`'s row, a
+  click anywhere on it toggling the box.
 - `widgets::Table` (`Column`, `Sort`) — a table view as `list.*` states it
   for a table: the frame as `List`'s; the column headers in `list.header`
   by state (`SELECTED` over a selected row), their bottom line, a
@@ -831,7 +844,11 @@ let controls: Column<'_, Message> = column![
   `list.header_min_section_size` where stated (kde-breeze, K1117, K1146);
   the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
-  size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
+  size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by
+  `list.ascending_arrow_up`; where the theme leaves that unstated (every
+  bundled preset but kde-breeze) the widget draws an arrow of its own, the
+  chevron and the size a drop-down's falls back to, in the title's colour, up
+  for ascending and down for descending;
   the cells highlighted one by one, square, the grid in `list.grid_color`
   where `list.grid_shown`, `list.grid_width` wide (else
   `separator.thickness`; where the theme states neither, the line between two
@@ -859,9 +876,19 @@ let controls: Column<'_, Message> = column![
   columns that fill the view end at its edge.
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
-  drawn as the theme states it with `DISABLED`, the chosen and the hovered
-  row or tab too; the view takes no press, no key and no turn of the wheel,
-  and is no Tab stop, nor is a control in it.
+  drawn as the theme states it with `DISABLED`, the chosen row or tab too,
+  what is under the pointer with `HOVER` only where the theme states how it
+  behaves (`list.interaction`, `sidebar.interaction`,
+  `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
+  view takes no press, no key and no turn of the wheel, and is no Tab stop,
+  nor is a control in it. A label a theme letters
+  disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
+  is 1 (`material-3`, `windows-11`, the macOS presets) it takes
+  `colors.disabled_text`, an icon of one colour beside it too; so does an
+  expander's title and a segment's label. A chosen row, tab, cell or segment
+  keeps its selected label where the disabled text could hardly be read on
+  its fill (the macOS presets' accent fills, and `macos-monterey`'s grey
+  ones in dark).
 - `pick_list_handle` — draws the platform's open chevron handle.
 - `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
   between its panes, `splitter.divider_width` wide in
@@ -1398,6 +1425,8 @@ A `Badge` takes its fill, line, corners and label colour from
 the line under kde-breeze, where `Badge::padding` takes one number for all
 four sides: wrap the label in a padded container) and its label's font are the
 application's. The pill is a badge's of one line: the style is told no height.
+Where the theme states no badge (every bundled preset but `kde-breeze`) it is
+`iced_aw`'s own of the kind: `badge::info`, `success`, `warning`, `danger`.
 The pickers draw their arrows and the marks of their buttons in `iced_aw`'s own
 font, which the application loads: `.font(iced_aw::ICED_AW_FONT_BYTES)` on its
 `iced::application`. `widgets::date_picker(r, picker)` lays a `DatePicker` by
@@ -1903,9 +1932,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   more); and a part's line inside its box whatever its `StrokeAlign`, over a
   fill that is a shape of its own and ends where the alignment says: under
   the whole line, at its centre line or at its inner edge.
-  `widgets::Button` and `widgets::TextField`, which draw their style
-  function's answer, end it under an opaque line where the theme's part
-  lays the line at that state (kde-breeze's button and field at the centre
+  `widgets::Button`, `widgets::TextField`, the track of a segmented control
+  whose theme states no `segment_gap` and a menu's panel draw their style
+  function's answer. Where the theme states no `layout.raster_rule` (every
+  bundled preset but kde-breeze) that is iced's one quad of a fill and a
+  border, and the fill ends where iced ends it: at the line's inner edge on
+  `wgpu` and under the whole line on `tiny-skia`. There a translucent line,
+  whose colour holds the fill already, is laid over the fill twice, as in
+  iced's own button of the same style. Under Qt's raster rule they end the
+  fill under an opaque line where the theme's part lays the line at that
+  state (kde-breeze's button and field at the centre
   line, K215), and at a translucent
   line's inner edge; a style function of the application's own, with no
   part of the theme behind it, is filled under the whole of an opaque line.
@@ -1915,7 +1951,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   expander's header draw no line. The other parts end their fill where iced
   does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextArea`
   and the number field among them, at the line's inner edge on `wgpu` and under
-  the whole line on `tiny-skia`. Under an opaque line that shows
+  the whole line on `tiny-skia`. Under kde-breeze's opaque lines that shows
   on the pixels the line covers partly, the rim of a round corner, where
   Breeze shows what lies behind the part (kde-more.md K215). With the fill
   under the whole line a button is up to 20 steps of 255 off on 56 pixels,
@@ -2048,8 +2084,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `widgets::Radio` (and `styles::checkbox`, `styles::radio` and
   the `radio` helper keep iced's own look for those). iced has no mark for a
   mixed box: where the theme states no `marks.mixed` (all but
-  `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
-  mixed state's fill and line. iced's button tells its content no status,
+  `kde-breeze`), a mixed `widgets::Checkbox` draws Lucide's `minus`, the
+  mark of gpui-component's, at the share of the box iced's check takes, and
+  on the checked box where the theme states no mixed one either
+  (`material-3`, the macOS presets).
+  iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
   `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
   but keeps the field private, so `number_arrows` paints its arrows at the
@@ -2359,15 +2398,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   larger under the pointer, and the names as text, with no line under the
   pointer and no fill pressed (`toolbar.button`) and the arrows not
   lightened (`toolbar.button_icon`); its style has no field for them. A
-  picker's OK and Cancel are
-  iced's own primary buttons and the colour picker's text is in iced's own
+  picker's OK and Cancel are iced's own primary buttons, always drawn in
+  iced's disabled look though they work (`iced_aw` makes them anew for each
+  frame, and iced draws a button that has had no event yet so), and the
+  colour picker's text is in iced's own
   palette: neither takes a style. No picker's style has a shadow, so
   `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
   by its own keys keeps `iced_aw`'s mark; and the colour and the time picker
   take no text size: theirs is the application's default one. The colour
   picker's bars, saturation and hue areas and the clock's hand, dots and
   chosen number (on its fill in iced's palette's strong primary) are
-  `iced_aw`'s own: no part of the theme's model is theirs.
+  `iced_aw`'s own: no part of the theme's model is theirs. None of the date,
+  the time and the colour picker closes on Escape: `iced_aw`'s overlays take
+  no such key.
   - A press on a blank part of a shown picker goes through to what lies under
     it: give the element the picker is wrapped round, and what it covers, no
     message while it is shown.
@@ -2381,6 +2424,31 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   KDE has no clock face: its time picker is two number fields, which an
   application builds from two `widgets::NumberField`s. `SlideBar` has no style and no status: it looks
   the same at rest, under the pointer and held.
+- **An operation over an open menu bar:** `iced_aw` 0.14.1's `MenuBar`
+  looks, for an operation, into every submenu of its open menu, one never
+  opened yet too, which ends the application with an index out of bounds.
+  Under `window_scale`, and in a bar of `widgets::menu`, an operation does
+  not go into the submenus: it reaches the open menu's own rows and no
+  submenu's, opened or not. Without either, an application that runs one
+  (`iced::widget::operation::focus_next()` on Tab) while a `MenuBar` of its
+  own is open meets the fault: leave the operation out while a menu is
+  open, or put the window in `window_scale`.
+- **An operation over an open context menu:** `iced_aw` 0.14.1's
+  `ContextMenu` takes, while its menu is open, an operation through the
+  menu's content with the layout of the widget under it, which ends the
+  application where the content nests deeper than that widget. Under
+  `window_scale`, in this crate's widgets and in `widgets::menu::context`
+  an operation goes through the widget under the menu instead, and through
+  the menu's content where the menu stands. While a `ContextMenu` stands
+  open inside another overlay (a `MenuBar`'s row, a `DropDown`'s list,
+  another `ContextMenu`'s content), an operation under `window_scale`
+  leaves the window's overlays out and goes through the window's own
+  widgets alone. Without them an application's own operation meets the
+  fault: leave it out while such a menu is open. A `ContextMenu` its
+  `open(true)` holds open meets it with them too, and `window_scale` runs
+  operations of its own, at each key press among others: under
+  `window_scale` leave `open(true)` out, and let the right press open the
+  menu.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
   own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel

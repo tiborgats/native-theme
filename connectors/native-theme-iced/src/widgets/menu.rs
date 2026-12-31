@@ -43,7 +43,7 @@ use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
 use super::mnemonic::mnemonic_key;
-use super::row::{Dim, part_opacity};
+use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
@@ -967,19 +967,11 @@ impl MenuLook {
         ([above, bottom], lead)
     }
 
-    /// The row's height for a line `line` tall: `menu.item(NONE)`'s
-    /// height, exact at a text scale of 1 or less and grown above it to
-    /// hold the line and the padding; else at least its least height,
-    /// grown to the line and padding; else the line and padding.
+    /// The row's height for a line `line` tall, the line and the padding its
+    /// content ([`menu_row_height`]).
     fn row_height(&self, line: f32) -> f32 {
         let content = line + self.padding.top + self.padding.bottom;
-        let scale = self.text_scale;
-        match self.height {
-            [Some(h), _] if scale.is_finite() && scale > 1.0 => h.max(content.ceil()),
-            [Some(h), _] => h,
-            [None, Some(min)] => min.max(content),
-            [None, None] => content,
-        }
+        menu_row_height(self.height, content, self.text_scale)
     }
 
     /// The side of a checkable row's mark (`check_style` `Mark`) or box.
@@ -2177,7 +2169,8 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// lettered `menu_bar.item_label(OPEN).color`, else the hover label; in a
 /// disabled bar `menu_bar.item(DISABLED).fill`, lettered
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
-/// one under the pointer, asked with `HOVER` too; rounded by
+/// one under the pointer, asked with `HOVER` too where the theme states
+/// `menu.interaction` ([`pointed`]); rounded by
 /// `menu_bar.item(NONE).corners`. Where it states none (adwaita,
 /// windows-11, the macOS presets, material-3, ios-13), as a menu's row, from
 /// `menu.item` and `menu.item_label` in the same states, a disabled title
@@ -2230,7 +2223,10 @@ fn title_style(
         ["menu_bar.item(DISABLED).fill", "menu.item(DISABLED).fill"],
     )?;
     let off_pointed = if own {
-        let state = WidgetState::DISABLED | WidgetState::HOVER;
+        let state = pointed(
+            WidgetState::DISABLED | WidgetState::HOVER,
+            m.interaction.is_some(),
+        );
         in_state_of(state, ["menu_bar.item(HOVER|DISABLED).fill"; 2])?
     } else {
         off
@@ -2686,8 +2682,8 @@ where
 /// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in
 /// `menu_bar.bar(DISABLED)`, each title in `menu_bar.item(DISABLED)` and
 /// `.item_label(DISABLED)`, else iced's own flat button's, with `HOVER`
-/// beside it under the pointer. It opens no menu and takes no press and no
-/// key.
+/// beside it under the pointer where the theme states `menu.interaction`
+/// (kde-breeze). It opens no menu and takes no press and no key.
 ///
 /// # Errors
 ///
@@ -4481,9 +4477,11 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
-        self.inner
-            .as_overlay_mut()
-            .operate(layout, renderer, operation);
+        crate::scale::guarded(operation, |operation| {
+            self.inner
+                .as_overlay_mut()
+                .operate(layout, renderer, operation);
+        });
     }
 
     fn update(
@@ -5150,9 +5148,13 @@ where
         operation: &mut dyn iced_core::widget::Operation,
     ) {
         if let Some(child) = tree.children.first_mut() {
-            self.inner
-                .as_widget_mut()
-                .operate(child, layout, renderer, operation);
+            crate::scale::operate_on(
+                self.inner.as_widget_mut(),
+                child,
+                layout,
+                renderer,
+                operation,
+            );
         }
     }
 

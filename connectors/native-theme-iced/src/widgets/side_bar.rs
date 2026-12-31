@@ -6,11 +6,14 @@ use std::sync::Arc;
 use iced_core::widget;
 use iced_core::{Element, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
-use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
+use native_theme::{
+    Direction, IconStated, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    WidgetState,
+};
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::{Dim, RowLook, part_opacity};
+use super::row::{Dim, RowLook, part_opacity, pointed};
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
     focus_homes,
@@ -73,8 +76,31 @@ pub(crate) struct SideBarLook {
     pub(crate) width: Option<f32>,
 }
 
+/// `part`, the panel, its line on the edge towards the content alone, the
+/// left one where `rtl`, where the theme states one for every side alike,
+/// the general border's with no word of sides; a line stated by sides as
+/// stated.
+fn edged(mut part: PartStyle, rtl: bool) -> PartStyle {
+    if let Stroke::Uniform {
+        width,
+        color,
+        align,
+    } = part.stroke
+    {
+        let line = StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        };
+        let none = StrokeSide::default;
+        let (left, right) = if rtl { (line, none()) } else { (none(), line) };
+        part.stroke = Stroke::sides(none(), right, none(), left, align);
+    }
+    part
+}
+
 /// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
-/// where not `enabled`, the current row's frame too, which a disabled row
+/// where not `enabled` ([`pointed`] by `sidebar.interaction`), the current
+/// row's frame too, which a disabled row
 /// of an enabled side bar draws; the room it lays its rows in is the
 /// enabled side bar's.
 ///
@@ -85,6 +111,7 @@ pub(crate) struct SideBarLook {
 pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
     let s = &r.sidebar;
     let always = asked(enabled);
+    let at = |flags: WidgetState| pointed(flags | always, s.interaction.is_some());
     let (frame_homes, item_homes) = if enabled {
         (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
     } else {
@@ -94,9 +121,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         )
     };
     let fades = "sidebar.container(NONE).fades";
-    let frame = FrameLook::of(r, always, frame_homes, fades, |flags| s.container(flags))?;
-    let (inset, inner_radius) =
-        frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
+    let rtl = r.context.direction == Direction::Rtl;
+    let container = |flags| edged(s.container(pointed(flags, s.interaction.is_some())), rtl);
+    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    // The rows keep the room of the line as stated, on every side it has one.
+    let rest = s.container(WidgetState::NONE);
+    let (inset, _) = frame_room(&rest, "sidebar.container(NONE)")?;
+    let (_, inner_radius) = frame_room(&edged(rest, rtl), "sidebar.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
     let dim = Dim::of(
         r,
@@ -109,7 +140,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(item_homes)
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
-            let flags = flags | always;
+            let flags = at(flags);
+            let dim = dim.on(r, flags, |state| {
+                [s.container(WidgetState::DISABLED), s.item(state)]
+            });
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
@@ -127,7 +161,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let focus = focus_states()
         .into_iter()
         .zip(focus_homes)
-        .map(|(flags, home)| focus_frame(&s.item_focus(flags | always), home))
+        .map(|(flags, home)| focus_frame(&s.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
     let item = s.item(WidgetState::NONE);
     let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
@@ -180,7 +214,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
                 ring(WidgetState::FOCUSED)?,
                 ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
             ),
-            rtl: r.context.direction == Direction::Rtl,
+            rtl,
             keys: Keys::SideBar,
             qt,
             double_click,
@@ -197,9 +231,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// (none where it is past the last), with section headers between them.
 ///
 /// The panel is `sidebar.container`, read `FOCUSED` while it holds the
-/// focus (a KDE side bar's single line on the edge towards the content,
-/// mirrored from right to left by the preset) and `HOVER` while the pointer
-/// is over it. Each row is `sidebar.item` in its state, selected, hovered
+/// focus and `HOVER` while the pointer is over it. A line the theme states
+/// for every side alike (`Stroke::Uniform`) is drawn on the edge towards the
+/// content alone, the right one, the left one from right to left, the rows
+/// keeping its room on every side; one stated by sides is drawn as stated
+/// (kde-breeze's on that same edge). A line on that edge alone is drawn as
+/// none where a corner it ends at is round, which the painter cannot end it
+/// in. Each row is `sidebar.item` in its state, selected, hovered
 /// and pressed together, so the theme's rules decide, read `UNFOCUSED_VIEW`
 /// while the side bar lacks the focus, as a list's rows are; its highlight
 /// inset by the item's margin and drawn by the crate's row painter; its
@@ -343,8 +381,10 @@ where
     /// asks each part it draws, the panel, the rows, their labels and icons,
     /// the section headers and the scroll bars, with `DISABLED` too, its
     /// chosen row with `SELECTED` (but where Ctrl+Space or a press with
-    /// Control left it unselected) and the row under the pointer with
-    /// `HOVER` as ever; it chooses nothing, does not scroll and is no Tab
+    /// Control left it unselected) as ever, and what is under the pointer
+    /// with `HOVER` only where the theme states how it behaves
+    /// (`sidebar.interaction`, the handles by `scrollbar.interaction`:
+    /// kde-breeze); it chooses nothing, does not scroll and is no Tab
     /// stop, nor is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {

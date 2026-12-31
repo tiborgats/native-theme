@@ -151,17 +151,57 @@ fn a_drop_downs_box_is_k254s_widget_its_field_1_inside() -> TestResult {
         "the margin takes the pointer"
     );
     let (panel, _) = list(&mut window).ok_or("a press in the margin opens no list")?;
-    // The list, a popup on whole pixels, is the field's width where the
-    // field is: where its texts are measured as Qt does (K251), in Noto Sans.
-    if let Some(reason) = not_static_noto_sans()? {
-        println!("skipped: the list from the field: {reason}");
-        return Ok(());
-    }
     assert_eq!(
         (panel.x, panel.width, panel.y),
         (at.x, at.width, at.y + at.height - 1.0),
         "the list from the field"
     );
+    Ok(())
+}
+
+/// Under kde-breeze in a font that is not installed, whose texts Qt's
+/// measure is not read from, the open list, a popup on whole pixels, still
+/// ends where its field does, at both sides, in both directions: the field
+/// is whole pixels wide whatever its texts.
+#[test]
+fn the_list_ends_with_its_field_in_a_font_not_installed() -> TestResult {
+    use native_theme::{FontSize, OsFont, SystemOverrides};
+    let mut checked = 0;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        for points in [9.0, 10.0, 11.5] {
+            let mut system = SystemOverrides::default();
+            system.ui_font = Some(OsFont::new(
+                Some("No Such Family 0.8.3".into()),
+                Some(FontSize::Pt(points)),
+                None,
+                None,
+                None,
+            ));
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(system)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            for widest in ["Option 1", "A wider option", "Wolf, ill"] {
+                let rows = vec!["Echo".to_owned(), widest.to_owned()];
+                let picked = Picked::default();
+                let mut window =
+                    Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+                // The face that stands in may be one Qt's measure is read
+                // from: none was, of either row or the empty placeholder.
+                state_mut::<State<Paragraph>>(&mut window.tree)
+                    .ok_or("no state")?
+                    .widths = vec![Some(None); 3];
+                window.relayout();
+                let at = field(&window).ok_or("no field")?;
+                let what = format!("{direction:?}, {points} pt, {widest:?}");
+                assert_eq!(at.width.fract(), 0.0, "{what}: {at:?}");
+                assert!(press(&mut window, at.center()), "{what}");
+                let (panel, _) = list(&mut window).ok_or("no list")?;
+                assert_eq!((panel.x, panel.width), (at.x, at.width), "{what}");
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 18);
     Ok(())
 }
 
@@ -883,13 +923,6 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     let look = drop_down_look(&r)?;
     let size = look.list.text_size.ok_or("no row text size")?;
     assert_eq!(look.row_height(size), 30.0);
-    // The panel, a popup on whole pixels, is 2 wider than the field where
-    // the field's width is whole: where its texts are measured as Qt does
-    // (K251), in Noto Sans.
-    if let Some(reason) = not_static_noto_sans()? {
-        println!("skipped: the panel from the field: {reason}");
-        return Ok(());
-    }
     assert_eq!(
         panel,
         Rectangle::new(
@@ -897,6 +930,49 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
             Size::new(at.width + 2.0, 301.0)
         )
     );
+    Ok(())
+}
+
+/// Over all presets without a list of their own for a combo box, a row of
+/// the open list is as high as the menu's row it is drawn as
+/// (`menu.item(NONE)`: adwaita states 32 at least, material-3 48).
+#[test]
+fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
+    let mut taller = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        let look = drop_down_look(&r)?;
+        if !r.combo_box.list(WidgetState::NONE).stated.is_empty() {
+            assert_eq!(look.list.row_size, [None; 2], "{preset:?}: its own list");
+            continue;
+        }
+        let size = look.list.text_size.ok_or("no row text size")?;
+        let item = r.menu.item(WidgetState::NONE);
+        let pad = &look.list.row_padding;
+        let content = look.row_line(size) + pad.top + pad.bottom;
+        let want = match (item.max_size[1], item.min_size[1]) {
+            (Some(height), _) => height,
+            (None, Some(least)) => content.max(least),
+            (None, None) => content,
+        };
+        assert_eq!(look.row_height(size), want, "{preset:?}");
+        taller += usize::from(want > content);
+        let all = options(3);
+        let picked = Picked::default();
+        let mut window = Window::new(
+            framed(drop_down(&r, &all, None, &picked)?, None),
+            Size::new(400.0, 600.0),
+        )?;
+        let at = drawn_field(&window, &r).ok_or("no field")?;
+        let _ = press(&mut window, at.center());
+        let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+        let tall = 3.0 * want + look.list.padding.y();
+        assert!(
+            (panel.height - tall).abs() < 0.01,
+            "{preset:?}: {panel:?}, rows of {want}"
+        );
+    }
+    assert!(taller > 0, "a preset states a row taller than its line");
     Ok(())
 }
 
@@ -960,23 +1036,12 @@ fn a_colour_combo_box_shows_its_colours() -> TestResult {
     ] {
         assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
     }
-    // The box's end lies on a whole pixel where the field's width is whole:
-    // where its text is measured as Qt does (K251), in Noto Sans.
-    match not_static_noto_sans()? {
-        Some(reason) => println!("skipped: the box's end in the arrow's column: {reason}"),
-        None => {
-            let (x, y) = (room.x + room.width + 0.5, room.center_y());
-            assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
-            assert!(
-                !near(
-                    px(&pixels, room.x + room.width + 1.5, room.center_y()),
-                    red,
-                    60.0
-                ),
-                "the box reaches 1 px into the arrow's column, no further"
-            );
-        }
-    }
+    let (x, y) = (room.x + room.width + 0.5, room.center_y());
+    assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
+    assert!(
+        !near(px(&pixels, x + 1.0, y), red, 60.0),
+        "the box reaches 1 px into the arrow's column, no further"
+    );
     let _ = press(&mut window, at.center());
     let (_, area) = list(&mut window).ok_or("no list after a press")?;
     let line = look.row_line(look.list.text_size.ok_or("no row text size")?);
@@ -2749,9 +2814,9 @@ fn a_variable_face_at_its_default_instance_is_measured_as_qt_measures_it() -> Te
 
 /// Each text is measured as Qt measures it (K251) once while its paragraph
 /// stays: a later layout keeps what was found, a refused text's `None`
-/// included, and takes the advance for that; a text that changed is
-/// measured again. Where the theme states no `combo_box.text_end_room`
-/// (Adwaita) no text is measured.
+/// included, and takes the advance, up to a whole pixel, for that; a text
+/// that changed is measured again. Where the theme states no
+/// `combo_box.text_end_room` (Adwaita) no text is measured.
 #[test]
 fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult {
     type Widths = Vec<Option<Option<f32>>>;
@@ -2778,7 +2843,7 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
         .widths = vec![Some(None), Some(None)];
     window.relayout();
     assert_eq!(widths(&window)?, vec![Some(None), Some(None)]);
-    let want = advance(&window)? + 36.0;
+    let want = advance(&window)?.ceil() + 36.0;
     assert_eq!(drawn_field(&window, &r).ok_or("no field")?.width, want);
     window.rebuild(framed(drop_down(&r, &second, None, &picked)?, None));
     let row = state(&window)

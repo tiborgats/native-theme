@@ -776,8 +776,7 @@ fn visit<Message, Renderer: iced_core::Renderer>(
     operation: &mut dyn Operation,
 ) {
     for ((part, tree), layout) in parts.iter_mut().zip(trees).zip(layout.children()) {
-        part.as_widget_mut()
-            .operate(tree, layout, renderer, operation);
+        crate::scale::operate_on(part.as_widget_mut(), tree, layout, renderer, operation);
     }
 }
 
@@ -794,8 +793,7 @@ fn visit_in<Message, Renderer: iced_core::Renderer>(
     let mut met: Vec<_> = parts.iter_mut().zip(trees).zip(layout.children()).collect();
     for at in order {
         if let Some(((part, tree), layout)) = met.get_mut(at) {
-            part.as_widget_mut()
-                .operate(tree, *layout, renderer, operation);
+            crate::scale::operate_on(part.as_widget_mut(), tree, *layout, renderer, operation);
         }
     }
 }
@@ -1201,7 +1199,8 @@ where
         let covers = std::mem::replace(&mut state.covers, shown);
         if covers || shown {
             let at = Layout::new(&base_node);
-            let stops = focus::stops(|op| base.operate(base_tree, at, renderer, op));
+            let stops =
+                focus::stops(|op| crate::scale::operate_on(base, base_tree, at, renderer, op));
             let is_held = focus::is_held(&stops);
             if shown {
                 // A control that had the focus as the dialog came, or that
@@ -1210,12 +1209,16 @@ where
                     state.owed = Owed::of(&stops);
                 }
                 if is_held {
-                    focus::focus(None, |op| base.operate(base_tree, at, renderer, op));
+                    focus::focus(None, |op| {
+                        crate::scale::operate_on(base, base_tree, at, renderer, op);
+                    });
                 }
             } else {
                 let to = (state.owed.take()).and_then(|owed| owed.place(&stops));
                 if !is_held {
-                    focus::focus(to, |op| base.operate(base_tree, at, renderer, op));
+                    focus::focus(to, |op| {
+                        crate::scale::operate_on(base, base_tree, at, renderer, op);
+                    });
                 }
             }
         }

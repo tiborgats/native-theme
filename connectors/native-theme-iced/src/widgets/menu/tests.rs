@@ -513,20 +513,14 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
             parent.items.x + parent.items.width - over,
             "{what}"
         );
-        // The first row's label: the panel's top, its padding and line, 4,
-        // and its text line's middle in the row below (K181: the 18 high
-        // line 5 below the row's top).
-        let one = operated(&mut window)?
-            .texts
-            .iter()
-            .find(|(_, text)| text == "one")
-            .map(|(bounds, _)| *bounds)
-            .ok_or("no text one")?;
+        // The first row ends below the panel's top by the panel's padding
+        // and line, 4, and its text's row (K181: its line 18 high).
+        let first = *sub.rows.first().ok_or("no row")?;
         let lead = look.vertical[0];
         assert_eq!(
-            one.center_y(),
-            recent.y - up + lead + 5.0 + 18.0 / 2.0,
-            "{what}"
+            first.y + first.height,
+            recent.y - up + lead + look.row_height(18.0),
+            "{what}: the first row {first:?}"
         );
     }
     Ok(())
@@ -2639,19 +2633,13 @@ fn a_submenu_lies_its_second_offset_below_its_row() -> TestResult {
         let menus = open(&mut window);
         let sub = menus.get(1).ok_or("the submenu is not open")?;
         let first = *sub.rows.first().ok_or("no row")?;
-        // The first row's label, where `operate` reports it: below the
-        // first entry's room.
-        let one = operated(&mut window)?
-            .texts
-            .iter()
-            .find(|(_, text)| text == "one")
-            .map(|(bounds, _)| *bounds)
-            .ok_or("no text one")?;
+        // The first row ends below the panel's top by the panel's padding
+        // and line and its text's row (K181: its line 18 high).
         let top = recent.y + drawn;
         assert_eq!(
-            one.center_y(),
-            top + 4.0 + 5.0 + 18.0 / 2.0,
-            "{stated}: the first row's text line's middle (K181), row {first:?}"
+            first.y + first.height,
+            top + 4.0 + menu_look(&r)?.row_height(18.0),
+            "{stated}: the first row {first:?}"
         );
         let pixels = shot(&mut window, mouse::Cursor::Unavailable);
         let x = (sub.items.x + sub.items.width - 20.0) as u32;
@@ -7001,6 +6989,38 @@ fn a_right_press_on_a_row_chooses_it_and_opens_the_context_menu() -> TestResult 
     assert_eq!(*chosen.borrow(), vec![4], "the table's row 4");
     let (panel, _) = context_open(&mut window).ok_or("the table's menu not open")?;
     assert_eq!((panel.x, panel.y), (r_of(cell.x), r_of(cell.y)));
+    Ok(())
+}
+
+/// Under no raster rule a menu's panel, its fill and line, is iced's one quad
+/// of its style, under every preset.
+#[test]
+fn a_panels_fill_and_line_are_iceds_one_quad() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let edge = Rectangle::new(Point::new(3.0, 3.0), Size::new(90.0, 60.0));
+    let mut seen = 0;
+    for preset in Preset::ALL.iter().copied() {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let look = menu_look(&r)?;
+            let style = crate::toolkit::styles::aw::menu_from(&look.source)(
+                &Theme::Light,
+                iced_aw::style::Status::Active,
+            );
+            let (line, fill) = (style.menu_border, style.menu_background);
+            if look.panel_inset.is_some() || line.width == 0.0 || fill == line.color.into() {
+                continue;
+            }
+            seen += 1;
+            let mut recorder = Recorder::default();
+            paint_panel(&mut recorder, &Theme::Light, &look, edge);
+            let one = (recorder.0.iter())
+                .filter(|(quad, own)| quad.bounds == edge && quad.border == line && *own == fill)
+                .count();
+            assert_eq!(one, 1, "{preset:?} {:?}: {:?}", context.scheme, recorder.0);
+        }
+    }
+    assert!(seen > 0, "a preset lines its menus");
     Ok(())
 }
 

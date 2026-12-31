@@ -563,12 +563,38 @@ fn a_control_in_an_overlay_takes_its_letter() -> TestResult {
     );
     let (captured, told) = send_told(&mut window, alt("s"), mouse::Cursor::Unavailable);
     assert!(captured && told == 0, "Alt+S again: Send focused");
+    assert_eq!(window.focused(), None, "the base's Save has lost it");
     assert_eq!(
-        window.focused(),
+        focused_over(&mut window),
         Some(widget::Id::new("inside")),
-        "the focus gone to the overlay's Send, which iced_aw's operation meets"
+        "the focus gone to the overlay's Send"
     );
     Ok(())
+}
+
+/// The control of `window`'s overlay that holds the focus.
+#[cfg(feature = "iced_aw")]
+fn focused_over(window: &mut Window<'_>) -> Option<widget::Id> {
+    let viewport = Rectangle::with_size(window.size);
+    let mut overlay = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    )?;
+    let overlay = overlay.as_overlay_mut();
+    let node = overlay.layout(&window.renderer, window.size);
+    let mut find = widget::operation::focusable::find_focused();
+    overlay.operate(
+        Layout::new(&node),
+        &window.renderer,
+        &mut widget::operation::black_box(&mut find),
+    );
+    match Operation::finish(&find) {
+        widget::operation::Outcome::Some(id) => Some(id),
+        _ => None,
+    }
 }
 
 /// `events` handed to `window` in one batch, as iced_runtime 0.14's
@@ -691,4 +717,508 @@ fn a_press_left_held_is_not_another_event_at_its_address() {
     event = alt("c");
     assert!(deferred(&event, WINDOW), "the press held there");
     assert!(!deferred(&event, WINDOW), "asked once");
+}
+
+/// iced's own runtime over `element` under a `window_scale`.
+#[cfg(feature = "iced_aw")]
+type Ui<'a> = iced_test::Simulator<'a, (), iced_core::Theme, iced::Renderer>;
+
+#[cfg(feature = "iced_aw")]
+fn ui_of(element: El<'_>) -> Ui<'_> {
+    iced_test::Simulator::with_size(
+        iced_core::Settings::default(),
+        SIZE,
+        crate::widgets::window_scale(Some(1.0), element),
+    )
+}
+
+/// The keys and the presses handed over an open menu: Escape, a letter, Alt
+/// and a letter, Tab, a right press and a turn of the wheel, a left press.
+#[cfg(feature = "iced_aw")]
+fn handed() -> Vec<(&'static str, Event)> {
+    use keyboard::key::Named;
+    let named = |key| {
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(key),
+            None,
+            false,
+            Modifiers::empty(),
+        )
+    };
+    let letter = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Character("c".into()),
+        Some("c"),
+        false,
+        Modifiers::empty(),
+    );
+    let wheel = mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 };
+    vec![
+        ("Escape", named(Named::Escape)),
+        ("a letter", letter),
+        ("Alt and a letter", alt("c")),
+        ("Tab", named(Named::Tab)),
+        (
+            "a right press",
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
+        ),
+        (
+            "the wheel",
+            Event::Mouse(mouse::Event::WheelScrolled { delta: wheel }),
+        ),
+        (
+            "a left press",
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        ),
+    ]
+}
+
+/// The pointer moved onto the text `on`.
+#[cfg(feature = "iced_aw")]
+fn move_onto(ui: &mut Ui<'_>, on: &str) -> TestResult {
+    let position = ui.find(on)?.bounds().center();
+    ui.point_at(position);
+    let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position })]);
+    Ok(())
+}
+
+/// A menu bar as an application builds `iced_aw`'s: two titles, whose menus
+/// each hold rows with submenus, one of them two deep.
+#[cfg(feature = "iced_aw")]
+fn raw_bar() -> El<'static> {
+    use iced_aw::menu::{Item, Menu, MenuBar};
+    let row = |text: &'static str| {
+        iced_widget::container(iced_widget::text(text))
+            .width(80.0)
+            .height(20.0)
+    };
+    let menu = |rows| Menu::new(rows).width(100.0);
+    let deep = menu(vec![Item::new(row("Deep"))]);
+    let recent = menu(vec![
+        Item::new(row("One")),
+        Item::with_menu(row("More"), deep),
+    ]);
+    let export = menu(vec![Item::new(row("Picture"))]);
+    let file = menu(vec![
+        Item::new(row("Open")),
+        Item::with_menu(row("Recent"), recent),
+        Item::with_menu(row("Export"), export),
+    ]);
+    let zoom = menu(vec![Item::new(row("In"))]);
+    let view = menu(vec![Item::with_menu(row("Zoom"), zoom)]);
+    MenuBar::new(vec![
+        Item::with_menu(row("File"), file),
+        Item::with_menu(row("View"), view),
+    ])
+    .into()
+}
+
+/// `iced_aw` 0.14.1's open menu bar indexes the tree of each submenu as an
+/// operation goes through it, one never opened too, which has none: no key
+/// and no press handed over an open menu of an application's own `MenuBar`
+/// ends in that, nor an operation of iced's own runtime, with the submenus
+/// unopened, the first open or the last. A row of the open menu is still
+/// found.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_an_applications_open_menu_bar_do_not_panic() -> TestResult {
+    let ways: [&[&str]; 4] = [&[], &["Recent"], &["Recent", "More"], &["Export"]];
+    for way in ways {
+        for (what, event) in handed() {
+            let mut ui = ui_of(raw_bar());
+            move_onto(&mut ui, "File")?;
+            let _ = ui.simulate(iced_test::simulator::click());
+            assert!(ui.find("Open").is_ok(), "the menu is open");
+            for row in way {
+                if ui.find(*row).is_ok() {
+                    move_onto(&mut ui, row)?;
+                }
+            }
+            let _ = ui.simulate([event]);
+            let found = ui.find("File").is_ok();
+            assert!(found, "{way:?}, {what}: the bar's title");
+        }
+    }
+    Ok(())
+}
+
+/// The same of the menus [`crate::widgets::menu`] builds, the bar's and a
+/// context menu's, under kde-breeze and under adwaita, whose menus take no
+/// key of ours.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_our_open_menus_do_not_panic() -> TestResult {
+    use crate::widgets::menu::{self, Entry};
+    for preset in [
+        native_theme::Preset::KdeBreeze,
+        native_theme::Preset::Adwaita,
+    ] {
+        let r = native_theme::Theme::preset(preset).resolve(&native_theme::ThemeContext::light());
+        let entries = || -> Vec<Entry<'static, (), iced::Renderer>> {
+            vec![
+                Entry::new(&r, "Open").on_press_maybe(Some(())),
+                Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "One")]),
+                Entry::new(&r, "Export").submenu(vec![Entry::new(&r, "Picture")]),
+            ]
+        };
+        for (what, event) in handed() {
+            let bar = menu::bar(&r, vec![(iced_widget::text("File").into(), entries())])?;
+            let mut ui = ui_of(bar);
+            move_onto(&mut ui, "File")?;
+            let _ = ui.simulate(iced_test::simulator::click());
+            let _ = ui.find("no such text");
+            let _ = ui.simulate([event.clone()]);
+            assert!(ui.find("File").is_ok(), "{preset:?}, {what}: the title");
+            let under = iced_widget::container(iced_widget::text("Under"))
+                .width(200.0)
+                .height(100.0);
+            let mut ui = ui_of(menu::context(&r, under, entries(), Vec::new())?.into());
+            move_onto(&mut ui, "Under")?;
+            let _ = ui.simulate([
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
+            ]);
+            let _ = ui.find("no such text");
+            let _ = ui.simulate([event]);
+            assert!(ui.find("Under").is_ok(), "{preset:?}, {what}: the area");
+        }
+    }
+    Ok(())
+}
+
+/// `iced_aw` 0.14.1's `ContextMenu` goes, open, through its content laid out
+/// as the widget under it is, which a content of more levels does not
+/// survive: none of the keys and presses over an application's own ends in
+/// that, whichever widget holds it, and the widget under the menu is found.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_an_applications_open_context_menu_do_not_panic() -> TestResult {
+    let r = kde();
+    let menu = || -> El<'static> {
+        iced_aw::widget::ContextMenu::new(iced_widget::text("Under"), || {
+            let copy = iced_widget::button(iced_widget::text("Copy"));
+            iced_widget::container(iced_widget::Column::with_children(vec![copy.into()])).into()
+        })
+        .into()
+    };
+    for (what, event) in handed() {
+        let mut ui = ui_of(menu());
+        move_onto(&mut ui, "Under")?;
+        let _ = ui.simulate([
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
+        ]);
+        assert!(ui.find("Copy").is_ok(), "the menu is open");
+        let _ = ui.simulate([event]);
+        assert!(ui.find("Under").is_ok(), "{what}");
+    }
+    // Without a `window_scale`: the widgets that go through what they hold
+    // of their own accord, as the dialog opens, the row is disabled and the
+    // field under a ring has an event.
+    type Holder<'a> = Box<dyn Fn(bool) -> Mapped<El<'static>> + 'a>;
+    let holders: [(&str, Holder<'_>); 3] = [
+        (
+            "a dialog's window",
+            Box::new(|changed| {
+                let content = iced_widget::text("Content");
+                Ok(crate::widgets::Dialog::new(&r, menu(), content)?
+                    .open(changed)
+                    .into())
+            }),
+        ),
+        (
+            "a row",
+            Box::new(|changed| {
+                let row = crate::widgets::ListRow::new(menu()).enabled(!changed);
+                Ok(crate::widgets::List::new(&r, vec![row], None, |_| ())?.into())
+            }),
+        ),
+        ("a ring", Box::new(|_| crate::focus_ring(&r, 0.0, menu()))),
+    ];
+    for (holder, build) in holders {
+        let mut window = Window::new(build(false)?, SIZE)?;
+        let on = mouse::Cursor::Available(Point::new(20.0, 14.0));
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+        let _ = window.event(press, on);
+        // A row opens its control's menu and shows no overlay of it.
+        assert!(
+            holder == "a row" || crate::widgets::drop_down::tests::list(&mut window).is_some(),
+            "{holder}: the menu is open"
+        );
+        window.rebuild(build(true)?);
+        window.a_while_later();
+        let _ = window.event(alt("c"), on);
+    }
+    Ok(())
+}
+
+/// `under`, and below it `below` in an overlay of its own, as `iced_aw`'s
+/// `DropDown` keeps its expanded one (iced_aw 0.14.1
+/// `src/widget/drop_down.rs`), whose feature this crate does not turn on:
+/// the operation goes through `below` as laid out, and an overlay of
+/// `below`'s own is never shown.
+#[cfg(feature = "iced_aw")]
+struct Expanded {
+    under: El<'static>,
+    below: El<'static>,
+}
+
+#[cfg(feature = "iced_aw")]
+impl iced_core::Widget<(), iced_core::Theme, iced::Renderer> for Expanded {
+    fn children(&self) -> Vec<iced_core::widget::Tree> {
+        vec![
+            iced_core::widget::Tree::new(&self.under),
+            iced_core::widget::Tree::new(&self.below),
+        ]
+    }
+
+    fn diff(&self, tree: &mut iced_core::widget::Tree) {
+        tree.diff_children(&[&self.under, &self.below]);
+    }
+
+    fn size(&self) -> Size<iced_core::Length> {
+        self.under.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        renderer: &iced::Renderer,
+        limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        let under = self.under.as_widget_mut();
+        under.layout(&mut tree.children[0], renderer, limits)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let under = self.under.as_widget_mut();
+        under.operate(&mut tree.children[0], layout, renderer, operation);
+    }
+
+    fn draw(
+        &self,
+        _: &iced_core::widget::Tree,
+        _: &mut iced::Renderer,
+        _: &iced_core::Theme,
+        _: &iced_core::renderer::Style,
+        _: iced_core::Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'b>,
+        _: &iced::Renderer,
+        _: &Rectangle,
+        _: iced_core::Vector,
+    ) -> Option<iced_core::overlay::Element<'b, (), iced_core::Theme, iced::Renderer>> {
+        let bounds = layout.bounds();
+        Some(iced_core::overlay::Element::new(Box::new(Below {
+            content: &mut self.below,
+            tree: &mut tree.children[1],
+            at: Point::new(bounds.x, bounds.y + bounds.height),
+        })))
+    }
+}
+
+/// The overlay of an [`Expanded`].
+#[cfg(feature = "iced_aw")]
+struct Below<'a> {
+    content: &'a mut El<'static>,
+    tree: &'a mut iced_core::widget::Tree,
+    at: Point,
+}
+
+#[cfg(feature = "iced_aw")]
+impl iced_core::Overlay<(), iced_core::Theme, iced::Renderer> for Below<'_> {
+    fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> iced_core::layout::Node {
+        let limits = iced_core::layout::Limits::new(Size::ZERO, bounds);
+        let content = self.content.as_widget_mut();
+        content
+            .layout(self.tree, renderer, &limits)
+            .move_to(self.at)
+    }
+
+    fn draw(
+        &self,
+        _: &mut iced::Renderer,
+        _: &iced_core::Theme,
+        _: &iced_core::renderer::Style,
+        _: iced_core::Layout<'_>,
+        _: mouse::Cursor,
+    ) {
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: iced_core::Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, ()>,
+    ) {
+        let (content, view) = (self.content.as_widget_mut(), layout.bounds());
+        content.update(
+            self.tree, event, layout, cursor, renderer, clipboard, shell, &view,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        layout: iced_core::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let content = self.content.as_widget_mut();
+        content.operate(self.tree, layout, renderer, operation);
+    }
+}
+
+/// The same where the menu lies inside another overlay, whose operation goes
+/// through the open menu as it stands: a menu bar's row, a list below a
+/// button, another context menu's content. The key or the press comes over
+/// the open menu, and in one batch with the press that opens it, as iced
+/// hands the events of one frame. What the window shows under its overlays
+/// is found meanwhile, the row in the overlay before.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_a_context_menu_in_another_overlay_do_not_panic() -> TestResult {
+    use iced_aw::menu::{Item, Menu, MenuBar};
+    use iced_aw::widget::ContextMenu;
+    fn row() -> El<'static> {
+        ContextMenu::new(iced_widget::text("Open"), || {
+            iced_widget::container(iced_widget::text("Copy")).into()
+        })
+        .into()
+    }
+    type Holder = (&'static str, fn() -> El<'static>);
+    let holders: [Holder; 3] = [
+        ("a bar's row", || {
+            let menu = Menu::new(vec![Item::new(row())]).width(100.0);
+            MenuBar::new(vec![Item::with_menu(iced_widget::text("Under"), menu)]).into()
+        }),
+        ("a list below", || {
+            let under = iced_widget::text("Under").into();
+            El::new(Expanded {
+                under,
+                below: row(),
+            })
+        }),
+        ("a context menu", || {
+            ContextMenu::new(iced_widget::text("Under"), row).into()
+        }),
+    ];
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    for (holder, build) in holders {
+        for (what, event) in handed() {
+            for at_once in [false, true] {
+                let what = format!("{holder}, {what}, at once {at_once}");
+                let mut ui = ui_of(build());
+                move_onto(&mut ui, "Under")?;
+                match holder {
+                    "a bar's row" => {
+                        let _ = ui.simulate(iced_test::simulator::click());
+                    }
+                    "a context menu" => {
+                        let _ = ui.simulate([right.clone()]);
+                    }
+                    _ => {}
+                }
+                move_onto(&mut ui, "Open")?;
+                if at_once {
+                    let _ = ui.simulate([right.clone(), event.clone()]);
+                } else {
+                    let _ = ui.simulate([right.clone()]);
+                    assert!(ui.find("Open").is_err(), "{what}: the overlay left out");
+                    let _ = ui.simulate([event.clone()]);
+                }
+                assert!(ui.find("Under").is_ok(), "{what}: the window's own");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `iced_aw`'s other overlays an operation goes through, its date, time and
+/// colour picker, take every one of the keys and the presses open, the
+/// clock with and without its seconds and its half days.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_an_open_picker_do_not_panic() -> TestResult {
+    let under = || iced_widget::text("Under");
+    let pickers = || -> Vec<(&str, El<'static>)> {
+        let date = iced_aw::date_picker::Date::from_ymd(2024, 2, 29);
+        let time = iced_aw::time_picker::Time::default;
+        vec![
+            (
+                "date",
+                iced_aw::DatePicker::new(true, date, under(), (), |_| ()).into(),
+            ),
+            (
+                "time",
+                iced_aw::TimePicker::new(true, time(), under(), (), |_| ()).into(),
+            ),
+            (
+                "time of 24 hours with seconds",
+                iced_aw::TimePicker::new(true, time(), under(), (), |_| ())
+                    .use_24h()
+                    .show_seconds()
+                    .into(),
+            ),
+            (
+                "colour",
+                iced_aw::ColorPicker::new(true, iced_core::Color::BLACK, under(), (), |_| ())
+                    .into(),
+            ),
+        ]
+    };
+    for (what, event) in handed() {
+        for (picker, element) in pickers() {
+            let mut ui = ui_of(element);
+            let _ = ui.simulate([event.clone()]);
+            assert!(ui.find("Under").is_ok(), "{picker}, {what}");
+        }
+    }
+    Ok(())
+}
+
+/// A control in an overlay takes its letter after a menu bar beside it was
+/// opened and closed.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn an_overlays_letter_is_taken_after_a_menu_was_open() -> TestResult {
+    let r = kde();
+    let theme = r.clone();
+    let under = iced_widget::container(iced_widget::text("Under"))
+        .width(200.0)
+        .height(100.0);
+    let menu = iced_aw::widget::ContextMenu::new(under, move || {
+        button(&theme, "&Copy", "inside", true)
+            .unwrap_or_else(|_| iced_widget::text("unmapped").into())
+    });
+    let column = iced_widget::Column::with_children(vec![raw_bar(), menu.into()]);
+    let mut ui = ui_of(column.into());
+    move_onto(&mut ui, "File")?;
+    let _ = ui.simulate(iced_test::simulator::click());
+    assert!(ui.find("Recent").is_ok(), "the menu is open");
+    ui.point_at(Point::new(350.0, 250.0));
+    let _ = ui.simulate(iced_test::simulator::click());
+    assert!(ui.find("Recent").is_err(), "the menu is closed");
+    move_onto(&mut ui, "Under")?;
+    let _ = ui.simulate([
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
+    ]);
+    let _ = ui.simulate([alt("c")]);
+    assert_eq!(ui.into_messages().count(), 1, "Copy clicked");
+    Ok(())
 }
