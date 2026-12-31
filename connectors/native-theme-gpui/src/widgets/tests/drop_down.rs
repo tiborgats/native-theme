@@ -1907,7 +1907,7 @@ fn an_editable_fields_arrow_is_coloured_as_a_plain_ones(cx: &mut TestAppContext)
             r.marks.arrow = kde.marks.arrow.clone();
             r.apply_patch(&patch);
             for (off, over) in [(false, false), (false, true), (true, false)] {
-                let mut inks = |name: &'static str, build: Build| {
+                let inks = |name: &'static str, build: Build| {
                     let mut app = cx.clone();
                     let window = window_with_preset_resolved(&mut app, &r, build);
                     settle(window);

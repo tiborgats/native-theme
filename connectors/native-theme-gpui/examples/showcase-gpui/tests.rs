@@ -31265,17 +31265,35 @@ fn a_disabled_buttons_info_prints_its_fade() {
 }
 
 /// The info of a disabled theme-drawn button whose label the theme states as
-/// the standard button's at rest, which is dimmed though its own at rest is
-/// another, does not say that the label stands as it is.
+/// the standard button's at rest (no preset does: patched so), which is
+/// dimmed though its own at rest is another, does not say that the label
+/// stands as it is.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_disabled_native_buttons_info_says_that_its_label_is_dimmed() {
     use crate::info::buttons::{NativeButton, native_button};
-    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, TextPatch, TextStated, ThemePatch, WidgetState,
+    };
     use native_theme_gpui::text_color_of;
     use native_theme_gpui::widgets::ButtonLook;
     let mut labels = 0usize;
-    for (name, r, _) in every_next_variant() {
+    for (name, mut r, _) in every_next_variant() {
+        let plain = r.button.label(WidgetState::NONE);
+        if !plain.stated.contains(TextStated::COLOR) {
+            continue;
+        }
+        let rule = |variant| {
+            ButtonRule::new()
+                .variant(variant)
+                .states(WidgetState::DISABLED)
+                .label(TextPatch::new().color(plain.color))
+        };
+        r.apply_patch(
+            &ThemePatch::new()
+                .button(rule(ButtonVariant::Primary))
+                .button(rule(ButtonVariant::Destructive)),
+        );
         for variant in [ButtonVariant::Primary, ButtonVariant::Destructive] {
             let query = ButtonQuery::from(variant).state(WidgetState::DISABLED);
             let Ok(look) = ButtonLook::of(&r, query, false) else {
@@ -35823,7 +35841,7 @@ fn a_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
         fill.filter(|fill| !fill.is_transparent()),
         "the open side panel's toggle is not filled with the checked body the theme resolves"
     );
-    let icon = native_theme_gpui::icon_color_of(&r.toolbar.button_icon(WidgetState::CHECKED));
+    let icon = crate::info::icon_color_of(&r.toolbar.button_icon(WidgetState::CHECKED));
     assert_eq!(
         toggle_icon_colour(&mut cx, &showcase),
         icon.or(text),

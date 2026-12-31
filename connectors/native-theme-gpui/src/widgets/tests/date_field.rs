@@ -2599,6 +2599,12 @@ fn the_calendars_date_is_whole(base: &mut TestAppContext) {
                 };
                 let (room, wide) = cx.update(|window, cx| {
                     let run = window.text_style().to_run(text.len());
+                    #[allow(
+                        clippy::disallowed_methods,
+                        reason = "the text holds no newline and its one run is the whole text, so \
+                                  it neither splits a character nor runs past the text, the cases \
+                                  the ban names"
+                    )]
                     let line = window
                         .text_system()
                         .shape_line(text.into(), px(size), &[run], None);
