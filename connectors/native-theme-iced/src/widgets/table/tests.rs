@@ -854,9 +854,95 @@ fn a_sorted_column_shows_which_way_under_every_preset() -> TestResult {
                 };
                 let up = top < bottom;
                 assert_eq!(up, sort == Sort::Ascending, "{what} {sort:?}: {spans:?}");
+                assert!(
+                    spans.len() as f32 <= size.ceil(),
+                    "{what} {sort:?}: {spans:?}"
+                );
             }
         }
     }
+    Ok(())
+}
+
+/// Under every preset that states no sort arrow, light and dark, in both
+/// directions, the widget's own is as large as the title's text and no
+/// higher than its line, and stands `list.sort_arrow_gap` from the title,
+/// `layout.widget_gap` where that is unstated, none where neither is
+/// stated.
+#[test]
+fn the_own_sort_arrow_is_as_large_as_the_title_and_stands_off_it() -> TestResult {
+    let mut faults = Vec::new();
+    let mut own = 0;
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ctx.clone().with_direction(direction);
+                let mut r = native_theme::Theme::preset(*preset).resolve(&ctx);
+                if r.list.ascending_arrow_up.is_some() {
+                    continue;
+                }
+                own += 1;
+                let what = format!("{preset:?} {:?} {direction:?}", ctx.scheme);
+                let widget_gap = r.layout.widget_gap.ok_or("no widget gap")?;
+                for (stated, between, want) in [
+                    (None, Some(widget_gap), widget_gap),
+                    (Some(3.0), Some(widget_gap), 3.0),
+                    (None, None, 0.0),
+                ] {
+                    r.list.sort_arrow_gap = stated;
+                    r.layout.widget_gap = between;
+                    let columns = vec![Column::titled(&r, "Name").sort(Some(Sort::Ascending))];
+                    let table = Table::new(&r, columns, vec![vec![label("o")]], None, |_| ())?;
+                    let mut window = Window::new(table.into(), SIZE)?;
+                    let header = Layout::new(&window.node).children().next();
+                    let header = header.ok_or("no header")?;
+                    let section = header.bounds();
+                    let title = header.children().next().ok_or("no title")?.bounds();
+                    let look = table_look(&r, true)?;
+                    let default = text::Renderer::default_size(&window.renderer).0;
+                    let text = r.list.header_label(q(WidgetState::NONE));
+                    let size = super::super::drop_down::text_size(&text).unwrap_or(default);
+                    let hp = look.header_padding;
+                    // The arrow's box, flush with the trailing padding, and
+                    // the columns between the title and the section's line.
+                    let end = section.x + section.width;
+                    let (left, gap, beside) = if direction == Direction::Rtl {
+                        let left = section.x + hp.right;
+                        let beside = section.x + 2.0..title.x;
+                        (left, title.x - left - size, beside)
+                    } else {
+                        let left = end - hp.right - size;
+                        let beside = title.x + title.width..end - 2.0;
+                        (left, left - beside.start, beside)
+                    };
+                    let shot = window.shot(1.0);
+                    let dark: Vec<u32> = (beside.start.ceil() as u32..beside.end as u32)
+                        .filter(|x| {
+                            let at = |y: u32| window.pixel(&shot, 1.0, *x, y);
+                            let top = (section.center_y() - size / 2.0) as u32;
+                            let ground = at(top);
+                            (top..top + size as u32).any(|y| at(y) != ground)
+                        })
+                        .collect();
+                    let drawn = (dark.first().zip(dark.last()))
+                        .map(|(first, last)| (first + last + 1) as f32 / 2.0);
+                    if drawn.is_none_or(|x| (x - left - size / 2.0).abs() > 1.5) {
+                        faults.push(format!("{what}: drawn round {drawn:?}, not in its box"));
+                    }
+                    // The section is a whole pixel wide, its title's and the
+                    // arrow's room rounded up.
+                    if !(want - 0.01..want + 1.01).contains(&gap) {
+                        faults.push(format!("{what}: {gap} from the title, not {want}"));
+                    }
+                    if size > title.height {
+                        faults.push(format!("{what}: {size} over a line of {}", title.height));
+                    }
+                }
+            }
+        }
+    }
+    assert!(own > 0, "every preset states a sort arrow");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     Ok(())
 }
 

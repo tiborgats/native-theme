@@ -17523,10 +17523,50 @@ fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
     BASIC_WIDE - left - right - stated_sides(&frame, Padding::ZERO).x()
 }
 
+/// The width a sorted column of the Basic table needs to show its `title`
+/// whole, as `widgets::Table` lays it out: the title in
+/// `list.header_label`'s wider look, unselected or `SELECTED`; the sort
+/// arrow and its gap, `list.sort_arrow_gap`, else `layout.widget_gap`; and
+/// the header's lines and padding, the rows' on a side it leaves unstated.
+/// The arrow is as large as `list.sort_arrow(NONE)` or the drop-down's
+/// ([`arrow_size`]) where the theme states which way it points
+/// (`list.ascending_arrow_up`), else as the title's text.
+fn sorted_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
+    let query = |state| native_theme::ListQuery::new(state).variant(list_kind(true));
+    let label = |state| r.list.header_label(query(state));
+    let width = |state| {
+        let style = label(state);
+        let (size, line) = stated_text_box(&style, &r.typography);
+        let line = line.to_absolute(iced::Pixels(size)).0;
+        let text = MeasuredText::new(title.to_owned(), size, line, measured_font(&style));
+        text.extent().width
+    };
+    let own = r.list.sort_arrow(query(WidgetState::NONE));
+    let arrow = if r.list.ascending_arrow_up.is_none() {
+        stated_text_box(&label(WidgetState::NONE), &r.typography).0
+    } else if own.stated.contains(native_theme::IconStated::SIZE) {
+        own.size
+    } else {
+        arrow_size(r)
+    };
+    let gap = r.list.sort_arrow_gap.or(r.layout.widget_gap);
+    let header = r.list.header(query(WidgetState::NONE));
+    let [_, right, _, left] = line_widths(&header);
+    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), Padding::ZERO);
+    width(WidgetState::NONE).max(width(WidgetState::SELECTED))
+        + arrow
+        + gap.unwrap_or_default()
+        + left
+        + right
+        + stated_sides(&header, rows).x()
+}
+
 /// The Basic page's table (Basic v3), the one the gpui and egui showcases
 /// build: the connector's `widgets::Table`, [`BASIC_WIDE`] wide, of two
 /// columns, Name and Size, each half the view inside its frame
-/// ([`table_view_width`]), over
+/// ([`table_view_width`]), but a sorted one whose title and arrow need more
+/// ([`sorted_column_width`]) as wide as they need, the other then the rest
+/// of the view, over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
 /// header sorts by its column ([`Message::BasicTableSorted`]); each row's
@@ -17550,16 +17590,27 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     let at = move |i: usize| if turned { last.saturating_sub(i) } else { i };
     // Each column half the view, as the gpui and egui showcases halve it:
     // the connector's `Fill` columns share only the width their titles and
-    // cells leave free.
-    let half = Length::Fixed(table_view_width(r) / 2.0);
-    let columns = ["Name", "Size"]
+    // cells leave free. A sorted title that needs more than its half (which
+    // the table lays on whole pixels) has its column sized to it.
+    const TITLES: [&str; 2] = ["Name", "Size"];
+    let half = table_view_width(r) / 2.0;
+    let sorted = state.basic_table_sort.map(|(column, _)| column);
+    let wide = sorted
+        .and_then(|column| TITLES.get(column))
+        .is_some_and(|title| sorted_column_width(r, title) > half.floor());
+    let columns = TITLES
         .into_iter()
         .enumerate()
         .map(|(i, title)| {
             let way = state
                 .basic_table_sort
                 .and_then(|(column, way)| (column == i).then_some(way));
-            Column::titled(r, title).width(half).sort(way)
+            let width = match way {
+                _ if !wide => Length::Fixed(half),
+                Some(_) => Length::Shrink,
+                None => Fill,
+            };
+            Column::titled(r, title).width(width).sort(way)
         })
         .collect();
     let mut rows: Vec<Vec<Element<'_, Message>>> = BASIC_TABLE_ROWS
@@ -34855,6 +34906,59 @@ mod tests {
         click(&mut state, rect_of("basic.list.row_3")?.center());
         assert_eq!(state.basic_list_selected, vec![0], "the disabled row");
         Ok(())
+    }
+
+    /// Under every preset, light and dark, the title of the Basic table's
+    /// sorted column is whole, whichever column and way, beside a column
+    /// whose title is whole too, and the two columns end at the view; under
+    /// kde-breeze each stays half the view.
+    #[test]
+    fn the_basic_tables_sorted_title_is_whole_under_every_preset() {
+        use native_theme_iced::widgets::Sort;
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let mut state = loaded(preset, dark);
+            state.side_panel_visible = false;
+            for (column, title) in ["Name", "Size"].into_iter().enumerate() {
+                for way in [Sort::Ascending, Sort::Descending] {
+                    state.basic_table_sort = Some((column, way));
+                    let r = state.shown();
+                    let what = format!("{preset} dark {dark}, {title} {way:?}");
+                    let (drawn, found) = drawn_frame(&state);
+                    let rect = |id: &str| match drawn.get(id) {
+                        Some(rect) => *rect,
+                        None => panic!("{what}: {id} is not drawn"),
+                    };
+                    let sections = [
+                        rect("basic.table.header.name"),
+                        rect("basic.table.header.size"),
+                    ];
+                    for (shown, section) in ["Name", "Size"].into_iter().zip(sections) {
+                        let label = r.list.header_label(WidgetState::NONE);
+                        let line: Element<'_, Message> = TextLine::new(r, &label, shown).into();
+                        let mut alone =
+                            Simulator::with_size(Settings::default(), WINDOW_SIZE, line);
+                        let whole = texts(&mut alone).first().map(|(_, bounds)| bounds.width);
+                        let laid = (found.iter())
+                            .find(|(text, at)| text == shown && section.contains(at.center()))
+                            .map(|(_, at)| at.width);
+                        match (laid, whole) {
+                            (Some(laid), Some(whole)) if laid + 0.01 >= whole => {}
+                            cut => faults.push(format!("{what}: {shown} laid, whole: {cut:?}")),
+                        }
+                    }
+                    let view = table_view_width(r);
+                    let [name, size] = sections.map(|section| section.width);
+                    if (name + size - view).abs() > 0.01 {
+                        faults.push(format!("{what}: {name} and {size} in a view of {view}"));
+                    }
+                    if preset == "kde-breeze" && (name, size) != (view / 2.0, view / 2.0) {
+                        faults.push(format!("{what}: {name} and {size}, not halves of {view}"));
+                    }
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
     /// Under kde-breeze, whose views run Qt's item view model, the Basic

@@ -847,8 +847,10 @@ let controls: Column<'_, Message> = column![
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by
   `list.ascending_arrow_up`; where the theme leaves that unstated (every
   bundled preset but kde-breeze) the widget draws an arrow of its own, the
-  chevron and the size a drop-down's falls back to, in the title's colour, up
-  for ascending and down for descending;
+  chevron a drop-down's falls back to, as large as the title's text and in its
+  colour, up for ascending and down for descending; the arrow stands
+  `list.sort_arrow_gap` from the title, `layout.widget_gap` where that is
+  unstated;
   the cells highlighted one by one, square, the grid in `list.grid_color`
   where `list.grid_shown`, `list.grid_width` wide (else
   `separator.thickness`; where the theme states neither, the line between two
