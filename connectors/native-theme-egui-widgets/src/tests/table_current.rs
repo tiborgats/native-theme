@@ -6166,6 +6166,31 @@ fn a_press_beside_a_title_selects_no_column() -> TestResult {
     Ok(())
 }
 
+/// The pointer 3 points above a title, within egui's reach of it but off the header, neither
+/// lights the title nor, pressed there, draws it pressed; on the title it does.
+#[test]
+fn the_pointer_beside_a_title_does_not_light_it() -> TestResult {
+    let mut window = Window::tall();
+    let title = window.titles.borrow().get(1).copied().ok_or("no title")?;
+    let fills = |window: &Window| -> Vec<egui::Color32> {
+        rects(&window.out)
+            .into_iter()
+            .filter(|s| title.contains(s.rect.center()))
+            .map(|s| s.fill)
+            .collect()
+    };
+    let beside = egui::pos2(title.center().x, title.top() - 3.0);
+    let rest = fills(&window);
+    window.settle(moved(beside));
+    assert_eq!(fills(&window), rest, "beside");
+    window.settle(pointer(beside, true));
+    assert_eq!(fills(&window), rest, "pressed beside");
+    window.settle(pointer(beside, false));
+    window.settle(moved(title.center()));
+    assert_ne!(fills(&window), rest, "on it");
+    Ok(())
+}
+
 /// K276 (review AU, S4): a press on a column's resize handle, which egui_extras lays over the
 /// titles' edges, neither selects a column nor makes a cell current.
 #[test]

@@ -4580,6 +4580,9 @@ impl Look {
     ) {
         self.header
             .set(Some(self.header.get().map_or(outer, |h| h.union(outer))));
+        // under the pointer and pressed on the title itself, not within egui's `interact_radius`
+        // of it, as a press chooses a column
+        let (ctx, layer) = (&response.ctx, response.layer_id);
         let mut state = WidgetState::NONE;
         let hovered = if response.enabled() {
             response.hovered()
@@ -4587,10 +4590,13 @@ impl Look {
             state = WidgetState::DISABLED;
             self.qt && response.contains_pointer()
         };
-        if hovered {
+        if hovered && ctx.rect_contains_pointer(layer, outer) {
             state = state.union(WidgetState::HOVER);
         }
-        if response.is_pointer_button_down_on() {
+        let origin = ctx.input(|i| i.pointer.press_origin());
+        if response.is_pointer_button_down_on()
+            && origin.is_some_and(|pos| contains_at(ctx, layer, outer, pos))
+        {
             state = state.union(WidgetState::PRESSED);
         }
         // a column-selecting table's selected column's own title (kde-more.md K1182)
