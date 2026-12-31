@@ -11056,8 +11056,11 @@ fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
                 .map(|c| crate::info::as_rgba(c).to_string())
                 .collect()
         });
+        let clear = |c: &str| c.len() == 9 && c.ends_with("00");
         // A preset that draws none, or a clear one, says so.
-        if named.is_some_and(|c| c == "none" || (c.len() == 9 && c.ends_with("00"))) {
+        if named.is_some_and(|c| c == "none" || clear(c)) {
+            let seen: Vec<_> = painted.iter().filter(|c| !clear(c)).collect();
+            assert!(seen.is_empty(), "{preset}: {named:?}, but {seen:?}");
             continue;
         }
         drawn += 1;
