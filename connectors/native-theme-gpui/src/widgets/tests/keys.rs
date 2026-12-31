@@ -154,11 +154,14 @@ fn kde() -> ResolvedTheme {
 }
 
 /// kde-breeze with Qt Widgets' dialog rules (`dialog.interaction`
-/// `QDialog`, where Enter reaches the dialog's default button), which no
-/// preset states since kde-breeze states Kirigami's.
+/// `QDialog`, where Enter reaches the dialog's default button) and an
+/// accepting button as that one, which no preset states since kde-breeze
+/// states Kirigami's.
 fn qt_dialog() -> ResolvedTheme {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
     let mut r = kde();
     r.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    r.dialog.default_button = Some(DialogDefaultButton::Role(DialogButtonRole::Accept));
     r
 }
 

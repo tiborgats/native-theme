@@ -134,14 +134,17 @@ pub(super) struct RoleRow {
     pub(super) reject: Option<usize>,
 }
 
+/// The roles of the two-button form's buttons ([`Dialog::buttons`]).
+const PAIR: [DialogButtonRole; 2] = [DialogButtonRole::Accept, DialogButtonRole::Reject];
+
 impl RoleRow {
     /// The row of buttons of `roles`, in the application's order, as
     /// `dialog` places them: by `DialogWidget::button_places`, the
     /// application's order where it places none (kde-more.md K375, K376).
     /// The default button is what `dialog.default_button` names: none, or the
     /// first of the application's buttons of its role (K374, K377); where
-    /// unstated, the first accepting button in the row's order, as the
-    /// two-button form's accepting button is its default.
+    /// unstated, the first accepting button in the row's order. The
+    /// two-button form's is the one of [`PAIR`]'s.
     pub(super) fn of(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Self {
         let order = dialog
             .button_places(roles)
@@ -187,7 +190,7 @@ impl RoleRow {
 ///   (K942).
 /// * `QDialog` (K234, K585, K932): Enter presses the button or follows the
 ///   link that has the focus where the theme states `button.interaction`,
-///   and where what has the focus takes no Enter it presses the accepting
+///   and where what has the focus takes no Enter it presses the default
 ///   button, where there is one; Control with Enter accepts from any field.
 /// * Neither, and the press outside under `QDialog`: as gpui-component's
 ///   dialog, a left press outside the panel rejects it and Enter goes to the
@@ -214,8 +217,12 @@ impl Dialog {
         self
     }
 
-    /// Its two buttons, placed as `dialog.button_order` says: `accept`, the
-    /// dialog's default button, and `reject`.
+    /// Its two buttons, placed as `dialog.button_order` says: `accept` and
+    /// `reject`. The default one, drawn apart and pressed by Return and
+    /// Enter where the dialog's keys press one, is what
+    /// `dialog.default_button` names, as in
+    /// [`role_buttons`](Self::role_buttons): none (kde-breeze, K377), or the
+    /// one of its role; where unstated, `accept`.
     #[must_use]
     pub fn buttons(mut self, accept: DialogButton, reject: DialogButton) -> Self {
         self.accept = Some(accept);
@@ -1482,7 +1489,12 @@ impl DialogLayer {
             .iter()
             .map(|(_, button)| self.act(Some(button), &dialog.on_close))
             .collect();
-        let (accepting, rejecting) = match &row {
+        // The two buttons' default, by its place in `PAIR`; the accepting one
+        // without a theme of the model's.
+        let default = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(RoleRow::of(&r.dialog, &PAIR).default)))
+            .unwrap_or(Some(0));
+        let (entered, rejecting) = match &row {
             Some(row) => {
                 let at = |index: Option<usize>| {
                     index
@@ -1491,10 +1503,18 @@ impl DialogLayer {
                 };
                 (at(row.default), at(row.reject))
             }
-            None => (dialog.accept.as_ref(), dialog.reject.as_ref()),
+            None => {
+                let entered = match default {
+                    Some(0) => dialog.accept.as_ref(),
+                    Some(_) => dialog.reject.as_ref(),
+                    None => None,
+                };
+                (entered, dialog.reject.as_ref())
+            }
         };
-        let accepts = accepting.is_some();
-        let accept = self.act(accepting, &dialog.on_close);
+        let enters = entered.is_some();
+        let enter = self.act(entered, &dialog.on_close);
+        let accept = self.act(dialog.accept.as_ref(), &dialog.on_close);
         let reject = self.act(rejecting, &dialog.on_close);
 
         let edge = window_paddings(window);
@@ -1527,8 +1547,9 @@ impl DialogLayer {
         let panel = Panel {
             look: &look,
             dialog,
-            accept: accept.clone(),
+            accept,
             reject: reject.clone(),
+            default,
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
@@ -1644,10 +1665,10 @@ impl DialogLayer {
             .on_ok(move |_, window, cx| {
                 if rules == DialogRules::Kirigami {
                     // Enter presses no button of Kirigami's dialog (K377).
-                } else if accepts {
-                    accept(window, cx);
+                } else if enters {
+                    enter(window, cx);
                 } else {
-                    // With nothing to accept it is no key of the dialog's.
+                    // With no default button it is no key of the dialog's.
                     cx.propagate();
                 }
                 false
@@ -1739,6 +1760,8 @@ struct Panel<'a> {
     dialog: Dialog,
     accept: Act,
     reject: Act,
+    /// The default one of the two buttons, by its place in [`PAIR`].
+    default: Option<usize>,
     /// The row by roles where the application gave one, with each button's
     /// act in the application's order.
     row: Option<(RoleRow, Vec<Act>)>,
@@ -1894,7 +1917,7 @@ impl Panel<'_> {
                             Some(row_button(
                                 ("native-dialog-button", at),
                                 b,
-                                row.default == Some(at),
+                                (row.default == Some(at), row.default == Some(at)),
                                 icon,
                                 act,
                                 window,
@@ -1910,7 +1933,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-accept",
                             b,
-                            true,
+                            (true, self.default == Some(0)),
                             icon,
                             self.accept,
                             window,
@@ -1922,7 +1945,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-reject",
                             b,
-                            false,
+                            (false, self.default == Some(1)),
                             icon,
                             self.reject,
                             window,
@@ -1997,11 +2020,12 @@ impl Panel<'_> {
     }
 }
 
-/// One of a dialog's buttons.
+/// One of a dialog's buttons: whether it is the one the focus comes back to
+/// ([`keys::ACCEPT`]), and whether it is drawn as the default one.
 fn row_button(
     id: impl Into<gpui::ElementId>,
     button: DialogButton,
-    accept: bool,
+    (accept, default): (bool, bool),
     icon: Option<&'static str>,
     act: Act,
     window: &mut Window,
@@ -2022,7 +2046,7 @@ fn row_button(
         .child(
             Button::new(id)
                 .label(button.label)
-                .default_button(accept)
+                .default_button(default)
                 .when_some(icon, |b, icon| b.icon(icon))
                 .on_click(move |_, window, cx| act(window, cx)),
         )

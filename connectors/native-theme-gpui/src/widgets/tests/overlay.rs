@@ -87,10 +87,13 @@ fn adwaita() -> ResolvedTheme {
 }
 
 /// kde-breeze's look with Qt Widgets' dialog rules (`dialog.interaction`
-/// `QDialog`), which no preset states since kde-breeze states Kirigami's.
+/// `QDialog`) and an accepting button as its default one, which no preset
+/// states since kde-breeze states Kirigami's.
 fn qt_dialog() -> ResolvedTheme {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
     let mut r = kde();
     r.dialog.interaction = Some(native_theme::DialogInteraction::QDialog);
+    r.dialog.default_button = Some(DialogDefaultButton::Role(DialogButtonRole::Accept));
     r
 }
 
@@ -3440,6 +3443,64 @@ fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext
         assert_eq!(close.size, size(side, side), "{preset:?}: a sheet's");
     }
     assert!(told > 0, "precondition: a theme states none");
+}
+
+/// The two-button form draws and enters the default button
+/// `dialog.default_button` names: none (kde-breeze, K377), the button of its
+/// role, or, where unstated, the accepting one.
+#[gpui::test]
+fn two_buttons_have_the_default_the_theme_names(base: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, DialogButtonRole, DialogDefaultButton, WidgetState};
+    let fill = |r: &ResolvedTheme, state| {
+        crate::fill_of(&r.button.body(ButtonQuery::new(state)), "button.body")
+            .ok()
+            .flatten()
+    };
+    for (named, accept, reject) in [
+        (Some(DialogDefaultButton::None), false, false),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Accept)),
+            true,
+            false,
+        ),
+        (
+            Some(DialogDefaultButton::Role(DialogButtonRole::Reject)),
+            false,
+            true,
+        ),
+        (None, true, false),
+    ] {
+        let mut r = qt_dialog();
+        r.dialog.default_button = named;
+        let (plain, apart) = (fill(&r, WidgetState::NONE), fill(&r, WidgetState::DEFAULT));
+        assert_ne!(plain, apart, "precondition: a default button's own fill");
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        open(&mut cx, two_buttons(&log));
+        settle(&mut cx);
+        for (name, default) in [
+            ("native-dialog-accept", accept),
+            ("native-dialog-reject", reject),
+        ] {
+            let button = bounds(&mut cx, name);
+            let painted: Vec<Hsla> = super::button::quads_within(&mut cx, button)
+                .into_iter()
+                .filter_map(|q| q.background.as_solid())
+                .collect();
+            let shows = |fill: Option<Hsla>| {
+                fill.is_some_and(|fill| painted.iter().any(|c| super::button::same(*c, fill)))
+            };
+            assert_eq!(shows(apart), default, "{named:?}, {name}: {painted:?}");
+        }
+        press(&mut cx, "enter");
+        let want: &[&str] = match (accept, reject) {
+            (true, _) => &["ok"],
+            (_, true) => &["cancel"],
+            _ => &[],
+        };
+        assert_eq!(*log.borrow(), want, "{named:?}: Enter");
+    }
 }
 
 /// With motion reduced a dialog is there whole in its first frame, and
