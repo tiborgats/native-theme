@@ -1766,17 +1766,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.list.row_3",
         &["list.highlight(HOVER|DISABLED).fill"],
-        "gpui: list.highlight(HOVER|DISABLED).fill, the disabled row's fill under the pointer, inset by the highlight's margin (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.highlight(HOVER|DISABLED).fill, the disabled row's fill under the pointer where the theme states list.interaction, inset by the highlight's margin (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_3",
         &["list.highlight(HOVER|DISABLED).stroke.color"],
-        "gpui: list.highlight(HOVER|DISABLED).stroke.color, the disabled row's outline under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.highlight(HOVER|DISABLED).stroke.color, the disabled row's outline under the pointer where the theme states list.interaction (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_3",
         &["list.item_label(HOVER|DISABLED).color"],
-        "gpui: list.item_label(HOVER|DISABLED).color, the disabled row's label under the pointer (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
+        "gpui: list.item_label(HOVER|DISABLED).color, the disabled row's label under the pointer where the theme states list.interaction (widgets::ListRow::disabled; kde-more.md K275 (1)); without the widgets feature not read: gpui-component's disabled ListItem draws the row (demo::ListRow::disabled)",
     ),
     (
         "basic.list.row_",

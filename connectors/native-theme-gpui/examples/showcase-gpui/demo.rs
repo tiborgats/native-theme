@@ -7584,6 +7584,9 @@ pub(crate) struct BodyRow {
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
+    /// The table's source names it disabled
+    /// (`widgets::TableSource::row_disabled`).
+    pub disabled: bool,
     /// The table's view has not the focus, which draws a selected row of
     /// `widgets::TableParts::row` as such a view's.
     pub unfocused: bool,

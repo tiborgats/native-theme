@@ -83,7 +83,11 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-table",
-                "Table (striped, 3 cols × 5 rows)",
+                if cfg!(feature = "widgets") {
+                    "Table (3 cols × 5 rows, one disabled; striped where the theme's lists are)"
+                } else {
+                    "Table (striped, 3 cols × 5 rows)"
+                },
             ))
             .child(demo::data_table(
                 ui,

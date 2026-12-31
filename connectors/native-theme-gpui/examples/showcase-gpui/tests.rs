@@ -11097,6 +11097,59 @@ fn a_table_row_reports_what_the_table_paints_on_it(cx: &mut TestAppContext) {
     );
 }
 
+/// The Data page's DataTable has one disabled row among its enabled ones:
+/// its info says so and claims its label at `DISABLED`, a click on it
+/// selects nothing where the theme states `list.interaction`, and after a
+/// sort the same row of the data is the disabled one at its new place.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_data_table_has_a_disabled_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let off = |cx: &mut VisualTestContext| -> Vec<usize> {
+        (0..5)
+            .filter(|ix| {
+                let id = format!("data-table-row-{ix}");
+                let info = settle_on(cx, &showcase, id.leak());
+                info.is_some_and(|info| info.title().contains("disabled"))
+            })
+            .collect()
+    };
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Data);
+        assert_eq!(off(&mut cx), [3], "{preset}: the disabled row");
+        let info = settle_on(&mut cx, &showcase, "data-table-row-3");
+        let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+        assert!(
+            text.contains("list.item_label(") && text.contains("DISABLED).color"),
+            "{preset}: {text}"
+        );
+        // Where the theme states no `list.interaction` the DataTable takes
+        // its clicks itself, as the info says.
+        let passed = preset == "kde-breeze";
+        assert_eq!(text.contains("the keys step over it"), passed, "{text}");
+        click(&mut cx, "data-table-row-3");
+        let selected = read(&mut cx, &showcase, |this, cx| {
+            this.table_state.read(cx).selected_row()
+        });
+        assert_eq!(selected.is_none(), passed, "{preset}: {selected:?}");
+    }
+    // Ascending by the name, then descending: one of them moves the row.
+    let was = table_rows(&mut cx, &showcase);
+    let mut places = Vec::new();
+    for _ in 0..2 {
+        click_sort(&mut cx, 0);
+        let now = table_rows(&mut cx, &showcase);
+        let place = now.iter().position(|row| Some(row) == was.get(3));
+        assert_eq!(off(&mut cx), place.into_iter().collect::<Vec<_>>());
+        places.push(place);
+    }
+    assert!(
+        places.iter().any(|place| *place != Some(3)),
+        "precondition: a sort moved the row: {places:?}"
+    );
+}
+
 /// The DataTable's rows, as its delegate holds them for the table to draw.
 fn table_rows(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Vec<[String; 3]> {
     read(cx, showcase, |this, cx| {

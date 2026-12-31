@@ -399,6 +399,9 @@ pub fn data_table_row(
     if body.right_clicked {
         states.push("right-clicked");
     }
+    if body.disabled {
+        states.push("disabled");
+    }
     let info = WidgetInfo::new("DataTable row");
     let info = if states.is_empty() {
         info
@@ -411,7 +414,8 @@ pub fn data_table_row(
     // to true (list_settings.rs:15) and the connector never sets it; a row of
     // `TableParts::row` lays `list.highlight` at its state over it, which
     // `parted_row` claims.
-    let info = if parted.is_some() && shown {
+    let off = parted.filter(|_| body.disabled);
+    let info = if off.is_some() || (parted.is_some() && shown) {
         info
     } else if shown {
         info.color(claim(
@@ -435,16 +439,19 @@ pub fn data_table_row(
             "gpui-component/table/data_table.rs:305",
         ))
     };
-    let info = match parted {
-        Some(r) => parted_row(info, r, shown, body.unfocused),
-        None => info,
+    let info = match (off, parted) {
+        (Some(r), _) => disabled_table_row(info, r, body.striped, body.unfocused),
+        (None, Some(r)) => parted_row(info, r, shown, body.unfocused),
+        (None, None) => info,
     };
     // A cell is the delegate's plain text, and neither the table nor its
     // rows set a body text colour (table/state.rs, TableState::
     // render_table_row), so the text is the colour the showcase sets on its
     // window; a selected row's cells drawn by `TableParts::cell` letter it
     // `list.item_label(SELECTED)`, at its view's focus (`parted_row`).
-    let info = if parted.is_some() && shown {
+    let lettered =
+        off.is_some_and(|r| text_color_of(&r.list.item_label(WidgetState::DISABLED)).is_some());
+    let info = if lettered || (parted.is_some() && shown) {
         info
     } else {
         info.color(claim(
@@ -469,7 +476,9 @@ pub fn data_table_row(
     } else {
         info
     };
-    let info = if body.selected || body.right_clicked {
+    let info = if off.is_some() {
+        info
+    } else if body.selected || body.right_clicked {
         info.not_themeable("hover", "none: the table gives its selected row and its right-clicked row no hover (table/state.rs, TableState::render_table_row)")
     } else {
         info.color(claim(
@@ -1443,13 +1452,42 @@ pub fn list_row(
 }
 
 #[cfg(feature = "widgets")]
-/// The claims of a disabled row of an enabled List under `r`, in a view
-/// without the focus where `unfocused`: its label, and under the pointer
-/// its highlight and label, asked with `DISABLED`, never `SELECTED`
-/// (kde-more.md K275 (1)); its ground the view's.
-fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> WidgetInfo {
+/// The claims of a disabled row of an enabled `view`, drawn by `drawn_in`,
+/// under `r`, in a view without the focus where `unfocused`: its label, and
+/// under the pointer, where the theme states `list.interaction`, its
+/// highlight and label, asked with `DISABLED`, never `SELECTED`
+/// (kde-more.md K275 (1)); its ground the view's; whether the keys and
+/// presses pass it over.
+fn disabled_row_claims(
+    info: WidgetInfo,
+    r: &NtTheme,
+    unfocused: bool,
+    (view, passed_over): (&str, bool),
+    drawn_in: &str,
+) -> WidgetInfo {
     let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
     let info = if unfocused {
+        info.colors(stated_claim(
+            "text",
+            "list.item_label(UNFOCUSED_VIEW|DISABLED).color",
+            text_color_of(
+                &r.list
+                    .item_label(WidgetState::UNFOCUSED_VIEW | WidgetState::DISABLED),
+            ),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "text",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+    };
+    let answers = r.list.interaction.is_some();
+    let info = if !answers {
+        info
+    } else if unfocused {
         info.colors(stated_claim(
             "hovered fill",
             "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).fill",
@@ -1468,15 +1506,6 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
                 WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
             )),
             width(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "text",
-            "list.item_label(UNFOCUSED_VIEW|DISABLED).color",
-            text_color_of(
-                &r.list
-                    .item_label(WidgetState::UNFOCUSED_VIEW | WidgetState::DISABLED),
-            ),
             "showcase",
         ))
         .colors(stated_claim(
@@ -1502,12 +1531,6 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
             "list.highlight(HOVER|DISABLED).stroke.color",
             state_stroke_color_of(&r.list.highlight(WidgetState::HOVER | WidgetState::DISABLED)),
             width(WidgetState::HOVER | WidgetState::DISABLED),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "text",
-            "list.item_label(DISABLED).color",
-            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
             "showcase",
         ))
         .colors(stated_claim(
@@ -1543,7 +1566,75 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
         "by nothing: the theme states the label's colour at DISABLED as at rest, and colors.disabled_opacity 100%".to_string()
     };
     let info = info.config("dimmed", dimmed);
-    info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")
+    let pointer = if answers {
+        "under the pointer with HOVER too"
+    } else {
+        "the same under the pointer, as the theme states no list.interaction"
+    };
+    let input = if passed_over {
+        format!(
+            "a press on it gives the {view} the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277)"
+        )
+    } else {
+        format!(
+            "the {view} answers its own keys and presses, as the theme states no list.interaction, and they reach it as any other row (native-theme-gpui/widgets/table.rs, TablePlace)"
+        )
+    };
+    info.config("disabled", format!("a disabled row of an enabled {view}: drawn at DISABLED, never selected, {pointer}, over the view's ground; {input} ({drawn_in})"))
+}
+
+/// Where `disabled_row_claims`' List row is drawn and the keys pass it.
+#[cfg(feature = "widgets")]
+const DISABLED_LIST_ROW: &str = "native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping";
+
+/// The claims of a disabled row of the `DataTable` drawn by
+/// `native_theme_gpui::widgets::TableParts::row` under `r`: its ground, an
+/// alternate row's where `striped`, over component's fills, and
+/// `disabled_row_claims`'.
+#[cfg(feature = "widgets")]
+fn disabled_table_row(info: WidgetInfo, r: &NtTheme, striped: bool, unfocused: bool) -> WidgetInfo {
+    let row = |alternate| {
+        r.list
+            .row(native_theme::ListQuery::new(WidgetState::DISABLED).alternate(alternate))
+    };
+    let states_fill =
+        |part: &native_theme::PartStyle| part.stated.contains(native_theme::PartStated::FILL);
+    let info = if striped && states_fill(&row(true)) {
+        info.config("bg", "list.row's fill at DISABLED for an alternate row")
+    } else if states_fill(&row(false)) {
+        info.colors(stated_claim(
+            "bg",
+            "list.row(DISABLED).fill",
+            fill_of(
+                &r.list.row(WidgetState::DISABLED),
+                "list.row(DISABLED).fill",
+            ),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "bg",
+            "list.container(NONE).fill",
+            fill_of(
+                &r.list.container(WidgetState::NONE),
+                "list.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+    };
+    disabled_row_claims(
+        info,
+        r,
+        unfocused,
+        ("DataTable", r.list.interaction.is_some()),
+        "native-theme-gpui/widgets/table_mirror.rs, TableSource::row_disabled; native-theme-gpui/widgets/table_parts.rs, TableParts::row",
+    )
+}
+
+/// Without the theme-drawn widgets no table row is disabled.
+#[cfg(not(feature = "widgets"))]
+fn disabled_table_row(info: WidgetInfo, _: &NtTheme, _: bool, _: bool) -> WidgetInfo {
+    info
 }
 
 /// `info` with the homes the crate's `ListRowLook::of` reads at a row's
@@ -1743,7 +1834,7 @@ pub fn native_list_row(
         ListRowState::SelectedRightClicked => format!("{label}, selected and right-clicked"),
     });
     let info = if disabled {
-        disabled_row_claims(info, r, unfocused)
+        disabled_row_claims(info, r, unfocused, ("List", true), DISABLED_LIST_ROW)
     } else {
         list_row_claims(info, r, selected, unfocused)
     };
@@ -1870,7 +1961,9 @@ pub fn check_row(
             )
     });
     let info = match native {
-        Some(r) if boxed && disabled => disabled_row_claims(info, r, true),
+        Some(r) if boxed && disabled => {
+            disabled_row_claims(info, r, true, ("List", true), DISABLED_LIST_ROW)
+        }
         Some(_) if disabled => info.not_themeable(
             "text",
             "muted_foreground: a disabled ListItem mutes its text over its style (list/list_item.rs, ListItem::render)",
