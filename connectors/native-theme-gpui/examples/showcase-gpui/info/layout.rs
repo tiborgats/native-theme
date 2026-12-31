@@ -2909,7 +2909,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 stroke_width_of(&r.sidebar.item_focus(WidgetState::FOCUSED)),
                 "showcase",
             ))
-            .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on each side the theme states one for, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
             .config("current item", current)
             .config("item corners", if r.sidebar.item(WidgetState::NONE).stated.contains(native_theme::PartStated::CORNERS) { "sidebar.item(NONE).corners" } else { "layout.corner_radius, as gpui-component's own item: the theme states no sidebar.item(NONE).corners (native-theme-gpui/widgets/sidebar.rs, ItemLook::of)" })
             .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
