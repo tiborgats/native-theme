@@ -3445,6 +3445,48 @@ fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext
     assert!(told > 0, "precondition: a theme states none");
 }
 
+/// A sheet's title starts where the text under it does, `card.container`'s
+/// padding inside the panel, under every preset that states one, both
+/// directions; elsewhere each has gpui-component's own.
+#[gpui::test]
+fn a_sheets_title_starts_where_its_body_does(base: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for rtl in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let card = r.card.container(native_theme::WidgetState::NONE);
+            let [_, right, _, left] = crate::padding_of(&card);
+            if (if rtl { right } else { left }).is_none() {
+                continue;
+            }
+            told += 1;
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _) = themed(&mut app, &r);
+            if rtl {
+                cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+                refresh(&mut cx);
+            }
+            let line = || div().debug_selector(|| "line".into()).child("Text");
+            let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, move |sheet| {
+                sheet.child(line())
+            });
+            assert_eq!(opened, Shown::Ours, "{preset:?}");
+            let title = bounds(&mut cx, "native-sheet-title");
+            let line = bounds(&mut cx, "line");
+            let off = if rtl {
+                title.right() - line.right()
+            } else {
+                title.left() - line.left()
+            };
+            assert!(
+                off.abs() <= px(0.5),
+                "{preset:?}, right to left {rtl}: {title:?} over {line:?}"
+            );
+        }
+    }
+    assert!(told > 0, "precondition: a theme states the card's padding");
+}
+
 /// The two-button form draws and enters the default button
 /// `dialog.default_button` names: none (kde-breeze, K377), the button of its
 /// role, or, where unstated, the accepting one.

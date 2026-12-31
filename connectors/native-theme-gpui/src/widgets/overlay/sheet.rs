@@ -307,7 +307,14 @@ impl SheetLayer {
             cx,
         );
         // The title's row as gpui-component lays it (`sheet.rs`,
-        // `RenderOnce for Sheet`).
+        // `RenderOnce for Sheet`), starting where the body does where the
+        // theme states the padding there.
+        let [_, right, _, left] = crate::padding_of(&part);
+        let start = if LayoutDirection::global(cx) == LayoutDirection::Rtl {
+            right
+        } else {
+            left
+        };
         let header = div()
             .flex_none()
             .flex()
@@ -315,11 +322,15 @@ impl SheetLayer {
             .items_center()
             .justify_between()
             .w_full()
-            .ps(rems(1.0), cx)
+            .map(|header| match start {
+                Some(start) => header.ps(px(start), cx),
+                None => header.ps(rems(1.0), cx),
+            })
             .pe(rems(0.75), cx)
             .py_2()
             .child(
                 div()
+                    .debug_selector(|| "native-sheet-title".into())
                     .min_w_0()
                     .truncate()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
