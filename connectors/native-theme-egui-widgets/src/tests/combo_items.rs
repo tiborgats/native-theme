@@ -1193,6 +1193,67 @@ fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
     Ok(())
 }
 
+/// Over every preset and without an atlas, in both forms: a disabled row of a drop-down's list is
+/// chosen by no press on it, nor by the arrow keys and Enter or Space, which reach the rows after
+/// it.
+#[test]
+fn a_disabled_row_is_never_chosen() -> TestResult {
+    let mut wrong = Vec::new();
+    let presets = Preset::ALL.iter().copied().map(Some).chain([None]);
+    for (preset, editable) in presets.flat_map(|p| [(p, false), (p, true)]) {
+        let opened = || -> Result<Combo, String> {
+            let ctx = match preset {
+                Some(preset) => installed(&NtTheme::preset(preset)),
+                None => egui::Context::default(),
+            };
+            let mut combo = Combo::of(ctx, editable);
+            combo.rows[2] = Item::new("Blueberry").enabled(false);
+            combo.click(opener(&combo)?);
+            for _ in 0..3 {
+                combo.frame(idle());
+            }
+            if !combo.is_open() {
+                return Err(format!("{preset:?}, editable {editable}: not open"));
+            }
+            Ok(combo)
+        };
+        let chosen = |combo: &Combo| {
+            if editable {
+                combo.text.clone()
+            } else {
+                FRUITS[combo.selected].to_owned()
+            }
+        };
+        let mut combo = opened()?;
+        combo.click(combo.row("Blueberry")?);
+        if chosen(&combo) != "Banana" {
+            wrong.push(format!("{preset:?}, editable {editable}: by a press"));
+        }
+        for key in [egui::Key::Enter, egui::Key::Space] {
+            let mut reached = Vec::new();
+            for steps in 1..=FRUITS.len() + 1 {
+                let mut combo = opened()?;
+                for _ in 0..steps {
+                    combo.press(egui::Key::ArrowDown);
+                    combo.frame(idle());
+                }
+                combo.press(key);
+                reached.push(chosen(&combo));
+            }
+            if reached.iter().any(|row| row == "Blueberry") {
+                wrong.push(format!("{preset:?}, editable {editable}: by {key:?}"));
+            }
+            if key == egui::Key::Enter && !reached.iter().any(|row| row == "Cherry") {
+                wrong.push(format!(
+                    "{preset:?}, editable {editable}: Cherry not reached"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 #[test]
 fn a_drop_down_that_knows_its_rows_works_without_an_atlas() -> TestResult {
     let ctx = egui::Context::default();

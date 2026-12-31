@@ -518,6 +518,123 @@ fn a_lists_text_is_centred_across_its_row() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Over every preset and without an atlas, whether the list keeps its selection or not: a disabled
+/// row is selected and told clicked by no press on it, nor by the arrow keys and Enter or Space,
+/// which reach the row after it; so too a table's ([`crate::table::Rows::disabled_row`]).
+#[test]
+fn a_disabled_row_is_never_selected() -> TestResult {
+    use egui::Key;
+    /// The second row disabled of three; the rows told clicked or kept selected.
+    fn rows(ui: &mut egui::Ui, table: bool, mode: Option<Selection>) -> (Vec<usize>, egui::Rect) {
+        let dead = 1;
+        if !table {
+            let mut list = List::new(ui).disabled(&[dead]);
+            if let Some(mode) = mode {
+                list = list.selection(mode);
+            }
+            let out = list.show(3, |ui, row| {
+                ui.label(format!("Row {row}"));
+            });
+            let mut told: Vec<usize> = out.clicked.iter().map(|(row, _)| *row).collect();
+            told.extend(out.selected);
+            let place = out.rows.iter().find(|(row, _)| *row == dead);
+            return (told, place.map_or(egui::Rect::NOTHING, |(_, r)| r.rect));
+        }
+        let mut table = crate::table::Table::new(ui);
+        if let Some(mode) = mode {
+            table = table.selection(mode);
+        }
+        table.show(|builder, look| {
+            let (mut told, mut place) = (Vec::new(), egui::Rect::NOTHING);
+            let builder = builder.sense(egui::Sense::click());
+            let columns = [crate::table::Column::exact(140.0)];
+            look.columns(builder, columns).body(|mut body| {
+                let rows = look.body(&mut body);
+                body.rows(look.row_height(), 3, |row| {
+                    let index = row.index();
+                    if index == dead {
+                        let response = rows.disabled_row(row, |row| {
+                            row.col(|ui| {
+                                ui.label("Row");
+                            });
+                        });
+                        place = response.rect;
+                        if response.clicked() {
+                            told.push(index);
+                        }
+                    } else {
+                        let response = rows.row(row, false, |row| {
+                            row.col(|ui| {
+                                ui.label("Row");
+                            });
+                        });
+                        if response.clicked() {
+                            told.push(index);
+                        }
+                    }
+                });
+            });
+            told.extend(look.selected_rows());
+            (told, place)
+        })
+    }
+    let mut wrong = Vec::new();
+    let presets = Preset::ALL.iter().copied().map(Some).chain([None]);
+    for preset in presets {
+        for (table, mode) in [
+            (false, None),
+            (false, Some(Selection::Rows)),
+            (true, None),
+            (true, Some(Selection::Rows)),
+        ] {
+            let name = format!("{preset:?}, table {table}, {mode:?}");
+            let ctx = match preset {
+                Some(preset) => installed(&NtTheme::preset(preset)),
+                None => egui::Context::default(),
+            };
+            let place = std::cell::Cell::new(egui::Rect::NOTHING);
+            let first = std::cell::Cell::new(egui::Id::NULL);
+            let step = |input: egui::RawInput| {
+                let mut told = Vec::new();
+                let _ = pass(&ctx, input, |ui| {
+                    first.set(ui.button("before").id);
+                    let (rows, at) = rows(ui, table, mode);
+                    told.extend(rows);
+                    place.set(at);
+                });
+                told
+            };
+            for _ in 0..3 {
+                step(idle());
+            }
+            let at = place.get().center();
+            let mut told = step(moved(at));
+            told.extend(step(pointer(at, true)));
+            told.extend(step(pointer(at, false)));
+            told.extend(step(idle()));
+            if !told.is_empty() {
+                wrong.push(format!("{name}: by a press: {told:?}"));
+            }
+            ctx.memory_mut(|m| m.request_focus(first.get()));
+            step(idle());
+            let mut told = Vec::new();
+            for _ in 0..4 {
+                told.extend(step(pressed(Key::ArrowDown)));
+                told.extend(step(idle()));
+                for key in [Key::Enter, Key::Space] {
+                    told.extend(step(pressed(key)));
+                    told.extend(step(idle()));
+                }
+            }
+            if told.contains(&1) || !told.contains(&2) {
+                wrong.push(format!("{name}: by the keys: {told:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// Without a selection the list reports its rows' clicks and draws the rows it is given.
 #[test]
 fn without_a_selection_the_application_selects() -> TestResult {
