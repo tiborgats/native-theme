@@ -596,8 +596,32 @@ impl ComboBox {
                 if rtl {
                     mirror(ui, first, button);
                 }
-                if let Some((tint, (_, before))) = own_tint.zip(caller.taken(ui)) {
-                    fade::lift(ui.painter(), first, (ui.opacity(), before), None, &[tint]);
+                if let Some((alpha, before)) = caller.taken(ui) {
+                    let faded = (ui.opacity(), before);
+                    let own = own_tint.map(fade::own);
+                    fade::lift(ui.painter(), first, faded, None, own.as_slice());
+                    // the text and the arrow dimmed with an opaque field fade with it as one
+                    if let Some(r) = resolved {
+                        let off = WidgetState::DISABLED;
+                        let filled = |q| {
+                            let field = r.combo_box.field(q);
+                            reads::fill_of(&field, "combo_box.field(NONE).fill")
+                                .ok()
+                                .flatten()
+                        };
+                        let own_label = fade::own_disabled_label(off, |q| r.combo_box.label(q));
+                        let arrow = ink.map_or(look.fg_stroke.color, |ink| ink.color);
+                        let own_arrow = ink.is_some_and(|ink| ink.own_disabled);
+                        let ground = fade::ground_of(r, ui.stack().bg_color())
+                            .filter(|_| fade::own_disabled(off, filled).is_none());
+                        let whole = |mark| fade::on_fill(ground, look.weak_bg_fill, mark, alpha);
+                        let label = whole(look.text_color()).filter(|_| own_label.is_none());
+                        fade::lift(ui.painter(), first, faded, label, &[]);
+                        if let Some((_, at)) = arrow_box.get() {
+                            let arrow = whole(arrow).filter(|_| !own_arrow);
+                            fade::settle(ui, at, Some((alpha, before)), [arrow]);
+                        }
+                    }
                 }
                 if let Some(list_bars) = list_bars {
                     list_bars.paint(&ctx, button_id);
@@ -764,12 +788,16 @@ fn list_row<'a>(
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let r = atlas
-        .as_ref()
-        .and_then(|atlas| atlas.resolved(ui.ctx()))
-        .filter(|r| one_current_row(r));
+    let themed = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let r = themed.filter(|r| one_current_row(r));
     if r.is_none() && !keyed {
-        return ui.add(egui::Button::selectable(selected, atoms));
+        let first = text::next_shape(ui);
+        let response = ui.add(egui::Button::selectable(selected, atoms));
+        if let Some(((_, before), r)) = fade::outer_fade(ui).zip(themed) {
+            let label = chosen_label(ui, r, selected);
+            fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
+        }
+        return response;
     }
     let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
     let mut scope = egui::UiBuilder::new();
@@ -789,7 +817,13 @@ fn list_row<'a>(
             response
         };
         let Some(r) = r else {
-            return reveal(ui.add(egui::Button::selectable(is_current, atoms)));
+            let first = text::next_shape(ui);
+            let response = ui.add(egui::Button::selectable(is_current, atoms));
+            if let Some(((_, before), r)) = outer.zip(themed) {
+                let label = chosen_label(ui, r, is_current);
+                fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
+            }
+            return reveal(response);
         };
         let qt = q_combo_box(r);
         let state = if !qt {
@@ -826,7 +860,7 @@ fn list_row<'a>(
         atoms.map_images(|image| {
             let image = reads::picture(image, (None, None), &icon);
             if own_icon {
-                tints.push(image.image_options().tint);
+                tints.push(fade::own(image.image_options().tint));
             }
             image
         });
@@ -838,13 +872,26 @@ fn list_row<'a>(
         let first = text::next_shape(ui);
         let response = text::settled(ui, Some(&words), |ui| ui.add(button));
         if let Some((_, before)) = outer {
-            let label = fade::own_disabled_label(state, |q| item_label(r, q));
+            let own_fill = fade::own_disabled(state, |q| RowLook::of(r, q, &mut Vec::new()).fill);
+            let label = fade::own_disabled_label(state, |q| item_label(r, q))
+                .map(fade::own)
+                .or_else(|| chosen_label(ui, r, selected).filter(|_| own_fill.is_none()));
             let opacity = (ui.opacity(), before);
             fade::lift(ui.painter(), first, opacity, label, &tints);
         }
         reveal(response)
     })
     .inner
+}
+
+/// The label of a row `egui::Button::selectable` paints in a disabled `ui`, where it is `chosen`
+/// and egui fills it from `selection`, faded with that fill as one ([`fade::on_fill`]); `None` for
+/// another row, which egui paints no fill under.
+fn chosen_label(ui: &egui::Ui, r: &NtResolvedTheme, chosen: bool) -> Option<fade::Shown> {
+    let (alpha, _) = fade::outer_fade(ui).filter(|_| chosen)?;
+    let v = &ui.visuals().selection;
+    let ground = fade::ground_of(r, ui.stack().bg_color());
+    fade::on_fill(ground, v.bg_fill, v.stroke.color, alpha)
 }
 
 /// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the

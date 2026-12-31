@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, StyleQuery, TextStated,
-    TextStyle, UiTimings, WidgetState,
+    Direction, IconStated, PartStated, ResolvedTheme, SidebarInteraction, SidebarWidget,
+    StyleQuery, TextStated, TextStyle, UiTimings, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, ThemeAtlas, disabled_label, focus_by_key, padding_of,
@@ -1073,7 +1073,8 @@ struct Metrics {
     /// cut short, and its paddings and margins.
     widest: std::cell::Cell<f32>,
     /// The fade of the side bar's disabled `Ui` ([`fade::outer_fade`]), taken back from an item's
-    /// label and from its icon, each where the theme states it a disabled look of its own.
+    /// label and from its icon, each where the theme states it a disabled look of its own, or
+    /// where it fades with the item's fill as one ([`fade::on_fill`]).
     fade: Option<(f32, f32)>,
 }
 
@@ -1279,6 +1280,19 @@ impl Metrics {
                 let ring = item_focus_shapes(ui.painter(), &part, boxed, home);
                 ui.painter().extend(ring);
             }
+            let first = text::next_shape(ui);
+            // a label or an icon in one colour that is dimmed with an opaque fill fades with it
+            // as one
+            let own_fill = fade::own_disabled(q, |q| item_fill(s, q)).is_some();
+            let under = item_fill(s, q).filter(|_| !own_fill);
+            let on_item = |mark| {
+                let ((alpha, _), fill) = self.fade.zip(under)?;
+                fade::on_fill(fade::ground_of(r, ground), fill, mark, alpha)
+            };
+            let ink = text_color_of(&style).unwrap_or(ui.visuals().text_color());
+            let own_label = fade::own_disabled_label(q, |q| s.item_label(q)).is_some();
+            let label = on_item(ink).filter(|_| !own_label);
+            let mut picture = None;
             if let Some((icon, side)) = item.icon.zip(side) {
                 let x = if self.rtl {
                     fill.right() - inset - 0.5 * side
@@ -1291,27 +1305,28 @@ impl Metrics {
                 );
                 let look = s.item_icon(q);
                 let lettered = reads::icon(&look).is_none() && item.image_tint_follows_icon_color;
-                let icon = if lettered {
+                let tint = if lettered {
                     // the colour the text is painted in ([`text::rich`], [`Metrics::letter`])
-                    let label = text_color_of(&style).unwrap_or(ui.visuals().text_color());
-                    icon.tint(reads::at_icon_opacity(
-                        reads::icon_ink_or(&look, label),
-                        &look,
-                    ))
+                    let color = reads::icon_ink_or(&look, ink);
+                    Some(reads::at_icon_opacity(color, &look))
                 } else {
-                    match reads::icon(&look) {
-                        Some(color) => icon.tint(color),
-                        None => reads::picture(icon, (None, None), &look),
-                    }
+                    reads::icon(&look)
                 };
-                let own = fade::own_disabled_icon(q, |q| s.item_icon(q))
-                    || lettered && fade::own_disabled_label(q, |q| s.item_label(q)).is_some();
+                let icon = match tint {
+                    Some(tint) => icon.tint(tint),
+                    None => reads::picture(icon, (None, None), &look),
+                };
+                let own = fade::own_disabled_icon(q, |q| s.item_icon(q)) || lettered && own_label;
+                picture = tint.filter(|_| !own).and_then(on_item);
                 fade::unfaded(ui, self.fade.filter(|_| own), |ui| icon.paint_at(ui, at));
             }
-            let own = fade::own_disabled_label(q, |q| s.item_label(q)).is_some();
-            fade::unfaded(ui, self.fade.filter(|_| own), |ui| {
+            fade::unfaded(ui, self.fade.filter(|_| own_label), |ui| {
                 self.letter(ui, (fill, from), galley, &style);
             });
+            if let Some((_, before)) = self.fade {
+                let faded = (ui.opacity(), before);
+                fade::lift(ui.painter(), first, faded, label, picture.as_slice());
+            }
         }
         speak(&response, &item.text, item.selected);
         response
@@ -1338,6 +1353,13 @@ fn row_state(ui: &egui::Ui, id: egui::Id, selected: bool, view: View) -> WidgetS
         q = q.union(WidgetState::UNFOCUSED_VIEW);
     }
     q
+}
+
+/// The fill `sidebar.item` states at `q`, where egui can paint it.
+fn item_fill(s: &SidebarWidget, q: WidgetState) -> Option<egui::Color32> {
+    reads::fill_of(&s.item(q), "sidebar.item.fill")
+        .ok()
+        .flatten()
 }
 
 /// A row's AccessKit node: a list item, selected or not.

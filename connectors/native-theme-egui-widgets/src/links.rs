@@ -325,7 +325,7 @@ fn themed(
             });
             if let Some(r) = r.filter(|_| faded.is_some() && matches!(kind, Kind::InText)) {
                 let own = fade::own_disabled_label(WidgetState::DISABLED, |q| r.link.label(q));
-                fade::settle(ui, first, faded, [own]);
+                fade::settle(ui, first, faded, [own.map(fade::own)]);
             }
             if visited {
                 ui.ctx().accesskit_node_builder(response.id, |node| {

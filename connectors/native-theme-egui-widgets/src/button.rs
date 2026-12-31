@@ -641,9 +641,14 @@ impl egui::Widget for Button<'_> {
                     let mut grey = image_disabled.filter(|_| disabled);
                     let mut lit = image_lightened.filter(|_| !disabled);
                     let mut tints = Vec::new();
+                    // the tints of those in one colour, not a picture's
+                    let mut inks = Vec::new();
                     map_images(&mut atoms, &mut |image, nested| {
                         let follows =
                             image_tint_follows_icon_color && image.image_options().tint == white;
+                        if follows {
+                            inks.push(ink.unwrap_or(lettered));
+                        }
                         let image = match ink {
                             Some(ink) if follows => image.tint(ink),
                             // egui tints the button's own images alone in the colour it letters
@@ -744,6 +749,7 @@ impl egui::Widget for Button<'_> {
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
                     slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+                    let lines = text::next_shape(ui);
                     if let Some((marked, galley, true)) = &underlined {
                         if kind == ButtonKind::Tool {
                             // a tool button's line: the rule's rows and columns (K1029)
@@ -773,16 +779,33 @@ impl egui::Widget for Button<'_> {
                         } else {
                             v.widgets.inactive.weak_bg_fill
                         };
+                        let line = v.widgets.inactive.bg_stroke.color;
                         let taken = caller.taken(ui);
+                        let ground = fade::ground_of(r, ui.stack().bg_color());
+                        // a label or an icon in one colour that is dimmed with an opaque frame
+                        // fades with it as one
+                        let filled = !own.fill && (framed || !frameless(state));
+                        let on_frame = |mark| {
+                            let (alpha, _) = taken.filter(|_| filled)?;
+                            fade::on_fill(ground, frame, mark, alpha)
+                        };
                         let colors = [
-                            own.fill.then_some(frame),
-                            own.line.then_some(v.widgets.inactive.bg_stroke.color),
-                            own.label.then_some(lettered),
+                            own.fill.then_some(fade::own(frame)),
+                            own.line.then_some(fade::own(line)),
+                            own.label.then_some(fade::own(lettered)),
                         ];
                         fade::settle(ui, first, taken, colors);
-                        if let Some((_, before)) = taken.filter(|_| own.icon) {
+                        if let Some((_, before)) = taken {
+                            let label = on_frame(lettered).filter(|_| !own.label);
+                            // the line under a marked letter, not the frame's in its colour
+                            fade::settle(ui, lines, taken, [label]);
+                            let pictures: Vec<_> = if own.icon {
+                                tints.into_iter().map(fade::own).collect()
+                            } else {
+                                inks.into_iter().filter_map(on_frame).collect()
+                            };
                             let faded = (ui.opacity(), before);
-                            fade::lift(ui.painter(), first, faded, None, &tints);
+                            fade::lift(ui.painter(), first, faded, label, &pictures);
                         }
                     }
                     if let Some(marked) = &marked {

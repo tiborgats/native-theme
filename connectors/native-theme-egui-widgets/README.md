@@ -508,7 +508,13 @@ opacity dims is lettered in `colors.disabled_text`
 (`native_theme_egui::disabled_label`), as a side bar's texts and an expander's
 title and a segmented control's labels are. A chosen part keeps its selected
 label where the disabled text could hardly be read on its fill (as on the macOS
-presets' accent fills).
+presets' accent fills). Where
+the theme dims by an opacity (`colors.disabled_opacity` under 1: adwaita,
+ios-13), a label, or an icon or an arrow in one colour, on an opaque fill that
+is dimmed with it (a primary button, a selected row, a side bar's chosen item, a
+tab laid through `tab::label_on_row`, a table's title) fades with that fill as
+one over what lies under it, as GNOME fades the finished widget; on no fill or a
+translucent one it takes egui's fade.
 
 Where the columns end before the view (`TableBuilder::auto_shrink(false)`), the
 header goes on to the view's edge in `list.header_rest`, after the last title's

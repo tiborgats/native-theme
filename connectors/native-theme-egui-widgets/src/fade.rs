@@ -1,7 +1,10 @@
-//! [`fade_as_one`]: a disabled control faded as one widget over what lies under it.
+//! [`fade_as_one`]: a disabled control faded as one widget over what lies under it; and
+//! [`on_fill`], the same for a label or a mark this crate paints on a fill.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{IconStated, IconStyle, TextStyle, WidgetState};
+use native_theme_egui::native_theme::{
+    IconStated, IconStyle, ResolvedTheme, TextStyle, WidgetState,
+};
 
 use crate::{reads, text};
 
@@ -122,21 +125,61 @@ pub(crate) fn unfaded<R>(
     shown
 }
 
-/// Takes the fade back from the parts of a disabled row that have a disabled look of their own,
-/// in the shapes painted on `painter`'s layer from `first` on at the opacity `faded`, which
-/// would be `before` without it: the text in the colour `label` ([`own_disabled_label`]) and the
-/// images in one of the tints `pictures` ([`own_disabled_icon`]). Every other shape keeps it, a
-/// text in another colour, an image, a fill and a line. For what is painted by the application
+/// The colour a disabled part is painted in, which the opacity then fades, and the one it shows
+/// instead of that, final: the same one where it is a disabled colour of its own ([`own`]),
+/// [`on_fill`]'s where it fades with the fill under it.
+pub(crate) type Shown = (egui::Color32, egui::Color32);
+
+/// `color`, a disabled part's own ([`own_disabled`]), shown as it is.
+pub(crate) fn own(color: egui::Color32) -> Shown {
+    (color, color)
+}
+
+/// A label or a mark in one colour, `mark`, on the fill `fill` of the part it stands on, where
+/// the opacity `alpha` of a disabled `Ui` dims the two: a platform that dims by opacity fades
+/// the finished widget (libadwaita's `filter: Opacity(..)`, `docs/platform-facts.md` §2.1.6), so
+/// the mark shows `mark` over the fill, faded over `ground`, the colour under that part, not
+/// `mark` at the opacity over the faded fill, as egui's painter lays it: white on adwaita's
+/// accent would be as pale on it as on a page of its half colour. The one place that rule stands
+/// for what this crate paints by itself; [`fade_as_one`] is the same for a control egui paints
+/// from its cells.
+///
+/// `None`, and egui's fade stands, on a fill that is not opaque, where nothing dims, and where no
+/// colour under the part is known. A fill or a mark with a disabled colour of its own
+/// ([`own_disabled`]) is not dimmed: the caller does not ask for it.
+pub(crate) fn on_fill(
+    ground: Option<egui::Color32>,
+    fill: egui::Color32,
+    mark: egui::Color32,
+    alpha: f32,
+) -> Option<Shown> {
+    let ground = ground.filter(|_| alpha < 1.0 && fill.is_opaque())?;
+    Some((mark, faded(ground, fill.blend(mark), alpha)))
+}
+
+/// The opaque colour under a part: `r`'s window background with `frames` over it, the fills of
+/// the frames round the part as the theme states them, no fade in them (a `Ui`'s
+/// `stack().bg_color()`); `None` where that is not opaque.
+pub(crate) fn ground_of(r: &ResolvedTheme, frames: egui::Color32) -> Option<egui::Color32> {
+    let ground = reads::window_background(r).map_or(frames, |window| window.blend(frames));
+    ground.is_opaque().then_some(ground)
+}
+
+/// Takes the fade back from the parts of a disabled row that do not take it by themselves, in
+/// the shapes painted on `painter`'s layer from `first` on at the opacity `faded`, which would be
+/// `before` without it: the text in the colour `label` ([`own_disabled_label`], [`on_fill`]) and
+/// the images in one of the tints `pictures` ([`own_disabled_icon`]). Every other shape keeps it,
+/// a text in another colour, an image, a fill and a line. For what is painted by the application
 /// or by an egui widget as a whole, whose painter fades every part alike; [`unfaded`] is for a
 /// part painted by itself.
 pub(crate) fn lift(
     painter: &egui::Painter,
     first: egui::layers::ShapeIdx,
     (faded, before): (f32, f32),
-    label: Option<egui::Color32>,
-    pictures: &[egui::Color32],
+    label: Option<Shown>,
+    pictures: &[Shown],
 ) {
-    let back = |color: egui::Color32| (color.gamma_multiply(faded), color.gamma_multiply(before));
+    let back = |(color, shown): Shown| (color.gamma_multiply(faded), shown.gamma_multiply(before));
     let label = label.map(back);
     let pictures: Vec<_> = pictures.iter().copied().map(back).collect();
     if faded == before || (label.is_none() && pictures.is_empty()) {
@@ -207,21 +250,26 @@ impl Caller {
     }
 }
 
-/// [`lift`] for every kind of shape: takes the fade `taken` back from each part of a disabled
-/// widget painted in `ui` from `first` on in one of the colours `own`, those the theme gives a
-/// disabled part of its own ([`own_disabled`]).
+/// [`lift`] for every kind of shape but an image, whose tint may be another part's colour: takes
+/// the fade `taken` back from each part of a disabled widget painted in `ui` from `first` on in
+/// one of the colours `own`, those the theme gives a disabled part of its own ([`own_disabled`])
+/// and those of a mark that fades with its fill ([`on_fill`]).
 pub(crate) fn settle<const N: usize>(
     ui: &egui::Ui,
     first: egui::layers::ShapeIdx,
     taken: Option<(f32, f32)>,
-    own: [Option<egui::Color32>; N],
+    own: [Option<Shown>; N],
 ) {
     let Some((_, before)) = taken.filter(|_| own.iter().any(Option::is_some)) else {
         return;
     };
     let faded = ui.opacity();
-    let back = own.map(|own| own.map(|c| (c.gamma_multiply(faded), c.gamma_multiply(before))));
+    let back = own
+        .map(|own| own.map(|(c, shown)| (c.gamma_multiply(faded), shown.gamma_multiply(before))));
     text::each_shape(ui, first, |shape| {
+        if matches!(shape, egui::Shape::Rect(rect) if rect.brush.is_some()) {
+            return;
+        }
         egui::epaint::shape_transform::adjust_colors(shape, move |color| {
             if let Some((_, own)) = back.iter().flatten().find(|(faded, _)| faded == color) {
                 *color = *own;

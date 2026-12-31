@@ -43,6 +43,18 @@ struct Part {
     /// disabled part, a plain widget's at rest where its rule for `DISABLED` comes last (adwaita's
     /// primary button and its selected row).
     faded: Color,
+    /// The ground and the opaque fill on it that is dimmed under the part, which fades with it as
+    /// one ([`crate::fade::on_fill`]).
+    on: Option<[Color; 2]>,
+}
+
+/// `part` on `fill`, itself on `ground`: the two fade as one where the fade dims an opaque fill.
+fn on(part: Option<Part>, fill: Option<Part>, ground: Color) -> Option<Part> {
+    let fill = fill.filter(|fill| fill.own.is_none() && fill.faded.is_opaque());
+    part.map(|part| Part {
+        on: fill.map(|fill| [ground, fill.faded]),
+        ..part
+    })
 }
 
 /// A part of the colour `color` gives in a state, in a widget `held` in one; none where the theme
@@ -62,6 +74,7 @@ fn part(
         rest,
         own: off.filter(|own| *own != rest && Some(*own) != shown(S::NONE)),
         faded: off.unwrap_or(rest),
+        on: None,
     })
 }
 
@@ -219,7 +232,9 @@ fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Op
         let (body, text) = (look(held), words(held));
         !body.from_state.contains(PartStated::FILL) && !text.from_state.contains(TextStated::COLOR)
     };
-    let label = label.filter(|_| !scopes);
+    let framed = on || !matches!(kind, ButtonKind::Flat | ButtonKind::Tool);
+    let frame = fill("fill", held, look).filter(|_| framed);
+    let label = self::on(label.filter(|_| !scopes), frame, window(r));
     let mut parts = vec![
         label,
         icon(held, |state| match tool {
@@ -228,8 +243,8 @@ fn button_parts(r: &Resolved, kind: ButtonKind, on: bool, icons: bool) -> Vec<Op
         })
         .filter(|_| icons),
     ];
-    if on || !matches!(kind, ButtonKind::Flat | ButtonKind::Tool) {
-        parts.push(fill("fill", held, look));
+    if framed {
+        parts.push(frame);
         parts.push(line("line", held, Color::TRANSPARENT, look));
     }
     parts
@@ -552,11 +567,12 @@ fn cases() -> Vec<Case> {
                 }
             };
             let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
+            let highlight = fill("highlight", chosen, |state| s.item(state));
             vec![
                 text("Section", S::NONE, header, None),
                 text("Word", S::NONE, label, None),
-                text("Chosen", chosen, label, None),
-                fill("highlight", chosen, |state| s.item(state)),
+                on(text("Chosen", chosen, label, None), highlight, window(r)),
+                highlight,
             ]
         },
     ));
@@ -614,10 +630,12 @@ fn cases() -> Vec<Case> {
                 let arrow = |state| r.list.sort_arrow(of(state));
                 let ink = |state| reads::text_color_of(&title(state));
                 let mut parts = view_parts(r, ListVariant::Table);
+                let header = fill("header", S::NONE, |state| r.list.header(of(state)));
+                let ground = view_ground(r, ListVariant::Table);
                 parts.extend([
-                    fill("header", S::NONE, |state| r.list.header(of(state))),
-                    text("Kind", S::NONE, title, None),
-                    mark("sort arrow", S::NONE, arrow, ink)
+                    header,
+                    on(text("Kind", S::NONE, title, None), header, ground),
+                    on(mark("sort arrow", S::NONE, arrow, ink), header, ground)
                         .filter(|_| r.list.ascending_arrow_up.is_some()),
                     part("grid", Kind::Shape, S::NONE, grid)
                         .filter(|_| r.list.grid_shown == Some(true)),
@@ -659,13 +677,25 @@ fn view_parts(r: &Resolved, variant: ListVariant) -> Vec<Option<Part>> {
     let label = |state| r.list.item_label(view(variant, state));
     let highlight = |state| r.list.highlight(view(variant, state));
     let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
+    let highlight = fill("highlight", chosen, highlight);
+    let label_on = on(
+        text("Chosen", chosen, label, None),
+        highlight,
+        view_ground(r, variant),
+    );
     vec![
         fill("fill", S::NONE, container),
         line("line", S::NONE, window(r), container),
         text("Word", S::NONE, label, None),
-        text("Chosen", chosen, label, None),
-        fill("highlight", chosen, highlight),
+        label_on,
+        highlight,
     ]
+}
+
+/// The colour under the rows and the titles of a disabled list or table.
+fn view_ground(r: &Resolved, variant: ListVariant) -> Color {
+    let frame = r.list.container(view(variant, S::DISABLED));
+    window(r).blend(fill_at(&frame).unwrap_or_default())
 }
 
 /// A table of the columns "Name" and "Kind" and the rows "Word" and, selected, "Chosen".
@@ -801,9 +831,16 @@ fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
             true => ground.lerp_to_gamma(ground.blend(rest), opacity),
             false => rest.gamma_multiply(opacity),
         };
-        let want = |part: &Part| match dimmed {
-            true => part.own.unwrap_or_else(|| fade(part.faded)),
-            false => part.rest,
+        // a mark on an opaque fill, the pair faded over `ground`
+        let pair = |ground: Color, fill: Color, mark: Color| {
+            ground.lerp_to_gamma(fill.blend(mark), opacity)
+        };
+        let want = |part: &Part| match (dimmed, part.on) {
+            (false, _) => part.rest,
+            (true, Some([ground, fill])) if opacity < 1.0 => {
+                part.own.unwrap_or_else(|| pair(ground, fill, part.faded))
+            }
+            (true, _) => part.own.unwrap_or_else(|| fade(part.faded)),
         };
         let is = |part: &Part, ink: &Ink| {
             let kind = match part.kind {
@@ -822,8 +859,20 @@ fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
             }
         }
         if case.whole && dimmed {
-            // a part the theme states no look for is egui's at rest, dimmed once
-            let once = |ink: &Ink| resting.iter().any(|rest| near(ink.color, fade(rest.color)));
+            // a part the theme states no look for is egui's at rest, dimmed once, a text with
+            // the opaque fill under it
+            let fills = || resting.iter().filter(|rest| rest.words.is_none());
+            let once = |ink: &Ink| {
+                resting.iter().any(|rest| {
+                    near(ink.color, fade(rest.color))
+                        || rest.words.is_some()
+                            && ink.words == rest.words
+                            && fills().any(|fill| {
+                                fill.color.is_opaque()
+                                    && near(ink.color, pair(ground, fill.color, rest.color))
+                            })
+                })
+            };
             for ink in &drawn {
                 if !parts.iter().any(|part| is(part, ink)) && !once(ink) {
                     faults.push(format!("{way}: {ink:?} is no part's"));
@@ -880,8 +929,8 @@ fn undimmed_kde() -> NtTheme {
 /// ios-13 some parts by each. "own" is adwaita with an opacity of the widgets' own that is not
 /// `colors.disabled_opacity`: one its own switch disables takes its own alone; "undimmed" is
 /// [`undimmed_kde`]. The date picker's calendar is none of them: it opens in a popup of its own
-/// from an enabled button alone. Nor is a tab, egui's button in the application's scope, of whose
-/// label `tab::label` gives the width alone.
+/// from an enabled button alone. Nor is a tab, egui's button in the application's scope, of which
+/// `tab::label_on_row` finishes the label alone (`faded_labels.rs`).
 #[test]
 fn a_disabled_widget_is_dimmed_once_in_every_part() -> TestResult {
     let mut patch = String::new();
@@ -977,13 +1026,14 @@ fn disabled_parts_are_drawn_in_the_colours_of_the_facts() -> TestResult {
             push,
             clear(0xeb, 0xeb, 0xf5, 0x4c),
         ),
+        // white on the accent, the pair at a half over the window #fafafb and #222226
         (
             adwaita.clone(),
             false,
             primary,
-            clear(0xff, 0xff, 0xff, 0x80),
+            Color::from_rgb(0xfc, 0xfc, 0xfd),
         ),
-        (adwaita, true, primary, clear(0xff, 0xff, 0xff, 0x80)),
+        (adwaita, true, primary, Color::from_rgb(0x90, 0x90, 0x92)),
         (
             undimmed_kde(),
             false,

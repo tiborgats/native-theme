@@ -204,12 +204,19 @@ fn plain_row(
                     .interact_selectable(&response, selected)
                     .text_color(),
             );
+        let own = r.and_then(|r| fade::own_disabled_label(state, |q| item_label(r, q)));
+        let faded = fade::outer_fade(ui);
+        // words the opacity dims with the box of the colour fade with it as one
+        let whole = faded.zip(r).and_then(|((alpha, _), r)| {
+            let ground = fade::ground_of(r, ui.stack().bg_color());
+            fade::on_fill(ground, color, ink, alpha).filter(|_| own.is_none())
+        });
+        let ink = whole.map_or(ink, |(_, shown)| shown);
         let galley = text::line(ui, egui::RichText::new(words).color(ink), room.width());
         let label = r.map(|r| item_label(r, state));
         let top = text::centred(ui.ctx(), &galley, room.center().y, label.as_ref());
         let at = egui::pos2(room.left(), top);
-        let own = r.and_then(|r| fade::own_disabled_label(state, |q| item_label(r, q)));
-        let taken = fade::outer_fade(ui).filter(|_| own.is_some());
+        let taken = faded.filter(|_| own.is_some() || whole.is_some());
         fade::unfaded(ui, taken, |ui| {
             ui.painter_at(response.rect).galley(at, galley, ink);
         });
