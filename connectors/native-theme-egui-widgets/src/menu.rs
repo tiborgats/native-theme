@@ -1119,9 +1119,10 @@ impl Line {
 /// centred across the room the padding leaves, and the separator's line, its colour and width,
 /// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
 /// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise it
-/// is egui's own heading, the text a label and `Ui::separator` under it, the separator in the
-/// line the theme gives egui's. The text is drawn in the family the atlas draws
-/// `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
+/// is egui's own heading, the text a label, egui's own `Spacing::menu_margin` from the panel's
+/// sides where the panel's own padding is less, from right to left at its right, and
+/// `Ui::separator` under it, the separator in the line the theme gives egui's. The text is drawn
+/// in the family the atlas draws `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
 /// another family, weight or slant than the body's (kde-breeze's weight 700, K89) and the
 /// atlas's font plan has one; its colour unstated, the weak text of `Ui::weak`. The row after it
 /// is as far from it as from an item ([`Item`]).
@@ -1160,10 +1161,28 @@ fn section_in(
         let line = Line::of(r, ui.is_enabled());
         return text::settled(ui, label, |ui| room.show(ui, rich, line, rtl));
     }
-    // egui's own heading: the label, and the separator under it
-    let response = ui.add(egui::Label::new(rich).selectable(false));
+    // egui's own heading: the label, and the separator under it. The label stands
+    // `Spacing::menu_margin` from the frame's edge in a menu of egui's own, of which the menu's
+    // panel gives what its own margin is
+    let own = egui::Style::default().spacing.menu_margin;
+    let given = ui.spacing().menu_margin;
+    let room = egui::Margin {
+        left: own.left.saturating_sub(given.left).max(0),
+        right: own.right.saturating_sub(given.right).max(0),
+        ..egui::Margin::ZERO
+    };
+    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let layout = if rtl && !ui.is_sizing_pass() {
+        egui::Layout::top_down_justified(egui::Align::Max)
+    } else {
+        *ui.layout()
+    };
+    let label = egui::Label::new(rich).selectable(false);
+    let heading = egui::Frame::new()
+        .inner_margin(room)
+        .show(ui, |ui| ui.with_layout(layout, |ui| ui.add(label)).inner);
     let _ = ui.separator();
-    response
+    heading.inner
 }
 
 /// A heading's room as `menu.section` states it: the padding round the text and the line, the

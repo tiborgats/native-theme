@@ -2504,6 +2504,46 @@ fn a_check_box_and_a_radio_item_share_one_text_column() -> TestResult {
     Ok(())
 }
 
+/// Over every preset and in both directions a heading of a theme that states no `menu.section`
+/// starts egui's own menu margin from the panel's side, or the panel's own padding where that is
+/// more, and the line under it is as long as the menu's rows.
+#[test]
+fn an_unstated_heading_stands_off_the_panels_side() -> TestResult {
+    let own = f32::from(egui::Style::default().spacing.menu_margin.left);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.section = None);
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let at = format!("{preset:?} {direction:?}");
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let room = Cell::new((egui::Rect::NOTHING, egui::Margin::ZERO));
+            let mut content = |ui: &mut egui::Ui| {
+                menu::section(ui, "Tools");
+                ui.add(Item::new("A much longer item"));
+                room.set((ui.min_rect(), ui.spacing().menu_margin));
+            };
+            let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+            let (inside, given) = room.get();
+            let (from, given) = if direction == Direction::Rtl {
+                let right = text_right(&out, "Tools").ok_or("no heading")?;
+                (inside.right() - right, f32::from(given.right))
+            } else {
+                let left = text_left(&out, "Tools").ok_or("no heading")?;
+                (left - inside.left(), f32::from(given.left))
+            };
+            let want = own.max(given);
+            assert!((from + given - want).abs() < 0.51, "{at}: {from} + {given}");
+            let line = flat(&out.shapes).into_iter().any(|s| match s {
+                egui::Shape::LineSegment { points: [a, b], .. } => {
+                    a.y == b.y && ((b.x - a.x) - inside.width()).abs() < 0.51
+                }
+                _ => false,
+            });
+            assert!(line, "{at}: no line {} long", inside.width());
+        }
+    }
+    Ok(())
+}
+
 /// The separator is `menu.separator`'s line, its margin above and below.
 #[test]
 fn the_separator_is_the_themes_line() {
