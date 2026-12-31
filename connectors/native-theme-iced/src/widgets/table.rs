@@ -21,9 +21,9 @@ use native_theme::{
     ResolvedTheme, RowEdge, TitleAlign, WidgetState,
 };
 
-use super::drop_down::{Reveal, moved};
+use super::drop_down::{Reveal, moved, text_size};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
-use super::mark::{MarkPaint, Turn, Unwritten, Written};
+use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
     on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
@@ -557,8 +557,13 @@ pub(crate) struct TableLook {
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
-    /// The sort arrows, where `list.ascending_arrow_up` states their way.
+    /// The sort arrows, where `list.ascending_arrow_up` states their way;
+    /// else the renderer's chevron, up for an ascending sort.
     pub(crate) arrows: Option<SortArrows>,
+    /// That chevron's size, a drop-down's glyph's: `combo_box.chevron`'s,
+    /// else `combo_box.label`'s; none where neither is stated, the
+    /// renderer's default text size.
+    pub(crate) own_arrow: Option<f32>,
     /// `list.sort_arrow_gap`, none where unstated.
     pub(crate) arrow_gap: f32,
     /// `list.header_align`, where stated; else the title stands at the
@@ -870,6 +875,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         header_dim,
         rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
+        own_arrow: Some(r.combo_box.chevron(WidgetState::NONE))
+            .filter(|chevron| chevron.stated.contains(IconStated::SIZE))
+            .map(|chevron| chevron.size)
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .or_else(|| text_size(&r.combo_box.label(WidgetState::NONE))),
         arrow_gap: l.sort_arrow_gap.unwrap_or_default(),
         align: l.header_align,
         ring: (
@@ -1023,7 +1033,8 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
         self
     }
 
-    /// The column's sort, which its header shows as the theme's arrow.
+    /// The column's sort, which its header shows as the theme's arrow, or
+    /// where the theme states none as the widget's own, up for ascending.
     #[must_use]
     pub fn sort(mut self, sort: Option<Sort>) -> Self {
         self.sort = sort;
@@ -1164,7 +1175,10 @@ where
 /// `list.sort_arrow`'s colour where stated, else the title's, flush with
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
-/// down where `Some(false)`, none where unstated. A line in
+/// down where `Some(false)`; where unstated it is this widget's own, the
+/// renderer's chevron as a [`super::DropDown`] without a stated arrow draws
+/// it, at that size and in the title's colour, up for an ascending sort. A
+/// line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
 /// `separator.thickness`, stands on each header's last column but the
@@ -2410,9 +2424,13 @@ where
         };
         let hp = look.header_padding;
         let free = layout::Limits::new(Size::ZERO, Size::INFINITE);
-        let arrow_room = |sort: Option<Sort>| match (sort, &look.arrows) {
-            (Some(_), Some(arrows)) => arrows.ascending.size + look.arrow_gap,
-            _ => 0.0,
+        let arrow_size = match &look.arrows {
+            Some(arrows) => arrows.ascending.size,
+            None => look.own_arrow.unwrap_or(renderer.default_size().0),
+        };
+        let arrow_room = |sort: Option<Sort>| match sort {
+            Some(_) => arrow_size + look.arrow_gap,
+            None => 0.0,
         };
         let titles: Vec<layout::Node> = self
             .headers
@@ -3312,11 +3330,13 @@ where
                         let undimmed = paint.text.map_or(style.text_color, ink);
                         let text = look.header_dim.ink(undimmed);
                         let arrow_paint = look.header_dim.icon(paint.arrow, false);
-                        let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
-                            (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
-                            (Some(Sort::Descending), Some(arrows)) => Some(&arrows.descending),
-                            _ => None,
-                        };
+                        let sort = self.sorts.get(i).copied().flatten();
+                        let arrow = sort.map(|sort| match (sort, &look.arrows) {
+                            (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
+                            (Sort::Descending, Some(arrows)) => Ok(&arrows.descending),
+                            (Sort::Ascending, None) => Err(Turn::Up),
+                            (Sort::Descending, None) => Err(Turn::Down),
+                        });
                         // What stands over the section's fill in a layer of
                         // its own: a section lower than its rounded corner
                         // needs is filled in a layer of its own
@@ -3366,20 +3386,40 @@ where
                             }
                             if let Some(arrow) = arrow {
                                 let hp = look.header_padding;
-                                let half = arrow.size / 2.0;
+                                let size = arrow.map_or_else(
+                                    |_| look.own_arrow.unwrap_or(renderer.default_size().0),
+                                    |arrow| arrow.size,
+                                );
+                                let half = size / 2.0;
                                 let x = if look.rtl {
                                     drawn.x + hp.left + half
                                 } else {
                                     section.x + section.width - hp.right - half
                                 };
                                 let y = section.y + (section.height - look.header_line) / 2.0;
-                                arrow.draw(
-                                    renderer,
-                                    Point::new(x, y),
-                                    arrow_paint.over(undimmed),
-                                    arrow_paint.opacity,
-                                    clip,
-                                );
+                                match arrow {
+                                    Ok(arrow) => arrow.draw(
+                                        renderer,
+                                        Point::new(x, y),
+                                        arrow_paint.over(undimmed),
+                                        arrow_paint.opacity,
+                                        clip,
+                                    ),
+                                    Err(turn) => Chevron {
+                                        turn,
+                                        size: Some(size),
+                                        color: None,
+                                    }
+                                    .paint(
+                                        renderer,
+                                        Rectangle::new(
+                                            Point::new(x - half, y - half),
+                                            Size::new(size, size),
+                                        ),
+                                        text,
+                                        clip,
+                                    ),
+                                }
                             }
                         });
                     }

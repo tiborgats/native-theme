@@ -650,10 +650,10 @@ where
 /// The renderer's own chevron for `turn`, of its icon font, at `size`
 /// where stated, else the renderer's default text size, as iced's pick
 /// list sizes its handle.
-struct Chevron {
-    turn: Turn,
-    size: Option<f32>,
-    color: Option<Color>,
+pub(super) struct Chevron {
+    pub(super) turn: Turn,
+    pub(super) size: Option<f32>,
+    pub(super) color: Option<Color>,
 }
 
 impl Chevron {
@@ -668,6 +668,34 @@ impl Chevron {
 
     fn side<Renderer: text::Renderer>(&self, renderer: &Renderer) -> f32 {
         self.size.unwrap_or(renderer.default_size().0)
+    }
+
+    /// Draws it in the middle of `bounds` in `color`, which has the opacity
+    /// drawn at now.
+    pub(super) fn paint<Renderer: text::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        let size = Pixels(self.side(renderer));
+        renderer.fill_text(
+            text::Text {
+                content: self.code_point::<Renderer>().to_string(),
+                bounds: bounds.size(),
+                size,
+                line_height: text::LineHeight::default(),
+                font: Renderer::ICON_FONT,
+                align_x: text::Alignment::Center,
+                align_y: alignment::Vertical::Center,
+                shaping: text::Shaping::Basic,
+                wrapping: text::Wrapping::None,
+            },
+            bounds.center(),
+            color,
+            clip,
+        );
     }
 }
 
@@ -700,22 +728,8 @@ where
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        renderer.fill_text(
-            text::Text {
-                content: self.code_point::<Renderer>().to_string(),
-                bounds: bounds.size(),
-                size: Pixels(self.side(renderer)),
-                line_height: text::LineHeight::default(),
-                font: Renderer::ICON_FONT,
-                align_x: text::Alignment::Center,
-                align_y: alignment::Vertical::Center,
-                shaping: text::Shaping::Basic,
-                wrapping: text::Wrapping::None,
-            },
-            bounds.center(),
-            self.color.map_or(style.text_color, ink),
-            *viewport,
-        );
+        let color = self.color.map_or(style.text_color, ink);
+        self.paint(renderer, bounds, color, *viewport);
     }
 }
 

@@ -785,7 +785,7 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
 
 /// The sort arrow is `marks.arrow` at `list.sort_arrow`'s size and stroke
 /// (K817), up for an ascending sort under kde-breeze (K47), down for a
-/// descending one, none where the theme does not state its way.
+/// descending one; the widget's own where the theme does not state its way.
 #[test]
 fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
@@ -802,6 +802,62 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let mut r = kde();
     r.marks.arrow = None;
     assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
+    Ok(())
+}
+
+/// Under every preset, light and dark, a table with a sorted column shows
+/// an arrow in its header at the trailing padding, up for an ascending sort
+/// and down for a descending one, and none in a column not sorted; the
+/// title makes room for it.
+#[test]
+fn a_sorted_column_shows_which_way_under_every_preset() -> TestResult {
+    let wide = |sort: Option<Sort>, r: &ResolvedTheme| {
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            sorts: vec![sort, None],
+            ..Spec::default()
+        };
+        table_of(r, spec)
+    };
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let look = table_look(&r, true)?;
+            let (mut plain, _) = wide(None, &r)?;
+            let unsorted = plain.shot(1.0);
+            for sort in [Sort::Ascending, Sort::Descending] {
+                let (mut window, _) = wide(Some(sort), &r)?;
+                let (_, headers, _) = nodes(&window);
+                let section = *headers.first().ok_or("no header")?;
+                let size = match &look.arrows {
+                    Some(arrows) => arrows.ascending.size,
+                    None => look
+                        .own_arrow
+                        .unwrap_or(text::Renderer::default_size(&window.renderer).0),
+                };
+                let end = section.x + section.width - look.header_padding.right;
+                let shot = window.shot(1.0);
+                // The columns the arrow's ink spans in each of its rows.
+                let spans: Vec<u32> = (section.y as u32..(section.y + section.height) as u32)
+                    .filter_map(|y| {
+                        let ink: Vec<u32> = ((end - size) as u32..end.ceil() as u32)
+                            .filter(|x| {
+                                window.pixel(&shot, 1.0, *x, y)
+                                    != plain.pixel(&unsorted, 1.0, *x, y)
+                            })
+                            .collect();
+                        Some(ink.last()? - ink.first()?)
+                    })
+                    .collect();
+                let (Some(top), Some(bottom)) = (spans.first(), spans.last()) else {
+                    return Err(format!("{what} {sort:?}: no arrow").into());
+                };
+                let up = top < bottom;
+                assert_eq!(up, sort == Sort::Ascending, "{what} {sort:?}: {spans:?}");
+            }
+        }
+    }
     Ok(())
 }
 

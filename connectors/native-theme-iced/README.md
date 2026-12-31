@@ -841,7 +841,11 @@ let controls: Column<'_, Message> = column![
   `list.header_min_section_size` where stated (kde-breeze, K1117, K1146);
   the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
-  size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
+  size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by
+  `list.ascending_arrow_up`; where the theme leaves that unstated (every
+  bundled preset but kde-breeze) the widget draws an arrow of its own, the
+  chevron and the size a drop-down's falls back to, in the title's colour, up
+  for ascending and down for descending;
   the cells highlighted one by one, square, the grid in `list.grid_color`
   where `list.grid_shown`, `list.grid_width` wide (else
   `separator.thickness`; where the theme states neither, the line between two
