@@ -43,7 +43,9 @@
 //! interpolation. `--button-pass --focus-rings` tabs to and clicks each
 //! control of a window and captures its ring with keyboard navigation as
 //! the image sets it; `--button-pass --interaction` posts keys and clicks to
-//! text fields, tables, menus, buttons and a slider and reads what each did.
+//! text fields, tables, menus, buttons and a slider and reads what each did;
+//! `--button-pass --specimens` captures one short sheet of the controls painted
+//! with the accent, three of them pressed, and a menu with a row highlighted.
 //! `--menus`, `--dialogs`, `--text` and `--window`, macOS only, each alone:
 //! menus popped up and captured while they track; alerts, a sheet and a
 //! popover; a text view's link, spelling, marked text and find indicator;
@@ -83,7 +85,7 @@ mod windows;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
+const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction | --specimens]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --specimens, with --button-pass only: one sheet of the controls painted with the accent, at rest, highlighted and three of them pressed, every NSColor and a menu with a row highlighted; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -130,6 +132,8 @@ struct Options {
     focus_rings: bool,
     /// Whether the button pass posts its interaction scripts instead.
     interaction: bool,
+    /// Whether the button pass captures its specimens sheet instead.
+    specimens: bool,
 }
 
 /// The options from the command line, or the usage error.
@@ -164,6 +168,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
     let mut window = false;
     let mut focus_rings = false;
     let mut interaction = false;
+    let mut specimens = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -200,6 +205,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             Some("--window") => window = true,
             Some("--focus-rings") => focus_rings = true,
             Some("--interaction") => interaction = true,
+            Some("--specimens") => specimens = true,
             Some("--out") => match args.next() {
                 Some(dir) => out = PathBuf::from(dir),
                 None => return Err(format!("--out needs a directory\n{USAGE}")),
@@ -225,11 +231,12 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         || events
         || controls
         || focus_rings
-        || interaction)
+        || interaction
+        || specimens)
         && !button_pass
     {
         return Err(format!(
-            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings and --interaction need --button-pass\n{USAGE}"
+            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction and --specimens need --button-pass\n{USAGE}"
         ));
     }
     if [
@@ -244,6 +251,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         controls,
         focus_rings,
         interaction,
+        specimens,
     ]
     .iter()
     .filter(|set| **set)
@@ -252,7 +260,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         && button_pass
     {
         return Err(format!(
-            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings and --interaction\n{USAGE}"
+            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction and --specimens\n{USAGE}"
         ));
     }
     let alone = [symbols, reads, colors, menus, dialogs, text, window];
@@ -284,6 +292,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         window,
         focus_rings,
         interaction,
+        specimens,
     })
 }
 
@@ -352,6 +361,8 @@ fn run(options: &Options) -> ExitCode {
             macos::ButtonMode::FocusRings
         } else if options.interaction {
             macos::ButtonMode::Interaction
+        } else if options.specimens {
+            macos::ButtonMode::Specimens
         } else if options.not_key {
             macos::ButtonMode::NotKey
         } else {
@@ -382,6 +393,12 @@ fn run(options: &Options) -> ExitCode {
         && let Some(reason) = pass_error(&doc)
     {
         eprintln!("the controls pass failed: {reason}");
+        return ExitCode::FAILURE;
+    }
+    if options.specimens
+        && let Some(reason) = specimens_error(&doc)
+    {
+        eprintln!("the specimens pass failed: {reason}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -457,6 +474,45 @@ fn pass_error(doc: &toml::Table) -> Option<String> {
             Ok(())
         })
         .err()
+}
+
+/// Why the specimens pass's output is a failure, where it is:
+/// `[macos.button_pass.specimens]` missing or in error, a sheet's failure as
+/// the controls pass takes it (`targets_error`, `states_error`), or, in an
+/// appearance of its `menu`, an error or no layer solved for the menu's
+/// window.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn specimens_error(doc: &toml::Table) -> Option<String> {
+    let path = "[macos.button_pass.specimens]";
+    let checked = doc
+        .get("macos")
+        .and_then(|macos| macos.get("button_pass"))
+        .and_then(|pass| pass.get("specimens"))
+        .ok_or(format!("{path} is missing"))
+        .and_then(|sheet| table_without_error(sheet, path))
+        .and_then(|sheet| {
+            targets_error(sheet, path)?;
+            states_error(sheet, path)?;
+            let path = "[macos.button_pass.specimens.menu]";
+            let menu = sheet
+                .get("menu")
+                .ok_or(format!("{path} is missing"))
+                .and_then(|menu| table_without_error(menu, path))?;
+            for key in CONTROLS_APPEARANCES {
+                let at = format!("{path}.{key}");
+                let per = menu
+                    .get(key)
+                    .ok_or(format!("{at} is missing"))
+                    .and_then(|per| table_without_error(per, &at))?;
+                first_error(per, &at)?;
+                ["key", "menu_windows", "w0", "layer", "file"]
+                    .iter()
+                    .try_fold(&toml::Value::Table(per.clone()), |t, k| t.get(*k))
+                    .ok_or(format!("{at} holds no layer of the menu's window"))?;
+            }
+            Ok(())
+        });
+    checked.err()
 }
 
 /// An error (the reason) where, in one of the sheet's appearances, its
@@ -703,6 +759,7 @@ mod tests {
             window: false,
             focus_rings: false,
             interaction: false,
+            specimens: false,
         })
     }
 
@@ -773,6 +830,7 @@ mod tests {
                 window: false,
                 focus_rings: false,
                 interaction: false,
+                specimens: false,
             })
         };
         assert_eq!(parse(&["--button-pass"]), pass("os-probe-out"));
@@ -809,6 +867,7 @@ mod tests {
                 window: false,
                 focus_rings: false,
                 interaction: false,
+                specimens: false,
             })
         };
         assert_eq!(
@@ -846,6 +905,7 @@ mod tests {
                 window: false,
                 focus_rings: false,
                 interaction: false,
+                specimens: false,
             })
         );
         assert!(parse(&["--focus"]).is_err());
@@ -882,6 +942,7 @@ mod tests {
                 window: false,
                 focus_rings: false,
                 interaction: false,
+                specimens: false,
             })
         );
         assert!(parse(&["--symbols", "--button-pass"]).is_err());
@@ -928,6 +989,7 @@ mod tests {
                 window: false,
                 focus_rings: false,
                 interaction: false,
+                specimens: false,
             })
         };
         assert_eq!(
@@ -955,7 +1017,7 @@ mod tests {
         }
         assert!(matches!(parse(&["--menus"]), Ok(o) if o.menus && !o.button_pass));
         assert!(parse(&["--menus", "--dialogs"]).is_err());
-        for flag in ["--focus-rings", "--interaction"] {
+        for flag in ["--focus-rings", "--interaction", "--specimens"] {
             assert!(parse(&["--button-pass", flag]).is_ok(), "{flag}");
             assert!(parse(&[flag]).is_err(), "{flag}");
             assert!(
@@ -1103,6 +1165,41 @@ mod tests {
     #[test]
     fn a_whole_controls_pass_is_no_failure() -> Result<(), String> {
         passes(&controls_doc()?)
+    }
+
+    /// A whole specimens pass's output is no failure; a menu without its
+    /// layer or in error, a press skipped and a missing table are.
+    #[test]
+    fn a_specimens_pass_fails_on_its_sheet_and_on_its_menu() -> Result<(), String> {
+        const SPECIMENS: &str = "macos.button_pass.specimens";
+        let whole = || -> Result<toml::Table, String> {
+            let mut text = sheet_text(
+                SPECIMENS,
+                &[("slider_knob", false, true), ("switch_on", false, true)],
+            );
+            for key in CONTROLS_APPEARANCES {
+                text.push_str(&format!(
+                    "[{SPECIMENS}.menu.{key}.key.menu_windows.w0.layer]\nfile = \"m.png\"\n"
+                ));
+            }
+            text.parse().map_err(|e: toml::de::Error| e.to_string())
+        };
+        specimens_error(&whole()?).map_or(Ok(()), Err)?;
+        let mut doc = whole()?;
+        remove(
+            &mut doc,
+            &format!("{SPECIMENS}.menu.darkAqua.key.menu_windows.w0.layer"),
+            "file",
+        )?;
+        fails(specimens_error(&doc).is_some())?;
+        let mut doc = whole()?;
+        let menu = format!("{SPECIMENS}.menu.aqua");
+        set(&mut doc, &menu, "error", "unavailable: x".into())?;
+        fails(specimens_error(&doc).is_some())?;
+        let mut doc = whole()?;
+        remove(&mut doc, &format!("{SPECIMENS}.aqua.pressed"), "switch_on")?;
+        fails(specimens_error(&doc).is_some())?;
+        fails(specimens_error(&toml::Table::new()).is_some())
     }
 
     #[test]

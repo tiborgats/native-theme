@@ -229,6 +229,9 @@ pub(crate) enum Mode {
     /// combo box, a menu, buttons, a scroll view and a slider, and what each
     /// did ([`interaction`]).
     Interaction,
+    /// No button sheet: one short sheet of the controls painted with the
+    /// accent, and a menu with a row highlighted ([`controls::specimens`]).
+    Specimens,
 }
 
 impl Mode {
@@ -246,6 +249,7 @@ impl Mode {
             Mode::Controls => "controls",
             Mode::FocusRings => "focus_rings",
             Mode::Interaction => "interaction",
+            Mode::Specimens => "specimens",
         }
     }
 
@@ -286,6 +290,9 @@ impl Mode {
             }
             Mode::Interaction => {
                 "no sheet is captured; windows of its own made key, the application active, and posted keys and clicks whose effect on each control is read after each (interaction)"
+            }
+            Mode::Specimens => {
+                "no button sheet is captured; one sheet of the controls painted with the accent (specimens), its window made key and main, the application active, its text field focused; normal, highlighted and three controls pressed, every state over every backdrop; then a menu with one row highlighted"
             }
         }
     }
@@ -1048,6 +1055,7 @@ pub(super) fn button_pass_table(
             | Mode::Controls
             | Mode::FocusRings
             | Mode::Interaction
+            | Mode::Specimens
     ) {
         let (key, table) = match mode {
             Mode::Motion => ("motion", motion::motion_table(&pass, version)),
@@ -1057,6 +1065,10 @@ pub(super) fn button_pass_table(
             Mode::Interaction => (
                 "interaction",
                 interaction::interaction_table(&pass, version),
+            ),
+            Mode::Specimens => (
+                "specimens",
+                controls::specimens::specimens_table(&pass, version),
             ),
             _ => (
                 "focus_transition",
@@ -1323,7 +1335,8 @@ impl Pass<'_> {
             | Mode::Events
             | Mode::Controls
             | Mode::FocusRings
-            | Mode::Interaction => None,
+            | Mode::Interaction
+            | Mode::Specimens => None,
         };
         out::put(&mut *t, "isKeyWindow", out::boolean(window.isKeyWindow()));
         out::put(&mut *t, "isMainWindow", out::boolean(window.isMainWindow()));

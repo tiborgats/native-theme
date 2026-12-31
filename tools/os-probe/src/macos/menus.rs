@@ -1614,6 +1614,82 @@ pub(super) fn menu_keys_table(session: &Session<'_>) -> Table {
     t
 }
 
+/// The specimens pass's menu (run E): per appearance the menus pass's
+/// plain_3 case in its key state alone, the second of three items
+/// highlighted by the Down key and captured as there.
+pub(super) fn highlighted_row_table(session: &Session<'_>) -> Table {
+    let mut t = Table::new();
+    let mtm = session.mtm;
+    out::put(
+        &mut t,
+        "method",
+        out::text(format!(
+            "a titled window as the menus pass's (content {} from {}) made key; per appearance the menus pass's menu of {} popped up at {} in its content view as that pass pops it, Down posted until item index {ROW_2} is highlighted, {} ms, then captured as there: {}",
+            rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
+            point_text(WINDOW_FRAME.origin),
+            Case::Three.setup(),
+            point_text(POP_AT),
+            HOVER_WAIT.as_millis(),
+            shots::pair_text(),
+        )),
+    );
+    let window = match ffi::titled_window(mtm, WINDOW_FRAME) {
+        Ok(window) => window,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    window.setTitle(&ns(""));
+    let (Some(content), Ok(backdrop), Some(menu)) = (
+        window.contentView(),
+        Backdrop::new(mtm),
+        build_menu(mtm, Case::Three),
+    ) else {
+        out::put(
+            &mut t,
+            "error",
+            out::unavailable("no content view, backdrop or menu"),
+        );
+        return t;
+    };
+    let backdrop = Rc::new(backdrop);
+    session.present(&window, &mut t);
+    for (key, name, appearance) in shots::appearances() {
+        let Some(appearance) = appearance else {
+            out::put(
+                &mut t,
+                key,
+                out::unavailable(format!("appearanceNamed({name}) is nil")),
+            );
+            continue;
+        };
+        window.setAppearance(Some(&appearance));
+        session.settle(&window, SETTLE_STEPS);
+        let mut per = Table::new();
+        park(session, &window, &content, &mut per);
+        session.header(&mut per, &window);
+        let ctx = Ctx {
+            primary_height: session.primary_height,
+            dir: session.out_dir.join(key),
+            rel: key.to_owned(),
+            stem: "menu".to_owned(),
+            backdrop: Rc::clone(&backdrop),
+            paint: None,
+            exclude: numbers(&[window.windowNumber(), backdrop.number()]),
+        };
+        let script = Script::new(ctx, Some(menu.clone()), State::Key.steps(Case::Three));
+        for (k, v) in pop_up(session, &menu, &content, script) {
+            per.insert(k, v);
+        }
+        out::put_table(&mut t, key, per);
+    }
+    window.setAppearance(None);
+    window.orderOut(None);
+    window.close();
+    t
+}
+
 fn method_text() -> String {
     format!(
         "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it. Run D changes and adds: the combo box at {} (run C's y 60 put its list below the window), and its list captured over the window's content painted (an NSBox of the content view's bounds added last to it, filled with colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown and drawn as the dialogs pass paints a sheet's parent; region_inside_window_content says whether the region lies inside the content view), not over a backdrop window; in the icon case each capture also lists NSApp's visible windows whose class name holds Menu (app_menu_windows: class, frame and every view under the frame view, an image view's image size among them)",

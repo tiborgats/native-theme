@@ -18,17 +18,19 @@
 //! ([`super::layer`]). The analysis reads each control's part from the
 //! layers at the rects this pass records.
 
+pub(super) mod specimens;
+
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAttributedStringNSStringDrawing, NSBezelStyle,
     NSBox, NSBoxType, NSButton, NSButtonType, NSCellImagePosition, NSClipView, NSColorSpace,
-    NSControl, NSControlSize, NSEvent, NSPopUpButton, NSScrollView, NSScroller, NSScrollerPart,
-    NSScrollerStyle, NSSegmentedControl, NSSlider, NSSliderCell, NSSplitView, NSSwitch, NSTabView,
-    NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewStyle, NSTextField,
-    NSTitlePosition, NSToolbar, NSToolbarItem, NSView, NSVisualEffectBlendingMode,
-    NSVisualEffectView, NSWindow, NSWindowStyleMask,
+    NSControl, NSControlSize, NSEvent, NSImage, NSPopUpButton, NSScrollView, NSScroller,
+    NSScrollerPart, NSScrollerStyle, NSSegmentedControl, NSSlider, NSSliderCell, NSSplitView,
+    NSSwitch, NSTabView, NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView,
+    NSTableViewStyle, NSTextField, NSTitlePosition, NSToolbar, NSToolbarItem, NSView,
+    NSVisualEffectBlendingMode, NSVisualEffectView, NSWindow, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGEvent, CGEventTapLocation, CGScrollEventUnit};
 use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize, NSString};
@@ -2912,6 +2914,26 @@ fn build_toolbar_sheet(
     Ok((sheet, pending, delegate))
 }
 
+/// The toolbar button of `specimen`, its state set and `image` given where it
+/// takes one; enabled.
+fn specimen_button(
+    mtm: objc2::MainThreadMarker,
+    specimen: &Specimen,
+    image: &NSImage,
+) -> Retained<NSButton> {
+    let button = toolbar_bezel_button(mtm, specimen.button_type);
+    button.setState(state_value(specimen.on));
+    if let Some(position) = specimen.image {
+        if position == NSCellImagePosition::ImageOnly {
+            button.setTitle(&ns(""));
+        }
+        button.setImage(Some(image));
+        button.setImagePosition(position);
+        button.sizeToFit();
+    }
+    button
+}
+
 /// The toolbar states sheet's window, its pending targets, its specimens'
 /// buttons (by target name) and the toolbar's delegate.
 type StatesSheet = (
@@ -2934,16 +2956,7 @@ fn build_toolbar_states_sheet(pass: &Pass<'_>) -> Result<StatesSheet, String> {
     let mut buttons: Vec<(&'static str, Retained<NSButton>)> = Vec::new();
     let mut cases: Vec<Case> = Vec::new();
     for (i, specimen) in TOOLBAR_SPECIMENS.iter().enumerate() {
-        let button = toolbar_bezel_button(mtm, specimen.button_type);
-        button.setState(state_value(specimen.on));
-        if let Some(position) = specimen.image {
-            if position == NSCellImagePosition::ImageOnly {
-                button.setTitle(&ns(""));
-            }
-            button.setImage(Some(&image));
-            button.setImagePosition(position);
-            button.sizeToFit();
-        }
+        let button = specimen_button(mtm, specimen, &image);
         if i > 0 {
             items.push(NSToolbarItem::initWithItemIdentifier(
                 NSToolbarItem::alloc(mtm),
@@ -4081,6 +4094,9 @@ pub(super) fn park_cases() -> Vec<super::ParkCase> {
             super::from_origin(NSPoint::new(left, 0.0), CONTROLS_CONTENT, DIFF_MARGIN),
         )],
     }]
+    .into_iter()
+    .chain([specimens::park_case()])
+    .collect()
 }
 
 #[cfg(test)]

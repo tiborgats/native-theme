@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -89,7 +89,8 @@ jobs:
                    "controls-accent", "menus", "dialogs", "text", "focus-rings", "window",
                    "interaction", "menus-contrast", "dialogs-contrast", "text-contrast",
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
-                   "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2"]
+                   "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
+                   "accents", "settings", "events-rt-on"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -656,24 +657,31 @@ jobs:
       # material (run B): settings.txt records the image's value, the
       # write's exit status and the value read back, and the step fails
       # where the read-back is not 0; the other settings are the image's.
+      # events-rt-on (run E) is the same pass with Reduce Transparency
+      # written on (read back 1), into button-pass-events-rt-on/, for the
+      # tool tip's opaque panel; its recordings are not cut.
       - name: Run the events pass (macOS)
-        if: runner.os == 'macOS' && matrix.pass == 'events'
+        if: runner.os == 'macOS' && (matrix.pass == 'events' || matrix.pass == 'events-rt-on')
         continue-on-error: true
         run: |
           set +e
-          out=os-probe-out/button-pass-events
+          out="os-probe-out/button-pass-${{ matrix.pass }}"
+          case "${{ matrix.pass }}" in
+            *-rt-on) wanted=true; wanted_read=1 ;;
+            *) wanted=false; wanted_read=0 ;;
+          esac
           mkdir -p "$out"
-          defaults write com.apple.universalaccess reduceTransparency -bool false
+          defaults write com.apple.universalaccess reduceTransparency -bool "$wanted"
           status=$?
           read_back="$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
           {
             echo "image's reduceTransparency: $(cat "$RUNNER_TEMP/universalaccess/reduceTransparency" 2>/dev/null || echo 'not recorded')"
-            echo "write reduceTransparency false: exit $status"
+            echo "write reduceTransparency $wanted: exit $status"
             echo "read back: $read_back"
           } > "$out/settings.txt" 2>&1
           cat "$out/settings.txt"
-          if [ "$read_back" != "0" ]; then
-            echo "::error::reduceTransparency reads back '$read_back', not 0"
+          if [ "$read_back" != "$wanted_read" ]; then
+            echo "::error::reduceTransparency reads back '$read_back', not $wanted_read"
             exit 1
           fi
           cargo run -p native-theme-os-probe --release -- --out "$out" --button-pass --events
@@ -857,6 +865,256 @@ jobs:
             tail -n 6 "$out/settings.txt"
           done
           exit $worst
+      # Run E: the specimens pass (--button-pass --specimens: one short sheet
+      # of the controls painted with the accent and a menu with a row
+      # highlighted), the probe started anew for each setting and Reduce
+      # Transparency off throughout. `accents` runs it under every accent of
+      # System Settings (AppleAccentColor absent = multicolour, -1 graphite,
+      # 0 red, 1 orange, 2 yellow, 3 green, 4 blue, 5 purple, 6 pink) and
+      # then, the accent absent again, under a highlight colour of its own
+      # (AppleHighlightColor, the value colors-highlight-red writes), into
+      # accents/<name>/; accents.tsv holds per run the value written and the
+      # controlAccentColor the process read in aqua and darkAqua. The step
+      # fails where a written key does not read back, where the probe's
+      # process reads another AppleAccentColor, where two of the eight written
+      # accents are reported alike (the absent key's is recorded only: an
+      # application without an accent of its own may get one of them), or
+      # where the probe fails twice.
+      # `settings` runs it with the image's settings (baseline/), with
+      # differentiateWithoutColor on (differentiate-without-color/) and with
+      # "Show toolbar button shapes" on (toolbar-button-shapes/). That
+      # switch's user default is not documented, so it is pressed in System
+      # Settings through System Events and the user defaults are compared
+      # before and after (defaults-diff.txt); where the switch is not found
+      # the run is left out and settings.txt says so. display-pane.txt lists
+      # the pane's controls, which answers whether macOS has a bold text
+      # switch there, and sdk-names.txt what AppKit's headers name.
+      # settings.txt records the image's values, each write, each read-back
+      # and each restore.
+      - name: Run the specimens under each accent or accessibility switch (macOS)
+        if: runner.os == 'macOS' && (matrix.pass == 'accents' || matrix.pass == 'settings')
+        continue-on-error: true
+        run: |
+          set +e
+          pass="${{ matrix.pass }}"
+          probe="$PWD/target/release/native-theme-os-probe"
+          root="os-probe-out/$pass"
+          log="$root/settings.txt"
+          mkdir -p "$root"
+          failed=0
+          cargo build -p native-theme-os-probe --release
+          status=$?
+          if [ $status -ne 0 ]; then echo "cargo build: exit $status"; exit $status; fi
+          say() { echo "$*" | tee -a "$log"; }
+          fail() { say "::error::$*"; failed=1; }
+          # read_key <domain> <key>: the value, `absent`, or what the read said.
+          read_key() {
+            value="$(defaults read "$1" "$2" 2>&1)"
+            if [ $? -ne 0 ]; then
+              case "$value" in
+                *"does not exist"*|*"Could not find key"*) value=absent ;;
+                *) value="unreadable: $value" ;;
+              esac
+            fi
+            echo "$value"
+          }
+          # set_key <domain> <key> <type> <value or absent> <read-back>
+          set_key() {
+            if [ "$4" = absent ]; then
+              if [ "$(read_key "$1" "$2")" != absent ]; then defaults delete "$1" "$2"; say "delete $2: exit $?"; fi
+            else
+              defaults write "$1" "$2" "$3" "$4"
+              say "write $2 $4: exit $?"
+            fi
+            back="$(read_key "$1" "$2")"
+            say "read back $2: $back"
+            if [ "$back" != "$5" ]; then fail "$2 reads back '$back', not '$5'"; return 1; fi
+          }
+          # run_probe <name>: the specimens pass into <root>/<name>/, a second
+          # time where the first fails.
+          run_probe() {
+            out="$root/$1"
+            for attempt in 1 2; do
+              rm -rf "$out"
+              mkdir -p "$out"
+              "$probe" --out "$out" --button-pass --specimens > "$RUNNER_TEMP/probe.txt" 2>&1
+              status=$?
+              say "$1: probe attempt $attempt: exit $status, $(tail -n 1 "$RUNNER_TEMP/probe.txt")"
+              if [ $status -eq 0 ]; then break; fi
+            done
+            if [ $status -ne 0 ]; then fail "$1: the probe failed twice"; fi
+            if ! grep -qx 'accessibilityDisplayShouldReduceTransparency = false' "$out/probe.toml"; then
+              fail "$1: the probe does not read Reduce Transparency off"
+            fi
+          }
+          # accent_in <name> <appearance>: controlAccentColor as the process
+          # read it.
+          accent_in() {
+            awk -v s="[macos.environment.accent.$2]" '/^\[/ {at = $0} at == s && /^controlAccentColor = / {gsub(/"/, "", $3); print $3}' "$root/$1/probe.toml"
+          }
+          {
+            sw_vers; echo "sw_vers: exit $?"
+            xcodebuild -version
+            for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+              sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+                "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version) \
+                 VALUES ('$service', '$probe', 1, 2, 4, 1);"
+              echo "grant $service to $probe: exit $?"
+            done
+          } 2>&1 | tee -a "$log"
+          ua=com.apple.universalaccess
+          image_rt="$(read_key $ua reduceTransparency)"
+          image_differentiate="$(read_key $ua differentiateWithoutColor)"
+          image_accent="$(read_key -g AppleAccentColor)"
+          image_highlight="$(read_key -g AppleHighlightColor)"
+          say "image's reduceTransparency: $image_rt"
+          say "image's differentiateWithoutColor: $image_differentiate"
+          say "image's AppleAccentColor: $image_accent"
+          say "image's AppleHighlightColor: $image_highlight"
+          set_key $ua reduceTransparency -bool false 0
+
+          if [ "$pass" = accents ]; then
+            tsv="$root/accents.tsv"
+            printf 'name\tAppleAccentColor\taqua\tdarkAqua\n' > "$tsv"
+            for entry in multicolour:absent graphite:-1 red:0 orange:1 yellow:2 green:3 blue:4 purple:5 pink:6; do
+              name="${entry%%:*}"
+              value="${entry#*:}"
+              set_key -g AppleAccentColor -int "$value" "$value" || continue
+              run_probe "$name"
+              if [ "$value" = absent ]; then line='AppleAccentColor = "absent (objectForKey: is nil)"'; else line="AppleAccentColor = $value.0"; fi
+              if ! grep -qxF "$line" "$root/$name/probe.toml"; then
+                fail "$name: the probe's process does not read $line: $(grep '^AppleAccentColor = ' "$root/$name/probe.toml")"
+              fi
+              printf '%s\t%s\t%s\t%s\n' "$name" "$value" "$(accent_in "$name" aqua)" "$(accent_in "$name" darkAqua)" >> "$tsv"
+            done
+            alike="$(awk -F '\t' 'NR > 1 && $2 != "absent" {print $3, $4}' "$tsv" | sort | uniq -d)"
+            if [ -n "$alike" ]; then fail "two accents are reported alike: $alike"; fi
+            set_key -g AppleAccentColor -int absent absent
+            highlight="1.000000 0.733333 0.721569 Red"
+            if set_key -g AppleHighlightColor -string "$highlight" "$highlight"; then
+              run_probe highlight-red
+              printf '%s\t%s\t%s\t%s\n' highlight-red absent "$(accent_in highlight-red aqua)" "$(accent_in highlight-red darkAqua)" >> "$tsv"
+            fi
+            cat "$tsv"
+          else
+            run_probe baseline
+            if set_key $ua differentiateWithoutColor -bool true 1; then
+              run_probe differentiate-without-color
+              if ! grep -qx 'accessibilityDisplayShouldDifferentiateWithoutColor = true' "$root/differentiate-without-color/probe.toml"; then
+                fail "the probe does not read Differentiate Without Colour on"
+              fi
+            fi
+            if [ "$image_differentiate" = absent ]; then
+              set_key $ua differentiateWithoutColor -bool absent absent
+            else
+              set_key $ua differentiateWithoutColor -int "$image_differentiate" "$image_differentiate"
+            fi
+
+            headers="$(xcrun --sdk macosx --show-sdk-path)/System/Library/Frameworks/AppKit.framework/Headers"
+            {
+              echo "names in $headers holding BoldText, ButtonShapes, LegibilityWeight or accessibilityDisplayShould:"
+              grep -rhoE '[A-Za-z]*(BoldText|ButtonShapes|LegibilityWeight|accessibilityDisplayShould)[A-Za-z]*' "$headers" | sort | uniq -c
+            } > "$root/sdk-names.txt" 2>&1
+            cat "$root/sdk-names.txt"
+            # The pane's elements, a line each; with a word, the first check
+            # box whose line holds it is pressed.
+            cat > "$RUNNER_TEMP/pane.applescript" <<'OSA'
+          on run argv
+            set wanted to item 1 of argv
+            set out to ""
+            set pressed to false
+            tell application "System Events" to tell process "System Settings"
+              set out to "window: " & (name of window 1) & linefeed
+              repeat with e in (entire contents of window 1)
+                try
+                  set r to role of e
+                  if r is in {"AXCheckBox", "AXStaticText", "AXHeading", "AXPopUpButton", "AXSlider", "AXRadioButton", "AXButton"} then
+                    set l to r
+                    try
+                      set l to l & " | name " & ((name of e) as text)
+                    end try
+                    try
+                      set l to l & " | description " & ((description of e) as text)
+                    end try
+                    try
+                      set l to l & " | value " & ((value of e) as text)
+                    end try
+                    try
+                      set l to l & " | id " & ((value of attribute "AXIdentifier" of e) as text)
+                    end try
+                    if wanted is not "" and not pressed and r is "AXCheckBox" and l contains wanted then
+                      perform action "AXPress" of e
+                      set pressed to true
+                      set l to l & " | PRESSED"
+                    end if
+                    set out to out & l & linefeed
+                  end if
+                end try
+              end repeat
+            end tell
+            return out
+          end run
+          OSA
+            # pane <word> <file>: open the Display pane of Accessibility and
+            # run the script, given 180 s.
+            pane() {
+              for url in "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Seeing_Display" \
+                         "x-apple.systempreferences:com.apple.preference.universalaccess?Seeing_Display" \
+                         "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?AX_FEATURE_DISPLAY"; do
+                killall "System Settings" 2>/dev/null; sleep 2
+                open "$url"; sleep 8
+                osascript "$RUNNER_TEMP/pane.applescript" "$1" > "$2" 2>&1 &
+                pid=$!
+                for _ in $(seq 1 180); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+                if kill -0 "$pid" 2>/dev/null; then kill "$pid"; say "pane script ($url): killed after 180 s"; else wait "$pid"; say "pane script ($url): exit $?, $(wc -l < "$2" | tr -d ' ') lines, $(head -n 1 "$2")"; fi
+                if grep -qi 'transparency' "$2"; then return 0; fi
+              done
+              return 1
+            }
+            all_defaults() { { defaults read; defaults -currentHost read; for d in $ua com.apple.Accessibility -g; do echo "domain $d"; defaults read "$d"; done; } > "$1" 2>&1; }
+            shapes="$root/toolbar-button-shapes"
+            before="$RUNNER_TEMP/defaults-before.txt"
+            after="$RUNNER_TEMP/defaults-after.txt"
+            diffs="$root/defaults-diff.txt"
+            if pane "" "$root/display-pane.txt"; then
+              cat "$root/display-pane.txt"
+              all_defaults "$before"
+              pane "button shapes" "$root/display-pane-pressed.txt"
+              if grep -q 'PRESSED' "$root/display-pane-pressed.txt"; then
+                sleep 3
+                all_defaults "$after"
+                diff "$before" "$after" > "$diffs"
+                say "defaults changed by the press: $(grep -i 'shape' "$diffs" | tr '\n' ' ')"
+                killall "System Settings"; sleep 2
+                run_probe toolbar-button-shapes
+                pane "button shapes" "$root/display-pane-restored.txt"
+                sleep 3
+                all_defaults "$after"
+                say "button shapes set back by a second press: $(grep -c 'PRESSED' "$root/display-pane-restored.txt") pressed; differences left: $(diff "$before" "$after" | grep -ci 'shape')"
+              else
+                say "no check box of the pane names button shapes: the run is left out"
+              fi
+            else
+              say "the Display pane was not read: toolbar button shapes and bold text are left open"
+              cat "$root/display-pane.txt"
+            fi
+            killall "System Settings" 2>/dev/null
+          fi
+
+          case "$image_rt" in
+            absent) set_key $ua reduceTransparency -bool absent absent ;;
+            0|1) set_key $ua reduceTransparency -int "$image_rt" "$image_rt" ;;
+          esac
+          case "$image_accent" in
+            unreadable*) ;;
+            *) set_key -g AppleAccentColor -int "$image_accent" "$image_accent" ;;
+          esac
+          case "$image_highlight" in
+            unreadable*) ;;
+            *) set_key -g AppleHighlightColor -string "$image_highlight" "$image_highlight" ;;
+          esac
+          say "the step's result: $failed"
+          exit $failed
       # The dialogs passes' sheet recordings (run C) are cut the same way,
       # from os-probe-out/<pass>/, whatever the pass's step did.
       - name: Cut the motion and events recordings into frames (macOS)
