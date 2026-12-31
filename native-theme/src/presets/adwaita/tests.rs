@@ -705,6 +705,31 @@ fn a_disabled_button_keeps_the_enabled_ones_colours() {
     }
 }
 
+/// A disabled row of a list keeps the fill and the label's colour it has enabled, the selected one
+/// the selection's text on the selection: GNOME fades the whole widget and changes no colour
+/// (platform-facts.md, "2.1.6 Global Geometry", `disabled_opacity`). Of both schemes, and of a
+/// palette whose selection's text is another colour than the window's.
+#[test]
+fn a_disabled_row_keeps_the_enabled_ones_colours() {
+    let palettes = [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
+        Theme::preset(Preset::Adwaita)
+            .with_palette(distinct_palette(ctx.scheme))
+            .resolve(&ctx)
+    });
+    for theme in both_schemes().into_iter().chain(palettes) {
+        for state in [WidgetState::NONE, WidgetState::SELECTED] {
+            let off = state | WidgetState::DISABLED;
+            let (enabled, disabled) = (theme.list.item_label(state), theme.list.item_label(off));
+            assert_eq!(disabled.color, enabled.color, "{state:?}");
+            assert_eq!(
+                theme.list.highlight(off).fill,
+                theme.list.highlight(state).fill,
+                "{state:?}"
+            );
+        }
+    }
+}
+
 /// A checked indicator under the pointer keeps its checked outline, none,
 /// not the unchecked one's hover outline; its fill is the checked fill under
 /// libadwaita's hover layer
