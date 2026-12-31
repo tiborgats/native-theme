@@ -121,7 +121,7 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Grid: striped (Role::List), and disabled (RoleVariant::Disabled)",
+        "Grid: stripes asked for (Role::List), and disabled (RoleVariant::Disabled)",
     );
     ui.horizontal_top(|ui| {
         demo::scoped_container(
@@ -206,6 +206,8 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         |ui, list, reg| {
             ui.vertical(|ui| {
                 ui.set_width(CHECK_LIST_WIDTH);
+                // a list's rows touch, as the page's other lists' and the Basic page's
+                ui.spacing_mut().item_spacing.y = 0.0;
                 // the list holds the focus while one of its rows does, as the last pass laid
                 // them: its rows unfocused otherwise (kde-more.md K1007; `demo::rows_focused`)
                 let focus_id = egui::Id::unique("data/check_list/focused");

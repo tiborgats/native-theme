@@ -69,6 +69,21 @@ pub(crate) fn menu_icon_size(r: Option<&ResolvedTheme>) -> Option<f32> {
     icon.stated.contains(IconStated::SIZE).then_some(icon.size)
 }
 
+/// A button that opens one of the page's overlays, at least `min` large, on a row of its own:
+/// egui lays a label narrower than its button in the middle there, and at the left in a top-down
+/// `Ui`.
+fn trigger(
+    reg: &mut Registry,
+    ui: &mut egui::Ui,
+    kind: &'static str,
+    text: &str,
+    min: egui::Vec2,
+) -> egui::Response {
+    let button = |ui: &mut egui::Ui| ui.add(Button::new(text).min_size(min));
+    ui.horizontal(|ui| demo::scoped(reg, ui, Role::Button, RoleVariant::Normal, kind, button))
+        .inner
+}
+
 pub(crate) fn show(
     reg: &mut Registry,
     state: &mut DemoState,
@@ -86,9 +101,7 @@ pub(crate) fn show(
         "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window), coming in by \
          Ui::native_entrance",
     );
-    let open = demo::scoped(reg, ui, Role::Button, normal, "open window button", |ui| {
-        ui.add(Button::new("Open window").min_size(min))
-    });
+    let open = trigger(reg, ui, "open window button", "Open window", min);
     if open.clicked() {
         state.window_open = true;
     }
@@ -149,9 +162,7 @@ pub(crate) fn show(
         "Dialog of the widgets crate (Surface::Dialog, body Role::Dialog), its buttons by \
          dialog::buttons",
     );
-    let open = demo::scoped(reg, ui, Role::Button, normal, "open modal button", |ui| {
-        ui.add(Button::new("Open modal").min_size(min))
-    });
+    let open = trigger(reg, ui, "open modal button", "Open modal", min);
     if open.clicked() {
         state.modal_open = true;
     }
@@ -546,14 +557,7 @@ pub(crate) fn show(
         "Dialog of four roles (K66): Help, OK, Apply and Cancel by dialog::role_buttons, in the \
          order and at the end the theme states",
     );
-    let open = demo::scoped(
-        reg,
-        ui,
-        Role::Button,
-        normal,
-        "open role dialog button",
-        |ui| ui.add(Button::new("Open").min_size(min)),
-    );
+    let open = trigger(reg, ui, "open role dialog button", "Open", min);
     reg.place(ui, "overlays-role-dialog-trigger", open.rect);
     if open.clicked() {
         state.role_dialog_open = true;

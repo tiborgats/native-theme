@@ -26019,6 +26019,79 @@ fn the_edit_switchs_fill_and_text_have_one_source() -> Result<(), String> {
     Ok(())
 }
 
+/// The Overlays page's buttons that open something have their label in the middle, their least
+/// width wider than it, over every preset (`pages::overlays::trigger`).
+#[test]
+fn the_overlays_buttons_have_their_labels_in_the_middle() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, preset);
+        // a window tall enough to show the whole page
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        for (kind, words) in [
+            ("open window button", "Open window"),
+            ("open modal button", "Open modal"),
+            ("open role dialog button", "Open"),
+        ] {
+            let records = harness.state().registry.records();
+            let button = records.iter().find(|r| r.info.kind == kind);
+            let button = button.ok_or_else(|| format!("{preset}: no {kind}"))?.rect;
+            let text = shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == words => {
+                    let laid = t.galley.rect.translate(t.pos.to_vec2());
+                    Some(laid).filter(|laid| button.contains(laid.center()))
+                }
+                _ => None,
+            });
+            let text = text.ok_or_else(|| format!("{preset}: {words} is not painted"))?;
+            let off = text.center().x - button.center().x;
+            if off.abs() > 1.0 {
+                wrong.push(format!("{preset}: {words} {off} from the middle"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The Data page's list with check boxes has its rows touching, as a list's, over every preset;
+/// and no caption of the page says a table is striped, which only a theme with a stripe draws.
+#[test]
+fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        let rows: Vec<egui::Rect> = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "checkable list row")
+            .map(|r| r.whole)
+            .collect();
+        assert!(rows.len() > 1, "{preset}: {rows:?}");
+        let gaps: Vec<f32> = rows
+            .iter()
+            .zip(rows.iter().skip(1))
+            .map(|(a, b)| b.top() - a.bottom())
+            .collect();
+        if gaps.iter().any(|gap| gap.abs() > 0.5) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        }
+        for shape in flat_shapes(&harness) {
+            if let egui::Shape::Text(t) = shape
+                && t.galley.text().contains("striped")
+            {
+                wrong.push(format!("{preset}: {}", t.galley.text()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// The Basic page's list draws its selected row a focused view's where the theme states no
 /// `list.interaction`, since egui gives it no focus at a click, and `UNFOCUSED_VIEW`'s while
 /// another widget has the focus and in an inactive window (`demo::rows_focused`); under kde-breeze
