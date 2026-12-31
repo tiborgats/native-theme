@@ -3414,7 +3414,11 @@ mod t18_accessors {
         }
 
         let [t, ..] = schemes(&Theme::preset(Preset::MacosTahoe));
-        assert_eq!(crate::expander_arrow(&t), None, "macos-tahoe's arrow");
+        assert_eq!(
+            crate::expander_arrow(&t.expander, WidgetState::NONE),
+            None,
+            "macos-tahoe's arrow"
+        );
         for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
             assert!(restored, "{state}: the style is untouched");
             assert_eq!(
@@ -3423,6 +3427,55 @@ mod t18_accessors {
                 "{state}: egui's own arrow, in the state's colour"
             );
         }
+        Ok(())
+    }
+
+    /// The closure paints in `expander.arrow`'s colour at the header's state: a colour stated
+    /// for `HOVER` under the pointer and pressed, one for `DISABLED` in a disabled `Ui`; and
+    /// under every preset the theme's own of each.
+    #[test]
+    fn the_expander_icon_follows_the_headers_state() -> TestResult {
+        let rules = "[[widgets.expander.rules]]\narrow.color = \"#ff00ff\"\n\
+                     [[widgets.expander.rules]]\nstates = [\"hover\"]\narrow.color = \"#00ff00\"\n\
+                     [[widgets.expander.rules]]\nstates = [\"disabled\"]\narrow.color = \"#0000ff\"\n";
+        let mut themes = vec![with_patches(Preset::Adwaita, &[rules.into()])?];
+        themes.extend(Preset::ALL.iter().map(|&preset| Theme::preset(preset)));
+        let mut moved = 0;
+        for (n, theme) in themes.iter().enumerate() {
+            for t in schemes(theme) {
+                let colour = |state| crate::expander_arrow(&t.expander, state);
+                let icon = crate::expander_icon(&t);
+                let hover = WidgetState::HOVER;
+                for (name, own, fills, _) in expander_states(&icon) {
+                    let state = match name {
+                        "inactive" => WidgetState::NONE,
+                        "hovered" => hover,
+                        _ => hover | WidgetState::PRESSED,
+                    };
+                    let want = colour(state).unwrap_or(own);
+                    assert_eq!(fills, vec![want], "{n} {:?} {name}", t.scheme());
+                }
+                let ctx = egui::Context::default();
+                let mut own = None;
+                let out = pass(&ctx, egui::RawInput::default(), |ui| {
+                    ui.disable();
+                    let response =
+                        ui.allocate_response(egui::vec2(16.0, 16.0), egui::Sense::click());
+                    own = Some(ui.style().interact(&response).fg_stroke.color);
+                    // egui's fade of the disabled `Ui` is not the arrow's colour
+                    ui.set_opacity(1.0);
+                    icon(ui, 1.0, &response);
+                });
+                let fill = out.shapes.iter().find_map(|s| match &s.shape {
+                    egui::Shape::Path(p) => Some(p.fill),
+                    _ => None,
+                });
+                let off = colour(WidgetState::DISABLED);
+                assert_eq!(fill, off.or(own), "{n} {:?} disabled", t.scheme());
+                moved += usize::from(off != colour(WidgetState::NONE));
+            }
+        }
+        assert!(moved > 2, "a preset states the disabled arrow's colour");
         Ok(())
     }
 

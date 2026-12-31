@@ -24,9 +24,9 @@ use std::time::Duration;
 
 use egui::{Color32, FontId};
 use native_theme::{
-    Contrast, CornerRadius, DialogButtonOrder, FontStyle, MotionPreference, Orientation,
-    PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated,
-    TextStyle, WidgetState, WindowState,
+    ButtonInteraction, Contrast, CornerRadius, DialogButtonOrder, ExpanderWidget, FontStyle,
+    MotionPreference, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme,
+    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -1996,15 +1996,19 @@ pub fn text_area_line(ui: &mut egui::Ui, r: &ResolvedTheme) -> Mapped<()> {
     Ok(())
 }
 
-/// The arrow's colour [`expander_icon`] paints in,
-/// `expander.arrow(NONE).color`; `None` where the theme states none.
-pub(crate) fn expander_arrow(r: &ResolvedTheme) -> Option<Color32> {
-    reads::icon(&r.expander.arrow(WidgetState::NONE)).map(to_color32)
+/// The arrow's colour [`expander_icon`] paints in at `state`,
+/// `expander.arrow`'s; `None` where the theme states none.
+pub(crate) fn expander_arrow(expander: &ExpanderWidget, state: WidgetState) -> Option<Color32> {
+    reads::icon(&expander.arrow(state)).map(to_color32)
 }
 
-/// The expander's arrow, in `expander.arrow(NONE).color`, for
+/// The expander's arrow, in `expander.arrow`'s colour in the state the header
+/// is in (`HOVER`, `PRESSED`, `FOCUSED`, `DISABLED`), for
 /// `CollapsingHeader::icon` (`egui/src/containers/collapsing_header.rs:480`),
-/// egui's own arrow where the theme states no colour. egui's own arrow,
+/// egui's own arrow where the theme states no colour. A disabled header under
+/// the pointer is asked at `HOVER` too where the theme runs its buttons as
+/// Qt's (`button.interaction` `QAbstractButton`), whose disabled controls take
+/// the pointer's look (kde-more.md K223). egui's own arrow,
 /// `egui::collapsing_header::paint_default_icon` (`:336`), fills with the
 /// `fg_stroke.color` of the state it is in (`:337`, `:351-355`), which is
 /// the header text's colour too. The closure sets that colour to the
@@ -2012,11 +2016,31 @@ pub(crate) fn expander_arrow(r: &ResolvedTheme) -> Option<Color32> {
 /// calls `paint_default_icon` — egui's shape, egui's rotation — and
 /// restores the `Ui`'s previous `Arc<Style>` with `Ui::set_style`
 /// (`egui/src/ui.rs:387`), because it is handed the header's parent `Ui`
-/// (`:592`), whose later widgets must not see the change. Owns one
-/// `Option<Color32>`, so it is `'static` as `icon` requires.
+/// (`:592`), whose later widgets must not see the change. Owns the theme's
+/// `expander`, so it is `'static` as `icon` requires.
 #[must_use = "hand the closure to CollapsingHeader::icon"]
 pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
-    crate::accessors::expander_icon_from(expander_arrow(r))
+    let expander = r.expander.clone();
+    let qt = r.button.interaction == Some(ButtonInteraction::QAbstractButton);
+    crate::accessors::expander_icon_from(move |response| {
+        let mut state = WidgetState::NONE;
+        let hovered = if response.enabled() {
+            response.hovered()
+        } else {
+            state |= WidgetState::DISABLED;
+            qt && response.contains_pointer()
+        };
+        if hovered {
+            state |= WidgetState::HOVER;
+        }
+        if response.is_pointer_button_down_on() {
+            state |= WidgetState::PRESSED;
+        }
+        if response.has_focus() {
+            state |= WidgetState::FOCUSED;
+        }
+        expander_arrow(&expander, state)
+    })
 }
 
 /// The state a mixed check box's indicator and mark are asked in:

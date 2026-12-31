@@ -41,9 +41,10 @@ const EXPANDER_NOTE: (&str, &str) = (
 const EXPANDER_ICON_NOTE: (&str, &str) = (
     "the arrow",
     "egui's own filled triangle (egui-0.38.0 src/containers/collapsing_header.rs, \
-     paint_default_icon) in expander.arrow's colour and size (native_theme_egui::expander_icon), \
-     not the theme's marks.arrow: native-theme-egui-widgets' Expander draws that, and a stock \
-     CollapsingHeader takes it through CollapsingHeader::icon and marks::shape",
+     paint_default_icon) in expander.arrow's colour at the header's state and in its size \
+     (native_theme_egui::expander_icon), not the theme's marks.arrow: \
+     native-theme-egui-widgets' Expander draws that, and a stock CollapsingHeader takes it \
+     through CollapsingHeader::icon and marks::shape",
 );
 
 /// What the scroll areas' Widget Info says of their bars.
