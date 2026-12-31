@@ -23214,6 +23214,12 @@ fn disabled_row_table_info(state: &State) -> String {
     } else {
         "the disabled row looks as away from it: the theme states no list.interaction"
     };
+    let keys = if lit {
+        "a press on the disabled row chooses nothing, and Up and Down pass over it"
+    } else {
+        "a press on the disabled row chooses nothing; none is bound: the theme states no \
+         list.interaction"
+    };
     widget_tooltip(
         "Table with a disabled row (native_theme_iced::widgets::Table::disabled_rows)",
         &colours,
@@ -23224,13 +23230,23 @@ fn disabled_row_table_info(state: &State) -> String {
                 "ground, grid, headers",
                 "the table's: list.container, list.grid_color and list.header without DISABLED",
             ),
-            (
-                "keys",
-                "a press on the disabled row chooses nothing, and Up and Down pass over it",
-            ),
+            ("keys", keys),
         ],
         &[],
     )
+}
+
+/// What the Layout page says of its table with a disabled row: a press, and
+/// the arrows, which `widgets::Table` binds only where the theme states
+/// `list.interaction`.
+fn disabled_row_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+    if r.list.interaction.is_some() {
+        "A click or the arrows choose a row; the second is disabled: a click on it chooses \
+         nothing, and the arrows pass over it."
+    } else {
+        "A click chooses a row, but for the second, which is disabled; the theme names no keys \
+         for a table, and none is bound."
+    }
 }
 
 /// What the Layout page says of its tables that select columns or nothing:
@@ -23330,11 +23346,7 @@ fn selection_tables_demo(state: &State) -> Element<'_, Message> {
         UnlistedKey::DisabledRowTable,
         column![
             text("Table with a disabled row").text(&section_title(next), typography),
-            text(
-                "A click or the arrows choose a row; the second is disabled: a click \
-                 on it chooses nothing, and the arrows pass over it."
-            )
-            .body(next),
+            text(disabled_row_caption(next)).body(next),
             disabled_row,
         ]
         .spacing(gap.widget)
@@ -37813,6 +37825,13 @@ mod tests {
                 .any(|(content, _)| content.contains("its current cell ringed"));
             if ringed != (*preset == Preset::KdeBreeze) {
                 faults.push(format!("{name}: the current cell, ringed: {ringed}"));
+            }
+            // A table binds the arrows only where the theme says how a list
+            // behaves.
+            let arrows = (texts(&mut ui).iter())
+                .any(|(content, _)| content.contains("the arrows pass over it"));
+            if arrows != shown.list.interaction.is_some() {
+                faults.push(format!("{name}: the disabled row, arrows: {arrows}"));
             }
             for part in [
                 shown.popover.panel.clone(),
