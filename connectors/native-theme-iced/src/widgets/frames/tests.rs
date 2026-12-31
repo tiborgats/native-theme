@@ -79,7 +79,8 @@ fn the_slide_bar_is_the_groove() -> TestResult {
 }
 
 /// Under every preset the bar's line is the groove's, none where the theme
-/// states none for it, where `iced_aw`'s own black line stood.
+/// states none for it, where `iced_aw`'s own black line stood; there a line
+/// the application gave the bar stays.
 #[test]
 fn a_groove_without_a_line_gives_the_slide_bar_none() -> TestResult {
     let mut without = 0;
@@ -91,6 +92,13 @@ fn a_groove_without_a_line_gives_the_slide_bar_none() -> TestResult {
             if !track.stated.contains(PartStated::STROKE) {
                 without += 1;
                 assert_eq!(bar.border_width, 0.0, "{preset:?} {:?}", context.scheme);
+                let red = Color::from_rgb(1.0, 0.0, 0.0);
+                for (width, color) in [(2.0, Color::BLACK), (1.0, red)] {
+                    let mut given = SlideBar::new(0.0..=1.0_f32, 0.5, |_| ());
+                    (given.border_width, given.border_color) = (width, color);
+                    let bar = slide_bar(&r, given)?;
+                    assert_eq!((bar.border_width, bar.border_color), (width, color));
+                }
             }
         }
     }
