@@ -468,7 +468,9 @@ impl ListRow {
     /// readable there, and mutes a disabled one's. Its check stands where the
     /// item draws its own, muted as that one is, but in the text's colour on
     /// the highlight and in a disabled row; its place
-    /// takes the press [`ListRow::on_check`] answers, checked or not.
+    /// takes the press [`ListRow::on_check`] answers, checked or not. The
+    /// item is told of no check (`ListItem::confirmed`): a confirmed one
+    /// answers no pointer, which a checked row does.
     fn fallback_lettered(self, text: Option<Hsla>) -> AnyElement {
         let icon = self.icon.map(|icon| match icon.upstream() {
             Ok(icon) => icon.into_any_element(),
@@ -485,7 +487,7 @@ impl ListRow {
             .secondary_selected(self.secondary)
             .disabled(off)
             .when_some(self.check, |item, checked| {
-                item.confirmed(checked).suffix(move |_, cx| {
+                item.suffix(move |_, cx| {
                     div()
                         .debug_selector(|| "native-list-row-item-check".into())
                         .flex()

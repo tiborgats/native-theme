@@ -18380,6 +18380,61 @@ fn the_checkable_lists_box_turns_its_check_and_the_row_selects_it(cx: &mut TestA
     );
 }
 
+/// An unselected row of the Data page's checkable list is lit under the
+/// pointer on its text whether it is checked, as the first, or not, as the
+/// second, in every preset, light, that lights either.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_checked_row_of_the_checkable_list_answers_the_pointer(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    without_motion(&mut cx);
+    let (mut told, mut faults) = (0, Vec::new());
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let rows = ["data-check-list-row-0", "data-check-list-row-1"];
+        let mut answers = Vec::new();
+        for (at, selector) in rows.into_iter().enumerate() {
+            showcase.update_in(&mut cx, |this, _, cx| {
+                this.check_rows.1 = Some(1 - at);
+                cx.notify();
+            });
+            let shown = |cx: &mut VisualTestContext| {
+                draw(cx);
+                let row = bounds_of(cx, selector);
+                cx.update(|window, _| {
+                    let row = row.scale(window.scale_factor());
+                    let within = |b: Bounds<gpui::ScaledPixels>| {
+                        row.contains(&b.center()) && b.size.width.0 > row.size.width.0 / 2.
+                    };
+                    let quads = scene_quads(window).into_iter();
+                    let quads =
+                        quads.filter(|q| within(q.bounds) && !q.background.is_transparent());
+                    let paths = scene_paths(window).into_iter().filter(|(b, _)| within(*b));
+                    (
+                        quads.map(|q| q.background).collect::<Vec<_>>(),
+                        paths.map(|(_, colour)| colour).collect::<Vec<_>>(),
+                    )
+                })
+            };
+            hover(&mut cx, point(px(1.), px(1.)));
+            let rest = shown(&mut cx);
+            let row = bounds_of(&mut cx, selector);
+            hover(&mut cx, point(row.left() + px(30.), row.center().y));
+            let lit = shown(&mut cx);
+            answers.push(lit != rest);
+        }
+        told += usize::from(answers.contains(&true));
+        if answers.contains(&true) && answers.contains(&false) {
+            faults.push(format!(
+                "{preset}: the checked and the unchecked {answers:?}"
+            ));
+        }
+    }
+    assert!(told > 0, "precondition: a preset lights a row");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Where the theme states a toolbar's button no room, neither a padding nor
 /// a least size, the Buttons page's Toolbar's buttons and the status bar's
 /// toggle with an icon alone are `widgets::Button::toolbar`'s square, 2 rem,
