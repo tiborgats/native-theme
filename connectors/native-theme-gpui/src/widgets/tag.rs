@@ -39,6 +39,13 @@ const PADDING: [gpui::Rems; 4] = [
 /// (`button/button.rs`, `RenderOnce for Button`).
 const REMOVE_GAP: gpui::Rems = gpui::rems(0.25);
 
+/// The share of the letters' colour the remove button of gpui-component's
+/// `Tag` is filled with under the pointer and pressed: the first two steps
+/// of gpui-component's own tinted buttons (`theme/schema.rs`, the fallbacks
+/// of `button_danger` and `button_danger_hover`). Its ghost button's fill is
+/// made for the window's colour and can be the tag's almost to the shade.
+const REMOVE_TINTS: [f32; 2] = [0.2, 0.3];
+
 /// The group the label takes its hovered and pressed colours from.
 const GROUP: &str = "native-tag";
 
@@ -171,22 +178,36 @@ impl Tag {
         self
     }
 
-    fn fallback(self, theme: Option<ThemeSource<'_>>) -> AnyElement {
-        use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+    fn fallback(self, theme: Option<ThemeSource<'_>>, cx: &App) -> AnyElement {
+        use gpui_component::ActiveTheme as _;
+        use gpui_component::button::{
+            Button as Upstream, ButtonCustomVariant, ButtonVariants as _,
+        };
         let gap = theme.and_then(|ThemeSource::Next(r)| r.tag.remove_gap);
         let gap = gap.map_or(gpui::DefiniteLength::from(REMOVE_GAP), |gap| px(gap).into());
-        let tag = if self.selected == Some(true) {
-            gpui_component::tag::Tag::primary()
+        let (tag, ink) = if self.selected == Some(true) {
+            (
+                gpui_component::tag::Tag::primary(),
+                cx.theme().primary_foreground,
+            )
         } else {
-            gpui_component::tag::Tag::secondary()
+            (
+                gpui_component::tag::Tag::secondary(),
+                cx.theme().secondary_foreground,
+            )
         };
+        let [hovered, pressed] = REMOVE_TINTS.map(|share| ink.opacity(share));
+        let remove = ButtonCustomVariant::new(cx)
+            .foreground(ink)
+            .hover(hovered)
+            .active(pressed);
         let id = self.id.clone();
         let tag = tag
             .refine_style(&self.style)
             .child(self.label.clone())
             .when_some(self.on_remove, |tag, f| {
                 let button = Upstream::new((id, "remove"))
-                    .ghost()
+                    .custom(remove)
                     .xsmall()
                     .icon(IconName::Close)
                     .accessibility_label("Remove")
@@ -265,12 +286,12 @@ impl RenderOnce for Tag {
             )
         });
         let Some(look) = look else {
-            return self.fallback(theme);
+            return self.fallback(theme, cx);
         };
         let Ok(frame) =
             PartFrame::answering((self.id.clone(), "box"), &look.parts, "tag.container")
         else {
-            return self.fallback(theme);
+            return self.fallback(theme, cx);
         };
         let own = PADDING.map(|side| f32::from(side.to_pixels(window.rem_size())));
         let [top, right, bottom, left] = padding_inside(&look.rest, own, "tag.container");

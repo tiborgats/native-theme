@@ -249,8 +249,9 @@ fn an_item_draws_the_picture_of_its_state() -> TestResult {
 }
 
 /// The theme's two paddings are the item's two sides: with 8 and 20 the shortcut ends 20 from
-/// the item's right edge, and the text starts 8 from its left, in a menu with an icon, where
-/// kde-breeze's `menu.label_inset` does not stand in for the leading padding.
+/// the item's right edge, and the text starts 8, the icon's room and the gap from its left, in a
+/// menu with an icon, where kde-breeze's `menu.label_inset` does not stand in for the leading
+/// padding.
 #[test]
 fn a_row_with_8_and_20_padding_ends_20_from_the_edge() {
     let theme = patched_theme(
@@ -273,12 +274,14 @@ fn a_row_with_8_and_20_padding_ends_20_from_the_edge() {
     let (out, item) = response(&ctx, at(0.1), add);
     let right = text_right(&out, "Ctrl+O").unwrap();
     let left = text_left(&out, "Open").unwrap();
+    let menu = &light(&theme).menu;
+    let icon = menu.icon(WidgetState::NONE).size + menu.icon_text_gap;
     assert!(
         (item.rect.right() - right - 20.0).abs() < 0.5,
         "{item:?} {right}"
     );
     assert!(
-        (left - item.rect.left() - 8.0).abs() < 0.5,
+        (left - item.rect.left() - 8.0 - icon).abs() < 0.5,
         "{item:?} {left}"
     );
 }
@@ -2690,9 +2693,86 @@ fn an_items_text_is_the_item_labels_size() {
     assert_eq!(text_size(&out, "Open"), Some(23.0));
 }
 
+/// Over every preset and in both directions the labels of a menu, a submenu's and a disabled
+/// item's among them, start in one column where only some of its items have an icon, are
+/// checkable or are one or the other: where that item's own label starts; and in a menu with
+/// neither, at `menu.label_inset`, else at the item's leading padding, egui's where the theme
+/// states none.
+#[test]
+fn the_labels_of_a_menu_start_in_one_column() -> TestResult {
+    let icon = || {
+        let texture = egui::load::SizedTexture::new(egui::TextureId::default(), [16.0, 16.0]);
+        egui::Image::from_texture(texture)
+    };
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for (direction, icons, checks) in
+            [Direction::Ltr, Direction::Rtl].into_iter().flat_map(|d| {
+                [
+                    (d, false, false),
+                    (d, true, false),
+                    (d, false, true),
+                    (d, true, true),
+                ]
+            })
+        {
+            let context = |c: ThemeContext| c.with_direction(direction);
+            let r = theme.resolve(&context(ThemeContext::light()));
+            let ctx = installed_atlas(&atlas_of(&theme, context));
+            let row = Cell::new(egui::Rect::NOTHING);
+            let padding = Cell::new(0.0);
+            let mut content = |ui: &mut egui::Ui| {
+                padding.set(ui.spacing().button_padding.x);
+                row.set(ui.add(Item::new("Plain")).rect);
+                let pictured = Item::new("Pictured");
+                ui.add(if icons {
+                    pictured.icon(icon())
+                } else {
+                    pictured
+                });
+                let ticked = Item::new("Ticked");
+                ui.add(if checks { ticked.checked(true) } else { ticked });
+                let _ = SubMenu::new("More").show(ui, |_| ());
+                ui.add(Item::new("Off").enabled(false));
+            };
+            let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+            let rtl = direction == Direction::Rtl;
+            let start_of = |label: &str| {
+                if rtl {
+                    text_right(&out, label).map(|x| row.get().right() - x)
+                } else {
+                    text_left(&out, label).map(|x| x - row.get().left())
+                }
+            };
+            let want = if icons {
+                start_of("Pictured").ok_or("a label")?
+            } else if checks {
+                start_of("Ticked").ok_or("a label")?
+            } else {
+                let [_, right, _, left] =
+                    native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
+                let stated = r.menu.label_inset.or(if rtl { right } else { left });
+                stated.unwrap_or(padding.get())
+            };
+            for label in ["Plain", "Pictured", "Ticked", "More", "Off"] {
+                let start = start_of(label);
+                if start.is_none_or(|start| (start - want).abs() > 0.51) {
+                    wrong.push(format!(
+                        "{preset:?} {direction:?}, icons {icons}, checks {checks}: {label} at \
+                         {start:?}, not {want}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// kde-breeze's text stands `menu.label_inset` from the item's left edge in a menu without
 /// icons, the check column's room further in a menu with a checkable item (K41, K89: 16 and
-/// 35); in a menu with an icon the item's leading padding holds.
+/// 35); in a menu with an icon after the item's leading padding, the icon's room and the gap.
 #[test]
 fn a_menu_without_icons_starts_its_text_at_the_label_inset() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -2700,6 +2780,7 @@ fn a_menu_without_icons_starts_its_text_at_the_label_inset() {
     let inset = r.menu.label_inset.unwrap();
     let [_, room] = r.menu.check_column.unwrap();
     let [_, _, _, padding] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
+    let after_icon = r.menu.icon(WidgetState::NONE).size + r.menu.icon_text_gap;
     let icon = || {
         egui::Image::new(egui::ImageSource::Texture(egui::load::SizedTexture::new(
             egui::TextureId::default(),
@@ -2709,7 +2790,7 @@ fn a_menu_without_icons_starts_its_text_at_the_label_inset() {
     for (what, checkable, with_icon, want) in [
         ("plain", false, false, inset),
         ("checkable", true, false, inset + room),
-        ("with an icon", false, true, padding.unwrap()),
+        ("with an icon", false, true, padding.unwrap() + after_icon),
     ] {
         let ctx = installed(&theme);
         let add = |ui: &mut egui::Ui| {

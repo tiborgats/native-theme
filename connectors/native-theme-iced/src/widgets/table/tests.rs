@@ -2376,7 +2376,8 @@ fn a_sortable_tables_titled_columns_keep_the_indicators_room() -> TestResult {
 /// Under kde-breeze's `QHeaderView` a sort keeps the indicator's room in
 /// every column sized to its title (K1117); where the theme does not lay
 /// its header so (`list.header_line_placement` unstated, kde-breeze's
-/// other data kept), a sort widens its own column alone.
+/// other data kept), a sort in a table that does not sort itself (no
+/// [`Table::on_sort`]) widens its own column alone.
 #[test]
 fn the_sort_indicators_room_is_on_every_column_under_qheaderview_alone() -> TestResult {
     let mut r = kde();
@@ -2413,6 +2414,60 @@ fn the_sort_indicators_room_is_on_every_column_under_qheaderview_alone() -> Test
         plain.first().map(|width| width + room),
         "the sorted column"
     );
+    Ok(())
+}
+
+/// Under every preset, light and dark, a click that sorts a table
+/// ([`Table::on_sort`]) moves no column: each is as wide with no column
+/// sorted as with either one sorted, either way, whether it is sized to its
+/// title or shares the width left free.
+#[test]
+fn a_sort_moves_no_column_under_every_preset() -> TestResult {
+    let mut faults = Vec::new();
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            for lengths in [
+                [Length::Shrink, Length::Shrink],
+                [Length::Fill, Length::Shrink],
+                [Length::Fill, Length::Fill],
+            ] {
+                let widths =
+                    |sorts: [Option<Sort>; 2]| -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+                        let columns = ["Name", "Size in bytes"]
+                            .into_iter()
+                            .zip(lengths)
+                            .zip(sorts)
+                            .map(|((title, width), sort)| {
+                                Column::titled(&r, title).width(width).sort(sort)
+                            })
+                            .collect();
+                        let rows = vec![vec![label("o"), label("o")]];
+                        let table = Table::new(&r, columns, rows, None, |_| ())?.on_sort(|_| ());
+                        let window = Window::new(table.into(), Size::new(400.0, 200.0))?;
+                        let (_, headers, _) = nodes(&window);
+                        Ok(headers.iter().map(|header| header.width).collect())
+                    };
+                let plain = widths([None, None])?;
+                assert_eq!(plain.len(), 2);
+                for sorts in [
+                    [Some(Sort::Ascending), None],
+                    [Some(Sort::Descending), None],
+                    [None, Some(Sort::Ascending)],
+                    [None, Some(Sort::Descending)],
+                ] {
+                    let sorted = widths(sorts)?;
+                    if sorted != plain {
+                        faults.push(format!(
+                            "{preset:?} {:?} {lengths:?} {sorts:?}: {sorted:?}, unsorted {plain:?}",
+                            ctx.scheme
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     Ok(())
 }
 
@@ -2823,6 +2878,73 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+/// Under every preset, light and dark, both ways, a hovered, a selected, a
+/// plain and a striped row of a table wider than its columns are each
+/// drawn beside the last column as in it, on to the view's far edge; where
+/// the theme states that rows end at the last column
+/// (`list.rows_end_at_last_column` `true`, kde-breeze) the frame's fill
+/// stands there.
+#[test]
+fn a_rows_fill_reaches_the_views_edge_under_every_preset() -> TestResult {
+    let mut faults = Vec::new();
+    let mut seen = [0; 4];
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ctx.clone().with_direction(direction);
+                let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+                let ends = r.list.rows_end_at_last_column == Some(true);
+                let spec = Spec {
+                    rows: 4,
+                    selected: Some(1),
+                    stripes: Some(true),
+                    height: Length::Fixed(260.0),
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                window.focus(ID);
+                let (_, _, rows) = nodes(&window);
+                let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+                let over = rows.first().and_then(|row| row.first()).ok_or("no rows")?;
+                let shot = shot_at(&mut window, at(over.center()));
+                let last = rows.last().and_then(|row| row.last()).ok_or("no rows")?;
+                let below = last.y + last.height + 4.0;
+                let ground = px(&window, &shot, view.center_x(), below);
+                let names = ["hovered", "selected", "plain", "striped"];
+                for ((name, row), seen) in names.iter().zip(&rows).zip(&mut seen) {
+                    let last = row.last().ok_or("no cells")?;
+                    let (inside, xs) = if direction == Direction::Rtl {
+                        (last.x + 2.0, [last.x - 2.0, view.x + 1.0])
+                    } else {
+                        let far = last.x + last.width;
+                        (far - 3.0, [far + 2.0, view.x + view.width - 2.0])
+                    };
+                    let y = last.center_y();
+                    let cell = px(&window, &shot, inside, y);
+                    *seen += usize::from(!ends && cell != ground);
+                    let want = if ends { ground } else { cell };
+                    for x in xs {
+                        let drawn = px(&window, &shot, x, y);
+                        if drawn.is_none() || drawn != want {
+                            faults.push(format!(
+                                "{preset:?} {:?} {direction:?}, {name} at {x}: {drawn:?}, not {want:?}",
+                                ctx.scheme
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let [hovered, selected, _, striped] = seen;
+    assert!(
+        hovered > 0 && selected > 0 && striped > 0,
+        "the fills tell nothing: {seen:?}"
+    );
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     Ok(())
 }
 
@@ -3678,6 +3800,119 @@ fn a_table_with_no_interaction_stated_takes_left_presses_over_it_alone() -> Test
     );
     assert_eq!(sent, [[0, 0], [1, 0], [0, 0]]);
     assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
+/// Under every preset whose rows run across the view
+/// (`list.rows_end_at_last_column` not `true`), light and dark, both ways,
+/// the part of a row beside its last column answers a hover, a click, a
+/// double click and a right press as that cell does where a press selects
+/// rows, a disabled row's too; in a table that selects columns or nothing
+/// it answers as the view under the rows.
+#[test]
+fn the_part_beside_the_last_column_answers_as_its_cell() -> TestResult {
+    let swatch = || Element::new(Swatch(16.0));
+    let mut faults = Vec::new();
+    let (mut lit, mut chose) = (0, 0);
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ctx.clone().with_direction(direction);
+                let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+                if r.list.rows_end_at_last_column == Some(true) {
+                    continue;
+                }
+                for (what, row) in [
+                    ("row", 1),
+                    ("row", 3),
+                    ("rows", 1),
+                    ("columns", 1),
+                    ("nothing", 1),
+                ] {
+                    // What a pointer beside row `row`'s last column, on that
+                    // cell and under the rows gets: its shape, the window
+                    // drawn, what each event did and the messages.
+                    let answers = |place: usize| -> Result<_, Box<dyn std::error::Error>> {
+                        let log: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
+                        let (one, several) = (Rc::clone(&log), Rc::clone(&log));
+                        let table: Table<'_, (), iced::Renderer> = Table::new(
+                            &r,
+                            (0..2)
+                                .map(|_| Column::new(swatch()).width(Length::Fixed(60.0)))
+                                .collect(),
+                            (0..4).map(|_| vec![swatch(), swatch()]).collect(),
+                            None,
+                            move |i| one.borrow_mut().push(vec![i]),
+                        )?
+                        .height(Length::Fixed(260.0))
+                        .disabled_rows([3]);
+                        let told = move |items| several.borrow_mut().push(items);
+                        let table = match what {
+                            "row" => table,
+                            "rows" => table.selection([], told),
+                            "columns" => table.column_selection([], true, told),
+                            _ => table.no_selection(),
+                        };
+                        let mut window = Window::new(table.into(), Size::new(300.0, 260.0))?;
+                        let (_, _, rows) = nodes(&window);
+                        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+                        let cell = *rows.get(row).and_then(|row| row.last()).ok_or("no cell")?;
+                        let foot = rows.last().and_then(|row| row.last()).ok_or("no cell")?;
+                        let beside = if direction == Direction::Rtl {
+                            (view.x + cell.x) / 2.0
+                        } else {
+                            (cell.x + cell.width + view.x + view.width) / 2.0
+                        };
+                        let point = match place {
+                            0 => Point::new(beside, cell.center_y()),
+                            1 => cell.center(),
+                            _ => Point::new(beside, foot.y + foot.height + 4.0),
+                        };
+                        assert!(view.contains(point), "{point:?} is not in {view:?}");
+                        let shape = window.element.as_widget().mouse_interaction(
+                            &window.tree,
+                            Layout::new(&window.node),
+                            at(point),
+                            &Rectangle::with_size(window.size),
+                            &window.renderer,
+                        );
+                        let shot = shot_at(&mut window, at(point));
+                        let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+                        let told: Vec<_> = [press(), release(), press(), release(), right]
+                            .into_iter()
+                            .map(|event| {
+                                let handled = window.event(event, at(point));
+                                (handled.captured, handled.published)
+                            })
+                            .collect();
+                        let sent = log.borrow().clone();
+                        Ok((shape, shot, told, sent))
+                    };
+                    let (beside, cell, under) = (answers(0)?, answers(1)?, answers(2)?);
+                    let rows = matches!(what, "row" | "rows");
+                    let want = if rows { &cell } else { &under };
+                    if rows && row == 1 {
+                        lit += usize::from(cell.1 != under.1);
+                        chose += cell.3.len();
+                    }
+                    if beside != *want {
+                        faults.push(format!(
+                            "{preset:?} {:?} {direction:?} {what} {row}: drawn alike {}, {:?}, not {:?}",
+                            ctx.scheme,
+                            beside.1 == want.1,
+                            (beside.0, &beside.2, &beside.3),
+                            (want.0, &want.2, &want.3)
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        lit > 0 && chose > 0,
+        "nothing told: {lit} lit, {chose} chosen"
+    );
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     Ok(())
 }
 

@@ -11830,8 +11830,8 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
                  frame's fill, {home} true"
             ),
             None => format!(
-                "not drawn: {home} is unstated; widgets::Table ends each row at the last \
-                 column, as iced's own table"
+                "not drawn: {home} is unstated; widgets::Table runs each row on beside the last \
+                 column to the view's far edge"
             ),
         },
         _ => return None,
@@ -17515,42 +17515,46 @@ fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
     BASIC_WIDE - left - right - stated_sides(&frame, Padding::ZERO).x()
 }
 
-/// The width a sorted column of the Basic table needs to show its `title`
-/// whole, as `widgets::Table` lays it out: the title in
-/// `list.header_label`'s wider look, unselected or `SELECTED`; the sort
-/// arrow and its gap, `list.sort_arrow_gap`, else `layout.widget_gap`; and
-/// the header's lines and padding, the rows' on a side it leaves unstated.
-/// The arrow is as large as `list.sort_arrow(NONE)` or the drop-down's
-/// ([`arrow_size`]) where the theme states which way it points
-/// (`list.ascending_arrow_up`), else as the title's text.
-fn sorted_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
+/// The width an unsorted column of the Basic table needs to show its
+/// `title` whole, as `widgets::Table` lays it out: the title in
+/// `list.header_label`'s wider look, unselected or `SELECTED`, and the
+/// header's lines and padding, the rows' on a side it leaves unstated.
+fn title_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
     let query = |state| native_theme::ListQuery::new(state).variant(list_kind(true));
-    let label = |state| r.list.header_label(query(state));
     let width = |state| {
-        let style = label(state);
+        let style = r.list.header_label(query(state));
         let (size, line) = stated_text_box(&style, &r.typography);
         let line = line.to_absolute(iced::Pixels(size)).0;
         let text = MeasuredText::new(title.to_owned(), size, line, measured_font(&style));
         text.extent().width
     };
-    let own = r.list.sort_arrow(query(WidgetState::NONE));
+    let header = r.list.header(query(WidgetState::NONE));
+    let [_, right, _, left] = line_widths(&header);
+    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), Padding::ZERO);
+    width(WidgetState::NONE).max(width(WidgetState::SELECTED))
+        + left
+        + right
+        + stated_sides(&header, rows).x()
+}
+
+/// The width a sorted column of the Basic table needs to show its `title`
+/// whole, as `widgets::Table` lays it out: [`title_column_width`], the sort
+/// arrow and its gap, `list.sort_arrow_gap`, else `layout.widget_gap`.
+/// The arrow is as large as `list.sort_arrow(NONE)` or the drop-down's
+/// ([`arrow_size`]) where the theme states which way it points
+/// (`list.ascending_arrow_up`), else as the title's text.
+fn sorted_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
+    let query = native_theme::ListQuery::new(WidgetState::NONE).variant(list_kind(true));
+    let own = r.list.sort_arrow(query);
     let arrow = if r.list.ascending_arrow_up.is_none() {
-        stated_text_box(&label(WidgetState::NONE), &r.typography).0
+        stated_text_box(&r.list.header_label(query), &r.typography).0
     } else if own.stated.contains(native_theme::IconStated::SIZE) {
         own.size
     } else {
         arrow_size(r)
     };
     let gap = r.list.sort_arrow_gap.or(r.layout.widget_gap);
-    let header = r.list.header(query(WidgetState::NONE));
-    let [_, right, _, left] = line_widths(&header);
-    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), Padding::ZERO);
-    width(WidgetState::NONE).max(width(WidgetState::SELECTED))
-        + arrow
-        + gap.unwrap_or_default()
-        + left
-        + right
-        + stated_sides(&header, rows).x()
+    title_column_width(r, title) + arrow + gap.unwrap_or_default()
 }
 
 /// The Basic page's table (Basic v3), the one the gpui and egui showcases
@@ -17583,13 +17587,17 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     // Each column half the view, as the gpui and egui showcases halve it:
     // the connector's `Fill` columns share only the width their titles and
     // cells leave free. A sorted title that needs more than its half (which
-    // the table lays on whole pixels) has its column sized to it.
+    // the table lays on whole pixels) has its column sized to it; the other
+    // is given the rest, as a `Fill` one keeps the sort arrow's room too,
+    // which the view may not have.
     const TITLES: [&str; 2] = ["Name", "Size"];
-    let half = table_view_width(r) / 2.0;
+    let view = table_view_width(r);
+    let half = view / 2.0;
     let sorted = state.basic_table_sort.map(|(column, _)| column);
     let wide = sorted
         .and_then(|column| TITLES.get(column))
-        .is_some_and(|title| sorted_column_width(r, title) > half.floor());
+        .map(|title| sorted_column_width(r, title).ceil())
+        .filter(|wide| *wide > half.floor());
     let columns = TITLES
         .into_iter()
         .enumerate()
@@ -17597,10 +17605,12 @@ fn basic_table(state: &State) -> Element<'_, Message> {
             let way = state
                 .basic_table_sort
                 .and_then(|(column, way)| (column == i).then_some(way));
-            let width = match way {
-                _ if !wide => Length::Fixed(half),
-                Some(_) => Length::Shrink,
-                None => Fill,
+            let width = match (wide, way) {
+                (None, _) => Length::Fixed(half),
+                (Some(_), Some(_)) => Length::Shrink,
+                (Some(wide), None) => {
+                    Length::Fixed((view - wide).max(title_column_width(r, title).ceil()))
+                }
             };
             Column::titled(r, title).width(width).sort(way)
         })
@@ -34969,8 +34979,10 @@ mod tests {
                     // the whole each on whole pixels, no wider.
                     let sorted = if column == 0 { name } else { size };
                     let needs = sorted_column_width(r, title);
+                    let other = if column == 0 { "Size" } else { "Name" };
+                    let room = needs.ceil() + title_column_width(r, other).ceil() <= view;
                     let over = name + size - view;
-                    if over < -0.01 || (over > 0.01 && sorted > needs + 2.0) {
+                    if over < -0.01 || (over > 0.01 && (room || sorted > needs + 2.0)) {
                         faults.push(format!("{what}: {name} and {size} in a view of {view}"));
                     }
                     if preset == "kde-breeze" && (name, size) != (view / 2.0, view / 2.0) {

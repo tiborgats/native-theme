@@ -514,10 +514,9 @@ pub(crate) struct TableLook {
     /// draws its lines between two columns alone.
     pub(crate) line_after_last: bool,
     /// Whether each row runs on beside the last column to the view's far
-    /// edge, its stripe, its highlight and the grid's line at its foot:
-    /// `list.rows_end_at_last_column` `false`; else each row ends at the
-    /// last column, as Breeze's (K256) and iced's own table's, which is as
-    /// wide as its columns.
+    /// edge, its stripe, its highlight and the grid's line at its foot;
+    /// where `list.rows_end_at_last_column` is `true` each row ends at the
+    /// last column, as Breeze's (K256).
     pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
@@ -838,7 +837,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         grid_width,
         grid_color: grid_color(always).scale_alpha(cell_dim),
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
-        rows_across: l.rows_end_at_last_column == Some(false),
+        rows_across: l.rows_end_at_last_column != Some(true),
         stripes: l.alternate_rows.unwrap_or(false),
         edge_fills: (enabled && l.selected_edge_fills.is_some()).then(|| Box::new(l.clone())),
         headers,
@@ -1015,13 +1014,15 @@ impl<'a, Message, Renderer> Column<'a, Message, Renderer> {
 
     /// The column's width: `Fixed` sets it, `Fill` and `FillPortion` share
     /// the width the columns leave free, `Shrink` (the default) is the
-    /// widest cell's or the header's. Where the theme lays the header as
+    /// widest cell's or the header's: its padding, its title and, on every
+    /// column of a table that sorts ([`Table::on_sort`]), sorted or not, and
+    /// on a sorted one, the sort arrow's room with its gap. Where the theme
+    /// lays the header as
     /// `QHeaderView` (`list.header_line_placement` `AliasedClipped`), the
     /// header's is a section sized to its contents (kde-more.md K1117): its
     /// padding, a [`Self::titled`] title's text as wide as in the bold copy
-    /// of its font (the ceiling of its advance), and the sort arrow's room,
-    /// with its gap, on every column of a table that sorts ([`Table::on_sort`])
-    /// or has a sorted column. The header's is never narrower than
+    /// of its font (the ceiling of its advance), and the sort arrow's room
+    /// on every column where one is sorted, too. The header's is never narrower than
     /// `list.header_min_section_size`, where the theme states it (K1117,
     /// K1146: 49 under Breeze at Noto Sans 10 pt).
     #[must_use]
@@ -1216,10 +1217,12 @@ where
 /// stretches to the viewport's edge as made) and iced's own table does;
 /// [`Table::stretch_last`] gives it to the last column. Each row then ends at the last column, the
 /// view beside it the frame's fill, as Breeze's (K256), where
-/// `list.rows_end_at_last_column` is unstated or `true`; where it is `false`
+/// `list.rows_end_at_last_column` is `true`; where it is `false` or unstated
 /// each row runs on to the view's far edge, its stripe, its highlight and
-/// the grid's line at its foot drawn there as its cells' at rest, nothing
-/// below the last row. The headers' row beyond the last
+/// the grid's line at its foot drawn there as its cells' at rest, or lit
+/// where the pointer lights the row whole, nothing
+/// below the last row, and where a press selects rows the pointer there
+/// does what it does on the row's last cell. The headers' row beyond the last
 /// section is `list.header_rest`, the resting header's fill and stroke
 /// where it states none, the last section keeping its trailing line
 /// (K256, K227). From right to left the columns are mirrored, the first
@@ -2444,11 +2447,12 @@ where
         // table sorts (`on_sort`) or a column is sorted; the room is the
         // same for either direction. A section sized to its contents is
         // never narrower than the header's least section size, where the
-        // theme states it (K1117, K1146).
+        // theme states it (K1117, K1146). Elsewhere a table that sorts keeps
+        // it on every column too, so that no column moves at a sort.
         let indicator = (self.sorts.iter())
             .find_map(|sort| *sort)
-            .or_else(|| self.on_sort.as_ref().map(|_| Sort::Ascending))
-            .filter(|_| look.qt_lines);
+            .filter(|_| look.qt_lines)
+            .or_else(|| self.on_sort.as_ref().map(|_| Sort::Ascending));
         let wanted: Vec<f32> = titles
             .iter()
             .zip(&self.sorts)
@@ -3517,15 +3521,31 @@ struct BodyState {
 }
 
 impl<Message, Renderer> Body<'_, Message, Renderer> {
-    /// The cell under `cursor`: its row and column.
+    /// The cell under `cursor`: its row and column; beside the last column,
+    /// where the rows run across the view and a press selects rows, the
+    /// row's last cell.
     fn cell_at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<(usize, usize)> {
         let position = cursor.position()?;
+        let across = self.look.rows_across && matches!(self.mode, Mode::One | Mode::Rows(_));
         layout.children().enumerate().find_map(|(r, row)| {
-            row.bounds().contains(position).then(|| {
-                row.children()
-                    .position(|cell| cell.bounds().contains(position))
-                    .map(|c| (r, c))
-            })?
+            let at = row.bounds();
+            if !(at.y..at.y + at.height).contains(&position.y) {
+                return None;
+            }
+            let beside = || {
+                let (c, last) = row.children().enumerate().next_back()?;
+                let last = last.bounds();
+                let beside = if self.look.rtl {
+                    position.x < last.x
+                } else {
+                    position.x >= last.x + last.width
+                };
+                (across && beside).then_some(c)
+            };
+            row.children()
+                .position(|cell| cell.bounds().contains(position))
+                .or_else(beside)
+                .map(|c| (r, c))
         })
     }
 

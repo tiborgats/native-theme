@@ -2418,6 +2418,46 @@ fn a_text_only_tool_button_keeps_two_spaces_beside_its_label() -> TestResult {
     Ok(())
 }
 
+/// Over every preset, light and dark, no kind of button that is on is filled disabled as it is
+/// enabled; and material-3's tool button, whose theme states no fill for `CHECKED` and dims by no
+/// opacity, is then the disabled one that is off: no frame, the disabled label.
+#[test]
+fn a_disabled_button_that_is_on_looks_disabled() {
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for kind in [
+                ButtonKind::Push,
+                ButtonKind::Default,
+                ButtonKind::Primary,
+                ButtonKind::Flat,
+                ButtonKind::Tool,
+            ] {
+                let shown = |on: bool, enabled: bool| {
+                    let ctx = installed_still(&theme);
+                    ctx.set_theme(scheme);
+                    let add = |ui: &mut egui::Ui| {
+                        ui.add(Button::new("Bold").kind(kind).selected(on).enabled(enabled))
+                    };
+                    let (out, r) = driven(&ctx, Drive::Rest, add);
+                    painted(&out, r.rect, "Bold")
+                };
+                let (enabled, disabled) = (shown(true, true), shown(true, false));
+                let fill = |(frame, _): Painted| frame.map(|(fill, _)| fill);
+                if fill(enabled) == fill(disabled) {
+                    wrong.push(format!("{preset:?} {scheme:?}, {kind:?}: {disabled:?}"));
+                }
+                if preset == Preset::Material3 && kind == ButtonKind::Tool {
+                    let off = shown(false, false);
+                    assert_eq!(disabled, off, "{preset:?} {scheme:?}");
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// A layout that wraps into columns is left as egui lays it: the widgets wrap a row only, and
 /// the `Ui` round a second column, which egui's own labels wrapped into, stays finite where a
 /// widget in it is wider than the room beside it.

@@ -90,7 +90,10 @@ pub enum ButtonKind {
 /// egui's own where those rules do not reach the face.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
-/// (see *Disabled* in the crate's documentation).
+/// (see *Disabled* in the crate's documentation). A disabled tool button that is on, where the
+/// theme states no fill for `CHECKED` and no opacity dims it (material-3), has the disabled
+/// button's own fill, none where unstated, not egui's selected button's, which would show it as
+/// enabled.
 ///
 /// With no atlas installed, it renders plain `egui::Button`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
@@ -1273,7 +1276,8 @@ impl Look {
     ///   `DISABLED` states it, else, where the toolbar states the fill, in
     ///   `button.label(CHECKED).color` where a rule for `CHECKED` states it, the checked button
     ///   text the table of homes keeps for both (`button.checked_text_color`); with no fill
-    ///   stated both are the scope's selection colours, never that text on another part's fill.
+    ///   stated both are the scope's selection colours, never that text on another part's fill
+    ///   (but in a disabled tool button nothing fades: [`Look::off_fill`]).
     ///
     /// Each fill or corners the theme states in a form egui cannot draw is read as unstated and
     /// noted in `unmapped` ([`reads::fill`], [`reads::corners`]). The icon's colour is the
@@ -1436,13 +1440,35 @@ impl Look {
         visuals.widgets.hovered = slot;
         visuals.widgets.active = slot;
         if on {
-            if let Some(fill) = self.fill {
-                visuals.selection.bg_fill = fill;
-            }
-            if let Some(label) = self.label {
+            let off = self.off_fill(visuals, state, kind);
+            let label = self.label.or_else(|| off.map(|_| slot.text_color()));
+            visuals.selection.bg_fill = drawn;
+            if let Some(label) = label {
                 visuals.selection.stroke.color = label;
             }
         }
+    }
+
+    /// The fill of a disabled tool button that is on where the theme states none for `CHECKED`
+    /// and nothing fades the button (a `disabled_alpha` of 1): the disabled button's own, none
+    /// where that is unstated, as the bar's scope keeps egui's selection colours, which would
+    /// show it as an enabled one that is on (a push button's scope has the disabled button's
+    /// there). `None` for every other button.
+    fn off_fill(
+        &self,
+        visuals: &egui::Visuals,
+        state: WidgetState,
+        kind: ButtonKind,
+    ) -> Option<egui::Color32> {
+        let as_enabled = kind == ButtonKind::Tool
+            && state.contains(WidgetState::DISABLED | WidgetState::CHECKED)
+            && self.fill.is_none()
+            && visuals.disabled_alpha() >= 1.0;
+        as_enabled.then(|| {
+            let (home, _) = Self::homes(kind, true);
+            let own = reads::fill_of(&self.body, home).ok().flatten();
+            own.unwrap_or(egui::Color32::TRANSPARENT)
+        })
     }
 
     /// The fill and the line a button in this look shows at `state`, the line's colour as the
@@ -1456,7 +1482,10 @@ impl Look {
     ) -> motion::Shown {
         let slot = self.slot(visuals, state, kind, on);
         let fill = match (on, self.fill) {
-            (true, None) => visuals.selection.bg_fill,
+            (true, None) => {
+                let own = self.off_fill(visuals, state, kind);
+                own.unwrap_or(visuals.selection.bg_fill)
+            }
             _ => slot.weak_bg_fill,
         };
         (fill, slot.bg_stroke)

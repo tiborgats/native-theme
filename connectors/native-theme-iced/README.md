@@ -840,7 +840,8 @@ let controls: Column<'_, Message> = column![
   to its title asks its padding, the title's text as wide as in the bold
   copy of its font (the ceiling of its advance) and, on every column of a
   table that sorts (`on_sort`) or has a sorted column, the sort arrow's
-  room (K1117); a column sized to its title is never narrower than
+  room (K1117); elsewhere a table that sorts keeps that room on every
+  column too, so no column moves at a sort; a column sized to its title is never narrower than
   `list.header_min_section_size` where stated (kde-breeze, K1117, K1146);
   the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
@@ -870,8 +871,8 @@ let controls: Column<'_, Message> = column![
   it stays free, as a `QTableView`'s header and iced's own table leave it,
   unless `stretch_last(true)` gives it to the last column, as a
   `QTreeView`'s header does. The rows then end at the last column, as
-  Breeze's (K256), where the theme leaves `list.rows_end_at_last_column`
-  unstated or states it `true`; where it states `false` each row runs on
+  Breeze's (K256), where the theme states `list.rows_end_at_last_column`
+  `true`; where it states `false` or nothing each row runs on
   to the view's far edge, its stripe, its highlight and the grid's line at
   its foot, nothing drawn below the last row. The headers' row beyond the
   last column is `list.header_rest`, the last section keeping its line;

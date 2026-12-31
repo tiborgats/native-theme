@@ -467,7 +467,7 @@ pub(crate) fn show(
                                 ui.add(item)
                             },
                         );
-                        // an icon here too: the crate's item keeps no room for the icon it lacks
+                        // where the set lacks its icon the item keeps the icon's room
                         let copy = icon_size.and_then(|size| {
                             let icon_theme = icon_theme.as_deref();
                             demo::role_image(ui, IconRole::ActionCopy, *set, icon_theme, size)

@@ -196,7 +196,7 @@ impl Part {
 }
 
 /// `colour` over the opaque `ground`.
-fn laid_over(ground: Hsla, colour: Hsla) -> Hsla {
+pub(super) fn laid_over(ground: Hsla, colour: Hsla) -> Hsla {
     let (under, c) = (ground.to_rgb(), colour.to_rgb());
     let mixed = |under: f32, over: f32| under + (over - under) * c.a;
     gpui::Rgba {

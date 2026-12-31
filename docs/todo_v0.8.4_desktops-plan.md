@@ -16,7 +16,7 @@ Read again at the end of each phase.
 | What is built twice? | Nothing planned. The large radius of macOS 26 is stated for circles only while a connector draws circles (specification, §6). Probe specimens for macOS 26 serve 27 unchanged |
 | What runs in parallel? | Four lanes on separate files: core (`native-theme`), gpui, egui, iced; one builder and one worktree each, at most four builders, two cargo slots for all. F1 and S5 need no cargo. At most one Fable agent at a time |
 | What does an agent read? | Its unit's row in §9 and its rows of §10 in the specification, the section of its platform or §6, the shared specification's section it extends, and those rows in the fact files. Not the rationale, not this plan |
-| Which tests per round, which once? | As in [0.8.3's plan](archive/todo_v0.8.3_kde-plan.md), §3: in a batch the tests of the crate it changes; one gate of the workspace for what all lanes have ready, at the middle (`--quick`) and the end (`--commit`) of each phase; the full run at the close-out. Looked through again with 0.8.3's measured times |
+| Which tests per round, which once? | As in [0.8.3's plan](archive/todo_v0.8.3_kde-plan.md), §3: in a batch the tests of the crate it changes; at the middle and the end of each phase what all lanes have ready is merged and pushed, and CI is the gate of the workspace; before the push, the legs of CI that the changed crates have, in the runners' environment. Each leg runs once per state of the code: nothing CI has passed is run again here. At the close-out only the checks CI has not |
 | Where is the conversation compacted? | After phase 1, after each platform's pictures, before the close-out; and whenever it passes about 300 k tokens. The ledger is brought up to date first |
 
 ## 2. Before 0.8.3 is out: what needs no builder
@@ -75,8 +75,8 @@ a review are fixed before the lane merges.
 
 **Batches and merging.** As in 0.8.3's plan, §1 and §3: small units go together in one batch; the main checkout is for
 merges, gates and pictures only; a lane takes the core's work from the core's branch without waiting for a gate. Where
-the table above says `--quick`, the batch runs its own crate's tests, and the phase's gate does the rest. After a gate the
-branch is pushed and CI looked at. Windows and macOS parts count
+the table above says `--quick`, the batch runs its own crate's tests, and CI on the
+phase's push does the rest. Windows and macOS parts count
 as built only when their CI jobs are green.
 
 **Pictures.** Every platform's part ends with the Basic page and each changed page of the three showcases,
@@ -100,8 +100,11 @@ expected gets a row and is fixed in this release.
 5. The specification and this plan move to `docs/archive/`; links to them are corrected in the same commit. The
    rationale and the fact files, `gnome.md`, `windows.md`, `macos.md` and `desktops-more.md` among them, stay in
    `docs/todo_v0.8.3_correct-values-facts/` until 0.8.5: the check reads one folder (0.8.3's close-out).
-6. The version, 0.8.4, which makes the comparing test strict. The compatibility run, the full check, CI green.
-7. The asset run, with the desktop unlocked and untouched; then the release commit, and on it the full check and CI.
+6. The version, 0.8.4, which makes the comparing test strict. The compatibility run; beside it the checks CI has not (packaging, the
+   emulated documentation build, the comparison with the released API, the ignored tests, outdated dependencies);
+   CI green.
+7. The asset run, with the desktop unlocked and untouched; then the release commit, which changes only
+   pictures, stamps and the date, and CI on it.
    Nothing changes the tree after it.
 8. The request to release, with the list of step 4. **Nothing is tagged or published without the maintainer's
    word.** Only then `scripts/publish_release.sh`.

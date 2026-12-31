@@ -7,6 +7,7 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::{Direction, ResolvedTheme, StatusKind};
 
 use super::button::{away, check_frame as check_body, quads_on, quads_within, same, settle};
+use super::dimmed::laid_over;
 use super::*;
 use crate::widgets::{
     Badge, Breadcrumb, BreadcrumbItem, Message, SIDEBAR_WIDTH, Sidebar, SidebarItem, Tag,
@@ -834,6 +835,109 @@ fn components_tag_keeps_its_remove_button_off_its_text(cx: &mut TestAppContext) 
         }
     }
     assert!(told > 0, "precondition: a preset states the tag nothing");
+}
+
+/// The remove button of a tag drawn as gpui-component's answers the pointer
+/// in a colour that stands off the tag's fill, on or off, in every preset.
+#[gpui::test]
+fn components_tags_remove_button_answers_the_pointer(cx: &mut TestAppContext) {
+    let (mut told, mut faint) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            if !r.tag.container(WidgetState::NONE).stated.is_empty() {
+                continue;
+            }
+            for on in [false, true] {
+                told += 1;
+                let cx = window_with_preset_resolved(
+                    cx,
+                    &r,
+                    Box::new(move |_, _| {
+                        let tag = Tag::new("tag", "Ada").selected(on).on_remove(|_, _, _| {});
+                        let tag = div().flex().debug_selector(|| "tag".into()).child(tag);
+                        div().flex().items_start().child(tag).into_any_element()
+                    }),
+                );
+                away(cx);
+                let tag = bounds(cx, "tag");
+                let fills = |cx: &mut VisualTestContext| -> Vec<Hsla> {
+                    let quads = quads_within(cx, tag);
+                    let solid = quads.iter().filter_map(|q| q.background.as_solid());
+                    solid.filter(|c| c.a > 0.0).collect()
+                };
+                let rest = fills(cx);
+                // On the remove button, `xsmall` and so 1.25 rem wide, which
+                // ends at the tag's end padding, 0.625 rem.
+                let rem = cx.update(|window, _| window.rem_size());
+                let place = point(tag.right() - rem * 1.25, tag.center().y);
+                cx.simulate_mouse_move(place, None, Modifiers::default());
+                settle(cx);
+                let lit = fills(cx);
+                let added = lit.iter().find(|c| !rest.contains(c));
+                let what = format!("{preset:?} {:?} on {on}", ctx.scheme);
+                let window = cx.update(|_, cx| cx.theme().background);
+                // How far the colour laid on the tag's fill is from it.
+                let off_by = |tag: Hsla, lit: Hsla| {
+                    let ground = laid_over(window, tag);
+                    let (a, b) = (ground.to_rgb(), laid_over(ground, lit).to_rgb());
+                    let parts = [(a.r, b.r), (a.g, b.g), (a.b, b.b)];
+                    parts.iter().map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) * 255.0
+                };
+                match (rest.first(), added) {
+                    (Some(tag), Some(lit)) if off_by(*tag, *lit) >= 4.0 => {}
+                    (tag, lit) => faint.push(format!("{what}: {tag:?}, lit {lit:?}")),
+                }
+            }
+        }
+    }
+    assert!(told > 0, "precondition: a preset states the tag nothing");
+    assert!(faint.is_empty(), "{}", faint.join("\n"));
+}
+
+/// A hovered item of the breadcrumb is lettered in its hovered colour, which
+/// no shipped preset has other than the resting one; read from the glyphs,
+/// which GPUI Fast alone gives a test.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_hovered_crumb_takes_its_hovered_letters(base: &mut TestAppContext) {
+    use native_theme::{BreadcrumbRule, Color, TextPatch, ThemePatch};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let mut r = kde(&ThemeContext::light());
+    let lit = Color::from_srgb8(0x65, 0x43, 0x21, 0xff);
+    let rule = BreadcrumbRule::new()
+        .states(WidgetState::HOVER)
+        .item_label(TextPatch::new().color(lit));
+    r.apply_patch(&ThemePatch::new().breadcrumb(rule));
+    let cx = window_with_preset_resolved(&mut app, &r, page());
+    away(cx);
+    let crumb = bounds(cx, "native-crumb-0");
+    let lettered = |cx: &mut VisualTestContext| -> Vec<Hsla> {
+        cx.update(|window, _| {
+            let b = crumb.scale(window.scale_factor());
+            let glyphs = scene_read::scene_glyphs(window).into_iter();
+            glyphs
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, colour)| colour)
+                .collect()
+        })
+    };
+    let rest = lettered(cx);
+    assert!(
+        !rest.is_empty() && rest.iter().all(|c| !same(*c, crate::hsla(lit))),
+        "at rest: {rest:?}"
+    );
+    cx.simulate_mouse_move(crumb.center(), None, Modifiers::default());
+    settle(cx);
+    let hovered = lettered(cx);
+    assert!(
+        !hovered.is_empty() && hovered.iter().all(|c| same(*c, crate::hsla(lit))),
+        "hovered: {hovered:?}"
+    );
 }
 
 /// K756's gate: a closable tag's text box ends `tag.remove_gap` before its

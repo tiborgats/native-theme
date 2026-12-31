@@ -123,7 +123,10 @@ impl<'a> Row<'a> {
 ///   (`ThemeContext::direction`) the row is mirrored: the check column, the icon and the text at
 ///   the right, the shortcut and the arrow at the left. Where [`Item::icon_selected`] gives a second picture, it stands in place of
 ///   the icon in every state whose label colour is another than at rest (a pressed item under
-///   kde-breeze), as Breeze swaps both on one flag.
+///   kde-breeze), as Breeze swaps both on one flag. In a menu one of whose items has an icon,
+///   every other item keeps its room, `menu.icon(q)`'s size where the theme states it, so the
+///   labels start in one column; the menu keeps in its data that it has one, as it does for a
+///   checkable item.
 /// - *A checkable item* ([`Item::checked`], [`Item::chosen`]): with `menu.check_style`
 ///   `Indicator` (or unstated) the whole box of `checkbox.indicator` with `marks.check`, or the
 ///   circle of `radio.indicator` and its `radio.dot`, asked with the item's own `HOVER`,
@@ -134,7 +137,7 @@ impl<'a> Row<'a> {
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
 ///   pass). Unstated, the indicator leads the row, in the middle of a room as wide as the wider
-///   of a check box and a radio's circle.
+///   of a check box and a radio's circle, which every item of such a menu keeps.
 ///
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
@@ -1612,19 +1615,16 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     // the frame: the state's look, the resting item's paddings and height
     let padding = ui.spacing().button_padding;
     let [top, right, bottom, left] = padding_of(&rest);
+    let checks = menu_has_checkable(ui, check.is_some());
     let column = menu
         .check_column
-        .filter(|_| menu_has_checkable(ui, check.is_some()))
+        .filter(|_| checks)
         .and_then(|[at, room]| scope::length(at).zip(scope::length(room)));
     // the label's inset in a menu without icons in place of the leading padding (K41, K89), and
     // the check column's room on the leading side: the left, from right to left the right
     let (mut left, mut right) = (left.unwrap_or(padding.x), right.unwrap_or(padding.x));
-    let has_icon = icon.is_some() || icon_selected.is_some();
-    if let Some(inset) = menu
-        .label_inset
-        .filter(|_| !menu_has_icon(ui, has_icon))
-        .and_then(scope::length)
-    {
+    let icons = menu_has_icon(ui, icon.is_some() || icon_selected.is_some());
+    if let Some(inset) = menu.label_inset.filter(|_| !icons).and_then(scope::length) {
         if rtl {
             right = inset;
         } else {
@@ -1683,15 +1683,27 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     };
 
     // the contents: indicator, icon, text, shortcut and arrow
-    let indicator = check.map(|check| Indicator {
+    let indicated = |check| Indicator {
         check,
         style: menu.check_style,
         q,
-    });
+    };
+    let indicator = check.map(indicated);
     let lead = egui::IdSalt::new("native_theme_egui_widgets::menu::indicator");
+    // the room of what another item of the menu leads its row with and this one has not
+    let kept = |width| egui::Atom {
+        size: Some(egui::vec2(width, 0.0)),
+        ..Default::default()
+    };
     let mut contents = egui::Atoms::new(());
-    if let (Some(indicator), None) = (&indicator, column) {
-        contents.push_right(egui::Atom::custom(lead, indicator.lead(ui, r)));
+    match (&indicator, column) {
+        (Some(indicator), None) => {
+            contents.push_right(egui::Atom::custom(lead, indicator.lead(ui, r)));
+        }
+        (None, None) if checks => {
+            contents.push_right(kept(indicated(Check::Box(false)).lead(ui, r).x));
+        }
+        _ => {}
     }
     let swapped = enabled && label != label_rest;
     let picture = match (icon, icon_selected) {
@@ -1709,6 +1721,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             None => egui::Atom::from(picture),
         };
         contents.push_right(picture);
+    } else if let Some(side) = icon_size(&menu.icon(q)).filter(|_| icons) {
+        contents.push_right(kept(side));
     }
     let font = item_font(ui, atlas.as_ref(), r);
     // a label written with marks: laid here, shaped in pieces while the line shows

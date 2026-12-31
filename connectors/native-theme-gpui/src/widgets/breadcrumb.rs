@@ -429,6 +429,9 @@ impl RenderOnce for Crumb {
         let label = look
             .font
             .text()
+            // A text's colour is laid out: gpui gives it the hovered one
+            // there only of an element with an id.
+            .id("label")
             .whitespace_nowrap()
             .text_color(look.colour)
             .when(!item.disabled, |label| {

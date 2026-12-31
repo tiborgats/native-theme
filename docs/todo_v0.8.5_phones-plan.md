@@ -19,7 +19,7 @@ Read again at the end of each phase.
 | What is built twice? | One thing, the calls of the two readers. At R3 the programs make them directly: the crate's functions do not exist yet, and whether the calls work has to be known before they are written. In I4 and D1 the calls move into the crate and the programs call the crate; they are then the test of both units and stay in the repository |
 | What runs in parallel? | Four lanes: core, gpui, egui, iced, one builder and worktree each, two cargo slots for all. In the core `presets/ios.rs`, `presets/material.rs` and the two readers are separate files, but one builder works through them: they share the model and the tests |
 | What does an agent read? | Its unit's row in §9 and its rows of §10, the section of its platform or §6, the sections of the two earlier specifications these name, and those rows in the fact files |
-| Which tests per round, which once? | As in 0.8.4's plan: in a batch the tests of its crate, one gate of the workspace for all lanes at each phase's middle and end, the full run at the close-out |
+| Which tests per round, which once? | As in 0.8.4's plan: in a batch the tests of its crate, CI on the push as the gate of the workspace at each phase's middle and end, and at the close-out only the checks CI has not |
 | Where is the conversation compacted? | After phase 1, after phase 2, before the close-out; and whenever it passes about 300 k tokens, with the ledger brought up to date first |
 
 ## 2. Before 0.8.4 is out: what needs no builder of product code
