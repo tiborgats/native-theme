@@ -951,6 +951,202 @@ fn keys_over_an_applications_open_context_menu_do_not_panic() -> TestResult {
     Ok(())
 }
 
+/// `under`, and below it `below` in an overlay of its own, as `iced_aw`'s
+/// `DropDown` keeps its expanded one (iced_aw 0.14.1
+/// `src/widget/drop_down.rs`), whose feature this crate does not turn on:
+/// the operation goes through `below` as laid out, and an overlay of
+/// `below`'s own is never shown.
+#[cfg(feature = "iced_aw")]
+struct Expanded {
+    under: El<'static>,
+    below: El<'static>,
+}
+
+#[cfg(feature = "iced_aw")]
+impl iced_core::Widget<(), iced_core::Theme, iced::Renderer> for Expanded {
+    fn children(&self) -> Vec<iced_core::widget::Tree> {
+        vec![
+            iced_core::widget::Tree::new(&self.under),
+            iced_core::widget::Tree::new(&self.below),
+        ]
+    }
+
+    fn diff(&self, tree: &mut iced_core::widget::Tree) {
+        tree.diff_children(&[&self.under, &self.below]);
+    }
+
+    fn size(&self) -> Size<iced_core::Length> {
+        self.under.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        renderer: &iced::Renderer,
+        limits: &iced_core::layout::Limits,
+    ) -> iced_core::layout::Node {
+        let under = self.under.as_widget_mut();
+        under.layout(&mut tree.children[0], renderer, limits)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let under = self.under.as_widget_mut();
+        under.operate(&mut tree.children[0], layout, renderer, operation);
+    }
+
+    fn draw(
+        &self,
+        _: &iced_core::widget::Tree,
+        _: &mut iced::Renderer,
+        _: &iced_core::Theme,
+        _: &iced_core::renderer::Style,
+        _: iced_core::Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'b>,
+        _: &iced::Renderer,
+        _: &Rectangle,
+        _: iced_core::Vector,
+    ) -> Option<iced_core::overlay::Element<'b, (), iced_core::Theme, iced::Renderer>> {
+        let bounds = layout.bounds();
+        Some(iced_core::overlay::Element::new(Box::new(Below {
+            content: &mut self.below,
+            tree: &mut tree.children[1],
+            at: Point::new(bounds.x, bounds.y + bounds.height),
+        })))
+    }
+}
+
+/// The overlay of an [`Expanded`].
+#[cfg(feature = "iced_aw")]
+struct Below<'a> {
+    content: &'a mut El<'static>,
+    tree: &'a mut iced_core::widget::Tree,
+    at: Point,
+}
+
+#[cfg(feature = "iced_aw")]
+impl iced_core::Overlay<(), iced_core::Theme, iced::Renderer> for Below<'_> {
+    fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> iced_core::layout::Node {
+        let limits = iced_core::layout::Limits::new(Size::ZERO, bounds);
+        let content = self.content.as_widget_mut();
+        content
+            .layout(self.tree, renderer, &limits)
+            .move_to(self.at)
+    }
+
+    fn draw(
+        &self,
+        _: &mut iced::Renderer,
+        _: &iced_core::Theme,
+        _: &iced_core::renderer::Style,
+        _: iced_core::Layout<'_>,
+        _: mouse::Cursor,
+    ) {
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: iced_core::Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced_core::Clipboard,
+        shell: &mut iced_core::Shell<'_, ()>,
+    ) {
+        let (content, view) = (self.content.as_widget_mut(), layout.bounds());
+        content.update(
+            self.tree, event, layout, cursor, renderer, clipboard, shell, &view,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        layout: iced_core::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let content = self.content.as_widget_mut();
+        content.operate(self.tree, layout, renderer, operation);
+    }
+}
+
+/// The same where the menu lies inside another overlay, whose operation goes
+/// through the open menu as it stands: a menu bar's row, a list below a
+/// button, another context menu's content. The key or the press comes over
+/// the open menu, and in one batch with the press that opens it, as iced
+/// hands the events of one frame. What the window shows under its overlays
+/// is found meanwhile, the row in the overlay before.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn keys_over_a_context_menu_in_another_overlay_do_not_panic() -> TestResult {
+    use iced_aw::menu::{Item, Menu, MenuBar};
+    use iced_aw::widget::ContextMenu;
+    fn row() -> El<'static> {
+        ContextMenu::new(iced_widget::text("Open"), || {
+            iced_widget::container(iced_widget::text("Copy")).into()
+        })
+        .into()
+    }
+    let holders: [(&str, fn() -> El<'static>); 3] = [
+        ("a bar's row", || {
+            let menu = Menu::new(vec![Item::new(row())]).width(100.0);
+            MenuBar::new(vec![Item::with_menu(iced_widget::text("Under"), menu)]).into()
+        }),
+        ("a list below", || {
+            let under = iced_widget::text("Under").into();
+            El::new(Expanded {
+                under,
+                below: row(),
+            })
+        }),
+        ("a context menu", || {
+            ContextMenu::new(iced_widget::text("Under"), row).into()
+        }),
+    ];
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    for (holder, build) in holders {
+        for (what, event) in handed() {
+            for at_once in [false, true] {
+                let what = format!("{holder}, {what}, at once {at_once}");
+                let mut ui = ui_of(build());
+                move_onto(&mut ui, "Under")?;
+                match holder {
+                    "a bar's row" => {
+                        let _ = ui.simulate(iced_test::simulator::click());
+                    }
+                    "a context menu" => {
+                        let _ = ui.simulate([right.clone()]);
+                    }
+                    _ => {}
+                }
+                move_onto(&mut ui, "Open")?;
+                if at_once {
+                    let _ = ui.simulate([right.clone(), event.clone()]);
+                } else {
+                    let _ = ui.simulate([right.clone()]);
+                    assert!(ui.find("Open").is_err(), "{what}: the overlay left out");
+                    let _ = ui.simulate([event.clone()]);
+                }
+                assert!(ui.find("Under").is_ok(), "{what}: the window's own");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `iced_aw`'s other overlays an operation goes through, its date, time and
 /// colour picker, take every one of the keys and the presses open, the
 /// clock with and without its seconds and its half days.

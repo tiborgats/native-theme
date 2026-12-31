@@ -2436,7 +2436,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   application where the content nests deeper than that widget. Under
   `window_scale`, in this crate's widgets and in `widgets::menu::context`
   an operation goes through the widget under the menu instead, and through
-  the menu's content where the menu stands. Without them an application's
+  the menu's content where the menu stands. While a `ContextMenu` stands
+  open inside another overlay (a `MenuBar`'s row, a `DropDown`'s list,
+  another `ContextMenu`'s content), an operation under `window_scale`
+  leaves the window's overlays out and goes through the window's own
+  widgets alone. Without them an application's
   own operation meets the fault, and with them a `ContextMenu` held open by
   its `open(true)` does: leave the operation out while such a menu is open.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down

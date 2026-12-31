@@ -878,27 +878,52 @@ pub(crate) fn operate_on<Message, Renderer>(
 ) where
     Renderer: iced_core::Renderer,
 {
+    menus_closed(tree, renderer, |tree| {
+        widgets.operate(tree, layout, renderer, operation);
+    });
+}
+
+/// An `iced_aw` `ContextMenu` of nothing, closed.
+#[cfg(feature = "iced_aw")]
+fn closed_menu<'a, Renderer>() -> Element<'a, (), Theme, Renderer>
+where
+    Renderer: iced_core::Renderer + 'a,
+{
+    fn nothing<'a, Renderer: iced_core::Renderer + 'a>() -> Element<'a, (), Theme, Renderer> {
+        iced_widget::Space::new().into()
+    }
+    iced_aw::ContextMenu::new(nothing::<Renderer>(), nothing::<Renderer>).into()
+}
+
+/// `run` with the state of each `iced_aw` `ContextMenu` in `tree` put aside
+/// meanwhile, a closed one's in its place.
+fn menus_closed<Renderer, R>(
+    tree: &mut Tree,
+    _renderer: &Renderer,
+    run: impl FnOnce(&mut Tree) -> R,
+) -> R
+where
+    Renderer: iced_core::Renderer,
+{
     #[cfg(feature = "iced_aw")]
     {
-        fn nothing<'a, Renderer: iced_core::Renderer + 'a>() -> Element<'a, (), Theme, Renderer> {
-            iced_widget::Space::new().into()
-        }
-        let closed = iced_aw::ContextMenu::new(nothing::<Renderer>(), nothing::<Renderer>);
-        let closed: &dyn Widget<(), Theme, Renderer> = &closed;
+        let closed = closed_menu::<Renderer>();
+        let closed = closed.as_widget();
         let mut open = Vec::new();
         each_state(tree, closed.tag(), &mut |state| {
             open.push(std::mem::replace(state, closed.state()));
         });
-        widgets.operate(tree, layout, renderer, operation);
+        let done = run(tree);
         let mut open = open.into_iter();
         each_state(tree, closed.tag(), &mut |state| {
             if let Some(open) = open.next() {
                 *state = open;
             }
         });
+        done
     }
     #[cfg(not(feature = "iced_aw"))]
-    widgets.operate(tree, layout, renderer, operation);
+    run(tree)
 }
 
 /// `with` the state of each widget in `tree` whose tag is `tag`.
@@ -909,6 +934,120 @@ fn each_state(tree: &mut Tree, tag: tree::Tag, with: &mut dyn FnMut(&mut tree::S
     }
     for child in &mut tree.children {
         each_state(child, tag, with);
+    }
+}
+
+/// What the `iced_aw` `ContextMenu`s in a window's tree are to an operation
+/// on the window's overlays, which hold the tree, so that no menu's state
+/// can be put aside ([`operate_on`]).
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Menus {
+    /// No overlay holds one: there is none, or the window shows no overlay
+    /// but an open one's own, which goes through its content as laid out.
+    Apart,
+    /// An overlay may hold one, none of them open there.
+    Closed,
+    /// One is open inside an overlay, or may be: no operation goes through
+    /// the overlays.
+    Within,
+}
+
+/// The [`Menus`] of the window whose widgets are `content`. An overlay is
+/// taken to hold a menu where the window shows one with every menu closed,
+/// or where the menu lies in an open one's content.
+fn menus_of<Message, Renderer>(
+    content: &mut dyn Widget<Message, Theme, Renderer>,
+    tree: &mut Tree,
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    viewport: &Rectangle,
+) -> Menus
+where
+    Renderer: iced_core::Renderer,
+{
+    #[cfg(feature = "iced_aw")]
+    {
+        let mut found = Found::default();
+        found.look(
+            tree,
+            false,
+            closed_menu::<Renderer>().as_widget_mut(),
+            renderer,
+        );
+        let another = found.any
+            && menus_closed(tree, renderer, |tree| {
+                content
+                    .overlay(tree, layout, renderer, viewport, Vector::ZERO)
+                    .is_some()
+            });
+        if found.open_inside || (another && found.open) {
+            Menus::Within
+        } else if found.inside || another {
+            Menus::Closed
+        } else {
+            Menus::Apart
+        }
+    }
+    #[cfg(not(feature = "iced_aw"))]
+    {
+        let _ = (content, tree, layout, renderer, viewport);
+        Menus::Apart
+    }
+}
+
+/// The `iced_aw` `ContextMenu`s [`menus_of`] finds in a tree: any, an open
+/// one, and either inside an open one's content.
+#[cfg(feature = "iced_aw")]
+#[derive(Default)]
+struct Found {
+    any: bool,
+    open: bool,
+    inside: bool,
+    open_inside: bool,
+}
+
+#[cfg(feature = "iced_aw")]
+impl Found {
+    /// The menus in `tree`, which lies in an open one's content where
+    /// `inside`; `menu` a menu of nothing, whose overlay under the state of
+    /// one found tells whether that one is open, as nothing else does.
+    fn look<Renderer>(
+        &mut self,
+        tree: &mut Tree,
+        inside: bool,
+        menu: &mut dyn Widget<(), Theme, Renderer>,
+        renderer: &Renderer,
+    ) where
+        Renderer: iced_core::Renderer,
+    {
+        let mut open = false;
+        if tree.tag == menu.tag() {
+            let mut probe = Tree {
+                tag: tree.tag,
+                state: std::mem::replace(&mut tree.state, tree::State::None),
+                children: menu.children(),
+            };
+            let node = layout::Node::new(Size::ZERO);
+            open = menu
+                .overlay(
+                    &mut probe,
+                    Layout::new(&node),
+                    renderer,
+                    &Rectangle::with_size(Size::ZERO),
+                    Vector::ZERO,
+                )
+                .is_some();
+            tree.state = probe.state;
+            self.any = true;
+            self.open |= open;
+            self.inside |= inside;
+            self.open_inside |= open && inside;
+        }
+        // Under the menu, then its content.
+        for (index, child) in tree.children.iter_mut().enumerate() {
+            self.look(child, inside || (open && index > 0), menu, renderer);
+        }
     }
 }
 
@@ -1059,16 +1198,23 @@ where
         } else {
             crate::widgets::dispatch(event, |operation| {
                 self.operate(tree, layout, renderer, operation);
-                if let Some(overlay) = self.content.as_widget_mut().overlay(
-                    tree,
-                    layout,
-                    renderer,
-                    viewport,
-                    Vector::ZERO,
-                ) {
-                    let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
-                    let node = overlay.layout(renderer, size);
-                    overlay.operate(Layout::new(&node), renderer, operation);
+                let content = self.content.as_widget_mut();
+                let menus = menus_of(content, tree, layout, renderer, viewport);
+                let mut overlays = |tree: &mut Tree| {
+                    if let Some(overlay) =
+                        content.overlay(tree, layout, renderer, viewport, Vector::ZERO)
+                    {
+                        let menus = Rc::new(Cell::new(Menus::Apart));
+                        let mut overlay =
+                            overlay::Nested::new(scaled(scale, window, menus, overlay));
+                        let node = overlay.layout(renderer, size);
+                        overlay.operate(Layout::new(&node), renderer, operation);
+                    }
+                };
+                if menus == Menus::Within {
+                    menus_closed(tree, renderer, overlays);
+                } else {
+                    overlays(tree);
                 }
             })
         };
@@ -1093,12 +1239,11 @@ where
         // iced hands it, now that the window marked its control.
         if deferred {
             let _forwarding = crate::widgets::forwarding();
-            if let Some(overlay) =
-                self.content
-                    .as_widget_mut()
-                    .overlay(tree, layout, renderer, viewport, Vector::ZERO)
-            {
-                let mut overlay = overlay::Nested::new(scaled(scale, window, overlay));
+            let content = self.content.as_widget_mut();
+            let menus = menus_of(content, tree, layout, renderer, viewport);
+            let menus = Rc::new(Cell::new(menus));
+            if let Some(overlay) = content.overlay(tree, layout, renderer, viewport, Vector::ZERO) {
+                let mut overlay = overlay::Nested::new(scaled(scale, window, menus, overlay));
                 let node = overlay.layout(renderer, size);
                 overlay.update(
                     event,
@@ -1156,18 +1301,21 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let scale = self.scale;
         let window = std::ptr::from_ref::<Tree>(tree).addr();
-        self.content
-            .as_widget_mut()
+        let content = self.content.as_widget_mut();
+        let menus = menus_of(content, tree, layout, renderer, viewport);
+        let menus = Rc::new(Cell::new(menus));
+        content
             .overlay(tree, layout, renderer, viewport, translation)
-            .map(|content| scaled(scale, window, content))
+            .map(|content| scaled(scale, window, menus, content))
     }
 }
 
-/// `content`, an overlay of the window whose tree lies at `window`, drawn
-/// with `scale` stated.
+/// `content`, an overlay of the window whose tree lies at `window` and
+/// holds `menus`, drawn with `scale` stated.
 fn scaled<'a, Message, Renderer>(
     scale: Stated,
     window: usize,
+    menus: Rc<Cell<Menus>>,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 ) -> overlay::Element<'a, Message, Theme, Renderer>
 where
@@ -1177,6 +1325,7 @@ where
     overlay::Element::new(Box::new(ScaledOverlay {
         scale,
         window,
+        menus,
         content,
     }))
 }
@@ -1187,6 +1336,9 @@ struct ScaledOverlay<'a, Message, Renderer> {
     /// The address of the window's tree, which the overlay's held presses
     /// are kept under (`widgets::defers`).
     window: usize,
+    /// The window's context menus, one record for the overlay and those it
+    /// shows over itself.
+    menus: Rc<Cell<Menus>>,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 }
 
@@ -1219,6 +1371,9 @@ where
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        if self.menus.get() == Menus::Within {
+            return;
+        }
         guarded(operation, |operation| {
             self.content
                 .as_overlay_mut()
@@ -1235,6 +1390,15 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // The press may open a context menu in the overlay.
+        if self.menus.get() == Menus::Closed
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+            )
+        {
+            self.menus.set(Menus::Within);
+        }
         // Alt and a letter a control in the overlay marks: the window under
         // it asks first, with the overlay's controls, and hands it the press.
         if crate::widgets::defers(event, self.window, |operation| {
@@ -1244,18 +1408,13 @@ where
         }
         let scale = self.scale;
         let left = one_focus(
-            &mut self.content,
+            self,
             event,
-            |content, operation| {
-                guarded(operation, |operation| {
-                    content
-                        .as_overlay_mut()
-                        .operate(layout, renderer, operation);
-                });
-            },
-            |content| {
+            |overlay, operation| overlay.operate(layout, renderer, operation),
+            |overlay| {
                 with_stated(scale, || {
-                    content
+                    overlay
+                        .content
                         .as_overlay_mut()
                         .update(event, layout, cursor, renderer, clipboard, shell);
                 });
@@ -1283,10 +1442,11 @@ where
         renderer: &Renderer,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let (scale, window) = (self.scale, self.window);
+        let menus = Rc::clone(&self.menus);
         self.content
             .as_overlay_mut()
             .overlay(layout, renderer)
-            .map(|content| scaled(scale, window, content))
+            .map(|content| scaled(scale, window, menus, content))
     }
 
     fn index(&self) -> f32 {
