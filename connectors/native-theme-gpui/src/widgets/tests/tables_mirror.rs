@@ -619,6 +619,114 @@ fn without_qts_item_view_the_presses_are_the_tables_own(base: &mut TestAppContex
     assert_eq!(current, None, "no current cell of Qt's");
 }
 
+/// Under every preset that states no `list.interaction`, whose table's keys
+/// and presses are `DataTable`'s own, a disabled row is never selected, as
+/// gpui-component's `List` selects no disabled item: a press on it gives
+/// the table the focus alone, and the keys that would go to it go on to the
+/// next enabled row, round the table's end where it loops, and from the
+/// table's end back; in a table that selects cells too.
+#[gpui::test]
+fn without_qts_item_view_a_disabled_row_is_never_selected(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{self, Cell as One, None as Nothing, Row};
+    fn told(cx: &mut VisualTestContext, state: &PartedState) -> TableSelection {
+        redraw(cx);
+        cx.update(|_, cx| state.read(cx).selection())
+    }
+    let mut seen = 0;
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        if r.list.interaction.is_some() {
+            continue;
+        }
+        seen += 1;
+        for (disabled, loops, keys) in [
+            (
+                1,
+                false,
+                vec![
+                    ("down", Row(0)),
+                    ("down", Row(2)),
+                    ("up", Row(0)),
+                    ("up", Row(0)),
+                ],
+            ),
+            (
+                0,
+                false,
+                vec![
+                    ("down", Row(1)),
+                    ("up", Row(1)),
+                    ("end", Row(11)),
+                    ("home", Row(1)),
+                    ("down", Row(2)),
+                    ("pageup", Row(1)),
+                ],
+            ),
+            (0, true, vec![("up", Row(11)), ("down", Row(1))]),
+            (
+                11,
+                false,
+                vec![
+                    ("end", Row(10)),
+                    ("down", Row(10)),
+                    ("up", Row(9)),
+                    ("pagedown", Row(10)),
+                ],
+            ),
+            (11, true, vec![("up", Row(10)), ("down", Row(0))]),
+        ] {
+            let mut app = base.clone();
+            app.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+            let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+            let size = (Some(12), px(200.));
+            let build = rows_build(Some(disabled), size, px(400.), held.clone());
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            let state = held.borrow().clone().expect("the table was drawn");
+            cx.update(|window, cx| {
+                window.activate_window();
+                state.update(cx, |table, _| table.loop_selection = loops);
+            });
+            cx.run_until_parked();
+            redraw(cx);
+            if disabled < 3 {
+                let at = centre(bounds(cx, parted_cell(disabled, 1)));
+                cx.simulate_click(at, Modifiers::none());
+                assert_eq!(told(cx, &state), Nothing, "{preset:?}, a press on it");
+            }
+            let focus = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
+            if disabled < 3 {
+                assert!(
+                    cx.update(|window, _| focus.is_focused(window)),
+                    "{preset:?}, the press gives the focus"
+                );
+            }
+            cx.update(|window, cx| focus.focus(window, cx));
+            for (key, want) in keys {
+                cx.simulate_keystrokes(key);
+                assert_eq!(told(cx, &state), want, "{preset:?}, {key} by {disabled}");
+            }
+            if disabled != 1 {
+                continue;
+            }
+            cx.update(|_, cx| {
+                state.update(cx, |table, cx| {
+                    table.cell_selectable = true;
+                    table.set_selected_cell(0, 1, cx);
+                });
+            });
+            redraw(cx);
+            cx.simulate_keystrokes("down");
+            assert_eq!(told(cx, &state), One(2, 1), "{preset:?}, Down, cells");
+            let at = centre(bounds(cx, parted_cell(1, 1)));
+            cx.simulate_click(at, Modifiers::none());
+            assert_eq!(told(cx, &state), One(2, 1), "{preset:?}, a press, cells");
+            cx.simulate_keystrokes("up");
+            assert_eq!(told(cx, &state), One(0, 1), "{preset:?}, Up, cells");
+        }
+    }
+    assert!(seen > 0, "precondition: a preset states none");
+}
+
 /// `QHeaderView`'s line rules are kde-breeze's alone
 /// (`list.header_line_placement` `AliasedClipped`, K721): with the
 /// placement and `layout.raster_rule` unstated every section, the last one

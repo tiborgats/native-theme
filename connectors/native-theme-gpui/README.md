@@ -1141,7 +1141,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   or stop short of them, Tab leaving the table where its wrap would land on
   one; a press on a disabled row, a column's header or the room below the
   rows gives the focus and keeps the current cell and the selection
-  (K274 to K277); `CurrentItem::removed_skipping` and `inserted` keep the
+  (K274 to K277), also where the theme states no `list.interaction` and the
+  keys and presses are gpui-component's `DataTable`'s;
+  `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
   `rows_removed` the table's selection too. Where the current row is
   removed, the row made current in its place is chosen, and the view

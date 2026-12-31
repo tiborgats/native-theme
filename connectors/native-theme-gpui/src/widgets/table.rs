@@ -270,7 +270,9 @@ impl Element for Layered {
 /// The keys and presses below are a Qt item view's, taken where the theme
 /// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
 /// any other theme the room claims no key, no cell is current, and
-/// component's `DataTable` answers the keys and presses itself.
+/// component's `DataTable` answers the keys and presses itself, but for a
+/// key that goes to a disabled row, which goes on to the next enabled one,
+/// and a press on one, which gives the table the focus alone.
 ///
 /// Right to left, with a column or a cell selected, or nothing in a table
 /// that selects columns and not rows, Home moves to the application's
@@ -336,6 +338,9 @@ pub struct TablePlace {
     /// What a key and a press do to the current cell, in a table that
     /// selects cells or rows.
     current: Option<OnCurrent>,
+    /// What a key does before component's table takes it, where that takes
+    /// the keys itself.
+    stepped: Option<OnStep>,
 }
 
 /// What a key ([`TableMirror::key`]) and a press in a [`TablePlace`]'s room
@@ -367,6 +372,11 @@ type OnKey = Rc<dyn Fn(CurrentKey, &mut App) -> CurrentAct>;
 /// A press in a [`TablePlace`]'s room, to its table, before a cell takes
 /// it.
 type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
+
+/// A key component's table is to take, first to the mirror, which takes it
+/// where it goes to a disabled row ([`TableMirror::stepped_over`]); whether
+/// it did.
+type OnStep = Rc<dyn Fn(CurrentKey, &mut App) -> bool>;
 
 /// A key pressed in a [`TablePlace`]'s room, taken where its table has the
 /// focus.
@@ -496,6 +506,15 @@ impl TablePlace {
             corner: mirror.corner(),
             focus: table_state.focus_handle(cx),
             current,
+            stepped: (!qt).then(|| {
+                let keyed = state.downgrade();
+                let stepped: OnStep = Rc::new(move |key, cx: &mut App| {
+                    keyed
+                        .update(cx, |table, cx| TableMirror::stepped_over(table, key, cx))
+                        .is_ok_and(|took| took)
+                });
+                stepped
+            }),
         }
     }
 
@@ -637,6 +656,31 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .child(div().absolute().size_0().track_focus(&beside))
 }
 
+/// `room` whose table's keys are component's own, but for those that go to
+/// a disabled row, which `stepped` takes first.
+fn stepping_keys(room: gpui::Div, stepped: OnStep) -> gpui::Div {
+    use gpui_base::actions::{
+        SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectUp,
+    };
+    let on = |key: CurrentKey| {
+        let stepped = stepped.clone();
+        move |cx: &mut App| {
+            if stepped(key, cx) {
+                cx.stop_propagation();
+            }
+        }
+    };
+    let (up, down) = (on(CurrentKey::Up), on(CurrentKey::Down));
+    let (page_up, page_down) = (on(CurrentKey::PageUp), on(CurrentKey::PageDown));
+    let (home, end) = (on(CurrentKey::Home), on(CurrentKey::End));
+    room.capture_action(move |_: &SelectUp, _, cx| up(cx))
+        .capture_action(move |_: &SelectDown, _, cx| down(cx))
+        .capture_action(move |_: &SelectPageUp, _, cx| page_up(cx))
+        .capture_action(move |_: &SelectPageDown, _, cx| page_down(cx))
+        .capture_action(move |_: &SelectFirst, _, cx| home(cx))
+        .capture_action(move |_: &SelectLast, _, cx| end(cx))
+}
+
 /// Whether `now` holds a modifier `before` did not: a modifier pressed, not
 /// only let go of.
 fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
@@ -692,6 +736,7 @@ impl RenderOnce for TablePlace {
             corner,
             focus,
             current,
+            stepped,
         } = self;
         super::keys::claim(cx);
         unstripped(cx);
@@ -838,6 +883,7 @@ impl RenderOnce for TablePlace {
             .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
             .when(row, |room| room.key_context(super::keys::TABLE_ROW))
             .when_some(current, current_keys)
+            .when_some(stepped, stepping_keys)
             .size_full()
             .map(|room| {
                 if !placed {

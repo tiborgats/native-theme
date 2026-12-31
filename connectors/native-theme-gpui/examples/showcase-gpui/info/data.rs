@@ -1466,13 +1466,13 @@ pub fn list_row(
 /// under `r`, in a view without the focus where `unfocused`: its label, and
 /// under the pointer, where the theme states `list.interaction`, its
 /// highlight and label, asked with `DISABLED`, never `SELECTED`
-/// (kde-more.md K275 (1)); its ground the view's; whether the keys and
-/// presses pass it over.
+/// (kde-more.md K275 (1)); its ground the view's; the keys and presses
+/// pass it over.
 fn disabled_row_claims(
     info: WidgetInfo,
     r: &NtTheme,
     unfocused: bool,
-    (view, passed_over): (&str, bool),
+    view: &str,
     drawn_in: &str,
 ) -> WidgetInfo {
     let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
@@ -1581,15 +1581,9 @@ fn disabled_row_claims(
     } else {
         "the same under the pointer, as the theme states no list.interaction"
     };
-    let input = if passed_over {
-        format!(
-            "a press on it gives the {view} the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277)"
-        )
-    } else {
-        format!(
-            "the {view} answers its own keys and presses, as the theme states no list.interaction, and they reach it as any other row (native-theme-gpui/widgets/table.rs, TablePlace)"
-        )
-    };
+    let input = format!(
+        "a press on it gives the {view} the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277)"
+    );
     info.config("disabled", format!("a disabled row of an enabled {view}: drawn at DISABLED, never selected, {pointer}, over the view's ground; {input} ({drawn_in})"))
 }
 
@@ -1636,7 +1630,7 @@ fn disabled_table_row(info: WidgetInfo, r: &NtTheme, striped: bool, unfocused: b
         info,
         r,
         unfocused,
-        ("DataTable", r.list.interaction.is_some()),
+        "DataTable",
         "native-theme-gpui/widgets/table_mirror.rs, TableSource::row_disabled; native-theme-gpui/widgets/table_parts.rs, TableParts::row",
     )
 }
@@ -1844,7 +1838,7 @@ pub fn native_list_row(
         ListRowState::SelectedRightClicked => format!("{label}, selected and right-clicked"),
     });
     let info = if disabled {
-        disabled_row_claims(info, r, unfocused, ("List", true), DISABLED_LIST_ROW)
+        disabled_row_claims(info, r, unfocused, "List", DISABLED_LIST_ROW)
     } else {
         list_row_claims(info, r, selected, unfocused)
     };
@@ -1972,7 +1966,7 @@ pub fn check_row(
     });
     let info = match native {
         Some(r) if boxed && disabled => {
-            disabled_row_claims(info, r, true, ("List", true), DISABLED_LIST_ROW)
+            disabled_row_claims(info, r, true, "List", DISABLED_LIST_ROW)
         }
         Some(_) if disabled => info.not_themeable(
             "text",

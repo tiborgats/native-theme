@@ -11147,8 +11147,9 @@ fn a_table_row_reports_what_the_table_paints_on_it(cx: &mut TestAppContext) {
 
 /// The Data page's DataTable has one disabled row among its enabled ones:
 /// its info says so and claims its label at `DISABLED`, a click on it
-/// selects nothing where the theme states `list.interaction`, and after a
-/// sort the same row of the data is the disabled one at its new place.
+/// selects nothing and the keys step over it, whether the theme states
+/// `list.interaction` or not, and after a sort the same row of the data is
+/// the disabled one at its new place.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_data_table_has_a_disabled_row(cx: &mut TestAppContext) {
@@ -11172,15 +11173,20 @@ fn the_data_table_has_a_disabled_row(cx: &mut TestAppContext) {
             text.contains("list.item_label(") && text.contains("DISABLED).color"),
             "{preset}: {text}"
         );
-        // Where the theme states no `list.interaction` the DataTable takes
-        // its clicks itself, as the info says.
-        let passed = preset == "kde-breeze";
-        assert_eq!(text.contains("the keys step over it"), passed, "{text}");
+        assert!(text.contains("the keys step over it"), "{preset}: {text}");
+        let selected = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                this.table_state.read(cx).selected_row()
+            })
+        };
+        let before = selected(&mut cx);
         click(&mut cx, "data-table-row-3");
-        let selected = read(&mut cx, &showcase, |this, cx| {
-            this.table_state.read(cx).selected_row()
-        });
-        assert_eq!(selected.is_none(), passed, "{preset}: {selected:?}");
+        assert_eq!(selected(&mut cx), before, "{preset}: a click on it");
+        click(&mut cx, "data-table-row-2");
+        cx.simulate_keystrokes("down");
+        assert_eq!(selected(&mut cx), Some(4), "{preset}: Down over it");
+        cx.simulate_keystrokes("up");
+        assert_eq!(selected(&mut cx), Some(2), "{preset}: Up over it");
     }
     // Ascending by the name, then descending: one of them moves the row.
     let was = table_rows(&mut cx, &showcase);
