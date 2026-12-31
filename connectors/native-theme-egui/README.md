@@ -90,7 +90,7 @@ and ran this connector's tests (in all three feature configurations), clippy
 and docs against; the script writes the line:
 
 <!-- compat:begin -->
-Verified against ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-wgpu 0.38.1, egui-winit 0.38.1, egui_extras 0.38.1, egui_kittest 0.38.1, emath 0.38.1, epaint 0.38.1, epaint_default_fonts 0.38.1 and kittest 0.5.0 on 2026-12-28.
+Verified against ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-wgpu 0.38.1, egui-winit 0.38.1, egui_extras 0.38.1, egui_kittest 0.38.1, emath 0.38.1, epaint 0.38.1, epaint_default_fonts 0.38.1 and kittest 0.5.0 on 2026-12-31.
 <!-- compat:end -->
 
 ## Quick start

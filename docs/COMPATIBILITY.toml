@@ -15,9 +15,9 @@
 # Do not edit by hand.
 
 [native-theme-gpui]
-commit = "a4cd113f037b474181eb23f248dd379002a16981"
-generated = "2026-12-28"
-sources = "95911555d8c57f6aa0fff0c9ff87d7ebc058a9729abde55a11f5d90ac559d2c4"
+commit = "917a02eb6fae7bd19f1608b79bbeab26f210ebec"
+generated = "2026-12-31"
+sources = "55545b25a62369fc62c0d48ab2acb1fdba49b3e283c230b8256856b86be9db2a"
 
 [native-theme-gpui.verified]
 gpui = "0.3.0"
@@ -55,9 +55,9 @@ gpui-kit = "1.1.0"
 gpui-kit-assets = "1.1.0"
 
 [native-theme-iced]
-commit = "a4cd113f037b474181eb23f248dd379002a16981"
-generated = "2026-12-28"
-sources = "f562fc6ca98b866d560e50d916dfbbd5111ae025525c53067f326050109d56a4"
+commit = "917a02eb6fae7bd19f1608b79bbeab26f210ebec"
+generated = "2026-12-31"
+sources = "d70ef849cf4e018f6030a234533cde75e9b6187b1a1315f9d95b653720743edf"
 
 [native-theme-iced.verified]
 iced = "0.14.0"
@@ -68,9 +68,9 @@ iced_test = "0.14.0"
 iced_widget = "0.14.2"
 
 [native-theme-egui]
-commit = "16e51e27c63b3c233fbe5ee83d53e8181c2d7c94"
-generated = "2026-12-28"
-sources = "3fb2f27877109cf8011171b606a74ff92cb8f8ef75e851d05e10580b244e02aa"
+commit = "917a02eb6fae7bd19f1608b79bbeab26f210ebec"
+generated = "2026-12-31"
+sources = "cf846cd2dc9dfef6eae7a28e8efe2b346bd120a5c1cef0822a70e24ee49ea645"
 
 [native-theme-egui.verified]
 ecolor = "0.38.1"

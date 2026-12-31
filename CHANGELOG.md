@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.8.3] - unreleased
+## [0.8.3] - 2026-12-31
 
 What moves in an application's layout when it updates (the Changed lines give each with its source). Under kde-breeze: a push button's and a drop-down's frame stands 1 inside its box, the box that much larger, a push button's at least 84 wide, and a dialog's footer padding and button gap reach the buttons' boxes; a tab's padding counts from the inner edge of the selected tab's line, so a label stands 8 from its tab's sides in every state; a tool button keeps its margin round its box, 34 round a 22 px icon, and the tool bar's padding is 6; an editable drop-down is 32 to 40 high from 7 to 14 pt, not a text field's height; the menu bar has no padding and no gap between its titles, the status bar's items stand 6 apart, an expander's title starts at 24, and the widgets' heights follow the font (K180 to K184). Under adwaita: the menu bar is 27 high, its titles padded 4 / 8 with no gap between them; a tool button is at least 34 x 34, padded 5, with no margin; the status bar's items stand 4 apart; a notebook tab is at least 37 high with no least width (0.7.2's 64 had no source), padded 3 / 12 / 4 / 12, the tabs 8 apart in a bar padded 0 / 8 / 0 / 8. Under every preset, in the egui connector a tab's size counts its resting line, not the selected tab's outline, and a check box's and a radio button's least row height is the stated container's, else egui's own, so under macos-monterey, macos-tahoe and material-3 those rows grow to 20; and `ThemePatch::spacing_scale` no longer scales a negative padding or margin, nor `list.container`'s padding.
 
@@ -2844,7 +2844,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
-[0.8.3]: https://github.com/tiborgats/native-theme/compare/v0.8.2...HEAD
+[0.8.3]: https://github.com/tiborgats/native-theme/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/tiborgats/native-theme/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/tiborgats/native-theme/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
