@@ -1214,6 +1214,89 @@ fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bo
     (name, bounds(cx, name), side)
 }
 
+/// The scroll bar of a sidebar whose items pass its height stands at the
+/// panel's edge, inside its line, not inside its padding, enabled and
+/// disabled, in every preset, light and dark and in both directions; the
+/// first item keeps the panel's padding round it, and the last one below it.
+#[gpui::test]
+fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in schemes() {
+            for (disabled, rtl) in [(false, false), (true, false), (false, true), (true, true)] {
+                let r = preset_resolved(preset, &ctx);
+                let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+                app.update(|cx| {
+                    if rtl {
+                        gpui_base::LayoutDirection::Rtl.set_global(cx);
+                    }
+                });
+                let cx = window_with_preset_resolved(
+                    &mut app,
+                    &r,
+                    Box::new(move |_, _| {
+                        let side = Sidebar::new("side").disabled(disabled);
+                        let side = (0..12).fold(side, |side, ix| {
+                            side.item(SidebarItem::new(format!("Item {ix}")))
+                        });
+                        div().size(px(200.)).flex().child(side).into_any_element()
+                    }),
+                );
+                cx.update(|window, cx| {
+                    let theme = gpui_base::Theme::global_mut(cx);
+                    let bars = theme.scrollbar.clone();
+                    theme.scrollbar = bars.with_mode(gpui_base::ScrollbarMode::Always);
+                    window.refresh();
+                });
+                settle(cx);
+                settle(cx);
+                let what = format!("{preset:?} {:?}, off {disabled}, rtl {rtl}", ctx.scheme);
+                let side = bounds(cx, "side");
+                let item = bounds(cx, "native-sidebar-item-0");
+                let bar = bounds(cx, "native-scroll-bar-vertical-track");
+                let container = r.sidebar.container(WidgetState::NONE);
+                let bands = crate::widgets::button::bands_inside(&container, "sidebar.container")
+                    .map(|band| px(band.unwrap_or_default()));
+                // A line stated for no one side is on the edge towards the
+                // content alone.
+                let whole = matches!(container.stroke, native_theme::Stroke::Uniform { .. });
+                let [_, right, _, left] = bands;
+                let (left, right) = match rtl {
+                    _ if !whole => (left, right),
+                    true => (left, px(0.)),
+                    false => (px(0.), right),
+                };
+                let edge = if rtl {
+                    bar.left() - side.left() - left
+                } else {
+                    side.right() - right - bar.right()
+                };
+                if f32::from(edge).abs() > 0.6 {
+                    faults.push(format!("{what}: the bar {edge} inside the edge"));
+                }
+                // The item's distance from the panel's top and from the side
+                // the reading starts at, where no bar stands.
+                let own_rows = r.sidebar.item(WidgetState::NONE).stated.is_empty();
+                let rem = cx.update(|window, _| f32::from(window.rem_size()));
+                // gpui-component's `p_3`.
+                let own = if own_rows { 0.75 * rem } else { 0.0 };
+                let [above, after, _, before] =
+                    crate::padding_of(&container).map(|side| px(side.unwrap_or(own)));
+                let (from, want) = if rtl {
+                    (side.right() - item.right(), right + after)
+                } else {
+                    (item.left() - side.left(), left + before)
+                };
+                let down = item.top() - side.top();
+                if (down - above).abs() > px(0.6) || (from - want).abs() > px(0.6) {
+                    faults.push(format!("{what}: the item {from}, {down} inside the panel"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Probe Q1 (K466): a press on the part-shown item chooses it and
 /// scrolls nothing; kde-breeze's double-click interval (400 ms, K83) and
 /// 100 ms later, 500 ms (KDE: 477 to 530 ms), the item is shown whole by
