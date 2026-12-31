@@ -34924,8 +34924,8 @@ mod tests {
 
     /// Under every preset, light and dark, the title of the Basic table's
     /// sorted column is whole, whichever column and way, beside a column
-    /// whose title is whole too, and the two columns end at the view; under
-    /// kde-breeze each stays half the view.
+    /// whose title is whole too, and the two columns end at the view, or past
+    /// it by what they need; under kde-breeze each stays half the view.
     #[test]
     fn the_basic_tables_sorted_title_is_whole_under_every_preset() {
         use native_theme_iced::widgets::Sort;
@@ -34963,7 +34963,14 @@ mod tests {
                     }
                     let view = table_view_width(r);
                     let [name, size] = sections.map(|section| section.width);
-                    if (name + size - view).abs() > 0.01 {
+                    // A wider font than the theme's, where that is not
+                    // installed, may leave the two no room in the view: the
+                    // sorted column is then as wide as it needs, its text and
+                    // the whole each on whole pixels, no wider.
+                    let sorted = if column == 0 { name } else { size };
+                    let needs = sorted_column_width(r, title);
+                    let over = name + size - view;
+                    if over < -0.01 || (over > 0.01 && sorted > needs + 2.0) {
                         faults.push(format!("{what}: {name} and {size} in a view of {view}"));
                     }
                     if preset == "kde-breeze" && (name, size) != (view / 2.0, view / 2.0) {

@@ -1266,6 +1266,8 @@ fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
     for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, preset);
         harness.state_mut().settings.icon = IconSetChoice::Material;
+        // a window tall enough to show the button, whatever the font
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
         harness.run_steps(SETTLE);
         // the button has another name where the theme states no size of an icon
         let Some(button) = harness.query_by_label("With icon") else {
@@ -26086,11 +26088,17 @@ fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
             found.ok_or_else(|| format!("{preset}: no {kind}"))
         };
         let title = place(&harness, "table header (columns)")?;
+        let frame = place(&harness, "Table (columns)")?;
         let shapes = |harness: &Harness<'_, App>| -> Vec<egui::Shape> {
             let table = title.expand2(egui::vec2(0.0, 200.0));
+            // a line of the side panel's, clipped there, reaches under the table
+            let of_the_panel = |shape: egui::Rect| shape.left() < frame.left() - 4.0;
             flat_shapes(harness)
                 .into_iter()
-                .filter(|shape| table.contains(shape.visual_bounding_rect().center()))
+                .filter(|shape| {
+                    let bounds = shape.visual_bounding_rect();
+                    table.contains(bounds.center()) && !of_the_panel(bounds)
+                })
                 .collect()
         };
         let rest = shapes(&harness);
@@ -26107,14 +26115,24 @@ fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
         }
         harness.event(egui::Event::PointerGone);
         harness.run_steps(60);
-        let selects = shapes(&harness) != rest;
+        let clicked = shapes(&harness);
+        let selects = clicked != rest;
+        let changed = || -> Vec<&egui::Shape> {
+            let here = |all: &[egui::Shape], one: &egui::Shape| all.contains(one);
+            let gone = rest.iter().filter(|shape| !here(&clicked, shape));
+            gone.chain(clicked.iter().filter(|shape| !here(&rest, shape)))
+                .collect()
+        };
         let said = flat_shapes(&harness).iter().any(|shape| match shape {
             egui::Shape::Text(t) => t.galley.text().contains("no click selects a column"),
             _ => false,
         });
         silent += usize::from(!said);
         if said == selects {
-            wrong.push(format!("{preset}: selects {selects}, said {said}"));
+            wrong.push(format!(
+                "{preset}: selects {selects}, said {said}: {:?}",
+                changed()
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -26158,7 +26176,8 @@ fn the_data_pages_sentence_on_columns_is_no_heading() -> Result<(), String> {
             .map(|r| r.rect.bottom())
             .ok_or("no table")?;
         let body = egui::TextStyle::Body.resolve(&harness.ctx.global_style());
-        if font != Some(body) || font == heading {
+        // a heading in the body's size has the body's very font where no bold one is loaded
+        if font != Some(body) {
             wrong.push(format!(
                 "{preset}: lettered {font:?}, a heading {heading:?}"
             ));

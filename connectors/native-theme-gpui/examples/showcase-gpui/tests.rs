@@ -17491,12 +17491,16 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
             .ok()
             .flatten()
     };
-    let own = theme(&mut cx, &showcase)
-        .filter(|_| cfg!(feature = "widgets"))
-        .map(|r| {
-            use native_theme::WidgetState;
-            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| flat(&r, state))
-        });
+    #[cfg(feature = "widgets")]
+    let message = |r: &native_theme::ResolvedTheme| {
+        crate::info::feedback::native_message(r, crate::demo::Severity::Success, true).is_some()
+    };
+    #[cfg(not(feature = "widgets"))]
+    let message = |_: &native_theme::ResolvedTheme| false;
+    let own = theme(&mut cx, &showcase).filter(|r| message(r)).map(|r| {
+        use native_theme::WidgetState;
+        [WidgetState::HOVER, WidgetState::PRESSED].map(|state| flat(&r, state))
+    });
     let claims = read(&mut cx, &showcase, |_, cx| {
         let info = crate::info::feedback::severity_alert(
             Theme::global(cx),
