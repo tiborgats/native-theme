@@ -7,7 +7,7 @@ use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::{self, AtomExt as _};
 use native_theme_egui::native_theme::WidgetState;
 
-use crate::{scope, text};
+use crate::{fade, reads, scope, text};
 
 /// The least width of a text-only tab showing `label`, an `egui::Button` in the connector's
 /// `Role::Tab` scope, to give it as `Button::min_size`, which egui's `Button` never reads from the
@@ -77,6 +77,9 @@ fn natural(ui: &egui::Ui, label: egui::WidgetText) -> (Arc<egui::Galley>, Option
 /// theme states `typography.text_metrics` `QtFontMetrics`, a label egui centres in the tab starts
 /// across it where KDE's Qt starts the pen of a text it centres, on the text's advance as Qt gives
 /// it, not egui's width (`native_theme::fonts::qt_centred_pen_x`, kde-more.md K325, K350).
+/// In a disabled `Ui` faded by an opacity (`Visuals::disabled_alpha`) the label of a tab with an
+/// opaque fill, a frame the button draws at rest, is faded with that fill as one, as the
+/// platform fades the finished tab, not over the faded fill as egui fades it.
 ///
 /// **Tier W.** egui's `Button` lays its label in the middle of its text row by the `Ui`'s
 /// alignment and pads it alike above and below (`AtomLayout`, `Margin` from `button_padding`),
@@ -96,11 +99,33 @@ pub fn label_on_row(
     if !ui.is_enabled() {
         state |= WidgetState::DISABLED;
     }
-    let label = ThemeAtlas::from_ctx(ui.ctx())
-        .and_then(|atlas| atlas.resolved(ui.ctx()).map(|r| r.tab.label(state)))
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let label = r
+        .map(|r| r.tab.label(state))
         .filter(|label| label.centre_baseline.is_some());
+    // as the scope states them: an application may leave the fill out of what it adds, to paint
+    // it itself
+    let v = ui.visuals();
+    let (fill, ink) = if selected {
+        (v.selection.bg_fill, v.selection.stroke.color)
+    } else {
+        let rest = &v.widgets.inactive;
+        (rest.weak_bg_fill, rest.text_color())
+    };
     let first = text::next_shape(ui);
     let response = text::pens_centred(ui, add);
+    if let Some(((alpha, before), r)) = fade::outer_fade(ui).zip(r) {
+        let of = |q| {
+            let fill = reads::fill_of(&r.tab.tab(q), "tab.tab(NONE).fill");
+            fill.ok().flatten()
+        };
+        let own = fade::own_disabled(state, of).is_some()
+            || fade::own_disabled_label(state, |q| r.tab.label(q)).is_some();
+        let ground = fade::ground_of(r, ui.stack().bg_color());
+        let whole = fade::on_fill(ground, fill, ink, alpha).filter(|_| !own);
+        fade::lift(ui.painter(), first, (ui.opacity(), before), whole, &[]);
+    }
     if let Some(label) = label {
         let ppp = ui.ctx().pixels_per_point();
         // from the top the frame is painted at, the whole pixel nearest to where egui keeps it

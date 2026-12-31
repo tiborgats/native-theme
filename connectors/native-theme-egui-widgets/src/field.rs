@@ -193,7 +193,12 @@ impl Field {
                     own.step_arrow,
                     own.chevron,
                 ];
-                fade::settle(ui, first, caller.taken(ui), own);
+                fade::settle(
+                    ui,
+                    first,
+                    caller.taken(ui),
+                    own.map(|own| own.map(fade::own)),
+                );
             }
             (response, fits)
         })

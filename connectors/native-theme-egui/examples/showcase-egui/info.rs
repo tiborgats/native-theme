@@ -1265,8 +1265,9 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
     }
     if disabled {
         when.push(
-            "disabled, faded by the scope's disabled_alpha unless the theme gives the disabled \
-             part a colour of its own",
+            "disabled, faded by the scope's disabled_alpha, a label or an icon in one colour with \
+             an opaque fill under it as one, unless the theme gives the disabled part a colour of \
+             its own",
         );
     }
     let at_rest = when.is_empty();

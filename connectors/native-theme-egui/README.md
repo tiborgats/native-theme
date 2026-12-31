@@ -1053,8 +1053,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   application that draws egui's own. egui tints a button's image by
   multiplying, so for the state's icon colour load the icon white
   (`IconKey::tint(Color32::WHITE)`) and switch the widget's
-  `image_tint_follows_icon_color` on. A disabled primary button takes
-  the push button's disabled outline. A flat button's hovered or pressed
+  `image_tint_follows_icon_color` on. In a disabled `Ui` egui fades each
+  shape by `Visuals::disabled_alpha`, so where the theme dims by an opacity
+  (adwaita, ios-13) the letters of egui's own `Button` and the mark of its own
+  `Checkbox` and `RadioButton` fade apart from the fill under them, paler on it
+  than where the platform fades the finished widget; no style changes it, the
+  widgets of `native-theme-egui-widgets` fade the two as one. A disabled primary
+  button takes the push button's disabled outline. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset
   states such a width). egui's style has no least width for a button: give

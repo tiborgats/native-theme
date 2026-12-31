@@ -192,6 +192,14 @@
 //! too where the theme gives it the resting colour, in a disabled view as in an enabled one. In a
 //! table's or a list's cell the label is the text in that colour, and an image and a text in
 //! another colour take the fade, in a disabled view the rows' fills and the grid's lines too.
+//!
+//! Where the fade dims a label, or an icon or an arrow in one colour, and an opaque fill of the
+//! same part under it (a primary button's, a selected row's or tab's, a table header's), the two
+//! fade as one over what lies under the part, as the platform fades the finished widget: the
+//! label shows its colour over the fill, faded over that ground, not over the faded fill as egui
+//! fades it. Where nothing is dimmed by an opacity and the label takes the theme's disabled text
+//! (`colors.disabled_text`), an arrow beside it that no rule for `DISABLED` colours takes the
+//! label's colour.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]

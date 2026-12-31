@@ -24,8 +24,8 @@ use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, HeaderLinePlacement, IconStated, ListInteraction, ListKind, ListQuery, ListVariant,
-    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, TextStated, TextStyle, TitleAlign,
-    WidgetState,
+    PartStated, PartStyle, RasterRule, ResolvedTheme, RowEdge, StyleQuery, TextStated, TextStyle,
+    TitleAlign, WidgetState,
 };
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
@@ -1792,6 +1792,7 @@ fn show_themed<R>(
     let container = |state| r.list.container(query_of(variant, state, false));
     let part = container(state);
     let (mut painted, inner) = frame_of(&part);
+    let under = fade::ground_of(r, backdrop.blend(painted.fill));
     let parts = (&container(WidgetState::NONE), &part);
     let look = |state| {
         let (frame, _) = frame_of(&container(state));
@@ -2006,7 +2007,7 @@ fn show_themed<R>(
             body_painter: RefCell::new(None),
             #[cfg(test)]
             title_strokes: RefCell::new(Vec::new()),
-            themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
+            themed: Some(Themed::of(ui, id, atlas, r, (given.sort_indicator, under))),
             fade: given.fade,
             variant,
             row_height: row_height(ui, r, variant),
@@ -3410,6 +3411,9 @@ struct Themed {
     header_line: f32,
     /// The header's fill (`TableStyle::header_fill`), under a section's own.
     header_fill: egui::Color32,
+    /// The opaque colour under the header and the rows ([`fade::ground_of`]): the backdrop's with
+    /// the frame's fill over it.
+    ground: Option<egui::Color32>,
     /// Whether the header shows the sort indicator ([`Table::sort_indicator`]).
     sort_indicator: bool,
 }
@@ -3420,7 +3424,7 @@ impl Themed {
         id: egui::Id,
         atlas: &ThemeAtlas,
         r: &ResolvedTheme,
-        sort_indicator: bool,
+        (sort_indicator, ground): (bool, Option<egui::Color32>),
     ) -> Self {
         let sort = r.list.sort_arrow(query(WidgetState::NONE, false));
         let v = ui.visuals();
@@ -3456,6 +3460,7 @@ impl Themed {
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
             header_fill: v.table.header_fill,
+            ground,
             sort_indicator,
         }
     }
@@ -4769,7 +4774,8 @@ impl Look {
                     sw: 0,
                     se: 0,
                 };
-                shapes.push(egui::Shape::rect_filled(filled, corners, title.fill));
+                let section = egui::Shape::rect_filled(filled, corners, title.fill);
+                shapes.push((themed.painter.opacity(), section));
             }
             // the label and the arrow laid inside the section as it shows
             let shown = egui::Rect::from_min_max(outer.min, egui::pos2(end, outer.bottom()));
@@ -4779,9 +4785,10 @@ impl Look {
                 .intersect(inside);
             bottom = bottom.max(outer.bottom());
             sections.push((clip.x_range(), title.fill, title.query));
-            let painter = themed.painter.with_clip_rect(clip);
+            let mut painter = themed.painter.with_clip_rect(clip);
             // each its own shape, as a cell's painter adds them
-            for (slot, shape) in title.slots.into_iter().zip(shapes) {
+            for (slot, (opacity, shape)) in title.slots.into_iter().zip(shapes) {
+                painter.set_opacity(opacity);
                 painter.set(slot, shape);
             }
         }
@@ -4874,15 +4881,39 @@ impl Look {
 
     /// `title`'s label and arrow, laid in `outer` by `list.header`'s padding from its edges on
     /// all four sides ([`Look::title`]); from right to left the mirror image of their places
-    /// from left to right.
+    /// from left to right. Each with the opacity it is painted at: in a disabled view the one
+    /// before the fade where it is dimmed with the header's opaque fill, faded with it as one
+    /// ([`fade::on_fill`]).
     fn title_shapes(
         &self,
         r: &ResolvedTheme,
         themed: &Themed,
         outer: egui::Rect,
         title: &Titled,
-    ) -> Vec<egui::Shape> {
-        let (q, colour) = (title.query, title.colour);
+    ) -> Vec<(f32, egui::Shape)> {
+        let q = title.query;
+        let filled = |state| {
+            reads::fill_of(
+                &r.list.header(query(state, false)),
+                "list.header(HOVER).fill",
+            )
+            .ok()
+            .flatten()
+        };
+        let own_fill = fade::own_disabled(q.state, filled).is_some();
+        let faded = |mark, own: bool| {
+            let fill = themed.header_fill.blend(title.fill);
+            self.fade
+                .filter(|_| !own && !own_fill)
+                .and_then(|(alpha, before)| {
+                    let (_, shown) = fade::on_fill(themed.ground, fill, mark, alpha)?;
+                    Some((before, shown))
+                })
+                .unwrap_or((themed.painter.opacity(), mark))
+        };
+        let of_label = |state| r.list.header_label(query(state, false));
+        let own_label = fade::own_disabled_label(q.state, of_label).is_some();
+        let (label_opacity, colour) = faded(title.colour, own_label);
         let part = r.list.header(q);
         let [top, right, bottom, left] = native_theme_egui::padding_of(&part);
         // from right to left the theme states the sides for the mirror image, which is laid
@@ -4922,9 +4953,18 @@ impl Look {
                 egui::Vec2::splat(side),
             );
             room.max = arrow.left() - themed.arrow_gap;
-            let pen = reads::icon(&r.list.sort_arrow(q)).unwrap_or(colour);
+            let sort = |state| r.list.sort_arrow(query(state, false));
+            let asked = |q: StyleQuery| r.list.sort_arrow(query(q.state, false).asking(q.asked));
+            let alpha = themed.disabled_alpha;
+            let pen = fade::beside_label(r, q.state, alpha, title.colour, asked)
+                .or_else(|| reads::icon(&sort(q.state)))
+                .unwrap_or(title.colour);
+            let (opacity, pen) = faded(pen, fade::own_disabled_icon(q.state, sort));
             let stroke = egui::Stroke::new(themed.pen, pen);
-            over.push(themed.arrow.shape(&themed.ctx, arrow, turn, stroke));
+            over.push((
+                opacity,
+                themed.arrow.shape(&themed.ctx, arrow, turn, stroke),
+            ));
         }
         let x = match r.list.header_align {
             Some(TitleAlign::Center) => room.center() - 0.5 * size.x,
@@ -4936,10 +4976,10 @@ impl Look {
         let label = r.list.header_label(q);
         let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
         let at = egui::pos2(x.max(room.min), top);
-        over.push(egui::Shape::galley(at, galley, colour));
+        over.push((label_opacity, egui::Shape::galley(at, galley, colour)));
         if self.rtl {
             let ppp = themed.ctx.pixels_per_point();
-            for shape in &mut over {
+            for (_, shape) in &mut over {
                 let place = match &*shape {
                     egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
                     shape => shape.visual_bounding_rect(),
@@ -5214,6 +5254,37 @@ impl Look {
                     });
                 }
             });
+        }
+    }
+
+    /// The fill under the label of a disabled row at `state`, `selected` and `striped` or not, its
+    /// highlight's over its own ([`Look::row_shapes`]); `None` where it has neither, or one of
+    /// them is a disabled fill of its own, which the opacity does not dim.
+    fn row_fill(
+        &self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        (selected, striped): (bool, bool),
+    ) -> Option<egui::Color32> {
+        let row = |q| {
+            reads::fill_of(&r.list.row(self.query(q, striped)), "list.row(NONE).fill")
+                .ok()
+                .flatten()
+        };
+        let lit = |q| {
+            let part = r.list.highlight(self.query(q, striped));
+            reads::fill_of(&part, "list.highlight(HOVER).fill")
+                .ok()
+                .flatten()
+        };
+        if fade::own_disabled(state, row).is_some() || fade::own_disabled(state, lit).is_some() {
+            return None;
+        }
+        let row = row(state).or(striped.then_some(self.stripe));
+        let lit = lit(state).or(selected.then_some(self.own_fills.1));
+        match (row, lit) {
+            (Some(row), Some(lit)) => Some(row.blend(lit)),
+            (row, lit) => row.or(lit),
         }
     }
 
@@ -5702,10 +5773,11 @@ impl Rows<'_> {
 
     /// Takes the fade back from the label of a disabled row, `selected` or not, its shapes those
     /// from `first` on: the text in the colour the theme states for the disabled label, where
-    /// that is its own ([`fade::own_disabled_label`]). The rest of the row, an image or a text in
-    /// another colour, and in a disabled view its fills and the grid's lines, keeps it, as the
-    /// header does.
-    fn lift_label(&self, first: egui::layers::ShapeIdx, selected: bool) {
+    /// that is its own ([`fade::own_disabled_label`]), and in a disabled view, whose rows' fills
+    /// are dimmed, where it stands on an opaque fill of the row and fades with it as one
+    /// ([`fade::on_fill`]). The rest of the row, an image or a text in
+    /// another colour, and in a disabled view its fills and the grid's lines, keeps it.
+    fn lift_label(&self, first: egui::layers::ShapeIdx, (selected, striped): (bool, bool)) {
         let Some(r) = self.look.themed.as_ref().and_then(Themed::theme) else {
             return;
         };
@@ -5716,8 +5788,16 @@ impl Rows<'_> {
                 state |= WidgetState::UNFOCUSED_VIEW;
             }
         }
-        let label =
-            fade::own_disabled_label(state, |q| r.list.item_label(self.look.query(q, false)));
+        let look = self.look;
+        let text = |q| r.list.item_label(look.query(q, false));
+        let label = fade::own_disabled_label(state, text)
+            .map(fade::own)
+            .or_else(|| {
+                let (alpha, _) = look.fade?;
+                let ink = reads::text_color_of(&text(state))?;
+                let fill = look.row_fill(r, state, (selected, striped))?;
+                fade::on_fill(look.themed.as_ref()?.ground, fill, ink, alpha)
+            });
         fade::lift(&self.painter, first, self.faded, label, &[]);
     }
 
@@ -5765,7 +5845,7 @@ impl Rows<'_> {
             let _ = row.col(|_| {});
         }
         if disabled {
-            self.lift_label(slot, selected);
+            self.lift_label(slot, (selected, striped));
         }
         let index = row.index();
         let mut response = row.response();

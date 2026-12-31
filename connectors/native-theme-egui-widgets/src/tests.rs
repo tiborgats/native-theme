@@ -49,6 +49,8 @@ mod disabled_rows;
 mod disabled_widgets;
 mod drawn;
 mod edges;
+#[cfg(feature = "tables")]
+mod faded_labels;
 mod field_escape;
 mod field_heights;
 mod focus_line;

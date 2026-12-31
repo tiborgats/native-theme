@@ -2,10 +2,12 @@
 //! `Role::List`, and `StripBuilder` in the base style.
 
 use egui_extras::{Size, StripBuilder};
+use native_theme::{ListVariant, PartStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{Role, RoleVariant};
 use native_theme_egui_widgets::list::CheckRow;
 use native_theme_egui_widgets::table::{Column, Selection, Table};
 
+use super::basic::list_query;
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
@@ -108,12 +110,13 @@ pub(crate) fn show(
         selects
     });
     if !selects.inner {
-        caption(
-            reg,
-            ui,
-            "Under this theme no click selects a column: only one whose lists are Qt's item views \
-             (list.interaction) has a table keep its selection",
-        );
+        // a sentence on the tables above, not the heading of a section
+        demo::base(reg, ui, "Label · no column selected", |ui| {
+            ui.label(
+                "Under this theme no click selects a column: only one whose lists are Qt's item \
+                 views (list.interaction) has a table keep its selection.",
+            )
+        });
     }
 
     caption(
@@ -201,6 +204,17 @@ pub(crate) const CHECK_ROWS: [&str; 3] = ["Show hidden files", "Sort folders fir
 /// longest row.
 const CHECK_LIST_WIDTH: f32 = 240.0;
 
+/// Whether `r` states the box's place in a checkable list's row (`list.item_check`'s size and its
+/// margins beside it), by which `CheckRow` lays a row; elsewhere it is a check box, whatever
+/// `list.row` states.
+pub(crate) fn states_check_row(r: &ResolvedTheme) -> bool {
+    let sides = PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT;
+    let place = r
+        .list
+        .item_check(list_query(ListVariant::Plain, WidgetState::NONE));
+    place.min_size.iter().all(Option::is_some) && place.stated.contains(sides)
+}
+
 /// The page's checkable list: a row of [`CHECK_ROWS`] each, `list::CheckRow`s in the list's
 /// scope, the row `DemoState::check_rows.1` selected; a click on a row's text selects it, on its
 /// box toggles its check alone (kde-more.md K1007); the third row disabled.
@@ -215,8 +229,12 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         |ui, list, reg| {
             ui.vertical(|ui| {
                 ui.set_width(CHECK_LIST_WIDTH);
-                // a list's rows touch, as the page's other lists' and the Basic page's
-                ui.spacing_mut().item_spacing.y = 0.0;
+                // a list's rows touch, as the page's other lists' and the Basic page's, where the
+                // theme states a row; elsewhere `CheckRow` is a check box, and they stand apart as
+                // stacked check boxes
+                if demo::value(ui, states_check_row).unwrap_or(false) {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                }
                 // the list holds the focus while one of its rows does, as the last pass laid
                 // them: its rows unfocused otherwise (kde-more.md K1007; `demo::rows_focused`)
                 let focus_id = egui::Id::unique("data/check_list/focused");

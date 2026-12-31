@@ -6,14 +6,16 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    DateTablePlacement, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
-    TextStyle, WidgetState, qt_aliased_rect,
+    DateTablePlacement, DevicePixels, Direction, ListQuery, ListWidget, PartStyle, ResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
-use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
+use native_theme_egui::{
+    Note, ThemeAtlas, disabled_label, padding_of, register_focus_shape, to_color32,
+};
 
 use crate::highlight::Highlight;
-use crate::{reads, scope, text};
+use crate::{fade, reads, scope, text};
 
 /// The grid's columns, the days of a week.
 pub(super) const COLUMNS: usize = 7;
@@ -356,10 +358,14 @@ impl Letters {
     }
 
     pub(super) fn rich(&self, words: impl Into<String>) -> egui::RichText {
+        self.plain(words).color(self.color)
+    }
+
+    /// [`Self::rich`] in the colour of the widget it is on.
+    pub(super) fn plain(&self, words: impl Into<String>) -> egui::RichText {
         egui::RichText::new(words)
             .font(self.font.clone())
             .line_height(self.line)
-            .color(self.color)
     }
 
     /// The size of `words` on one line.
@@ -427,14 +433,16 @@ pub(super) struct Look {
     /// else egui's.
     row: f32,
     extra: Option<f32>,
+    /// The room between two controls of a row, and between the rows of controls and the days.
+    apart: egui::Vec2,
     /// The date table's placement where the theme states `KDateTable`'s
     /// (`calendar.table_placement`): its week rows ([`dates`]), the end of the names' ground and line
     /// ([`names_last_from_one`], [`names_below_one`]), the line's pen, the names' and today's
     /// weights, the room the texts leave in their cells and the gap between the groups above the
     /// days; else egui_extras' picker's: the weeks the month spans, the rows their own height,
     /// the names' ground over the row and egui_extras' line under a table's header in a gap of
-    /// its own under it, the texts in their style's weight centred in their cells, and no gap
-    /// of the crate's between the groups.
+    /// its own under it, the texts in their style's weight centred in their cells, and between
+    /// the groups [`Self::apart`].
     table: Option<DateTablePlacement>,
     rtl: bool,
 }
@@ -451,6 +459,22 @@ fn weighted(style: &TextStyle, weight: u16) -> TextStyle {
     out.weight = weight;
     out.stated = out.stated.union(TextStated::WEIGHT);
     out
+}
+
+/// The text colour of a day out of reach, a disabled list row's in a calendar that is not: what
+/// `list.item_label` states for `DISABLED`, else the resting label dimmed as the theme dims what
+/// is disabled, by `colors.disabled_opacity`, or, where that is 1, in its disabled text
+/// (`native_theme_egui::disabled_label`).
+fn off_color(r: &ResolvedTheme) -> Option<egui::Color32> {
+    let off = WidgetState::DISABLED;
+    let alpha = r.colors.disabled_opacity;
+    let ground = egui::Color32::TRANSPARENT;
+    let row = |q: StyleQuery| ListQuery::new(q.state).asking(q.asked);
+    let part = |q| r.list.highlight(row(q));
+    let label = disabled_label(r, off, alpha, ground, part, |q| r.list.item_label(row(q)));
+    let color = reads::text_color_of(&label)?;
+    let own = fade::own_disabled_label(off, |q| r.list.item_label(q));
+    Some(own.unwrap_or(color.gamma_multiply(alpha)))
 }
 
 impl Look {
@@ -572,10 +596,7 @@ impl Look {
                 r.map(|r| r.list.item_label(WidgetState::SELECTED)),
                 v.selection.stroke.color,
             ),
-            off_color: of(
-                r.map(|r| r.list.item_label(WidgetState::DISABLED)),
-                v.weak_text_color(),
-            ),
+            off_color: r.and_then(off_color).unwrap_or(v.weak_text_color()),
             holiday: r.and_then(|r| r.calendar.holiday).map(to_color32),
             chosen,
             chosen_hovered,
@@ -586,6 +607,16 @@ impl Look {
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
+            apart: match table {
+                Some(_) => egui::Vec2::ZERO,
+                None => r
+                    .and_then(|r| r.layout.widget_gap)
+                    .and_then(scope::length)
+                    .map_or(
+                        egui::Style::default().spacing.item_spacing,
+                        egui::Vec2::splat,
+                    ),
+            },
             table,
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
             day,
@@ -598,9 +629,18 @@ impl Look {
 
     /// The room between the groups of the row above the days, in logical pixels, where the
     /// theme states the date table's placement (`DateTablePlacement::group_gap`); under none
-    /// the groups stand as egui lays them.
-    pub(super) fn group_gap(&self) -> Option<f32> {
-        self.table.map(DateTablePlacement::group_gap)
+    /// [`Self::apart`], as between any two controls.
+    pub(super) fn group_gap(&self) -> f32 {
+        self.table
+            .map_or(self.apart.x, DateTablePlacement::group_gap)
+    }
+
+    /// The room between two controls of a row, on x, and between the rows of controls and the
+    /// days, on y: none where the theme states the date table's placement, whose parts adjoin
+    /// (kde-more.md K187); under none `layout.widget_gap`, egui's own item spacing where the
+    /// theme states none.
+    pub(super) fn apart(&self) -> egui::Vec2 {
+        self.apart
     }
 
     /// What a cell's text is centred in less the cell, at its right and bottom, where the theme
@@ -633,9 +673,11 @@ impl Look {
     }
 
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
-    /// chosen.
+    /// chosen; the chosen day's its own on its highlight, which nothing dims, where it cannot be
+    /// chosen too.
     fn color(&self, date: Date, shown: Date, today: Option<Date>, known: bool) -> egui::Color32 {
-        if date.month() != shown.month() || (!known && self.refused.is_none()) {
+        let refused = !known && date != shown && self.refused.is_none();
+        if date.month() != shown.month() || refused {
             return self.off_color;
         }
         if let Some(holiday) = self.holiday.filter(|_| date.weekday() == Weekday::Sunday) {

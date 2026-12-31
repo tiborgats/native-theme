@@ -26122,13 +26122,80 @@ fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
     Ok(())
 }
 
-/// The Data page's list with check boxes has its rows touching, as a list's, over every preset;
-/// and no caption of the page says a table is striped, which only a theme with a stripe draws.
+/// The Data page's sentence on a table that selects no column is body text right under the tables
+/// it speaks of, no nearer to the next heading, over every preset that shows it.
+#[test]
+fn the_data_pages_sentence_on_columns_is_no_heading() -> Result<(), String> {
+    let (mut wrong, mut seen) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        let texts = |words: &str| {
+            shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text().starts_with(words) => {
+                    let font = t
+                        .galley
+                        .job
+                        .sections
+                        .first()
+                        .map(|s| s.format.font_id.clone());
+                    Some((t.galley.rect.translate(t.pos.to_vec2()), font))
+                }
+                _ => None,
+            })
+        };
+        let Some((note, font)) = texts("Under this theme no click selects a column") else {
+            continue;
+        };
+        seen += 1;
+        let (next, heading) = texts("list::List:").ok_or("no heading after it")?;
+        let records = harness.state().registry.records();
+        let table = records
+            .iter()
+            .find(|r| r.info.kind == "Table (columns)")
+            .map(|r| r.rect.bottom())
+            .ok_or("no table")?;
+        let body = egui::TextStyle::Body.resolve(&harness.ctx.global_style());
+        if font != Some(body) || font == heading {
+            wrong.push(format!(
+                "{preset}: lettered {font:?}, a heading {heading:?}"
+            ));
+        }
+        let (above, below) = (note.top() - table, next.top() - note.bottom());
+        if !(above >= 0.0 && above <= below) {
+            wrong.push(format!(
+                "{preset}: {above} under the tables, {below} over a heading"
+            ));
+        }
+        if note.right() > crate::WINDOW_SIZE.x {
+            wrong.push(format!("{preset}: ends at {}", note.right()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seen > 0, "no preset shows it");
+    Ok(())
+}
+
+/// The Data page's list with check boxes has its rows touching, as a list's, where the theme
+/// states a row, and as far apart as egui's stacked check boxes elsewhere, the boxes of two rows
+/// never touching, over every preset; and no caption of the page says a table is striped, which
+/// only a theme with a stripe draws.
 #[test]
 fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result<(), String> {
     let mut wrong = Vec::new();
     for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
-        let harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let atlas = crate::app::OldAtlas::from_ctx(&harness.ctx).ok_or("no atlas")?;
+        let r = atlas.shown(&harness.ctx).ok_or("no theme")?;
+        let apart = if crate::pages::data::states_check_row(r) {
+            0.0
+        } else {
+            harness.ctx.global_style().spacing.item_spacing.y
+        };
         let rows: Vec<egui::Rect> = harness
             .state()
             .registry
@@ -26143,10 +26210,32 @@ fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result
             .zip(rows.iter().skip(1))
             .map(|(a, b)| b.top() - a.bottom())
             .collect();
-        if gaps.iter().any(|gap| gap.abs() > 0.5) {
-            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        if gaps.iter().any(|gap| (gap - apart).abs() > 0.5) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart, not {apart}"));
         }
-        for shape in flat_shapes(&harness) {
+        let shapes = flat_shapes(&harness);
+        // each row's box: its first square shape, a frame or a picture of one
+        let boxes: Vec<egui::Rect> = rows
+            .iter()
+            .filter_map(|row| {
+                shapes
+                    .iter()
+                    .filter(|shape| !matches!(shape, egui::Shape::Text(_)))
+                    .map(egui::Shape::visual_bounding_rect)
+                    .find(|b| {
+                        row.contains(b.center())
+                            && b.width() > 8.0
+                            && (b.width() - b.height()).abs() < 1.0
+                    })
+            })
+            .collect();
+        assert_eq!(boxes.len(), rows.len(), "{preset}: {boxes:?}");
+        for (a, b) in boxes.iter().zip(boxes.iter().skip(1)) {
+            if b.top() - a.bottom() < 1.0 {
+                wrong.push(format!("{preset}: the boxes {a:?} and {b:?} touch"));
+            }
+        }
+        for shape in shapes {
             if let egui::Shape::Text(t) = shape
                 && t.galley.text().contains("striped")
             {
