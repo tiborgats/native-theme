@@ -52,8 +52,6 @@ struct Part {
     over: &'static [Rgb],
     /// What a share of it lies on beside [`Self::over`].
     partly_over: Option<Rgb>,
-    /// The colour stated for `DISABLED`, another than at rest.
-    stated: Option<Rgb>,
     /// The opacity stated for `DISABLED`, in place of the theme's.
     opacity: Option<f32>,
 }
@@ -64,7 +62,6 @@ const fn part(name: &'static str, enabled: Rgb) -> Part {
         enabled,
         over: &[],
         partly_over: None,
-        stated: None,
         opacity: None,
     }
 }
@@ -77,13 +74,6 @@ impl Part {
     const fn partly_over(self, under: Rgb) -> Self {
         Self {
             partly_over: Some(under),
-            ..self
-        }
-    }
-
-    const fn stated(self, color: Rgb) -> Self {
-        Self {
-            stated: Some(color),
             ..self
         }
     }
@@ -101,8 +91,7 @@ impl Part {
         let ground = ground.map(f32::from);
         let under = (self.over.iter()).fold(ground, |under, on| mixed(under, *on, dim));
         let partly = (self.partly_over).map_or(under, |on| mixed(under, on, dim));
-        let color = self.stated.unwrap_or(self.enabled);
-        [under, partly].map(|under| mixed(under, color, self.opacity.unwrap_or(dim)))
+        [under, partly].map(|under| mixed(under, self.enabled, self.opacity.unwrap_or(dim)))
     }
 }
 

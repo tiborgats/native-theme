@@ -1470,7 +1470,11 @@ impl CalendarLook {
             } else {
                 kit.line
             },
-            days_ground: ground(view.background),
+            days_ground: if kdate {
+                ground(view.background)
+            } else {
+                kit.days_ground
+            },
             day: plain,
             other: if kdate {
                 colour(&label(WidgetState::DISABLED))

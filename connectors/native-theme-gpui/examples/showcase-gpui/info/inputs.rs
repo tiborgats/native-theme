@@ -3526,14 +3526,14 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
     };
     let kdate = r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable);
-    let info = info.colors(stated_claim(
-        "days' ground",
-        "colors.view.background",
-        r.colors.view.background.map(stated),
-        "showcase",
-    ));
     let info = if kdate {
         info.colors(stated_claim(
+            "days' ground",
+            "colors.view.background",
+            r.colors.view.background.map(stated),
+            "showcase",
+        ))
+        .colors(stated_claim(
             "weekday names",
             "colors.window.foreground",
             r.colors.window.foreground.map(stated),
@@ -3552,7 +3552,7 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
     } else {
-        info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
+        info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
     };
     let info = info
         .colors(stated_claim(

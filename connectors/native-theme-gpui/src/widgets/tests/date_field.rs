@@ -2557,6 +2557,31 @@ fn the_calendars_controls_stand_a_gap_apart(base: &mut TestAppContext) {
     }
 }
 
+/// The names and the days have a ground of their own, another than the
+/// panel's, only in KDE's date table: in every preset, light and dark.
+#[gpui::test]
+fn only_kdes_date_table_has_grounds(base: &mut TestAppContext) {
+    let mut told = [false; 2];
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let kdate =
+                r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable);
+            told[usize::from(kdate)] = true;
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+            let days = bounds(cx, "native-calendar-days");
+            assert_eq!(
+                fill_on(cx, days).is_some(),
+                kdate,
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+        }
+    }
+    assert_eq!(told, [true; 2], "precondition: presets of both kinds");
+}
+
 /// The bottom row's date is whole, every day of its year, also with the
 /// caret behind it: in every preset, light and dark, in both directions, as
 /// ISO 8601 writes it and in words, whose longest is in another month than
