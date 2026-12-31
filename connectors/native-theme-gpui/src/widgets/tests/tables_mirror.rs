@@ -5690,6 +5690,67 @@ fn the_hovered_cell_of_a_selected_row_is_lit_alone(cx: &mut TestAppContext) {
     }
 }
 
+/// A press of any button in the room beside a table's columns, level with
+/// its header and its rows, gives the table the focus and keeps it there,
+/// as one below its rows, in every preset where the table's box ends at
+/// its last column: kde-breeze's left to right, all right to left.
+#[gpui::test]
+fn a_press_beside_the_columns_gives_the_table_the_focus(base: &mut TestAppContext) {
+    let mut beside = 0;
+    for &preset in Preset::ALL {
+        for rtl in [false, true] {
+            let r = preset_resolved(preset, &ThemeContext::light());
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            app.update(|cx| {
+                if rtl {
+                    gpui_base::LayoutDirection::Rtl.set_global(cx);
+                }
+            });
+            let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+            let build = rows_build(None, (None, px(200.)), px(400.), held.clone());
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            let state = held.borrow().clone().expect("the table was drawn");
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            redraw(cx);
+            let (room, table) = (
+                bounds(cx, "native-table-place"),
+                bounds(cx, "native-table-place-box"),
+            );
+            if room.size.width - table.size.width < px(10.) {
+                continue;
+            }
+            beside += 1;
+            let x = if rtl {
+                room.left() + px(5.)
+            } else {
+                room.right() - px(5.)
+            };
+            let row = whole_cell(cx, parted_cell(1, 1)).center().y;
+            let header = room.top() + px(5.);
+            for (y, button) in [
+                (row, gpui::MouseButton::Left),
+                (header, gpui::MouseButton::Left),
+                (row, gpui::MouseButton::Middle),
+                (row, gpui::MouseButton::Right),
+            ] {
+                let what = format!("{preset:?}, right to left {rtl}, {button:?} at {y}");
+                cx.update(|window, cx| window.blur(cx));
+                for time in ["taken", "kept"] {
+                    cx.simulate_mouse_down(point(x, y), button, Modifiers::none());
+                    cx.simulate_mouse_up(point(x, y), button, Modifiers::none());
+                    redraw(cx);
+                    let focused = cx.update(|window, cx| {
+                        gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+                    });
+                    assert!(focused, "{what}: not {time}");
+                }
+            }
+        }
+    }
+    assert!(beside > Preset::ALL.len(), "precondition: rooms beside");
+}
+
 /// Where `list.interaction` is unstated the pointer lights what a click
 /// selects: over a cell and past the last column the whole row, to the
 /// table's end, at rest and selected, in both directions, and in a table

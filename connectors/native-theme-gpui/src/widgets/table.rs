@@ -236,7 +236,8 @@ impl Element for Layered {
 /// `list.header_separator` at its edge against the columns where it is
 /// wider than one device pixel, as Breeze draws a header's empty area
 /// (K458: its line on the area's left column; right to left K454: on its
-/// right column), over the table's ground. Without a 0.8.0 theme the
+/// right column), over the table's ground. A press beside the box gives the
+/// table the focus, as one below its rows does. Without a 0.8.0 theme the
 /// strip is component's header: its fill and its line.
 ///
 /// Left to right the box ends at the last column where the theme says the
@@ -330,6 +331,8 @@ pub struct TablePlace {
     /// The radius of the table's header's outer top corners, its mirror's
     /// ([`TableMirror::corner`]).
     corner: Rc<Cell<Option<Pixels>>>,
+    /// The table's, which a press on the room beside it gives the focus.
+    focus: FocusHandle,
     /// What a key and a press do to the current cell, in a table that
     /// selects cells or rows.
     current: Option<OnCurrent>,
@@ -491,6 +494,7 @@ impl TablePlace {
             table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
             bordered: false,
             corner: mirror.corner(),
+            focus: table_state.focus_handle(cx),
             current,
         }
     }
@@ -686,6 +690,7 @@ impl RenderOnce for TablePlace {
             table,
             bordered,
             corner,
+            focus,
             current,
         } = self;
         super::keys::claim(cx);
@@ -791,8 +796,13 @@ impl RenderOnce for TablePlace {
                 .into_any_element(),
         };
         // Beside the box the table's ground, the strip level with the
-        // header inside the table's line.
+        // header inside the table's line. A press on it is the table's, as
+        // one below the rows is, where gpui passes the focus itself.
         let empty = div()
+            .on_any_mouse_down(move |_, window, cx| {
+                focus.focus(window, cx);
+                window.prevent_default();
+            })
             .flex_1()
             .min_w_0()
             .h_full()
