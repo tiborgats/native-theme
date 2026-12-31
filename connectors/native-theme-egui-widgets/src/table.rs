@@ -3398,10 +3398,12 @@ struct Themed {
     arrow: marks::Arrow,
     /// The arrow's box, `list.sort_arrow(NONE)`'s size where stated (kde-more.md K817: 10).
     arrow_size: Option<f32>,
-    /// The arrow's box where the sort arrow states no size: egui's own icon,
-    /// `spacing.icon_width` (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's
-    /// collapsing and combo box arrows are drawn in).
+    /// The arrow's box where the sort arrow states no size: the drop-down's arrow's
+    /// ([`crate::combo_box::arrow_box`]).
     icon_width: f32,
+    /// The room before the arrow where the theme states no `list.sort_arrow_gap`:
+    /// `spacing.icon_spacing`.
+    icon_spacing: f32,
     /// A line's pen where the sort arrow states none (K42, K817: 1.001 where stated): the
     /// scope's own.
     pen: f32,
@@ -3440,13 +3442,15 @@ impl Themed {
             font,
             selected_font,
             separator: title_line(r),
-            arrow: marks::Arrow::of(r, &sort),
+            arrow: marks::Arrow::of(r, &sort)
+                .or(marks::Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE))),
             arrow_size: sort
                 .stated
                 .contains(IconStated::SIZE)
                 .then_some(sort.size)
                 .and_then(scope::length),
-            icon_width: ui.spacing().icon_width,
+            icon_width: crate::combo_box::arrow_box(ui).0,
+            icon_spacing: ui.spacing().icon_spacing,
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
             header_fill: v.table.header_fill,
@@ -4443,11 +4447,11 @@ impl Look {
     /// title before in `list.header_separator`'s fill, its `min_size[0]` wide, ending at its
     /// cell's leading edge, from the header's top to the line under it; with `sorted`,
     /// `marks.arrow` flush with the trailing padding, `list.sort_arrow_gap` from the title's
-    /// room, in `list.sort_arrow`'s size, pen and colour (egui's icon size, the scope's pen and
-    /// the title's colour where unstated): up for an ascending sort where `list.ascending_arrow_up` is
-    /// `Some(true)`, down where it is `Some(false)`, the descending one the other way, none
-    /// where unstated. The cell takes the room its content and padding need. Reported to
-    /// AccessKit as a column header with its sort.
+    /// room, in `list.sort_arrow`'s size, pen and colour (where unstated the crate's own
+    /// chevron, the drop-down's arrow's size and pen, egui's `icon_spacing` and the title's
+    /// colour): up for an ascending sort, down where `list.ascending_arrow_up` is `Some(false)`,
+    /// the descending one the other way. The cell takes the room its content and padding need.
+    /// Reported to AccessKit as a column header with its sort.
     pub fn title(
         &self,
         row: &mut TableRow<'_, '_>,
@@ -4623,15 +4627,11 @@ impl Look {
         // ([`Look::finish_titles`]), in shapes reserved here, over the header's fill
         self.titles.borrow_mut().push(Titled {
             // the section where it has a fill, the arrow where it is sorted, the label
-            slots: [
-                fill != egui::Color32::TRANSPARENT,
-                sorted.and_then(|s| turn_of(r, s)).is_some(),
-                true,
-            ]
-            .into_iter()
-            .filter(|&drawn| drawn)
-            .map(|_| themed.painter.add(egui::Shape::Noop))
-            .collect(),
+            slots: [fill != egui::Color32::TRANSPARENT, sorted.is_some(), true]
+                .into_iter()
+                .filter(|&drawn| drawn)
+                .map(|_| themed.painter.add(egui::Shape::Noop))
+                .collect(),
             outer,
             fill,
             under: under_side_line(&part) * themed.header_line,
@@ -4898,16 +4898,13 @@ impl Look {
         let size = galley.size();
         let mut room = content.x_range();
         let mut over = Vec::new();
-        if let Some(turn) = title.sorted.and_then(|s| turn_of(r, s)) {
+        if let Some(turn) = title.sorted.map(|s| turn_of(r, s)) {
             let side = themed.arrow_size.unwrap_or(themed.icon_width);
             let arrow = egui::Rect::from_center_size(
                 egui::pos2(content.right() - 0.5 * side, content.center().y),
                 egui::Vec2::splat(side),
             );
-            room.max = arrow.left();
-            if let Some(gap) = r.list.sort_arrow_gap.and_then(scope::length) {
-                room.max -= gap;
-            }
+            room.max = arrow.left() - arrow_gap(r, themed);
             let pen = reads::icon(&r.list.sort_arrow(q)).unwrap_or(colour);
             let stroke = egui::Stroke::new(themed.pen, pen);
             over.push(themed.arrow.shape(&themed.ctx, arrow, turn, stroke));
@@ -5409,27 +5406,30 @@ const ROW_PIECES: usize = 4;
 type Piece = (Vec<egui::Shape>, Option<egui::Rect>);
 
 /// The room a sorted title's arrow takes before the trailing padding: its box and
-/// `list.sort_arrow_gap`; none without an arrow.
+/// [`arrow_gap`]; none for a title not sorted.
 fn arrow_room(r: &ResolvedTheme, themed: &Themed, sorted: Option<Sort>) -> f32 {
-    if sorted.and_then(|s| turn_of(r, s)).is_none() {
+    if sorted.is_none() {
         return 0.0;
     }
-    let side = themed.arrow_size.unwrap_or(themed.icon_width);
-    match r.list.sort_arrow_gap.and_then(scope::length) {
-        Some(gap) => side + gap,
-        None => side,
-    }
+    themed.arrow_size.unwrap_or(themed.icon_width) + arrow_gap(r, themed)
 }
 
-/// Which way a sorted title's arrow turns, in radians clockwise from pointing down; `None`
-/// where the theme states no `list.ascending_arrow_up`.
-fn turn_of(r: &ResolvedTheme, sort: Sort) -> Option<f32> {
-    let up = r.list.ascending_arrow_up?;
-    let up = match sort {
-        Sort::Ascending => up,
-        Sort::Descending => !up,
-    };
-    Some(if up { std::f32::consts::PI } else { 0.0 })
+/// The room between a sorted title's label and its arrow: `list.sort_arrow_gap`, else egui's
+/// `icon_spacing`, as before the crate's drop-down's arrow.
+fn arrow_gap(r: &ResolvedTheme, themed: &Themed) -> f32 {
+    let stated = r.list.sort_arrow_gap.and_then(scope::length);
+    stated.unwrap_or(themed.icon_spacing)
+}
+
+/// Which way a sorted title's arrow turns, in radians clockwise from pointing down:
+/// `list.ascending_arrow_up`'s, else the crate's own, up for an ascending sort.
+fn turn_of(r: &ResolvedTheme, sort: Sort) -> f32 {
+    let ascending = sort == Sort::Ascending;
+    let up = r
+        .list
+        .ascending_arrow_up
+        .map_or(ascending, |up| up == ascending);
+    if up { std::f32::consts::PI } else { 0.0 }
 }
 
 /// A title's AccessKit node: a column header with its sort, disabled where its cell is.

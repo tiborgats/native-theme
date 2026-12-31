@@ -222,12 +222,13 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   label by `list.header`'s padding and `list.header_align`, a hovered, pressed
   or selected section's fill, the line between it and the title before in
   `list.header_separator` of that title's state, over that title's section,
-  and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it (none
-  where unstated). While a row is selected (every column then holds a selected
-  cell) the titles are in `list.header_label(SELECTED)`'s face (kde-breeze:
-  bold, kde-more.md K248), and `Look::title_width` measures a title in that
-  face whether a row is selected or not. It speaks to AccessKit as a column
-  header with its sort.
+  and with `Sort` the theme's arrow as `list.ascending_arrow_up` turns it;
+  where the theme states no arrow the widget draws one of its own, the
+  drop-down's chevron in the title's colour, up for an ascending sort. While
+  a row is selected (every column then holds a selected cell) the titles are in
+  `list.header_label(SELECTED)`'s face (kde-breeze: bold, kde-more.md K248),
+  and `Look::title_width` measures a title in that face whether a row is
+  selected or not. It speaks to AccessKit as a column header with its sort.
 - `Look::columns(builder, columns)` adds the columns, each a `table::Column`
   (egui_extras' `Column` with the same builder methods, which the table can read
   back), in the order the theme reads them: left to right each egui_extras' own;

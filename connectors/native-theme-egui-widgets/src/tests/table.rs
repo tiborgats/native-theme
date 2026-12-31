@@ -2029,6 +2029,64 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
     Ok(())
 }
 
+/// Over every preset that states no arrow for a sorted title (`list.ascending_arrow_up`), light
+/// and dark, the title has the crate's own, in the title's colour, up for an ascending sort and
+/// down for a descending one, beside the label; an unsorted title has none.
+#[test]
+fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
+    let (mut wrong, mut own) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        if light(&theme).list.ascending_arrow_up.is_some() {
+            continue;
+        }
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            own += 1;
+            for (sort, up) in [
+                (Some(Sort::Ascending), Some(true)),
+                (Some(Sort::Descending), Some(false)),
+                (None, None),
+            ] {
+                let shown = || {
+                    let mut d = Drawn::default();
+                    let out = pass(&ctx, idle(), |ui| table(Table::new(ui), sort, None, &mut d));
+                    (out, d)
+                };
+                let _ = (shown(), shown());
+                let (out, d) = shown();
+                let title = d.titles.first().ok_or("a title")?.rect;
+                let label = painted_text(&out, "Name")?;
+                let words = label.visual_bounding_rect();
+                let ink = label.fallback_color;
+                let arrows: Vec<(bool, bool, bool)> = flat(&out.shapes)
+                    .iter()
+                    .filter_map(|shape| match shape {
+                        egui::Shape::Path(p) if !p.closed => match p.points.as_slice() {
+                            [a, tip, b] if title.contains(*tip) => Some((
+                                tip.y < a.y && tip.y < b.y,
+                                p.stroke.color == egui::epaint::ColorMode::Solid(ink),
+                                a.x.min(b.x) >= words.right() - 0.5
+                                    && a.x.max(b.x) <= title.right() + 0.5,
+                            )),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
+                let want: Vec<_> = up.map(|up| (up, true, true)).into_iter().collect();
+                if arrows != want {
+                    wrong.push(format!("{preset:?} {scheme:?} {sort:?}: {arrows:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(own > 0, "every preset states an arrow");
+    Ok(())
+}
+
 /// A hovered title's section takes `list.header(HOVER)`'s fill, and the line between the two
 /// titles stands on the last `list.header_separator(NONE).min_size[0]` before the second one's cell, in
 /// `list.header_separator`'s fill; none before the first; egui_extras' column line in that gap
