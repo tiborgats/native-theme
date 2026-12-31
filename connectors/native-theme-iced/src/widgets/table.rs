@@ -3613,10 +3613,11 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         cornered
     }
 
-    /// The part of a row beside its last column, `rest`, drawn as its cells
-    /// at rest in `paint` ([`Self::paint_cell_parts`], a selected row's in
-    /// the state `chosen`), then the grid's line at its foot, inside the
-    /// view `clip` and the frame's inside `frame`.
+    /// The part of a row beside its last column, `rest`, drawn in `paint`,
+    /// its cells' at rest or, in a row the pointer lights whole, its lit
+    /// cells' ([`Self::paint_cell_parts`], a selected row's in the state
+    /// `chosen`), then the grid's line at its foot, inside the view `clip`
+    /// and the frame's inside `frame`.
     fn draw_rest(
         &self,
         renderer: &mut Renderer,
@@ -3946,10 +3947,11 @@ where
         let current = self.shared.current.get();
         let lit = |from: Option<CellAt>, cell: CellAt| {
             from.is_some_and(|from| {
-                from == cell
-                    || (!look.lights_cell
-                        && !is_disabled(&self.shared.disabled, from.0)
-                        && self.mode.joins(from, cell))
+                if look.lights_cell {
+                    from == cell
+                } else {
+                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
+                }
             })
         };
         let pointer_on = |cell: CellAt| match (lit(hovered, cell), state.pressed) {

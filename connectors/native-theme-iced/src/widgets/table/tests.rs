@@ -582,7 +582,7 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
 }
 
 /// Over all presets the pointer lights what a press there selects, the row,
-/// the column or, where nothing is selected, the cell, but where the theme
+/// the column or, where it selects nothing, nothing, but where the theme
 /// states how the view behaves (kde-breeze, K217) the cell alone; over a
 /// disabled row of a theme that does not, nothing.
 #[test]
@@ -625,13 +625,12 @@ fn the_pointer_lights_what_a_press_selects() -> TestResult {
                             let (x, y) = (cell.x + 60.0, cell.center_y());
                             let lit = px(&window, &shot, x, y) != px(&window, &rest, x, y);
                             let wanted = enabled
-                                && ((i, c) == on
-                                    || (!alone
-                                        && match what {
-                                            "row" | "rows" => i == on.0,
-                                            "columns" => c == on.1,
-                                            _ => false,
-                                        }));
+                                && match what {
+                                    _ if alone => (i, c) == on,
+                                    "row" | "rows" => i == on.0,
+                                    "columns" => c == on.1,
+                                    _ => false,
+                                };
                             seen += usize::from(lit);
                             assert_eq!(
                                 lit,

@@ -758,7 +758,7 @@ let controls: Column<'_, Message> = column![
   onto a disabled row leaves Tab to what is round the table (K275, K277).
   The pointer lights a table's one cell under it where the theme states
   `list.interaction` (`kde-breeze`, K217), else all a press there selects,
-  its row or its column.
+  its row or its column, and nothing in a table that selects nothing.
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)

@@ -91,13 +91,12 @@ impl<Message> Mode<'_, Message> {
     }
 
     /// Whether a press on the cell at `pressed`, a row and a column, selects
-    /// the one at `cell` with it; where nothing is selected, a cell is its
-    /// own.
+    /// the one at `cell` with it.
     pub(crate) fn joins(&self, pressed: (usize, usize), cell: (usize, usize)) -> bool {
         match self {
             Self::One | Self::Rows(_) => pressed.0 == cell.0,
             Self::Columns(..) => pressed.1 == cell.1,
-            Self::Nothing => pressed == cell,
+            Self::Nothing => false,
         }
     }
 
