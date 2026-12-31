@@ -3410,6 +3410,38 @@ fn right_to_left_the_overlays_are_mirrored(cx: &mut TestAppContext) {
     }
 }
 
+/// Where the theme states no room for a toolbar's button, a dialog's and a
+/// sheet's close button are gpui-component's own, 1.5 rem square, in every
+/// preset; the push button's padding made one 72 px wide under Material.
+#[gpui::test]
+fn a_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let tool = r.toolbar.button(native_theme::WidgetState::NONE);
+        let padded = crate::padding_of(&tool).iter().any(Option::is_some);
+        if padded || tool.min_size.iter().any(Option::is_some) {
+            continue;
+        }
+        told += 1;
+        let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+        let (mut cx, _) = themed(&mut app, &r);
+        open(&mut cx, |dialog| sample(dialog, 40.));
+        settle(&mut cx);
+        let side = cx.update(|window, _| window.rem_size()) * 1.5;
+        let close = bounds(&mut cx, "native-dialog-close");
+        assert_eq!(close.size, size(side, side), "{preset:?}: a dialog's");
+        cx.simulate_click(close.center(), Modifiers::default());
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-0"), "{preset:?}: it closes");
+        let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, |sheet| sheet);
+        assert_eq!(opened, Shown::Ours, "{preset:?}");
+        let close = bounds(&mut cx, "native-sheet-close");
+        assert_eq!(close.size, size(side, side), "{preset:?}: a sheet's");
+    }
+    assert!(told > 0, "precondition: a theme states none");
+}
+
 /// With motion reduced a dialog is there whole in its first frame, and
 /// gone at once.
 #[gpui::test]

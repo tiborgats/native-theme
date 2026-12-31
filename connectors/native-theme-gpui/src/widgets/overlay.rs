@@ -14,9 +14,9 @@ use std::rc::Rc;
 use gpui::{
     AlignItems, Anchor, AnyElement, App, Context, Decorations, Display, Edges, Empty, Entity,
     FlexDirection, FocusHandle, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, Length,
-    MouseButton, ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Size,
+    MouseButton, ParentElement, Pixels, Rems, Render, RenderOnce, ScrollHandle, SharedString, Size,
     StatefulInteractiveElement as _, Style, Styled as _, Subscription, Window, WindowControlArea,
-    div, point, prelude::FluentBuilder as _, px, relative,
+    div, point, prelude::FluentBuilder as _, px, relative, rems,
 };
 use gpui_base::{GlobalState, LayoutDirection, LogicalStyledExt as _, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
@@ -28,7 +28,7 @@ use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTitlePlacement, DialogWidget,
-    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
+    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme, WidgetState,
 };
 
 use centred::{Centred, Centring};
@@ -1297,6 +1297,21 @@ fn leave(host: &Entity<OverlayHost>, id: u64, window: &mut Window, cx: &mut App)
 /// application gives no name.
 const CLOSE: &str = "Close";
 
+/// The side of gpui-component's close button of a dialog and a sheet, a
+/// small ghost button with an icon alone (`dialog/dialog.rs`, `sheet.rs`;
+/// `button/button.rs`, `RenderOnce for Button`: `size_6`), and its icon's
+/// (`icon.rs`, `RenderOnce for Icon`: `size_3p5`).
+const KIT_CLOSE: [Rems; 2] = [rems(1.5), rems(0.875)];
+
+/// Whether `r` states no room for a toolbar's button: no padding, no least
+/// size. A toolbar's button then has the push button's
+/// ([`Button::toolbar`]), wide for an icon alone.
+fn roomless(r: &ResolvedTheme) -> bool {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let stated = crate::padding_of(&part).into_iter().chain(part.min_size);
+    stated.flatten().next().is_none()
+}
+
 /// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it
 /// (K136, K191), each by its name; where the
@@ -1306,7 +1321,9 @@ const CLOSE: &str = "Close";
 /// the theme. With `margin` its box is a toolbar's button's, its margin
 /// round it, as Kirigami lays a dialog's close button (kde-more.md K255:
 /// 34 x 34 under kde-breeze, K149); else its frame alone, where the
-/// overlay states its place.
+/// overlay states its place. Where the theme states no room for a toolbar's
+/// button ([`roomless`]) it is as large as gpui-component's close button
+/// ([`KIT_CLOSE`]).
 fn close_button(
     id: &'static str,
     label: Option<SharedString>,
@@ -1316,7 +1333,10 @@ fn close_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let size = icon_size(true, window, cx);
+    let kit = ThemeSource::of(cx)
+        .filter(|ThemeSource::Next(r)| roomless(r))
+        .map(|_| KIT_CLOSE.map(|size| size.to_pixels(window.rem_size())));
+    let size = kit.map_or_else(|| icon_size(true, window, cx), |[_, icon]| icon);
     let own = on_a_button(ButtonQuery::default(), true, cx);
     let mut named = |name| named_icon(Named::File(ByName(name)), size, own, window, cx);
     let icon = match (named("window-close-symbolic"), named("window-close")) {
@@ -1331,6 +1351,10 @@ fn close_button(
     };
     let button = Button::new(id).toolbar();
     let button = if margin { button } else { button.bare() };
+    let button = match kit {
+        Some([side, icon]) => button.square(side).icon_sized(icon),
+        None => button,
+    };
     div()
         .flex_none()
         .child(
@@ -1350,6 +1374,9 @@ fn close_height(window: &Window, cx: &App) -> Option<f32> {
     let size = f32::from(icon_size(true, window, cx));
     let ThemeSource::Next(r) = ThemeSource::of(cx)?;
     ButtonLook::of(r, ButtonQuery::default(), true).ok()?;
+    if roomless(r) {
+        return None;
+    }
     icon_button_height(r, true, false, size)
 }
 

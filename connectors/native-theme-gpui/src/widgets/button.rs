@@ -720,6 +720,7 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
     mnemonics: bool,
@@ -756,6 +757,7 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            square: None,
             menu: None,
             mnemonics: false,
             mark: None,
@@ -768,6 +770,12 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// Its frame `side` square round its icon, in place of its paddings.
+    pub(super) fn square(mut self, side: Pixels) -> Self {
+        self.square = Some(side);
         self
     }
 
@@ -1285,6 +1293,7 @@ impl Button {
             style,
             lettering,
             icon_last,
+            square,
             ..
         } = self;
         let (font, room) = match lettering {
@@ -1447,7 +1456,11 @@ impl Button {
             inside(right, 1),
             inside(bottom, 2),
             inside(left, 3),
-        ];
+        ]
+        .map(|padding| match square {
+            Some(_) => Some(0.0),
+            None => padding,
+        });
         let side = |v: Option<f32>| match v {
             Some(v) => gpui::DefiniteLength::from(px(v)),
             None if labelled => BUTTON_PADDING_X.into(),
@@ -1537,6 +1550,10 @@ impl Button {
             .when_some(spaced_width, |base, w| {
                 let least = rest.min_size[0].unwrap_or_default();
                 base.min_w(px(w.max(least) + margin_left + margin_right))
+            })
+            .when_some(square, |base, side| {
+                base.w(side + px(margin_left + margin_right))
+                    .h(side + px(margin_top + margin_bottom))
             })
             .when_some(opacity, |base, opacity| base.opacity(opacity))
             .when_some(tooltip.filter(|_| !open), |base, text| {
