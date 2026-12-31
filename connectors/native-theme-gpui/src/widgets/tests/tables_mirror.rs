@@ -5802,6 +5802,9 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             // covers, component's own hover under a disabled one.
             let widest = |cx: &mut VisualTestContext, cell, x: Pixels, colour: Hsla| {
                 redraw(cx);
+                // With the strip of row headers in a table that selects
+                // cells.
+                let whole = f32::from(bounds(cx, "native-table-place-box").size.width);
                 let row = whole_cell(cx, cell);
                 cx.simulate_mouse_move(point(x, row.center().y), None, Modifiers::none());
                 redraw(cx);
@@ -5828,7 +5831,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             };
             let place = bounds(cx, "native-table-place-box");
             let past = if rtl {
-                place.left() + px((WIDTH - columns) / 2.)
+                place.left() - px((WIDTH - columns) / 2.)
             } else {
                 place.right() - px((WIDTH - columns) / 2.)
             };
@@ -5838,7 +5841,8 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
                     cx.notify();
                 });
                 redraw(cx);
-                let Some(lit) = fill(WidgetState::HOVER) else {
+                // macOS lights nothing under the pointer.
+                let Some(lit) = fill(WidgetState::HOVER).filter(|fill| fill.a > 0.) else {
                     continue;
                 };
                 let over = centre(bounds(cx, parted_cell(1, 1))).x;

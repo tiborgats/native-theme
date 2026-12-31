@@ -685,7 +685,7 @@ fn quiet_step(theme: &ThemeColor) -> Option<f32> {
         along += (own - from) * (to - from);
         whole += (to - from) * (to - from);
     }
-    (whole > 0.0).then(|| along / whole)
+    (whole > 0.0).then_some(along / whole)
 }
 
 /// A hovered menu item's fill, `accent`, which gpui-component paints a

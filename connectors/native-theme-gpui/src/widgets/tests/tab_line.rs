@@ -642,6 +642,19 @@ fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext)
                             && end.0 <= f32::from(two.right()) + 0.51,
                         "{what}: from the selected tab to the bar's end: {runs:?}"
                     );
+                    // Each resting tab draws its part after its fill: the
+                    // fill would cover a line drawn under the tabs.
+                    for name in ["one", "three"] {
+                        let tab = bounds(cx, name);
+                        let own = cx.update(|window, _| {
+                            scene_quads(window).iter().any(|q| {
+                                q.background.as_solid() == Some(border)
+                                    && on(f32::from(last.top()), q.bounds.origin.y.0, 1.0)
+                                    && within_columns(q, tab, 1.0)
+                            })
+                        });
+                        assert!(own, "{what}: tab {name} draws no line over its fill");
+                    }
                 }
             }
         }
