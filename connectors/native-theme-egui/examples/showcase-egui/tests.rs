@@ -26122,6 +26122,62 @@ fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
     Ok(())
 }
 
+/// The Data page's sentence on a table that selects no column is body text right under the tables
+/// it speaks of, no nearer to the next heading, over every preset that shows it.
+#[test]
+fn the_data_pages_sentence_on_columns_is_no_heading() -> Result<(), String> {
+    let (mut wrong, mut seen) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        let texts = |words: &str| {
+            shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text().starts_with(words) => {
+                    let font = t
+                        .galley
+                        .job
+                        .sections
+                        .first()
+                        .map(|s| s.format.font_id.clone());
+                    Some((t.galley.rect.translate(t.pos.to_vec2()), font))
+                }
+                _ => None,
+            })
+        };
+        let Some((note, font)) = texts("Under this theme no click selects a column") else {
+            continue;
+        };
+        seen += 1;
+        let (next, heading) = texts("list::List:").ok_or("no heading after it")?;
+        let records = harness.state().registry.records();
+        let table = records
+            .iter()
+            .find(|r| r.info.kind == "Table (columns)")
+            .map(|r| r.rect.bottom())
+            .ok_or("no table")?;
+        let body = egui::TextStyle::Body.resolve(&harness.ctx.global_style());
+        if font != Some(body) || font == heading {
+            wrong.push(format!(
+                "{preset}: lettered {font:?}, a heading {heading:?}"
+            ));
+        }
+        let (above, below) = (note.top() - table, next.top() - note.bottom());
+        if !(above >= 0.0 && above <= below) {
+            wrong.push(format!(
+                "{preset}: {above} under the tables, {below} over a heading"
+            ));
+        }
+        if note.right() > crate::WINDOW_SIZE.x {
+            wrong.push(format!("{preset}: ends at {}", note.right()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seen > 0, "no preset shows it");
+    Ok(())
+}
+
 /// The Data page's list with check boxes has its rows touching, as a list's, over every preset;
 /// and no caption of the page says a table is striped, which only a theme with a stripe draws.
 #[test]

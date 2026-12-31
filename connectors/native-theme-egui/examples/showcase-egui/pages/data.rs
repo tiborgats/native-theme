@@ -108,12 +108,13 @@ pub(crate) fn show(
         selects
     });
     if !selects.inner {
-        caption(
-            reg,
-            ui,
-            "Under this theme no click selects a column: only one whose lists are Qt's item views \
-             (list.interaction) has a table keep its selection",
-        );
+        // a sentence on the tables above, not the heading of a section
+        demo::base(reg, ui, "Label · no column selected", |ui| {
+            ui.label(
+                "Under this theme no click selects a column: only one whose lists are Qt's item \
+                 views (list.interaction) has a table keep its selection.",
+            )
+        });
     }
 
     caption(
