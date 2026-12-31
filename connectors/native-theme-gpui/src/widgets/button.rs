@@ -253,11 +253,11 @@ impl ButtonLook {
         });
         PartFrame::answering("look", &body, homes.body)?;
         let label = |extra| {
-            dim.text_beside(
-                query.state | extra,
-                |s| label_at(r, query.state(s), kind),
-                |s| label_at(r, s.into(), kind),
-            )
+            let state = query.state | extra;
+            let text = |s| label_at(r, query.state(s), kind);
+            let body = |s| body_at(r, query.state(s), kind);
+            let dim = dim.on(state, body, |s| text(s).color);
+            dim.text_beside(state, text, |s| label_at(r, s.into(), kind))
         };
         let label_colors = ButtonColors {
             rest: text_color(&label(WidgetState::NONE), homes.label)?,

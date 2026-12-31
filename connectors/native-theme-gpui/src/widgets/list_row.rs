@@ -106,7 +106,10 @@ impl ListRowLook {
             .transpose()?
             .flatten();
         let style = |s: WidgetState| r.list.item_label(at(s));
-        let label = |s: WidgetState| crate::text_color_of(&dim.label(s, style));
+        let label = |s: WidgetState| {
+            let dim = dim.on(s, |s| r.list.highlight(at(s)), |s| style(s).color);
+            crate::text_color_of(&dim.label(s, style))
+        };
         Ok(Self {
             opacity: item_opacity(r, query.state, style),
             margin: margin_of(&highlight.rest),

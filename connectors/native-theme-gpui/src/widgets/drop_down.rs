@@ -228,7 +228,9 @@ fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle,
 /// ([`Dim::label`]).
 fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
     let (_, home) = row_text(r, state, colours);
-    (Dim::of(r).label(state, |s| row_text(r, s, colours).0), home)
+    let text = |s| row_text(r, s, colours).0;
+    let dim = Dim::of(r).on(state, |s| r.combo_box.item(s), |s| text(s).color);
+    (dim.label(state, text), home)
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its

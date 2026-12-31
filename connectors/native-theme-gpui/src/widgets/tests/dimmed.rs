@@ -1585,10 +1585,119 @@ fn a_disabled_fields_overlapping_decorations_are_dimmed_once(cx: &mut TestAppCon
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// A chosen part's state, its fill and its label.
+#[cfg(feature = "gpui-fast")]
+type ChosenPart = (WidgetState, Look, Look);
+
+/// The part of the case `widget` that is chosen in its drawing and may have a
+/// fill of its own.
+#[cfg(feature = "gpui-fast")]
+fn chosen_parts(widget: &str) -> Option<ChosenPart> {
+    Some(match widget {
+        "segmented control" => (
+            SELECTED,
+            |r, s| fill_at(r.segmented_control.segment(s)),
+            |r, s| text_at(r.segmented_control.label(s)),
+        ),
+        "tab bar" => (
+            SELECTED,
+            |r, s| fill_at(r.tab.tab(s)),
+            |r, s| text_at(r.tab.label(s)),
+        ),
+        "list row" => (
+            SELECTED,
+            |r, s| fill_at(r.list.highlight(ListQuery::new(s))),
+            |r, s| text_at(r.list.item_label(ListQuery::new(s))),
+        ),
+        "table" => (
+            SELECTED,
+            |r, s| fill_at(r.list.highlight(table(s))),
+            |r, s| text_at(r.list.item_label(table(s))),
+        ),
+        "side bar" => (
+            SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+            |r, s| fill_at(r.sidebar.item(s)),
+            |r, s| text_at(r.sidebar.item_label(s)),
+        ),
+        "checked flat button" => (
+            CHECKED,
+            |r, s| fill_at(r.button.body(ButtonQuery::flat().state(s))),
+            |r, s| text_at(r.button.label(ButtonQuery::flat().state(s))),
+        ),
+        _ => return None,
+    })
+}
+
+/// The enabled chosen part's label under `r`, and the unchosen one's, where
+/// the disabled chosen part has a fill the unchosen one does not.
+#[cfg(feature = "gpui-fast")]
+fn own_fill(r: &ResolvedTheme, (state, fill, label): ChosenPart) -> Option<(Hsla, Option<Hsla>)> {
+    let own = fill(r, state | OFF)?;
+    let unchosen = state.difference(SELECTED | CHECKED);
+    (fill(r, unchosen | OFF) != Some(own)).then_some((label(r, state)?, label(r, unchosen)))
+}
+
+/// Under every preset where nothing but `colors.disabled_text` dims the
+/// label of a disabled chosen part on a fill of its own: a label of another
+/// colour than the unchosen one's keeps it (macOS's white on its accent,
+/// where the disabled text is not readable), and one of the same colour
+/// (windows-11's side bar item) has the disabled text's, or the part would
+/// look enabled.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_chosen_part_keeps_only_a_label_of_its_own_colour(cx: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    let mut seen = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            r.typography.line_height_multiplier = 1.5;
+            for case in CASES {
+                let Some(part) = chosen_parts(case.widget) else {
+                    continue;
+                };
+                let Some((label, unchosen)) = own_fill(&r, part) else {
+                    continue;
+                };
+                let (state, _, text) = part;
+                let dims = case
+                    .parts
+                    .iter()
+                    .any(|p| (p.dim)(&r).is_some_and(|o| o < 1.0));
+                if dims || text(&r, state | OFF) != Some(label) {
+                    continue;
+                }
+                let own = unchosen.is_some_and(|unchosen| unchosen != label);
+                seen.push((own, case.widget));
+                let what = format!("{preset:?} {:?}, {}", ctx.scheme, case.widget);
+                let ink = shown(&drawn(cx, &r, case.draw, true), Kind::Ink);
+                let kept = ink.contains(&hex(label));
+                if kept != own {
+                    faults.push(format!("{what}: {} kept {kept}: {ink:?}", hex(label)));
+                }
+            }
+        }
+    }
+    seen.sort_unstable();
+    seen.dedup();
+    let want = [
+        (false, "side bar"),
+        (true, "segmented control"),
+        (true, "side bar"),
+        (true, "tab bar"),
+    ];
+    assert!(
+        want.iter().all(|w| seen.contains(w)),
+        "precondition: {seen:?}"
+    );
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Under every preset each letter, mark and arrow of a disabled widget is
 /// told from the enabled one's: by the theme's rule for `DISABLED`, by its
 /// opacity, or where it states neither (material-3, windows-11, macos) by
-/// `colors.disabled_text`.
+/// `colors.disabled_text`, but for a chosen part's label of its own colour
+/// (`a_disabled_chosen_part_keeps_only_a_label_of_its_own_colour`).
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
@@ -1621,10 +1730,19 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
                 });
                 let among = |colours: &[Hsla], c: Hsla| colours.iter().any(|x| same(*x, c));
                 let labels: Vec<Hsla> = inks.iter().map(|c| c.on).collect();
+                // A chosen part's label of its own colour on its own fill
+                // keeps it; the other labels beside it are told still.
+                let alone = case.widget == "list row";
+                let on_fill = chosen_parts(case.widget)
+                    .and_then(|chosen| own_fill(&r, chosen))
+                    .filter(|(label, unchosen)| unchosen.is_some_and(|c| c != *label))
+                    .filter(|_| alone || off.iter().any(|c| among(&dimmed, *c)))
+                    .map(|(label, _)| label);
                 let mut kept: Vec<String> = on
                     .iter()
                     .filter(|on| among(&off, **on) && !among(&dimmed, **on))
                     .filter(|on| !bar || among(&labels, **on))
+                    .filter(|on| !on_fill.is_some_and(|label| same(label, **on)))
                     .map(|on| hex(*on))
                     .collect();
                 kept.sort();
@@ -1640,7 +1758,9 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
 }
 
 /// The chosen row of a disabled side bar that is gpui-component's own keeps
-/// the letters of its accent, faded with it, not `muted_foreground` on it.
+/// the letters of its accent, faded with it, not `muted_foreground` on it;
+/// under a theme that fades nothing, only where they are of another colour
+/// than the other rows'.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut TestAppContext) {
@@ -1659,11 +1779,14 @@ fn a_disabled_stock_side_bars_chosen_row_keeps_its_accents_letters(cx: &mut Test
             faded += usize::from(opacity < 1.0);
             let window =
                 window_with_preset_resolved(cx, &r, Box::new(|_, _| div().into_any_element()));
-            let accent = window.update(|_, cx| cx.theme().sidebar_accent_foreground);
-            let want = if opacity < 1.0 {
-                accent.opacity(opacity)
-            } else {
+            let (accent, idle) = window.update(|_, cx| {
+                let t = cx.theme();
+                (t.sidebar_accent_foreground, t.sidebar_foreground)
+            });
+            let want = if opacity >= 1.0 && accent == idle {
                 crate::hsla(r.colors.disabled_text)
+            } else {
+                accent.opacity(opacity)
             };
             let ink = shown(&drawn(cx, &r, draw, true), Kind::Ink);
             assert_eq!(ink, [hex(want)], "{preset:?} {:?}", ctx.scheme);

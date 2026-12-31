@@ -286,7 +286,7 @@ impl TabLook {
         let dim = Dim::of(r);
         let tab_at = |at| dim.part(at, |s| t.tab(s));
         let line_at = |at| dim.part(at, |s| t.indicator(s));
-        let label_at = |at| dim.text(at, |s| t.label(s));
+        let label_at = |at| tab_label(r, at);
         let tab = tab_at(state);
         let selected = tab_at(chosen);
         let line = line_at(chosen);
@@ -504,6 +504,16 @@ fn hover_label(
             "tab.label(SELECTED).color",
         ),
     }
+}
+
+/// `tab.label` at `state`, as a disabled tab is dimmed ([`Dim::on`]).
+fn tab_label(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> native_theme::TextStyle {
+    let t = &r.tab;
+    let dim = Dim::of(r).on(state, |s| t.tab(s), |s| t.label(s).color);
+    dim.text(state, |s| t.label(s))
 }
 
 /// The selected tab's fill and the line all round it at `chosen`, its state

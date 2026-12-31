@@ -16,7 +16,8 @@ use crate::icons::OwnColours;
 /// its line. A state without `DISABLED` is the theme's own answer, and no
 /// other look is asked for. A label neither dims, the theme stating it no
 /// disabled colour and no opacity, takes the theme's disabled text's colour
-/// ([`Dim::label`]).
+/// ([`Dim::label`]), but a chosen part's of another colour on a fill of its
+/// own ([`Dim::on`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Dim {
     opacity: Option<f32>,
@@ -39,6 +40,38 @@ impl Dim {
     /// Of a widget with no `disabled_opacity` of its own: by the theme's.
     pub(super) fn of(r: &ResolvedTheme) -> Self {
         Self::by(r, Some(r.colors.disabled_opacity))
+    }
+
+    /// This for the label, lettered in `letters` at a state, of `part` at
+    /// `state`. The theme's disabled text's colour is the resting label's
+    /// disabled form, made for the plain ground: a chosen part (`SELECTED`,
+    /// `CHECKED`) with a fill of its own whose label has another colour than
+    /// the unchosen one's keeps that colour.
+    pub(super) fn on<C: PartialEq>(
+        mut self,
+        state: WidgetState,
+        part: impl Fn(WidgetState) -> PartStyle,
+        letters: impl Fn(WidgetState) -> C,
+    ) -> Self {
+        let chosen = WidgetState::SELECTED | WidgetState::CHECKED;
+        if self.text.is_some() && state.contains(WidgetState::DISABLED) && state.intersects(chosen)
+        {
+            let fill = |state| {
+                let part = part(state);
+                let fill = part.fill.fallback_color();
+                fill.filter(|fill| part.stated.contains(PartStated::FILL) && fill.a > 0.0)
+            };
+            let own = fill(state);
+            let resting =
+                state.difference(WidgetState::DISABLED | WidgetState::HOVER | WidgetState::PRESSED);
+            if own.is_some()
+                && own != fill(state.difference(chosen))
+                && letters(resting) != letters(resting.difference(chosen))
+            {
+                self.text = None;
+            }
+        }
+        self
     }
 
     /// The opacity at `state`, for what no stated colour reaches: a picture,

@@ -1365,8 +1365,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component's disabled parts take no hover. A label the theme gives no
   `DISABLED` colour of its own and no `colors.disabled_opacity` below 1 (the
   tabs, side bar items, table headers and expander titles of `material-3`,
-  `windows-11` and the macOS presets) takes `colors.disabled_text`, and so
-  does a drop-down's arrow whose colour the theme leaves unstated. `Sidebar`, `TabBar`,
+  `windows-11` and the macOS presets) takes `colors.disabled_text`, and so does a
+  drop-down's arrow whose colour the theme leaves unstated; a chosen part (an
+  item, a segment, a tab) with a fill of its own and a label of another colour
+  than the unchosen one's keeps that colour. `Sidebar`, `TabBar`,
   `Expander`, `ScrollBar`, `ScrollBars`, `scroll_area`, `ViewFrame` and
   `TableParts` take `disabled`, a `MenuBar` `disabled` and `set_disabled` (its
   fill and every title, and no menu opens); a `ListRow` takes `view_disabled` for that and

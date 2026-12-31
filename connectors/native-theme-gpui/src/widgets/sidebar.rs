@@ -338,7 +338,8 @@ enum UpstreamSection {
 /// and `SidebarMenuItem` draw undimmed and take no colour for, at that
 /// opacity, its other labels in the grey `SidebarMenuItem` gives a disabled
 /// one; under one that dims by its colours every label in the theme's
-/// disabled text's colour ([`Dim::own_label`]).
+/// disabled text's colour ([`Dim::own_label`]), but the chosen item's where
+/// it has another colour than the others ([`Dim::on`]).
 #[derive(Clone)]
 struct FadedSection {
     label: Option<SharedString>,
@@ -358,7 +359,12 @@ impl FadedSection {
         let t = cx.theme();
         let off = WidgetState::DISABLED;
         let opacity = self.dim.at(off);
-        let chosen = self.dim.own_label(off, t.sidebar_accent_foreground);
+        // On its own fill, in its own colour or the others' ([`Dim::on`]).
+        let chosen = if t.sidebar_accent_foreground == t.sidebar_foreground {
+            self.dim.own_label(off, t.sidebar_accent_foreground)
+        } else {
+            colour_at(t.sidebar_accent_foreground, opacity)
+        };
         let idle = match opacity {
             Some(_) => t.muted_foreground,
             None => self.dim.own_label(off, t.muted_foreground),
@@ -642,7 +648,8 @@ impl ItemLook {
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
         let colour = |at| {
-            let label = Dim::of(r).label(at, |at| s.item_label(at));
+            let dim = Dim::of(r).on(at, |at| s.item(at), |at| s.item_label(at).color);
+            let label = dim.label(at, |at| s.item_label(at));
             crate::text_color(&label, "sidebar.item_label.color")
         };
         let style = s.item_icon(state);

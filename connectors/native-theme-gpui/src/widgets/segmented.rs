@@ -361,7 +361,19 @@ impl RenderOnce for SegmentedControl {
                     with_corners(part, corners)
                 };
                 let part = |s: WidgetState| dim.part(s, stated);
-                let label = |s: WidgetState| dim.text(s, |s| r.segmented_control.label(s));
+                let own_text = |s: WidgetState| {
+                    if s.contains(WidgetState::SELECTED) {
+                        look.selected_text.unwrap_or(t.tab_active_foreground)
+                    } else {
+                        look.text.unwrap_or(t.tab_foreground)
+                    }
+                };
+                let letters = |s: WidgetState| {
+                    let label = r.segmented_control.label(s);
+                    crate::text_color_of(&label).unwrap_or(own_text(s))
+                };
+                let dimmed = |s: WidgetState| dim.on(s, stated, letters);
+                let label = |s: WidgetState| dimmed(s).text(s, |s| r.segmented_control.label(s));
                 // Under Qt's buttons a disabled segment answers the pointer
                 // as they do; elsewhere not, as gpui-component's disabled tab.
                 let parts = if state.contains(WidgetState::DISABLED) && !qt {
@@ -371,18 +383,13 @@ impl RenderOnce for SegmentedControl {
                 };
                 let held = FrameParts::held(state, part);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
-                let selected_or = |own: Option<Hsla>, upstream: Hsla| {
-                    dim.own_label(state, own.unwrap_or(upstream))
-                };
-                let text = crate::text_color_of(&label(state)).unwrap_or(
-                    if state.contains(WidgetState::SELECTED) {
-                        selected_or(look.selected_text, t.tab_active_foreground)
-                    } else {
-                        selected_or(look.text, t.tab_foreground)
-                    },
-                );
+                let own_label = |own: Hsla| dimmed(state).own_label(state, own);
+                let text =
+                    crate::text_color_of(&label(state)).unwrap_or(own_label(own_text(state)));
                 let hover_text = crate::state_text_color_of(&label(state | WidgetState::HOVER))
-                    .unwrap_or(selected_or(look.hover_text, t.tab_active_foreground));
+                    .unwrap_or(own_label(
+                        look.hover_text.unwrap_or(t.tab_active_foreground),
+                    ));
                 Drawn {
                     parts,
                     held,
