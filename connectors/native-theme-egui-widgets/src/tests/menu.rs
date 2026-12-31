@@ -2387,6 +2387,82 @@ fn three_items_the_last_checkable_share_one_text_column() {
     );
 }
 
+/// egui's own check mark of a pass, relative to the middle of the smallest box drawn round its
+/// middle, and that box, relative too.
+fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
+    let tick = flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Path(p) if p.points.len() == 3 && !p.closed => {
+            Some(egui::Rect::from_points(&p.points))
+        }
+        _ => None,
+    })?;
+    let area = |rect: &egui::Rect| rect.area();
+    let around = boxes(out)
+        .into_iter()
+        .map(|s| s.rect)
+        .filter(|rect| rect.contains(tick.center()) && rect.width() == rect.height())
+        .min_by(|a, b| area(a).total_cmp(&area(b)))?;
+    let by = -around.center().to_vec2();
+    Some((tick.translate(by), around.translate(by)))
+}
+
+/// Over every preset, light, egui's own check mark, where the theme states no `marks.check`, is
+/// in a checked item's box and in a [`CheckRow`](crate::list::CheckRow)'s the one of the
+/// [`CheckBox`](crate::check_box::CheckBox): as large, as far from the box's middle, and inside
+/// the box; and a chosen item's dot is a [`RadioButton`](crate::radio_button::RadioButton)'s.
+#[test]
+fn an_items_own_mark_is_its_check_boxs() -> TestResult {
+    type Add<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Response;
+    let in_menu = |ui: &mut egui::Ui, item: Item<'_>| {
+        let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal);
+        if let Some(style) = style {
+            style.apply(ui.style_mut());
+        }
+        ui.add(item)
+    };
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.marks.check = None);
+        let shown = |add: Add<'_>| {
+            let ctx = installed_still(&theme);
+            let _ = response(&ctx, at(0.0), add);
+            response(&ctx, at(0.1), add).0
+        };
+        let tick = |what: &str, add: Add<'_>| {
+            own_tick(&shown(add)).ok_or_else(|| format!("{preset:?}: no mark in {what}"))
+        };
+        let (want, want_box) = tick("the check box", &|ui| {
+            ui.add(crate::check_box::CheckBox::new(&mut true, "Wrap"))
+        })?;
+        assert!(want_box.contains_rect(want), "{preset:?}: {want:?}");
+        // the box is drawn on whole pixels, the mark where the layout puts it
+        let near = |a: egui::Rect, b: egui::Rect| {
+            let off = (a.center() - b.center()).abs();
+            (a.size() - b.size()).length() < 0.01 && off.max_elem() <= 0.51
+        };
+        let item = tick("the item", &|ui| {
+            in_menu(ui, Item::new("Wrap").checked(true))
+        })?;
+        let row = tick("the row", &|ui| {
+            ui.add(crate::list::CheckRow::new(&mut true, "Wrap"))
+        })?;
+        for (what, (mark, around)) in [("item", item), ("row", row)] {
+            assert!(near(mark, want), "{preset:?}, {what}: {mark:?}, {want:?}");
+            assert!(around.contains_rect(mark), "{preset:?}, {what}: {mark:?}");
+        }
+
+        let dot = |what: &str, add: Add<'_>| {
+            let dot = circles(&shown(add)).last().map(|circle| circle.radius);
+            dot.ok_or_else(|| format!("{preset:?}: no dot in {what}"))
+        };
+        let want = dot("the radio button", &|ui| {
+            ui.add(crate::radio_button::RadioButton::new(true, "One"))
+        })?;
+        let item = dot("the item", &|ui| in_menu(ui, Item::new("One").chosen(true)))?;
+        assert!((item - want).abs() < 0.01, "{preset:?}: {item}, {want}");
+    }
+    Ok(())
+}
+
 /// The separator is `menu.separator`'s line, its margin above and below.
 #[test]
 fn the_separator_is_the_themes_line() {

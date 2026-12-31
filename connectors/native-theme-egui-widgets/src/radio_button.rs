@@ -16,7 +16,7 @@ use crate::{focus_line, keys, look, reads, scope, text};
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
 /// square (`egui/src/style.rs:477-478`): the divisor, egui's own.
-const EGUI_DOT_DIVISOR: f32 = 3.0;
+pub(crate) const EGUI_DOT_DIVISOR: f32 = 3.0;
 
 /// A radio button: egui's own in the `Role::Radio` scope, its circle and dot
 /// changing between its states as the theme states.

@@ -20,11 +20,15 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
     PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
+use native_theme_egui::{
+    Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup, role_modifier,
+    stroke_color_over,
+};
 
 use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
+use crate::radio_button::EGUI_DOT_DIVISOR;
 use crate::{look, marks, reads, scope, text};
 
 mod current;
@@ -1384,6 +1388,16 @@ pub(crate) fn paint_check_box(
     .paint(ui, r, rect);
 }
 
+/// The side of the square egui draws its own mark of `role`'s indicator in, a check box's or a
+/// radio button's: their scope's `icon_width_inner`, not the menu's.
+fn inner_width(ui: &egui::Ui, role: Role) -> f32 {
+    let mut style = (**ui.style()).clone();
+    if let Some(own) = role_modifier(ui, role, RoleVariant::Normal) {
+        own.apply(&mut style);
+    }
+    style.spacing.icon_width_inner
+}
+
 /// The indicator of a checkable item in the item's state `q`.
 struct Indicator {
     check: Check,
@@ -1414,7 +1428,8 @@ impl Indicator {
     }
 
     /// The check mark in the box `rect`: `marks.check` in a square of `checkbox.checkmark(q)`'s
-    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`).
+    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`) as wide as
+    /// a check box's under this theme ([`inner_width`]).
     fn mark(&self, ui: &egui::Ui, r: &ResolvedTheme, rect: egui::Rect) {
         let icon = r.checkbox.checkmark(self.query());
         let own = ui.visuals().widgets.inactive.fg_stroke;
@@ -1428,12 +1443,13 @@ impl Indicator {
         let shape = theirs
             .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
             .unwrap_or_else(|| {
-                let (_, small) = ui.spacing().icon_rectangles(rect);
+                let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
+                let small = egui::Rect::from_center_size(rect.center(), side);
                 egui::Shape::line(
                     vec![
-                        egui::pos2(small.left(), small.center().y),
-                        egui::pos2(small.center().x, small.bottom()),
-                        egui::pos2(small.right(), small.top()),
+                        small.left_center(),
+                        small.center_bottom(),
+                        small.right_top(),
                     ],
                     stroke,
                 )
@@ -1483,11 +1499,11 @@ impl Indicator {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
                         .unwrap_or(own.fg_stroke.color);
-                    let side = box_side(&dot).unwrap_or_else(|| {
-                        let (_, small) = ui.spacing().icon_rectangles(rect);
-                        small.width()
-                    });
-                    painter.circle_filled(rect.center(), 0.5 * side, color);
+                    let radius = match box_side(&dot) {
+                        Some(side) => 0.5 * side,
+                        None => inner_width(ui, Role::Radio) / EGUI_DOT_DIVISOR,
+                    };
+                    painter.circle_filled(rect.center(), radius, color);
                 }
             }
         }
