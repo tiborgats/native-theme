@@ -565,7 +565,7 @@ and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 | release | fixes | specification | plan | status |
 |---|---|---|---|---|
 | **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/archive/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/archive/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/archive/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/archive/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/archive/todo_v0.8.3_kde-plan.md) | delivered (above) |
-| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next; looked through again once 0.8.3 is out, then shown for approval |
+| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next; checked against the released 0.8.3, waits for approval |
 | **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned; looked through again once 0.8.4 is out |
 
 Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0.8.2 has.
@@ -581,9 +581,7 @@ Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0
 - The errors 0.8.3's reviews found that 0.8.2 already had, and the gpui connector's selection modes and
   tab drag as KDE's (written during 0.8.3, not yet compiled), each a `[error 0.8.4]` entry of
   [`docs/todo.md`](docs/todo.md).
-- GPUI Kit 1.1.0's new widgets and variants themed and shown in the gpui showcase.
-- native-theme on zbus 6, whose 6.9.0 is the patched release for RUSTSEC-2026-0724 (0.8.3 accepts the
-  advisory with its reason).
+- GPUI Kit 1.2.0, its new widgets and variants and 1.1.0's themed and shown in the gpui showcase.
 
 ### v0.8.5 — iOS and Android
 

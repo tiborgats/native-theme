@@ -1,0 +1,166 @@
+# macOS: what the measurements change in 0.8.4
+
+Compared on 2026-12-31 with the release 0.8.3. A row R corrects the row or the sentence it names and beats it; a
+row A answers a question of the [specification](../../todo_v0.8.4_desktops-spec.md) of 2026-12-14; a row O is open.
+The section numbers (§) in these tables are that specification's as it stood then. What was left to
+decide is decided in today's specification. The measured rows themselves: [macos-rows.md](macos-rows.md).
+
+Written 2026-12-31 against release 0.8.3 (tag v0.8.3, 10dde1d9a). Nothing was built or run.
+
+Short names. M = `macos-monterey` (12 to 15, measured on 15.8), T = `macos-tahoe` (26, measured on 26.7). L / D = light / dark.
+RT = Reduce Transparency, RM = Reduce Motion, IC = Increase Contrast, FKA = Full Keyboard Access. "FM n" = row n of the fact
+file `macos.md`. "bn" = backlog entry n, "Ln" = limits entry n. Row ids: `MAC-n.m` in `rows.md`; `MAC-CTL`, `MAC-CTC`,
+`F2D`, `EVENTS`, `F2F`, `F2I`, `MENUS`, `TEXT`, `TEXTC`, `MAC-RDS`, `RUNA`, `F2W` in the `f2-*-rows.md` files.
+"October run" = os-probe run 40348854007 (2026-10-26) under `docs/evidence/os-probe/`.
+
+All December rows are at scale 1 unless the row says 2x. The runners have RT and RM on by default, except where a pass turned them off.
+
+## 1. REFUTED
+
+| item | state | evidence (row id and value) | what the spec has to say instead |
+|---|---|---|---|
+| R1. §6 "`macos-tahoe`'s large radius is stated once: 17, or 16 with the continuous curve"; §1 row macOS 48 (popover and dialog take the window's radius) on T; FM 49 | REFUTED | T, light, as circles: window plain, expanded, tab group 16.5 to 17.0; compact 20.5 to 21.0; unified 26.5 to 27.25 (F2W-6.2, MAC-43.2). Alert 26.0 to 26.25 (F2D-4.4), sheet 26.25 to 26.75 (MAC-18.8), popover 20.5 to 21.0 (MAC-18.9), menu 12.0 to 12.75 (MENUS-1.3) | T needs its own corners for `window.frame`, `dialog.panel`, `popover.panel` and `menu.panel`. `corner_radius_lg` stays the plain window's. Which toolbar style the one window radius stands for has to be named. The D fits come out 1 to 2 larger because of the 1 px dark outline outside the body (MAC-43.2): state the L radius for both |
+| R2. The focus ring's width. `platform-facts.md` §2.1.5 and both presets state 3; no FM row, no unit | REFUTED | 4 px, 3 outside and 1 inside, on every ringed control, 15 and 26, L and D (MAC-3.1, F2F-3.3). Offset -1 confirmed | `focus_ring.stroke.width` 4 in both presets (M1), drawn by K3. L91 (E1) then loses its macOS half: field and general ring are both 4 |
+| R3. §5 "the status colours' text becomes white, if RM3 confirms it on a destructive button" (b1005) | REFUTED | A destructive button letters in red: #ff3b30 (15 L), #ff383c (26 L), #f01e14 (D, both). On 15 its bezel is Cancel's; 26 tints it, #fbc9ca / #c69495 (L) and #865657 / #4b1c1d (D), over white / black. It has no Return key (MAC-27.1) | The spec's own other branch: the four `foreground`s are unstated and hold the named default `StatusForeground`. The destructive button's label colour and 26's bezel are new facts; no unit holds them |
+| R4. §2.2 `progress_bar.indeterminate_stripes` "run RM6" | REFUTED | No stripes. 15: one segment of 38 to 53 px slides from end to end and back, squeezed to 6 px at each end, about 1.33 s each way, period about 2.67 s. 26: the fill grows from one end and shrinks into the other, period about 1.90 s (MAC-49.1, MAC-CTL-9.5) | macOS leaves `indeterminate_stripes` unstated and states `indeterminate_period_ms` 2670 (M), 1900 (T). The model has no field for the motion's form: §2.1 needs one (two forms), or the limit is written down |
+| R5. §2.2 `dialog.entrance_distance`, `entrance_transition` | REFUTED (the distance) | No slide on either. 15: a fade in place, in 150 to 200 ms, out 217 to 300. 26: fade and scale about the centre, from 0.84 to 0.91 over a peak of 1.01 to 1.02 to 1.0, at rest after 184 to 216 ms; out to 0.92 to 0.95. The overshoot rules out every named curve. With RM on: one frame each way (MAC-28.1 to 28.3, 37.1 to 37.3) | `entrance_distance` unstated. M `DialogEntranceStyle::Fade`, T `ScaleFade`, both none under RM. T's curve is a spring or keyed; its parameters are not fitted (too few frames), so it is OPEN in K5 |
+| R6. §2.1 `spinner.timing`: "`Timing::Steps(n)` says that the wheel jumps from spoke to spoke" | REFUTED for macOS | A new drawing every 33.3 ms, repeating after 800 ms (MAC-33.4). By arithmetic that is about 24 drawings a turn for 8 fins (FM 19), so three per fin | Drop "jumps from spoke to spoke" for macOS. `spinner.period_ms` exists already and takes 800. Whether `spinner.timing` is still needed at all depends on the other platforms |
+| R7. §2.2 `timings` cell: "macOS 32 has a first reading (8 and 17 ms, 300 ms after the last tip)" | REFUTED | The first tip was still on screen (MAC-5.2). A return after 100 or 300 ms keeps the tip; after 600 ms or more the full delay runs again, 1508 to 1575 ms. The tip lingers at least 1022 ms (15: gone at 1269; 26: still up at 1501) (EVENTS-1.3) | macOS has no short reshow delay. Strike "8 and 17 ms". The cut-off lies between 300 and 600 ms (not settled) |
+| R8. The presets' dialog width 320, height 140 to 600; FM 88 (NO SOURCE, unstate) | REFUTED (320) | An alert is 260 wide in every case, 262 with 26's suppression box; heights 176 to 378 (MAC-2.1, F2D-1). No greatest width was reached | Least width 260. 560, 140 and 600 keep no source: unstated |
+| R9. FM 89: "20 as the guess" all round (M) | REFUTED (sides, bottom) | Top 20, sides 16, bottom 16; icon to message 20 (15) / 16 (26); message to informative 10; text to buttons 16. The same on 26 (F2D-2.3) | M and T: panel padding top 20, sides and bottom 16. `header_padding` and `footer_padding` come from the same row |
+| R10. FM 90: button gap 12 | REFUTED | 8 side by side; stacked 6, and 16 before Cancel on 15 (F2D-2.4) | `dialog.button_gap` 8 in both presets. The stacked gap has no field |
+| R11. FM 69, 70: "better Firefox's opaque #dddddd / the window's background" | REFUTED | RT off: 15 L #d9d9d9 at 0.90, D #292929 at 0.82; 26 L #e0e0e0 to #dadada at 0.90 to 0.91, ink #3f3f3f; 26 D #2b2b2b / #292929 at 0.82 to 0.86, ink #ededed (MAC-31.1) | State these fills. The opaque RT-on fill was not solved: OPEN |
+| R12. FM 71: greatest tooltip width 300 | REFUTED | The text wraps at 247 pt or a little more (under one "a " advance more); panels 253 to 263 wide (MAC-42.1; supersedes MAC-31.2 "still open") | The greatest text width is about 247; `MaxSize` 300 goes. With R8 to R10 this answers b4421 |
+| R13. FM 13: disabled field on M "leave unstated"; the stated D #2d2d2d80 | REFUTED | 15 L #ffffff80, D #ffffff06, text #999999a0 in L (MAC-CTL-4.1) | M states L #ffffff80 (stands), D #ffffff06. The edge halves too |
+| R14. §2.2 `sidebar.width`; FM 116 | REFUTED (one width) | Least 140, no greatest, preferred fraction 0.15 of the window (MAC-RDS-5.3) | macOS has no fixed width; `sidebar.width` stays unstated unless the model gets a least width and a fraction (K6 decides) |
+| R15. §2.2 `combo_box.list`: "a pop-up's list is a menu" | REFUTED for `NSComboBox` | True for `NSPopUpButton`: a menu as wide as the button, the selected row over it (MENUS-5.1). `NSComboBox` opens a list of its own: rows of 18, 5 visible, spacing 17 x 0 (MENUS-5.2); fill as a menu's; bottom radius 9.5 (15) / 11.5 (26) (MAC-40.1, 40.2) | Say which control the model's `combo_box` is on macOS (the presets' field values are the pop-up's). The editable box's list is a second set of values |
+| R16. FM 111 (M height 38, CHOICE); the preset's `toolbar_bar_height` 38 | REFUTED as the default | 38 is the unified compact style alone. 15: plain 28, unified 52, expanded 56. 26: plain 32, unified 52 (66 with labels), compact 40, expanded 68 (F2W-1.1, 1.2, MAC-6.2, 43.3) | State the default (unified) bar: 52 with the title bar in it, both presets; 28 under a title bar (expanded, 15), 36 by arithmetic on 26 (68 less 32) |
+| R17. §5 "Whether a machine with 12 or 13 (or 14) can be had is looked up with the runs" | REFUTED as a run | GitHub lists macOS 15, 26 and Xcode 27 only (MAC-15.1). The one way named is a VM on a Mac (MAC-15.2, 35.4) | "No runner has 12, 13 or 14. They stay `[unknown]`; the README says measured on 14 and 15" |
+| R18. FM 81 `menu.icon_text_gap` 4: two sources disagree | REFUTED or confirmed, not decided | By ink MENUS-4.3 refutes 4 on 15 (7 to 9 less the side bearing). By frames MAC-46.1 has image x 14 to 31 and label x 35 on 15, image 16 to 30 and label 34 on 26: 4 on both (arithmetic on its frames) | Take the frames: the gap stays 4. `menu.icon` size is 16 on 15 and 14 on 26 (T states 16: wrong) |
+| R19. L97 (F1): "the underline of text being composed" | REFUTED for macOS | AppKit draws no underline. It fills the text's box: #ffeda6 (L), #8e7a14 (15 D), #8e7a0f (26 D) (TEXT-3.1) | macOS has no composition underline. The background needs a field of its own, or the limit is written down |
+| R20. §5 (M3) "A preset that finds no entry for its level takes from the normal one the accent and the selection" | REFUTED as a picture of macOS | Under IC AppKit itself reports another accent: `controlAccentColor` #0040dd / #1774da against #007aff, selection the same two colours against #0064e1 / #0059d1, focus ring #0022af / #469af5 opaque against #0067f47f / #1aa9ff7f (October run, 15 and 26). Drawn on 26: #003bca / #297fdd (MAC-CTC-3.5) | The `Increased` rules of both presets state their own accent, selection and ring. The fallback to the normal accent may only serve an accent the application gives |
+
+## 2. Errors without a place
+
+The rows E1 to E22 of [macos.md](../macos.md), section *Measured in December 2026*.
+
+## 3. OPEN
+
+"Visible" says whether a user of the preset would see the missing part.
+
+| item | state | evidence | what the spec has to say instead |
+|---|---|---|---|
+| O1. RM7, the accents: §5's fit within 2 of 255 (FM 35, 40; b5821, b5863, L189 to L191, L201) | OPEN, visible | Only blue and red were ever read (October run; runs 45345116763, 45456990497, 45663039135). No December row has another accent or a highlight colour. The menu highlight under another accent is not read either (MENUS-3.1) | The criterion stands and cannot be met or refuted with two accents. RM7 is still the run M2 waits for; add an open menu and the default button to its specimens |
+| O2. RM8, differentiate without colour; toolbar button shapes; bold text (b5923, L105, L194) | OPEN, visible only with the setting on | No pass turns any of them on | RM8 keeps these three alone |
+| O3. RM9 (b322, b331, b1041, b4847, b5947) | OPEN | Not run. No runner shows the system's windows at scale 2 (MAC-35.1), so the 2x parts need a Mac | Split it: what a runner can do (live changes, the version without the feature), and what needs a Mac (2x) |
+| O4. RM10, macOS 27 (b858, M4) | OPEN, visible | No December pass used `xcode-27`. See section 6 | RM10 repeats the December passes on 27: window, menus, dialogs, events, focus-rings, motion, controls-more, their contrast and RT variants |
+| O5. §6, the continuous corner's formula (FM 2, 49) | OPEN, visible | Captures of 26 exist (F2W-6, MAC-18, MENUS-1, MAC-RDS-2.1 at 2x). Circle fits leave rms 0.3 to 1.0. No formula was fitted | It is a fit on existing captures, no run. It comes before P1, E1, I1 |
+| O6. The shadows' layers: menu, window, popover, sheet, tooltip (K4; b5936; FM 25 to 27; L196; §1 row macOS 27) | OPEN, visible | The profiles are measured: menu MENUS-1.4; window MAC-43.1 (alpha at 2, 16, 32 px; reach 30 to 33 above, 66 to 72 below, 46 to 54 at the sides); tooltip MAC-31.1; popover and sheet MAC-18. No blur, offset or spread was fitted. The controls' shadows have only older captures | K4's fit can start now; it waits for no run. The valid layers are run A's (51930202540, 51934081229, 51936668253), run C's (52053201519) and 51695951352, 51709888734, 51712932105. The menu and dialog layers of run 51667813609 (contrast, RM off) lack the white backdrop: do not use them |
+| O7. §2.2 `marks.check`, `marks.arrow` points; `SpinnerSpokes` opacities; `segmented_control.segment_gap` | OPEN, visible | Sizes known: menu check 9 wide (MENUS-4.2), submenu chevron 6 x 9, sort chevron 7 x 4, fin 3.8 x 9.5 of 32 (FM 19). Points and opacities not read. No row names a gap between segments | Read them from the 2x renders in the October run, the gap from the K captures; no new run |
+| O8. Curves: 26's sheet spring, 26's switch, check mark, menu fade, focus ring | OPEN, visible in motion only | MAC-37.2, 38.2, 38.3, RUNA-3.3: durations bounded, curves not settled | K5 states the durations; a curve without a fit stays unstated |
+| O9. RM1's rest: a pressed segment's sides (L199), a pressed slider's fill on 15 (L193), the toolbar button over two backgrounds (L195) | OPEN, visible | No row found for L193 and L199. For L195 only one background: 26's rim is 2 px #ffffff (L), 1 px #2f2f2f (D) at rest (MAC-17.5) | These three stay in RM1; the rest of RM1 is done |
+| O10. The tooltip with RT on: opaque fill | OPEN, visible with RT on | MAC-31.1 is RT off alone | Add to RM4 |
+| O11. The menu section heading's colour and font | OPEN, visible | The heading exists; label not read (MAC-23.1) | Read from the capture of run 52053201519 |
+| O12. The blur of 26's and 15's translucent panels (`MaterialSpec`) | OPEN | MAC-29.1, 39.1: the stripes are blurred nearly away; no radius | The materials' blur stays unstated or `[unknown]` |
+| O13. §2.2 `dialog.button_icons`, `message`, `badge` for AppKit | OPEN | No row. A menu item's badge is a capsule, not measured (MENUS-4.10) | F1 answers from Apple's pages |
+| O14. Find bar's steady highlight; trackpad overscroll; double-click distance; radius per size on 15 | OPEN | MAC-47.2 (needs approval for a call that acts), MAC-35.3, 35.2, 44.3 | Named as `[unknown]` with the reason |
+| O15. IC on the checked box and radio's marks, the progress fill, the tooltip, the window | OPEN, visible under IC | The "not measured" columns of MAC-CTC-3.3, 4.3; no contrast pass of tooltip or window found | F2's contrast rows name them as missing |
+| O16. FM 29's rule for the desktop tint | OPEN | One other picture only (MAC-41.1) | See A5: state the untinted fill, no rule |
+
+## 4. ANSWERED
+
+| item | state | evidence | what the spec has to say instead |
+|---|---|---|---|
+| A1. §1 row macOS 34 (RM1; b1571) | ANSWERED | Pressed, not checked, 15: fill #d2d2d2 / #4e4e4e, icon #3c3c3c / #e5e5e5; 26: fill #e6e6e6 / #484848 (MAC-34.1, which gives no icon value for 26) | The row gets the verdict UNSTATED with these values. The fills are what the presets state |
+| A2. §1 row macOS 48, on 15 | ANSWERED | Alert 9.25, sheet 9.75, popover 9.25, window 9.75 to 10 (F2D-4, MAC-18.3, 18.4, 43.2) | M keeps 10 for all three. Its menu is 5.0 to 5.5. T: see R1 |
+| A3. §2.2 `marks.mixed` | ANSWERED | 15: 8.5 x 2; 26: 6 x 2, round ends; centred; white, #dce8fa in 15 D (MAC-10, MAC-RDS-3.1, 3.2) | Value named; `Lines` with `round_ends` says it |
+| A4. §2.2 `menu.submenu_arrow`, `check_column`, `submenu_offset`, `section_label` | ANSWERED | Chevron 6 x 9 in the label's colour (MENUS-4.4). A check column adds 8 (15) / 6 (26) (4.2). The submenu overlaps by 5, first items level (4.5). A heading exists (MAC-23.1) | Values named; L71 and b2600 get the overlap 5 |
+| A5. FM 29 and b877: the window's fill, another wallpaper | ANSWERED | A yellow desktop picture tints 15 by up to 16 (L) and 26 (D) levels, 26 D by 25 to 26, 26 L not at all; RT off (MAC-41.1). RT on: content #f6f6f6 / #282828 on 15 (MAC-25.1) | The tint is the desktop's and is not stated. C2 still chooses between the reported #ececec and the drawn #f6f6f6 |
+| A6. §2.2 `spinner.room`, period | ANSWERED | No room beyond the 32 px frame (MAC-33.5); period 800 ms (MAC-33.4) | `room` unstated; `period_ms` 800 |
+| A7. §2.2 `dialog.placement`, `header_padding`, `footer_padding` | ANSWERED | A sheet is centred in its parent, 15 and 26 (MAC-18.1, 18.6). Paddings: R9 | `DialogPlacement::Centered` |
+| A8. §2.2 `layout.overscroll`, `scroll_edge_fade`, `scroll_chaining` (RM5; L43, L96, b4741) | ANSWERED | Elasticity automatic (MAC-RDS-5.2). No fade below the bar; under 26's toolbar the content shows blurred (MAC-34.3). A wheel line at an inner area's end does not move the outer one (F2I-8.3) | `overscroll` true; `scroll_edge_fade` false; `scroll_chaining` false. The wheel line is posted; a trackpad was not tested |
+| A9. §2.2 `transition` of menu and popover panels | ANSWERED (durations) | Menu close: a fade of 200 to 240 ms (MAC-23.3; RUNA-2.1 saw none with the window poll). Popover with RM off: grows from the arrow's tip with a fade, alpha 1 by 200 to 227 ms, overshoot, at rest near 500 ms; RM on: 15 fades in 188 to 292 ms, 26 at once (F2D-5.1 to 5.4) | Exit fade for menus. The popover's zoom from its arrow has no style in the model |
+| A10. §2.2 `motion_tokens`, `transition` of parts (RM6; b3815, b5858) | ANSWERED in part | Default 250 ms, five named curves, no tokens named fast or emphasized (MAC-4). 15's switch: the default curve or ease-out, 200 to 338 ms (MAC-38.1). A segment does not slide (MAC-33.3) | One default transition; no tokens. The rest is O8 |
+| A11. §2.2 `toolbar.button_takes_focus` (b2214) | ANSWERED | Only with FKA (MAC-30.1) | It follows a setting, so it is not one value: E19 |
+| A12. §2.2 `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` (b2530) | ANSWERED | Both off (MAC-34.2); an up-pointing 7 x 4 chevron (MAC-CTL-11.4) | `false`, `false`, `true` |
+| A13. §2.2 `timings`, `tooltip.glides` (RM4; FM 32; b2540, L175) | ANSWERED | First show 1504 to 1591 ms (EVENTS-1.1). No hide within 30 s (1.2). The same panel moves to the neighbour in 339 / 327 ms (1.4). It stands 19 below the cursor, at its x (2.1) | Show 1500 to 1600 stands; `glides` true; no greatest duration. Linger: R7 |
+| A14. §2.2 `colors.find_highlight` | ANSWERED | #ffff00, a plain rectangle, both schemes (MAC-47.1) | As the cell says, now measured |
+| A15. §2.2 `colors.spelling_error` (b2502) | ANSWERED | Ten dots of 3 px with 1 px gaps under "brwon"; #ff6c64 / #ff736b (L), #dc7b7b / #d37676 (D) (MAC-32.1) | The colour and the dotted form |
+| A16. §2.2 `group_box` (b829) | ANSWERED | 15: line #00000013 / #ffffff26, radius about 4.75; 26: no line, radius about 12; fill #00000008 / #ffffff08 (MAC-CTL-13, MAC-44.2) | Its values equal the presets' `card` (M 5, T 12) |
+| A17. §2.2 `tag`, `breadcrumb`; the calendar (b4148) | ANSWERED; the calendar in part | Token #b2d7ff / #2491ff56 (15), #b2dbff / #133e60 (26), 15 high, radius 4 (MAC-CTL-6.1). Path items in one grey with a chevron 3 wide (7.1). Graphical picker 139 x 148 (8.1; cells not read) | Values named |
+| A18. §2.2 and §5 `typography.rendering`, font smoothing (the default; the reader's part is not built) | ANSWERED | Greyscale, no subpixel order; `AppleFontSmoothing` absent by default (MAC-7) | Antialiasing greyscale. An absent key means unstated |
+| A19. §2.1 `CaretSpec::fade_ms` (about 120); FM 31; b1689 | ANSWERED | 100 to 133 ms each way; period 1000 to 1067 ms (MAC-22.1) | 120 stands, macOS now has its row |
+| A20. b2122, `FocusIndicator::timeout_ms`; where the ring goes (b558) | ANSWERED | No time-out within 10 s (MAC-30.2). Round the box alone, the radio's circle, the slider's knob, the selected segment (F2F-3.1, 3.2) | macOS states the ring on the indicator, thumb and segment; no time-out. b558 has no unit: K3 |
+| A21. §5 the contrast level: "F2 turns the readings into rows" (M3, L216) | ANSWERED for the most part | Controls MAC-CTC-1 to 5, text TEXTC-1, menus and dialogs RUNA-1, radii MAC-44.1. In short: a 1 px black line just outside and a lighter one inside; 26's glass nearly opaque; hover still nothing; corners unchanged | F2's work is done for these parts. The `NSColor` changes of the October run (82 on 26, 81 on 27) are readings, not rows |
+| A22. §5 table, reduced transparency; L138 | ANSWERED | Every panel turns opaque (MAC-23.5, 25.1, 26.1) | "Materials are opaque: M3 states both looks" instead of "may change" (E10) |
+| A23. RM1's small, mini and large controls (L215, b3183) | ANSWERED | Heights 13 / 16 / 20 / 28 for a push button on 15, 16 / 20 / 24 / 28 on 26 (MAC-RDS-1, 45.1). On 26 the radius follows the size: 4.125, 5.25, 6.125, 14 (MAC-RDS-2.1) | The data are there. Whether they enter 0.8.4 is a decision; radius per size on 15 is O14 |
+| A24. RM5: b812, FM 64, L230 | ANSWERED | Text area 5 at the sides, 0 above and below (TEXT-1.1). A link is underlined (TEXT-2.2). One colour fails, `scrubberTexturedBackgroundColor`, which the reader does not ask for (MAC-20.1) | Values named; L230 closes as no error |
+| A25. L197, L198; FM 21 to 24, 117 | ANSWERED | Overlay knob in a scroll 7 (15) / 6 (26) wide (MAC-CTL-10.1). Hovered colour 15 #6a6a6a at 0.875 / #f8f8f8 at 0.576, 26 #000000 at 0.522 / #ffffff at 0.569 (MAC-34.5). Legacy 8 / 11. Least length 20, stated 40 (10.3) | L198's value is 20 in both styles read |
+| A26. FM 12 | ANSWERED | 15 disabled pop-up #ffffff80 / #ffffff20 (MAC-CTL-3.1), stated #e8e8ed80 / #3a3a3c80 | Choice (b), the push button's |
+| A27. FM 28, FM 93 | ANSWERED | Icon view 64 (MAC-1.1); message bold 13 (F2D-3.1) | Both confirmed; source named |
+| A28. FM 30, 80, 81; b351, b2329 | ANSWERED | Highlight radius 3.75 to 4 (15), 6.75 to 7 (26), inset 5 (MENUS-3.1). Rows 22 / 24 (MENUS-2.1). Labels start 12 from the panel on 15, at 34 beside an icon on 26 (MAC-46.1) | Values named; T's row height 24 |
+| A29. FM 47, 68, tooltip | ANSWERED | Corners square (MAC-31.1). Padding 2 above and below on both (EVENTS-2.2) | Corners 0, padding 2, both presets |
+| A30. `popover.arrow` (b5549) | ANSWERED | Depth 12, base 28 (15); depth 10, base 24 to 25 (26) in L (MAC-18.5, 18.10) | K2 has its numbers |
+| A31. The room round a menu separator (exceptions 189) | ANSWERED | 11 high, line 1 px in the middle, 14 (15) / 16 (26) in from the sides (MENUS-4.8) | K6 has its numbers |
+| A32. L194, the ring of a titled toolbar button | ANSWERED (the value) | #0000000d / #ffffff0d at rest, 15 (MAC-17.2) | State it for titled buttons; what the button-shapes switch does is O2 |
+| A33. §1 rows macOS 73, 77, 95 | ANSWERED by `macos.md`, no new row | Tick 2 wide; grip 6 x 6 #0000001a / #ffffff1a; divider 12 (15) / 14 (26) high, #00000026 / #0000002a | Unchanged; each still needs its verdict WRONG or UNSTATED (F1) |
+
+## 5. BUILT
+
+| item | state | evidence | what the spec has to say instead |
+|---|---|---|---|
+| B1. §2.1 `checkbox.container`, `radio.container` | BUILT | In the model since 0.8.0 (`widgets.rs`) | Only their meaning is new |
+| B2. §2.1 `spinner.timing`, its period half | BUILT | `SpinnerWidget::period_ms` | Strike it, or say what it adds (R6) |
+| B3. §2.2, every field in the table's first column | BUILT, empty on macOS | The fields exist in 0.8.3; both presets leave them unstated | "The fields exist; F2's rows fill them" |
+| B4. FM 47's toolbar part | BUILT | `toolbar()` and `status_bar()` state no corners and no line | M1 leaves it out |
+| B5. The styles and curves K5 needs | BUILT | `DialogEntranceStyle::{Fade, ScaleFade}`, `Timing::{CubicBezier, Spring}` | No model work for 15's sheet, or for 26's once fitted |
+
+Not built, checked in the code: `spinner.spokes`, `SpinnerKind::Spokes`, `CaretSpec::fade_ms`, `FocusIndicator::timeout_ms`,
+`combo_box.arrow_area`, `splitter.grip`, `combo_box.chevron_shape`, `MarkShape::Filled`; `Preset::MacosGoldenGate`; a second contrast level
+in the macOS presets; the reader's contrast filing (it files under `Contrast::Normal`), its read of `AppleFontSmoothing` and of
+differentiate without colour, its conversion beyond sRGB. `RequiredValue` still has 0.8.3's three variants. All stay in A1 and M2 to M4.
+
+## 6. What is known of macOS 27
+
+- **December (the rows used here): nothing.** The 20 run folders hold `macos-15` and `macos-26` artifacts only.
+- **October: five runs on `xcode-27` read 27.0.1 (26A434):** 38129819806, 38478334574, 40320895749, 40324458365, 40348854007.
+  The last has the passes main, red accent, IC on, RT off, not key, tinting off, app bundle, and renders.
+- **26.6.2 against 27.0.1 in that run, main pass:** 320 of 2994 readings differ, nearly all geometry.
+  - Colours the reader asks for: none differ. `underPageBackgroundColor` L is #f6f6f6 (26: #969696e5), and under IC `systemFillColor` differs.
+  - Regular segmented control 98 wide (91); stepper 24 high (26).
+  - A disabled on switch is #4b9df5 / #1162ba (26: #8ec0f9 / #164880).
+  - A disabled slider's fill is #d9d9d9 / #3d3d3d (26: #dfdfdf / #393939).
+  - RT off, D: title bar and list header #232323 (26: #1b1b1b).
+  - Other drawn accents and tracks differ by one level.
+  - Offscreen 2x renders: text, combo and search field fill #fffffff9 / #171717f9 (26: #ffffff / #1e1e1e). The push button's fill is the same.
+- **IC on 27:** 81 `NSColor`s change (26: 82). The accent, selection, ring and separator are 26's.
+- **Red accent on 27:** drawn accents within one level of 26's.
+- **Not known on 27:** menus, alerts, sheets, popovers, tooltips, window corners and title bar heights, toolbar buttons, focus rings, scroll knobs,
+  every motion, every timing, keys and pointer.
+- **So `macos-golden-gate` differs from Tahoe in at least** the disabled on switch, the disabled slider fill, the field's fill and the RT-off dark title bar.
+- **Preview or not: two sources disagree.** `todo.md` (b858), `os-probe.yml`'s comment and its `continue-on-error` say preview; the 0.8.3 rationale and the 0.8.4 plan's
+  R1 (both 2026-12-14) say it is out of preview. Not verified here (no network).
+- Today a Mac on 27 gets `macos-tahoe` with an "OS version" diagnostic.
+
+## 7. State of the runs RM1 to RM10
+
+| run | state | left |
+|---|---|---|
+| RM1 controls | ANSWERED but for O9 | L193, L195, L199 |
+| RM2 menus | ANSWERED | O11 |
+| RM3 alert | ANSWERED | - |
+| RM4 tooltip | ANSWERED | O10 |
+| RM5 reads and scrolling | ANSWERED | trackpad (O14) |
+| RM6 motion | ANSWERED in durations | O8 |
+| RM7 accents and focus | focus ANSWERED, accents OPEN | O1 |
+| RM8 settings | RT ANSWERED, the rest OPEN | O2 |
+| RM9 live and scaled | OPEN | O3 |
+| RM10 macOS 27 | OPEN | O4 |
+
+## 8. Lines left out because nothing changes: 63
+
+- 53 of the 93 `macos.md` rows that §10 gives to M1, M2, M3 and K1: 1, 3 to 6, 11, 14 to 18, 36, 39, 41 to 43, 45, 46, 51,
+  53, 54, 58 to 60, 63, 65, 67, 75, 79, 82, 83, 85, 86, 91, 94, 97 to 110, 112 to 114, 118. Of these the December rows confirm
+  18 (MAC-CTL-2.2), 100 and 101 (MAC-CTL-9.1, 9.2) and 106 (MAC-RDS-2.3).
+- 6 backlog and limits entries of M1 to M4: b1025, b1243 (its two open cells are R13 and A26), b5892, L155, L180, L192.
+- 4 statements of §5: palettes; the error below macOS 11; colours beyond sRGB; the two places that must learn the new preset.

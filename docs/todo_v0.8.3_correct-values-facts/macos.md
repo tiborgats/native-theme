@@ -222,3 +222,39 @@ Key lists in brackets are the `uncited` comments of the builder the row answers 
 - The large radius of popovers and alerts: rows 48 and 49 measure windows only.
 - macOS 12 and 13: no runner image; every M number is macOS 14.8.9 / 15.x.
 - Contrary to the backlog, the caret and the tool-tip delay needed no new run: the recordings of run 42328425189 were never read for them.
+
+## Measured in December 2026
+
+Errors of the 0.8.3 preset that no row above holds. The column *source* names the row of [measured/macos-rows.md](measured/macos-rows.md).
+What the same measurements correct in the rows above stands in [measured/macos.md](measured/macos.md), its rows R, which beat them.
+
+| # | home | today | measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E1 | `focus_ring.stroke.width` (M, T) | 3 | 4 | MAC-3.1, F2F-3.3 | WRONG | M1, drawn by K3 |
+| E2 | `dialog.body` size (M) | 13 pt, the body text's | 11 pt on 15 (13 on 26 is right) | F2D-3.2 | WRONG | M1 |
+| E3 | `list.grid_color` (M, T), and the reader, which lays `gridColor` over it | D #1a1a1a, L #e6e6e6 (what AppKit reports) | drawn #ffffff19 (D), #00000019 (L; #dcdddd over a stripe) | MAC-CTL-11.2 | WRONG | M1 (preset), M3 (the reader must not overwrite it) |
+| E4 | `combo_box.field(DISABLED).fill` (T) | unstated, so the rest fill #00000014 / #ffffff14 | #0000000a / #ffffff0a | MAC-CTL-3.2 | UNSTATED | M1 |
+| E5 | `input.field(DISABLED).fill` (T, L) | unstated, so #ffffff | #ffffff80 (D: as at rest, right) | MAC-CTL-4.3 | UNSTATED | M1 |
+| E6 | `icons.sizes.toolbar` (M, T) | 24 | a symbol item draws at 20 pt, regular, medium | MAC-6.1 | WRONG | M1. A question first: `platform-facts.md` §2.1.8's 24 is for image items; which of the two the field means is not decided |
+| E7 | `menu.item(HOVER).fill` (M, T) | `selection.background` #0064e1 (L), #0059d1 (D) | #0b82ff at 0.75 (L, both), #177be4 at 0.75 (15 D), #1769e6 at 0.75 (26 D) | MENUS-3.1 | WRONG | M2 (it follows the accent) |
+| E8 | `menu.panel.fill` (T) | #ffffff / #1e1e1e | RT on: #f2f2f2 / #141414 (M's #ececec / #323232 is right with RT on) | MAC-23.5 | WRONG | M1 |
+| E9 | `dialog.panel.fill`, `popover.panel.fill` (M, T) | the window's #ececec / #323232, #ffffff / #1e1e1e | RT on: 15 sheet and popover #f6f6f6, alert #eaeaea; D sheet #383838, popover #373737, alert #2c2c2c; 26 all three #f2f2f2 / #141414 | MAC-26.1 | WRONG | M1 |
+| E10 | fills of menu, dialog, popover and title bar with RT off, which is `ThemeContext::reduced_transparency`'s default | the opaque RT-on fills, whatever the context says | RT off: menu 15 #d8d8d8 at 0.776 / #292929 at 0.729, 26 #f8f8f8 at 0.698 / #262626 at 0.771; alert and popover 15 #d7d7d7 at 0.655 / #2b2b2b at 0.635; title bar 15 #ececec / #343434, not key #e4e4e4 / #242424 (stated #ffffff / #262626, #ececec / #141414) | MENUS-1.1, F2D-4.1, MAC-18.3 to 18.9, 23.5, 26.1, F2W-4.1, MAC-25.1 | WRONG | M3: the presets state both looks and pick by the flag |
+| E11 | `menu.panel` corners, outline, padding (M, T) | unstated | radius 5.0 to 5.5 (15), 12.0 to 12.75 (26); a dark 1 px outline outside in D; 5 above and below, highlight inset 5 at the sides | MENUS-1.3, 1.4, 2.2 | UNSTATED | M1; the outline and shadow K4 |
+| E12 | `colors.scrim` (M, T) | unstated | #aaaaaa at 0.6 (L), about #141414 at 0.61 (D), 15 and 26 | MAC-18.2, 18.7 | UNSTATED | M1 |
+| E13 | the alert's text alignment and icon (T) | no field, no value | 26: leading when informative text or the suppression box is shown, else centred; its sheet hides the icon. 15: always centred | F2D-3.3, MAC-18.6 | WRONG | M1, K6 (needs a field), or written down |
+| E14 | the window title's place and its colour in a window that is not key (M, T) | no field for the place; the title keeps its colour | 15 centred, 26 leading 13 px after the zoom button, leading in a toolbar window on both. Darkest ink not key #a4a4a4 against #464646 (15 L), #b8b8b8 against #595959 (26 L) | F2W-3.1 to 3.4 | WRONG | M1 for the colour; the place needs a field (A1) |
+| E15 | the three window buttons (M, T) | unstated | 15: circles of 12, 20 apart, first at 8, 8; #ff5f57, #febc2e, #28c840, not key #cacaca (L) / #484848 (D). 26: 14, 23 apart, first at 9, 9; #ff5c5f, #fac800, #34c759, not key #dcdcdc / #3e3e3e | F2W-2.1 to 2.4 | UNSTATED | M1 |
+| E16 | `timings`: `double_click_ms`, `drag_threshold_px`, `key_repeat_delay_ms`, `menu_hover_open_ms`, `scrollbar_auto_hide_ms`, `long_press_clicks` (M, T) | all unstated | 500; 4; 500; 213 to 243; unchanged at 595 to 623, fading by 678 to 690, gone by 802 to 850; `true` | EVENTS-3.1, 3.4, MENUS-6.1, MAC-CTL-10.2, F2I-6.1 | UNSTATED | M1 |
+| E17 | the progress bar at value 0 (M, T) | an empty track | an accent cap of 6 px (15) / about 4 px (26) at the leading end | MAC-CTL-9.4 | WRONG | M1, K6; whether `ProgressBarWidget::short_fill` can say it was not verified |
+| E18 | the table header's bottom line and section separators (M, T) | unstated | line #e5e5e5 / #353535 on the header's last row; separators #e5e5e5 / #3f3f3f, 6 px in from the top, 16 high, none before the first column | MAC-CTL-11.1 | UNSTATED | M1 |
+| E19 | the reader: which controls take the focus | not read | with FKA every control takes it by Tab; without it only text fields and lists. A click gives a ring to a text field alone (F2F-2.1, 2.2) | F2F-1.1, 1.2, MAC-21.1, 30.1 | WRONG | M3 (read `isFullKeyboardAccessEnabled`), drawn by K6 |
+| E20 | `typography.emoji_family`, `fallbacks` (M, T) | unstated | `.Apple Color Emoji UI`; ten scripts' substitutes, two of which differ between 15 and 26 | MAC-8.1, 8.2 | UNSTATED | A2 |
+| E21 | the toolbar button's size (M, T) | unstated | titled "Button": 55 x 22 (15), 57 x 36 (26); so heights 22 and 36 | MAC-17.1 | UNSTATED | M1 |
+| E22 | `menu.icon.size` (T) | 16 | 14 | MAC-46.1 | WRONG | M1 |
+| E23 | dark check box, its shadow (27) | unstated | a faint shadow round it, to be fitted | row 27 | UNSTATED | M1, K4 |
+| E24 | toolbar button pressed, not checked (34) | the fill alone | icon #3c3c3c / #e5e5e5 on 15; 26's not read | MAC-34.1 | UNSTATED | M1 |
+| E25 | popover, dialog, menu corners (48) | the window's | 15: 10, menu 5; 26: alert and sheet 26, popover 21, menu 12, window 17 | R1 of measured/macos.md | WRONG | M1 |
+| E26 | `slider.tick` width (73) | unstated | 2 | row 73 | UNSTATED | M1 |
+| E27 | `splitter.grip` (77) | no part | 6 x 6, #0000001a / #ffffff1a | row 77 | UNSTATED | M1, K6 |
+| E28 | line between segments (95) | as high as the segment | 12 (15) and 14 (26) high, #00000026 / #0000002a | row 95 | WRONG | M1, K1 |

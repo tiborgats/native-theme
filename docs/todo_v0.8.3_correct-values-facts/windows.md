@@ -248,3 +248,45 @@ Found while reading the same files. Not in the backlog entries named by the brie
   were not measured on screen.
 - The Fluent 2 elevation page (14 % / 20 %) was not read again.
 - Win32's own scroll bars and which of them hide.
+
+## Measured in December 2026
+
+Errors of the 0.8.3 preset that no row above holds. The column *source* names the row of [measured/windows-rows.md](measured/windows-rows.md).
+What the same measurements correct in the rows above stands in [measured/windows.md](measured/windows.md), its rows R, which beat them.
+
+| # | home | today | measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E1 | `radio.dot` size | 12 in every state | 12 at rest, 14 hovered, 10 pressed, 14 disabled; pressed while unchecked shows a 10 px dot, #ffffff \| #000000. The dot also has an elevation outline by source | W-50, W-9 | WRONG | W1 |
+| E2 | `switch.thumb`, DISABLED | no rule: off keeps #0000009e \| #ffffffc5 (#5c5c5c \| #cccccc, computed), on dark keeps #000000 | off #9b9b9b \| #717171, which is #5C000000 \| #5DFFFFFF (computed); on dark #a7a7a7, which is #87FFFFFF over the disabled track (computed); on light #ffffff is right | W-90 | WRONG | W1 |
+| E3 | `scrollbar.track` fill | transparent | #f9f9f9 \| #2c2c2c expanded | W-55 | WRONG | W1 |
+| E4 | `combo_box.field` and `button.body` fill, HOVER and PRESSED | opaque #f6f6f6, #f5f5f5 \| #323232, #272727 | the same over the window, but the brush is translucent: the pressed combo field over white / black is #fdfdfd / #4b4b4b \| #ffffff / #080808. Right only on the plain window. The button shares the constant; it was not drawn over another ground | W-58, W-91 | WRONG | W1 |
+| E5 | `tab.tab` SELECTED stroke | 1 px on four sides | 1,1,1,0: open at the bottom, and 1 px outside the box. U33 covers the corners only | W-89 | WRONG | W1, K1 |
+| E6 | `slider` focus ring | none stated | round the whole control: 7 px out at the sides, 0 above and below; 2 px outside, 1 px inside; by keyboard only. Section 2.1 gives a container to check box and radio only. Backlog 558 has no unit | W-51, W-92 | WRONG | A1, K3 |
+| E7 | `toolbar.button_label` size | the body's (12 today by the reader, 14 after V1) | 12 px with the label below the icon | W-40 | WRONG | W1 |
+| E8 | `window.title` colour | inactive #00000072 \| #ffffff87 (#868686 \| #969696, computed); active light #000000e4 | the bar the system draws: inactive #919191 \| #797979; active light #000000, dark #ffffff. The preset copies WinUI's own TitleBar control, by its comment | W-86, W-97 | WRONG | W1; choose one of the two |
+| E9 | shadows and the menu's outline under high contrast | shadow colours stay | no popup has a shadow; the menu's border is 2 px | W-57, W-45 | WRONG | W2 |
+| E10 | `list.highlight` SELECTED with HOVER | #00000009 \| #ffffff0f, as selected | `SubtleFillColorTertiary` (#00000006 \| #ffffff0a) | W-24 (by source, not drawn) | WRONG | W1 |
+| E11 | `menu_bar` | the bar's fill only | bar 40 high; items 32 high, 4 from the edge, 8 apart, padded 10,4, corners about 4. Hovered #eaeaea \| #2d2d2d, pressed and open #ededed \| #292929 (open under the pointer looks hovered), pressed label Secondary. High contrast: a label colour, no fill | W-6, W-48, W-76, W-80 | UNSTATED | W1 |
+| E12 | `calendar` | unstated | day 40 x 40, margin 1; today in the accent; selected an accent outline; title 14 semibold; the rest in the row | W-27 (by source) | UNSTATED | W1 |
+| E13 | `list.highlight` shape; an indicator | no corners, no inset; no part for the indicator | corners about 4, inset 4 at the sides, 2 above and below. Indicator 3 x 16 at its start, accent; disabled #b8b8b8 \| #4e4e4e | W-24, W-65, W-90 | UNSTATED | W1; the indicator A1 |
+| E14 | `sidebar.item`, `section_header` | fills only | rows 40 apart, box 36 high inset 4 / 2, indicator 3 x 16, icon 16 at 16, label at 48; group header 14 semibold Secondary | W-23, W-66 | UNSTATED | W1 |
+| E15 | combo list's selected mark; the list's place | no part; none | pill 3 x 16, item corners 3. The open list covers the field, the selected row over it | W-11 (by source), W-58 | UNSTATED | W1, K1 |
+| E16 | `segmented_control.segment` SELECTED outline and corners; hover layer | fill only; hover fills the whole segment | outline #dfdfdf, lower edge #c0c0c0 (dark lower edge #3f3f3f), corners about 4; hover layer 55 x 24 at 2,4 in a 59 x 32 item | W-14, W-53 | UNSTATED | W1, K1 |
+| E17 | `switch.thumb` PRESSED | no rule | 17 x 14. Section 1 names only the 14 under the pointer (U37) | W-54 | UNSTATED | W1 |
+| E18 | `dialog.exit_transition` | `None` | grows to 1.05 and fades, gone in 111 to 159 ms; at once with animations off from the start | W-59, W-81 | UNSTATED | W1, K5 |
+| E19 | `colors.scrim` | `None` | #4D000000 in both schemes | W-39, W-59 | UNSTATED | W1 |
+| E20 | `timings.scrollbar_auto_hide_ms`; the bar's expand and collapse waits | `None` | hides 2.0 s after the last indicator entry, fade 110 to 136 ms; expands about 0.43 to 0.54 s after the pointer is on it, collapses 0.5 s after it leaves; the bar of a programmatic scroll stays 0.52 s | W-99, W-55 | UNSTATED | W1, K5 |
+| E21 | `timings.spin_repeat_delay_ms`, `_interval_ms` | `None` | 500, 33 | W-35 | UNSTATED | W1 |
+| E22 | submenu waits in the reader | not read | equal to MenuShowDelay: 415 to 435 ms at 400, 139 ms at 100 in a new process; a running WinUI program does not follow a change (W-47). Section 2.2 asks for the time, section 4's reader table lacks the setting. No safe call was looked up here; the registry value holds it | W-5, W-47, W-85 | UNSTATED | W3 |
+| E23 | `typography.fallbacks` | none | Yu Gothic UI, Microsoft YaHei UI, Microsoft JhengHei UI, Malgun Gothic and the others, by script | W-42, W-61 | UNSTATED | W3 |
+| E24 | `typography.mnemonic_underline`; a key tip | `None`; no part | no underline ever; on Alt a key tip, #767676 with white 12 px text, padding 4. The limits entry of 2026-12-23 has no unit | W-62, W-84 | UNSTATED | W1; the tip A1 |
+| E25 | `tab.close_button`, `close_icon` | unstated | 32 x 24, glyph 12, margin 4 before; hovered Subtle Secondary, pressed Tertiary | W-13 (by source) | UNSTATED | W1 |
+| E26 | the expander's arrow button; the content's fill | no part; none | 32 x 32, #09000000, #06000000 \| #0FFFFFFF, #0AFFFFFF hovered, pressed. Content fill Secondary, padding 16. Backlog 1216 has no unit | W-22, W-69 | UNSTATED | A1, W1 |
+| E27 | the text box's clear button | no part | 30 wide, glyph 12 | W-32 (by source) | UNSTATED | A1 or a stated limit |
+| E28 | `toolbar.button` size and corners | unstated | 68 x 64 with the label below, 48 high with it at the right; corners 4 | W-40 | UNSTATED | W1 |
+| E29 | corners of `slider.track` and `scrollbar.thumb` | unstated | 2 and 3 | W-10, W-15 (both by source) | UNSTATED | W1 |
+| E30 | `dialog.button_row_shares` | `None` | not equal: 85, 89, 80 wide, 8 apart | W-39 | UNSTATED | W1 |
+| E31 | disabled empty check box and radio button (D7) | a constant shared with other parts | no fill, a constant of its own | W-49 | WRONG | W1 |
+| E32 | `scrollbar.thumb` width (D15) | 6 | 2, and 6 only with the pointer on the bar | W-55 | WRONG | W1 |
+| E33 | `tab.tab` corners (U33) | 8 on all four | 8 on the top corners, flares of 4 at the bottom | W-89 | WRONG | W1 |
+| E34 | `switch.thumb` HOVER (U37) | 12 | 14 | W-28 | WRONG | W1 |

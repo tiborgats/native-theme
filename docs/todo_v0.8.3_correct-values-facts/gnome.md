@@ -274,3 +274,50 @@ but the value comes from a cited field: only the comment is stale.
 - Whether GNOME apps in other toolkits honour `titlebar-font`; whether libadwaita reads `GTK_THEME`.
 - GNOME's marks for a search match and a misspelled word: not looked up.
 - mutter was read in three files only (`prefs.c`, `frames/main.c`, `frames/meta-frame-header.c`).
+
+## Measured in December 2026
+
+Errors of the 0.8.3 preset that no row above holds. The column *source* names the row of [measured/gnome-rows.md](measured/gnome-rows.md).
+What the same measurements correct in the rows above stands in [measured/gnome.md](measured/gnome.md), its rows R, which beat them.
+
+| # | home | today | measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E1 | `slider.track` | 10 high, no corners | 4 high, radius 2 | GN-43 | WRONG | G2 |
+| E2 | `button.body` Primary, HOVER / PRESSED | the accent, unchanged: the Primary rule comes after both states and wins | accent + #ffffff1a hovered, accent + #00000633 pressed | GN-38; sheet `button_suggested__{hover,pressed}` | WRONG | G1 |
+| E3 | `window.frame_maximized` | the normal frame: corners 15, 1 px line | square, no line, no shadow (full screen the same) | GN-67 | WRONG | G2 |
+| E4 | `window.frame` when inactive | the active look | rgba(0,0,0,0.08) blur 10 spread 5; rgba(0,0,0,0.05) spread 1. gnome.md 3.13 has only the active layers | GN-64 | WRONG | G2, K4 |
+| E5 | `menu.panel` corners, shadows | unstated | radius 15; #0000000d spread 1, #00000017 blur 5 down 1 spread 1, #0000000d blur 14 down 2 spread 3. gnome.md 3.21 names only the popover | GN-47 | WRONG | G2, K4 |
+| E6 | `segmented_control.segment(SELECTED)` shadows | unstated | #00000612 blur 3 down 1 spread 1, #00000608 blur 6 down 2 spread 2 | GN-83.7 | WRONG | G2, K4 |
+| E7 | `segmented_control.separator` | 1 px, always, no length | 1 x 22, in the 3 px gap; none beside a selected, hovered or pressed segment | GN-83.7 | WRONG | G2, K1 |
+| E8 | `segmented_control.disabled_opacity` | 0.5 for all | labels 0.3; track and selected fill at half; no shadow | sheet `toggle_group__disabled` | WRONG | G1 |
+| E9 | `window.title_bar.fill` | #ffffff / #2e2e32 | a header bar in an `AdwToolbarView` has no fill: the window's #fafafb / #222226 shows. A header bar outside that view was not compared here | GN-20; sheet `header_window__rest` L, D | WRONG | G1, a decision |
+| E11 | `button.body`, `label` for `ButtonVariant::Destructive` | unstated | fill #c3000026 / hover #c3000033 / pressed #c3000059 L; #ff938c26 D at rest; text #c30000 L, #ff938c D | GN-38; sheet | UNSTATED | G1 |
+| E12 | `colors.scrim` (`None`) | unstated | #00000624 L, #00000680 D | GN-14; dialog: `alert` D | UNSTATED | G2 |
+| E13 | `card.container` HOVER, PRESSED, ring | unstated | #00000608 / #ffffff0a, #00000610 / #ffffff14; ring 1 px outside, radius 13 | GN-53, GN-83.14, GN-15 | UNSTATED | G1 |
+| E14 | `menu_bar.item` hovered or open | unstated | fg 10 % | GN-83.14 | UNSTATED | G1 |
+| E15 | `window.caption_button`, `caption_icon` | unstated | a 24 px circle in a 34 box, fg 10 / 15 / 30 %; icon 8 x 8 at 0.8 | GN-19, GN-65, GN-84.9 | UNSTATED | G2 |
+| E16 | `window.tiled`, `fullscreen_title_bar` | unstated | tiled: square, one 1 px #0000061f line, no shadow; full screen: the header bar stays | GN-67 | UNSTATED | G2 |
+| E17 | dialog's response buttons | unstated | 120 x 44, radius 12 (the preset's button: 34, radius 9), sharing the row evenly | GN-56 | UNSTATED | G2, K6 |
+| E18 | `toolbar.separator` | unstated | 1 x 34, fg 15 % | GN-51 | UNSTATED | G2 |
+| E19 | `tab.close_button` | unstated | 24 px, fills fg 7 % / 16 %, icon 8 x 8 at 0.8 (AdwTabBar) | GN-46, GN-83.14 | UNSTATED | G2 |
+| E20 | `sidebar` item gap, icon, header | unstated | rows 2 apart; icon 16 at 14, label 12 after it; section header Bold 11 | GN-50, GN-83.11 | UNSTATED | G2, K6 |
+| E21 | `list` icon size, inset, gap; sort arrow | unstated | 16, 14, 12; arrow 10.2 x 6.2 at opacity 0.128 L / 0.16 D | GN-83.11, GN-49 | UNSTATED | G2, K6 |
+| E22 | the spin field's buttons, `wheel_steps` | unstated | two 33 x 34 buttons, minus then plus, 1 px fg 10 % lines; a wheel notch steps by 1 | GN-39, GN-23, GN-83.21 | UNSTATED | G2, K6 |
+| E23 | `timings.spin_repeat_*`, `key_repeat_*` | unstated | 500 / 50 ms; 500 / 30 ms. The parked facts' 250 ms is wrong | GN-84.11, GN-84.12 | UNSTATED | G2 |
+| E24 | `timings.scrollbar_auto_hide_ms` | unstated | about 2000 ms, then a fade of about 870 ms | GN-84.19 (GN-26 gave about 2.5 s under load) | UNSTATED | G2 |
+| E25 | `timings.double_click_ms`, `drag_threshold_px`, `long_press_clicks` | unstated | 400, 8, true | GN-1, GN-24 | UNSTATED | G3 |
+| E26 | `typography.mnemonic_underline`, `mnemonic_line` (open entry "limits, 2026-12-23", no unit) | unstated | on Alt after 300 ms, gone at the release; Bold 11: 1.36 px at baseline + 1.5; regular 11: 1 px at + 1 | GN-35, GN-84.14, GN-11 | UNSTATED | G2, K7 |
+| E27 | `typography.font_whole_pixels` | unstated | false | GN-7 | UNSTATED | G2 |
+| E28 | the focus ring's transition | unstated | 200 ms, moving in from 3.4 px outside | GN-84.13 | UNSTATED | G2, K5 |
+| E29 | `Contrast::High` beyond gnome.md 1.37 | unstated | a 1 px fg 50 % inset line also on spin button, progress trough, hovered or pressed flat button, highlighted menu item, selected side bar row, toolbar buttons with a fill; spin button's inner lines at 50 %; a destructive button's line #c3000080; a suggested button has none | GN-4; sheet `_hc_` (open entries "GNOME GN-46", no unit) | UNSTATED | G3 |
+| E30 | `switch.show_state_glyphs`, from `org.gnome.desktop.a11y.interface show-status-shapes` | unstated | off by default; on: a 2 x 12 bar and a 10 x 10 ring, stroke 2 | GN-83.24, GN-84.22 | UNSTATED | G3, a new reader line |
+| E31 | `calendar` | unstated | 285 x 229, 1 px fg 15 % frame, other month fg 30 %, selected day accent 37 x 24 radius 9 | GN-61, GN-83.15 | UNSTATED | G2 |
+| E32 | `rich_text` | unstated | no lists, no quotes, block spacing 0; `<tt>` draws fontconfig's monospace, not Adwaita Mono | GN-62, GN-83.16 (backlog 5481) | UNSTATED | G2 |
+| E33 | `tab.scroll_arrow` icon | unstated | `pan-start-symbolic` / `pan-end-symbolic` | GN-77 (open entry, no unit) | UNSTATED | G2 |
+| E34 | `layout.context_menu_dismissal`, `popup_placement`, `raster_rule`, `overlay_dialog_placement`; `motion_tokens.theme_change` | unstated | measured in those rows; the change of scheme is instant. `popup_placement`, `raster_rule` and `overlay_dialog_placement` are not taken: at most one device pixel | GN-84.8, GN-70, GN-14, GN-84.10 | UNSTATED | G2, K6 |
+| E35 | `interaction` of menu, drop-down, list, side bar; the splitter's grab area | unstated | measured in those rows; the grab area is 7 / 13 px | GN-27, GN-28, GN-29, GN-83.6, GN-83.19, GN-83.23 | UNSTATED | G2, K8 |
+| E36 | spinner arc width at other sizes (1.34) | the 16 px width at every size in gpui | an eighth of the diameter: 2, 4, 8 at 16, 32, 64 | GN-57 | WRONG | G2, K2 |
+| E37 | table cell padding (2.18) | the list's 2 | 8 above and below, rows 34 | GN-49 | WRONG | G2 |
+| E38 | overlay scroll bar at rest (2.20) | 8 wide | handle 3 wide at rest, 8 under the pointer; bar 11 and 24 | GN-26, GN-84.19 | WRONG | G2 |
+| E39 | `menu.item` height (2.30) | exactly 32 | at least 32: 32, 32, 36 at text scale 1, 1.5, 2 | GN-83.1 | WRONG | G2 |
+| E40 | `dialog` greatest width (2.43) | 372 at every text scale | 372, growing with the text scale | row 2.43 | WRONG | G2 |

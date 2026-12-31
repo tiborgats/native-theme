@@ -1,0 +1,1753 @@
+# macOS: the rows measured in advance for 0.8.4, December 2026
+
+The measurement files as they were written, one after the other. Their captures, dumps and scripts stay in the
+maintainer's work folder; the probes are on the branches `v0.8.4-probes`, `v0.8.4-probes-gnome` and
+`v0.8.4-probes-winui`. What they change in the preset stands in [macos.md](../macos.md), section *Measured in December
+2026*. A later row beats an earlier one where it says so.
+
+## macOS: what earlier probe runs and Apple's documents settle now (step 2)
+
+2026-12-24. Draft rows MAC-1 to MAC-15 for the goal list `goal.md` (its last column names them). No new probe code and
+no new run: every value comes from os-probe runs already made, read again here, from Apple's public documents, or
+from GitHub's runner list. Each reading was made twice by a script and the two outputs compared (`cmp`, identical
+every time): `tools/evidence.py` (the TOML values) to `out/evidence-run1.txt` and `-run2.txt`, `tools/focus_ring.py`
+to `out/focus_ring-run{1,2}.txt`, `tools/ring_colour.py` to `out/ring_colour-run{1,2}.txt`, `tools/mixed_mark.py` to `out/mixed_mark-run{1,2}.txt`.
+
+**Runs read.**
+- 42272240639 (2026-11-06): passes symbols, reads, reads-rtl on macOS 15.8.2 (24H232) and 26.7.2 (25G332), backing
+  scale 1. On branch `origin/v0.8.0-tools-probe-m2`, folder `docs/evidence/os-probe/2026-11-06-run-42272240639/`
+  (`os-probe-macos-<v>/<pass>/probe.toml`, the PNGs beside them).
+- 42328425189 (2026-11-07): events pass, macOS 15.8.2 and 26.6.2; same branch, folder
+  `docs/evidence/os-probe/2026-11-07-run-42328425189/`.
+- 45489450935 (2026-11-24): events pass, macOS 15.8.2 and 26.7.2; in this tree,
+  `docs/evidence/os-probe/2026-11-24-run-45489450935/`.
+
+**The runners' settings.** The reads pass records `accessibilityDisplayShouldReduceMotion = true` and
+`accessibilityDisplayShouldReduceTransparency = true` on both images (Increase Contrast and Differentiate Without
+Colour false), light appearance (`NSAppearanceNameAqua`), screen 1024 × 768 at scale 1. Every row below holds under
+those settings; none was read with Reduce Motion or Reduce Transparency off.
+
+**Licences.** Apple's documentation pages were read through their JSON form
+(`developer.apple.com/tutorials/data/...`), quoted, not copied. The probe and its outputs are the project's own.
+
+### Summary
+
+| row | goal rows | what | answer | settled? |
+|---|---|---|---|---|
+| MAC-1 | G33.6, G33.14 | an alert's icon | a 64 × 64 pt image view on 15 and 26; the image 128 × 128 (warning, informational), 32 × 32 (critical) | yes: FM r28 and r91 "NO SOURCE" now have one; the presets' 64 confirmed |
+| MAC-2 | G33.3, G33.4, G33.9 | an alert's layout | window 260 × 180 (15), 260 × 176 (26) for "Message" and one button; the icon centred across, its top 20 pt below the window's top on both | partly: the top padding 20 (FM r89's CHOICE) measured; the presets' `dialog.panel.min_size` width 320 refuted (an alert is 260 wide) |
+| MAC-3 | G01.9, G07.1 to G07.6, G12.19, G13.7 | AppKit's focus ring round a focusable view | a 4 px band at scale 1: 3 px outside the view, 1 px inside, square corners; colours that F080's #0066f57f (L) and #1aabff7f (D) predict within one level | yes for width, offset, colour, kind, corners; **refutes the presets' focus ring width 3** (PF §2.1.5's 3); offset -1 confirmed and now measured on 26 |
+| MAC-4 | G06.1, G06.4 | AppKit's animation defaults | `NSAnimationContext` duration 0.25 s, timing function nil, outside and inside a grouping; the five named CAMediaTimingFunctions' control points | the defaults yes; the tokens fast / standard / emphasized have no AppKit source (stays OPEN-ENTRY) |
+| MAC-5 | G05.1, G05.3, G05.4, G34.7 | the tool tip's timings | first show 1506 to 1591 ms (four runs × two images); after about 2 s away the next tip takes the full delay again; 300 ms after leaving, the first tip is still on screen | show delay confirmed (twice); reshow and linger give bounds only, not values |
+| MAC-6 | G03.3, G03.6, G26.2, G26.7 | a symbol in a toolbar item | drawn as the "star" symbol's 20 pt, regular, medium configuration on 15 and 26; toolbar plus title bar 52 pt high (icon only, both; with labels 52 on 15, 66 on 26) | partly: the symbol size; the "small" size mode was not applied by the probe (sizeMode stayed 1), so no small value |
+| MAC-7 | G02.10 | text rendering | greyscale antialiasing at 1 and 2 px a point (no coloured pixel), `AppleFontSmoothing` absent, `AppleAntiAliasingThreshold` 4, on 15 and 26 | yes for the runners' defaults |
+| MAC-8 | G02.8, G02.9 | font fallbacks | ten scripts' substitutes for the system font, both versions; emoji `.Apple Color Emoji UI` on both | yes (en-US) |
+| MAC-9 | G03.8, G46.9 | right-to-left mirroring | the old reads-rtl run passed only `-AppleLanguages (he)`: the layout direction stayed left to right (raw 0) | **no**: the run did not reach right to left; the pass as the workflow has it now must be run (probe-passes.md) |
+| MAC-10 | G10.2, G15.14 | the mixed check box's dash | 26: a 6 × 2 pt bar with round ends, white, centred; 15: 8 to 8.5 × 2 pt, #ffffff (L) / #dce8fa (D) | partly: size and colour; its place on 15 not settled |
+| MAC-11 | G46.10 | control sizes | the HIG: macOS default control size 28 × 28 pt, minimum 20 × 20 pt (hit target) | no for the model's control sizes (a hit-target rule only) |
+| MAC-12 | G06.6, G46.7 | Reduce Motion | the HIG's rule for apps, quoted | no value: what AppKit itself changes stays OPEN-ENTRY |
+| MAC-13 | G14.2 | `textContainerInset` | Apple's page states no default | no: the probe must read it |
+| MAC-14 | G01.18 | contrast thresholds | the HIG quotes WCAG AA: 4.5:1 up to 17 pt, 3:1 at 18 pt and for bold | yes for the threshold the entry counts against |
+| MAC-15 | G46.11 | runner images | GitHub lists macOS 15 and 26 (arm64 and intel) and Xcode 27; no macOS 14, 13 or 12 | yes: no Sonoma, Ventura or Monterey runner |
+| MAC-16 | G07.9 | the focus ring's appear motion | shrinks onto the bezel from 13 to 17 px out and fades in: drawn states 76 to 134 ms and 283 to 334 ms after the call; leaves in one frame; the same with Reduce Motion on and off | partly: the motion's existence, extent and end; the curve and exact duration not (the runners redraw it only every 50 to 117 ms) |
+| MAC-17 | G26.6, G26.3 | the toolbar item button | 15: 55 x 22 body, radius 5.25, rest outline #0000000d / #ffffff0d, hover fill the same, pressed #0000001a / #ffffff1a; 26: 57 x 36 capsule, body #fdfdfd, #f1f1f1, #e4e4e4 (L) over #f9f9f9 | partly: no icon and no checked state in the sheet; 26's colours over one background only |
+
+### MAC-1: an alert's icon (goal G33.6, G33.14; FM r28, r91)
+
+Set-up: the symbols pass's alert (`tools/os-probe/src/macos/symbols.rs`): `NSAlert` with message text "Message", one
+default button, style warning, informational and critical, `layout` called; the image views found in the alert's
+window with their frames in window coordinates (origin bottom left).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-1.1 | G33.6 | `_NSAlertImageView` | frame | [98, 96, 64, 64] on 15.8.2, [98, 92, 64, 64] on 26.7.2, every style | dark appearance; other message lengths | run 42272240639, `os-probe-macos-{15,26}/symbols/probe.toml` `[macos.symbols.alert.*]`; `out/evidence-run1.txt` | new: FM r28 "NO SOURCE" has its source; confirms the presets' `dialog.icon.size` 64 | `dialog.icon` |
+| MAC-1.2 | G33.14 | the alert's image | size | 128 × 128 (warning, informational: the app icon), 32 × 32 (critical: the caution badge's image), drawn into the 64 pt view | how the critical badge is composed | same | new | `dialog.icon` |
+
+**Settled:** `dialog.icon.size` 64 on both generations, measured.
+
+### MAC-2: an alert's layout (goal G33.3, G33.4, G33.9; FM r88, r89)
+
+Set-up: as MAC-1; the window frame and the image view's frame.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-2.1 | G33.3 | the alert's window | size for "Message" and one button | 260 × 180 (15.8.2), 260 × 176 (26.7.2) | whether 260 is a minimum or comes from the text; the maximum; a long message | run 42272240639 symbols, `window_frame_xywh` | **refutes** the presets' `dialog.panel.min_size` width 320: an alert is 260 wide; the height 140 is not refuted (176 to 180) | `dialog.panel.min_size` |
+| MAC-2.2 | G33.4 | the icon | space above it | 20 pt on both (window height minus the view's top: 180 - 160, 176 - 156) | the space below the buttons; the sides | same | confirms FM r89's 20 for the top, now measured | `dialog.header_padding` or the panel padding |
+| MAC-2.3 | G33.9 | the icon | across | centred: (260 - 64) / 2 = 98, the view's x on both | the title's and the button's alignment (not read) | same | new: the macOS 11+ layout (GM MAC-D01) for the icon | `dialog` layout |
+
+**Settled:** the top padding 20; one alert size; the icon centred. Not settled: button gap, side and bottom padding,
+the text's alignment, sizes for longer texts (probe-passes.md P-ALERT).
+
+### MAC-3: the focus ring (goal G01.9, G07.1 to G07.6; PF §2.1.5)
+
+Set-up: the reads pass's focus view (`tools/os-probe/src/macos/reads.rs`): a titled window, content 240 × 120, an
+`NSView` subclass at [40, 40, 120, 40] that accepts first responder, its focus ring mask its bounds, Full Keyboard
+Access on (`isFullKeyboardAccessEnabled = true`); the window captured with `screencapture -l` focused and unfocused,
+aqua and darkAqua, scale 1. `tools/focus_ring.py` compares the two captures pixel by pixel.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-3.1 | G07.2, G07.5 | the ring | width and place | 1308 px differ; the band runs from 3 px outside the view to 1 px inside it on every side (view x 40 to 159, band x 37 to 162; the same in y), on 15 and 26, light and dark | scale 2; a ring round a rounded bezel | run 42272240639 reads, `focus_view/{aqua,darkAqua}-{focused,unfocused}.png`; `out/focus_ring-run1.txt` | **refutes** the presets' `focus_ring.stroke.width` 3 (PF §2.1.5): the band is 4 px; confirms `offset` -1 (inner edge 1 px inside), now on 26 as well; agrees with F080 `button.body.focus.width` 4px | `focus_ring.stroke.width`, `offset` |
+| MAC-3.2 | G07.6 | the ring | corners | on the square view the band's corner lacks one pixel only (the top-left 4 × 4 block: 15 of 16 pixels) | the corner radius on a rounded part | same | confirms "concentric with the part" (`corners` None) for a square part | `focus_ring.corners` |
+| MAC-3.3 | G01.9, G07.3 | the ring | colour | captured inside the band: #7caef6 over #f6f6f6 (15 L), #80b3fa over #ffffff (26 L), #216993 over #282828 (15 D), #1c648e over #1e1e1e (26 D). At alpha 0x7f (assumed, not solved: one backdrop per case) F080's #0066f57f / #1aabff7f predict every channel within 1 level (exactly on 26 and 15 D); the presets' #0067f47f / #1aa9ff7f within 1 level too (`tools/ring_colour.py`) | the alpha itself (it needs two backdrops); the outermost pixel row is 2 levels lighter (the outer edge's anti-aliasing) | same; `out/ring_colour-run1.txt` | confirms the presets' colours within one level; F080's fit better (green off by one in the presets) | `colors.focus_ring` |
+| MAC-3.4 | G07.4 | the ring | inner stroke | one band, one colour | - | same | confirms `inner_stroke` none | `focus_ring.inner_stroke` |
+
+**Settled:** focus ring kind ring, width 4, offset -1, corners concentric, the colours within one level, at scale 1. Not settled:
+the trigger (when it shows without Full Keyboard Access), scale 2.
+
+### MAC-4: animation defaults (goal G06.1, G06.4)
+
+Set-up: the reads pass's timing reads: `+[CAMediaTimingFunction functionWithName:]` of each QuartzCore name and its
+four control points; `+[NSAnimationContext currentContext]` outside a grouping and inside `beginGrouping`.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-4.1 | G06.4 | `NSAnimationContext` | duration, timing function, implicit animation | 0.25 s, nil, false, outside and inside a grouping, 15 and 26 | the curve a nil timing function gives (Apple's page says nil is the default and does not say what pacing follows) | run 42272240639 reads `[macos.reads.timing.animation_context]`; developer.apple.com `NSAnimationContext.timingFunction` and `.duration` (read 2026-12-24; the duration page gives no default) | confirms F080 `motion.durations.context_default` 250 ms, on both versions | `motion_tokens` (the default transition) |
+| MAC-4.2 | G06.1 | CAMediaTimingFunction | control points | linear (0, 0, 1, 1); easeIn (0.42, 0, 1, 1); easeOut (0, 0, 0.58, 1); easeInEaseOut (0.42, 0, 0.58, 1); default (0.25, 0.1, 0.25, 1); the same on 15 and 26 | which curve each AppKit control uses | same, `[macos.reads.timing.functions.*]` | new: the named curves; no AppKit token names a "fast" or "emphasized" motion | `motion_tokens` curves |
+
+**Settled:** the default duration and the named curves. Not settled: any token a theme could call fast, standard or
+emphasized (backlog 5858 stays open).
+
+### MAC-5: the tool tip's timings (goal G05.1, G05.3, G05.4)
+
+Set-up: the events pass's tool tip trials (`tools/os-probe/src/macos/buttons/events.rs`): the cursor moved onto a
+button "Tip", the windows whose class contains ToolTip polled every 5 ms; cold (after 1 s away), warm (300 ms
+planned away after the first tip), rested (5 s away).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-5.1 | G05.1 | `NSToolTipPanel` | delay to show | run 42328425189: 1516 / 1506 ms (15), 1591 / 1590 ms (26); run 45489450935: 1557 / 1551 ms (15), 1591 / 1580 ms (26) (cold / rested) | `NSInitialToolTipDelay` is absent (the run's README) | `out/evidence-run1.txt`; both runs' `button-pass-events/probe.toml` `[macos.button_pass.events.tool_tip.*]` | confirms FM r32 (1500 to 1600), the second run agreeing with the first within 51 ms | `timings.tooltip_show_ms` |
+| MAC-5.2 | G05.4 | the first tip | stays after the pointer leaves | run 42328425189 warm: the panel was still listed visible (`visible_before`) when the pointer came back 300 ms after leaving, and "shown" 17 / 8 ms later | how long it stays | same | bound: `tooltip_linger_ms` at least about 300 ms, or the tip does not hide on leaving at all; the "8 and 17 ms" of that run's README is this, not a reshow delay | `timings.tooltip_linger_ms` |
+| MAC-5.3 | G05.3 | the next tip | after about 2 s away | run 45489450935 warm: away 1940 ms (15), 2018 ms (26) (planned 300), nothing visible before, shown after 1526 / 1577 ms | a return between 0.3 and 1.9 s; moving straight to a neighbour | same | bound: any reshow window is shorter than about 1.9 s from leaving | `timings.tooltip_reshow_ms`, `tooltip_reshow_delay_ms` |
+| MAC-5.4 | G34.7 | the panel | size and place for "Tip" | 28 × 18, at the screen point the probe put the cursor on (x 487 on 15, 482 on 26) | the offset from the pointer in y; a long tip | same | confirms FM r68's 28 × 18 | `tooltip.panel` |
+
+### MAC-6: symbols in a toolbar (goal G03.3, G03.6, G26.2)
+
+Set-up: the symbols pass's toolbar windows: an `NSToolbar` with symbol items ("star"), display modes icon only and
+icon and label, size modes asked as regular and small; each item's image view rendered and matched against the
+pass's reference grid of "star" renders (69 point sizes × 9 weights × 3 scales).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-6.1 | G03.3, G03.6 | `NSToolbarImageView` | the symbol's drawn configuration | best match 20 pt, regular, medium (distance 0.0015 on 15, 0.0 on 26) in every mode; the glyph's box 22 × 21 px at scale 1; the view 53 × 37 (icon only) | the small size mode: `sizeMode_raw` was 1 in the "small" cases too, so small was never drawn; the second item drew nothing | run 42272240639 symbols `[macos.symbols.toolbar.*]` | new: a symbol item draws at 20 pt. The presets' `icons.sizes.toolbar` 24 is neither this nor PF §2.1.8's 32 / 24 (image items); which of the two the field means is not decided here | `icons.sizes.toolbar` |
+| MAC-6.2 | G26.2 | title bar with toolbar | height | 52 (icon only, 15 and 26); 52 (with labels, 15); 66 (with labels, 26) | unifiedCompact and the other styles | same, `titleBar_and_toolbar_height` | confirms 52 (FM r111's second option) for icon only; new: 26 grows to 66 with labels | `toolbar.bar.min_size` |
+
+### MAC-7: text rendering (goal G02.10; backlog 31)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-7.1 | G02.10 | an `NSTextField` label, "Ag Hamburgefonstiv", 13 pt | antialiasing | 0 coloured pixels at 1 and 2 px a point (greyscale only), 218 to 219 grey levels at 1, 250 at 2; 15 and 26 | a Mac whose user turned font smoothing off; the runner has no physical display | run 42272240639 reads `[macos.reads.text_rendering]`, `text_rendering/text-{1x,2x}.png` | new: greyscale, no subpixel order | `typography.rendering.antialiasing`, `subpixel_order` |
+| MAC-7.2 | G02.10 | user defaults | smoothing keys | `AppleFontSmoothing` absent, `CGFontRenderingFontSmoothingDisabled` absent, `AppleAntiAliasingThreshold` 4.0 | - | same | new | `typography.rendering.smoothing` |
+
+### MAC-8: font fallbacks (goal G02.8, G02.9)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-8.1 | G02.8 | `CTFontCreateForString` over `.AppleSystemUIFont` | the substitute per script (PostScript, family) | emoji `.Apple Color Emoji UI`; hiragana `.CJK Symbols Fallback SC`; han `.PingFang UI Text SC` (15), `.PingFang UI SC` (26); hangul `.Apple SD Gothic NeoI`; arabic `.SF Arabic`; hebrew `.SF Hebrew`; thai `.ThonburiUI`; devanagari `.Zither India` (15), `.SF Devanagari` (26); cyrillic and greek the system font itself | other preferred languages (the cascade changes with them) | run 42272240639 reads `[macos.reads.fallbacks.substitutes]` | new: settles F080 U319 / U602 for en-US; two scripts differ between 15 and 26 | `typography.fallbacks` |
+| MAC-8.2 | G02.9 | the same | emoji | `.Apple Color Emoji UI` on 15 and 26 | - | same | confirms F080 (tahoe) and extends it to 15 | `typography.emoji_family` |
+
+### MAC-9: right to left (goal G03.8, G46.9): not settled
+
+The run's `reads-rtl/settings.txt` says it passed `-AppleLanguages (he)` only; `NSApp`'s
+`userInterfaceLayoutDirection` stayed 0 (left to right) and every symbol view's direction was 0, on 15 and 26. The
+workflow now passes `-AppleLanguages "(he)" -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES` to this
+pass (`.github/workflows/os-probe.yml`, the reads-rtl step), and no run since has used it. Nothing about mirroring
+is settled; the pass must run (probe-passes.md, run 1).
+
+### MAC-10: the mixed check box (goal G10.2, G15.14)
+
+Set-up: the reads pass's `checkbox_mixed` case: an `NSButton` switch, mixed state, "Checkbox", regular size, drawn
+with `cacheDisplayInRect:` at 2 px a point into a render grown by 8 pt. `tools/mixed_mark.py` takes the light pixels
+(r, g and b each at least 0xc0) inside the 16 pt image rect.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-10.1 | G10.2 | the dash on 26.7.2 | size, ends, colour | 12 × 4 px at scale 2 (6 × 2 pt), columns 10 to 21 and rows 14 to 17 of the 32 px rect: centred; its end columns half covered (round ends); #ffffff on the accent (#0077f9 L, #067dff D) | scale 1 | run 42272240639 reads, `controls/{aqua,darkAqua}-regular-checkbox_mixed-2x.png`; `out/mixed_mark-run1.txt` | new | `marks.mixed`, `checkbox.checkmark` |
+| MAC-10.2 | G10.2 | the dash on 15.8.2 | size, colour | 17 × 4 px (L) and 16 × 4 px (D) at scale 2 (8 to 8.5 × 2 pt), rows 16 to 19; #ffffff (L), #dce8fa (D) | where the 14 pt box sits inside the 16 pt rect, so the dash's offset from the box's centre | same | new (size, colour); place not settled | `marks.mixed` |
+
+### MAC-11 to MAC-14: Apple's documents
+
+| # | goal | element | property | fact | not settled | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-11.1 | G46.10 | controls | size | "macOS 28x28 pt 20x20 pt" under the columns default control size and minimum control size ("Offer sufficiently sized controls") | the drawn sizes of mini, small and large controls | HIG *Accessibility*, developer.apple.com/design/human-interface-guidelines/accessibility (read 2026-12-24) | new, a hit-target rule; it states no control size of the model | none (L215 stays) |
+| MAC-12.1 | G06.6 | Reduce Motion | what an app does | "reducing automatic and repetitive animations, including zooming, scaling, and peripheral motion"; "Replacing transitions in x-, y-, and z-axes with fades"; "Tightening animation springs to reduce bounce effects" | what AppKit's own controls change | HIG *Accessibility*, same page; the HIG's *Motion* page states nothing for macOS ("No additional considerations for iOS, iPadOS, macOS, or tvOS") | new, a rule for apps; no value | `motion_tokens` under Reduce Motion |
+| MAC-13.1 | G14.2 | `NSTextView.textContainerInset` | default | the page gives none; it says the text has a further inset, `lineFragmentPadding` | the default inset | developer.apple.com/documentation/appkit/nstextview/textcontainerinset (read 2026-12-24) | not settled: the probe must read it | `text_area.field.padding` |
+| MAC-14.1 | G01.18 | text contrast | the threshold | WCAG AA as Accessibility Inspector uses it: 4.5:1 up to 17 pt, 3:1 at 18 pt, 3:1 for bold | the pairs themselves (arithmetic on the presets' colours, not a measurement) | HIG *Accessibility*, "Strive to meet color contrast minimum standards" | confirms the threshold backlog 3649 counts against | none |
+
+### MAC-15: runner images (goal G46.11)
+
+| # | goal | element | property | fact | not settled | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-15.1 | G46.11 | GitHub-hosted macOS images | which exist | macOS 26 (`macos-26`, `macos-latest`, intel `macos-26-intel`), macOS 15 (`macos-15`, intel `macos-15-intel`), Xcode 27 (`xcode-27`); the page names no macOS 14, 13 or 12 | whether the `macos-14` label still resolves (it would need a run, and this task triggers none) | github.com/actions/runner-images, `README.md` on `main` (read 2026-12-24) | new: Sonoma, Ventura and Monterey have no listed runner | the `macos-monterey` preset's range |
+| MAC-15.2 | G46.11 | virtual machines of older macOS | a way to run 12 to 14 | Apple's Virtualization framework installs a macOS restore image into a VM (`VZMacOSRestoreImage`, macOS 12.0 and later) | whether a 12 or 13 restore image installs on today's hosts; no CI service checked offers one | developer.apple.com/documentation/virtualization/vzmacosrestoreimage (read 2026-12-24); Cirrus Labs' image templates list only Sonoma, Sequoia, Tahoe and golden-gate (github.com/cirruslabs/macos-image-templates `README.md`) | new: a Mac running the probe in a VM is the one way named | - |
+
+### MAC-16: the focus ring's appear motion (goal G07.9; F080 U182)
+
+Added 2026-12-24 (step 2, second batch). Set-up: run 45489450935's focus-transition pass (branch `m2-fs4c`, commit
+`60ac80e4`; macOS 15.8.2 and 26.7.2, scale 1, Full Keyboard Access on by `AppleKeyboardUIMode` 2), as the image has
+Reduce Motion (on) and in the `-reduce-motion-off` variant (`defaults write` reduceMotion false, read back 0): the push
+sheet's regular plain and default push buttons, each made first responder about 3000 ms into a whole-screen
+`screencapture -v` recording and resigned about 6000 ms in, aqua and darkAqua; 16 recordings. The tree keeps only
+their `probe.toml` (`docs/evidence/os-probe/2026-11-24-run-45489450935/`), so the run's two artifacts
+`os-probe-macos-{15,26}-focus-transition` were downloaded (`gh run download`, 2026-12-24) to
+`artifacts/run-45489450935-focus-transition/`. `tools/focus_transition.py` decodes each `.mov` with ffmpeg to the
+button's frame grown by 30 px (its inner crop within 3 bytes of the workflow's own frame PNGs, every frame: the local
+ffmpeg 9.1 is not the runner's 9.0.2), takes the frame times from the workflow's `-frames.csv`, finds the frames whose
+pixels outside the bezel change (at least 100 by more than 8 in a channel), and per changed frame solves each pixel's
+alpha a against the frame before the first change, as if the ring's straight colour were F080's #0066f5 (aqua) /
+#1aabff (darkAqua) (an assumption: one backdrop per recording, as MAC-3.3). The disappearance is one frame in every
+recording, so the call's moment in recording time is taken as that frame's time minus (unfocus_at_ms -
+focus_at_ms) (an assumption: the same latency for both calls). `out/focus_transition-run1.txt` and `-run2.txt`:
+identical (`cmp`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-16.1 | G07.9 | the focus ring of a regular push button | appear: timing | 12 of 16 recordings draw three states (four in one: 15 darkAqua default, Reduce Motion on) between the last frame without a ring and the static ring: the first 76 to 134 ms after `makeFirstResponder:`, the static ring 283 to 334 ms after it; 183 to 217 ms from the first drawn state to the static ring; the states 50 to 117 ms apart. The same on 15 and 26 and with Reduce Motion on and off. The other 4 (each pass's first recording: aqua regular-plain, 15 and 26, both settings) draw the static ring at once, in one frame, -25 to +2 ms from the aligned call | the curve (only one or two states between the first and the static ring); the start (the first drawn state may come up to one redraw after the motion begins); the cadence on a real display: the recordings hold 57 to 60 frames a second on 15 and 34 to 38 on 26; across the motion the probe's ticker outside the crop changes in 7 to 9 of 13 to 14 frames (15) and 2 to 8 of 6 to 9 (26) while the ring holds each state for 2 to 6 frames, so on these runners the ring is redrawn about every 50 to 117 ms; why each pass's first ring does not move | `artifacts/run-45489450935-focus-transition/os-probe-macos-{15,26}-focus-transition/button-pass-focus-transition{,-reduce-motion-off}/{aqua,darkAqua}/transition-regular-{plain,default}.mov`, `-frames.csv`, `probe.toml` `[macos.button_pass.focus_transition.*]`; `out/focus_transition-run1.txt` | new: the ring moves on focus, for about 0.2 s of drawn states ending about 0.3 s after the call; Reduce Motion does not stop it on these images | `focus_ring` (no transition field) |
+| MAC-16.2 | G07.9 | the same | appear: shape and alpha per state | on the bezel's middle row and column: first state, an even wash from 13 to 17 px outside the bezel (every side) in to the bezel, a 0.04 to 0.07 on its plateau (about 9 to 14 % of the static ring's); second (three-state recordings), a band reaching 4 to 8 px outside the bezel, a 0.19 to 0.31 on its plateau (about 50 to 60 %); last, the static ring, 2 to 3 px outside the bezel as found here (MAC-3's 3 px outside a view's edge), a 0.43 to 0.55 on its plateau. The four-state recording has, at +50 ms, a band reaching 10 px out at a 0.09 to 0.10 between the wash and the 4 px band. So the ring shrinks onto the bezel and grows opaque together. F080's colour explains the wash within 9 bytes in every channel (the static ring's pixels at the bezel's edge only within up to 87) | the ring's inner edge in each state (under the bezel); its alpha itself (one backdrop); whether the wash starts larger than 17 px before the first drawn state | same | new | `focus_ring` |
+| MAC-16.3 | G07.9 | the same | disappear | in one frame in all 16 recordings (16.7 ms after the frame before on 15; 17 to 50 ms on 26): no fade | the same at a real display's rate | same | new: the ring leaves without motion | `focus_ring` |
+
+**Settled:** the ring has an appear motion (shrink and fade in, about 0.2 to 0.3 s) and no disappear motion, on 15
+and 26, with Reduce Motion on or off, at scale 1. Not settled: the curve and the exact duration (the runners redraw
+the ring only every 50 to 117 ms), scale 2, and why the first ring of a process does not move.
+
+### MAC-17: the toolbar item button (goal G26.6, G26.3; backlog 1571)
+
+Added 2026-12-24. Set-up: the controls pass's toolbar sheet (probe.toml `[macos.button_pass.controls.toolbar_sheet]`):
+an `NSToolbar` item whose view is an `NSButton` (`NSBezelStyleToolbar`, `NSButtonTypeMomentaryPushIn`, title "Button",
+no image) in a window whose content view with the backdrop box lies under its transparent title bar; states normal,
+hovered (cursor on the button, mouse-entered dispatched), highlighted (`highlight: YES`) and pressed (a real
+mouse-down, captured during the button's tracking); each over the window's background and over black, white and grey.
+Runs 45345116763 and 45456990497 (2026-11-24), each in the default and the red-accent pass, macOS 15.8.2 and 26.7.2,
+Reduce Transparency off, scale 1. Their captures are only on `origin/m2-fs4c` at `354f4166`; they were read with
+`git show` into `artifacts/toolbar-sheets-354f4166/` (344 files). `tools/toolbar_button.py`: on 15 the layer solved
+from the black and white captures (equal to the probe's own `-layer.png` to 0 bytes in every state), the fill at the
+part's middle row 4 px in, the bezel and corners from the coverage; on 26 no layer (the glass takes another look over
+each backdrop, run 45456990497's README), colours from the capture over the window's background, the shape from the
+capture over black. `out/toolbar_button-run1.txt` and `-run2.txt`: identical (`cmp`). Points are pixels at scale 1.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-17.1 | G26.6 | the item's button | size | 15: view 57 x 25 (intrinsic 55 x 22, alignment insets 1, 1, 2, 1), body drawn 55 x 22 at [833, 10] in every state; 26: view 57 x 36 (intrinsic 57 x 36, no insets), body drawn over the whole view in every state | an image item; other titles; the small size mode | both runs' `probe.toml` `toolbar_sheet.controls.toolbar_button`; `out/toolbar_button-run1.txt` | new | `toolbar.button` size |
+| MAC-17.2 | G26.6, G26.3 | the body, macOS 15 | fill and outline per state | normal: no fill, a 1 px outline #0000000d (L) / #ffffff0d (D); hovered: the body filled #0000000d / #ffffff0d; highlighted and pressed: #0000001a / #ffffff1a; the same in both runs and under the red accent | the checked state (`selectedItemIdentifier`): not in the sheet | `artifacts/toolbar-sheets-354f4166/2026-11-24-run-*/os-probe-macos-15-controls*/button-pass-controls*/{aqua,darkAqua}/controls_toolbar/<state>{-over-black,-over-white,-layer}.png` | confirms backlog 1571's pressed #0000001a / #ffffff1a, now for an item's button; **refutes** for this button the entry's "AppKit's buttons draw nothing on hover": it fills #0000000d / #ffffff0d; bears on L194 (G26.4): the outline's layer is #0000000d / #ffffff0d (over this sheet's #eaeaea and #242424 that is #dedede and #2f2f2f by arithmetic, not a capture read) | `toolbar.button_*` fills |
+| MAC-17.3 | G26.6 | the body, macOS 15 | corners | radius 5.25 px (hovered, highlighted, pressed; rms 0.046 to 0.061), 5.5 px from the rest outline (rms 0.106); top-left and bottom-left alike | the right-hand corners (not read) | same | new | `toolbar_button_corners` |
+| MAC-17.4 | G26.6 | the label, macOS 15 | colour per state | most opaque ink pixel over the body: #0000008c, #00000092, #000000dd, #000000dd (L, normal, hovered, highlighted, pressed); #ffffff80, #ffffff86, #ffffffe8, #ffffffe8 (D); the run's `measure_controls.py` reads the label alone as #0000008c at rest and hovered and #000000d9 pressed (D #ffffff80, #ffffffe5): hover leaves it, pressing darkens it; ink bounds [841, 15, 39, 10] in every state | - | same; `docs/evidence/os-probe/2026-11-24-run-45456990497/os-probe-macos-15-controls/controls-toolbar_sheet.toml` (tree) | new | `toolbar.button` label colours |
+| MAC-17.5 | G26.6, G26.3 | the body, macOS 26 | colour per state over the window's background | background #f9f9f9 (L) / #1b1b1b (D) left of the capsule; body normal #fdfdfd / #1a1a1a, hovered #f1f1f1 / #252525, highlighted and pressed #e4e4e4 / #303030; a lighter rim, L 2 px #ffffff, #f3f3f3, #e7e7e7 (normal, hovered, pressed), D 1 px #2f2f2f, #383838, #434343; label's farthest pixel #272727, #252525, #232323 (L), #dcdcdc, #dedede, #dfdfdf (D), bounds [844, 21, 39, 10]. Aqua highlighted reads #d9d9d9 over a background #efefef in 2 of the 4 passes (45345116763 default, 45456990497 accent) | the glass over other backgrounds: over black it reads #131313, #1e1e1e, #2a2a2a in every pass, over white #fdfdfd or #545453 (normal) from pass to pass; why the background read #efefef twice | `.../os-probe-macos-26-controls*/.../controls_toolbar/<state>{,-over-black,-over-white}.png`; `out/toolbar_button-run1.txt` | new; bears on L195 (G26.5): the dark rim at rest reads #2f2f2f on this sheet, not #3e3e3e, but over the window's background only | `toolbar.button_*` (macos-tahoe) |
+| MAC-17.6 | G26.6 | the body, macOS 26 | corners | a capsule: the radius fits 17.0 to 17.75 px (rms 0.16 to 0.21) for the 36 px high body (half its height 18), top-left and bottom-left | the right-hand corners (the window's own rounded corner cuts the part's top right) | same (over-black captures) | new | `toolbar_button_corners` (macos-tahoe) |
+| MAC-17.7 | G26.6, G26.7 | the item | icon | none drawn: the button has a title and no image (`cell_imageRectForBounds` 0 x 0) | an icon's size, colour and states: needs an image item in the sheet | `probe.toml` `toolbar_sheet.controls.toolbar_button` | not settled | `toolbar.button` icon |
+
+### MAC-18: the sheet and the popover, macOS 15 (goal G33.2, G33.12, G32.2 to G32.4)
+
+Added 2026-12-25. Set-up: the dialogs pass (probe.toml `[macos.dialogs.<appearance>.{sheet,popover_min_y,popover_max_x}]`):
+a titled parent window, content 600 x 360 from [120, 200], frame [120, 200, 600, 388]; the two-button alert begun as a
+sheet on it; an `NSPopover` (content 200 x 100, transient) shown from a push button "Anchor" (screen [320, 360, 78,
+32]) at preferredEdge min Y and max X. Each captured over the parent's content painted black and then white (an
+`NSBox` added last to the content view; `region_inside_parent_content` true in every case) and the layer solved
+from the two (a backdrop window below a child window goes below its parent too, run 51695951352; one made the
+parent's child window is dimmed with it under the sheet, run 51707658674). Run 51709888734 (2026-12-25), macOS
+15.8.3 (24H241), scale 1, Reduce Transparency off (the dialogs job's `probe.toml`: `accessibilityDisplayShouldReduceTransparency = false`; the focus-rings jobs of the same run read it on): 24 of 24 dialog layers solve (9 alerts, the sheet and 2 popovers,
+in aqua and darkAqua); run 51707658674 read the same frames, radii and min Y fills on the same image. Neither run's
+macos-26 dialogs job was given a runner (GitHub: "not acquired by Runner ... capacity constraints"), so nothing here
+is 26's. `tools/dialogs_layers.py` over `runs/51709888734/os-probe-macos-15-dialogs` (`layer.measures`, and the
+popovers' `-layer.png` for the arrow) to `out/dialogs_layers-run1.txt` and `-run2.txt`: identical (`cmp`). Points
+are pixels at scale 1; window rows and columns count from the window frame's top left.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-18.1 | G33.12 | the sheet | placement | frame [290, 304, 260, 180]: centred across the parent's frame ((600 - 260) / 2 = 170) and its centre at the frame's centre height (304 + 90 = 200 + 194); 76 pt below the content's top; run 51695951352 with a 520 pt parent: [250, 304, 260, 180], centred too | 26; a taller sheet than the parent | `sheet_frame_xywh`, `parent_frame_xywh` | new: on 15 a sheet is centred in its parent, not hung from the title bar | `dialog` placement |
+| MAC-18.2 | G33.12 | the parent under a sheet | dimming | the painted content reads #666666 over black and #cccccc over white (L), #0c0c0c and #6f6f6f (D) at the region's corner: by arithmetic a layer #aaaaaa at alpha 0.6 (L) and about #141414 at 0.61 (D) | its motion; 26 | `capture.over_{black,white}.backdrop_raw` | new | `dialog` scrim |
+| MAC-18.3 | G33.2 | the sheet's panel | fill, corners, shadow | alpha 1.0 at most, body alpha 0.912 (L) / 0.828 (D), fill #dfdfdfe9 / #272727d3; top corners fit radius 9.75 pt (L, rms 0.09) and 11.0 pt (D, rms 0.13); the shadow's strongest pixel outside the frame #03030353 (L), #000000f7 (D; there the drawn box is 262 x 182, 1 px past the frame on each side) in a box [13, 31, 314, 229] / [8, 25, 325, 235] of the 340 x 260 region | the bottom corners; why the fits differ by appearance; 26 | `sheet.capture.layer.measures` | new, measured on a sheet; bears on FM r48's lg radius 10 (M): the fits lie either side of it, 9.75 and 11.0 | `dialog.panel` corners, fill |
+| MAC-18.4 | G32.2, G32.3 | the popover's panel | fill, corners, shadow | window 226 x 126 for the 200 x 100 content (13 pt on each side); body alpha 0.655 (L) / 0.635 (D), fill #d7d7d7a7 / #2b2b2ba2 (min Y); the corners away from the arrow fit radius 9.25 pt (L, rms 0.09 to 0.10) and 10.5 pt (D, rms 0.27); the shadow's strongest pixel outside #00000018 (L) / #0000001c (D) at min Y, #0000000f / #00000011 at max X | the corners beside the arrow (max X's top left is not a circle fit, rms 7.8); 26 | `popover_{min_y,max_x}.capture.layer.measures` | new, measured; bears on FM r48's lg radius 10 (M): the fits lie either side of it, 9.25 and 10.5 | `popover` corners, fill, shadow |
+| MAC-18.5 | G32.4 | the popover's arrow | depth, base, tip | the layer's pixels of at least half the body's alpha: 12 pt deep on both edges in L (min Y: window rows 113 to 124 under the body's last row 112; max X: window columns 1 to 12 left of the body's first column 13), 12 to 13 in D (its edge line); 28 pt across where it meets the body, narrowing to 3 to 4 px at the tip; the tip at the anchor's centre (min Y: x 358.5 against the anchor's 359; max X: y 377 against 376) and 3 to 6 pt inside the anchor's frame | the arrow's curve; the threshold's choice moves base and tip by a pixel or two; 26 | `-layer.png` of `popover-{min_y,max_x}`; `out/dialogs_layers-run1.txt` | new: GM MAC-PO01 has its measurement on 15 | `popover.arrow` |
+
+**Settled on macOS 15:** the sheet's placement (centred), its panel and the parent's dimming; the popover's panel and
+arrow. Not settled: every value on 26 (its dialogs job ran in neither run), the motions (G32.5, G33.11, not read
+here), scale 2.
+
+**macOS 26.** Added 2026-12-25. Run 51712932105 (head `b3fc82381`), the dialogs pass on macos-26 alone, macOS 26.7.3
+(25G342), runner image macos26 20261215.0569.1, scale 1, the same set-up as above except that the parent's frame is
+[120, 200, 600, 392] and the anchor button [320, 360, 68, 24]; `accessibilityDisplayShouldReduceTransparency` reads
+false (settings.txt: the workflow writes it false for the pass and restores the image's 1 after; run 51709888734's
+probe.toml reads false too, against "on" in the set-up above). The sheet's and the popovers' panels are glass
+(`NSGlassView` under the window, both appearances); both popovers' `effectiveAppearance_name` is
+`NSAppearanceNameVibrantLight` / `NSAppearanceNameVibrantDark`. 24 of 24 dialog layers solve by the tool's count (no
+`error` in any layer, `region_inside_parent_content` true in all six sheet and popover pairs); one of them, aqua's
+`alert-accessory`, has 516 alpha-out-of-range pixels (spread up to 79 bytes): its text field shows a focus ring and
+a caret over white and neither over black, so that layer is not valid over the field (no row below reads it; every
+other layer 0). `tools/dialogs_layers.py` over `runs/51712932105/os-probe-macos-26-dialogs` to
+`out/dialogs_layers-26-run1.txt` and `-26-run2.txt`: identical (`cmp`). The captures' SHA-256 in
+`runs/51712932105/CAPTURES.sha256` (72 PNGs). Same counting conventions as MAC-18.1 to MAC-18.5.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-18.6 | G33.12 | the sheet, macOS 26 | placement, size | frame [290, 348, 260, 96] in both appearances: centred across the parent's frame ((600 - 260) / 2 = 170) and its centre at the frame's centre height (348 + 48 = 200 + 196); 116 pt below the content's top; 260 x 96 with no icon (`_NSAlertImageView` [98, -28, 32, 32] `isHidden` true), "Message" (.SFNS-Bold 13) at [20, 20, 220, 16], Cancel and OK 110 x 28 side by side at y 52 (x 16 and 134) | a taller sheet than the parent; the alert window's own layout on 26 against the sheet's | `sheet_frame_xywh`, `parent_frame_xywh`, `sheet.reads` | new: on 26 too a sheet is centred in its parent; as a sheet the two-button alert drops its icon and is 96 high | `dialog` placement |
+| MAC-18.7 | G33.12 | the parent under a sheet, macOS 26 | dimming | the painted content reads #666666 over black and #cccccc over white (L), #0c0c0c and #6f6f6f (D) at the region's corner, the same as 15's: by arithmetic a layer #aaaaaa at alpha 0.6 (L) and about #141414 at 0.61 (D) | its motion | `sheet.capture.over_{black,white}.backdrop_raw` | new: 15's scrim holds on 26 | `dialog` scrim |
+| MAC-18.8 | G33.2 | the sheet's panel, macOS 26 | fill, corners, shadow | alpha 1.0 at most, body alpha 0.706 (L) / 0.727 (D), fill #f9f9f9b4 / #232323bf (fill mode #fbfbfbb4 / #222222b9); top corners fit radius 26.25 and 26.75 pt (L, rms 0.87 and 1.03), 26.75 and 26.75 pt (D, rms 0.74); the shadow's strongest pixel outside the frame #03030355 (L), #010101f5 (D; there the drawn box is [39, 39, 262, 99], 1 px past the frame left, above and right, 2 px below) in a box [17, 34, 306, 142] / [11, 27, 319, 149] of the 340 x 176 region | the bottom corners; the glass over other backgrounds than the dimmed parent | `sheet.capture.layer.measures` | new, measured; bears on FM r48's lg radius 10 (M): 26's fits, 26.25 to 26.75, lie far above it | `dialog.panel` corners, fill (macos-tahoe) |
+| MAC-18.9 | G32.2, G32.3 | the popover's panel, macOS 26 | fill, corners, shadow | window 226 x 126 for the 200 x 100 content (13 pt on each side), as on 15; body alpha 0.706 (L) / 0.733 (D) at min Y, 0.702 / 0.737 at max X; fill #f9f9f9b4 / #2b2b2bbc (min Y; D fill mode #1f1f1fbb), #f9f9f9b3 / #212121bc (max X); alpha at most 0.847 and 0.843 (L, min Y and max X), 0.882 (D); the corners away from the arrow fit radius 20.75 pt (L, rms 0.55 to 0.56; max X's top right 21.0) and 20.5 to 20.75 pt (D, rms 0.36 to 0.39); the shadow's strongest pixel outside #00000018 (L) / #0000001d (D) at min Y, #0000000e / #00000011 at max X | the corners beside the arrow (max X's top left is not a circle fit, rms 6.1 and 6.2) | `popover_{min_y,max_x}.capture.layer.measures` | new, measured; bears on FM r48's lg radius 10 (M): 26's fits, 20.5 to 21.0, lie far above it | `popover` corners, fill, shadow (macos-tahoe) |
+| MAC-18.10 | G32.4 | the popover's arrow, macOS 26 | depth, base, tip | the layer's pixels of at least half the body's alpha: 10 pt deep in L (min Y: window rows 114 to 123 under the body's last row 113; max X: window columns 2 to 11 left of the body's first column 12), 11 in D (rows 114 to 124, columns 1 to 11); 25 (min Y) and 24 (max X) px across in its first row or column in L, 30 and 28 in D, narrowing to 4 px at the tip; the tip at the anchor's centre (min Y: x 353.5 against the anchor's 354; max X: y 372.5 against 372); the window's edge lies on the anchor's (min Y: window bottom 384 = the anchor's top; max X: window left 388 = the anchor's right), so the tip stops 2 to 3 pt (min Y) and 1 to 2 pt (max X) outside the anchor's frame, where on 15 it reached 3 to 6 pt inside | the arrow's curve; the threshold's choice moves base and tip by a pixel or two | `-layer.png` of `popover-{min_y,max_x}`; `out/dialogs_layers-26-run1.txt` | new: GM MAC-PO01 has its measurement on 26 | `popover.arrow` (macos-tahoe) |
+
+**Settled on macOS 26:** the sheet's placement (centred) and size, its glass panel and the parent's dimming (the same
+as 15's); the popover's panel and arrow. Not settled: the motions (G32.5, G33.11, not read here), scale 2, Reduce
+Transparency on (the pass ran with it off on both images).
+
+### MAC-19: a link's focus ring (goal G38.5, G07.7)
+
+Added 2026-12-25. Set-up: the focus-rings pass's link, a selectable label "Link" with `NSLinkAttributeName`
+https://example.com (allowsEditingTextAttributes), made by `labelWithString:` of an `NSTextField` subclass whose
+`textView:clickedOnLink:atIndex:` records the click and answers YES, so no application opens; 13 Tabs from a cleared
+first responder, then a real click at its centre, each followed by a capture compared with the rest capture inside
+the label's frame grown by 8 pt. Run 51709888734, macOS 15.8.3 and 26.7.3 (25G342), aqua and darkAqua,
+`AppleKeyboardUIMode` 2 and 0; run 51707658674's macos-15 job read the same. `tools/link_ring.py` over the run's two
+focus-rings folders to `out/link_ring-run1.txt` and `-run2.txt`: identical (`cmp`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-19.1 | G38.5, G07.7 | a link in a label | ring after Tab | none: Tab never reaches it (`canBecomeKeyView` and `acceptsFirstResponder` NO; with mode 2 the 13 Tabs cycle the 9 other controls, with mode 0 the text field and the table), on 15 and 26, both appearances | a link in an `NSTextView` (its own key-view rules) | `button-pass-focus-rings-kbd-{2,0}/probe.toml` `controls.link`, `<appearance>.tabs` | new | `link` focus |
+| MAC-19.2 | G38.5, G07.7 | a link in a label | ring after a click | none: the click makes the field editor (`NSTextView`) first responder and the delegate records it (index 2, the application still active), `focusRingMaskBounds` 0 x 0 and 0 pixels changed from rest round the label, in every mode, appearance and OS version | - | `<appearance>.clicks.link` | new: a link shows no focus ring on either trigger | `link` focus |
+
+### MAC-20 to MAC-35: run C (0.8.4)
+
+Added 2026-12-27. Set-up: branch `v0.8.4-probes` (worktree `probes-runC`), commits 4dbd2be22 and ffa41dbc7 (the run C
+probe additions: `stop_animation`, the motion recordings, the focus-rings toolbar and table, the toolbar image press,
+the new table defaults, the scroll edge window, the destructive alert, the striped and recorded sheet, the menus'
+section header check, narrow menu and watch thread, the spell checker calls; the workflow's `*-rt-on` passes and the
+events step's reduceTransparency false), then 4853ff2d7 (a sheet recording's screencapture interrupted with
+`kill -INT` before it is killed). Runs: 52053201519 (head ffa41dbc7, 2026-12-27; probe, menus, menus-rt-on, dialogs,
+dialogs-reduce-motion-off, dialogs-rt-on, window-rt-on, text, controls, focus-rings, motion, events on macos-15 and
+macos-26; the 26 menus job was cancelled unstarted for want of a runner and rerun once, then green) and 52059484392
+(head 4853ff2d7; dialogs-reduce-motion-off, motion-reduce-motion-off and focus-transition on both); 52052347427
+(reads, 26) compiled the toolbar fix. Images macOS 15.8.3 (24H241) and 26.7.3 (25G342), scale 1; every image has
+Reduce Transparency and Reduce Motion on; the passes write reduceTransparency false (read back 0) unless named
+`-rt-on` (true, read back 1), and `-reduce-motion-off` writes reduceMotion false. Artifacts in
+`runs/<run id>/os-probe-macos-<v>-<pass>/`. `tools/runC_all.sh` runs every `tools/runC_*.py` reading below (and
+`focus_transition.py`, `ft_digest.py` on the new focus-transition jobs) into a folder: run twice to
+`out/runC-run1/` and `out/runC-run2/`, identical (`diff -r`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-20.1 | G01.16 | system colours | colours that cannot be converted to sRGB (L230) | one: `scrubberTexturedBackgroundColor`, "not convertible: NSColorType 1 (Pattern color ...)", once per appearance, on 15.8.3 and 26.7.3 (run 52053201519's probe pass, 846 hex values each) and in each of the 17 colour tables under `docs/evidence/os-probe/` (14, 15, 26; 2 failures each); every other colour converts | - | `out/runC-run1/runC_reads.txt` (`runC_reads.py`) | new: L230 is this one pattern colour | colour reader |
+| MAC-21.1 | G07.7 | Full Keyboard Access | why reads and reads-rtl differ | the reads job writes `AppleKeyboardUIMode` 2 before the probe (settings.txt: image's absent, write 2 exit 0, restored after) and reads `isFullKeyboardAccessEnabled` true; reads-rtl writes nothing and reads false; the same in 52052347427 (reads, 26, true) | - | runs 51618929382, 52052347427 `reads*/settings.txt`, `probe.toml`; `runC_reads.txt` | new: settled, a set-up difference | - |
+| MAC-22.1 | G08.2, G08.3 | the caret | blink: fade and timing | the caret fades on and off over about 100 to 133 ms each way (aqua and darkAqua, Reduce Motion on and off alike); after the first blink, full on about 517 to 567 ms, full off about 233 to 267 ms, a period (rise to rise) of 1000 to 1067 ms; at focus on 15 it shows at once (no ramp) for 17 to 67 ms before the first fade, on 26 it fades in over about 117 to 150 ms and stays on about 583 to 633 ms; all as luminance levels of the caret's box per frame | the time-out (recordings 6 s long); a real display's rate (frames 16.7 ms apart) | run A's six focus-transition runs (51930221877, 51930231171, 51936679639, 51937290034, 51937975869, 51937987237), `transition-caret` recordings; `runC_caret.txt` | new: fade measured; full on plus one fade about 617 to 700 ms, full off plus one fade about 333 to 400 ms, near G08.2's 650 / 350 | `caret` blink, fade |
+| MAC-23.1 | G22.12 | menu | section header (`sectionHeaderWithTitle:`) | a class method: the metaclass responds (true), instances do not (`class_instancesRespondToSelector` false), `class_getClassMethod` finds it, on 15 and 26; a menu "Section", Item 1, Item 2 is 70 x 76 (15) and 74 x 82 (26) against 67 x 76 and 71 x 82 for three plain items; the item reads `isSectionHeader` true; the panel's fill and alpha as a plain menu's | the header's text colour and font (not read from the capture) | run 52053201519 menus `section_header`; `runC_menus.txt` | refutes run 51695951352's NO (it asked the instances); measured | `menu.section_label` |
+| MAC-23.2 | G22.16 | menu | least width | a menu of one item "I": 32 x 32 (15), 36 x 34 (26) | - | `narrow` | new | `menu` min width |
+| MAC-23.3 | G22.15, G06.7 | menu | close (after `cancelTracking`) | polled from a second thread every 20 to 30 ms: alpha first below 1 at 6 to 40 ms (15) and 8 to 33 ms (26), 0 at 205 to 235 ms (15) and 218 to 244 ms (26), the window gone at 246 to 272 ms (15; one at 763) and 242 to 282 ms (26; one poll of 3 samples saw no fade, gone at 525); 64 closes per version | the curve (samples too sparse) | every case's `watch_thread` | new: a fade of about 200 to 240 ms | `menu` exit transition |
+| MAC-23.4 | G22.15, G06.7 | menu | click on an item (flash, then fade) | mouse-up posted from the watch thread; aqua 15: the row #e0e0e0 at 157 ms, highlight #55a8ff at 185 ms, the window's alpha from 0.776 at 295 ms to 0 at 438 ms, gone 490 ms; dark 15: #3b3b3b at 159, #3077c3 at 236, fade 288 to 466, gone 532; aqua 26: #5eacff at 182, #6db3ff at 304, alpha 0.068 at 406, 0 at 449, gone 469; dark 26: #2f69c0 at 183, alpha 0.775 at 232 to 0 at 424, gone 444 (ms from the mouse-down, where the watch starts) | whether the highlight blinks (the first ~100 ms after the mouse-up are not sampled; each sample takes about 20 ms) | `plain_4.click` | new: the item stays highlighted while the menu fades, about 150 to 250 ms | `menu` exit transition |
+| MAC-23.5 | G46.6, G22.1 | menu | panel with Reduce Transparency on | opaque: 15 #ececec (aqua) and #323232 (dark) against #d8d8d8 at 0.776 and #292929 at 0.729 off; 26 #f2f2f2 and #141414 against #f8f8f8 at 0.698 and #262626 at 0.771 off; the same for the submenu, section header and narrow menus; sizes unchanged | - | menus-rt-on against menus; `runC_menus.txt` | new | `menu` fill (RT) |
+| MAC-24.1 | G22.1 | combo box | the list's panel | not measured: the list window's layer is 0; a backdrop ordered below it reads the parent's own colour (#eaeaea / #ffffff), so the pair cannot be solved; the list stays open | the list's fill and alpha | `combo_box.open.menu_windows.w0.layer` error | open: needs the parent's content painted under the list, as the dialogs pass paints it | `combo_box.list` |
+| MAC-25.1 | G46.6 | window | background with Reduce Transparency on | 15 aqua: title bar (top + 10) #ffffff against #ececec off, content #f6f6f6 against #eaeaea (key); 15 dark: #262626 against #343434, content #282828 against #242424; 26 aqua: #ffffff both; 26 dark: #1e1e1e against #1b1b1b | a second desktop picture (both runs over Solid Colors / Black) | window-rt-on (52053201519) against window (51695951352); `runC_window_rt-{15,26}.txt` | new | `window` fill (RT) |
+| MAC-26.1 | G46.6, G33.1, G32.1 | sheet, alert, popover | panel with Reduce Transparency on | opaque (alpha 1.0): 15 aqua sheet and popover #f6f6f6, alert #eaeaea; 15 dark sheet #383838, popover #373737, alert #2c2c2c; 26 #f2f2f2 (aqua) and #141414 (dark) for all three; off: 15 sheet #dfdfdf at 0.912, popover and alert #d7d7d7 at 0.655 (aqua); 26 sheet #fbfbfb at 0.706, alert #f7f7f7 at 0.725 | - | dialogs-rt-on against dialogs | new | `dialog`, `popover` fill (RT) |
+| MAC-27.1 | G12.21, G27.2 | alert button | destructive (`hasDestructiveAction` YES on the first button) | "Delete": keyEquivalent empty (no Return; Cancel keeps Escape); red text: 15 aqua #ff3b30, 26 aqua #ff383c, dark #f01e14 on both; bezel: 15 aqua #ffffff as Cancel, 15 dark #9a9a9a / #545454 (over white / black) as Cancel; 26 aqua tinted #fbc9ca / #c69495, 26 dark #865657 / #4b1c1d; with Reduce Transparency on 15 dark #616161, 26 aqua #f5c3c4, 26 dark #4f2020 | - | dialogs, dialogs-rt-on `destructive`; `runC_destructive.txt` | new: the destructive role's text colour per version; 26 tints the bezel | `StatusForeground`, dialog buttons |
+| MAC-28.1 | G33.11, G06.7, G46.7 | sheet | entrance and exit, Reduce Motion on | in one frame each way, 15 and 26 | - | dialogs, dialogs-rt-on `sheet-motion` recordings; `runC_sheet_motion.txt` | new | `dialog.entrance_transition` |
+| MAC-28.2 | G33.11, G06.7 | sheet | entrance and exit, Reduce Motion off, 15 | a fade in place, no slide: the sheet's level rises over about 150 to 200 ms, the parent's dimming over about 200 to 250 ms; out over about 267 to 300 ms (two runs, aqua and darkAqua) | the curve | 52053201519 and 52059484392 dialogs-reduce-motion-off | new | `dialog.entrance_*` |
+| MAC-28.3 | G33.11, G06.7 | sheet | entrance and exit, Reduce Motion off, 26 | a fade and a scale about the sheet's centre: the OK button's width from 0.84 to 0.89 of its rest width in the first frames to 1.02 (an overshoot) and back to 1.00, its centre moving with it; the level rises over about 183 to 200 ms, the dimming over about 233 ms; out over about 233 to 267 ms (the default button loses its blue at once, so the exit's scale is not read) | the exit's scale; the curve; the first faint frames | 52059484392 dialogs-reduce-motion-off; `runC_sheet_scale.txt`; 52053201519's 26 darkAqua recording failed (screencapture killed after 21 s; fixed in 4853ff2d7) | new | `dialog.entrance_distance`, `entrance_transition` |
+| MAC-29.1 | §4.3 `MaterialSpec`, G33.1, G32.1 | sheet, popover | blur of what lies under | 4 pt black and white stripes under each panel: the stripes' 8 px component inside, against the opaque panel with Reduce Transparency on (its own content), and against (1 - alpha) x the outside margin's (no blur): 15 sheet aqua 4.7 / 5.2 / 5.6 (alpha 0.912: too little shows to tell), dark 1.9 / 2.1 / 10.2; 15 popovers 3.6 / 4.7 / 57 (aqua), 1.4 / 1.0 / 61 (dark); 26 sheet 3.8 / 4.1 / 18.8, 1.5 / 1.2 / 16.3; 26 popovers (the two edges) 2.9 and 6.1 / 3.9 and 4.5 / 49 (aqua), 0.8 and 2.9 / 0.5 and 0.7 / 44 (dark) with Reduce Motion on, but 5.6 and 19.3 (aqua) and 4.7 and 12.4 (dark) with Reduce Motion off | why 26's popover passes some stripes with Reduce Motion off (perhaps still in its entrance; not verified); the blur radius | dialogs, dialogs-reduce-motion-off, dialogs-rt-on `*-over-stripes.png`; `runC_stripes.txt` | new: the backdrop is blurred to nothing at 8 px, except 26's popover with Reduce Motion off | the glass material |
+| MAC-30.1 | G26.9 | toolbar button | takes focus (Tab) | with Full Keyboard Access (mode 2) Tab cycles text field, toolbar "First", "Second", text field, each with a ring (box 2 px out on 15, 3 px on 26); with mode 0 the toolbar buttons answer `canBecomeKeyView` NO and Tab stays on the text field; 15 and 26 | - | focus-rings `toolbar_table`; `runC_focus.txt` | new: only under Full Keyboard Access | `toolbar.button_takes_focus` |
+| MAC-30.2 | G07.7 | focus ring | time-out | none: the ring unchanged at about 1, 5 and 10 s after the Tab (the push button with mode 2, the text field with mode 0), 15 and 26 | longer than 10 s | `ring_timeout` | refutes a time-out (backlog 2122) | `focus_ring` |
+| MAC-30.3 | G24.4, G07.7 | table | focused, with a selected row | no ring drawn (`focusRingMaskBounds` 200 x 120, no ring pixels); the row's fill turns from #dcdcdc to #0064e1 (aqua) and from #464646 to #0059d1 (dark), 15 and 26 | - | `table_row_selected` | new: focus shows as the selection's colour | `list` focus |
+| MAC-31.1 | G34.1, G34.4 | tooltip | panel, Reduce Transparency off | 26 aqua: fill #e0e0e0 to #dadada at alpha 0.90 to 0.91, square corners (radius fit 0.25), ink #3f3f3f, shadow strongest #00000049; 26 dark: #2b2b2b / #292929 at 0.82 to 0.86, radii 1.25 to 1.5, ink #ededed, shadow #0000008a; 15 aqua #d9d9d9 at 0.90, square, shadow #00000034; 15 dark #292929 at 0.82, radii 0.75 to 1.0, shadow #0000008b | the corners in dark (the outline inflates the fit) | 52053201519 events (reduceTransparency false, read back 0); `runC_tooltip-{15,26}.txt`; run 51618929382's (the image's Reduce Transparency) could not be solved | new | `tooltip` |
+| MAC-31.2 | G34.3 | tooltip | greatest width | the long tip wraps at a panel 253 x 102 on 15 and 26, as in run 51618929382; tips 28 x 18, two lines 74 x 32 | a tip of one-letter words (run C did not add it) | the same | unchanged: still open | `tooltip.max_width` |
+| MAC-32.1 | G01.6 | text field | spelling mark | the continuous check marks nothing in 5 s; `checkSpellingOfString` finds "brwon" at [10, 5] (language en); the mark drawn by `setSpellingState:range:` (read back 1): rows 21 to 23 (3 px, just under the glyphs), 39 px wide, 10 dots 3 px wide with 1 px gaps; aqua centre row #ff6c64 / #ff736b, edges #ffb2ae; dark #dc7b7b / #d37676, edges #814e4e; 15 and 26 the same | the mark under a real typing session | text `spelling`, capture `spelling-set`; `runC_spelling.txt` | new | `colors.spelling_error` |
+| MAC-33.1 | G06.7, G15.18 | check box | check and uncheck | the frames that change, the press included (down about 3000 ms, up about 100 ms later): 15 on 100 to 183 ms, off 33 to 150; 26 on 83 to 367 ms, off 50 to 183; Reduce Motion on and off within the same spread | the mark's own motion apart from the press | motion, motion-reduce-motion-off; `runC_motion*.txt` | new: bounds only | `checkbox.check_reveal` |
+| MAC-33.2 | G06.7, G17.5 | switch | thumb | 15: on 300 to 467 ms over 12 to 18 frames, off 283 to 350; 26: on 400 to 767 ms over 18 to 23 frames, off 200 to 467 (press included; Reduce Motion on and off) | the curve | the same | new: bounds only | `switch` thumb transition |
+| MAC-33.3 | G06.7, G29.3 | segmented control | selection change | 2 to 4 frames, 33 to 200 ms (press included), 15 and 26 | a slide (none seen) | the same | new | `segmented_control` |
+| MAC-33.4 | G35.4 | spinner | period | frames 33.3 ms apart, the drawing repeats after 800 ms; 119 to 120 frames over 3967 ms; 15 and 26, Reduce Motion on and off | - | the same | new | `spinner.timing` |
+| MAC-33.5 | G35.4 | spinner | room (drawn beyond the control) | none: over every frame of the recording the drawing lies inside the 32 x 32 px frame (x and y 12 to 43 of the 56 px crop), 15 and 26, aqua and darkAqua | - | motion `spinner`; `runC_spinner_room.txt` | new: confirms `macos.md` row 78 (no larger room) | `spinner.room` |
+| MAC-33.6 | G07.9 | focus ring | appear: the fifth 26 repeat | run 52059484392's focus-transition jobs (16 recordings): inside run A's ranges (26: first state +86 to +117 ms, static +286 to +317; 15: +75 to +100, +275 to +300); 26 now 40 recordings over 5 dispatches | - | `runC_focus_transition-52059484392.txt`, `runC_ft_digest.txt` | confirms RUNA-3.1 | `focus_ring` |
+| MAC-34.1 | G26.6 | toolbar button | pressed, image only, not checked (macOS 34) | fill: 15 aqua #ececec rest, #dfdfdf hovered, #d2d2d2 pressed, icon #676767 to #3c3c3c pressed; 15 dark #343434, #414141, #4e4e4e, icon #aeaeae to #e5e5e5; 26 aqua #ffffff, #f2f2f2, #e6e6e6; 26 dark #252525, #393939, #484848 | - | controls `toolbar_states_sheet`, `clicked-toolbar_image.png`; `runC_toolbar_image.txt` | new: settles macOS 34 | `toolbar` button |
+| MAC-34.2 | G24.11 | table, outline | defaults of a new one | `NSTableView new` and `NSOutlineView new`: `gridStyleMask` 0 (no grid), `usesAlternatingRowBackgroundColors` NO, style 0 (automatic), rowSizeStyle 0, intercellSpacing 17 x 0, rowHeight 24; 15 and 26 | - | controls `new_table_defaults` | new: grid and alternate rows off by default | `list.grid_shown`, `alternate_rows` |
+| MAC-34.3 | G04.6 | scroll view | content scrolled under a toolbar (edge fade) | a full-size-content window with a toolbar: content insets 52 (15) and 66 (26) at the top; scrolling 37 pt changes the bar's pixels by at most 6 to 7 (15) and 13 (26) of 255 in a channel; under 15's bar a smooth gradient (row means 212 to 221 aqua, 65 to 75 dark), no stripes; under 26's the 8 pt stripes show as a soft wave of period 16 rows (row means 233 to 245 aqua and 27 to 40 dark, rising to 253 and 48 in the bar's last 9 rows); below the bar the stripes start at full contrast on the next row on both | the fade's exact profile | controls `scroll_edge`; `runC_scroll_edge.txt` | new: content under 26's bar shows blurred through it; no fade below the bar | `layout.scroll_edge_fade` |
+| MAC-34.4 | G20.2, G20.5 | scroll bar | knob hovered and pressed | 15 legacy: the knob #c2c2c2 at rest to #7d7d7d (aqua), #6f6f6f to #989898 (dark), pressed as hovered; 15 overlay: hidden at rest, shown on hover; 26 legacy: no change hovered or pressed; 26 overlay: hidden at rest, shown on hover, pressed as hovered | - | controls `scroller_knob_*`; `runC_scroller.txt` | new: settles the hover look | `scrollbar` thumb |
+| MAC-34.5 | G20.5 | scroll bar | the overlay knob's own colour | solved over black and white: 15 #6a6a6a at alpha 0.875 (aqua), #f8f8f8 at 0.576 (dark); 26 #000000 at 0.522, #ffffff at 0.569 | - | the same, `-over-black` / `-over-white` | new | `scrollbar.thumb_color` |
+| MAC-35.1 | G46.1 | system windows | scale 2 | not on a runner: the images run at scale 1 with no way to set 2 for the system's own windows | - | - | no runner settles it: needs a Mac | - |
+| MAC-35.2 | G05.6 | pointer | double-click distance | not on a runner: posted clicks never count as a double click even 0 pt apart (P10c), so the distance cannot be found by posting | - | - | no runner settles it: needs a Mac | - |
+| MAC-35.3 | - | scroll view | trackpad scrolling (momentum, overscroll) | not on a runner: no trackpad; posted wheel events are line events only | - | - | no runner settles it: needs a Mac | - |
+| MAC-35.4 | - | every part | macOS 12, 13, 14 | not on a runner for 12 and 13 (no image); 14 only as reads (MAC-15) | - | - | no runner settles it: needs a Mac | - |
+
+### MAC-36 to MAC-49: run D (0.8.4)
+
+Added 2026-12-27. Set-up: branch `v0.8.4-probes` (worktree `probes-runC`, branch `v0.8.4-probes-runC`), commit
+ba7811f00 on 4853ff2d7 (the run D probe additions: a ticker flipped every 5 ms during the sheet recordings; the
+striped captures repeated 1 s and 3 s later; the combo box list over the parent's painted content and the icon menu's
+views; tool tips of one-letter words, near the screen's right and bottom edges; 188 grabs of the indeterminate bar
+16 ms apart; the incremental find highlight drawn by `NSTextFinder`; the reads pass's intrinsic-size cases, a field
+160 pt wide, an `NSBox` alone and 24 stacked, a focused field's caret with Latin and Hebrew text; the window pass's
+margin 100 pt and four explicit toolbar display modes; the interaction pass's half-shown row and a slider on 0 to
+1000; the workflow's `window-desktop2` pass). Run 52070988181 (head ba7811f00, 2026-12-27; dialogs,
+dialogs-reduce-motion-off, dialogs-rt-on, events, menus, text, reads, reads-rtl, window, window-desktop2, controls,
+interaction on macos-15 and macos-26). Six jobs were cancelled unstarted for want of a runner ("The job was not
+acquired by Runner of type hosted even after multiple attempts": 15 reads-rtl, window, window-desktop2; 26 controls,
+dialogs, text) and rerun once (attempt 2): all six green. Images macOS 15.8.3 and 26.7.3, scale 1, Reduce
+Transparency and Reduce Motion on in the image; the passes set them as run C's did (reduceTransparency false, read
+back 0, unless `-rt-on`; `-reduce-motion-off` writes reduceMotion false). Artifacts in
+`runs/52070988181/os-probe-macos-<v>-<pass>/`. `tools/runD_all.sh` runs every `tools/runD_*.py` reading below (with
+`runC_sheet_motion.py` on run D's recordings) into a folder: run twice to `out/runD-run1/` and `out/runD-run2/`,
+identical (`diff -r`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-36.1 | - | sheet recording | why 3 of run C's 26 recordings hung | without a ticker, 26's recordings (runs 52053201519, 52059484392) ran 6.4 to 25.4 s against the 6 s limit (`-V6`), three killed with no file, the rest 51 to 83 frames; 15's ended at 6.1 to 6.3 s with 281 to 354 frames; with an 8 x 8 pt `NSBox` in the parent's corner flipped every 5 ms by a common-modes timer during the recording (504 to 630 flips), every one of run D's 12 recordings (dialogs, dialogs-reduce-motion-off, dialogs-rt-on; 15 and 26; aqua and dark) ended on its own with exit 0 at 6.1 to 7.1 s with 293 to 343 frames | why `screencapture -v` overruns on 26 when the screen changes little (inferred from the fix; one 26 recording without the ticker, rt-on, ended on time with 52 frames) | `runD_sheet_recording.txt`; the same tool on the run C artifacts | settled: the recorder fixed; the recordings below are whole | - |
+| MAC-37.1 | G33.11, G06.7 | sheet | exit scale, Reduce Motion off, 26 | the sheet's outline (dips on row 212 and the centre column, `runD_sheet_scale.py`) shrinks about its centre from 0.996 to 0.923 of its rest size over 183 ms (aqua, 3067 to 3250 ms) and to 0.950 over 117 ms (dark, 3717 to 3833 ms), about 0.4 of the size a second, the width and the height alike, while it fades, then the outline is lost; run 52059484392: 0.992 to 0.923 (0.905 at depth 3) | the scale where the outline is lost (the last 50 to 70 ms of the fade) | dialogs-reduce-motion-off `sheet-motion-frames`; `runD_sheet_scale-52070988181.txt`, `runD_sheet_scale-52059484392*.txt` | new: the exit mirrors the entrance's scale (MAC-28.3) | `dialog.exit_transition` |
+| MAC-37.2 | G33.11, G06.7, G06.1 | sheet | entrance curve, Reduce Motion off, 26 | the outline's scale per 16.7 ms frame: aqua 0.904 (1117 ms), 0.916, 0.939, 0.977, 1.011 (1267 and 1283 ms), at rest 1.000 from 1333 ms; dark 0.912 (1783), 0.923, 0.935, 0.950, 0.969, 0.992, 1.019 (1883), 1.011, 1.008, 1.004, 1.004, rest from 1967 ms; the overshoot of 1 to 2 % rules out every named cubic Bezier timing function (their values stay within 0 to 1): a spring or a keyed curve | the spring's parameters (too few frames: 6 to 11) | the same | new: from the first frame with an outline, 100 to 150 ms to the peak and 184 to 216 ms to rest | `dialog.entrance_transition` |
+| MAC-37.3 | G33.11, G06.7 | sheet | fade, Reduce Motion off, run D | `runC_sheet_motion.py` on run D's whole recordings: 15 sheet up 150 to 200 ms, down 217 to 267 ms, the parent's dimming up 233 to 283, down 250 to 267; 26 sheet up 183 to 233, down 250 to 300, dimming 233 up, 250 to 300 down | - | `runC_sheet_motion-52070988181.txt` | confirms MAC-28.2 and MAC-28.3 on recordings that were not cut short | `dialog.entrance_transition` |
+| MAC-38.1 | G06.7, G17.5, G06.1 | switch | thumb curve, 15 | the thumb (on the crop's middle rows the longest run of columns within 14 of the lightest, the runs at the crop's edges left out) travels 15.5 to 17 px, 16 to 19 px wide; fitted p = f((t - t0) / D) over each move's frames (8 moves: on and off, aqua and dark, Reduce Motion on and off): Core Animation's default function (0.25, 0.1, 0.25, 1) fits best in 5, rms 0.016 to 0.048, D 268 to 338 ms; easeOut (0, 0, 0.58, 1) best in 2 and level in 1, rms 0.015 to 0.048, D 200 to 246 ms; linear 0.035 to 0.060, easeInEaseOut 0.032 to 0.077, easeIn 0.056 to 0.089 | a spring (not tried) | run C's motion and motion-reduce-motion-off `switch` recordings (52053201519, 52059484392); `runD_switch_curve.txt` | new: a decelerating curve, the default timing or easeOut, about 200 to 340 ms | `switch` thumb transition |
+| MAC-38.2 | G06.7, G17.5 | switch | thumb curve, 26 | not fitted: at the press the thumb widens from 19 to 20 px to 32 px (aqua) and in dark its face leaves the light run (1 px wide) while it moves, so the measure finds the travel in 1 to 5 frames only; the fits on them have rms 0.17 to 0.88 | the curve | the same | not settled: needs a measure of the glass thumb's edges (its outline), not its face | `switch` thumb transition |
+| MAC-38.3 | G15.18, G22.15 | check box, menu | mark and menu fade curves | not fitted: the check box changes over 1 to 4 frames (MAC-33.1), the menu's fade is sampled every 20 to 30 ms by a second thread (MAC-23.3); neither gives enough points for a curve | the curves | - | not settled: no runner recording here has the points; needs a recording of the mark alone at 60 Hz, or the layers' animations read (not a read the probe makes) | - |
+| MAC-39.1 | §4.3 `MaterialSpec`, G32.1 | popover | stripes passed with Reduce Motion off, 26 (MAC-29.1) | the striped captures repeated 1 s and 3 s after the first are identical to it inside the frame (largest difference 0) in every panel and appearance; the 8 px component inside: 26 popover anchored at max x 19.3 (aqua) and 12.4 (dark), at min y 5.6 and 4.7, the sheet 3.8 and 1.5 (run C's values); 15 at most 4.7 | why the max-x popover passes more (the cause) | dialogs-reduce-motion-off `late`; `runD_stripes.txt` | settled in part: not an unfinished entrance, a steady state | `MaterialSpec` (popover) |
+| MAC-40.1 | G28.8, G22.1 | combo box | the open list's panel | over the parent's painted content (the pair's Paint under the list): 15 aqua #d8d8d8 at alpha 0.776, dark #292929 at 0.729; 26 aqua #dadada at 0.776, dark #2a2a2a at 0.733 (the most frequent value, on 11263 to 12623 of 16699 to 17200 px) | - | menus `combo_box` (`region_inside_window_content`: true on 26; on 15 the region's right 7 px lie outside the parent); `runD_menus.txt` | new: as a menu's panel (MAC-23.5) | `combo_box` list |
+| MAC-40.2 | G28.8, G22.2 | combo box | the open list's corners | bottom corners (the layer turned upside down; the top meets the field's focus ring): 15 aqua 9.5 px (rms 0.06), dark 10.5 (0.10, the 1 px outer line); 26 aqua 11.5 (0.11), dark 12.75 (0.17) | 15's right-hand corners (the region's right edge lies outside the parent there); the top corners | `runD_radii-menus-box.txt` | new | `combo_box` list |
+| MAC-41.1 | G46.6, G11.3, G11.11 | window | desktop picture tinting | Solid Colors/Yellow.png set (read back; Reduce Transparency off; Black.png restored after) against the image's Black.png: 15 aqua title bar (top + 10) #fcf7ed / #fcf8ed against #ececec, content #f6f3ea against #eaeaea, not key #f0ede5 / #f1ede5 against #e4e4e4 (largest difference 12 to 16); 15 dark title bar #464136 against #343434, content #3d3626 / #3e3726 against #242424 (25 to 26); 26 aqua #ffffff unchanged (0); 26 dark #352e1d (plain, tab group) and #342d1d (toolbar cases) against #1b1b1b, title bar and content, key and not key (25 to 26) | the tint's rule (one other picture only) | window-desktop2 against window (run D); `runD_desktop2-{15,26}.txt` | new: the window fill follows the desktop picture on 15 (light and dark) and on 26 in dark; 26 light stays white | `window` fill (tinting) |
+| MAC-42.1 | G34.3 | tooltip | greatest width | a tip of "a " repeated to 300 characters: panel 263 x 88, ink 247 pt wide, insets 6 and 10 (aqua; 15 and 26 the same); the long sentence: panel 253 x 102, ink 236; so the text wraps at a width of at least 247 pt and less than 247 pt plus one "a " advance | the advance of "a " (not measured) | events `tool_tips.letters`; `runD_tooltip.txt` | measured: about 247 pt (FM r71's value to compare) | `tooltip.max_width` |
+| MAC-42.2 | G34.7 | tooltip | placement near the screen's edges | the cursor 10 pt inside the right edge (x 1014): the tip moves left to 770..1023, 1 pt inside the 1024 pt screen, top 19 pt below the cursor; the cursor 10 pt above the visible frame's bottom: the tip flips above the cursor (its bottom 17 pt above, its left at the cursor), 15 and 26, aqua and dark | - | events `tool_tips.edges`; `runD_tooltip.txt` | new | `tooltip` position |
+| MAC-43.1 | G11.8, G09.1 | window | shadow with a 100 pt margin | the layer's alpha out from the body (alpha 0.99 or more) along the middle column and row, key windows: reach (the last pixel of alpha 1/255 or more) top 30 to 33 px, bottom 66 to 72, left and right 46 to 54, all inside the 100 px margin; alpha at 2, 16 and 32 px: aqua top 0.06 to 0.08, 0.02 to 0.03, 0; bottom 0.31 to 0.33, 0.21 to 0.23, 0.09 to 0.10; sides 0.18 to 0.20, 0.08 to 0.09, 0.02 to 0.03; dark top 0.10 to 0.14, 0.02 to 0.04, 0 to 0.01; bottom 0.55 to 0.57, 0.38 to 0.40, 0.17 to 0.18; sides 0.32 to 0.35, 0.15 to 0.17, 0.03 to 0.05; 15 and 26 within these, every case | a blur model fitted to the profile | window (run D); `runD_window_margin.txt` | new: run C's 40 px margin cut the bottom and the sides | `window` shadow |
+| MAC-43.2 | G11.1, G04.15 | window | dark corner radius (the outer line's contour) | on the outermost contour with the shadow beside it subtracted (`runD_radii.py`): dark 15 11.25 to 11.5 px against light 10.0, dark 26 17.75 (plain, expanded, tab group), 21.5 to 21.75 (compact), 27.75 (unified, separators) against light 17.0, 21.0 and 27.0 to 27.25; the dark contour lies 1 px outside the light body's (edge rows 39 and 40), so the dark outline follows the light corner 1 px out (r + 1 within 0.5 px); 26's fits rms 0.37 to 0.83 (not circles), 15's 0.10 to 0.13 | 26's curve shape (G04.15) | run 51695951352 window layers; `runD_radii-window.txt` | measured: the dark radius is the light one; the outline adds 1 px | `window` corners |
+| MAC-43.3 | G26.2, G11.6, G26.7 | toolbar | display mode set explicitly | `setDisplayMode:` before `setToolbar:` does not hold: every case reads `displayMode` 2 (iconOnly), `iconAndLabel` set included, except the first toolbar the process makes (aqua `toolbar_unified`, read 1, iconAndLabel); all the toolbars share one identifier; on 26 that first window's title bar is 66 pt against 52 for every later unified one (runs 51618929382 and 51695951352 the same: aqua 66, dark 52, in that order), on 15 52 for both, and the aqua unified mode cases' title bars differ from that first one's only at the item (165 to 196 px at x 435 to 460, y 15 to 30 from the window's top left); every other mode case's title bar equals its base case's (0 px differ), 15 and 26 | why the mode changes after the first toolbar (a shared identifier synchronises the toolbars, not verified); the look of iconAndLabel apart from the first case | window `toolbar_displayMode_raw`; `runD_window_margin.txt` | new: 26's 66 pt unified title bar is the iconAndLabel mode, 52 pt iconOnly | `toolbar` height per display mode |
+| MAC-44.1 | G46.3, G22.2, G33.2 | menu, alert, sheet | corner radius with Increase Contrast | the black contrast line's contour (edge row 39, every case): 15 menu 6.75 to 7.0 px, alert and sheet 11.25; 26 menu 13.25 to 13.5, alert and sheet 27.5 to 27.75; the base panels' bodies (edge row 40 light; 39 dark, its outer line): 15 menu 5.0 to 5.75 (light), 6.5 (dark), alert 9.25 / 10.25, sheet 10.0 / 11.0; 26 menu 12.25 to 12.5 / 13.25, alert 26.5 to 26.75 / 26.5, sheet 26.5 to 27.0 / 27.0; the contrast line lies 1 px outside the light body, on the dark one's outer line, and its radius is the body's plus 0 to 2 px | - | run A (51930202540) menus-contrast and dialogs-contrast against 51695951352 menus and 51709888734 / 51712932105 dialogs; `runD_radii-contrast.txt` | measured: Increase Contrast keeps the corner and draws its line 1 px out | `menu`, `dialog` corners (contrast) |
+| MAC-44.2 | G39.1 | group box (`NSBox` primary) | corner radius | `cornerRadius` reads 0 and `borderWidth` 1 on both; one box's fill is black at alpha 8/255, 24 stacked give 136 (1 - (1 - 8/255)^24 = 0.53); the stack's outline fitted: 15 1x 4.75 px aqua (rms 0.05), 4.5 dark (0.07), 2x 9.0 and 8.25 px (rms 0.32 to 0.38); 26 1x 12.0 px (rms 0.14), 2x 24.5 px (12.25 pt, rms 0.44), aqua and dark alike | why `cornerRadius` reads 0 (the drawn radius is AppKit's own) | reads `box_stack`, `controls/<app>-box-stack-<scale>.png`; `runD_radii-menus-box.txt` | new: 15 about 4.5 to 4.75 pt, 26 about 12 pt | `group_box` corners |
+| MAC-44.3 | G04.14, G12.9 | push button | radius per control size, 15 | not measured: the 15 push and box renders at 2x are the 1x artwork drawn in 2 px pairs, so a circle fit on them measures the 1x pixel steps, not a radius (the fit gave 6.5 px for regular, not a usable value) | each size's radius | run 51618929382 reads renders | not settled: needs on-screen captures over black and white at each size (a probe change) | `button` radius per size |
+| MAC-45.1 | G17.1, G28.9, G18.1, G13.6 | switch, combo box, slider, text field | size at their intrinsic size | sized to `intrinsicContentSize` (the slider and combo box 120 pt wide): 15 switch 26 x 15 (mini), 32 x 18 (small), 38 x 22 (regular, large), drawn edge to edge; combo box height 13, 16, 20, 20, drawn 2 pt taller (from 1 above); slider height 13, 16, 20, 20, drawn 116 of 120 pt (2 pt inset each end); field 15, 19, 21, 21 high, 160 pt wide drawn the whole width; 26 regular: switch 54 x 24, combo box 120 x 24 drawn 122 x 26, slider 120 x 16, field 24 high drawn 26 | - | reads `*_intrinsic`, `text_field_wide`; `runD_reads.txt` | new: the renders run C's `sizeToFit` cases left unsized | `switch`, `combo_box`, `slider`, `input` sizes |
+| MAC-45.2 | G46.9, G13.9 | text field | text and caret with right-to-left | a field 160 pt wide, focused, the caret at the text's end: "Item" and Hebrew "אבג" are both drawn from the field's left (15 x 5, 26 x 7) with alignment natural (0), base writing direction natural (-1), under left-to-right and under reads-rtl's right-to-left (`userInterfaceLayoutDirection` 1, `-NSForceRightToLeftWritingDirection YES`) alike; the caret after "Item" at its right end (15 x 29 to 31, 26 x 31 to 33), for the Hebrew text at its left end (15 x 3 to 4, 26 x 5 to 6: the logical end of right-to-left text) | the alignment of a right-aligned or explicitly right-to-left field | reads and reads-rtl `text_field_caret`; `runD_caret.txt` | new: natural alignment stays left even under the right-to-left layout | `input` alignment (RTL) |
+| MAC-45.3 | G46.9, G12.14 | push button | title in both directions, 15 and 26 | the reads-rtl renders against the reads renders: 26 every size identical; 15 mini identical, small, regular and large differ by the title alone, at 2x a shift of 1 px leaves 0 px, at 1x the title is re-rendered at a sub-pixel offset (203 to 269 px left after the best shift); the bezel identical | - | run D reads and reads-rtl; `runD_push_rtl-{15,26}-52070988181.txt` (run 51618929382 the same) | new: the button is not mirrored; 15's title moves by about 1 px | `button` (RTL) |
+| MAC-46.1 | G22.7 | menu | item icon view | an item given a 16 x 16 pt image: 15 `_NSMenuItemImageView` 17 x 16 pt at x 14, 3 pt below its 22 pt row's top, the image 16 x 16, its label at x 35 while the other items' labels start at x 12; 26 the view 14 x 14 pt at x 16, 5 pt below its 24 pt row's top, the image read back 14 x 14, every item's label at x 34 (the icon column kept for all) | - | menus `icon.app_menu_windows`; `runD_menus.txt` | new: 26 draws the icon at 14 pt | `menu.icon_size`, icon gap |
+| MAC-47.1 | G01.5 | text | find highlight (incremental match) | `NSTextFinder drawIncrementalMatchHighlightInRect:` into a transparent bitmap: a plain #ffff00 opaque rectangle exactly filling the rect, no rounding and no outline, at 1x and 2x, aqua and dark alike, 15 and 26 | the find bar's own highlight on a text view (needs `performTextFinderAction:`, see MAC-47.2) | text `match_highlight`; `runD_match.txt` | new: settles the incremental match highlight only | `colors.find_highlight` |
+| MAC-47.2 | G01.5 | text | the find bar's steady highlight | not run: showing the find bar needs `performTextFinderAction:` or a menu item's action sent to the text view, a call that acts on the app, beyond the read-only FFI the probe may use | the steady highlight | - | not settled: needs approval for an acting call in the probe | `colors.find_highlight` |
+| MAC-47.3 | G13.12 | text field | Cmd-A with a main menu | not run: a main menu whose item sends `selectAll:` needs `NSMenuItem initWithTitle:action:keyEquivalent:` (unsafe in objc2-app-kit: it names an action selector), beyond the read-only FFI the probe may use | whether Cmd-A selects all through the menu | - | not settled: needs approval for that call | `input.interaction` |
+| MAC-48.1 | G05.11, G24.13 | list, sidebar | a click on a half-shown row | the clip view scrolled down by half a row (to y 12; visible 12 to 142); a click on row 5 (130 to 154) selects it and scrolls the clip to y 24 (the row whole), the scroll seen 443 to 662 ms after the click was posted; list and sidebar alike, 15 and 26 | the wait apart from the scroll's own motion (one sample of the clip's origin per change) | interaction `click_half_hidden_row`; `runD_interaction.txt` | new: the row is scrolled whole after about 0.45 to 0.65 s | `list` row reveal |
+| MAC-48.2 | - | slider | keys on 0 to 1000 | from 10: Right and Option-Right give 60 (a step of 50, 5 % of the range); Page Up gives 1000; Page Down from 500 gives 0; 15 and 26 (run C on 0 to 100: Right 55 from 50, Page Up 100) | - | interaction `slider_keys.range_0_to_1000`; `runD_interaction.txt` | new: an arrow moves 5 % of the range, the page keys go to the ends | `slider` keys |
+| MAC-49.1 | G19.6 | progress bar | indeterminate: period and motion | 188 grabs of the bar (150 pt wide) about 16 ms apart (8 to 76) over 3 s, the drawn part's ends followed on its middle row: 15: a segment about 40 px long (38 to 53) slides from one end to the other, squeezing to 6 px at each end where it rests about 150 to 200 ms, each way about 1.33 s, so a period of about 2.67 s (the edges repeat best at a shift of 2670 to 2678 ms, rms 1.6 to 2.0 px); 26: the filled part grows from one end to the full width, then shrinks into the other end, rests there as a 4 px dot about 95 to 150 ms, then the same from that end, a period of about 1.90 s (best shift 1900 to 1904 ms; the dot at the right end at 770 ms and again at 2675 ms); aqua and dark alike | stripes (none drawn) | controls `indeterminate_bar` (`controls_more/bar-indeterminate-NNN.png`); `runD_bar.txt` | new | `progress_bar` indeterminate motion |
+
+### Counts
+
+goal.md has 383 property rows in 46 parts: KNOWN in 212, OPEN-ENTRY in 117, UNKNOWN in 77 (23 rows carry two
+statuses, one per generation or per piece; `tools/count_goal.py`, run twice, the same output). The rows above settle,
+fully or in part, 31 goal rows: 19 that were KNOWN (confirmed, refuted or measured where a choice stood), 9 that were
+OPEN-ENTRY and 8 that were UNKNOWN; G05.3 and G05.4 only by bounds. MAC-9, MAC-11, MAC-12 and MAC-13 settle none.
+Still open after step 2: 108 OPEN-ENTRY and 69 UNKNOWN rows. The presets refuted: the focus ring's width 3 (MAC-3.1)
+and `dialog.panel.min_size`'s width 320 (MAC-2.1); `icons.sizes.toolbar` 24 is not confirmed (MAC-6.1).
+
+After MAC-16 and MAC-17 (2026-12-24): 33 goal rows name a settling draft row, 19 that were KNOWN, 10 OPEN-ENTRY
+(G26.6 added) and 9 UNKNOWN (G07.9 added), both in part (`tools/count_goal.py`, run twice, the same output); their
+goal.md status cells keep the step 1 word and say what step 2 measured. MAC-17 also reads G26.3's states (goal.md's
+G26.3 row left as it is). Still open: 107 OPEN-ENTRY and 68 UNKNOWN rows.
+
+After run C and run D (2026-12-27; `tools/runD_count_rows.py`, run twice, the same output; it reads the goal cells of
+rows.md's MAC-20 on, while the paragraphs above read goal.md's rows column with `tools/count_goal.py`, which names no
+MAC-20 on; goal.md is not changed). A draft row settles unless its verdict starts with "open", "not", "no " ("no
+runner settles it") or "unchanged". MAC-20 to MAC-35 (37 rows) name 34 goal rows, 31 of them by a settling row: 14
+KNOWN, 11 OPEN-ENTRY and 10 UNKNOWN (G34.3, G46.1 and G05.6 named only by rows that do not settle). MAC-36 to MAC-49
+(29 rows) name 40, 35 by a settling row: 23 KNOWN, 8 OPEN-ENTRY and 12 UNKNOWN. Together MAC-20 to MAC-49 settle 60:
+31 KNOWN, 19 OPEN-ENTRY and 19 UNKNOWN (a row with two statuses counts under each). With goal.md's own rows column
+(the 107 OPEN-ENTRY and 68 UNKNOWN still open above, reproduced by the tool with no draft rows), still open: 90
+OPEN-ENTRY and 52 UNKNOWN rows.
+
+## macOS F2: the controls-contrast pass (P10a)
+
+2026-12-26. Rows from the controls-contrast pass of run 51667813609 (run 3), jobs `macos-15 controls-contrast` and
+`macos-26 controls-contrast` (artifacts `os-probe-macos-{15,26}-controls-contrast`, local copies under
+`runs/51667813609/`), compared with the controls pass of run 51618929382 (`f2-controls-rows.md`). No new probe code and
+no new run. Every value was read by `tools/f2_controls.py`, run twice (`out/f2_controls-run1.txt`, `-run2.txt`, `cmp`
+identical); a row names its output lines by their first words. Short names as in `f2-controls-rows.md`.
+
+**Set-up.** As the controls pass (macOS 15.8.3 / 24H241 and 26.7.3 / 25G342, scale 1, Reduce Motion on, Reduce
+Transparency written false and read back 0), and the job writes `increaseContrast true` and reads back 1
+(`settings.txt`); the probe reads `accessibilityDisplayShouldIncreaseContrast = true` on both images. The pass draws the
+same two sheets; only what the run keeps is read (each `probe.toml`, the `normal` captures and layers of both sheets,
+the overlay and indeterminate grabs). "Differs" = any channel of the two passes' layers more than 3 apart, counted over
+the control's frame grown by 3 px.
+
+| # | goal | element | measured (short) | settles |
+|---|---|---|---|---|
+| MAC-CTC-1 | G46.3 | which controls change | every control but the link, the overlay scroller at rest and (26) the source-list row and the box | yes |
+| MAC-CTC-2 | G46.3 | 15 bezels under Increase Contrast | a 1 px dark rim (#000000a1 to #000000df, L) / light rim (#ffffffa6 to #ffffffcf, D) on fields, pop-up, check box, radio, switch, slider knob; segmented track and tabs turn opaque | yes (colours) |
+| MAC-CTC-3 | G46.3 | 26 bezels under Increase Contrast | rim #000000d2 / #ffffffd3, body #0000002c / #ffffff2d (from #00000013 / #ffffff13); check box and radio body #00000059 / #ffffff4c; the accent #003bca (L), #297fdd (D) | yes (colours) |
+| MAC-CTC-4 | G46.3 | table, box, bar track, scroll knobs | grid #a6a6a6 / #5f5f5f, header line #595959 / #828282; 15 box edge #00000069 / #ffffff80; 15 track #00000046 / #ffffff46 rims; legacy knobs and overlay knob darker | yes (colours) |
+| MAC-CTC-5 | G46.3, G26.6 | hover | still nothing on any control; 15's toolbar button loses its hover look | yes |
+
+### MAC-CTC-1: what changes (goal G46.3; FM r119)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTC-1.1 | G46.3 | main sheet, every target | differing pixels, contrast against normal | changes on both versions and appearances: check boxes, radios (disabled ones too), switch, push, push-disclosure, pop-up, text field, segment, slider knob, tab, disclosure, table row, source-list row (15 only), split divider (32 px), legacy scroller, the 15 box (424 / 432 px); no change: the link (0 px), the overlay scroller at rest (0); on 26 also the source-list row (0) and the box (0) | which pixels of the table rows change (39 levels at most) | runs 51618929382 and 51667813609, jobs `macos-{15,26} controls` and `… controls-contrast`, `button-pass-*/{aqua,darkAqua}/controls/normal-layer.png`; `contrast {15,26} … main` | new | Increase Contrast variants |
+| MAC-CTC-1.2 | G46.3 | second sheet | differing pixels | every view changes but the overlay scroller at rest (0 px); 26's bars at value 0 only 32 px (the cap) and the titled box 136 / 152 px (not its fill or edge: MAC-CTC-4.2) | - | same, `controls_more/normal-layer.png`; `contrast … more` | new | same |
+
+### MAC-CTC-2: macOS 15 under Increase Contrast (goal G46.3)
+
+Set-up: the main sheet's layers, across each part's left edge at mid height and down a column, 3 px outside to 4 px
+inside (`edge 15 …`, normal | contrast).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTC-2.1 | G46.3 | pop-up, text field | edge | L: pop-up's outer pixel #00000017 → #000000a8 (column #0000000a → #0000007e); text field #00000014 → #000000a6 on the side and top; D: pop-up #00000016 → #ffffffa6; text field → #ffffffcf (side), #eeeeeed2 (top); fills unchanged (#ffffff / #ffffff40 pop-up, #ffffff / #ffffff0d field) | the bottom edge | run 51667813609, job `macos-15 controls-contrast`, `controls/normal-layer.png`; run 51618929382 the same file of `macos-15 controls`; `edge 15 … popup`, `edge 15 … text_field` | new | `button`, `combo_box`, `input` border under contrast |
+| MAC-CTC-2.2 | G46.3 | check box, radio (off) | edge, fill | L: grey edge #d1d1d1 / #cfcfcff8 → #000000a6 / #000000a1, inside #ffffff; D: edge → #ffffffbc / #ffffffb7, inside #ffffff36 → #ffffff40 | checked | same, `edge 15 … checkbox_off`, `… radio_off` | new | `checkbox.indicator`, `radio.indicator` |
+| MAC-CTC-2.3 | G46.3 | switch (off), slider knob | edge | switch L #00000034 → #000000df (side), #00000026 → #000000af (top); D #ffffff3f → #ffffff8d (top); slider knob L → #00000073 / #0000009f, D knob #ffffff80 → #ffffff40 with rim #ffffff6f / #ffffff9e | - | same, `edge 15 … switch_off`, `… slider_knob` | new | `switch`, `slider.thumb` |
+| MAC-CTC-2.4 | G46.3 | segmented control, tab | track, selected | L: segmented track #0000000d → opaque #bfbfbf with a #414141 edge; tab edge #0000002d → #414141; D: track #ffffff0d → #ffffff40, the selected segment #ffffff4a → #ffffffff, the selected tab #ffffff4a → #ffffffff | the selected label's colour on white (D) | same, `edge 15 … segment`, `… tab` | new | `segmented_control`, `tab` under contrast |
+
+### MAC-CTC-3: macOS 26 under Increase Contrast (goal G46.3)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTC-3.1 | G46.3 | push, pop-up, unselected segment | rim, body | L rim #000000d2 (side), #000000bd (top), body #00000013 → #0000002c; D rim #ffffffd3 / #ffffffbd, body #ffffff13 → #ffffff2d | - | run 51667813609, job `macos-26 controls-contrast`, `controls/normal-layer.png`; run 51618929382 `macos-26 controls`; `edge 26 … push`, `… popup`, `… segment` | new | `button`, `combo_box`, `segmented_control` |
+| MAC-CTC-3.2 | G46.3 | text field | edge, fill | L edge #0000000c → #000000a7, fill #ffffff; D edge #ffffff0b → #f2f2f2af, fill #1b1b1b → #1e1e1e | - | same, `edge 26 … text_field` | new | `input` |
+| MAC-CTC-3.3 | G46.3 | check box, radio (off) | rim, body | L rim #000000f9 / #000000e6, body #00000019 → #00000059; D rim #ffffffec / #ffffffda, body → #ffffff4c | checked marks | same, `edge 26 … checkbox_off`, `… radio_off` | new | `checkbox.indicator`, `radio.indicator` |
+| MAC-CTC-3.4 | G46.3 | switch (off) | rim | L #00000021 → #000000ee (side), #000000ff (top); D #adadad22 → #f3f3f3e2 | - | same, `edge 26 … switch_off` | new | `switch.track` |
+| MAC-CTC-3.5 | G46.3 | accent fills: selected segment, selected tab, slider fill | colour | L #0077f9 → #003bca with a #000024 edge pixel; D #077dff → #297fdd with a #cfffff edge pixel; slider fill L #0039c6, D #287bd7; slider knob rim L #5a5d67 / #595959 | - | same, `edge 26 … segment`, `… tab`, `… slider_knob` | new: the accent darkens (L) / desaturates (D) under contrast | accent under contrast (reader) |
+
+### MAC-CTC-4: table, box, bars, scroll knobs (goal G46.3)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTC-4.1 | G46.3 | table (15 and 26 alike) | header line, separators, grid, stripe | header line #e5e5e5 → #595959 (L), #353535 → #828282 (D); separator core → #595959 / #606060; grid over white #e6e6e6 → #a6a6a6, over a stripe → #999999; D #313131 → #5f5f5f, over a stripe #6e6e6e; stripe #f4f5f5 → #ebebeb (L), #262626 → #313131 (D); unemphasized selection #dcdcdc / #464646 unchanged; sort chevron's strongest pixel #6f6f6f (L, was #a0a0a0), #929292 (D, was #777777) | - | run 51667813609, jobs `macos-{15,26} controls-contrast`, `controls_more/normal-layer.png`; `table controls-contrast` | new | `list` under contrast |
+| MAC-CTC-4.2 | G46.3 | titled box | edge, fill | 15: edge #00000013 → #00000069 (L), #ffffff26 → #ffffff80 (D); fill L #00000008 → #00000005, D #ffffff08; 26: no change (no edge) | - | same, `box controls-contrast` | new | `group_box` |
+| MAC-CTC-4.3 | G46.3 | progress track | colour | 15: rims #00000046 / #ffffff46 top and bottom, middle #00000026 / #ffffff26; 26 unchanged (#0000000f / #ffffff14) | the fill under contrast (not read) | same, `bar controls-contrast … bar_0` | new | `progress_bar.track` |
+| MAC-CTC-4.4 | G46.3 | legacy knobs | colour | 15: L knob #c2c2c2 → #909090, track lines #e8e8e8 → #c8c8c8; D knob #f7f7f75a → #c8c8c8 opaque, track #464646; 26: style dark #00000085 → #000000ca, style light #ffffff91 → #ffffffbe | - | same, `scroller controls-contrast` | new | `scrollbar.thumb` under contrast |
+| MAC-CTC-4.5 | G46.3 | overlay knob during a scroll | colour, time | 15 #525252 over #eaeaea (L), #bebebe over #242424 (D); 26 #3e3e3e over #ffffff (L), #bababa over #1b1b1b (D); same width (7 / 6 px); back to rest 818 to 840 ms (probe's exact-rest times) | straight colour | same, `overlay controls-contrast` | new | `scrollbar.thumb` (overlay) under contrast |
+
+### MAC-CTC-5: hover under Increase Contrast (goal G46.3, G12.18, G26.6)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTC-5.1 | G12.18 | every control but the toolbar button and the scrollers | hovered look | 15: 0 px; 26: 0 to 27 px with a largest difference of 1 or 2 levels (L), 0 to 2 px (D): no hover look | - | run 51667813609, jobs `macos-{15,26} controls-contrast`, `probe.toml` `hovered.*.diff_from_normal`; `diff controls-contrast` | as the controls pass: hover = rest | hover |
+| MAC-CTC-5.2 | G26.6 | 15 toolbar button | hovered look | 0 px in L and D (the controls pass: 1014 / 1006 px), with `mouseEntered` 2 as in the controls pass | why | same, `hovered.toolbar_button` | new: under Increase Contrast 15's toolbar button draws no hover; 26's still does (1854 / 1776 px) | `toolbar.button` hover under contrast |
+
+Open from this pass: straight colours of the overlay knob; the checked check box and radio and the progress fill under
+contrast (not read here: the layers hold them, a further read of the same files settles them); every pressed capture
+(not kept: the run's full artifact, P10d's download, settles them).
+
+## macOS F2: the controls pass (P10a)
+
+2026-12-26. Rows from the controls pass of run 51618929382 (run 2, head 317947f72), jobs `macos-15 controls` and
+`macos-26 controls` (artifacts `os-probe-macos-15-controls`, `os-probe-macos-26-controls`, local copies under
+`runs/51618929382/`). No new probe code and no new run. Every value was read by `tools/f2_controls.py`, run twice
+(`out/f2_controls-run1.txt`, `out/f2_controls-run2.txt`, `cmp` identical); a row names the output line it rests on by
+its first words (for example `table controls 15 aqua`). Short names: FM = the 0.8.3 fact file
+`docs/todo_v0.8.3_correct-values-facts/macos.md` (branch `origin/v0.8.3-docs`), row r<n>; preset = `macos.rs` at
+`origin/v0.8.3-core` (constants `MONTEREY`, `TAHOE`, `MONTEREY_LIGHT` … `TAHOE_DARK`); M = the pre-26 preset, measured
+on 15; T = Tahoe, measured on 26; L / D = light / dark.
+
+**Set-up.** macOS 15.8.3 (24H241), image 20261215.0602.1, and 26.7.3 (25G342), image 20261215.0569.1; scale 1, 1024 ×
+768; Reduce Motion on (as the image ships); the job writes `reduceTransparency false` and reads back 0 (`settings.txt`);
+Increase Contrast and Differentiate Without Colour off; `AppleAccentColor` absent (the default blue). Captures are of a
+key window, 1 px = 1 pt. "Layer" = the probe's `*-layer.png`, colour and alpha solved from the black and white backdrops
+(straight colour, #rrggbbaa). Coordinates are window pixels from the top left, as the toml's `*_from_top_left_xywh`.
+
+**What the run keeps.** Each `probe.toml`; per appearance the `normal` captures (and layers) of the main sheet
+(`<appearance>/controls/`) and of the second sheet (`<appearance>/controls_more/`), the indeterminate bar's 20 grabs and
+the overlay knob's grabs, and the hovered and clicked captures of `switch_on`, `disclosure_triangle`, `link`. The other
+captures (every hovered and pressed capture of the other targets, the toolbar states sheet's PNGs) are listed in
+`CAPTURES.sha256` and not kept: for those only the toml's own measures exist (`diff_from_normal`, `layer.buttons.*`).
+
+| # | goal | element | measured (short) | settles |
+|---|---|---|---|---|
+| MAC-CTL-1 | G12.18, G15.4, G30.6, G38.4 | hover on every control | 0 pixels change under the pointer on both versions and appearances, but the toolbar button, the scrollers | yes: hover draws nothing on these controls (backlog 55, 904, 1216) |
+| MAC-CTL-2 | G15.6, G16.2 | disabled check box and radio, checked and not | 15: box #ffffff80 / about #ffffff1b, mark #00000040 / #ffffff40 composited; 26: accent at alpha 0x70, mark #ffffff80 | yes; FM r18 and the presets' marks confirmed |
+| MAC-CTL-3 | G28.2 | disabled pop-up | 15 #ffffff80 / #ffffff20, corners 5.0 / 4.25; 26 #0000000a / #ffffff0a | yes: **refutes M `combo_disabled` #e8e8ed80 / #3a3a3c80**; FM r12 choice (b) measured |
+| MAC-CTL-4 | G13.2, G13.18 | disabled and read-only text fields | 15 disabled #ffffff80 / #ffffff06, read-only = editable; 26 disabled #ffffff80 / rest fill, read-only L #ffffff80 | yes: **refutes M D `input_disabled` #2d2d2d80** |
+| MAC-CTL-5 | G13.18, G13.14 | search, secure field, stepper | 15 search radius 5 / 4.5, height 22; 26 search a capsule 24 high; secure = text field; stepper 13 × 20 (15), 20 × 26 (26) | yes (sizes, radii) |
+| MAC-CTL-6 | G41.1 | token field's pill | #b2d7ff / #2491ff56 (15), #b2dbff / #133e60 (26); 15 high, radius 4, 7 apart | yes |
+| MAC-CTL-7 | G43.1 | path control | items in one grey, › separators 3 px wide, gaps 6 to 8 px | partly (window capture only) |
+| MAC-CTL-8 | G44.2 | graphical date picker | 139 × 148 on both; row bands every 18 px; textual 93 × 24 (15), 94 × 22 (26) | partly (sizes) |
+| MAC-CTL-9 | G19.1, G19.6 | progress bar track, fill, indeterminate | track 6 px (15), 8 px (26) with FM r100, r101's colours; fill #0a82ff / #177be5 (15), #007aff (26); value 0 still draws a cap | track yes; indeterminate period no |
+| MAC-CTL-10 | G20.3, G05.7, G20.5, G20.6, G20.2 | scroll knobs | overlay knob during a scroll 7 px (15) / 6 px (26), faded out 800 to 850 ms after the wheel event; legacy knob 8 px (15), 11 px (26); least knob length 20 on both | yes: **refutes `scrollbar_min_thumb_length` 40** (both) |
+| MAC-CTL-11 | G24.8, G24.10, G24.11 | table header, grid, stripes, sort arrow | header line at the header's last row, separators 16 px tall at column boundaries, grid #00000019 / #ffffff19, ascending arrow up | yes: **refutes D `list_grid` #1a1a1a** |
+| MAC-CTL-12 | G24.15 | outline view parts | group row 28 high, rows 24; chevron 8 px, label 5 px after it; one level indents the label 12 px | partly |
+| MAC-CTL-13 | G39.1 | titled NSBox | 15: edge #00000013 / #ffffff26, fill #00000008 / #ffffff08, radius about 5, title above; 26: no edge, same fill, radius about 12 to 13 | partly (26 radius not exact) |
+| MAC-CTL-14 | G26.6 | toolbar states sheet | the toml's measures only (rest, on, disabled); the pressed image-only unchecked button not captured | no new value (macOS 34 stays open) |
+
+### MAC-CTL-1: hover (goal G12.18, G15.4, G30.6, G38.4; backlog 55, 904, 1216)
+
+Set-up: for each target the probe warps the pointer onto it, posts one `mouseMoved` and captures the window
+(`button_pass.controls.<appearance>.hovered.<target>`); `diff_from_normal` counts the pixels that differ from the rest
+capture. The probe's own event counters show the move reached the window: `mouseMoved` 1 on every target, `mouseEntered`
+1 on the link and 2 on the toolbar button.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-1.1 | G12.18, G15.4, G30.6, G38.4 | check box off and on, radio off and on, switch off and on, segment, disclosure button, push-disclosure, push button, pop-up, text field, slider knob, link, disclosure triangle, table row, source-list row, tab, split divider, box | hovered look | 0 differing pixels on 15 and 26, light and dark (largest byte difference 0) | the hovered captures themselves (not kept); a hover held longer than one move | run 51618929382, jobs `macos-15 controls`, `macos-26 controls`, `probe.toml` `[macos.button_pass.controls.{aqua,darkAqua}.hovered.*.diff_from_normal]`; `out/f2_controls-run1.txt` `diff controls` | confirms FM r8, r9 for the controls they name and settles the rest: hover = rest. Backlog 55 (checked check box hover): no change; 1216 (disclosure triangle hover): none; 904 (hovered controls rendered): rendered, and they draw nothing | every `hover` state of these controls inherits rest |
+| MAC-CTL-1.2 | G26.6 | toolbar button | hovered look | changes: 1014 / 1006 px (15 L / D, largest 13), 1830 / 1832 px (26) | its colours (the captures not kept; MAC-17 measured them from run 1) | same, `hovered.toolbar_button` | consistent with MAC-17 | `toolbar.button` hover |
+| MAC-CTL-1.3 | G20.2 | overlay scroller, legacy scroller | hovered look | overlay 1920 px (15), 1242 px (26); legacy 284 px on 15, 0 on 26. The same counts stand under `pressed`, so the change is the scroller's own showing, not a hover look this pass can separate | which part changes (captures not kept) | same, `hovered.scroller_knob_*`, `pressed.scroller_knob_*` | not settled here; FM r23 (11 px knob under the pointer) stands | `scrollbar` |
+
+Settled: hover draws nothing on any control above. Not settled: the scrollers' hover (needs the kept captures: a
+download of the run's full artifact, P10d's job, or one rerun of the controls pass).
+
+### MAC-CTL-2: disabled check box and radio (goal G15.6, G16.2; FM r18; backlog 915, 6024)
+
+Set-up: main sheet targets `checkbox_disabled_off`, `checkbox_disabled_on`, `radio_disabled_off`, `radio_disabled_on`
+(`targets.<name>.part_in_window_from_top_left_xywh`), read in the `normal-layer.png`; the part's fill is its most
+frequent layer colour inside the outer pixel ring, the mark the pixels of its middle row.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-2.1 | G15.6, G16.2 | 15, disabled box and circle, off and on | fill | L #ffffff80 (the enabled #ffffff at half alpha); D the inside reads #ffffff15 to #ffffff1b (enabled #ffffff27 to #ffffff36) | - | run 51618929382, job `macos-15 controls`, `button-pass-controls/{aqua,darkAqua}/controls/normal-layer.png`, parts [22,289,14,14], [182,289,14,14], [342,289,14,14], [522,289,14,14]; `out/f2_controls-run1.txt` `part controls 15`, `row controls 15` | new: a disabled box is the enabled one at about half alpha, checked or not; a checked disabled box loses its accent | `checkbox.indicator` disabled |
+| MAC-CTL-2.2 | G15.6, G16.2 | 15, the check mark and dot when disabled | colour | L the mark's core #999999a0 over the box's #ffffff80 = black at alpha 0x40 composited (0x80 + 0x40 × (1 − 0.5) = 0xa0, grey 0x98); D the dot's 4 px core #ffffff54 over #ffffff1b = white at alpha 0x40 composited; the check mark's row maxima the same | - | same | confirms FM r18 (#ffffff40, M D) and the preset's M L `checkbox_disabled_mark` #01010140; **the preset's M D `checkbox_disabled_mark` None is wrong** (FM r18 says so already) | `checkbox.checkmark`, `radio.dot` disabled checked |
+| MAC-CTL-2.3 | G15.6, G16.2 | 26, disabled box and circle | fill | off: #0000000d / #ffffff0d (enabled #00000019 / #ffffff19); on: the accent at alpha 0x70, #0076f470 (L), #0982ff70 (D) (enabled #0077f9 / #077dff opaque) | - | run 51618929382, job `macos-26 controls`, same files, parts [20,306,16,16], [180,306,16,16], [340,306,16,16], [520,306,16,16]; `part controls 26` | new | `checkbox.indicator`, `radio.indicator` disabled |
+| MAC-CTL-2.4 | G15.6, G16.2 | 26, the check mark and dot when disabled | colour | the dot's core #b1d5fbb8 (L), #b3d9ffb8 (D) over the 0x70 accent = white at alpha 0x80 composited ((0xb8 − 0x70) / (0xff − 0x70) = 0.50) | - | same, `row controls 26` | confirms the preset's T `checkbox_disabled_mark` #fefefe80 / #fdffff80 | `checkbox.checkmark`, `radio.dot` |
+
+### MAC-CTL-3: the disabled pop-up (goal G28.2; FM r12)
+
+Set-up: the second sheet's `popup_disabled` (an `NSPopUpButton`, `enabled = NO`); the probe's layer measures
+(`controls_more.<appearance>.normal.layer.buttons.popup_disabled`), checked against the layer's pixels.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-3.1 | G28.2 | 15 disabled pop-up | fill, corners, text | body #ffffff80 (L), #ffffff20 (D); corner fits 5.0 (L, rms 0.026), 4.25 (D, rms 0.059); text #999999a0 (L); frame [20,64,108,25], intrinsic 73 × 20 | the disabled arrow square's colour | run 51618929382, job `macos-15 controls`, `probe.toml` `[macos.button_pass.controls.controls_more.{aqua,darkAqua}.normal.layer.buttons.popup_disabled]`, `controls_more/normal-layer.png`; `measure controls 15 … more popup_disabled` | **refutes the preset's M `combo_disabled` #e8e8ed80 (L) / #3a3a3c80 (D)**; measures FM r12's choice (b) (the push button's #ffffff80 / #ffffff20) | `combo_box.field` disabled fill |
+| MAC-CTL-3.2 | G28.2 | 26 disabled pop-up | fill, corners | #0000000a (L), #ffffff0a (D), half the enabled #00000013 / #ffffff13; corners 6.25 (rms 0.13); intrinsic 89 × 24 | - | job `macos-26 controls`, same key | new: the preset's T `combo_disabled` None leaves the rest fill, which is twice as dark | `combo_box.field` disabled fill (T) |
+
+### MAC-CTL-4: disabled and read-only text fields (goal G13.2, G13.18; FM r13)
+
+Set-up: the second sheet's `text_field_disabled` (`enabled = NO`), `text_field_read_only` (`editable = NO`) and, as the
+enabled reference, `stepper_field` (an editable `NSTextField`). Pixel runs across each field's middle row and down a
+column 8 px in from its right (`out/f2_controls-run1.txt` lines `field <version> <appearance> <name>`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-4.1 | G13.2 | 15 disabled text field | fill, edge, text | L fill #ffffff80, top edge #00000005 (enabled #00000014), bottom #0000001b (enabled #0000003d), text #999999a0; D fill #ffffff06 (enabled #ffffff0d), top edge rows #a1a1a11b, #7f7f7f0c, #dbdbdb07 (enabled #a0a0a03b, #7676761a, #cfcfcf10), bottom #ffffff1e (enabled #ffffff42), text peak #ffffff44 | - | run 51618929382, job `macos-15 controls`, `controls_more/normal-layer.png` [181,67,32,19] and [341,67,58,19]; `field 15`, `measure controls 15 … more text_field_disabled` | the whole field at about half alpha. L confirms the preset's M `input_disabled` #ffffff80; **refutes M D `input_disabled` #2d2d2d80** (measured #ffffff06) | `input.field` disabled |
+| MAC-CTL-4.2 | G13.18 | 15 read-only text field | fill, text | the editable field's: #ffffff / #ffffff0d, text #272727 (L) | - | same, [21,123,32,19] | new: read-only draws as editable | `input` read-only = rest |
+| MAC-CTL-4.3 | G13.2 | 26 disabled text field | fill, edge, text | L fill #ffffff80 (enabled #ffffff), edge #0000000c as enabled, text #999999a0; D fill #1b1b1b as enabled, edge #ffffff0b as enabled, text #545454 (enabled #dddddd) | - | job `macos-26 controls`, [180,68,38,24], [340,68,60,24]; `field 26` | new: in dark only the text dims; the preset's T `input_disabled` None is right for D, misses L's #ffffff80 | `input.field` disabled (T) |
+| MAC-CTL-4.4 | G13.18 | 26 read-only text field | fill, text | L fill #ffffff80 (as disabled), text #161616ec (as enabled); D as enabled | why light differs from dark | same, [20,124,38,24] | new | `input` read-only (T) |
+
+### MAC-CTL-5: search field, secure field, stepper (goal G13.14, G13.18)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-5.1 | G13.18 | search field | size, radius, fill | 15: frame 150 × 22 (intrinsic height 22), corners 5.0 (L, rms 0.024), 4.5 (D, rms 0.37), fill as a text field (#ffffff / #ffffff0d); 26: height 24, corners 12.25 (rms 0.3, a capsule of the 24 pt height), fill #ffffff / #1b1b1b | the magnifier and clear button glyphs | run 51618929382, jobs `macos-{15,26} controls`, `controls_more.controls.search_field`, `layer.buttons.search_field`; `control controls … search_field`, `measure controls … search_field` | new | `search_field` (or `input` with a radius) |
+| MAC-CTL-5.2 | G13.18 | secure field | look | the text field's fill, edges and corners on both versions | the bullet glyphs | same, `secure_field` | new: secure = text field | `input` |
+| MAC-CTL-5.3 | G13.14 | `NSStepper` | size | 15: intrinsic 13 × 20, frame 19 × 28, alignment insets 4, 3, 4, 3 (top, left, bottom, right); 26: 20 × 26, no insets | its arrow glyphs, fill (the layer measure mixes both halves) | same, `control controls … stepper` | new | `spinner` step column |
+
+### MAC-CTL-6: token field (goal G41.1)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-6.1 | G41.1 | a token ("alpha", "beta") in an `NSTokenField` | fill, rim, size, radius, gap, text | 15: fill #b2d7ff (L), #2491ff56 (D); 26: #b2dbff with a 1 px rim #cae6ff top and bottom (L), #133e60 with rim #15324a (D); 15 px high on both (field 19 / 24 high); left end 7 px (15) / 10 px (26) inside the field; tokens 7 px apart; light: missing coverage per row from the top 2.22, 0.92, 0.31, 0.05 px, as a 4 pt circle (2.06, 0.88, 0.29, 0.03), on both (`tokenpill`; dark's translucent 15 fill not fitted); text #1b2126 (L), #f3f9ffe5 (15 D), #dce2e7 (26 D) | the token's hovered and selected looks | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal-layer.png` [180,122,150,21] (15), [180,124,150,24] (26); `token controls` | new | `tag` (container fill, radius 4, height 15, label colour) |
+
+### MAC-CTL-7: path control (goal G43.1)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-7.1 | G43.1 | `NSPathControl` "Folder › Subfolder › File" | item text, separator, spacing | every item in one grey: #757575 over #eaeaea (15 L), #9c9c9c over #242424 (15 D), #7f7f7f over #ffffff (26 L), #989898 over #1b1b1b (26 D) (window capture, the darkest pixel); separator a › 3 px wide (x 380..382, 454..456); 7 to 8 px from an item's end to the separator, 6 px from it to the next item; the first item truncated with a fade; frame 150 × 22, intrinsic 160 × 22 | straight colour and alpha (the layer of this control is noisy: `fill_mode` #0000004e); the last item's colour against the others' (all equal here) | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal.png`; `path controls`, `control controls … path_control` | new, partly | `breadcrumb` item label, arrow room |
+
+### MAC-CTL-8: date pickers (goal G44.2)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-8.1 | G44.2 | `NSDatePicker`, graphical | size, rows | 139 × 148 on 15 and 26 (intrinsic = frame); ink row bands start every 18 px (15: y 466, 485, 503, 522, 540, 558, 576, 594; 26 the same 4 px lower); the weekday row's nine ink groups at the same x on both; most frequent layer colours #ffffff, #00000014, #dcdcdc, #e6e6e6 (L) | cell sizes as the model names them, the selected day's highlight (not separated from the counts), holidays, refused days | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal{,-layer}.png`; `datepicker controls` | partly | `date_picker` |
+| MAC-CTL-8.2 | G44.2 | `NSDatePicker`, textual with stepper | size | 15: intrinsic 93 × 24, insets 4, 0, 0, 3; 26: 94 × 22, the same insets | its fields' fill (the layer measure: #ffffff / #ffffff0d on 15, #ffffff80 / #2e2e2e on 26, unchecked) | same, `control controls … date_picker_textual` | new (size) | `date_picker` |
+
+### MAC-CTL-9: progress bars (goal G19.1, G19.6; FM r46, r74, r100, r101)
+
+Set-up: the second sheet's bars at 0, 50, 100 and indeterminate (frame height 18 on 15, 20 on 26); columns through
+them in the layer; the indeterminate bar grabbed 20 times (`controls_more.<appearance>.indeterminate_bar.frames`).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-9.1 | G19.1 | 15 track | height, colour | 6 px (rows 185 to 190): L top #00000014, middle #0000000d, bottom #00000012; D #ffffff1a in every row | - | run 51618929382, job `macos-15 controls`, `controls_more/normal-layer.png` column 57; `bar controls 15 … bar_0 column` | confirms the preset's M `progress_bar_track_height` 6 and FM r74, r100 | `progress_bar.track` |
+| MAC-CTL-9.2 | G19.1 | 26 track | height, colour | 8 px (rows 188 to 195): L #0000000f, the last row #00000017; D #ffffff14, the last row #ffffff19 | - | job `macos-26 controls`, same column | confirms T 8 and FM r101's #0000000f / #ffffff14 (at scale 1 the edge row is the bottom one only) | `progress_bar.track` |
+| MAC-CTL-9.3 | G19.1 | fill | colour | 15 L #0a82ff at 50 % and 100 %; 15 D #177be5 at 50 %, #176ae6 at 100 % (one capture each); 26 #007aff in both appearances | why 15 D's two fills differ (an animation is not excluded: the black and white backdrops are captured apart) | same, columns 217, 377, 452 | new, partly | `progress_bar.fill` |
+| MAC-CTL-9.4 | G19.1 | bar at value 0 | what draws | a 6 px (15, x 20..25) / about 4 px (26, x 20..23 and a faint 24) accent cap at the left end | - | same, `bar … bar_0 row` | new: value 0 is not an empty track | `progress_bar.fill` min length |
+| MAC-CTL-9.5 | G19.6 | indeterminate bar | motion | blue pixels on the middle row per grab, e.g. 15 D 4..9 at 0 ms, 38..83 at 501 ms, 131..153 at 1008 ms (a segment of about 35 to 45 px moving right about 0.12 px a ms); 26 L a wide segment sweeping (4..146 at 191 ms, 103..153 at 424 ms, 150..153 at 818 ms); grabs 12 to 165 ms apart | the period, the stripes (none seen: the segment is one fill), the curve; the layer of a moving bar is not a colour (its two backdrops differ in time) | same, `indeterminate controls` | not settled | `progress_bar` indeterminate |
+
+Smallest run for MAC-CTL-9.5: grab the indeterminate bar at fixed 16 ms steps for 3 s (or record it) on both images.
+
+### MAC-CTL-10: scroll knobs (goal G20.2, G20.3, G20.5, G20.6, G05.7; FM r21 to r24, r117)
+
+Set-up: `overlay_scroll` (an overlay-style `NSScrollView`, scrolled by one posted wheel event with the pointer away
+from the bar, then grabbed repeatedly, `controls_more.<appearance>.overlay_scroll`); `legacy_knob_dark`,
+`legacy_knob_light` (legacy style, `scrollerKnobStyle` 1 and 2, a 100000 pt document so the knob takes its least
+length). The overlay grabs are window captures (opaque): their colours are composites over the window.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-10.1 | G20.3 | overlay knob during a scroll, pointer away | width, length, colour | 15: 7 px wide (x 7..13 of the 16 px strip), 30 px long (API knob rect 12 × 32); #757575 over #eaeaea (L), #929292 over #242424 (D); 26: 6 px (x 8..13 of 17), 31 px; #808080 over #ffffff (L), #989898 over #1b1b1b (D). If the knob is black (L) / white (D): alpha 0.50 / 0.50 (15), 0.50 / 0.55 (26) | straight colour (one backdrop only) | run 51618929382, jobs `macos-{15,26} controls`, `probe.toml` `controls_more.{aqua,darkAqua}.overlay_scroll`, its `frames` grabs; `overlay controls` | settles FM r21's "not measured" for the width: 7 (15), 6 (26), FM r117's overlay widths confirmed; the preset's `scrollbar_thumb_width` 7 is right for 15's overlay only | `scrollbar.thumb` rest (overlay) |
+| MAC-CTL-10.2 | G05.7 | overlay knob hide | time | shown at the first grab after the event (139 to 165 ms); unchanged up to the grab at 595 to 623 ms, fading at 678 to 690 ms (15 L #757575 to #9a9a9a; 26 L #808080 to #a6a6a6 to #dedede); back to rest by 802 to 850 ms (no pixel over 8 levels from rest); the probe's exact-rest times 989 (15 L), 802 (15 D), 850 (26 L), 828 ms (26 D) | the fade's start and curve (grabs 10 to 140 ms apart); Reduce Motion off (the run has it on) | same, `strip_back_to_rest_after_ms`, `frames` | new: the knob stays about 0.6 to 0.68 s, then fades out by 0.8 to 0.85 s (Reduce Motion on) | `scrollbar_auto_hide_ms` |
+| MAC-CTL-10.3 | G20.6 | least knob length | length | 20 pt on 15 (knob rect 15 × 20 in a 200 pt slot) and 26 (11 × 20 in [3,3,11,194]); drawn 18 px (15, rows 499..516) and 20 px (26, rows 502..521) | - | same, `view controls … legacy_knob_*` `knob_rect_xywh`, `scroller` column reads | **refutes the preset's `scrollbar_min_thumb_length` 40 (M and T)**; settles L198 | `scrollbar.min_thumb_length` |
+| MAC-CTL-10.4 | G20.2, G20.5 | 15 legacy knob | width, colour per style | 8 px (x 779..786); L #c2c2c2 opaque in a #fafafa track with a #e8e8e8 left line; D #f7f7f75a with a #3232323d rim in a #c9c9c913 track; **the same pixels under knob style 1 (dark) and 2 (light)** | why 15 ignores the style here | job `macos-15 controls`, `scroller controls 15` | confirms FM r22 (8); new: the knob style changes nothing on 15's legacy knob | `scrollbar.thumb` (M legacy) |
+| MAC-CTL-10.5 | G20.2, G20.5 | 26 legacy knob | width, colour per style | 11 px (x 776..786); style dark #00000085, style light #ffffff91, both appearances alike; the track #0000000c / #ffffff0c by style | - | job `macos-26 controls`, `scroller controls 26` | confirms FM r24 (11); new: on 26 the style decides the colour, the appearance does not | `scrollbar.thumb` per knob style (T) |
+
+### MAC-CTL-11: the table (goal G24.8, G24.10, G24.11; K721, b2530)
+
+Set-up: the second sheet's `table` (`NSTableView`, three columns, `rowHeight` 24, `intercellSpacing` 17 × 0, header 28
+high, `gridStyleMask` 3 and alternating rows set on by the probe, row 1 selected, the table not first responder); pixel
+runs at x 300 and at the column boundaries. 15 and 26 draw identical pixels (26 four rows lower).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-11.1 | G24.8 | header | fill, bottom line, section separators | fill #ffffff / #1b1b1b; bottom line 1 px on the header's last row (top + 27) #e5e5e5 / #353535; separators 1 px at the column boundaries (x 314, 421; none at the first boundary, x 209), rows top + 6 to top + 21: ends #e8e8e8 / #3b3b3b, core #e5e5e5 / #3f3f3f | - | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal-layer.png`; `table controls … column x 300`, `… header separator x 314` | settles K721 for macOS: line inside the header's last row; separators inset 6 top and bottom | `list.header` line, separators |
+| MAC-CTL-11.2 | G24.11 | grid lines | colour, where | vertical at x 209, 314, 421: #e6e6e6 over white, #dcdddd over a stripe (= #00000019 both), #313131 over #1b1b1b, #3b3b3b over #262626 (= #ffffff19 both); horizontal only under rows 2, 3, 4 (none beside the selected row, none under the last row) | - | same, `… vertical grid` | **refutes the preset's D `list_grid` #1a1a1a** (drawn as white at alpha 0x19); L #e6e6e6 right over white only (drawn translucent, #dcdddd over stripes) | `list.grid_color` |
+| MAC-CTL-11.3 | G24.11 | stripes, unemphasized selection | colour | stripe #f4f5f5 / #262626 (= #ffffff0c over #1b1b1b); selected row with the table not first responder #dcdcdc / #464646 | the emphasized selection (the table had no focus) | same | confirms the preset's `list_alternate` #f4f5f5 / #ffffff0c; the grid and stripe defaults (b2530) are not read: the probe set both on | `list.alternate_row_background`, selection inactive |
+| MAC-CTL-11.4 | G24.10 | sort indicator, ascending | shape, place, colour | an up-pointing chevron 7 × 4 px at x 406..412, 8 px left of the separator at 421, rows top + 12 to top + 15; strongest pixel #a0a0a0 (L), #777777 (D) | descending (not set) | same, `… sort indicator` | settles ascending arrow up (spec §4.4) | `list.header` sort arrow, gap 8 |
+
+The table's default grid and stripe settings for a new `NSTableView` stay open (spec §4.4 names run C for them).
+
+### MAC-CTL-12: the outline view (goal G24.15)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-12.1 | G24.15 | `NSOutlineView` rows "Group" (group row), "Parent", "Child", "Item" | heights, indents, chevron | group row 28 high, others 24; chevron 8 px wide (x 535..542 group, 548..555 Parent), the label 5 px after it (547, 561); the child's label at 573 (one level indents the label 12 px); the Parent row's chevron and the group label darkest #808080 (L), #989898 (D) | the drop target, the expanded chevron's rotation states | run 51618929382, jobs `macos-{15,26} controls`, `controls_more/normal-layer.png`, `views.outline.rows_from_top_left_xywh`; `outline controls` | new, partly | `list` outline parts |
+
+### MAC-CTL-13: the titled box (goal G39.1; b829, exceptions 106)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-13.1 | G39.1 | 15 `NSBox` titled "Group" | edge, fill, radius, title | body x 523..876, y 292..383 inside the frame [520,278,360,110] (3 px in at the sides); edge 1 px #00000013 (L) / #ffffff26 (D); fill #00000008 / #ffffff08; corner: the edge's row 0 reads alpha 0, 0, 6, 14, 18, 19 from the corner, 3.0 px of coverage missing against its alpha 19, where a 5 pt circle misses 2.8 (`boxcorner 15 aqua`); title ink x 536..566, y 281..290, above the body, #242424 (L) / #dedede (D) darkest | the title's colour as a colour (glyph pixels only) | run 51618929382, job `macos-15 controls`, `controls_more/normal-layer.png`, `normal.png`; `box controls 15` | matches FM r109's tab box (same colours); new: radius about 5, title 13 px in from the body's left edge | `group_box` |
+| MAC-CTL-13.2 | G39.1 | 26 `NSBox` titled | edge, fill, radius, title | no edge; fill #00000008 / #ffffff08 over x 520..879, y 294..391; a large continuous corner: fit 12.75 (rms 0.35) on alpha steps of 1/8; title x 531..562, y 285..294 | an exact radius (alpha 8 of 255 is too coarse) | job `macos-26 controls`, same; `box controls 26` | new, radius not exact | `group_box` (T) |
+
+Smallest run for 26's box radius: the same box filled darker (e.g. a box with a custom fill colour of alpha 1) or
+rendered at scale 2.
+
+### MAC-CTL-14: the toolbar states sheet (goal G26.6; FM r34)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-CTL-14.1 | G26.6 | toolbar items: plain, disabled, toggle on and off, image-only on, off and disabled, titled image on and disabled | rest looks | the probe's measures again: 15 toggle on fill #dfdfdf / #414141 (bar #ececec / #343434); 26 toggle on draws accent #007aff ink; disabled ink #acacac (15 L), #bfbfbf (26 L); 26's `toolbar_titled_image_disabled` "unavailable: in no window" | the pressed image-only unchecked button (macOS 34): this sheet holds no pressed capture, and its PNGs are not kept | run 51618929382, jobs `macos-{15,26} controls`, `probe.toml` `controls.toolbar_states_sheet.*.normal.layer.buttons`; `measure controls … toolbar_states` | no new value; FM r34 stands | `toolbar.button` |
+
+Open from this pass: the pressed image-only unchecked toolbar button (macOS 34; the controls pass must press it); the
+scrollers' hover look (MAC-CTL-1.3); the indeterminate period (MAC-CTL-9.5); 26's box radius; the new-table defaults
+(run C); the token's selected look; straight colours of the overlay knob.
+
+## macOS F2: the dialogs pass turned into rows (P10c)
+
+2026-12-26. Rows for the goal list `goal.md` from the dialogs passes already run; no new run. Row ids F2D-n (this
+file's own). Form as rows.md's. rows.md's MAC-1, MAC-2 (one alert) and MAC-18 (sheet and popover panels) are not
+repeated; these rows add the other alert cases, the alert panel, and the popover's motion.
+
+**Runs read** (folder `runs/<run>/<job>/<pass>/`: `probe.toml`, `<appearance>/alert-<case>-{over-black,over-white,layer}.png`):
+- 51709888734, job `os-probe-macos-15-dialogs` (macOS 15.8.3, 24H241), pass folder `dialogs/`: layers used.
+- 51712932105, job `os-probe-macos-26-dialogs` (26.7.3, 25G342), `dialogs/`: layers used.
+- 51707658674 (15), 51695951352 (15 and 26), 51618929382 (15 and 26): reads and polls only, to check repeatability.
+  51618929382's layers fail ("the backdrops #000000ff and #000000ff do not differ"): not used.
+- 51667813609, jobs `os-probe-macos-{15,26}-dialogs-reduce-motion-off` and `-dialogs-contrast`: one of the five
+  layer sets taken before the backdrop fix, so **no layer value of them is used**; their reads (frames, fonts) and
+  polls (timings, window alpha and frames) stand.
+
+**Settings** (`settings.txt`): 51709888734 and 51712932105 Reduce Transparency turned off (read back 0), Reduce
+Motion on (the image's); 51667813609 `-reduce-motion-off`: Reduce Transparency and Reduce Motion off; `-contrast`:
+Reduce Transparency off, Increase Contrast on. Scale 1, wallpaper `Black.png`.
+
+**Reading.** `tools/f2_dialogs.py` (alert window, buttons and views from the reads; the layer measures; message
+and informative ink x range; popover and sheet polls as entrance and exit summaries with frames in time order),
+run twice: `out/f2_dialogs-run1.txt` and `-run2.txt`, identical (`cmp`). Alert coordinates are points from the
+window's top left unless "bottom-left" is said.
+
+**Presets compared:** `native-theme/src/presets/macos.rs` at `origin/v0.8.3-core` 80c50b6d6 (`dialog()` builds
+the panel from `dialog_min_width` 320, `dialog_max_width` 560, `dialog_min_height` 140, `dialog_max_height` 600,
+`dialog_padding_vertical` / `_horizontal` 20 (monterey; tahoe None), `dialog_button_gap` 12, `dialog_icon_size`
+64, the title label 13 pt weight 700, the body label the body text style, corners `corner_radius_lg` 10); FM at
+`origin/v0.8.3-docs` 02889dc97.
+
+### Summary
+
+| row | goal rows | what | answer | settled? |
+|---|---|---|---|---|
+| F2D-1 | G33.3, G33.9 | alert sizes | 260 wide in every case on 15 (262 on 26 with a suppression check box); heights per case | yes; identical across 5 runs, aqua / darkAqua, Increase Contrast and Reduce Motion off |
+| F2D-2 | G33.4, G33.5, G33.9 | alert inner layout | paddings top 20, sides 16, bottom 16; buttons 8 apart side by side; three buttons stacked | yes; **refutes** `dialog_button_gap` 12 and monterey's bottom / side padding 20 |
+| F2D-3 | G33.8, G33.9 | alert text | message bold 13 on both; informative 11 (15) / 13 (26); 15 centred, 26 leading when informative text or a suppression box is shown | yes; **refutes** the body label's 13 pt on macOS 15 |
+| F2D-4 | G33.1, G33.2 | alert panel | translucent under RT off: 15 L #d7d7d7a7 (0.655), radius 9.25; 26 L #f4f4f4bb (0.725), radius about 26 | L yes; dark radii no (outline); RT on not measured; **refutes** tahoe's 10 |
+| F2D-5 | G32.5, G06.6, G06.7 | popover motion | RM on: 15 fades in about 0.19 to 0.29 s, out about 0.23 to 0.29 s; 26 no fade. RM off: scales from the arrow's tip with a fade, slight overshoot, about 0.5 s to settle | yes for the shape and durations at the poll's resolution |
+| F2D-6 | G33.11 | sheet motion | not seen: every poll reads the sheet "gone" | no |
+
+### F2D-1: alert sizes (goal G33.3, G33.9; FM r88)
+
+Set-up: `NSAlert` per case (message only; informative text of 400 characters; two buttons; three buttons; a
+suppression check box; an accessory view; the three styles), `layout` called and `[alert window]` frame read.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-1.1 | G33.3 | alert, macOS 15 | width, height | width 260 in every case; heights: message 180, informative_400 344, buttons_2 180, buttons_3 258, suppression 212, accessory 220, each style 204 | an informative text long enough to reach a maximum | run 51709888734, job os-probe-macos-15-dialogs, `dialogs/probe.toml`; `out/f2_dialogs-run1.txt` | **refutes** `dialog_min_width` 320 (both presets; MAC-2.1 already); `dialog_max_width` 560 not reached (no case wider than 262: neither confirmed nor refuted); `dialog_min_height` 140 not refuted (least 176) | `dialog.panel` min / max size |
+| F2D-1.2 | G33.3 | alert, macOS 26 | width, height | width 260, **262** with the suppression box; heights 176, 378, 176, 244, 208, 216, 202 (same order) | as above | run 51712932105, job os-probe-macos-26-dialogs, same file | as F2D-1.1 | same |
+| F2D-1.3 | G33.3 | alert | repeatability | layouts (frames of every view) identical in runs 51707658674, 51695951352, 51618929382 and 51667813609, aqua and darkAqua, under Increase Contrast and with Reduce Motion off (compared as hashes of the read frames) | - | those runs' `probe.toml` | the sizes hold across appearance and the two settings | - |
+
+### F2D-2: alert inner layout (goal G33.4, G33.5, G33.9; FM r89, r90)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-2.1 | G33.9 | alert, macOS 15 | layout | icon 64 at [98, 20] (centred); message field [18, 104, 224, 16]; informative field from y 130; buttons: two side by side, each alignment rect 110 x 28 (frames 122 x 40 with 6 pt insets) in a stack [16, 136, 228, 28], Cancel left, OK right (key equivalents `\r`, `\x1b`); three buttons stacked full width (228): Save 136 to 164, Don't Save 170 to 198, Cancel 214 to 242 (gaps 6 and 16); suppression check box below the buttons [18, 179, 222, 18]; accessory [30, 136, 200, 24] | - | run 51709888734 15, `dialogs/probe.toml` | new: the layout | `dialog` |
+| F2D-2.2 | G33.9 | alert, macOS 26 | layout | message field [20, 100, 220, 16]; buttons without insets: 228 x 28 (one) or 110 x 28 side by side, 8 apart; three stacked at y 132, 166, 200 (gaps 6 each, Cancel included); suppression box **above** the buttons [22, 132, 218, 16] | - | run 51712932105 26, same file | new | same |
+| F2D-2.3 | G33.4 | alert | padding top, bottom, sides | top 20 (both); icon to message 20 (15), 16 (26); message to informative 10 (both); last text to buttons 16; buttons 16 from each side; bottom 16 (both) | - | both runs, same files | confirms the top 20 (FM r89's CHOICE, MAC-2); **refutes** monterey's `dialog_padding_vertical` 20 at the bottom (16) and `dialog_padding_horizontal` 20 (the buttons sit 16 from the sides; text fields 18 / 20 with their own inset); tahoe's None stays unrefuted (no value) | `dialog.panel` padding |
+| F2D-2.4 | G33.5 | alert buttons | gap | 8 side by side (15 and 26); stacked 6 (and 16 before 15's Cancel) | - | same | **refutes** `dialog_button_gap` 12 (both presets; FM r90 NO SOURCE): 8 | `dialog.button_gap` |
+
+**Settled:** alert paddings and gaps on 15 and 26. Not settled: whether 8 / 16 hold for an `NSPanel`-based dialog
+other than `NSAlert` (no such case in the pass).
+
+### F2D-3: alert text (goal G33.8, G33.9; FM r93)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-3.1 | G33.8 | message text | font | `.SFNS-Bold` 13 on 15 and 26 | - | both runs, `dialogs/probe.toml` (message field font) | confirms the presets' alert title 13 pt weight 700 (FM r93: "not measured on 11+": now measured) | `dialog` title label |
+| F2D-3.2 | G33.8 | informative text | font | `.SFNS-Regular` **11** on 15, 13 on 26 | - | same | **refutes** the body label's 13 pt for macos-monterey's dialog (the body text style, `font_size_pt` 13; that `typography.body` takes it was not traced further here); confirms 13 for tahoe | `dialog` body label |
+| F2D-3.3 | G33.9 | text alignment | across | 15: message ink x 102 to 158 (centre 130 = 260 / 2), informative centred, in every case (`alignment_raw` 1). 26: centred (icon at x 98) for message only, 2 or 3 buttons, accessory; **leading** (icon at [20, 20], message ink from x 23, `alignment_raw` 4) when informative text or the suppression box is shown | the rule's trigger beyond these cases | both runs; layers' ink | new: 26 switches between centred and leading alerts | `dialog` layout |
+
+### F2D-4: the alert panel (goal G33.1, G33.2)
+
+Set-up: the probe's layer from the over-black and over-white captures (body alpha, fill, corner fits, shadow).
+In darkAqua the window's dark outline joins the fit (the bezel grows to 266 x (h + 20) on 15), so dark radii are
+not used.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-4.1 | G33.1 | alert panel, macOS 15 | fill | body alpha 0.655, fill #d7d7d7a7 (L); 0.635, #2b2b2ba2 (D), every case (the same values MAC-18.4 has for the popover) | the panel with Reduce Transparency on (the image's setting; no valid layer of it) | run 51709888734 15, `<appearance>/alert-*-layer.png`, `dialogs/probe.toml` layer measures | bears on the presets' panel fill (`roles.dialog.background` or `background`, opaque): under RT off the alert is a translucent material; not refuted for RT on | `dialog.panel` fill |
+| F2D-4.2 | G33.2 | alert panel, macOS 15 | corners | 9.25 (L, rms 0.11, both top corners, every case) | D (outline-affected: 13.5, rms 1.24) | same | consistent with `corner_radius_lg` 10 within the fitters' 0.5 difference (FM r48's fitter gives windows 10.25 where this one gives 9.75) | `dialog.panel` corners |
+| F2D-4.3 | G33.1 | alert panel, macOS 26 | fill | body alpha 0.725, fill #f4f4f4bb (mode #f7f7f7b9) (L); 0.694, #161616b6 (mode #161616b1) (D) | RT on | run 51712932105 26, same files | as F2D-4.1 | same |
+| F2D-4.4 | G33.2 | alert panel, macOS 26 | corners | 26.0 to 26.25 (L, rms 0.9 to 1.0); D 27.5 (rms 0.87, outline-affected) | the true continuous-corner radius (a circle fit runs large) | same | **refutes** macos-tahoe's `corner_radius_lg` 10 for the alert (about 26, like a toolbar window, F2W-6.2) | same |
+| F2D-4.5 | G33.1 | alert panel | shadow | strongest outside #0000006d (15 L), #0000006e (26 L) | layers | both runs | new | `dialog.panel` shadow (G09.1) |
+| F2D-4.6 | - | 26 accessory case | layer validity | the accessory case's layer has 516 alpha-out-of-range pixels (L) and a channel spread of 255 (D): the text field's focus ring and caret differ between the two captures | - | run 51712932105 26 | its panel values agree with the other cases'; its field region not used | - |
+
+**Settled:** light panels under RT off. Not settled: the panel under Reduce Transparency on and the dark radii;
+smallest: the dialogs pass once with Reduce Transparency left on, and a contour fit that ignores the outline.
+
+### F2D-5: popover motion (goal G32.5, G06.6, G06.7)
+
+Set-up: the probe shows an `NSPopover` (min-Y edge and max-X edge) and polls the probe's windows
+(`CGWindowListCopyWindowInfo`: bounds and alpha) through entrance and exit. A poll is a sample, not a frame: the
+values are bounds at the poll's resolution (about 5 to 100 ms between changes).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-5.1 | G32.5, G06.6 | popover, macOS 15, Reduce Motion on | entrance, exit | a window-alpha fade, no frame change (226 x 126 throughout): entrance from 0 (or 0.13) to 1.0 in 188 to 292 ms (e.g. 51709888734 aqua min-Y: 0.385 at 59 ms, 0.651 at 140, 0.918 at 193, 1.0 at 266); exit from 1.0 to gone in 231 to 288 ms; the same under Increase Contrast (51667813609 `-contrast`: 221 to 228 ms in, 283 to 290 ms out) | the curve (too few samples) | runs 51709888734 15, 51707658674 15, 51667813609 15 `-contrast`; `dialogs/probe.toml` popover polls; `out/f2_dialogs-run1.txt` | new: under Reduce Motion 15 replaces the popover's motion by a fade | `popover` show / exit transition |
+| F2D-5.2 | G32.5, G06.6 | popover, macOS 26, Reduce Motion on | entrance, exit | listed at alpha 1.0 at once (13 to 17 ms after the call; the process's first popover after 456 ms); exit gone in 11 to 21 ms (the first min-Y exit 237 ms) with alpha 1.0 until then: **no fade** | whether the panel's content animates inside an opaque window (a window alpha poll cannot see it) | run 51712932105 26 | new: 26 under Reduce Motion shows no window-level motion | same |
+| F2D-5.3 | G32.5, G06.7 | popover, macOS 15, Reduce Motion off | entrance, exit | grows from the arrow's tip with a fade: min-Y aqua frames 38 x 21 at 15 ms, 128 x 71 (54), 204 x 114 (132), 220 x 123 (154), an overshoot 230 x 128 (229), 228 x 127 (343), 226 x 126 (512); alpha 1.0 by 200 to 227 ms; exit shrinks to 2 x 1 or smaller at the tip in 215 to 259 ms across the four, alpha 0 at 259 to 315 ms, the window gone at 502 to 524 ms | the curve | run 51667813609, job os-probe-macos-15-dialogs-reduce-motion-off, `dialogs/probe.toml` polls | new: a scale-from-anchor with overshoot, about 0.2 s to full alpha and 0.5 s to rest | same; `motion` spring (G06.2) |
+| F2D-5.4 | G32.5, G06.7 | popover, macOS 26, Reduce Motion off | entrance, exit | the same shape: from 1 x 2 or 2 x 2 at the tip to an overshoot 230 x 128, then 226 x 126; alpha 1.0 216 to 220 ms after listing, back at 226 x 126 483 to 495 ms after listing; exit to a few px at the tip in about 263 to 300 ms (the first aqua min-Y exit starts only after 193 ms and ends at about 441), alpha 0 at 295 to 306 ms (aqua min-Y 462) | the curve | job os-probe-macos-26-dialogs-reduce-motion-off, same | new | same |
+
+**Settled:** the popover's motion kinds and rough durations with Reduce Motion on and off. Not settled: the curves;
+smallest: the dialogs pass with `screencapture -v` (video) of the popover region, Reduce Motion off.
+
+### F2D-6: sheet motion (goal G33.11)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2D-6.1 | G33.11 | sheet | entrance, exit | every poll on every run reads the sheet "gone" (the sheet's window is not in the CG list while it moves; frames read after: 15 [290, 304, 260, 180], 26 [290, 348, 260, 96] in a 600 pt parent, as MAC-18.1 / 18.6) | the motion | all dialogs runs above | not settled: PF §2.22 `entrance` ❓ stays | `dialog.entrance` |
+
+**Not settled:** the sheet's slide; smallest: a `screencapture -v` recording of the parent window while the sheet
+is begun and ended (run C in the look-through's list).
+
+## macOS F2: the events pass turned into rows (P10b)
+
+2026-12-26 (written 11:07 to 11:08 by the file times). Unit F2 of the 0.8.4 plan, pass `events`, for `goal.md`'s rows G05.1 to G05.6, G05.9
+and G05.13 (timings: tooltip show, hide, reshow, linger, double click, drag start, key repeat, spring loading) and
+G34.1 to G34.8 (tooltip; its pixels are not used, see below). Row ids `EVENTS-n.m` are this file's own; the
+orchestrator renumbers them. `rows.md` MAC-5 holds an earlier run's tooltip rows (5.1 show delay, 5.2 linger at least
+300 ms, 5.3 reshow under 1.9 s, 5.4 the 28 x 18 panel at the cursor's x); these rows repeat and extend them. Nothing
+in the repo was changed.
+
+**Run and jobs read.** Run 51618929382 (run 2), jobs `os-probe-macos-15-events` (macOS 15.8.3, 24H241, image
+macos15 20261215.0602.1) and `os-probe-macos-26-events` (macOS 26.7.3, 25G342, image macos26 20261215.0569.1);
+file `runs/51618929382/os-probe-macos-<v>-events/button-pass-events/probe.toml`, table
+`[macos.button_pass.events]` (sub-tables named in the source column). Settings: no setting changed; Reduce Motion and
+Reduce Transparency on (the images'), Increase Contrast off; scale 1 (`mainScreen_backingScaleFactor` 1.0); the
+window key and the app active (`isKeyWindow`, `NSApp_isActive` true).
+
+**Not used:** the tool tip captures of this run (`<appearance>/tool_tips/*`: taken before the backdrop fix, invalid;
+run B retakes them, P10d), so no tooltip colour, corner, shadow or text inset is read here. The window frames, levels,
+classes and times in the same tables come from the window list and the clock, not from the captures, and are used.
+The pass's two screen recordings (typing-pointer, drag-over) belong to other goals and are not read here.
+
+**Tool.** None new: the values are `probe.toml` reads, quoted as written (times rounded to 1 ms), read with
+Python's `tomllib` in this session; the frame arithmetic is stated in each row.
+
+### EVENTS-1: tooltip timing (goal G05.1 to G05.4, G34.6)
+
+Set-up (`method`): a push button "Tip" with the tool tip "Tip", buttons "Next", "Long", "Lines" beside it; per trial
+the cursor parked in the window, then warped and moved onto the button; the window list polled every 5 ms for a window
+whose class holds ToolTip.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| EVENTS-1.1 | G05.1 | a tool tip | show delay | after the cursor rested 1000 ms (cold), 300 ms after a shown tip (warm, the park lasting 1832 / 2146 ms) and 5000 ms (rested): 1576 / 1516 / 1504 ms (15), 1577 / 1577 / 1583 ms (26); the per-appearance trials 1504 to 1579 (15), 1559 to 1591 (26); every other trial's first show 1504 to 1566 (15), 1576 to 1588 (26) | a shorter delay with `NSInitialToolTipDelay` set (absent on the images) | `tool_tip.<trial>.shown_after_ms`; `<appearance>.tool_tips.<tip>.shown_after_ms`; `tool_tip_more.*.shown_after_ms` | **confirms** G05.1's known value (FM r32, about 1500 to 1600) and repeats MAC-5.1; the presets state no tooltip delay (`UiTimings::default()`, all None): new for the model | `timings.tooltip_delay_ms` |
+| EVENTS-1.2 | G05.2 | a shown tool tip, the pointer resting on it | hide | still shown 30000 ms after it appeared (the trial's end), on 15 and 26 | a hide after more than 30 s | `tool_tip_more.rest_on_tip.hidden_after_shown_ms` | new: no automatic hide within 30 s | `timings.tooltip_duration_ms` (none) |
+| EVENTS-1.3 | G05.3, G05.4 | a shown tool tip, the pointer moved off to an empty point and back after 100, 300, 600, 1000, 1500 ms | linger, reshow | 15: last seen 106, 307, 612, 1022 ms after leaving (it stays up while the pointer is away, to the return), and in the 1500 ms trial hidden 1269 ms after leaving; 26: 117, 320, 617, 1018, 1501 ms (still up at every return); back after 100 or 300 ms: it stays shown (2 s watched); back after 600, 1000 or 1500 ms: it goes and shows again 1526, 1516, 1508 ms (15) and 1568, 1574, 1575 ms (26) after the return, the full delay, even where it was still up at the return (600 and 1000 ms) | the cut-off between 300 and 600 ms | `tool_tip_more.returns.away_<n>_ms` (`last_seen_after_leaving_ms`, `visible_at_return`, `reshown_after_return_ms`) | extends MAC-5.2 (lingers at least 1022 ms; 1269 ms on 15) and MAC-5.3 (a return after 600 ms or more waits the full delay again) | `tooltip` interaction |
+| EVENTS-1.4 | G05.3, G34.6 | a shown tool tip, the pointer moved to the neighbour "Next" | change | the same panel (window 58 on 15, 63 on 26) moves to Next and shows its text 339 ms (15) and 327 ms (26) after the move, without the full delay | the time against the move's own length (the move is posted in steps) | `tool_tip_more.move_to_neighbour.changes` | new: a shown tip passes to the next tool without the delay | `tooltip` interaction |
+
+### EVENTS-2: tooltip place and size (goal G34.1 to G34.4, G34.7)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| EVENTS-2.1 | G34.7 | the tool tip panel | place | left edge at the cursor's x floored (cursor Quartz x 487.0, 561.5, 632.0, 703.5 to panel 487, 561, 632, 703 on 15; 482.0, 556.5, 627.0, 698.5 to 482, 556, 627, 698 on 26), top 19 below the cursor (Quartz 301 against 282 on 15, 305 against 286 on 26), for every tip; an `NSToolTipPanel` at window level 103 | placement near a screen edge | `<appearance>.tool_tips.<tip>` (`cursor_quartz_xy`, `window_frame_quartz_xywh`, `window_level`, `window_class`) | repeats MAC-5.4; new: 19 pt below the pointer | `tooltip` placement |
+| EVENTS-2.2 | G34.2 | the panel's height | padding vertical, line | 18 for one line ("Tip", "Next"), 32 for "First line\nSecond line", 102 for the 300-character tip (seven lines), on 15 and 26: height = 2 p + n L holds for n 1, 2, 7 only with L 14 and p 2 | the text's own place inside the panel (the captures are invalid) | `window_frame_quartz_xywh` of tip, next, lines, long | **refutes** the macos-monterey `tooltip_padding_vertical` 4 (it would give 22, 36, 106 with a 14 pt line): padding 2 top and bottom; settles FM r68 for 15 and 26; macos-tahoe states none: 2 measured | `tooltip` padding vertical |
+| EVENTS-2.3 | G34.2 | the panel's width | padding horizontal | "Tip" 28 wide, "Next" 37, the two-line tip 74, on 15 and 26 | the text's width (no valid capture), so the side padding | same | open: run B's valid captures give the text's ink and so the padding; the presets' 4 neither confirmed nor refuted | `tooltip` padding horizontal |
+| EVENTS-2.4 | G34.3 | the panel's greatest width | max width | the 300-character tip ("The quick brown fox jumps over the lazy dog. " repeated) wraps to a panel 253 wide on 15 and 26 | where each line breaks (no valid capture), so whether the next word would have fitted under a larger cap | same | not settled: the cap lies between 253 less the side padding and that plus the longest word that wrapped; the presets' `tooltip_max_width` 300 (uncited, FM r71) is neither confirmed nor refuted; the smallest run is a tip of many one-letter words ("a a a ..."), whose panel width is then the cap within one letter and a space | `tooltip` max width |
+| EVENTS-2.5 | G34.1, G34.4, G34.8 | the panel's fill, outline, corners, shadow, text colour; its exit | look, exit | not read here (captures invalid) | all | - | open: run B | `tooltip` look |
+
+### EVENTS-3: pointer timings and defaults (goal G05.5, G05.6, G05.9, G05.13)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| EVENTS-3.1 | G05.5 | dragging selected text in an `NSTextView` (a mouse-down on the selection, then one mouse-dragged event a point every 16 ms) | drag start distance | after an 800 ms hold, moves of 1, 2, 3 pt start no drag (the pasteboard unchanged; the selection becomes a caret or one character), 4, 5, 6, 8, 10 pt start one (the drag pasteboard changes once, the selection kept), on 15 and 26 | sub-point moves; another view than the text view | `drag_start.distance_after_hold.<n> pt` (`drag_pasteboard_changes`, `selectedRange_after`) | **confirms** G05.5's known drag threshold 4 for this case | `timings.drag_threshold` |
+| EVENTS-3.2 | G05.5 | the same, moved 12 pt after a hold of 0 to 800 ms | hold before the move | 15: a drag starts after every hold, 0 ms included; 26: no drag after 0 ms (the text selected instead, `1 +2`), a drag after 50 ms and longer | holds between 0 and 50 ms on 26 | `drag_start.hold_before_distance.<n> ms` | new: on 26 a drag of selected text needs the button held some time (at most 50 ms) before the move; no model field | none |
+| EVENTS-3.3 | G05.5, G05.6 | two posted clicks | double click | not read: every trial's two mouse-downs have click count 1 and 1, at 0 pt and 100 ms apart included; posted events (`CGEventCreateMouseEvent` without a click state) do not form a double click | the double-click interval and distance | `double_click.<group>.<trial>.mouseDown_clickCounts` | open: the smallest run sets `kCGMouseEventClickState` 2 on the second pair, as a real mouse does, and lets AppKit decide by time and distance | `timings.double_click_ms`, distance |
+| EVENTS-3.4 | G05.5, G05.9, G05.13 | the system defaults | values | `NSEvent.doubleClickInterval` 0.5 s, `keyRepeatDelay` 0.5 s; `com.apple.springing.enabled` 1, `.delay` 0.5; `NSInitialToolTipDelay`, `NSDragAndDropTextDelay`, `com.apple.mouse.doubleClickThreshold`, `NSTextInsertionPointBlinkPeriodOn` and `Off` absent; the same on 15 and 26 | the user's own values on a Mac (the images' are the defaults) | `NSEvent`, `defaults` | **confirms** G05.5's double click 500 ms, G05.9's key repeat delay 500 ms and G05.13's spring loading 500 ms (F080) as the images' values; the presets state no timing | `timings.double_click_ms`, `key_repeat_delay_ms`; spring loading: no field |
+
+### What these rows settle and what they leave
+
+Settled on 15 and 26: the tooltip's show delay (about 1500 to 1590 ms), no automatic hide within 30 s, its linger and
+reshow rules, the move to a neighbour, its place (the cursor's x, 19 pt below), its vertical padding (2) and line
+(14); the drag start distance (4) for selected text; the double-click interval as a system value (0.5 s).
+
+Refuted preset values: `tooltip_padding_vertical` 4 (macos-monterey). Confirmed known values: G05.1's show delay, G05.5's drag threshold 4 and double click 500 ms, G05.9's key repeat delay 500 ms, G05.13's spring loading 500 ms. The
+presets' timings are all None: the measured delays are new values, not refutations.
+
+Open, each with its smallest run: the tooltip's look, side padding and text place (run B); the tooltip's greatest
+width (a tip of one-letter words); the double click (posted clicks with a click state); a near-edge tooltip
+placement (a tip at the screen's right edge); scale 2 (a Mac).
+
+## macOS F2: the focus-rings pass turned into rows (P10c)
+
+2026-12-26. Rows for the goal list `goal.md` from the focus-rings passes already run; no new run. Row ids F2F-n
+(this file's own). Form as rows.md's. rows.md's MAC-3 (the ring round a plain view: 4 px, offset -1, colours),
+MAC-16 (its motion) and MAC-19 (a link draws none) are not repeated; these rows add the ring per control, the
+Tab order, and what a click does.
+
+**Runs read** (folder `runs/<run>/os-probe-macos-<v>-focus-rings/button-pass-focus-rings-kbd-<0|2>/`:
+`probe.toml`, `settings.txt`, `<appearance>/` captures):
+- 51709888734, jobs `os-probe-macos-15-focus-rings` (15.8.3, 24H241) and `os-probe-macos-26-focus-rings`
+  (26.7.3, 25G342): 0 error lines in all four passes. The values below are this run's.
+- 51707658674 (15): Tab, click and ring reads identical to 51709888734's (compared as hashes of the printed lines).
+- 51701084112 (15 and 26): rings identical; Tab and clicks identical except the link, which this run did not click
+  (its error: "a click follows https://example.com into the browser ... the link's ring is read by Tab only").
+- 51695951352 (15) and 51618929382 (15 and 26): **not used**: after the link's click Safari's window covered the
+  probe's ("1 of 1 post points lie on another window ... owner Safari"; "the probe's application is not active:
+  no key event is posted").
+
+**Settings** (`settings.txt`): `AppleKeyboardUIMode` written 2 (Full Keyboard Access on; `isFullKeyboardAccessEnabled`
+true) or 0 (off; false), read back, restored after; Reduce Motion and Reduce Transparency on (the image's);
+scale 1.
+
+**Method** (the pass's): a key window holding a push button, check box, radio button, switch, slider, segmented
+control, pop-up button, text field, table and link; Tab posted repeatedly and each control's ring found as the
+pixels differing from the rest capture by more than 8; then each control clicked. **Reading:**
+`tools/f2_focus_rings.py` (Tab sequences, ring boxes relative to the control's frame, band width, outer-corner
+circle fits, the strongest ring pixel, click results), run twice: `out/f2_focus_rings-run1.txt` and `-run2.txt`,
+identical (`cmp`).
+
+**Presets compared:** `native-theme/src/presets/macos.rs` at `origin/v0.8.3-core` 80c50b6d6 (`focus_ring_width`
+3, `focus_ring_offset` -1, both presets); PF §2.1.5 (`focus_ring_keyboard_only` ❓).
+
+### Summary
+
+| row | goal rows | what | answer | settled? |
+|---|---|---|---|---|
+| F2F-1 | G07.7 | Tab order and trigger | Full Keyboard Access on: push, check box, radio, switch, slider, segmented, pop-up, text field, table, then wraps (the link never); off: text field and table only | yes |
+| F2F-2 | G07.7 | what a click focuses | a click on a button-like control, slider or pop-up leaves the window first responder (no ring); on the text field it focuses it with its ring; on the table it focuses it and selects a row, no ring | yes, in both modes |
+| F2F-3 | G07.2, G07.5, G07.6, G07.8 | ring per control | which part is ringed, box, band, corner radius per control on 15 and 26 | yes at scale 1; **refutes** `focus_ring_width` 3 again (band 4) |
+| F2F-4 | G24.14 | a focused table | no ring and no row change on Tab with no row selected | yes for that case |
+
+### F2F-1: Tab order and the keyboard rule (goal G07.7)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2F-1.1 | G07.7 | key view loop, FKA on | order | Tab makes first responder in turn: push, checkbox, radio, switch, slider, segmented, popup, text_field, table, then push again; the link is never reached (`canBecomeKeyView` false); the same on 15 and 26, aqua and darkAqua | Shift+Tab | run 51709888734, jobs os-probe-macos-{15,26}-focus-rings, `button-pass-focus-rings-kbd-2/probe.toml`; `out/f2_focus_rings-run1.txt` (`tabs`) | new: with Full Keyboard Access every control takes the focus by Tab | `focus_ring` trigger; keyboard model |
+| F2F-1.2 | G07.7 | key view loop, FKA off | order | Tab alternates text_field and table only; buttons, check box, radio, switch, slider, segmented and pop-up are skipped; 15 and 26 | - | same run, `button-pass-focus-rings-kbd-0/probe.toml` | new: without it only text-entry and list views take the focus by Tab (PF §2.1.5 `focus_ring_keyboard_only` ❓ gets its rule: the ring follows the focus, and which controls can hold it depends on Full Keyboard Access) | same |
+
+### F2F-2: what a click focuses (goal G07.7)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2F-2.1 | G07.7 | push, check box, radio, switch, slider, segmented, pop-up | click | first responder stays the window (`NSWindow`), no ring; the changed pixels are the control's own state change (check box 18 x 18 or 16 x 16 box, switch, segment), the push button, slider and pop-up none after the click; in mode 2 and mode 0 alike; 15 and 26 | - | run 51709888734, both modes' `probe.toml` (`click`) | new: a click never shows a ring on these controls, even with Full Keyboard Access | `focus_ring` trigger |
+| F2F-2.2 | G07.7 | text field | click | first responder its field editor (`NSTextView`) and the ring drawn: box [-2, -2, 38, 25] for the 34 x 21 field (15), [-3, -3, 44, 30] for 38 x 24 (26), in both modes | - | same | new: a text field rings on a click too | same |
+| F2F-2.3 | G07.7, G24.14 | table | click | first responder the table, row 1 selected; the change is the row's selection [10, 34, 180, 24], no ring; both modes | - | same | new | `list` focus |
+| F2F-2.4 | G07.7 | link | click | first responder an `NSTextView`, link index 2; nothing drawn (MAC-19) | - | same | confirms MAC-19 | - |
+
+### F2F-3: the ring per control (goal G07.2, G07.5, G07.6, G07.8)
+
+Set-up: the ring after Tab in mode 2, its box relative to the control's frame (x, y, width, height), the band's
+width across one side, the outer corner's circle fit (a threshold mask, about ±1 px), the colour where the ring
+is strongest.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2F-3.1 | G07.8 | ringed part, macOS 15 | which part, box | push [4, 2, 67, 26] in its 75 x 32 frame (round the bezel, 3 px outside it); check box [-1, -1, 20, 20] round the box only, not the label; radio [-1, -1, 20, 20], a circle round the button only; switch [-1, -2, 44, 28] round the track; slider [57, -1, 26, 26] round the **knob only**; segmented [0, -1, 42, 26] round the **selected segment only**; pop-up [0, -2, 104, 26]; text field [-2, -2, 38, 25] | scale 2; other control sizes | run 51709888734 15, `button-pass-focus-rings-kbd-2/<appearance>/` captures; `out/f2_focus_rings-run1.txt` (`ring`) | new: answers G07.8 (check box and radio: the box, slider: the knob, segmented: the selected segment) | `focus_ring` per widget |
+| F2F-3.2 | G07.8 | ringed part, macOS 26 | which part, box | push [-3, -3, 71, 30] (frame 65 x 24); check box, radio [-3, -3, 22, 22]; switch [-3, -3, 60, 30]; slider [57, -3, 26, 22] (knob); segmented [-3, -3, 51, 30] (selected segment); pop-up [-3, -3, 92, 30]; text field [-3, -3, 44, 30] | same | run 51709888734 26 | new; 26 rings the same parts | same |
+| F2F-3.3 | G07.2 | band | width | 4 px on straight sides (5 where it crosses the radio's and switch's curves), 15 and 26 | scale 2 | same | **refutes** `focus_ring_width` 3 (both presets; MAC-3.1 already, now on every control) | `focus_ring.stroke.width` |
+| F2F-3.4 | G07.6 | band | outer corner radius | 15: push, segmented, pop-up 7.0; check box 5.5; radio 9.0 (circle); switch 12.75; text field about 2.25 (square field). 26: push, check box, segmented, pop-up, text field 7.5; radio 10; switch 14 | the inner edge's radius | same | bears on G07.6 (`corners` follow the part): the outer radius runs 1.5 to 2 px above the part's own (15 push 5 to 7, check box 3.5 to 5.5, square text field 0 to about 2; 26 push 6 to 7.5; the parts' radii FM r1, r44, r45, r106), short of the 3 px a strictly concentric outer edge 3 px out would add; at ±1 px the fit does not decide | `focus_ring.corners` |
+| F2F-3.5 | G07.3 | band | colour | 15 L #80b3fa over #ffffff, #7caef6 over #f6f6f6; 15 D #206892 / #216993 over #252525 / #282828; 26 L #80b3fa over #ffffff; 26 D #1c648e over #1e1e1e | alpha (one backdrop) | same | agrees with MAC-3.3 | `colors.focus_ring` |
+
+**Settled:** ringed parts, band 4, colours at scale 1 under Reduce Transparency on. Not settled: scale 2; the
+ring's inner edge per control; smallest: the focus-rings pass at a backing scale of 2 (offscreen render at 2x as the
+button pass does).
+
+### F2F-4: a focused table (goal G24.14)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2F-4.1 | G24.14 | table focused by Tab | ring | no pixel changes (no ring round the table, `selectedRow` -1), 15 and 26, both modes | a focused table with a selected row (the selection's emphasis change); a cell-based table | run 51709888734, `probe.toml` (`tabs`: table, changed 0) | new: AppKit's view-based table draws no focus ring when focused with no selection | `list` item_focus |
+
+**Not settled:** what focus changes on a table with a selected row; smallest: the focus-rings pass with row 0
+selected before Tab reaches the table, captured focused and unfocused.
+
+## macOS F2: the interaction pass turned into rows (P10c)
+
+2026-12-26. Rows for the goal list `goal.md` from the interaction pass already run; no new run. Row ids F2I-n (this
+file's own). Form as rows.md's.
+
+**Run read.** 51667813609, jobs `os-probe-macos-15-interaction` (15.8.3, 24H241) and
+`os-probe-macos-26-interaction` (26.7.3, 25G342), file `button-pass-interaction/probe.toml` (no captures: the pass
+reads state only). No `error` key on either; the window key and the application active
+throughout (`isKeyWindow`, `NSApp_isActive` true), Full Keyboard Access off (`isFullKeyboardAccessEnabled` false).
+**Settings** (`settings.txt`): nothing changed: Reduce Motion and Reduce Transparency on (the image's).
+
+**Method** (the pass's `[macos.button_pass.interaction].method`, summarised): a key window 900 x 560 holding a text
+field "The quick brown fox", a text view "The quick brown fox\njumps over the lazy dog", a list and a source-list
+table of 24 rows (labels alpha, bravo, beta, charlie, ... in the probe's source
+`tools/os-probe/src/macos/buttons/interaction.rs` on `origin/v0.8.4-probes`; multiple selection), an outline
+(Parent with Child 1 and Child 2, then Item), a pop-up button, a combo box, a push button and a check box that count
+their actions, a slider 0 to 100 at 50, a scroll view inside a scroll view. Every event a CGEvent posted at the HID
+tap. Each list case starts from row 0 selected; each click case clicks row 1 first; each combo case sets its text
+back to "Item 1" (the source, `list_table` and the popup/combo loop).
+
+**Reading.** `tools/f2_interaction.py` (every key of the interaction table flattened, 15 and 26 side by side),
+run twice: `out/f2_interaction-run1.txt` and `-run2.txt`, identical (`cmp`). Unless a row says otherwise, 15 and 26
+read the same.
+
+### Summary
+
+| row | goal rows | what | answer | settled? |
+|---|---|---|---|---|
+| F2I-1 | G13.12 | text field keys | ⌘ and ⌥ arrows move to line and word ends; Home / End do nothing; ⇧Home / ⇧End extend to the start / end; Up / Down go to the start / end; Escape keeps the typed text | yes, except ⌘A (see F2I-1.6) |
+| F2I-2 | G14.4 | text view keys | as the field; Down keeps the column on the next line; ⇧End extends to the document's end | yes, except ⌘A |
+| F2I-3 | G24.13, G25.7 | list and sidebar | Down / Up move the selection; End scrolls without selecting; type-select is incremental; ⇧-click extends, ⌘-click adds | yes; the half-hidden row not measured |
+| F2I-4 | G24.15 | outline keys | Right expands, Down enters the child, Left goes to the parent, Left again collapses | yes |
+| F2I-5 | G28.10 | pop-up and combo box keys | pop-up opens on Space, Down, ⌥Down; combo opens on Down only; typing replaces the combo's selected text | yes |
+| F2I-6 | G05.12 | long press | a press held 0.1 to 10 s still clicks once | yes |
+| F2I-7 | G04.11 | context menu dismissal | a press outside closes the menu and is not delivered | yes |
+| F2I-8 | G04.7, G05.14 | wheel | one line = 10 pt in a scroll view, 24 pt (one row) in the list; no chaining at an inner view's end | yes for a line (mouse) event |
+| F2I-9 | G05.15 | slider keys | Right +5 (of 0 to 100); ⌥Right the same; Page Up to 100 | partly |
+| F2I-10 | G05.6 | double-click distance | not measured: posted clicks never counted as a double click | no |
+| F2I-11 | G22.14 | menu keys | Down stops at the last item (no wrap); a letter selects the first match; Right opens a submenu, Left closes it | yes |
+
+### F2I-1: text field keys (goal G13.12)
+
+Set-up: per key the text set back, the field made first responder, the caret at 4 (after "The "), the key posted,
+the field editor's `selectedRange` [location, length] read.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-1.1 | G13.12 | text field | Home, End | caret stays [4, 0] for both | - | run 51667813609, jobs os-probe-macos-{15,26}-interaction, `button-pass-interaction/probe.toml` `[...interaction.text_field.home]`, `.end`; `out/f2_interaction-run1.txt` | new: Home and End do not move the caret in a text field | `input.interaction` |
+| F2I-1.2 | G13.12 | text field | ⌘←, ⌘→, ⌥←, ⌥→ | [0, 0], [19, 0] (line start, end); [0, 0], [9, 0] (word start, end of "quick") | - | same, `.cmd_left`, `.cmd_right`, `.opt_left`, `.opt_right` | new | same |
+| F2I-1.3 | G13.12 | text field | ⇧Home, ⇧End | [0, 4], [4, 15]: the selection extends to the start / end (where plain Home / End do nothing) | - | same, `.shift_home`, `.shift_end` | new | same |
+| F2I-1.4 | G13.12 | text field | ⇧⌘←, ⇧⌘→, ⇧⌥←, ⇧⌥→ | [0, 4], [4, 15], [0, 4], [4, 5] | - | same | new | same |
+| F2I-1.5 | G13.12 | text field | Up, Down | [0, 0], [19, 0]: to the start / end | - | same, `.up`, `.down` | new | same |
+| F2I-1.6 | G13.12 | text field | ⌘A | [4, 0]: nothing selected | whether a real application selects all: ⌘A usually reaches `selectAll:` through the Edit menu's key equivalent, and the probe sets no main menu (no `setMainMenu` in `tools/os-probe/src` on `origin/v0.8.4-probes`); not verified that this is the cause | same, `.cmd_a` | not settled | same |
+| F2I-1.7 | G13.12 | text field | Escape after typing | "x" typed: "The xquick brown fox", caret [5, 0]; Escape changes nothing (text and caret kept, still first responder) | - | same, `.escape_after_typing` | new: Escape does not revert an edit | same |
+
+### F2I-2: text view keys (goal G14.4)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-2.1 | G14.4 | text view | Home, End | caret stays [4, 0] | whether it scrolls (no scroll read) | same run, `[...interaction.text_area.*]` | new | `text_area.interaction` |
+| F2I-2.2 | G14.4 | text view | ⌘ / ⌥ arrows | ⌘← [0, 0], ⌘→ [19, 0] (end of the first line), ⌥← [0, 0], ⌥→ [9, 0] | - | same | new: as the field | same |
+| F2I-2.3 | G14.4 | text view | ⇧ with each | ⇧Home [0, 4]; ⇧End [4, 39]: to the **document's** end (43); ⇧⌘← [0, 4]; ⇧⌘→ [4, 15] (the line's end); ⇧⌥← [0, 4]; ⇧⌥→ [4, 5] | - | same | new | same |
+| F2I-2.4 | G14.4 | text view | Up, Down | Up [0, 0] (first line: to the start); Down [24, 0]: column 4 on the second line (it starts at 20) | - | same | new | same |
+| F2I-2.5 | G14.4 | text view | ⌘A; Escape after typing | ⌘A nothing (as F2I-1.6); Escape keeps "x" and the caret [5, 0] | ⌘A in an application with an Edit menu | same | ⌘A not settled | same |
+
+### F2I-3: list and sidebar (goal G24.13, G25.7)
+
+Set-up: the list (default style) and the sidebar (source list) read the same in every case; row height 24.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-3.1 | G24.13, G25.7 | list, sidebar | Down, Up | from row 0: Down selects [1]; after two Downs Up selects [1] | Page Down, Home | same run, `[...interaction.list.*]`, `[...sidebar.*]` | new | `list.interaction`, `sidebar.interaction` |
+| F2I-3.2 | G24.13, G25.7 | list, sidebar | End | selection stays [0]; the clip scrolls to the end (y 0 to 456) | - | same, `.end` | new: End scrolls without moving the selection | same |
+| F2I-3.3 | G24.13, G25.7 | list, sidebar | type-select | "b" selects row 1 (bravo); "e" 200 ms later selects row 2 (beta): the typed letters build one prefix | the reset time | same, `.type_select_b_then_e` | new | same |
+| F2I-3.4 | G24.13, G25.7 | list, sidebar | ⇧-click, ⌘-click | after a click on row 1: ⇧-click row 4 selects [1, 2, 3, 4]; ⌘-click row 3 selects [1, 3] | - | same, `.shift_click_row_4`, `.cmd_click_row_3` | new | same |
+| F2I-3.5 | G24.13 | list, sidebar | ⌘A | selection stays [0] | as F2I-1.6 | same, `.cmd_a` | not settled | same |
+| F2I-3.6 | G05.11 | list | a click on a half-shown row | not measured: "no row lies across the visible rectangle's bottom edge" (visible rect 165 x 130 on 15, 163 x 130 on 26) | the reveal scroll and its delay | same, `.click_half_hidden_row` | not settled | `row_reveal_extra_ms` |
+
+**Not settled:** the half-shown row; smallest: the interaction pass with the list's scroll view a height that cuts
+a row (e.g. 130 + 12 pt) or scrolled by half a row first.
+
+### F2I-4: outline keys (goal G24.15)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-4.1 | G24.15 | outline | Down, Up, Right, Down, Left, Left from row 0 (Parent, collapsed) | Down: row 1, 2 rows; Up: row 0; Right: row 0, **4 rows** (expanded); Down: row 1 (Child 1); Left: row 0 (to the parent), 4 rows; Left: row 0, **2 rows** (collapsed) | ⌥Right (expand all) | same run, `[...interaction.outline.steps]` | new | `list` outline parts, interaction |
+
+### F2I-5: pop-up button and combo box keys (goal G28.10)
+
+Set-up: each made first responder, the key posted, the probe's other windows polled every 5 ms for 1500 ms,
+Escape posted once a new window is listed.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-5.1 | G28.10 | pop-up button | keys that open the list | Space: list window after 71 ms (15) / 87 ms (26); Down: 26 / 31 ms; ⌥Down: 16 / 55 ms; "i" and "t": no window within 1500 ms, selection stays item 0 | the selected item's change while open | same run, `[...interaction.popup_and_combo.popup_*]` | new: Space, Down and ⌥Down open the pop-up | `combo_box.interaction` |
+| F2I-5.2 | G28.10 | combo box | keys | first responder its field editor; Space: no list, the text becomes " " (consistent with "Item 1" being all selected on focus and the key replacing it); Down: list after 27 ms (15) / 56 ms (26), text "Item 1", index 0; ⌥Down: no list within 1500 ms; "i", "t": the text becomes "i" / "t", index -1, no list | completion (off by default; not set) | same, `.combo_*` | new: only Down opens the combo box's list | same |
+
+### F2I-6: long press (goal G05.12)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-6.1 | G05.12 | push button, check box | a press held 100, 1000, 3000, 10000 ms | one action each time (`actions` 1, `state_after` 1) | a press that leaves the control before release | same run, `[...interaction.long_press.*]` | new: a press held however long still clicks once at release, with no repeat | `long_press_clicks` |
+
+### F2I-7: context menu dismissal (goal G04.11)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-7.1 | G04.11 | the list's context menu | a press outside | a right-click on row 1 opens one menu window (after 36 ms on 15, 108 ms on 26); a left press (60 ms) on the push button 600 ms later: the button gets **no** action (0) and no menu window is left | - | same run, `[...interaction.context_menu]` | new: the press that dismisses the menu is consumed | `context_menu_dismissal` |
+
+### F2I-8: the wheel (goal G04.7, G05.14)
+
+Set-up: one scroll-wheel CGEvent of one line (`kCGScrollEventUnitLine`, wheel1 -1 or +1). Each dispatched NSEvent:
+`scrollingDeltaY` ±1, `deltaY` ±1, `hasPreciseScrollingDeltas` false (a mouse wheel, not a trackpad). The list's
+document is flipped (y down), the inner scroll view's is not (y up), so the same direction shows as opposite signs.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-8.1 | G05.14 | list | one line | wheel -1: clip y 144 to 168; +1: 168 to 144 (24 pt = one row) | a real wheel's acceleration (several events) | same run, `[...interaction.wheel.list_down]`, `.list_up` | new: a line in a table is its row height | `scrolling` (no field) |
+| F2I-8.2 | G05.14 | scroll view | one line | inner clip 0 to 10 (+1 at the bottom) and 280 to 270 (-1 at the top): 10 pt a line | as above | same, `.inner_at_y_*` | new: AppKit's line in a plain scroll view is 10 pt | same |
+| F2I-8.3 | G04.7 | inner scroll view at its end | chaining | wheel -1 at the inner's end (y 0) and +1 at its other end (y 280): neither the inner nor the outer clip moves (outer stays 200) | a trackpad's precise deltas with momentum | same | new: a line wheel event at an inner view's end does not scroll the outer view | `scroll_chaining` |
+
+**Not settled:** precise (trackpad) scrolling and acceleration; smallest: the same pass posting
+`kCGScrollEventUnitPixel` events with a scroll phase (the probe cannot post momentum as a trackpad does; whether
+AppKit then chains was not tested).
+
+### F2I-9: slider keys (goal G05.15)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-9.1 | G05.15 | slider 0 to 100, from 50 | Right, ⌥Right, Page Up | 55, 55 (`altIncrementValue` 0, so ⌥ adds nothing), 100 | Page Up's step (100 is the maximum: the step is at least 50); Ctrl with an arrow; other ranges | same run, `[...interaction.slider_keys]` | new: an arrow moves a twentieth of the range (on this one slider); the design run's "step 10" is not AppKit's | `slider` keys (no field) |
+
+**Not settled:** Page Up's step and whether the arrow step is a fixed fraction; smallest: the same keys from 10 on a
+0 to 1000 slider.
+
+### F2I-10: double-click distance (goal G05.6)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-10.1 | G05.6 | content view | click count | two clicks 300 ms apart (interval 0.5 s) at 0, 2, 4, 6, 8 pt apart: every mouse-down's `clickCount` 1, **even at 0 pt** | the distance | same run, `[...interaction.double_click]` | not settled: the posted events (built by `CGEvent::new_mouse_event`, no click state set in the probe's `post_mouse`) are never counted as a double click, so the distance cannot be read this way | `double_click_distance_px` |
+
+**Not settled:** the distance; no posted-event run can show it while the poster sets the click state itself. No
+smaller run is known that reaches the window server's own counting.
+
+### F2I-11: menu keys (goal G22.14)
+
+Set-up: the menus pass's menu-keys script inside this pass: a menu ("Item 1", "More" with "Sub 1" to "Sub 3",
+"Item 3") popped up, then Down four times, "i", Down until More is highlighted, Right, Left, Escape, each read 80 ms
+after.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2I-11.1 | G22.14 | pop-up menu | Down past the last item | highlighted 0, 1, 2, 2: stops at the last (no wrap) | Up past the first | same run, `[...interaction.menu_keys]` `key_reads` | new | `menu.interaction` |
+| F2I-11.2 | G22.14 | pop-up menu | a letter | "i" highlights item 0 (the first starting with i) | two letters | same | new | same |
+| F2I-11.3 | G22.14 | pop-up menu | Right, Left on a submenu item | Right: two menu windows (the submenu open), More still highlighted; Left: one window, More highlighted | the submenu's first highlighted item | same | new | same |
+| F2I-11.4 | G22.14 | pop-up menu | shown and closed | menus shown 29 ms (15) / 24 ms (26) after the pop-up; still listed 80 ms after Escape; the probe's `closed_after_ms` 150 (15) / 157 (26) | what `closed_after_ms` is measured from (the menus pass's method; P10b's) | same | new | same |
+
+## macOS F2: the menus pass turned into rows (P10b)
+
+2026-12-26 (written 11:01 to 11:08 by `date` and the file times). Unit F2 of the 0.8.4 plan, pass `menus`, for `goal.md`'s part
+P22 (menu), G28.8 (the pop-up button's and the combo box's open list), G05.8 (submenu timing) and G09.1 (the menu's
+shadow). Row ids `MENUS-n.m` are this file's own; the orchestrator renumbers them into `rows.md`'s MAC series. Nothing
+in the repo was changed.
+
+**Runs and jobs read.**
+- Run 51695951352 (head as in `rows.md` MAC-18), jobs `os-probe-macos-15-menus` (macOS 15.8.3, 24H241, image
+  macos15 20261215.0602.1) and `os-probe-macos-26-menus` (macOS 26.7.3, 25G342, image macos26 20261215.0569.1):
+  folder `runs/51695951352/os-probe-macos-<v>-menus/menus/` (`probe.toml`, `<appearance>/<case>-<state>-*-layer.png`).
+  66 layer files on each image; the job's 6 `error` entries are the disabled case's hover and key states (the
+  disabled item 1 is never highlighted: what MENUS-4.7 reads) and the section-header case, in both appearances. Settings (`menus/settings.txt` and
+  `probe.toml` `[macos.environment.accessibility]`): Reduce Transparency written false for the pass and restored to the
+  image's 1 after; Reduce Motion on (the image's); Increase Contrast off; scale 1, screen 1024 x 768.
+- Run 51618929382 (run 2), the same two jobs: its menus layers do not solve (72 errors each, taken before the
+  backdrop fix f66f60e1e), so none of its pixels is used; its reads other than layers (menu sizes, scan rows, the
+  submenu's delay, the pop-up's and the combo list's frames, the Down-key record) are printed beside run 51695951352's
+  as the repeat, and agree except the submenu delays quoted below.
+- Not used: run 51667813609's `menus-contrast` and `menus-reduce-motion-off` (invalid layers; run A reruns them,
+  P10d).
+
+**Tool.** `tools/f2_menus.py <runs-dir>` (new): every case's `probe.toml` reads, and from each solved layer
+(straight colour and alpha, one pixel a point) the panel's measures as the probe wrote them, the rim (rows and
+columns 0 to 2), the shadow's alpha straight out from the frame's middle, the accent box of a highlighted row (pixels
+of alpha >= 150/255, blue >= 200, blue - red >= 80) with its corner fitted as the probe fits corners, and per item row
+the ink clusters (premultiplied distance from the panel fill above 40; a second pass with gaps of 2 px, a third above
+10 for faint ink). Run twice to `out/f2_menus-run1.txt` and `-run2.txt`: identical (`cmp`). Coordinates below are
+points from the menu window's frame top left.
+
+**Composite arithmetic** used in the verdicts: a colour (c_t, a_t) over the solved fill (c_f, a_f) gives
+a = a_t + a_f (1 - a_t), c = (c_t a_t + c_f a_f (1 - a_t)) / a.
+
+### MENUS-1: the panel (goal G22.1, G22.2, G09.1)
+
+Set-up (`probe.toml` `[macos.menus]` `method`): an `NSMenu` popped up with `popUpMenuPositioningItem:nil
+atLocation:inView:` over a key window, captured over a black and a white backdrop at the floating level, the layer
+solved from the two. Ranges over the 25 menu windows of the nine cases' rest, hover and key states per image and
+appearance (the submenu's two-window states left out).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-1.1 | G22.1 | the panel | fill | 15: #d8d8d8 at body alpha 0.749 to 0.800 (L), #292929 at 0.729 to 0.786 (D); 26: #f8f8f8 at 0.694 to 0.795 (L), #232323 to #262626 at 0.745 to 0.799 (D); alpha at most 0.957 to 0.969 at rest | Reduce Transparency on (the runners' default: the pass turned it off); the material's blur (uniform backdrops only) | `menus/probe.toml` `<case>.<state>.<state>.menu_windows.w0.layer.measures` (`fill`, `body_alpha`, `alpha_max`); `out/f2_menus-run1.txt` | **refutes**, with Reduce Transparency off, the presets' opaque panel in the window background (`menu()`: `fill(c.background)`, #ececec / #323232 / #ffffff / #1e1e1e): the panel is a translucent layer | `menu.panel` fill; `MaterialSpec` where a run gives the blur |
+| MENUS-1.2 | G22.2 | the panel | rim | a 1 px rim inside the frame: 15 #dcdcdccc to #e0e0e0cb over the #d8d8d8c6 fill (L), #606060c7 (D); 26 #ffffffd7 then #fefefeb1 (L), #757575cb (D) | its colour as a stroke against the fill (the layer gives the composite) | `edge top rows 0..2`, `left cols 0..2` lines | new | `menu.panel` outline |
+| MENUS-1.3 | G22.2 | the panel | corners | top corners fit 15: 5.0 / 5.5 pt (L, rms 0.03 to 0.09), 6.5 / 7.0 (D, rms 0.11 to 0.21); 26: 12.0 to 12.25 / 12.5 to 12.75 (L, rms 0.39 to 0.62), 13.75 to 14.0 / 13.75 (D, rms 0.29 to 0.41) | the bottom corners; whether 26's poorer fits are a continuous curve (rms above 0.3 everywhere); why D fits larger (its dark outline, MENUS-1.4, is inside the fit's rows) | `corner_top_left`, `corner_top_right` | new: the presets state no menu corners | `menu.panel` corners |
+| MENUS-1.4 | G09.1, G22.2 | the panel | outline and shadow | the first pixel outside the frame #00000045 (15 L), #000000de to #000000e2 (D: a dark 1 px outline), #00000048 (26 L), #000000dd (26 D); then a soft shadow, alpha (of 255) straight down from the middle, from the second pixel out: 38, 38, 33, 27 ... 0 at 19 px (15 L), 48, 45, 41 ... 0 at 18 px (15 D), 40, 37, 33 ... 1 from 19 to 22 px, 0 at 23 (26 L), 51, 45, 40 ... 1 from 20 to 22 px, 0 at 23 (26 D); above (15 L) 17, 15, 12 ... 0 at 11 px; to the right (15 L) 28, 24, 20 ... still 1 to 5 at 12 to 15 px (the 16 samples read); pixels of alpha >= 8/255 reach 11 to 12 left, 7 to 8 above, 11 to 12 right, 15 to 16 below (15 L), 12 to 13 / 8 to 9 / 12 to 13 / 16 to 17 (15 D), 10 / 6 / 10 / 14 (26 L), 11 / 7 / 10 to 11 / 15 (26 D); strongest outside #00000046 (15 L), #000000e3 (15 D), #00000049 (26 L), #000000df (26 D) | a fit of the shadow to blur and offset (the shadow fixture's work, K4) | `shadow alpha` line (plain_3 rest); `outside_frame` | new | `menu.panel` shadow layers |
+
+**Settled:** the panel's solved fill, rim, top corners and shadow on 15 and 26, Reduce Transparency off. **Not
+settled:** the panel with Reduce Transparency on; the blur; Increase Contrast (run A); scale 2 (a Mac).
+
+### MENUS-2: rows, padding, label (goal G22.3, G22.4, G22.6, G22.13)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-2.1 | G22.4 | an item | row height | 22 (15), 24 (26): the highlighted row's span in the scan (15: item 0 at 5.5 to 26.5, item 1 27.5 to 48.5; 26: 5.5 to 28.5, 29.5 to 52.5) and the accent box's height (22 / 24); `NSMenu.size` 67 x 76 / 98 (3 / 4 items, 15), 71 x 82 / 106 (26); the same in run 51618929382 | - | `hover.scan_rows`, `menu.size_wh`; `accent box` lines | **confirms** `menu_row_height` 22 (macos-monterey) and settles FM r80 (22, and 24 for 26); macos-tahoe states none: 24 measured | `menu.item` least and greatest height |
+| MENUS-2.2 | G22.3 | the panel | padding top and bottom | 5 and 5 on both: the scan's rows above item 0 (0.5 to 4.5) and below the last (71.5 to 75.5 on 15, 77.5 to 81.5 on 26) | - | `scan_rows` | new: FM r81's question settled for the panel; the presets' `menu_padding_vertical` 3 is the item's own padding inside its 22 (16 for the text), which this neither confirms nor refutes | `menu.panel` padding |
+| MENUS-2.3 | G22.6 | an item's label | font | `NSMenu.font` `.AppleSystemUIFont` 13 pt on 15 and 26 | the font's line metrics in the row | `menu.font_name`, `font_pointSize` | confirms the menu font 13 | `menu.item_label` font |
+| MENUS-2.4 | G22.13 | an item's label | place | ink from x 15 (15) and 17 (26) in a plain menu ("Item", "New", "Save", "Info" all start there; the glyph's own side bearing, under 1 pt for these capitals, not subtracted); cap ink y 11 to 20 in the row 5 to 27 (15: 6 above, 6 below) and y 12 to 21 in 5 to 29 (26: 7 and 7): centred | the side bearing; label centring of an odd row | `row n` lines, rest states | new; the presets' `menu_padding_horizontal` 12 (macos-monterey) is not confirmed: the label stands 15 from the panel's side and about 10 inside the highlight (MENUS-3.1) | `menu.item` padding, `label_centring` |
+| MENUS-2.5 | G22.6 | an item's label | colour, hover colour | at rest #1b1b1bf7 (15 L), #e6e6e6f5 (15 D), #1c1c1cf3 to f4 (26 L), #e4e4e4 to #e5e5e5 f5 to f7 (26 D), the composite where a glyph covers a pixel; hovered #ffffff (every image and appearance) | - | `far` of the row clusters; `ink in the box` | consistent with labelColor #000000d8 / #ffffffd8 (the presets' `foreground`) over the measured fill: the arithmetic gives #1b1b1bf6, #e6e6e6f5, #1c1c1cf3, #e4e4e4f6; **confirms** `menu_hover_foreground` #ffffff | `menu.item_label` colour |
+| MENUS-2.6 | G22.16 | the menu | least width | not read: every case's width follows its content (67 for "Item 1" to "Item 3" on 15: ink 15 to 48, then 18 to the side; 71 on 26: 17 to 50, then 20); `minimumWidth` 0 | a menu of a one-letter item | `menu.size_wh`, `minimumWidth` | open: the smallest run is one case with an item "I" | `menu` least width |
+
+### MENUS-3: the highlight (goal G22.5)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-3.1 | G22.5 | the hovered or key-selected item | fill, inset, height, corners | the box inset 5 from both sides of the panel, the row's full height (22 / 24); fill #0b82ff at alpha 0.75 (layer #0b82ffbf, L on 15 and 26), #177be4bf (15 D), #1769e6bf (26 D); corners fit 3.75 pt (15 L, rms 0.03), 4.0 (15 D), 6.75 (26 L), 7.0 (26 D); hover (a posted mouse-move) and key (Down) draw the same box | the accent's effect on it (red accent: run D) | `accent box` lines, hover and key states of every case | **refutes** the presets' hover fill (`roles.selection.background`, #0064e1ff L, #0059d1ff D): the drawn box is a 75 % layer of another blue; new: inset 5, radius 3.75 to 4 (15) and 6.75 to 7 (26); settles FM r30 (rounded, measured) | `menu.item` hover fill, corners, margin |
+
+### MENUS-4: shortcut, state column, icon, submenu, separator, disabled (goal G22.7 to G22.11, G22.14)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-4.1 | G22.8 | key equivalents ⌘N, ⇧⌘S, ⌥⌘I | column, colour | the key's letter starts at x 113 (15, menu 134 wide) and 115 (26, 138 wide), the same in every row ("I" at 114 / 116 by its side bearing): a left-aligned key column; the modifier glyphs end at x 107 (15) and 110 (26) in every row: right-aligned against it, 5 to 6 from the key; the letter N ends 13 (15) and 15 (26) from the panel's right; colour #969696d4 (15 L), #6c6c6ccb (15 D), #a6a6a6c6 (26 L), #666666d0 (26 D) | the least gap between label and shortcut (the label "Save As" ends at 60, the shortcut starts at 85, but the menu's width is not set by the probe) | shortcuts `row n` lines (gap-2 clusters) | new: the shortcut is drawn in the disabled text's colour (MENUS-4.6's values within 2 levels) | `menu.accelerator` label |
+| MENUS-4.2 | G22.9 | items in the on, mixed, off states | check column | the check mark ink x 10 to 18 (9 wide, y 12 to 20 on 15, 13 to 21 on 26), the mixed dash x 11 to 19, 2 px high (y 37 to 38 on 15, 40 to 41 on 26); with a state item in the menu every label moves to x 23 to 24 (from 15 / 17); hovered, both marks #ffffff | the off state draws nothing (Off at 23, no mark) | states `row n` (gap 2) | new: a check column of about 23 - 15 = 8 (15) and 23 - 17 = 6 (26) pt more inset, the marks left of the labels' usual place | `menu.check_column` |
+| MENUS-4.3 | G22.7 | an item with a 16 pt symbol image ("star", `setSize:` 16 x 16) | icon, gap | 15: icon ink x 15 to 28, y 31 to 44 (14 x 14), its label "Star" at 38 while the other items keep x 15 (no column); 26: icon ink x 17 to 28, y 36 to 46 (12 x 11) and every label at 36 to 37 (a column for all rows) | the image view's frame (only ink read); why 26 draws the 16 pt image smaller | icon `row n` | **refutes** `menu_icon_text_gap` 4 on 15: a 16 pt box holding ink 15 to 28 ends at 28 to 30, the label's ink at 38: a gap of 7 to 9 less the label's side bearing; on 26 the gap is 3 to 7 by the same bounds: not settled; `menu_icon_size` 16: not confirmed on 26 (12 x 11 ink) | `menu.icon`, `icon_text_gap` |
+| MENUS-4.4 | G22.10 | an item with a submenu | arrow | a chevron 6 x 9 (x 77 to 82, y 34 to 42 on 15 in a 98 wide menu; x 79 to 84, y 37 to 45 on 26 in 102), its right end 15 (15) and 17 (26) from the panel's side, the labels' own inset; in the label's colour at rest, #fefefe hovered | - | submenu `row 1`; `ink in the box` | new | `menu.submenu_arrow` |
+| MENUS-4.5 | G22.10 | the open submenu | offset | 15: parent [80, 589, 98, 76], submenu [173, 567, 64, 76] (screen): the submenu overlaps the parent's right edge by 5 (178 - 173) and its top is 22 below the parent's, so its first item (5 below its top) lines up with the More row (27 below the parent's top); 26: parent [80, 583, 102, 82], submenu [177, 559, 68, 82]: overlap 5, top 24 lower, first item on the More row (29) | - | `submenu.submenu_open.submenu.menu_windows.w{0,1}.frame_screen_xywh`; `windows_when_open` | new: offset across -5, down so the first items align | `menu.submenu_offset` |
+| MENUS-4.6 | G22.6 | a disabled item | colour | #969696d4 (15 L), #6c6c6ccb (15 D), #a7a7a7c5 (26 L), #676767d2 (26 D) | - | disabled `row -1` (the disabled row) | **confirms** the presets' `disabled_text` #0000003f / #ffffff3f over the measured fill within 2 levels (arithmetic: #989898d4, #6b6b6bcb, #a9a9a9c6, #676767d3) | `menu.item_label` disabled colour |
+| MENUS-4.7 | G22.14 | a disabled item | keys, pointer | Down from nothing: highlighted 0, then 2 (the disabled item 1 skipped), then 2 at each of six more presses (no wrap at the end); a pointer over the disabled row highlights nothing (the scan reads -1 there); on 15 and 26, both appearances, both runs | Up, wrap from the top, typing | disabled `key.highlighted_after_each_down`, `hover.scan_rows` | new: Down skips a disabled item and stops at the last (K555's data for macOS, in part) | `menu.interaction` |
+| MENUS-4.8 | G22.11 | a separator item | room, line | 11 high on both (scan: -1 from 49.5 to 59.5 on 15, 53.5 to 63.5 on 26); a 1 px line at its middle (y 54 / 58, 5 below the item's top), x 14 to 52 in 67 (15: 14 in from each side) and 16 to 54 in 71 (26: 16 each side); line #bbbbbbcc (15 L), #515151c4 (15 D), #d6d6d6ba (26 L), #4c4c4ccc (26 D), the faint ink's farthest pixel | the line's colour as a stroke (only the composite) | separator `row -1 y 50..59` / `54..63` faint lines | new: settles exceptions 189 for macOS; the presets' separator fill (`c.border`) is not compared (only the composite is read) | `menu.separator` |
+| MENUS-4.9 | G22.12 | a section header (`sectionHeaderWithTitle:`) | all | not read: the case's API check answered NO on 15 and 26 (`unavailable: the case needs an API this macOS lacks`) | everything | `section_header.error` | open: run C checks the class method | `menu.section_label` |
+| MENUS-4.10 | (no field) | an item with a subtitle, one with a badge | room | the item with the subtitle "Subtitle" is 36 high (scan 27.5 to 62.5 on 15, 29.5 to 64.5 on 26), the subtitle a second line under the label; the badge "3" ink at x 92 to 97 in a 119 wide menu (15), 96 to 101 in 125 (26), in a capsule (seen in the layer, not measured) | the capsule's size and fill | subtitle_badge `row n`; `scan_rows` | new, no model field | - |
+
+### MENUS-5: the pop-up button's and the combo box's lists (goal G28.8)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-5.1 | G28.8 | the pop-up button's open menu (button [80, 420, 160, 24] screen, Item 2 selected, pressed by a posted mouse-down) | frame, rows, check | window (Quartz) [67, 295, 160, 76] (15), [68, 295, 160, 82] (26): as wide as the button (the menu alone is 76 wide), 13 (15) and 12 (26) left of it; the selected row (22 / 24) at Quartz 322 to 344 (15) against the button's 324 to 348, exactly 324 to 348 on 26; Item 2 highlighted, a check mark at x 10 to 18, labels at x 24; the panel as MENUS-1 (fill #d8d8d8c6 body 0.749 L, #292929ba D on 15; #f8f8f8b3, #232323c2 on 26), the highlight as MENUS-3 | the button's own title position (not read), so the label-over-title alignment | `popup_button.open.windows`, `.menu_windows.w0.layer`; `popup` lines | new | `combo_box.list` |
+| MENUS-5.2 | G28.8 | the combo box's list (box [280, 360, 160, 24] screen, items 1 to 8) | frame, rows | window at the normal level (layer 0), Quartz [275, 407, 172, 100] (15): 5 left and 7 right of the box, its top 1 over the box's bottom (408); [270, 407, 167, 100] (26): 10 left, 3 short of the right; `numberOfVisibleItems` 5, `itemHeight` 18, `intercellSpacing` 17 x 0, `hasVerticalScroller` YES, on both | its pixels: a normal-level window lies under the floating backdrop, so the layer is empty (`alpha_max` 0, nothing drawn) | `combo_box.open.windows`, `[macos.menus.combo_box]` | new for the frame and rows; colours open: the smallest run puts the backdrop below the list window (orderWindow:relativeTo: the list) | `combo_box.list`, `row_padding` |
+
+### MENUS-6: timings and the closing (goal G05.8, G22.15)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MENUS-6.1 | G05.8 | a submenu | open delay | the second menu window listed 214.0 / 216.8 ms (15, L / D) and 221.0 / 223.1 ms (26) after the pointer reached the More row (run 51695951352); 213.2 / 230.3 and 224.1 / 243.1 ms in run 51618929382; windows polled every 5 ms | the close delay (`menu_hover_close_ms`) | `submenu.submenu_open.menu_hover_open_ms` | new: `menu_hover_open_ms` about 215 to 245 (the presets state none) | `timings.menu_hover_open_ms` |
+| MENUS-6.2 | G22.15 | a menu after `cancelTracking` | exit | the polling starts only when the tracking returns, 238 to 315 ms after `cancelTracking`: on 15 the window is then still listed at alpha 0.000 and gone 6 to 20 ms later; on 26 it is already gone at the first poll; Reduce Motion on | whether it fades in the first 240 ms (not seen); with Reduce Motion off (run A's `menus-reduce-motion-off` has the same blind span) | `<case>.<state>.close_samples`, `closed_after_ms` | open: no fade can be read; the smallest run polls `CGWindowListCopyWindowInfo` from a second thread started at `cancelTracking`, or records the screen as the focus-transition pass does | `transition` of the menu panel |
+| MENUS-6.3 | G22.15 | a click on an item | flash | not read: the click's record has `mouseDown_made` but no mouse-up and no `flash_after_mouseUp` (the tracking ended after the mouse-down, before the script posted the mouse-up; the watchdog posted Escape); its close samples count from the tracking's return (15: alpha 0 at 0.9 to 3.8 ms, gone 45 to 58 ms later) | the flash | `plain_4.click` | open: the smallest run posts the mouse-up from a second thread 40 ms after the down, outside the tracking loop | `menu` click flash |
+
+### What these rows settle and what they leave
+
+Settled (15 and 26, L and D, Reduce Transparency off): G22.1 and G22.2 (fill, rim, corners, outline, shadow), G22.3
+(panel padding 5), G22.4 (22 / 24), G22.5 (highlight), G22.6 (font, colours, hovered, disabled), G22.8 (shortcut
+column and colour), G22.9 (check column), G22.10 (arrow and offset), G22.11 (separator), G05.8 (open delay), G09.1
+for the menu, G28.8 in part (the pop-up's list; the combo list's frame and rows).
+
+Refuted preset values: the opaque panel in the window background (with Reduce Transparency off), the hover fill
+`roles.selection.background` (#0064e1 / #0059d1), `menu_icon_text_gap` 4 (macos-monterey). Confirmed:
+`menu_row_height` 22, `menu_hover_foreground` #ffffff, `disabled_text` over the panel. Not confirmed:
+`menu_padding_horizontal` 12, `menu_icon_size` 16 on 26.
+
+Open, each with its smallest run: G22.12 (run C); G22.15 exit and flash (probe change, MENUS-6.2, 6.3); G22.16 (one
+case); G22.7's gap on 26 and the icon size (read the image view's frame); the combo list's pixels (backdrop below
+the list); Increase Contrast and Reduce Motion off (run A); Reduce Transparency on (a variant with it left on);
+scale 2 (a Mac); G22.13 centring of an odd row and G22.14 beyond the Down key (the interaction pass, P10c).
+
+## macOS F2: the reads pass (P10a)
+
+2026-12-26. Rows from the reads pass of run 51618929382 (run 2, head 317947f72), jobs `macos-15 reads` and `macos-26
+reads` (artifacts `os-probe-macos-15-reads`, `os-probe-macos-26-reads`, local copies under `runs/51618929382/`, files
+`reads/probe.toml` and `reads/controls/<appearance>-<size>-<case>-{1x,2x}.png`). No new probe code and no new run.
+Every value was read by `tools/f2_reads.py`, run twice (`out/f2_reads-run1.txt`, `out/f2_reads-run2.txt`, `cmp`
+identical); a row names its output lines by their first words. Short names as in `f2-controls-rows.md` (FM, preset, M,
+T, L, D); MAC-n = `rows.md`.
+
+**Set-up.** macOS 15.8.3 (24H241), image 20261215.0602.1, and 26.7.3 (25G342), image 20261215.0569.1; scale 1; this
+job leaves the image's settings: Reduce Motion on, **Reduce Transparency on**, Increase Contrast and Differentiate
+Without Colour off. Each control case is made at each `controlSize` (mini, small, regular, large), `sizeToFit`, and
+rendered offscreen with `cacheDisplayInRect:` at 1 and 2 px a point, the frame grown by 8 pt, transparent where nothing
+draws (not in a window; 15's pop-up still draws its accent arrow square, MAC-RDS-1.3). "Drawn" =
+the bounds of the 2x render's pixels whose alpha is at least half its most frequent alpha (of those over 4), in pt from
+the frame's top left. Corner radius: per pixel row from the drawn top, the coverage missing against a reference alpha
+(the median alpha of the drawn left edge column over its middle half), fitted by a circle in 0.25 px steps, in pt.
+
+| # | goal | element | measured (short) | settles |
+|---|---|---|---|---|
+| MAC-RDS-1 | G12.24, G17.9, G46.10 | control heights per control size | 15: push 13 / 16 / 20 / 28, text field 15 / 19 / 21 / 21, switch 15 / 18 / 22 / 22; 26: push, pop-up, segmented 16 / 20 / 24 / 28, text field 19 / 22 / 24 / 24, switch 16 / 20 / 24 / 28 | yes (L215): the presets' regular values confirmed |
+| MAC-RDS-2 | G04.14 | corner radius per control size | 26: push family 4.125 / 5.25 / 6.125 / a capsule, segmented 3.875 / 4.875 / 5.875 / a capsule, text field 4.0 / 5.0 / 5.625 / 6.0; 15: rises about 1 pt a size (not exact) | yes on 26 (b3183); partly on 15 |
+| MAC-RDS-3 | G10.2 | the mixed check box's dash per size | centred in the box on both versions, every size: 15 5 / 8 / 8.5 / 10 × 2 pt (L), 26 5 / 6 / 6 / 8 × 2 pt | yes: MAC-10.2's place settled (centred) |
+| MAC-RDS-4 | G06.7 | per-control animations | switch, segmented, disclosure: no animation for state, value or segment; the animator's frame keys default (duration 0, default curve) | no: AppKit states none to read |
+| MAC-RDS-5 | G05.6, G04.8, G25.4 | double click, elasticity, sidebar | double-click interval 0.5 s; distance: no API; elasticity raw 0 (automatic) both axes; sidebar item min 140, max -1, fraction 0.15, collapsible, divider 1 pt | yes, as `specreads` read them (run 2 again) |
+| MAC-RDS-6 | G06.1, G02.8, G02.10 | timing functions, fallbacks, text rendering | as MAC-4, MAC-7, MAC-8 (run 2's values equal run 42272240639's) | confirms MAC-4, 7, 8 |
+
+### MAC-RDS-1: control sizes per control size (goal G12.24, G17.9, G46.10; L215)
+
+The API values (`intrinsicContentSize`, frame after `sizeToFit`, `alignmentRectInsets`) are the same in light and dark
+for every case and size on both versions (`size … API geometry … same in both appearances: True`, all 96 lines). The
+drawn box adds 1 pt at the bottom in 15's dark push family (the dark bezel's lower rim): light below.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RDS-1.1 | G12.24 | push button, 15 | intrinsic size; drawn body | mini 44 × 13, small 51 × 16, regular 61 × 20, large 61 × 28; the drawn body equals the intrinsic size; alignment insets (t, l, b, r) 1, 2, 2, 2 / 4, 6, 7, 6 / 5, 7, 7, 7 / 6, 6, 6, 6 | - | run 51618929382, job `macos-15 reads`, `probe.toml` `[macos.reads.controls.aqua.<size>.push]`, `controls/aqua-<size>-push-2x.png`; `size 15 push` | confirms the preset's M `button_min_height` 20 (regular); new per size | `button` min height per control size |
+| MAC-RDS-1.2 | G12.24 | push button, 26 | same | 46 × 16, 55 × 20, 65 × 24, 69 × 28; no alignment insets; drawn = frame | - | job `macos-26 reads`, same key; `size 26 push` | confirms T 24 (regular) | same |
+| MAC-RDS-1.3 | G17.9, G28 | pop-up and pull-down, 15 | height | 13, 16, 20, 28 (pop-up intrinsic widths 106, 126, 150, 158 for its items); the accent arrow square drawn offscreen too | - | job `macos-15 reads`, `popup`, `pulldown`; `size 15 popup` | new per size | `combo_box` min height per size |
+| MAC-RDS-1.4 | G17.9, G28 | pop-up, pull-down, push-disclosure, segmented, 26 | height | 16, 20, 24, 28 for each; push-disclosure 16 / 20 / 24 / 28 square | - | job `macos-26 reads`; `size 26 popup`, `… pulldown`, `… push_disclosure`, `… segmented` | new per size | `combo_box`, `segmented_control` per size |
+| MAC-RDS-1.5 | G25, G46.10 | segmented, 15 | height | intrinsic 15, 18, 22, 30 | - | job `macos-15 reads`, `segmented` | new; regular confirms the preset's M `segment_height` 22 | `segmented_control` |
+| MAC-RDS-1.6 | G13 | text field | height | 15: 15, 19, 21, 21 (large = regular); 26: 19, 22, 24, 24 (large = regular) | - | jobs `macos-{15,26} reads`, `text_field`; `size … text_field` | new per size | `input` min height per size |
+| MAC-RDS-1.7 | G28 | combo box (`NSComboBox`) | height | 15: 13, 16, 20, 20; 26: 16, 20, 24, 28 (mini and small draw a 24 pt body outside their frame, so only regular and large are drawn as sized) | 26 mini and small as drawn in a window | same, `combobox` | new per size (26 mini, small: API only) | `combo_box` (editable) |
+| MAC-RDS-1.8 | G15, G16 | check box, radio | box height | check box intrinsic heights 15: 11, 14, 16, 16; 26: 12, 14, 16, 18; radio the same heights; the image rect 10, 12, 14, 16 pt (15), 12, 14, 16, 18 pt (26) (`cell_imageRectForBounds`) | - | same, `checkbox_off`, `radio_off`, and the mixed case's image rect | new per size; regular confirms the presets' `checkbox_indicator_width` 14 (M), 16 (T) | `checkbox.indicator` size per control size |
+| MAC-RDS-1.9 | G18 | switch | track size | intrinsic 15: 26 × 15, 32 × 18, 38 × 22, 38 × 22; 26: 36 × 16, 44 × 20, 54 × 24, 64 × 28 | 26 renders of mini, small, large (the frame stayed 54 × 24: `sizeToFit` did not resize it) | same, `switch_off`; `size … switch_off` | confirms FM r87 and the presets' 38 × 22 / 54 × 24 for regular; new per size | `switch.track` per size |
+| MAC-RDS-1.10 | G19, G20 | slider, disclosure triangle | height | slider intrinsic height 15: 13, 16, 20, 20; 26: 12, 14, 16, 20 (knob widths 16, 18, 20, 24 on 26); the disclosure triangle 13 × 13 at every size on both (glyph 6 × 10 pt) | 15 slider renders (frame width 0 after `sizeToFit`: the knob alone draws) | same, `slider`, `disclosure` | new | `slider`, `expander.arrow` |
+
+Smallest run for the rows not drawn as sized (26 switch, 26 combo box mini / small, 15 slider): the same cases with an
+explicit frame of the intrinsic size before rendering.
+
+### MAC-RDS-2: corner radius per control size (goal G04.14; b3183)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RDS-2.1 | G04.14 | 26 push, pop-up, pull-down, push-disclosure | radius | mini 4.125 (rms 0.067), small 5.25 (0.10), regular 6.125 (0.10), large 14.0 = half the 28 pt height (the fit's bound, rms 0.23 to 0.37: a capsule or close to one); the same in light and dark | the large size's exact curve | run 51618929382, job `macos-26 reads`, `controls/{aqua,darkAqua}-<size>-<case>-2x.png`; `size 26 push … corner` and the other cases | confirms the preset's T `corner_radius` 6 for regular; new: the radius follows the control size | `border.corner_radius` per control size |
+| MAC-RDS-2.2 | G04.14 | 26 segmented | radius | 3.875, 4.875, 5.875, 14.0 (rms 0.024 to 0.05; large 0.19) | - | same, `size 26 segmented` | new | `segmented_control` |
+| MAC-RDS-2.3 | G04.14, G13 | 26 text field | radius | 4.0, 5.0, 5.625, 6.0 (rms ≤ 0.074); the controls pass's 24 pt field in a window fits 6.0 / 6.25 (`f2-controls-rows.md` MAC-CTL-4) | which of 5.625 and 6 a regular field is (two methods, 0.4 apart) | same, `size 26 text_field` | **the preset's T `input_corner_radius` 5 is under every fit for regular (5.625 to 6.25)**; FM's T 6 within them | `input.corner_radius` |
+| MAC-RDS-2.4 | G04.14, G28 | 26 combo box | radius | regular 5.625, large 7.125 (mini, small drawn at 24 pt: 6.125) | - | same, `size 26 combobox` | new | `combo_box` (editable) |
+| MAC-RDS-2.5 | G04.14 | 15 push, pop-up, pull-down, push-disclosure | radius | 2.75, 3.625, 4.625, 5.625 (L), 1.875, 2.875, 3.75, 4.875 (D), rms 0.12 to 0.18; the same method gives regular 4.625 where FM r44's window fit gives 5.06 (rms 0.014), so these sit low by some 0.4 pt; steps of about 1 pt from small to large | exact per-size values | job `macos-15 reads`, `size 15 push … corner` and the others | partly: rises with the size; the regular 5 (FM r44) stays | `border.corner_radius` per size (M) |
+| MAC-RDS-2.6 | G04.14, G28 | 15 combo box | radius | 3.0, 4.0, 5.0, 5.0 (L, rms ≤ 0.022); 2.75, 3.625, 4.75, 4.75 (D) | - | same, `size 15 combobox` | new | `combo_box` (editable, M) |
+
+15's segmented control and 15's text field are not fitted: the segmented body (alpha 13 with an opaque selected segment)
+breaks the method (rms 1 to 15), and the text field is square (FM r45). Smallest run for 15's exact per-size radii: the
+same renders in a window and solved from black and white backdrops, as the controls pass does at regular.
+
+### MAC-RDS-3: the mixed check box (goal G10.2; MAC-10)
+
+Set-up: the `checkbox_mixed` case at each size; the light pixels (r, g, b each at least 0xc0) inside the cell's image
+rect in the 2x render.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RDS-3.1 | G10.2 | 15 dash | size, place, colour | the box fills the image rect at every size (10, 12, 14, 16 pt); dash mini 5 × 1 pt (L), small 8 × 2, regular 8.5 × 2, large 10 × 2 (L); 7 × 2, 8 × 2, 10 × 2 (D small, regular, large); centred: offset 0 px but regular L, 0.5 px (0.25 pt); #ffffff (L, mini #c4e0ff), #dce8f9 (D) | dark mini (no pixel passes the light rule) | run 51618929382, job `macos-15 reads`, `controls/{aqua,darkAqua}-<size>-checkbox_mixed-2x.png`, `probe.toml` `checkbox_mixed.cell_imageRectForBounds_xywh`; `mixed 15` | settles MAC-10.2's open place: centred in the box; size and colour as MAC-10.2 | `marks.mixed` |
+| MAC-RDS-3.2 | G10.2 | 26 dash | size, place | mini 5 × 2, small 6 × 2, regular 6 × 2, large 8 × 2 pt; centred (offset 0); #ffffff in light and dark | - | job `macos-26 reads`, same; `mixed 26` | confirms MAC-10.1; new per size | `marks.mixed` |
+
+### MAC-RDS-4 to MAC-RDS-6: API reads
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RDS-4.1 | G06.7 | `NSSwitch`, `NSSegmentedControl`, the disclosure button | own animations | `animationForKey:` for `state`, `doubleValue`, `selectedSegment`: absent; for `alphaValue`, `frameOrigin`, `frameSize`, `frameRotation`: a `CABasicAnimation` of duration 0.0 with the default curve (0.25, 0.1), (0.25, 1) on both versions | the drawn motion (a recording of a click on each) | run 51618929382, jobs `macos-{15,26} reads`, `probe.toml` `[macos.reads.control_animations]`; `animations` | no value: AppKit exposes no per-control motion | motion tokens per control (stays open) |
+| MAC-RDS-5.1 | G05.6 | double click | interval, distance | `NSEvent.doubleClickInterval` 0.5 s on both; distance: the probe knows no public API | the distance (the events pass) | same, `[macos.reads.misc]`; `misc` | confirms F080's 500 ms | `double_click_ms` |
+| MAC-RDS-5.2 | G04.8 | `NSScrollView` elasticity | raw value | vertical and horizontal 0 (`NSScrollElasticityAutomatic`) on both | the rubber band's extent and curve | same | new: AppKit's default is automatic elasticity | `layout.overscroll` |
+| MAC-RDS-5.3 | G25.4 | sidebar split item | sizes | `minimumThickness` 140, `maximumThickness` -1 (none), `preferredThicknessFraction` 0.15, `canCollapse` and `canCollapseFromWindowResize` true, `holdingPriority` 260; divider thickness 1, style raw 2 (thin), vertical | the drawn width at a window size | same, `[macos.reads.sidebar]`; `sidebar` | as spec §4.4 (`specreads`): min 140, fraction 0.15 | `sidebar.width` |
+| MAC-RDS-6.1 | G06.1 | timing | `NSAnimationContext` | duration 0.25, `allowsImplicitAnimation` false, timing function nil, outside and inside a grouping; the five named functions' control points as MAC-4 | - | same, `timing` | confirms MAC-4 | motion |
+| MAC-RDS-6.2 | G02.10 | text rendering defaults | defaults | `AppleFontSmoothing` absent, `CGFontRenderingFontSmoothingDisabled` absent, `AppleAntiAliasingThreshold` 4 | - | same, `text_rendering` | confirms MAC-7 | - |
+| MAC-RDS-6.3 | G02.8 | fallbacks | substitutes | as MAC-8 (han `.PingFang UI Text SC` on 15, `.PingFang UI SC` on 26; devanagari `.Zither India` on 15, `.SF Devanagari` on 26, as `out/evidence-run1.txt` has them from run 42272240639) | - | same, `fallbacks` | confirms MAC-8 | font fallbacks |
+
+Open from this pass: exact per-size radii on 15 and 26's large curve; renders of the cases `sizeToFit` did not size;
+the per-control motions (no API: a recording); the double-click distance (the events pass).
+
+## macOS F2: the reads-rtl pass (P10a)
+
+2026-12-26. Rows from the reads-rtl pass of run 51618929382 (run 2, head 317947f72), jobs `macos-15 reads-rtl` and
+`macos-26 reads-rtl` (artifacts `os-probe-macos-{15,26}-reads-rtl`, local copies under `runs/51618929382/`, files
+`reads-rtl/probe.toml`, `reads-rtl/controls/*.png`, `reads-rtl/mirroring/*.png`), each compared with the same case of
+the left-to-right reads pass of the same run (`f2-reads-rows.md`). No new probe code and no new run. Every value was read
+by `tools/f2_reads.py`, run twice (`out/f2_reads-run1.txt`, `-run2.txt`, `cmp` identical); a row names its output lines
+by their first words (`rtl …`, `rtlparts …`). MAC-n = `rows.md`.
+
+**Set-up.** The probe is started with `-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection
+YES` (`probe-passes.md`); macOS 15.8.3 (24H241) and 26.7.3 (25G342), scale 1, Reduce Motion and Reduce Transparency on
+(the image's), light appearance for the comparisons. The application's `userInterfaceLayoutDirection` reads 1 (right to
+left) with preferred languages `he` on both images (the left-to-right job: 0, `en-US`): MAC-9's obstacle is gone. The
+controls are the reads pass's cases at regular size, rendered offscreen at 2 px a point; "equals the mirror" = the
+right-to-left render equals the left-to-right render flipped left for right (largest channel difference near 0). Text
+is not mirrored glyph by glyph, so a control with a label never equals its mirror exactly.
+
+| # | goal | element | measured (short) | settles |
+|---|---|---|---|---|
+| MAC-RTL-1 | G03.8, G46.9 | direction reached | `userInterfaceLayoutDirection` 1 on 15 and 26; every symbol view's direction 1 | yes: MAC-9 now settled as reached |
+| MAC-RTL-2 | G46.9 | controls that mirror | check box and radio (box to the right, label to the left), pop-up and pull-down (arrow to the left), combo box (button to the left), segmented (order reversed), switch (equals the mirror), disclosure triangle (points left), 26 slider | yes |
+| MAC-RTL-3 | G46.9 | controls that do not | push button, text field (empty), 26 push-disclosure: unchanged; 15 push-disclosure equals its mirror | yes |
+| MAC-RTL-4 | G03.8 | symbols | `chevron.forward`, `arrow.forward`, `arrow.uturn.backward`, `list.bullet` drawn mirrored; `text.alignleft`, `star` unchanged | yes |
+| MAC-RTL-5 | G07, G46.9 | Full Keyboard Access differs between the two jobs | `isFullKeyboardAccessEnabled` true in the left-to-right job, false in this one | a job difference, not a direction rule |
+
+### MAC-RTL-1: direction (goal G03.8, G46.9; MAC-9)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RTL-1.1 | G46.9 | the application | layout direction, languages | `userInterfaceLayoutDirection_raw` 1, `preferredLanguages` ['he'] on 15 and 26; the left-to-right job 0, ['en-US'] | - | run 51618929382, jobs `macos-{15,26} reads-rtl`, `probe.toml` `[macos.reads.mirroring]`; `rtl … app` | settles MAC-9's "not reached": the pass reaches right to left | `text_direction` |
+
+### MAC-RTL-2: controls that mirror (goal G46.9)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RTL-2.1 | G46.9 | check box, radio (15, 26) | box and label place | the cell's image rect moves to the trailing end, the title rect to the leading end: 15 check box image [2,2,14,14] → [71,2,14,14], title [22,1,65,16] → [0,1,65,16]; radio [2,2,14,14] → [45,2,14,14]; 26 check box [0,0,16,16] → [67,0,16,16], title [22,0,61,16] → [0,0,61,16]; 15's alignment insets swap left for right (2, 0 → 0, 2); the gap box to label stays 6 pt | - | jobs `macos-{15,26} reads` and `… reads-rtl`, `probe.toml` `[macos.reads.controls.aqua.regular.{checkbox_off,checkbox_on,radio_on}]`; `rtl … checkbox_off`, `… radio_on` | new | `checkbox` layout under RTL |
+| MAC-RTL-2.2 | G46.9 | pop-up, pull-down, pop-up with image (15) | arrow, title, image | the accent arrow square moves from x 342..373 to 28..59 (px of the 402 px render; pull-down 232..263 → 28..59 of 292), the title's ink from 40..88 to 313..361; the image rect's x 11 → 157; alignment insets swap (3, 4 → 4, 3) | - | same, `popup`, `pulldown`, `popup_image`, renders `controls/aqua-regular-popup-2x.png`; `rtlparts 15`, `rtl 15 popup` | new | `combo_box` arrow side under RTL |
+| MAC-RTL-2.3 | G46.9 | pop-up, pull-down, pop-up with image (26) | chevron, title | the ink span (title and chevron) 50..327 → 37..313 of 364 px (pull-down 50..145 → 37..131 of 182): the mirror of the left-to-right span within a pixel; title rect 12 → 127 (pop-up), 12 → 36 (pull-down); image rect 12 → 137 | - | job `macos-26 …`, same keys; `rtlparts 26`, `rtl 26 popup` | new | same (T) |
+| MAC-RTL-2.4 | G46.9 | combo box | button side | 15: the accent button 108..139 → 26..57 of 166 px, title rect 9 → 27, insets swap (1, 3 → 3, 1); 26: the ink span 30..127 → 40..138 of 170 px (mirrored), title rect 4 → 34 | - | same, `combobox`; `rtlparts … combobox` | new | `combo_box` (editable) under RTL |
+| MAC-RTL-2.5 | G46.9 | segmented control | segment order | the selected segment moves to the trailing end (alpha centroid 39.9 → 86.6 pt of 127 on 15, 43.3 → 103.2 of 147 on 26) | - | same, `segmented`; `rtl … segmented` | new: segments run right to left | `segmented_control` order |
+| MAC-RTL-2.6 | G46.9 | switch (off) | knob side | equals the mirror (largest difference 0 on 15, 8 on 26): the off knob sits at the right | - | same, `switch_off`; `rtl … switch_off` | new | `switch` under RTL |
+| MAC-RTL-2.7 | G46.9 | disclosure triangle (collapsed) | direction | points left on both versions; its alpha centroid lies 1 pt (2 device px) from the exact mirror's (14.40 against 13.40 pt in the 58 px render: (57 − 30.2) / 2), so the render differs from the mirror (largest difference 255) though the shape is its mirror | - | same, `disclosure`, `controls/aqua-regular-disclosure-2x.png`; `rtl … disclosure` | new: the collapsed triangle points to the leading side | `expander.arrow` under RTL |
+| MAC-RTL-2.8 | G46.9 | slider (26) | track fill | equals the mirror (largest difference 1), differs from left to right (62) | 15 (its render shows the knob alone, frame width 0) | job `macos-26 …`, `slider`; `rtl 26 slider` | new (26) | `slider` under RTL |
+
+### MAC-RTL-3: controls that do not mirror (goal G46.9)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RTL-3.1 | G46.9 | push button | layout | 26 identical to left to right (difference 0); 15 differs (largest 203) with the same alpha centroid (45.25 pt) and no moved rect | what differs on 15 (not read) | same, `push`; `rtl … push` | new: nothing moves | `button` |
+| MAC-RTL-3.2 | G46.9 | text field, empty | layout | identical to left to right on both (difference 0) | a field with text (alignment, caret side) | same, `text_field` | new, partly | `input` |
+| MAC-RTL-3.3 | G46.9 | push-disclosure button | glyph | 26 identical to left to right; 15 equals the mirror (difference 0 to it, 151 to left to right) | - | same, `push_disclosure` | new | `expander` push-disclosure |
+
+### MAC-RTL-4: symbols (goal G03.8)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RTL-4.1 | G03.8 | SF Symbols in an `NSImageView` | mirroring | `chevron.forward`, `arrow.forward`, `arrow.uturn.backward`, `list.bullet`: the right-to-left render equals the mirrored left-to-right one (difference 0) on 15 and 26; `text.alignleft`, `star`: identical to left to right (difference 0); each view's direction 1 | other symbols | jobs `macos-{15,26} reads-rtl`, `mirroring/<symbol>-2x.png` against the reads pass's; `rtl … symbol` | settles G03.8 for these: directional symbols mirror, the alignment glyph and the star do not | `token.icons.mirroring` (U318, U604) |
+
+### MAC-RTL-5: a difference between the jobs (goal G07, G46.9)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-RTL-5.1 | G07 | `NSApp` focus | `isFullKeyboardAccessEnabled` | true in the reads job, false in the reads-rtl job, on both images | why the two jobs differ (not a right-to-left rule: a setting of the job) | same, `[macos.reads.focus_view]`; `rtl … app` | no direction value; a caution for comparing focus between the two jobs | - |
+
+Open from this pass: a text field with text (alignment and caret side), 15's push button difference, 15's slider
+(needs a rendered track), and the dark appearance (only light is compared here).
+
+## macOS F2: run A turned into rows (P10d)
+
+2026-12-26 (runs dispatched from 10:46, file written from 12:15, times by `date`). Unit F2 of the 0.8.4 plan, run A of
+the look-through `prep/v084-spec-macos.md` (§5): the four Increase Contrast and Reduce Motion off variants of the
+`menus` and `dialogs` passes made again after the backdrop fix, and the `focus-transition` pass five times. Goal rows:
+G46.3 (Increase Contrast), G06.6 and G46.7 (Reduce Motion), G06.7 (popover motion), G07.9 (the focus ring's motion,
+MAC-16); spec fields `dialog.entrance_*`, the panels' `transition`, the contrast rules of `Contrast::Increased` (M3).
+Row ids `RUNA-n.m` are this file's own; the orchestrator renumbers them into `rows.md`'s MAC series. Nothing in the
+repo was changed for run A (it needs no workflow edit).
+
+**Runs.** All on branch `v0.8.4-probes` at b3fc82381 (`gh workflow run os-probe.yml --ref v0.8.4-probes -f jobs=probe
+-f passes=… -f images=…`), images macos-15-arm64 20261215.0602.1 (macOS 15.8.3, 24H241) and macos-26-arm64
+20261215.0569.1 (macOS 26.7.3, 25G342), the same images as the base runs below; screen 1024 x 768, scale 1. A pass
+named twice in one dispatch would upload two artifacts of the same name (`os-probe-<image>-<pass>`), so the five
+focus-transition repeats are five dispatches. GitHub's macOS arm64 capacity cancelled eleven jobs before they started
+("The job was not acquired by Runner of type hosted even after multiple attempts"; no step ran), which made runs
+51930202540, 51930212217, 51930221877, 51930240751, 51937975869 and 51940129663 red; the jobs were dispatched again,
+all but a fifth focus-transition job on 26. Artifacts in
+`runs/<run id>/os-probe-macos-<v>-<pass>/`.
+
+| run | jobs used (all green) |
+|---|---|
+| 51930202540 | menus-contrast, dialogs-contrast, menus-reduce-motion-off on 15 and 26 (its dialogs-reduce-motion-off and focus-transition jobs were cancelled unstarted) |
+| 51934081229 | dialogs-reduce-motion-off on 15 |
+| 51936668253 | dialogs-reduce-motion-off on 26 |
+| 51930231171, 51936679639, 51937290034 | focus-transition on 15 and 26 |
+| 51930221877, 51937975869 | focus-transition on 15 (their 26 jobs were cancelled unstarted, as was run 51940129663's, a 26 job alone) |
+| 51937987237 | focus-transition on 26 |
+
+**Settings, as each job recorded them** (`<pass>/settings.txt`, `probe.toml` `[macos.environment.accessibility]`):
+every variant wrote Reduce Transparency false (read back 0) as its base does; `-contrast` wrote increaseContrast true
+(read back 1; the probe read `accessibilityDisplayShouldIncreaseContrast = true`), Reduce Motion stayed the image's
+(on); `-reduce-motion-off` wrote reduceMotion false (read back 0; the probe read `ShouldReduceMotion = false`). Each
+setting was restored after the pass.
+
+**Bases compared.** menus: run 51695951352 `os-probe-macos-{15,26}-menus` (the base P10b reads); dialogs: 51709888734
+`os-probe-macos-15-dialogs` and 51712932105 `os-probe-macos-26-dialogs` (MAC-18's runs). Same case list, same
+capture method; every variant job solved all its layers (66 menus captures, 24 dialogs captures per job; the six
+menus `error` keys are the base's own six, the disabled case's hover and key and the section header).
+
+**Tools** (new, in `tools/`; each run twice, outputs compared with `cmp`, identical, see the end):
+`runA_compare.py <variant probe.toml> <base probe.toml>` (every capture's layer measures and every poll, side by side:
+`out/runA-<pass>-<v>.txt`), `runA_summary.py` (one line per capture: SAME or the fields that differ:
+`out/runA-<pass>-<v>-summary.txt`), `edge_profile.py [--bezel]` (the solved layer's pixels across the window's left
+and top edge on its middle row and column, variant beside base), `glass_spread.py` (whether a variant's fill is a
+colour the base drew on the same panel), `menu_parts.py` (a menu's highlight, separator line and text colour),
+`menu_polls.py` (close, show and submenu timings, `out/runA-menu_polls.txt`), `ft_digest.py` (the focus-transition
+states of every recording, pooled). `focus_transition.py` (MAC-16's) was changed in four places and still prints
+run 45489450935 byte for byte as `out/focus_transition-run1.txt` (`cmp`): the first zone comes from the last frame
+instead of the first (one recording's first second changed: 51930231171, 15, Reduce Motion off, darkAqua,
+regular-default), events less than 0.5 s apart group (was 1.0 s), only the last two groups are kept, and an image
+without an artifact is skipped. Its outputs: `out/runA-focus_transition-<run id>.txt`.
+
+### Increase Contrast: menus and dialogs (G46.3; M3)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| RUNA-1.1 | G46.3 | a menu, macOS 15 | panel fill, alpha | unchanged by Increase Contrast: fill #d8d8d8c6 (L) / #292929ba (D), body alpha 0.776 / 0.729 in plain_3 at rest, as in the base; the fill at the probe's fill point equals the base's in all 66 captures, fill mode and body alpha too in 53; the other 13 are the separator and states cases, where the darker separator line and marks enter the probe's body statistics (L separator body alpha 0.922 against 0.8, fill mode #f5f5f5ee against #d8d8d8c6), and two dark submenu windows by 0.003 | blur (uniform backdrops) | run 51930202540, job os-probe-macos-15-menus-contrast, `menus-contrast/probe.toml` `[macos.menus.<app>.<case>.<state>.<state>.menu_windows.w0.layer.measures]`; `out/runA-menus-contrast-15.txt` | new: on 15 the menu's material does not change with Increase Contrast | `menu` panel colours, `Contrast::Increased` |
+| RUNA-1.2 | G46.3 | a menu, macOS 15 | edge | a 1 px line just outside the frame, black at alpha 0.72 to 0.74 (#000000bd on the left edge's middle row, #000000b7 on the top edge's middle column; base #0000003b / #0000002d, the shadow's), and inside the frame's first pixel a light line #f6f6f6ed / #f4f4f4ee (L; base #dcdcdccc) and #ccccccea / #cbcbcbeb (D; base #606060c8); in D the outside pixel is #000000bd / #000000b7 against the base's #000000dc / #000000dd | the line round the corners; whether the outer line is a stroke or the shadow's edge made darker | same file, `menus-contrast/<app>/plain_3-rest-rest-w0-layer.png`; `tools/edge_profile.py` | new | `menu` border under `Contrast::Increased` |
+| RUNA-1.3 | G46.3 | a menu, macOS 15 | text, separator, highlight | text #000000ff (L) / #ffffffff (D), base #1b1b1bf7 / #e6e6e6f5; separator row 54 (pt from the frame's top) #404040eb (L) / #797979cf (D), base #bdbdbdcc / #515151c4; hover highlight unchanged: #0b82ffbf (L) / #177be4bf (D) on 978 px in a box [5, 27, 57, 22] of the 67 x 76 frame, as in the base | the disabled item's and the shortcut's text under Increase Contrast | `<app>/separator-rest-rest-w0-layer.png`, `plain_3-{rest-rest,hover-hover}-w0-layer.png`; `tools/menu_parts.py` | new | `menu` colours under `Contrast::Increased` |
+| RUNA-1.4 | G46.3 | a menu, macOS 15 | corner fit | the top corners fit 7.0 and 7.25 pt (L and D; rms 0.07 to 0.14) against the base's 5.0 and 5.5 (L) and 6.5 and 7.0 (D) | whether the panel's radius changes: the light line inside the edge changes the alpha profile the fit reads, so the fit cannot tell a new radius from the line | `layer.measures.corner_top_{left,right}` | open | `menu` radius |
+| RUNA-1.5 | G46.3 | a menu, macOS 26 | panel fill, alpha | the glass turns almost opaque: fill #f8f8f8f1 (L) / #151515f6 (D), body alpha 0.945 / 0.965 in plain_3 at rest, against the base's #f8f8f8b3 / #262626c4 and 0.698 / 0.771 | blur | run 51930202540, os-probe-macos-26-menus-contrast; `out/runA-menus-contrast-26.txt` | new: on 26 Increase Contrast makes the menu's glass nearly opaque | `menu` panel colours, `Contrast::Increased` |
+| RUNA-1.6 | G46.3 | a menu, macOS 26 | edge | outside the frame a 1 px black line at alpha 0.71 to 0.73 (#000000b9 / #000000b5 L, #000000bb / #000000b6 D; base #0000003e / #00000034 L, #000000db / #000000d9 D), and the frame's first pixel an opaque grey line #b6b6b6ff (L; base #ffffffd7) or #f8f8f8ff (D; base #767676c9) | as RUNA-1.2 | `menus-contrast/<app>/plain_3-rest-rest-w0-layer.png`; `tools/edge_profile.py` | new | `menu` border |
+| RUNA-1.7 | G46.3 | a menu, macOS 26 | text, separator, highlight | text #000000ff (L) / #ffffffff (D), base #1c1c1cf3 / #e5e5e5f6; separator row 58 #545454fa (L) / #5d5d5df8 (D), base #d7d7d7b9 / #4c4c4ccc; hover highlight unchanged: #0b82ffbf (L) / #1769e6bf (D) on 1147 px in a box [5, 29, 61, 24] of the 71 x 82 frame | as RUNA-1.3 | `tools/menu_parts.py`; the base's separator read on the frame's middle column | new | `menu` colours |
+| RUNA-1.8 | G46.3 | a menu, macOS 26 | corner fit | 14.25 pt (L and D, rms 0.29, plain_3 at rest) against the base's 12.0 and 12.5 (L) and 13.75 (D) | as RUNA-1.4 | `layer.measures.corner_top_*` | open | `menu` radius |
+| RUNA-1.9 | G46.3 | an alert and the sheet, macOS 15 | fill, alpha | unchanged: alerts #d7d7d7a7 (L) / #2b2b2ba2 (D), body alpha 0.655 / 0.635; the sheet #dfdfdfe9 / #272727d3, 0.912 / 0.828; the same in all nine alert cases (fill mode; one dark case's fill point fell on the blue default button, #1279e6ff, its fill mode is #2b2b2ba2) | blur | run 51930202540, os-probe-macos-15-dialogs-contrast, `dialogs-contrast/probe.toml` `[macos.dialogs.<app>.{alerts.<case>,sheet}.capture.layer.measures]`; `out/runA-dialogs-contrast-15.txt` | new | `dialog` colours, `Contrast::Increased` |
+| RUNA-1.10 | G46.3 | an alert and the sheet, macOS 15 | edge | alerts: outside the frame #000000c1 / #000000b8 (L; base #0000004e / #00000031), #000000ce / #000000be (D; base #000000f6 / #000000f5); the frame's first pixel #f6f6f6e4 / #f8f8f8eb (L; base #e0e0e0af / #e9e9e9c4), #d2d2d2e2 / #dcdcdceb (D; base #676767b5 / #7b7b7bbd). The sheet: outside #010101bc / #000000b7 (L; base #0404043f / #0000002b), #000000c4 / #000000b9 (D; base #010101f5); first pixel #f7f7f7f7 / #f5f5f5f7 (L; base #e1e1e1eb / #e3e3e3eb), #c6c6c6f2 / #c5c5c5f2 (D; base #595959db). Left edge's middle row / top edge's middle column | as RUNA-1.2 | `dialogs-contrast/<app>/*-layer.png`; `tools/edge_profile.py` | new | `dialog` border |
+| RUNA-1.11 | G46.3 | the popover, macOS 15 | fill, edge | fill unchanged (#d7d7d7a7 / #2b2b2ba2, body alpha 0.655 / 0.635); at the body's edge (bezel) a black pixel #000000bc / #000000b6 (L; base none: #dfdfdfaf / #dcdcdcb0, light) and #000000bc / #000000b8 (D; base #000000df / #000000dd), then a light line #f5f5f5e5 / #f8f8f8e4 (L) and #d1d1d1e3 / #d2d2d2e2 (D; base #676767b4 / #676767b5): min Y's left and top edges and max X's top edge (max X's left edge is the arrow's side) | the arrow's edge under Increase Contrast | `[macos.dialogs.<app>.popover_{min_y,max_x}.capture]`; `tools/edge_profile.py --bezel` | new | `popover` border |
+| RUNA-1.12 | G46.3 | an alert, the sheet and the popover, macOS 26 | fill, alpha | the glass turns almost opaque: alerts #f6f6f6ed (L, alpha 0.929) / #0e0e0ebc (D, 0.741; fill mode #0c0c0cbc), base #f4f4f4bb (0.725) / #161616b6 (0.694); the sheet #f7f7f7f0 (0.941) / #131313e5 (0.899), base #f9f9f9b4 (0.706) / #232323bf (0.727); the popover #f8f8f8ef (0.937) / #111111db (0.859, min Y) and #131313e3 (0.89, max X), base #f9f9f9b4 (0.706) / #2b2b2bbc (0.733) | blur; why dark alerts stay at 0.741 while the dark sheet reaches 0.899 | run 51930202540, os-probe-macos-26-dialogs-contrast; `out/runA-dialogs-contrast-26.txt` | new | `dialog`, `popover` colours, `Contrast::Increased` |
+| RUNA-1.13 | G46.3 | an alert, the sheet and the popover, macOS 26 | edge | outside the frame a black line at alpha 0.69 to 0.78: alerts #000000bc / #000000b2 (L), #000000c8 / #000000b6 (D); sheet #010101b7 / #000000af (L), #000000bc / #010101b4 (D) (bases #00000032 to #00000052 in L, #000000ea to #000000f0 in D); the frame's first pixel opaque: #b6b6b6ff (L, alert and sheet), #fafafafd (D alert), #f8f8f8ff (D sheet) (bases #fefefede, #ffffffd7, #707070b9, #747474c4). The popover's body edge: #000000bc / #000000b8 then #b9b9b9ff (L; base #0000005d then #ffffffd6), #000000be / #000000b9 then #f6f6f6fe (D; base #000000de then #717171bf) | as RUNA-1.2 | `tools/edge_profile.py` (`--bezel` for the popover) | new | `dialog`, `popover` border |
+| RUNA-1.14 | G46.3 | dialogs, macOS 15 and 26 | corner fit | alerts 11.0 pt (L) and 14.0 (D) on 15, base 9.25 and 13.5; 28.5 (L) and 26.75 (D) on 26, base 26.0 to 26.25 and 27.5; the sheet 11.75 / 11.25 on 15 (base 9.75 / 11.0), 28.75 / 28.25 on 26 (base 26.25 to 26.75 / 26.75) | as RUNA-1.4 | `layer.measures.corner_top_*` | open | `dialog` radius |
+| RUNA-1.15 | G46.3 | menus and dialogs | motion under Increase Contrast | as in the base (Reduce Motion on in both): no menu close sample holds an alpha between 0 and 1 (closes 241 to 345 ms after `cancelTracking`, base 244 to 315); the popover fades at full size on 15 (alpha 1.0 at 221 to 282 ms, gone 248 to 270 ms after `close`) and appears and goes in one step on 26, as RUNA-2.3 and 2.4 give for the base | | `out/runA-menu_polls.txt`; `out/runA-dialogs-contrast-{15,26}.txt` == polls | none | |
+
+### Reduce Motion off: menus and dialogs (G06.6, G06.7, G46.7; `dialog.entrance_*`, panel `transition`)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| RUNA-2.1 | G46.7, G06.6 | a menu, macOS 15 and 26 | close | no fade seen with Reduce Motion off or on: after `cancelTracking` the menu window is gone 241 to 284 ms later (RM off) against 244 to 315 (base) over 28 closes per appearance; on 15 the first close sample (238 to 261 ms) already reads alpha 0.000, on 26 the window is gone before the first sample; no sample of any close holds an alpha between 0 and 1 | the close before the first sample: the probe's 5 ms poll starts 238 ms or more after `cancelTracking` on 15 (the call returns late), so a fade shorter than that is not seen in either setting | runs 51930202540 (os-probe-macos-{15,26}-menus-reduce-motion-off) and 51695951352; `menu_polls.py` → `out/runA-menu_polls.txt` | partly: no change with the setting is seen; the close's own motion stays unread | panel `transition` (menu) |
+| RUNA-2.2 | G46.7 | a menu, macOS 15 and 26 | pixels, open timing | on 15, 61 of 66 captures match the base in fill, fill mode, body alpha and corner fit, the other five by at most 0.004 in body alpha or 0.25 pt in a fit; on 26 the glass reads one colour over the panel (#fbfbfbb1 L, #262626c3 D, plain_3 at rest) where the base's shades from #f8f8f8b3 to #fbfbfbb1 (L) and #262626c3 to #252525c6 (D), the variant's colour being one the base drew on 1590 px (L) and its commonest (D); the hover highlight is the same colour and box. Submenu opens 216 / 255 ms (15, L / D) and 217 / 240 (26) after the pointer reaches its row, base 214 / 217 and 221 / 223 | whether the flatter 26 glass (fill within 3 levels in a channel of the base's; body alpha within 0.029) comes from the setting or from the run: the 26 alerts and sheet with Reduce Motion off are flatter too (RUNA-2.5), and no second base run exists to compare; the click's flash: in every run and setting the click state's watchdog posted Escape and no `flash_after_mouseUp` was recorded | `out/runA-menus-reduce-motion-off-{15,26}-summary.txt`, `out/runA-menus-reduce-motion-off-26-spread.txt`; `[...submenu.submenu_open] menu_hover_open_ms`; `[...plain_4.click]` | new: on 15 Reduce Motion changes no pixel of a menu at rest, hover or key; on 26 nothing but the glass's shading within 3 levels | `menu` |
+| RUNA-2.3 | G06.7, G46.7 | the popover, macOS 15 | entrance and exit | **Reduce Motion on** (base): a fade at full size: the first sample with the window at 7 to 45 ms (alpha 0.000 to 0.138), alpha 1.0 at 233 to 274 ms; exit to gone 236 to 262 ms, the frame unchanged. **Reduce Motion off**: it grows from the arrow's tip and fades together: max X [391, 381, 35, 20] alpha 0.151 at 11 ms, [391, 356, 125, 70] 0.551 at 62, [391, 338, 189, 106] 0.836 at 104, alpha 1.0 at 221 ms with the frame overshooting to 230 x 128 (from 226 x 126), back to 226 x 126 at 489 ms; min Y alike (alpha 1.0 at 251 ms (L) and 225 (D), 226 x 126 again at 510); the scale's progress (width / 226) equals the alpha at every sample before alpha 1 (0.155 / 0.151, 0.553 / 0.551, 0.836 / 0.836, L max X). Exit: shrinks to 2 x 2 pt at the arrow's tip and fades: alpha 0 at 246 to 314 ms, the window gone 505 to 528 ms | the curve's shape between samples (polled every 5 ms, but the window list changes only every 10 to 80 ms); the first sample of L min Y reads a frame [589, 618, 32, 18] away from the anchor (once) | run 51934081229, os-probe-macos-15-dialogs-reduce-motion-off, `[macos.dialogs.<app>.popover_{min_y,max_x}] entrance, exit`; base 51709888734; `out/runA-dialogs-reduce-motion-off-15.txt` | new: with Reduce Motion off the popover zooms from its arrow and fades, ending in a small overshoot; Reduce Motion on keeps the fade alone | `popover` / `dialog.entrance_transition`, `entrance_distance` |
+| RUNA-2.4 | G06.7, G46.7 | the popover, macOS 26 | entrance and exit | **Reduce Motion on** (base 51712932105 and the Increase Contrast run): no motion: the first sample with the window already reads alpha 1.000 at full size (13 to 22 ms after `showRelativeToRect:`; 353 and 456 ms in two L min Y polls whose first sample came late), and the window is gone at the next sample after `close` (11 to 26 ms; 159 and 237 in the same two). **Reduce Motion off**: zoom from the arrow's tip with a fade, the scale's progress equal to the alpha (L max X: 21 x 12 at 0.089, 79 x 44 at 0.347, 137 x 78 at 0.605, 196 x 110 at 0.865, 222 x 124 at 0.980); alpha 1.0 at 229 to 236 ms (L max X, D max X, D min Y; samples every 11 to 26 ms), the frame overshooting to 230 x 128 at 253 to 284 ms and back to 226 x 126 at 504 to 512 ms; the zoom's fixed point is the arrow's tip (max X: x 388, the frame's middle height 396 throughout; min Y: the bottom edge 384 and the middle 354 throughout). Exit: shrinks to the tip and fades, alpha 0.000 at 287 to 294 ms, the window gone 529 to 553 ms. L min Y's polls started late (entrance first sample 422 ms, exit 197 ms) and show the same path | the curve's shape between samples; whether the overshoot is a spring (two samples above 226 only) | run 51936668253, os-probe-macos-26-dialogs-reduce-motion-off; `out/runA-dialogs-reduce-motion-off-26.txt` | new: on 26, Reduce Motion on removes the popover's motion entirely; off, it zooms and fades as on 15 | `popover` / `dialog.entrance_*` |
+| RUNA-2.5 | G46.7 | alerts, the sheet, the popover | pixels | 15: all 24 captures match the base but one dark fill point on the blue default button (#177be5ff; fill mode #2b2b2ba2) and one dark max X fill #474747aa against #464646ab; 26: popovers match, alerts and the sheet differ only in the fill point, the commonest body colour being the base's (#f7f7f7b9 L alert, #161616b1 D alert, #fbfbfbb4 L sheet, #222222b9 D sheet) | | `out/runA-dialogs-reduce-motion-off-{15,26}-summary.txt`; `tools/glass_spread.py` | new: Reduce Motion changes no dialog pixel at rest | `dialog` |
+| RUNA-2.6 | `dialog.entrance_*` | the sheet, macOS 15 and 26 | entrance and exit | not read in either setting: its window polled by number reads only "gone" in entrance and exit (15 and 26, Reduce Motion on and off), as in the base | the sheet's motion | `[macos.dialogs.<app>.sheet] entrance, exit` | open: the look-through's run C (the sheet's opening recorded with `screencapture -v`) | `dialog.entrance_*` |
+
+### The focus ring's appear motion, five repeats (G07.9; MAC-16)
+
+Set-up as MAC-16 (the push sheet's regular plain and default push buttons made first responder about 3000 ms into a
+whole-screen `screencapture -v` recording and resigned about 6000 ms in, aqua and darkAqua, with the image's Reduce
+Motion (on) and in the `-reduce-motion-off` variant, Full Keyboard Access on by `AppleKeyboardUIMode` 2), now five
+dispatches on 15 (40 recordings) and four on 26 (32 recordings; the fifth 26 job was cancelled unstarted three times,
+see the report). The pass now also records a `transition-caret` movie per appearance; it is not read here. Times are
+after `makeFirstResponder:`, taken as MAC-16 takes them: the disappearance's frame time minus (unfocus_at_ms -
+focus_at_ms), an assumption (the same latency for both calls).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| RUNA-3.1 | G07.9 | the focus ring of a regular push button | appear: steps and timing | every recording but the first of each pass (aqua regular-plain: 5 + 5 on 15, 4 + 4 on 26, drawn at once in one frame, as MAC-16 found) draws three states (four in 4 of the 30 on 15) before the static ring. First state 73 to 117 ms after the call on 15, 83 to 133 on 26; the static ring 233 to 317 ms on 15, 275 to 374 on 26; first to static 133 to 233 ms (15), 150 to 267 (26). Reduce Motion on and off alike (15: first 75 to 117 / 73 to 107 ms, static 241 to 317 / 233 to 312; 26: 97 to 133 / 83 to 125, 297 to 374 / 275 to 322) | the curve (RUNA-3.3); the start before the first drawn state | runs 51930221877, 51930231171, 51936679639, 51937290034, 51937975869 (15), 51930231171, 51936679639, 51937290034, 51937987237 (26), jobs os-probe-macos-{15,26}-focus-transition, `button-pass-focus-transition{,-reduce-motion-off}/<app>/transition-regular-{plain,default}.mov`, `-frames.csv`, `probe.toml` `[macos.button_pass.focus_transition.*]`; `out/runA-focus_transition-<run id>.txt`, `out/runA-ft_digest.txt` | MAC-16.1 confirmed over 72 recordings: about 0.07 to 0.13 s to the first drawn state, 0.23 to 0.37 s to the static ring; Reduce Motion does not stop it | `focus_ring` (no transition field) |
+| RUNA-3.2 | G07.9 | the same | appear: the states pooled | by time after the call, all recordings together: a wash 12 to 17 px out from the bezel (left and top extents; one recording reads 5, 51930231171 15 Reduce Motion off darkAqua regular-default) at a max 0.04 to 0.09 (73 to 133 ms); in five recordings a state between, 7 to 12 px out at 0.12 to 0.20 (117 to 175 ms); a band 3 to 6 px out at 0.23 to 0.38 (183 to 235 ms); then the static ring 2 to 3 px out (MAC-3) at 0.45 to 0.47 (darkAqua) and 0.55 to 0.56 (aqua). A moving state's alpha is at most 0.71 of its recording's static ring's; the static ring comes 17 to 150 ms after the last moving state | the inner edge of each state; the alpha against another backdrop | `out/runA-ft_digest.txt` (the pooled list) | new: the ring is drawn in a few steps about 100 ms apart on these runners, MAC-16.2's wash and band in every moving recording | `focus_ring` |
+| RUNA-3.3 | G07.9 | the same | appear: curve | no curve is settled: fitting p = f((t - t0) / D) to the moving states (p the state's a max over the static ring's, or its extent's progress from the widest wash to the static ring), for f Core Animation's five named timing functions (MAC-4.2: linear, easeInEaseOut (0.42, 0, 0.58, 1), easeOut, easeIn, default (0.25, 0.1, 0.25, 1)), every curve fits the alpha within rms 0.023 to 0.065 with its own t0 and D (15 aqua: linear t0 54 ms D 236 ms rms 0.026; ease-in-out t0 0, D 346, rms 0.023; ease-in t0 4, D 260, rms 0.023); the same curve's best t0 and D for the extent differ from those for the alpha (15 aqua linear: D 116 against 236), and on 15 darkAqua no curve fits the extent better than rms 0.13; the default function's alpha fits run to the search's end (D 400), 26 aqua's extent fits to t0 120 | the curve and the duration: the runners draw the states 17 to 150 ms apart, mostly about 100 ms, so each recording gives three or four samples and the pooled samples cluster at a few times | `tools/ft_fit.py` → `out/runA-ft_fit.txt` | open: `[unknown]` with this trial (the look-through's rule); the smallest step that could settle it is a recording at the display's own rate, which no runner gives (a Mac with a display, or a probe that reads the ring's layer itself, not known to exist) | `focus_ring` |
+| RUNA-3.4 | G07.9 | the same | disappear | in one frame in all 72 recordings, Reduce Motion on and off, 15 and 26 | the same at a real display's rate | `out/runA-focus_transition-<run id>.txt` (each `disappear frame` line) | MAC-16.3 confirmed | `focus_ring` |
+
+### Rows not settled by run A, and the smallest run for each
+
+- The Increase Contrast corner radii (RUNA-1.4, 1.8, 1.14): a capture of the corners alone does not separate the light
+  line from the shape; the smallest step is analysis, not a run: fit the corner on the outer black line's pixels
+  (alpha at or above half the line's) instead of the body's alpha, in the existing layers.
+- The menu's close and the click's flash (RUNA-2.1, 2.2): the probe's close poll starts at least 238 ms late and the
+  click never recorded its flash; a probe change (start the poll on a thread, or record the close with
+  `screencapture -v` as the focus-transition pass records), then `menus` and `menus-reduce-motion-off` again.
+- The sheet's motion (RUNA-2.6): run C.
+- Blur and saturation of the glass under Increase Contrast: a capture over a patterned backdrop (C5), as for the
+  normal level.
+
+### Repeat readings
+
+`tools/runA_all.sh <folder>` makes every reading above (per variant: `runA-<pass>-<v>.txt`, `-summary.txt`,
+`-edges.txt`, `-edges-bezel.txt` (empty for menus, which have no popover), `-spread.txt`; `runA-menu_parts.txt`,
+`runA-menu_polls.txt`, `runA-focus_transition-<run id>.txt` for the six runs, `runA-ft_digest.txt`, `runA-ft_fit.txt`).
+It was run twice into two folders of the session's scratchpad and the two compared with `diff -rq`: identical (50
+files); the first copy is `out/runA-*`. `menu_parts.py` then gained the separator case's middle column and was run
+twice more (`cmp`, identical) into `out/runA-menu_parts.txt`. `focus_transition.py` as changed still prints run
+45489450935 byte for byte as `out/focus_transition-run1.txt`.
+
+## macOS F2: the text-contrast pass turned into rows (P10b)
+
+2026-12-26 (written 11:05 by the file time). Unit F2 of the 0.8.4 plan, pass `text-contrast`: the text pass
+(`f2-text-rows.md`, same set-up, same captures) with Increase Contrast on, for `goal.md`'s G46.3 (Increase Contrast,
+every colour) on the text view, its link, marked text and find indicator. Row ids `TEXTC-n.m` are this file's own; the
+orchestrator renumbers them. Nothing in the repo was changed.
+
+**Run and jobs read.** Run 51667813609 (run 3), jobs `os-probe-macos-15-text-contrast` (macOS 15.8.3, 24H241, image
+macos15 20261215.0602.1) and `os-probe-macos-26-text-contrast` (macOS 26.7.3, 25G342, image macos26
+20261215.0569.1); folder `runs/51667813609/os-probe-macos-<v>-text-contrast/text-contrast/` (`probe.toml`,
+`<appearance>/text-*.png`), 0 errors. Settings (`settings.txt`): `increaseContrast` written true, read back 1;
+`probe.toml` accessibility: Increase Contrast true, Reduce Motion and Reduce Transparency true (the images'). The
+pass's captures are of an opaque view, so the backdrop fix (which invalidated run 3's menus and dialogs contrast
+layers) has no bearing on them.
+
+**Tool.** `tools/f2_text.py` as in `f2-text-rows.md`; `out/f2_text-run1.txt` and `-run2.txt` identical (`cmp`). The
+scroller strip's colours below were read from `text-rest-plain.png` at capture row 100 and column 480 of both passes
+(a one-off read, printed in this session, not kept in the tool).
+
+### TEXTC-1: what Increase Contrast changes and keeps
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| TEXTC-1.1 | G46.3 | the text view | reads | the same as without Increase Contrast on 15 and 26: `textContainerInset` (0, 0), `lineFragmentPadding` 5, `borderType` 0, `linkTextAttributes` (linkColor, underline 1, cursor), `markedTextAttributes` (systemYellowColor with an effect modifier, textColor) | - | `text-contrast/probe.toml` `reads` | no change | - |
+| TEXTC-1.2 | G46.3 | the text view | fill | #ffffff (L, unchanged); #202020 (D) against #1e1e1e without, on 15 and 26 | - | `ground` lines, both runs | new: the dark text area fill under Increase Contrast; the presets do not vary with Increase Contrast | `text_area` fill (Increase Contrast) |
+| TEXTC-1.3 | G46.3 | a link | colour, underline, hover | glyphs #0068da (L), #419cff (D), the 1 px underline on capture row 22, hover changes 0 pixels: all as without Increase Contrast | - | `rest-link`, `link-hover` lines | no change: the presets' `link` colours hold under Increase Contrast | `link` |
+| TEXTC-1.4 | G46.3, G02.11 | marked text | fill | L #dec6a6 (15), #decba6 (26) against #ffeda6 without; D #8f7a23 (15), #8f8031 (26) against #8e7a14 / #8e7a0f; no underline (the row below the box is the ground) | - | `marked` lines | new: the marked text fill darkens (L) or lightens (D) under Increase Contrast; no model field for the fill (TEXT-3.1) | none |
+| TEXTC-1.5 | G46.3, G01.5 | the find indicator | look, motion | pure #ffff00, 27 x 20 at rest; first yellow at 23 to 32 ms, largest 31 to 33 x 22 to 25 at 73 to 107 ms, last pure yellow 324 to 368 ms, last yellow 457 to 485 ms, plain again 607 to 683 ms: as without Increase Contrast | - | `find summary` lines | no change | (as TEXT-3.3) |
+| TEXTC-1.6 | G46.3 | the scroll view's vertical scroller track (no knob) | colours | 15: the track #fafafa (L, unchanged) with its edge lines #e8e8e8 / #ededed becoming #c8c8c8 / #c8c8c8; #343434 (D) becoming #464646, edges #464646 / #363636 becoming #545454 / #4d4d4d; 26: #f3f3f3 becoming #d9d9d9 (L), #292929 becoming #404040 (D) | the knob (the text fits: none drawn) | `text-rest-plain.png` both runs, row 100, column 480 | new, for the scroll bar rows (not this pass's goal) | `scrollbar` track (Increase Contrast) |
+| TEXTC-1.7 | G46.3, G01.6 | a misspelled word | mark | not read: no spelling state within 5000 ms, 0 pixels changed (as without) | everything | `spelling` lines | open: run C | `colors.spelling_error` |
+
+### What these rows settle and what they leave
+
+Settled on 15 and 26: under Increase Contrast the text view's reads, its link (colour, underline, hover) and the find
+indicator are unchanged; the dark text area fill turns #202020; the marked text fill and the scroller track change
+(values above).
+
+Refuted preset values: none. The presets have no Increase Contrast variant, so TEXTC-1.2's #202020 is a value they
+cannot give (the G46.3 work decides how a contrast variant is carried).
+
+Open: spelling (run C); the area round the scroll view (the window's own ground in the 8 pt margin reads #f6f6f6 L /
+#282828 D on 15 and #ffffff / #1e1e1e on 26 in both passes; which view draws it is not recorded by the probe, so it is
+not compared with any preset value); scale 2 (a Mac).
+
+## macOS F2: the text pass turned into rows (P10b)
+
+2026-12-26 (written 11:04 to 11:08 by the file times). Unit F2 of the 0.8.4 plan, pass `text`, for `goal.md`'s rows G01.5
+(find_highlight), G01.6 (spelling_error), G02.11 (composition_underline), G14.2 and G14.3 (text area padding and
+border), G38.2 to G38.4 (link underline, backgrounds, hover). Row ids `TEXT-n.m` are this file's own; the orchestrator
+renumbers them. Nothing in the repo was changed.
+
+**Run and jobs read.** Run 51618929382 (run 2), jobs `os-probe-macos-15-text` (macOS 15.8.3, 24H241, image macos15
+20261215.0602.1) and `os-probe-macos-26-text` (macOS 26.7.3, 25G342, image macos26 20261215.0569.1); folder
+`runs/51618929382/os-probe-macos-<v>-text/text/` (`probe.toml`, `<appearance>/text-*.png`). 0 errors in either job.
+Settings (`text/settings.txt`, "no setting changed"; `probe.toml` accessibility): Reduce Motion and Reduce Transparency
+on (the images'), Increase Contrast off, light and dark appearance set on the window, scale 1.
+
+Set-up (`[macos.text]` `method`): a titled window, `+[NSTextView scrollableTextView]` framed [20, 20, 480, 160] with
+"The quick brwon fox jumps https://example.com" in the 13 pt system font; reads of the view; captures of the screen
+region over the scroll view grown by 8 pt (`CGWindowListCreateImage`, scale 1): rest-plain; rest-link (an
+`NSLinkAttributeName` over the URL); link-hover (a posted mouse-move onto the link, 400 ms); spelling (continuous
+checking on, `checkTextInDocument:`, the spelling state polled 5 s); marked (`setMarkedText:"marked"` at the end, as an
+input method sends it); find (`showFindIndicatorForRange:` over "fox", captured every 20 ms for 1500 ms).
+
+**Tool.** `tools/f2_text.py <runs-dir>` (new): the reads, and from the captures the ground (the commonest pixel of
+the text band), ink (RGB distance above 60 from it), the link's glyph colour and underline rows (rows with 80 % of the
+link box inked), pixel differences between captures (above 8), the marked run's box and its per-row colours, and per
+find frame the yellow pixels (r, g > 200, b < 100) against rest-plain. Screen rectangles are mapped into the capture
+with the region's origin (screen 768 high). Run twice to `out/f2_text-run1.txt` and `-run2.txt`: identical (`cmp`).
+The same tool reads the text-contrast jobs (`f2-text-contrast-rows.md`).
+
+### TEXT-1: the text view's reads (goal G14.2, G14.3)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| TEXT-1.1 | G14.2 | `NSTextView` (scrollableTextView) | padding | `textContainerInset` (0, 0), `textContainerOrigin` (0, 0), `lineFragmentPadding` 5, on 15 and 26, both appearances; the text's ink starts 5 pt inside the scroll view (capture x 13, the region starting 8 outside) | a view made in Interface Builder (its inset may differ); TextKit 2 (the read of `layoutManager` moved the view to TextKit 1: `textLayoutManager` true before, false after) | `text/probe.toml` `[macos.text.<appearance>.reads]`; `rest-plain ink` line | new: settles backlog 812 / MAC-13: padding 5 left and right, 0 top and bottom; the presets state no text area padding | `text_area` padding |
+| TEXT-1.2 | G14.3 | its scroll view | border | `borderType` raw 0 (no border) for the factory's scroll view, `drawsBackground` YES, on 15 and 26 | a scroll view made otherwise (bezel or line border are app choices) | same | new: the factory's text area has no border of its own; the scroll view shows a vertical scroller track with no knob (the text fits) at its right side, 15 wide with 1 px edge lines on 15 (capture x 473 to 487, #fafafa L, #343434 D), 11 wide with rounded ends on 26 (x 474 to 484, #f3f3f3 L, #292929 D): the runners' legacy scrollers, left to the scroll bar rows | `text_area` outline |
+| TEXT-1.3 | G14.1 | the text's ground and colour | colours | ground #ffffff (L), #1e1e1e (D); text ink at full coverage #000000 (L), #ffffff (D); on 15 and 26 | - | `ground`, `rest-plain ink` | **confirms** the presets' `input_background` (the text area's fill) #ffffff / #1e1e1e on both generations | `text_area` fill, text |
+
+### TEXT-2: the link (goal G38.2, G38.3, G38.4)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| TEXT-2.1 | G38.1, G38.2 | a link run in an `NSTextView` | attributes | `linkTextAttributes`: `NSColor` linkColor, `NSUnderline` 1, `NSCursor` a cursor object, on 15 and 26 | - | `reads.linkTextAttributes` | settles FM r64: **confirms** `link_underline` true | `link` underline |
+| TEXT-2.2 | G38.1, G38.2 | the drawn link | colour, underline | glyphs #0068da (L), #419cff (D) where a glyph covers a pixel; a 1 px underline in the same colour on capture row 22 (two rows below the glyphs' baseline row 20), 119 of the box's 122 columns, on 15 and 26 | the underline's thickness at scale 2 | `rest-link` lines | **confirms** the presets' `link` #0068da / #419cff on 15 and 26 | `link` colour, underline |
+| TEXT-2.3 | G38.3 | the link | background | none: the link box differs from rest-plain only in the glyph and underline pixels (767 L / 896 D changed, all ink) | pressed | same | confirms FM r65 (no fill): transparent and unstated draw the same | `link` background |
+| TEXT-2.4 | G38.4 | the hovered link | colours | 0 pixels change in the link box grown by 4 pt when the pointer rests on it 400 ms (`link_hover_move_made` true), on 15 and 26, both appearances: no hover colour, no hover underline change, no fill (the cursor, an attribute, is not in the capture) | pressed, visited, disabled | `link-hover vs rest-link` | new: hover draws the link as at rest; confirms `link_hover_background` transparent | `link` hover |
+
+### TEXT-3: marks (goal G01.5, G01.6, G02.11)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| TEXT-3.1 | G02.11 | marked text of an input method ("marked", 6 characters) | look | `markedTextAttributes`: `NSBackgroundColor` systemYellowColor with an effect modifier, `NSColor` textColor; drawn as a box 45 to 48 wide and 16 high (capture y 8 to 23, the line's height) filled #ffeda6 (L) / #8e7a14 (15 D), #8e7a0f (26 D), the text in textColor; no underline: the two rows under the glyphs (22, 23) are pure fill and the row below the box is the ground | a selected part inside marked text (the probe's selection is at 6, its end); clause segments | `reads.markedTextAttributes`; `marked`, `marked rows` lines | new: settles L97 for macOS: AppKit marks composing text with a background, not an underline; the presets' `composition_underline` None (no underline) is right for the line, the fill has no field | `typography.composition_underline`; the fill: no field |
+| TEXT-3.2 | G01.6 | a misspelled word ("brwon") | mark | not read: no spelling state over the word within 5000 ms on 15 and 26, and 0 pixels change round it against rest-link | everything | `spelling` lines | open: run C asks the checker directly | `colors.spelling_error` |
+| TEXT-3.3 | G01.5 | `showFindIndicatorForRange:` over "fox" | look, motion | a #ffff00 box round the word, at rest 27 x 20 (capture x 113 to 139 against the word's 117.1 to 135.5: 4 left, 3.5 right; y 6 to 25 against the line's 8 to 24: 2 above, 1 below), the word's text drawn over it; it first shows at 28 to 42 ms (79 ms in the 26 light job, whose frames are sparse), grows to 29 to 32 x 20 to 24 (its largest frame at 67 to 92 ms; the 26 light job catches only 28 x 21 at 79 ms), returns to 27 x 20, stays pure #ffff00 to 319 to 398 ms, then fades toward the ground (#ffff5c and #ffff51 over white, #d2d25d and #cfcf63 over dark in the last yellow frames), the last yellow frame at 464 to 501 ms, and the capture equals rest-plain again from 603 to 689 ms; the same on 15 and 26, light and dark (Increase Contrast: `f2-text-contrast-rows.md` TEXTC-1.5); no window of its own is listed at the first frame (only the probe's) | its corners and shadow; the persistent highlight of a find bar's matches (`NSTextFinder`), which is what `find_highlight` names | `find` lines and `find summary`; `find_indicator.frames` | new: the find indicator measured; it is a transient bounce, not the steady match emphasis of G01.5, which stays open (a run with `NSTextFinder` incremental search shows the steady one) | `colors.find_highlight` (not settled) |
+
+### What these rows settle and what they leave
+
+Settled on 15 and 26: G14.2 (padding 5 / 0), G14.3 (no border on the factory view), G38.2 (underline 1 px, link
+colour), G38.3 (no background), G38.4 for hover (unchanged), G02.11 (a background, no underline).
+
+Confirmed preset values: `link_underline` true, `link` #0068da / #419cff, `link_background` and
+`link_hover_background` transparent, `composition_underline` None. Refuted: none.
+
+Open: G01.6 (run C); G01.5's steady highlight (a find-bar run); the link pressed, visited and disabled; marked text's
+selected clause; Reduce Transparency off has no bearing here (an opaque view); scale 2 (a Mac).
+
+## macOS F2: the window pass turned into rows (P10c)
+
+2026-12-26. Rows for the goal list `goal.md` from the window pass already run; no new run. Row ids F2W-n (this
+file's own, so as not to collide with rows.md's MAC-n or the other F2 files). Form as rows.md's.
+
+**Run read.** 51695951352, jobs `os-probe-macos-15-window` (macOS 15.8.3, 24H241) and `os-probe-macos-26-window`
+(26.7.3, 25G342), folder `runs/51695951352/os-probe-macos-<v>-window/window/`: `probe.toml` and
+`<appearance>/window-<case>-<key|not_key>-{over-black,over-white,layer}.png`. Both jobs: 0 error lines.
+
+**Settings** (`window/settings.txt`, `environment/wallpaper.txt`): Reduce Motion on (the image's), Reduce
+Transparency turned **off** by the workflow for this pass (read back 0, restored after), Increase Contrast absent,
+wallpaper `Black.png`, `AppleReduceDesktopTinting` absent, screen 1024 x 768 at scale 1. Every colour below holds
+for Reduce Transparency off over a black desktop picture; none was read with it on or over another picture.
+
+**Cases** (each in aqua and darkAqua, key and not key; a titled window "Window Title" 480 pt wide): plain;
+toolbar unified, unified compact, expanded (an NSToolbar with one push button "Item"); separator line and
+separator shadow (unified, `titlebarSeparatorStyle` 2 and 3); tab group (a second window "Second Tab" added with
+`addTabbedWindow:ordered:`, the first selected).
+
+**Reading.** `tools/f2_window.py` (reads, subviews, the layer measures the probe wrote, colour runs down columns
+x 300 and x 100, traffic-light drawn boxes and colours, the title's ink, edge and shadow profiles), run twice:
+`out/f2_window-run1.txt` and `-run2.txt`, identical (`cmp`). Pixel positions are window pixels from the frame's
+top left (1 px = 1 pt).
+
+**Presets compared:** `native-theme/src/presets/macos.rs` at `origin/v0.8.3-core` 80c50b6d6; the fact file
+`docs/todo_v0.8.3_correct-values-facts/macos.md` (FM) at `origin/v0.8.3-docs` 02889dc97; `docs/platform-facts.md`
+(PF) at `origin/v0.8.3-rc1`.
+
+### Summary
+
+| row | goal rows | what | answer | settled? |
+|---|---|---|---|---|
+| F2W-1 | G11.6 | title bar heights per toolbar style | 15: 28 / 52 / 38 / 56 (plain / unified / compact / expanded), tab group 56; 26: 32 / 52 or 66 / 40 / 68, tab group 68 | yes for the reads; 26's unified 66 vs 52 not explained |
+| F2W-2 | G11.6, G11.9 | traffic lights | 15: 12 px circles 20 px apart, first at x 8; 26: 14 px circles 23 px apart, first at x 9; per style offsets; key and not-key colours | yes (geometry and colours at scale 1) |
+| F2W-3 | G11.4, G11.5, G11.6 | the title | 15 centred, 26 leading (13 pt after the zoom button); key / not-key ink colours | yes for placement; ink colours as captured |
+| F2W-4 | G11.3, G11.7, G11.11 | title bar and content fills, separator | 15 L #ececec / #e4e4e4 (key / not), D #343434 / #242424, line #c4c4c4 / #000000; 26 #ffffff / #1b1b1b key and not key, line #e6e6e6 / #232323 | yes under RT off on a black picture; RT on is PF's |
+| F2W-5 | G11.12 | the window tab bar | 15: flat tabs 240 wide, divider, selected = title bar colour; 26: a pill on a track | yes (colours at scale 1) |
+| F2W-6 | G11.1, G11.8 | corners, outline, shadow | 15 L radius 9.75 (circle fit); 26 by toolbar style 16.5 / 20.5 / 26.5 (L); outline and shadow profiles | radius yes for 15 L and 26 L (fit bias noted); dark radii and shadow layers no |
+
+### F2W-1: title bar heights (goal G11.6; PF §1.1, NSToolbar bar height)
+
+Set-up: `probe.toml` per case `titlebar_height` (frame height minus `contentLayoutRect` height) and the window's
+subviews; the captures' line under the bar (column x 300).
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-1.1 | G11.6 | title bar, macOS 15 | height | plain 28; toolbar unified 52; unified compact 38; expanded 56 (title bar 28 over a toolbar 28); tab group 56 (28 + NSTabBar 28); the same in aqua and darkAqua, key and not key | a toolbar with labels shown (none drawn on 15) | run 51695951352, job os-probe-macos-15-window, `window/probe.toml` (`titlebar_height`, `contentLayout`); `out/f2_window-run1.txt` | confirms FM r111's 52 for the default (unified) style; **the presets' `toolbar_bar_height` 38 (monterey; PF "NSToolbar bar height 38px ❓") is the unified compact style's whole bar, not the default's**: FM r111's WRONG stands for the default style, and 38 now has a record for compact | `toolbar.bar` height, `window.title_bar` height |
+| F2W-1.2 | G11.6 | title bar, macOS 26 | height | plain 32; unified 52 in darkAqua and in both separator cases, **66** in the aqua unified case (an `NSToolbarLabelStack` shown under the item; the darkAqua case has none); unified compact 40; expanded 68; tab group 68 (32 + a 36 pt accessory holding an NSTabBar 28, its track [8, 32, 464, 28]) | why the aqua unified window shows labels and the others not (the probe set no display mode) | job os-probe-macos-26-window, same file | new: 26's heights (PF "macOS 26: ❓"); macos-tahoe's `toolbar_bar_height` None stays unrefuted (no value stated) | same |
+| F2W-1.3 | G11.6 | title bar, macOS 15 darkAqua expanded | drawn vs read height | reads 56, but the capture draws the bar's line at row 80; the darkAqua toolbar button is 53 x 40 where aqua's is 43 x 25 | which is right at rest: the toolbar was laid out again between the read and the capture | same | not settled | - |
+
+**Settled:** the heights per toolbar style on 15 and 26 (reads). Not settled: 26's 66 vs 52 for the unified style
+and 15 darkAqua expanded; smallest run: the window pass with `NSToolbar.displayMode` set explicitly (icon only,
+then icon and label) and the reads taken after the capture.
+
+### F2W-2: traffic lights (goal G11.6, G11.9)
+
+Set-up: the three standard buttons' frames from `probe.toml` (`standardWindowButton:` frames), their drawn circles
+found in the layer (alpha above half) and the colour at the circle's centre and edge.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-2.1 | G11.6 | traffic lights, macOS 15 | geometry | button frames 14 x 16; plain at x 7 / 27 / 47, y 6; drawn circles 12 x 12 at [8, 8], [28, 8], [48, 8] (20 px apart, 8 gap); unified frames at x 19 / 39 / 59, y 18 (circles from [20, 20]); compact x 12 / 32 / 52, y 11 (circles from [13, 13]) | scale 2 | job os-probe-macos-15-window, `window/probe.toml`, `<appearance>/window-<case>-key-layer.png`; `out/f2_window-run1.txt` | new (goal: "UNKNOWN (traffic-light geometry)") | `window.caption_buttons` (no field yet) |
+| F2W-2.2 | G11.6 | traffic lights, macOS 26 | geometry | frames and drawn circles 14 x 14; plain at x 9 / 32 / 55, y 9 (23 px apart, 9 gap); unified x 19 / 42 / 65, y 19; compact x 12 / 35 / 58, y 13 | scale 2 | job os-probe-macos-26-window, same files | new | same |
+| F2W-2.3 | G11.9 | traffic lights, macOS 15 | colours | key: close #ff5f57, minimize #febc2e, zoom #28c840; edge (L) #df3d35, #df9b0b, #06a61d, (D) barely darker than the fill; not key: all three #cacaca, edge #a6a6a6 (L), #484848 (D) | hover glyphs; pressed | same as F2W-2.1 | new | same |
+| F2W-2.4 | G11.9 | traffic lights, macOS 26 | colours | key: #ff5c5f, #fac800, #34c759; edges (L) #ff3337, #f8ba00, #01b930, (D) #ec2124, #e6a800, #00a61d; not key #dcdcdc, edge #d3d3d3 (L), #3e3e3e, edge #474747 (D) | hover glyphs; pressed | same as F2W-2.2 | new | same |
+
+**Settled:** the traffic lights' places, sizes and colours at rest, key and not key. Not settled: hover and pressed
+looks (the pass posts no pointer); smallest run: the window pass with the cursor moved onto the close button.
+
+### F2W-3: the title (goal G11.4, G11.5, G11.6)
+
+Set-up: the title text field's frame and font from `probe.toml`; its ink (the pixels farthest from the bar's fill)
+in the over-black capture.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-3.1 | G11.6 | title, macOS 15 plain | placement, font | field [196, 5, 88, 16], centred across (480 - 88) / 2 = 196; `.AppleSystemUIFaceHeadline` 13; ink [198, 8, 84, 11] | - | job os-probe-macos-15-window, `window/probe.toml`, `aqua/window-plain-key-over-black.png` | confirms PF §2.2's 13 pt title font (FM r39, r72); new: centred | `window.title_bar` title alignment |
+| F2W-3.2 | G11.6 | title, macOS 26 plain | placement | field [82, 8, 88, 16]: **leading**, 13 px after the zoom button's right edge (55 + 14 = 69); ink [84, 11, 84, 11] | a long title (truncation, whether it ever centres) | job os-probe-macos-26-window, same file | new: 26 puts the title at the leading side | same |
+| F2W-3.3 | G11.6 | title in a toolbar window | placement | inside an `NSToolbarTitleView` stack: 15 unified [91, 16, 93, 19], compact [80, 9, ·]; 26 unified [108, 16, ·], compact [93, 10, ·]; ink 93 x 13 (larger than the plain title's 84 x 11) | the font size (not read) | both jobs, same files | new: the toolbar's title is leading on both versions and drawn larger | same |
+| F2W-3.4 | G11.5 | title ink | colour | the darkest (L) or lightest (D) pixel, plain: 15 key #464646 on #ececec, not key #a4a4a4 on #e4e4e4; D key #b0b0b0 on #343434, not key #656565 on #242424. 26 L key #595959, not key #b8b8b8; D key #979797, not key #5c5c5c. Toolbar title: 15 #474747 / #eaeaea, 26 #4d4d4d / #e8e8e8 (L / D, key) | the text colour itself (anti-aliased ink only shows its extreme pixel) | both jobs | bears on PF §2.2 `inactive_title_bar_text_color` "(none)": the not-key title is visibly lighter (L) / darker (D); a value needs a text read, not ink | `window.title_bar` inactive text |
+
+**Settled:** title placement (15 centred, 26 leading) and font on 15. Not settled: the title colours as colours
+(not ink extremes); smallest: read `NSWindow`'s title text field `textColor` key and not key.
+
+### F2W-4: title bar, content and separator fills (goal G11.3, G11.7, G11.11)
+
+Set-up: colour runs down column x 300 (and x 100) in the over-black capture; the layer shows the window opaque
+(body alpha 1.0, spread 0) in every case, so over-white gives the same colours.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-4.1 | G11.3 | title bar, macOS 15 | fill | key #ececec (L) / #343434 (D); not key #e4e4e4 / #242424; a 1 px top highlight #f2f2f2 (L), #6d6d6d (D key) / #5d5d5d (D not key) | the same with Reduce Transparency on (PF has it: #ffffff / #262626, not key #ececec / #141414); another desktop picture | job os-probe-macos-15-window, `<appearance>/window-plain-<key,not_key>-over-black.png` | new for Reduce Transparency off; does not refute the presets' RT-on values (monterey `title_bar_background` #ffffff / #262626, inactive #ececec / #141414, PF §2.2) | `window.title_bar` fill, active / inactive |
+| F2W-4.2 | G11.11 | content, macOS 15 | fill | #eaeaea (L) / #242424 (D), key and not key | as F2W-4.1 | same | bears on monterey `background` #ececec / #323232: 2 levels (L) and 14 (D) off under RT off on a black picture; desktop tinting is the likely cause, not settled | `window.background` |
+| F2W-4.3 | G11.3, G11.11 | title bar and content, macOS 26 | fill | #ffffff (L) / #1b1b1b (D), title bar and content alike, key and not key the same | RT on | job os-probe-macos-26-window, same files | confirms tahoe `title_bar_background` #ffffff (L) and `title_bar_inactive_background` None (not key = key); D #1b1b1b vs tahoe's #1e1e1e: 3 levels, under RT off (not refuted: another setting) | same |
+| F2W-4.4 | G11.7 | line under the title bar | colour, styles | 15: #c4c4c4 (L) / #000000 (D), key and not key; automatic (0) and line (2) draw the same; shadow (3) in L key adds rows #c7c7c7, #dddddd, #e7e7e7, #e9e9e9 under it, not key and D the line only. 26: a 1 px line #e6e6e6 / #232323 at the bar's bottom (an `NSLayerBasedFillColorView` of the scroll pocket) even with no toolbar; the three styles identical | RT on | both jobs, `window-separator_{line,shadow}-*.png`, `window-toolbar_unified-*.png` | new (goal "UNKNOWN") | `window.title_bar` separator / `toolbar.bar` border |
+
+**Settled:** under RT off on a black picture. Not settled: desktop tinting, and whether `screencapture -l` of one
+window includes the behind-window blending a title bar shows over other windows; smallest: the window pass over a
+second solid picture (white) and once with Reduce Transparency on.
+
+### F2W-5: the window tab bar (goal G11.12)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-5.1 | G11.12 | tab bar, macOS 15 | layout, fills | two tabs 240 wide each, a divider at x 239 (#cdcdcd L, #454545 D); selected tab = the title bar's colour (#ececec / #343434 key, #e4e4e4 / #242424 not key); unselected #dfdfdf / #1d1d1d key, #d7d7d7 / #141414 not key; top inner shadow in L (#bcbcbc, #d2d2d2, #dcdcdc, #dedede); selected label ink #434343 (L) / #ffffff (D) | hover, close button | job os-probe-macos-15-window, `<appearance>/window-tab_group-*-over-black.png` (columns x 100, x 300) | new (goal "UNKNOWN") | `window` tab bar (no field) |
+| F2W-5.2 | G11.12 | tab bar, macOS 26 | layout, fills | a track #e5e5e5 (L) / #484848 (D); the selected tab a pill #f8f8f8 / #5e5e5e (key), #f1f1f1 / #525252 (not key), spanning x about 10 to 235 on row 54; labels #4d4d4d / #efefef | the pill's radius | job os-probe-macos-26-window, same files | new | same |
+
+**Settled:** the tab bar's fills at rest. Not settled: hover and close-button looks; smallest: the window pass with
+the cursor over the unselected tab.
+
+### F2W-6: corners, outline, shadow (goal G11.1, G11.8)
+
+Set-up: the probe's layer measures (`corner_top_left/right`: circle fit to the top rows' missing coverage,
+`fit_rms_px`; `outside_frame` strongest pixel and box); the edge and shadow profiles from the layer. A circle fit
+overestimates a continuous (squircle) corner (FM's note on 26), and in darkAqua the dark outline inflates the fit.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| F2W-6.1 | G11.1 | frame, macOS 15 | corner radius | aqua 9.75 (rms about 0.1) in every case, key and not key; darkAqua 11.25 (key) / 11.5 (not key), rms 0.09 to 0.15 | darkAqua without the outline's effect | job os-probe-macos-15-window, `window/probe.toml` layer measures; `out/f2_window-run1.txt` | consistent with the presets' `corner_radius_lg` 10 (FM r48's other fitter gives 10.25); dark not used (outline) | `defaults.corner_radius_lg`, `window.frame` corners |
+| F2W-6.2 | G11.1 | frame, macOS 26 | corner radius by toolbar style | aqua: plain, expanded, tab group 16.5 (rms 0.47); unified compact 20.5 to 20.75 (rms 0.5 to 0.6); unified and both separator cases 26.5 to 26.75 (rms 0.73 to 0.82). darkAqua 18.0 to 18.25 / 22.0 to 22.25 / 28.0 to 28.5 | the true continuous-corner shape | job os-probe-macos-26-window, same | **refutes** macos-tahoe's `corner_radius_lg` 10 for windows (FM r49 already WRONG: 16 / 27.1); new: compact windows sit between (about 20), as PF §1.1.3's third-party values say (VS Code 20 compact / 24 standard; Zed 26) | same; the model has one radius for all styles |
+| F2W-6.3 | G11.8 | outline | lines | 15 L: a 1 px dark line just outside the frame, alpha about 0x4d at the sides (shadow 0x30 beyond), 0x32 at the top; inside, a 1 px rim #ededed. 15 D: a black outer line, alpha about 0xf9 (key) / 0xe3 (not key), and a light inner rim #505050 at the sides, #6d6d6d at the top. 26 L 0x52 at the side; 26 D 0xf3 outer, rim #494949 (side) / #5b5b5b (top) | - | both jobs, `out/f2_window-run1.txt` (edge profiles) | new: the window's own outline and the dark inner rim (goal G11.8 cites FM r42, which is the controls' 1 px border width, not this line) | `window.frame` outline |
+| F2W-6.4 | G11.8 | shadow | extent, alpha | 15 L key: strongest outside #0000006d; alpha below the frame 82 at 2 px, about 64 at 10, 47 at 20, 28 at 30, 12 at 40 (the capture region's edge, not its end); left side 48 to 1 over 40 px; above 16 to 0 over about 25 px; box [8, 25, 544, 363] for the frame at [40, 40]. Not key smaller: below 46 to 0 by about 31 px, left 29 to 0 by about 25. 26 L strongest #0000006d / #0000004d (key / not key). Dark: the outline dominates (#000000fb, #000000f7) | the shadow's full extent below (the region ends at 40 px); layers | both jobs | new; a shadow model needs layers fitted to these profiles | `window.frame` shadow (G09.1) |
+
+**Settled:** 15 L radius consistent with 10; 26 radius per toolbar style; outline. Not settled: the dark radii, the
+shadow's end and its layers; smallest: the window pass with a larger capture margin (80 px) and a contour fit
+for continuous corners.
