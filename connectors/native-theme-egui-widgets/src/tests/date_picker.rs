@@ -699,6 +699,101 @@ fn a_day_out_of_reach_is_dimmed() -> TestResult {
     Ok(())
 }
 
+/// Over every preset, in both directions: the controls of the calendar's two rows stand
+/// `layout.widget_gap` apart, egui's own spacing where the theme states none, the rows of controls
+/// at least that far from the days, and the whole date is seen in its field; under KDE's date
+/// table the controls adjoin but for the gap between the upper row's groups (kde-more.md K187).
+#[test]
+fn the_calendars_controls_stand_a_gap_apart() -> TestResult {
+    use native_theme_egui::native_theme::icons::IconSet;
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let case = format!("{preset:?} {direction:?}");
+            let theme = NtTheme::preset(preset).with_transform(|r| r.icons.set = IconSet::Material);
+            let atlas = atlas_of(&theme, |c| {
+                c.with_direction(direction)
+                    .with_motion(native_theme_egui::native_theme::MotionPreference::Reduced)
+            });
+            let ctx = installed_atlas(&atlas);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let r = light(&theme);
+            let table = r.calendar.table_placement;
+            let own = egui::Style::default().spacing.item_spacing;
+            let gap = r.layout.widget_gap.map_or(own, egui::Vec2::splat);
+            let named = |name: &str| picker.named(name);
+            let upper = [
+                named("Previous year")?,
+                named("Previous month")?,
+                named("December")?,
+                named("2026")?,
+                named("Next month")?,
+                named("Next year")?,
+            ];
+            let nodes = picker.nodes();
+            let week = nodes
+                .iter()
+                .find(|(node, _)| node.label().is_some_and(|l| l.starts_with("Select a week")))
+                .map(|(_, rect)| *rect)
+                .ok_or("no weeks")?;
+            let field = named("Date")?;
+            let between = |a: egui::Rect, b: egui::Rect| match direction {
+                Direction::Rtl => a.left() - b.right(),
+                _ => b.left() - a.right(),
+            };
+            let wants = match table {
+                Some(table) => [0.0, table.group_gap(), 0.0, table.group_gap(), 0.0],
+                None => [gap.x; 5],
+            };
+            // a tool button's own margins stand round its frame
+            let margin = r.toolbar.button(WidgetState::NONE).margin;
+            let margins = margin.left + margin.right;
+            for ((a, b), want) in upper.iter().zip(upper.iter().skip(1)).zip(wants) {
+                let room = between(*a, *b) - margins;
+                if (room - want).abs() > 1.0 {
+                    wrong.push(format!("{case}: the upper row's {room} apart, not {want}"));
+                }
+            }
+            let want = if table.is_some() { 0.0 } else { gap.x };
+            let room = between(field, week);
+            if (room - want).abs() > 1.0 {
+                wrong.push(format!("{case}: date and week {room} apart, not {want}"));
+            }
+            if table.is_none() {
+                let days = nodes
+                    .iter()
+                    .find(|(node, _)| node.role() == egui::accesskit::Role::Grid)
+                    .map(|(_, rect)| *rect)
+                    .ok_or("no days")?;
+                let foot = upper.iter().map(|r| r.bottom()).fold(0.0, f32::max);
+                let rooms = [
+                    days.top() - foot,
+                    field.top().min(week.top()) - days.bottom(),
+                ];
+                if rooms.iter().any(|room| *room < gap.y - 1.0) {
+                    wrong.push(format!("{case}: {rooms:?} from the days, not {}", gap.y));
+                }
+            }
+            let text = picker.text_in(field)?;
+            let clip = picker
+                .out
+                .shapes
+                .iter()
+                .find(|s| matches!(&s.shape, egui::Shape::Text(t) if t.pos == text.pos))
+                .map_or(field, |s| s.clip_rect);
+            let seen = text.visual_bounding_rect();
+            if text.galley.text() != TODAY.to_string()
+                || !clip.intersect(field).expand(0.5).contains_rect(seen)
+            {
+                let words = text.galley.text();
+                wrong.push(format!("{case}: {words:?} at {seen:?} cut by {field:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Over every preset, light and dark, the calendar's rows, where the theme states not their
 /// height, are a list row's: their text in its padding, its least height at least, or where it
 /// states neither that nor its upper and lower padding, egui's own (`Spacing::interact_size`);

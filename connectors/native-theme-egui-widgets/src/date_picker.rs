@@ -104,6 +104,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   fill it has none, and the text of another month's day.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks.
+/// - *Between the controls*, and between them and the days, `layout.widget_gap`, egui's own item
+///   spacing where the theme states none; under `calendar.table_placement` they adjoin.
 /// - *Keys* with the focus in the days, where the theme states `calendar.interaction`
 ///   `KDatePicker` (kde-more.md K235, K925): Up, Down a week; Left, Right, Minus, Plus a day,
 ///   from right to left too; N today; Enter takes the day; each with any modifier. The days then
@@ -321,10 +323,13 @@ fn keep(ctx: &egui::Context, id: egui::Id, is_open: bool) {
 /// What the calendar's rows above and under the days took.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Widths {
+    /// The row above, the gaps between its controls included.
     navigation: f32,
+    /// The button to today and the gap after it.
     jump: f32,
     /// What the date's field needs at least.
     field: f32,
+    /// The weeks and the gap before them.
     weeks: f32,
 }
 
@@ -572,7 +577,9 @@ impl Parts<'_, '_> {
 
     /// The calendar: the date taken.
     fn show(&self, ui: &mut egui::Ui, shown: Date, fresh: bool, state: &mut State) -> Option<Date> {
+        // every gap is laid by hand, as the theme places the parts ([`Look::apart`])
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let apart = self.look.apart().y;
         let picker = self.picker;
         let cell = self.look.cell(ui, &picker.days);
         let before = state.widths;
@@ -594,7 +601,9 @@ impl Parts<'_, '_> {
             keys: self.kdate_picker(),
         };
         let mut taken = None;
+        ui.add_space(apart);
         let act = grid::show(ui, grid, &self.look, &month, width);
+        ui.add_space(apart);
         match act {
             Some(Act::Move(to)) => date = to,
             Some(Act::Accept(day)) => taken = Some(day),
@@ -708,13 +717,12 @@ impl Parts<'_, '_> {
         let labels = &self.picker.labels;
         let taken = state.widths.navigation;
         let mut to = None;
-        // the room between the groups where the theme states the table's placement
-        // (`DateTablePlacement::group_gap`, kde-more.md K187), else none of the crate's
+        // the room between the groups, the two steps back, the month and the year, the two steps
+        // on, where the theme states the table's placement (`DateTablePlacement::group_gap`,
+        // kde-more.md K187), and in a group none; else one gap between any two controls
         let gap = self.look.group_gap();
-        let mut sum = match gap {
-            Some(gap) => gap + gap,
-            None => 0.0,
-        };
+        let apart = self.look.apart().x;
+        let mut sum = 2.0 * gap + 3.0 * apart;
         self.row(ui, width, |ui| {
             ui.add_space((0.5 * (width - taken)).max(0.0));
             // each button measured by the box it takes, its margin round its frame
@@ -726,17 +734,16 @@ impl Parts<'_, '_> {
                 sum += laid.response.rect.width();
             };
             step(ui, Step::YearBack, &labels.previous_year);
+            ui.add_space(apart);
             step(ui, Step::MonthBack, &labels.previous_month);
-            if let Some(gap) = gap {
-                ui.add_space(gap);
-            }
+            ui.add_space(gap);
             let months = ui.scope(|ui| self.months(ui, date, state));
             let (chosen, drop) = months.inner;
+            ui.add_space(apart);
             let years = ui.scope(|ui| self.years(ui, date, drop, state));
-            if let Some(gap) = gap {
-                ui.add_space(gap);
-            }
+            ui.add_space(gap);
             step(ui, Step::MonthOn, &labels.next_month);
+            ui.add_space(apart);
             step(ui, Step::YearOn, &labels.next_year);
             sum += months.response.rect.width() + years.response.rect.width();
             to = to.or(chosen).or(years.inner);
@@ -928,6 +935,7 @@ impl Parts<'_, '_> {
     ) -> (Option<Date>, Option<Date>) {
         let picker = self.picker;
         let before = state.widths;
+        let apart = self.look.apart().x;
         let (mut to, mut taken) = (None, None);
         state.widths.jump = 0.0;
         self.row(ui, width, |ui| {
@@ -936,7 +944,8 @@ impl Parts<'_, '_> {
             if let Some((icon, tinted)) = self.icon(ui, "go-jump-today") {
                 let button = Button::new(icon).image_tint_follows_icon_color(tinted);
                 let laid = ui.scope(|ui| named(ui.add(button), &picker.labels.today));
-                state.widths.jump = laid.response.rect.width();
+                ui.add_space(apart);
+                state.widths.jump = laid.response.rect.width() + apart;
                 if laid.inner.clicked() {
                     to = self.today;
                 }
@@ -967,10 +976,11 @@ impl Parts<'_, '_> {
                 state.typed = None;
                 ui.ctx().request_repaint();
             }
+            ui.add_space(apart);
             let laid = ui.scope(|ui| self.weeks(ui, date));
             let (week, response) = laid.inner;
             to = to.or(week);
-            state.widths.weeks = laid.response.rect.width();
+            state.widths.weeks = apart + laid.response.rect.width();
             state.weeks = Some(response.id);
         });
         (to, taken)
