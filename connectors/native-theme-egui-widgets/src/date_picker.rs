@@ -92,7 +92,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
 ///   a half up; today in the visited link's colour; a
-///   day of another month in `list.item_label(DISABLED)`'s colour. Where the theme states
+///   day of another month in `list.item_label(DISABLED)`'s colour, or where that is the resting
+///   label's, dimmed by `colors.disabled_opacity`. Where the theme states
 ///   `calendar.table_placement`, its table: six week rows, a month whose first day is the
 ///   first column's starting in the second, the names and today at its weights, its line under
 ///   the names and its gap between the groups above; under none, egui_extras' picker's: the

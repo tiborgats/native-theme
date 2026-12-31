@@ -645,6 +645,60 @@ fn no_value_where_the_date_does_not_exist() {
     assert!(first.day(Date::MIN).is_ok());
 }
 
+/// Over every preset, light and dark: a day of another month and a day that cannot be chosen, where
+/// the theme states no fill for such a day, stand out from the calendar's ground less than a day of
+/// the month; the chosen day keeps its colour where it cannot be chosen.
+#[test]
+fn a_day_out_of_reach_is_dimmed() -> TestResult {
+    const REFUSED: Date = date(2026, 12, 10);
+    let refusing: Change = |picker| picker.choosable(|day| day != REFUSED && day != TODAY);
+    let (mut wrong, mut dimmed) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in SCHEMES {
+            let case = format!("{preset:?} {scheme:?}");
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let picker = Picker::of(ctx, TODAY, refusing);
+            let r = resolved(&theme, scheme);
+            let menu = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "test")?;
+            let fill = menu.or(native_theme_egui::fill_of(&r.popover.panel, "test")?);
+            let window = reads::window_background(&r).ok_or("no window")?;
+            let ground = window.blend(fill.ok_or("no panel fill")?);
+            let shown = |day: Date| -> Result<egui::Color32, String> {
+                Ok(colour(&picker.text_in(picker.day(day)?.0)?))
+            };
+            let apart = |color: egui::Color32| -> u32 {
+                let [r, g, b, _] = ground.blend(color).to_array();
+                let [x, y, z, _] = ground.to_array();
+                [(r, x), (g, y), (b, z)]
+                    .map(|(a, b)| u32::from(a.abs_diff(b)))
+                    .iter()
+                    .sum()
+            };
+            let day = shown(date(2026, 12, 16))?;
+            let mut off = vec![("another month's", date(2026, 11, 30))];
+            if r.calendar.refused_day_fill.is_none() {
+                off.push(("a refused", REFUSED));
+            }
+            for (what, at) in off {
+                dimmed += 1;
+                let off = shown(at)?;
+                if apart(off) >= apart(day) {
+                    wrong.push(format!("{case}: {what} day {off:?}, the month's {day:?}"));
+                }
+            }
+            let chosen = reads::text_color_of(&r.list.item_label(WidgetState::SELECTED));
+            if Some(shown(TODAY)?) != chosen {
+                wrong.push(format!("{case}: the chosen day {:?}", shown(TODAY)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(dimmed > 0, "no case");
+    Ok(())
+}
+
 /// Over every preset, light and dark, the calendar's rows, where the theme states not their
 /// height, are a list row's: their text in its padding, its least height at least, or where it
 /// states neither that nor its upper and lower padding, egui's own (`Spacing::interact_size`);

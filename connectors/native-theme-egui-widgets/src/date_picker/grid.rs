@@ -6,14 +6,16 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    DateTablePlacement, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
-    TextStyle, WidgetState, qt_aliased_rect,
+    DateTablePlacement, DevicePixels, Direction, ListQuery, ListWidget, PartStyle, ResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
-use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
+use native_theme_egui::{
+    Note, ThemeAtlas, disabled_label, padding_of, register_focus_shape, to_color32,
+};
 
 use crate::highlight::Highlight;
-use crate::{reads, scope, text};
+use crate::{fade, reads, scope, text};
 
 /// The grid's columns, the days of a week.
 pub(super) const COLUMNS: usize = 7;
@@ -453,6 +455,22 @@ fn weighted(style: &TextStyle, weight: u16) -> TextStyle {
     out
 }
 
+/// The text colour of a day out of reach, a disabled list row's in a calendar that is not: what
+/// `list.item_label` states for `DISABLED`, else the resting label dimmed as the theme dims what
+/// is disabled, by `colors.disabled_opacity`, or, where that is 1, in its disabled text
+/// (`native_theme_egui::disabled_label`).
+fn off_color(r: &ResolvedTheme) -> Option<egui::Color32> {
+    let off = WidgetState::DISABLED;
+    let alpha = r.colors.disabled_opacity;
+    let ground = egui::Color32::TRANSPARENT;
+    let row = |q: StyleQuery| ListQuery::new(q.state).asking(q.asked);
+    let part = |q| r.list.highlight(row(q));
+    let label = disabled_label(r, off, alpha, ground, part, |q| r.list.item_label(row(q)));
+    let color = reads::text_color_of(&label)?;
+    let own = fade::own_disabled_label(off, |q| r.list.item_label(q));
+    Some(own.unwrap_or(color.gamma_multiply(alpha)))
+}
+
 impl Look {
     pub(super) fn of(
         ui: &egui::Ui,
@@ -572,10 +590,7 @@ impl Look {
                 r.map(|r| r.list.item_label(WidgetState::SELECTED)),
                 v.selection.stroke.color,
             ),
-            off_color: of(
-                r.map(|r| r.list.item_label(WidgetState::DISABLED)),
-                v.weak_text_color(),
-            ),
+            off_color: r.and_then(off_color).unwrap_or(v.weak_text_color()),
             holiday: r.and_then(|r| r.calendar.holiday).map(to_color32),
             chosen,
             chosen_hovered,
@@ -633,9 +648,11 @@ impl Look {
     }
 
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
-    /// chosen.
+    /// chosen; the chosen day's its own on its highlight, which nothing dims, where it cannot be
+    /// chosen too.
     fn color(&self, date: Date, shown: Date, today: Option<Date>, known: bool) -> egui::Color32 {
-        if date.month() != shown.month() || (!known && self.refused.is_none()) {
+        let refused = !known && date != shown && self.refused.is_none();
+        if date.month() != shown.month() || refused {
             return self.off_color;
         }
         if let Some(holiday) = self.holiday.filter(|_| date.weekday() == Weekday::Sunday) {
