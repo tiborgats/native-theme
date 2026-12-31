@@ -3001,7 +3001,11 @@ fn section(
 ) -> AnyElement {
     let Some(look) = look else {
         return div()
+            .debug_selector(|| "native-menu-section".into())
             .px(rems(KIT_ROW_PADDING))
+            .min_w_0()
+            .whitespace_nowrap()
+            .text_ellipsis()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
             .child(label)

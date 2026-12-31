@@ -1975,6 +1975,41 @@ fn a_very_long_label_makes_no_menu_wider_than_the_toolkits(cx: &mut TestAppConte
     }
 }
 
+/// Without a theme a heading too long for gpui-component's widest menu is
+/// cut on its one line, as high as a short one's.
+#[gpui::test]
+fn a_long_heading_without_a_theme_stays_on_one_line(base: &mut TestAppContext) {
+    let height = |label: &'static str| {
+        let mut app = base.clone();
+        let held: Slot = Rc::default();
+        let page: Build = Box::new(move |_, cx| {
+            let menu = held
+                .borrow_mut()
+                .get_or_insert_with(|| Menu::inline(cx, move |b| b.section(label)))
+                .clone();
+            div()
+                .w(px(4000.))
+                .flex()
+                .items_start()
+                .child(menu)
+                .into_any_element()
+        });
+        let cx = window_with(&mut app, None, page);
+        cx.simulate_resize(gpui::size(px(5000.), px(400.)));
+        redraw(cx);
+        let (heading, panel) = (bounds(cx, "native-menu-section"), panel(cx, 0));
+        assert!(
+            panel.is_some_and(|panel| heading.right() <= panel.right()),
+            "{heading:?} in {panel:?}"
+        );
+        heading.size.height
+    };
+    const LONG: &str = "A heading far longer than any menu of gpui-component's is wide, \
+        so long that a second and a third line would have to take the rest of what it says \
+        where nothing kept it on the first";
+    assert_eq!(height(LONG), height("Recent"));
+}
+
 /// The gpui sweep's F4: where `menu.section_label` states no colour
 /// (adwaita), a heading's text takes gpui-component's heading colour,
 /// `muted_foreground`, not the window's text. GPUI Fast only.
