@@ -645,16 +645,16 @@ fn no_value_where_the_date_does_not_exist() {
     assert!(first.day(Date::MIN).is_ok());
 }
 
-/// Over every preset, light and dark, the calendar's rows are as high as egui's own
-/// (`Spacing::interact_size`), or as their text where that is higher, where the theme states
-/// neither their height nor a list row's upper and lower padding, and no part of it touches the
-/// panel's sides: the field and the weeks stand a padding stated by the theme from them, else
-/// egui's own menu margin.
+/// Over every preset, light and dark, the calendar's rows, where the theme states not their
+/// height, are a list row's: their text in its padding, its least height at least, or where it
+/// states neither that nor its upper and lower padding, egui's own (`Spacing::interact_size`);
+/// and no part of the calendar touches the panel's sides: the field and the weeks stand a padding
+/// stated by the theme from them, else egui's own menu margin.
 #[test]
 fn the_calendar_is_not_squeezed() -> TestResult {
     use native_theme_egui::padding_of;
     let own = egui::Style::default().spacing;
-    let (mut wrong, mut bare) = (Vec::new(), Vec::new());
+    let (mut wrong, mut bare, mut stated) = (Vec::new(), Vec::new(), Vec::new());
     for &preset in Preset::ALL {
         let theme = NtTheme::preset(preset);
         for scheme in SCHEMES {
@@ -663,10 +663,17 @@ fn the_calendar_is_not_squeezed() -> TestResult {
             let r = resolved(&theme, scheme);
             let (cell, _) = picker.day(TODAY)?;
             let [top, _, bottom, _] = padding_of(&r.list.row(WidgetState::NONE));
-            if r.calendar.cell_min_height.is_none() && top.and(bottom).is_none() {
-                bare.push(preset);
-                let want = picker.text_in(cell)?.galley.size().y;
-                let want = want.max(own.interact_size.y);
+            let least = r.list.row(WidgetState::NONE).min_size[1];
+            if r.calendar.cell_min_height.is_none() {
+                let padding = top.unwrap_or_default() + bottom.unwrap_or_default();
+                let mut want = picker.text_in(cell)?.galley.size().y + padding;
+                if let Some(least) = least {
+                    stated.push(preset);
+                    want = want.max(least);
+                } else if top.and(bottom).is_none() {
+                    bare.push(preset);
+                    want = want.max(own.interact_size.y);
+                }
                 if (cell.height() - want).abs() > 0.01 {
                     wrong.push(format!("{case}: a row {}, not {want} high", cell.height()));
                 }
@@ -698,6 +705,7 @@ fn the_calendar_is_not_squeezed() -> TestResult {
     wrong.sort();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(bare.contains(&Preset::Material3), "the case: {bare:?}");
+    assert!(stated.contains(&Preset::Windows11), "the case: {stated:?}");
     Ok(())
 }
 
