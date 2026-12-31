@@ -190,7 +190,7 @@ impl Dim {
         let paint = |state| MarkPaint::of(&icon(state));
         Self {
             label: faint_label(r, label),
-            icon: Some(r.colors.disabled_opacity).filter(|_| paint(off) == paint(rest)),
+            icon: (paint(off) == paint(rest)).then_some(r.colors.disabled_opacity),
         }
     }
 

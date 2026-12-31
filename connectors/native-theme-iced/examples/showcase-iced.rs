@@ -37740,10 +37740,7 @@ mod tests {
     fn the_range_page_names_tick_marks_only_where_they_are_drawn() {
         let mut faults = Vec::new();
         let mut drawing = 0;
-        for (preset, dark) in Preset::ALL
-            .into_iter()
-            .flat_map(|p| [(p, false), (p, true)])
-        {
+        for (preset, dark) in Preset::ALL.iter().flat_map(|p| [(p, false), (p, true)]) {
             let mut state = basic_installed(preset.as_str(), dark);
             state.active_tab = Tab::Range;
             let next = state.shown();
