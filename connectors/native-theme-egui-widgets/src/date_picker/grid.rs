@@ -522,8 +522,9 @@ impl Look {
                 .unwrap_or_default(),
         };
         let line = day.size(ui, "0").y;
-        // a list row's padding round the text; without one above or below, egui's row at least
-        let least = line.max(ui.spacing().interact_size.y);
+        // a list row's padding round the text; without one above or below, egui's own row at least,
+        // not the popup's, which is a menu item's
+        let least = line.max(egui::Style::default().spacing.interact_size.y);
         let own_row = r.map_or(least, |r| {
             let [top, _, bottom, _] = padding_of(&r.list.row(WidgetState::NONE));
             let sides = [top, bottom].map(|side| side.and_then(scope::length));
