@@ -2403,7 +2403,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   take no text size: theirs is the application's default one. The colour
   picker's bars, saturation and hue areas and the clock's hand, dots and
   chosen number (on its fill in iced's palette's strong primary) are
-  `iced_aw`'s own: no part of the theme's model is theirs.
+  `iced_aw`'s own: no part of the theme's model is theirs. None of the date,
+  the time and the colour picker closes on Escape: `iced_aw`'s overlays take
+  no such key.
   - A press on a blank part of a shown picker goes through to what lies under
     it: give the element the picker is wrapped round, and what it covers, no
     message while it is shown.
