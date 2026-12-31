@@ -73,13 +73,13 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `combo_box.chevron_shape` | `Option<MarkShape>`, beats `marks.arrow` for that part | macOS | macOS 98, 112 |
 | `combo_box.item_icon(query)` | icon rules, as `list.item_icon` | all | open entries, egui |
 | `splitter.grip(query)` | part rules | Windows, macOS | D23, U28; macOS 77 |
-| `tab.separator(query)` | `PartRules<TabMatcher>`; hidden beside the selected and the hovered tab by its own rules | Windows | backlog 118 |
+| `tab.separator(query)` | `PartRules<TabMatcher>`; asked with the union of both neighbours' `SELECTED` and `HOVERED`, under which Windows' rules hide it | Windows | backlog 118 |
 | `segmented_control.indicator(query)` | part rules, as `tab.indicator` | Windows | L204 |
 | `list.selection_indicator`, `sidebar.selection_indicator`, `combo_box.selection_indicator` | part rules: the bar at the start of a selected row | Windows | Windows E13 to E15 |
 | `expander.arrow_button(query)` | part rules: the box round the arrow | Windows | Windows E26 |
 | `spinner.ring_color` | `Option<Color>`: the full ring under the arc, with the arc's width | GNOME | GNOME 3.10 |
 | `spinner.spokes`, `SpinnerKind::Spokes` | `Option<SpinnerSpokes>`: `length`, `width` as parts of the diameter, `opacities` one per spoke | macOS (iOS in 0.8.5) | macOS 19, 79 |
-| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `period_ms` is one turn | GNOME (GN-84.15); Windows if F1 reads it | backlog 385 |
+| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `period_ms` is one turn of the arc's trailing end, about 1170 ms; the other end follows from the length | GNOME (GN-84.15); Windows if F1 reads it | backlog 385 |
 | `spinner.ignores_motion` | `Option<bool>`: goes on under reduced motion, as `progress_bar.indeterminate_ignores_motion`. All three connectors stop the spinner today | GNOME, for both | GN-31, GN-72 |
 | `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`. `indeterminate_period_ms`, which exists, is the full cycle, there and back | GNOME, macOS; Windows by F1 | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
@@ -93,11 +93,13 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `splitter.grab_width` | `Option<f32>`: where the pointer takes hold; at least `divider_width` | GNOME | GNOME E35 |
 | two icon roles, a chevron to the start and to the end | `IconRole`; `NavBack` and `NavForward` stay the arrows | all icon sets | GNOME GN-77 |
 | a variant of `ProgressLabelLayout`: the value above the bar | - | GNOME | KDE K237 |
-| variants of the `interaction` enums of list, side bar, menu, combo box and input | GNOME's and macOS's keys and presses, one variant each; Windows' where F1 reads them | K7, K8 | KDE K185, K264, K267, K278, K503, K555 |
+| variants of the `interaction` enums of list, side bar, menu, combo box and input | GNOME's and macOS's keys and presses, one variant each; Windows' where F1 reads them, added by W1 | K7, K8 | KDE K185, K264, K267, K278, K503, K555 |
 | `list.takes_focus_at_press` | `Option<bool>` | macOS | the macOS list datum |
-| `window.title_place` | `Option<TitlePlace>`: `Center` or `Leading` | macOS: 15 centred, 26 leading; the others where a row says it | macOS E14 |
-| `SystemOverrides::tooltip_show_ms`, `tooltip_reshow_ms`; `switch_state_glyphs` | `Option<u32>`; `Option<bool>` | Windows' reader; GNOME's | backlog 5467; GNOME E30 |
-| `ThemeContext::with_display_backend(DisplayBackend)` | `X11` or `Wayland`, §3 | the connectors | backlog 5500 |
+| `window.title_place` | `Option<TitleAlign>`, the type `layout` has | macOS: 15 `Center`, 26 `Start`; the others where a row says it | macOS E14 |
+| `SystemOverrides::tooltip_show_ms`, `tooltip_reshow_delay_ms`; `switch_state_glyphs` | `Option<u32>`; `Option<bool>` | Windows' reader; GNOME's | backlog 5467; GNOME E30 |
+| `ThemeContext::with_display_backend(DisplayBackend)` | `X11` or `Wayland`, §3 | the application | backlog 5500 |
+| `ThemeContext::text_scale_in_x11_font` | a public `bool` with `serde(default)`: the text scale is one the X11 font size holds already. `with_text_scale` clears it; its text says that an application with a zoom of its own sets it again | the readers | backlog 5500 |
+| `UiTimings::drag_rule` | `Option<DragRule>`: `Manhattan` (KDE's, today bound to the distance) or `PerAxis` | each platform's as F1 reads or measures it; KDE's rule where unread, with a limits row | macOS E16, GNOME E25 |
 | variants of `RequiredValue` | one per required value a NO SOURCE row names and 0.8.3 has none for; A1 lists them from the rows | - | C5 |
 
 **Decided, with what was weighed:**
@@ -135,8 +137,8 @@ read, by unit F1, none of it a new run:
 | platform | field | where |
 |---|---|---|
 | Windows | the shapes of `marks.check`, `mixed`, `arrow` | the captures kept, fitted |
-| Windows | the progress bar and ring of unknown length; the motions of menu, tooltip, popover and combo list; the list's corners; `menu.section_label`; `overscroll`, `scroll_edge_fade`; `spelling_error`; `splitter.grip` and the Toolkit's sizer, card and group box at 8.3; the keys of list, side bar, menu, combo box and number field | WinUI's and the Toolkit's source (MIT) |
-| GNOME | the popover's arrow; the greatest width of a tooltip; a toast's shadow | black box on this machine |
+| Windows | the progress bar and ring of unknown length; the motions of menu, tooltip, popover and combo list; the list's corners; `menu.section_label`; `overscroll`, `scroll_edge_fade`; `spelling_error`; `splitter.grip` and the Toolkit's sizer, card and group box at 8.3; the keys of list, side bar, menu, combo box and number field; the rule by which a drag starts (Microsoft's page on `SM_CXDRAG`) | WinUI's and the Toolkit's source (MIT) |
+| GNOME | the popover's arrow; the greatest width of a tooltip; a toast's shadow; the rule by which a drag starts | black box on this machine |
 | GNOME | the settings of Cinnamon, MATE, Xfce and LXQt (G4) | their published schemas |
 | macOS | the shapes of the marks, the spokes' opacities, the gap between segments, a menu heading's colour | the captures of October and December |
 | macOS | whether AppKit has a message bar and a badge; `dialog.button_icons` | Apple's documentation |
@@ -166,7 +168,7 @@ bar's selection and the spinner stop following it.
 **High contrast** (G3): 1.37's table and GNOME E29 as rules of `Contrast::High`, beside what 0.8.3 built
 (`lay_high_contrast_lines_over`). The same values hold under a palette, where today pre-mixed fills keep Adwaita's
 colours (backlog 5777): each fill is computed from the palette's text colour, and the status texts take the colour of
-the preset's rule only where its contrast holds; where not, black or white, whichever is stronger. A build without
+the preset's rule only where its contrast is at least 3.0, the ratio the code has (`MIN_TEXT_CONTRAST`); where not, black or white, whichever is stronger. A build without
 `portal` gives the preset and a diagnostic instead of an error.
 
 **Motion** (K5). Buttons, a close button, check fills, a switch's track and the focus ring take 200 ms, `CubicBezier` of the ease-out
@@ -197,9 +199,10 @@ portal's signal and, for a key only the desktop's own schema has, through the sa
 the subscription (L51).
 
 **X11 programs in a GNOME session** (backlog 5500): the text scale is drawn twice, because X11's font size holds it
-already. The reader marks the text scale it puts into the context as one the X11 font size holds (GNOME and Budgie, and
-each desktop of G4 for which F1 finds it so); `with_text_scale` takes the mark off, so an application's own scale is never
-touched. With `DisplayBackend::X11` a marked scale resolves as 1.0. The connectors get a resolved theme, so the application
+already. The reader marks the text scale it puts into the context as one the X11 font size holds (`text_scale_in_x11_font`,
+§2.1; GNOME and Budgie, and each desktop of G4 for which F1 finds it so). A marked scale resolves as 1.0 where the backend is
+`X11`, and where no backend is told and the session's type is `x11`. So an application that calls nothing is right in an X11
+session on every desktop, as it is under GNOME today. The connectors get a resolved theme, so the application
 sets the backend on its context: the gpui connector offers a function that names it (from `App::compositor_name()`), in egui
 and iced the window says it, and the three showcases and READMEs show the call.
 
@@ -241,7 +244,7 @@ The size is the builder's; the reader's caption, message, menu and status fonts 
 | setting | call | fills |
 |---|---|---|
 | hiding scroll bars (V8) | `UISettings::AutoHideScrollBars` | `overlay_scrollbars` |
-| tooltip delay (backlog 5467) | twice `UISettings::MouseHoverTime`; the next tip after once | `tooltip_show_ms`, `tooltip_reshow_ms` |
+| tooltip delay (backlog 5467) | twice `UISettings::MouseHoverTime`; the next tip after once | `tooltip_show_ms`, `tooltip_reshow_delay_ms`; the window in which it holds is the preset's, from A26 |
 | double click (backlog 5892) | `UISettings::DoubleClickTime` | `double_click_ms` |
 | drag distance (L181) | `SM_CXDRAG` through `logical_system_metric` | `drag_threshold_px` |
 | the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods in 5 s, at least 3 | the caret's three fields |
@@ -280,7 +283,7 @@ distance, the caret's switch, the title bars' accent, a submenu's delay. For hid
 
 c. The core offers `UnwatchedSettings::read()`: a small value that can be compared, holding every setting the reader uses and no
 event reports, on Windows and on macOS (empty elsewhere). An application keeps the last one, reads it at each activation, and reads
-the theme again where it differs. W4 measures its cost first; the three showcases do it, and the README shows how. The module's text, which says that `AnimationsEnabledChanged` reports
+the theme again where it differs. W4 measures its cost first; the three showcases do it (W5), and the README shows how. The module's text, which says that `AnimationsEnabledChanged` reports
 the switch, is corrected (R4). The test: one setting changed, the text scale among them, gives at least one callback, and the theme read after the last one is right (R5).
 
 **The title bar in the application's scheme** (W5; backlog 4946): `DwmSetWindowAttribute` with
@@ -290,7 +293,8 @@ returns an error for a wrong one. Every toolkit undoes it: gpui sets the attribu
 its mode, and winit 0.30.13 does so at every broadcast of a changed setting, whatever `Window::set_theme` said before. So the
 scheme is set again after each change: in gpui from `Window::observe_window_appearance`, whose observers run after gpui's own
 call (read in gpui 0.3.0 and GPUI Fast 0.1.25); in egui (`ViewportCommand::SetTheme`) and iced (the core's function, with the
-window's handle) at each event of the watcher and each activation. Test, in all three showcases: under a fixed dark theme the
+window's handle) at each event of the watcher, each activation, and the toolkit's own event for a change of the system's scheme.
+A change none of these reports (the system's fonts) puts the system's mode back until the next activation: a limits row. Test, in all three showcases: under a fixed dark theme the
 system is switched to light, and the title bar stays dark (W-97 shows that the image can do it).
 
 ## 5. macOS
@@ -314,10 +318,11 @@ with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "
 5863) is fitted to the accents of run RM7: in light, and for the checked fills of 26, one mix towards white or black per
 painted part, two where it is a gradient. In dark no such mix fits (the switch of 15 misses by 22, the slider and the menu's
 highlight by 23): there each channel gets a linear relation of its own. The fit has to give every measured accent within 2 of 255; the fitting script is committed with its input.
-Where neither form does, the measured pairs stay as a table and an accent of the user's own takes the reported colour. The
+It counts only with all the accents of run RM7: two accents alone
+would satisfy any line. Where neither form does, or the run gives nothing, the measured pairs stay as a table and an accent of the user's own takes the reported colour. The
 menu's highlight follows the accent too (E7). Under a palette, fields, buttons, pop-ups, the title bar, a list's header and its alternate rows take the
-palette's surfaces, a placeholder the palette's text at the preset's alpha, and text on an accent is black or white by
-contrast (backlog 5821). The selection of text keeps its pale variant, computed from the accent by the same fit.
+palette's surfaces, a placeholder the palette's text at the preset's alpha, and text on an accent is white where that has a
+contrast of at least 3.0 (the ratio Windows' preset uses), else black (backlog 5821). The selection of text keeps its pale variant, computed from the accent by the same fit.
 
 **The contrast level** (M3, C8): the rows of Increase Contrast (measured/macos.md A21, the October run's colours) become the
 rules of `Contrast::Increased` in both presets, with an accent, a selection and a ring of their own (R20). The reader files
@@ -441,26 +446,26 @@ its field is not taken, gets a `[[not_taken]]` with the reason.
 | G1 | GNOME's colours and states | the rows; snapshots change only where a row says so | the comparison of §1 | 3 |
 | G2 | GNOME's sizes, lines, text | the same | A1 | 5 |
 | G3 | GNOME's accent, high contrast, reader | reader with blue equals the preset; nine accents; high contrast; palettes | G1, A1 | 3 |
-| G4 | desktops without a reader; the display backend | canned command output; a fake monitor | A1, F1 | 2 |
+| G4 | desktops without a reader; the display backend | canned command output, an `x11` session among it; a fake monitor | A1, F1 | 2 |
 | W1 | Windows' values | the rows | A1 | 6 |
 | W2 | contrast themes | every cell of the table, for two themes | W1 | 2 |
-| W3 | the reader; the title bar's core function | the font rule on W-82's locales; the formulas against WinUI's numbers | A1 | 3 |
-| W4 | the watcher and `UnwatchedSettings` | §4's test, in CI on Windows | W3 | 1 |
+| W3 | the reader; the title bar's core function | the font rule on W-82's locales; the formulas against WinUI's numbers; canned default settings give the preset but for the family | A1 | 3 |
+| W4 | the watcher and `UnwatchedSettings` | §4's test, in CI on Windows; `UnwatchedSettings` differs after a script changed the caret's time | W3 | 1 |
 | M1 | macOS's values; the continuous corner's helper | the rows; the helper against the capture | A1, F5 | 6 |
-| M2 | accent and gradients | the fit against every measured accent | run RM7 | 2 |
-| M3 | contrast and settings; the gate below macOS 11; limits L193, L195, L199 | §5's test; each flag changes exactly the rows it names | M1, run RM8 | 3 |
+| M2 | accent and gradients | the fit against every measured accent | run RM7, M1 | 2 |
+| M3 | contrast and settings; the gate below macOS 11; limits L193, L195, L199 | §5's test; each flag changes exactly the rows it names; canned default settings give the preset | M1, W4, run RM8 | 3 |
 | M4 | macOS 27 | §5's two tests | run RM10, M2, M3 | 2 |
 
 **Through the connector lanes** (g gpui, e egui, i iced; the core's part is in A1)
 
 | unit | holds | test | after | g | e | i |
 |---|---|---|---|---|---|---|
-| K1 | tab lines, segment divider and track, the accent line under a segment, the bar beside a selected row | drawn at the stated place | A1, P1/E1/I1 | 1 | 1 | 1 |
-| K2 | marks, spinner, the arrow of a popover; in egui and iced the chevrons to the start and end | the picture against the mark's points | A1, F5 | 2 | 2 | 2 |
+| K1 | tab lines, segment divider and track, the accent line under a segment, the bar beside a selected row; the dot in a slider's handle, a dialog's button row, the box round an expander's arrow, a pop-up button's arrow area and chevron | drawn at the stated place | A1, P1/E1/I1 | 2 | 2 | 2 |
+| K2 | marks, spinner and progress bar of unknown length, both under reduced motion too, the arrow of a popover; in egui and iced the chevrons to the start and end | the picture against the mark's points | A1, F5 | 2 | 2 | 2 |
 | K3 | the ring round indicator and label, its time-out, the caret's width, fade and end. **Merged before any preset states a ring on `container`** | the ring's box; a clock moved by hand | A1 | 1 | 1 | 1 |
 | K4 | the shadows of the three platforms | the fit to the captures within 1/255 (C11), or the difference written down | F5 | 0.5 | 0.5 | 0.5 |
 | K5 | durations, curves, a dialog's start scale | stated numbers arrive in the toolkit; the transitions end under reduced motion | A1 | 1 | 1 | 1 |
-| K6 | small values: a dialog's place and paddings, focus on tool buttons, grid and stripes, a search match, the side bar's width, a submenu's offset, a heading in a menu, a scrolled area's edge and end, the misspelled word's colour; the controls new in 0.8.3 | one per property and connector that has a reader missing | A1 | 2 | 2 | 2 |
+| K6 | small values: a dialog's place and paddings, a window title's place, the number field's two buttons side by side, the splitter's grab width, focus on tool buttons, grid and stripes, a search match, the side bar's width, a submenu's offset, a heading in a menu, a scrolled area's edge and end, the misspelled word's colour; the controls new in 0.8.3 | one per property and connector that has a reader missing | A1 | 2 | 2 | 2 |
 | K7 | a press outside a menu, a long press, the letter's line while Alt is held, a macOS list's focus at a press, the number field's step | events sent to the widget | A1 | P9 | 1 | 1 |
 | K8 | the keys of lists, side bars, menus and drop-downs on GNOME, macOS and Windows | the same | A1, F1 | P9 | 2 | 2 |
 
@@ -480,7 +485,7 @@ its field is not taken, gets a `[[not_taken]]` with the reason.
 | P8 | the letter of a group box's title; a tab's split label | U1 | 1 |
 | P9 | gpui's share of K7 and K8 | A1, F1 | 3 |
 | P10 | the kit's own widgets: classes, limits rows, two trials | U1 | 1 |
-| W5 | the title bar's scheme on Windows, in all three showcases | W3 | 1 |
+| W5 | the title bar's scheme on Windows and the read at activation, in all three showcases | W3 | 1 |
 | S1, S2, S7 | samples no page shows; what is wrong in the showcase; its share of the exceptions | T9 | 6 |
 
 **egui and iced**
@@ -551,7 +556,8 @@ December have no open entry of their own any more: closed with 0.8.3, or held by
 ## 11. Done when
 
 - `check_known_errors.py --version 0.8.4` finds nothing open.
-- Each reader with the platform's default settings gives exactly its preset.
+- Each reader with the platform's default settings gives exactly its preset; on Windows 11 but for the font family, which only the
+  reader raises to "Segoe UI Variable" (C3).
 - Every preset, scheme, contrast and window state, macOS 27's included, maps in all three connectors without an error.
 - The pictures before and after were looked at for GNOME, Windows and macOS beside the captures. Each difference left has a
   row or a `[toolkit]` entry with its trial.

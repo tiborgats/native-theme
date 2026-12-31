@@ -23,14 +23,14 @@ time (measured in 0.8.3):
 
 | lane | batches | builder hours | builders | elapsed |
 |---|---|---|---|---|
-| gpui | 47.5 | 77 | 3 | 37 h (55 h with two) |
-| egui | 23.5 | 45 | 2 | 32 h |
-| iced | 22.5 | 39 | 2 | 28 h |
+| gpui | 48.5 | 79 | 3 | 38 h (56 h with two) |
+| egui | 24.5 | 47 | 2 | 34 h |
+| iced | 23.5 | 40 | 2 | 29 h |
 | core, scripts | 50 | 27 | 2 | 19 h |
 | documents, readings | 10 | 5 | 1 | 8 h |
 
 Beside the longest lane: pictures, merges and CI about 8 h, the comparison of every page and its fixes 8 to 16 h, the close-out 5
-to 8 h. In all 58 to 87 hours of running. A weekly limit that is reached comes on top: about 190 builder hours are planned,
+to 8 h. In all 59 to 88 hours of running. A weekly limit that is reached comes on top: about 200 builder hours are planned,
 the reviews not counted.
 
 ## 2. Done before the approval
@@ -53,7 +53,7 @@ draft pull request from `v0.8.4-rc1` to `main` is opened with the first push.
 | **3** | what the pictures show | the continuous corner; P10, S7 | the continuous corner; S7 | the continuous corner; S7 | S5's rest |
 | | *every page of the three showcases under every preset beside 0.8.3's* | | | | |
 
-Fixed orders: K3 before a preset states a ring on `container`; P1, E1 and I1 before K1; values before a picture is judged. M2,
+Fixed orders: K3 before a preset states a ring on `container`; P1, E1 and I1 before K1; values before a picture is judged. W4 before M3. M2,
 M3's settings and M4 wait for runs RM7, RM8 and RM10; a run that gives nothing by the end of phase 2 ends as the
 specification's §7 says. A lane that is done early takes the next unit of its crate.
 
@@ -62,7 +62,7 @@ specification's §7 says. A lane that is done early takes the next unit of its c
 | A1 | `implement` | `review-hard`: it changes how a theme is resolved and patched | the core's tests |
 | values (G1, G2, W1, W2, M1) | `implement` | the orchestrator compares the snapshots with the rows; `review` for derived colours | the core's tests; each entry of the value list closed |
 | readers (G3, G4, W3, M3, M4), A2 | `implement` | `review` | the core's tests; the core's CI legs on that system |
-| W4, W5 | `implement` | `review-hard` (threads, `unsafe`) | W4: its test in CI's Windows leg. W5: run RW7 on the Windows image, as CI only builds gpui there |
+| W4, W5, and W3's title bar function | `implement` | `review-hard` for W4 (threads) and W3's function (`unsafe`), `review` for W5 | W4: its test in CI's Windows leg. W5: run RW7 on the Windows image, as CI only builds gpui there |
 | M2 | `implement`, after a `worker` made the fit | `review` | the fit's script; the core's tests |
 | C1, U1, T9, P1 to P9, E, I and K units | `implement` | `review` per unit | the crate's tests the change reaches |
 | R0, A3, S6 | `implement` | `review`: a check that passes when it must fail is their own subject | each script's `--self-test` |
