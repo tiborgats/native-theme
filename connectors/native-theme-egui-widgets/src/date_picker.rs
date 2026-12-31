@@ -734,7 +734,7 @@ impl Parts<'_, '_> {
         // kde-more.md K187), and in a group none; else one gap between any two controls
         let gap = self.look.group_gap();
         let apart = self.look.apart().x;
-        let mut sum = 2.0 * gap + 3.0 * apart;
+        let mut sum = gap + gap + apart + apart + apart;
         self.row(ui, width, |ui| {
             ui.add_space((0.5 * (width - taken)).max(0.0));
             // each button measured by the box it takes, its margin round its frame
