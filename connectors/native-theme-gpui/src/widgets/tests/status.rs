@@ -1070,25 +1070,70 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
-/// K278's gate: where the theme leaves `sidebar.interaction` unstated
-/// (kde-breeze's look kept), the focused sidebar answers no key, a right
-/// or a middle press chooses nothing, and a click chooses its item, each
-/// click of a double click too, and one with Control on the chosen current
-/// item, which KDE's page list unselects (K554).
+/// Under every preset but kde-breeze, and under it with `sidebar.interaction`
+/// unstated, the focused sidebar answers gpui-component's keys
+/// (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and End move the
+/// current item, stopping at the ends, and choose nothing, a held key too;
+/// Enter and Space choose it, the chosen one again, and go no further; Left,
+/// Right, Page Up, Page Down and a key with Control do nothing.
 #[gpui::test]
-fn without_kpageview_a_click_alone_chooses_a_sidebar_item(cx: &mut TestAppContext) {
+fn without_kpageview_a_sidebar_answers_gpui_components_keys(base: &mut TestAppContext) {
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = preset_resolved(preset, &ctx);
+            assert_eq!(
+                r.sidebar.interaction.is_some(),
+                preset == Preset::KdeBreeze,
+                "precondition: {preset:?}"
+            );
+            r.sidebar.interaction = None;
+            let what = format!("{preset:?} {:?}", ctx.scheme);
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let chosen = Chosen::default();
+            let cx = window_with_preset_resolved(&mut app, &r, sidebar(Some(1), &chosen));
+            cx.simulate_keystrokes("tab");
+            focus_next(cx);
+            settle(cx);
+            for (keys, want) in [
+                (&["down"][..], None),
+                (&["enter"], Some(2)),
+                (&["down", "up", "up"], None),
+                (&["space"], Some(0)),
+                (&["up", "enter"], Some(0)),
+                (&["end"], None),
+                (&["enter"], Some(2)),
+                (&["home"], None),
+                (
+                    &["left", "right", "pagedown", "ctrl-space", "ctrl-down"],
+                    None,
+                ),
+                (&["space"], Some(0)),
+                (&["enter"], Some(0)),
+            ] {
+                chosen.borrow_mut().clear();
+                for key in keys {
+                    activate_key(cx, key);
+                    settle(cx);
+                }
+                let told: Vec<usize> = want.into_iter().collect();
+                assert_eq!(*chosen.borrow(), told, "{what}: {keys:?}");
+            }
+        }
+    }
+}
+
+/// K278's gate: where the theme leaves `sidebar.interaction` unstated
+/// (kde-breeze's look kept), a right or a middle press chooses nothing, and
+/// a click chooses its item, each click of a double click too, and one with
+/// Control on the chosen current item, which KDE's page list unselects
+/// (K554).
+#[gpui::test]
+fn without_kpageview_a_click_alone_presses_a_sidebar_item(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
     let mut r = kde(&ThemeContext::light());
     r.sidebar.interaction = None;
     let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
-    cx.simulate_keystrokes("tab");
-    focus_next(cx);
     settle(cx);
-    for key in ["down", "home", "end", "enter", "space", "ctrl-space"] {
-        activate_key(cx, key);
-        settle(cx);
-    }
-    assert!(chosen.borrow().is_empty(), "no key: {:?}", chosen.borrow());
     for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
         let at = bounds(cx, ITEMS[2]).center();
         cx.simulate_mouse_down(at, button, Modifiers::default());

@@ -2842,7 +2842,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
             let current = if answers {
                 "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter activates the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key that moves or press, or Space, selects it again, Enter activating it alone and a key that cannot move leaving it unselected (K301, K360); while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)"
             } else {
-                "the chosen item"
+                "the chosen item, until a key moves it"
             };
             info.colors(stated_claim(
                 "fill",
@@ -2928,7 +2928,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
         if answers {
             "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar"
         } else {
-            "none: the theme states no sidebar.interaction, and a click alone chooses an item (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+            "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
         },
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))

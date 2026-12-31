@@ -110,8 +110,9 @@ impl SidebarItem {
         self
     }
 
-    /// What a click on it, Enter and Space, and Up, Down, Home and End
-    /// reaching it do: choosing it is the application's.
+    /// What a click on it, Enter and Space, and, where the theme states
+    /// `sidebar.interaction`, Up, Down, Home and End reaching it do:
+    /// choosing it is the application's.
     #[must_use]
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
@@ -144,8 +145,11 @@ struct Section {
 ///
 /// The whole sidebar is one Tab stop. Where the theme leaves
 /// `sidebar.interaction` unstated, a click on an item chooses it, telling
-/// its handler, and the sidebar answers no key and no other button: what
-/// follows is KDE's page list, where the theme states it (kde-breeze).
+/// its handler, no other button does, and the keys are gpui-component's
+/// `SidebarMenu`'s (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and
+/// End move the current item, at first the chosen one, and choose nothing;
+/// Enter and Space tell its handler; none with a modifier. What follows is
+/// KDE's page list, where the theme states it (kde-breeze).
 ///
 /// Its current item is the chosen one, as
 /// KDE's page list always has its current item selected (kde-more.md
@@ -529,7 +533,7 @@ struct Look {
     icon: Option<Pixels>,
     /// Whether the theme states `sidebar.interaction` (kde-breeze's
     /// `KPageView`): its keys, its press rules and its wait; where it does
-    /// not, a click chooses an item and the sidebar answers no key.
+    /// not, a click chooses an item and the keys are gpui-component's.
     page_view: bool,
 }
 
@@ -1005,7 +1009,7 @@ impl RenderOnce for Sidebar {
         let gap = f32::from(row_gap);
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
-            let wait = wait.clone();
+            let (wait, page_view) = (wait.clone(), look.page_view);
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 // Any key the sidebar receives ends the wait a press
                 // started, with nothing scrolled (kde-more.md K363).
@@ -1023,8 +1027,9 @@ impl RenderOnce for Sidebar {
                     })
                 };
                 let handler = |ix: usize| handlers.get(ix).cloned().flatten();
-                if key == "space" && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1
-                {
+                let control =
+                    page_view && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
+                if key == "space" && control {
                     cx.stop_propagation();
                     if !event.is_held {
                         let click = click(current, KeyboardButton::Space);
@@ -1035,7 +1040,6 @@ impl RenderOnce for Sidebar {
                 }
                 // Page Up and Page Down, Left and Right are the same with
                 // Control as without (probe Q1, K468, K469).
-                let control = modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
                 let either = matches!(key, "pageup" | "pagedown" | "left" | "right");
                 if modifiers.modified() && !(either && control) {
                     return;
@@ -1056,7 +1060,7 @@ impl RenderOnce for Sidebar {
                     "down" => current.saturating_add(1).min(count.saturating_sub(1)),
                     "home" => 0,
                     "end" => count.saturating_sub(1),
-                    "pageup" | "pagedown" => {
+                    "pageup" | "pagedown" if page_view => {
                         let Some(page) = page() else {
                             cx.stop_propagation();
                             return;
@@ -1068,23 +1072,24 @@ impl RenderOnce for Sidebar {
                         }
                     }
                     // A list with a current item keeps Left and Right and
-                    // does nothing with them (probe Q1, K468: 64 of 64).
+                    // does nothing with them (probe Q1, K468: 64 of 64), and
+                    // so does gpui-component's menu without submenus.
                     "left" | "right" => {
                         cx.stop_propagation();
                         return;
                     }
                     "enter" | "space" => {
-                        // Enter goes on to what holds the side bar, a
+                        // KDE's Enter goes on to what holds the side bar, a
                         // dialog's default button (kde-more.md K363).
-                        if key == "space" {
+                        if key == "space" || !page_view {
                             cx.stop_propagation();
                         }
                         // Enter and Return activate the current item alone,
-                        // its handler told, drawn unselected or not; Space
-                        // selects an unselected one again and does nothing
-                        // on a selected one (kde-more.md K360).
+                        // its handler told, drawn unselected or not; KDE's
+                        // Space selects an unselected one again and does
+                        // nothing on a selected one (kde-more.md K360).
                         let unselected = chosen != Some(current) || walk.read(cx).unselected;
-                        let tells = key != "space" || unselected;
+                        let tells = key != "space" || unselected || !page_view;
                         if key == "space" && unselected {
                             walk.update(cx, |walk, _| walk.unselected = false);
                         }
@@ -1110,7 +1115,8 @@ impl RenderOnce for Sidebar {
                     walk.unselected &= target == current;
                 });
                 // The page list chooses the item a key reaches (K278).
-                if target != current
+                if page_view
+                    && target != current
                     && let Some(f) = handler(target)
                 {
                     f(&click(target, KeyboardButton::Enter), window, cx);
@@ -1143,7 +1149,7 @@ impl RenderOnce for Sidebar {
             .debug_selector(move || format!("{name}"))
             .role(Role::Tree)
             .track_focus(&focus.tab_stop(count > 0 && !disabled))
-            .when(!disabled && look.page_view, |panel| {
+            .when(!disabled, |panel| {
                 panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
             })
             // A press on a disabled sidebar moves no focus: gpui focuses a

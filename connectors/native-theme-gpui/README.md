@@ -939,8 +939,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   interaction (kde-breeze), and elsewhere a press or a click chooses, the
   application's handlers are told, and gpui's own focus traversal, text
   editing and click kinds stand, with no key of a platform's: a
-  `widgets::Sidebar` answers no key and no right or middle press without
-  `sidebar.interaction` (K278); a `widgets::Menu` and `widgets::MenuBar`
+  `widgets::Sidebar` answers no right or middle press without
+  `sidebar.interaction` (K278), and its keys are gpui-component's
+  `SidebarMenu`'s there: Up, Down, Home and End move the current item and
+  choose nothing, Enter and Space choose it; a `widgets::Menu` and `widgets::MenuBar`
   answer no key without `menu.interaction` (K555) but Escape, which closes
   a menu with those it opened from as gpui-component's `PopupMenu` does,
   and a button's menu then
