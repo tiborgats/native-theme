@@ -25,6 +25,7 @@ use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
 
+use super::button::{BUTTON_HEIGHT, roomless};
 use super::drop_down::{Trigger, dressed};
 use super::frame::{
     FramePointer, device_scale, or_rounded, pointer_area, round_half_toward_zero, snapped,
@@ -1818,7 +1819,9 @@ pub(super) struct Turn {
 }
 
 /// The button of `turn`; `None` for a year's where the icon theme has no
-/// double arrow.
+/// double arrow. Where the theme states no room for a toolbar's button
+/// ([`roomless`]) it is gpui-component's icon button, [`BUTTON_HEIGHT`]
+/// square.
 pub(super) fn turn(
     turn: Turn,
     state: &Entity<DateFieldState>,
@@ -1894,9 +1897,13 @@ pub(super) fn turn(
         (false, false) => Span::new().months(1),
     };
     let state = state.clone();
+    let kit = ThemeSource::of(cx)
+        .filter(|ThemeSource::Next(r)| roomless(r))
+        .map(|_| BUTTON_HEIGHT.to_pixels(window.rem_size()));
     Some(
         Button::new(id)
             .toolbar()
+            .when_some(kit, Button::square)
             .icon(icon)
             .icon_sized(size)
             .accessibility_label(name)

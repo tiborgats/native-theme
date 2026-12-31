@@ -18524,47 +18524,29 @@ fn a_checked_row_of_the_checkable_list_answers_the_pointer(cx: &mut TestAppConte
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Where the theme states a toolbar's button no room, neither a padding nor
-/// a least size, the Buttons page's Toolbar's buttons and the status bar's
-/// toggle with an icon alone are `widgets::Button::toolbar`'s square, 2 rem,
-/// as the Basic page's icon buttons are, in every such preset, light.
+/// Under material-3 light, which states a toolbar's button no room, the
+/// tool buttons with an icon alone are their icon in the push button's
+/// padding, 72 x 44, as the egui and iced showcases draw them: the window's
+/// tool bar's, the Basic page's and the Buttons page's Toolbar's. The status
+/// bar's toggle is its smaller icon in the flat push button's, 64 x 40.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn the_showcases_tool_buttons_of_no_stated_room_are_square(cx: &mut TestAppContext) {
-    use native_theme::WidgetState;
+fn the_showcases_tool_buttons_are_padded_as_a_push_button(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "material-3");
     let mut faults = Vec::new();
-    let mut told = 0;
-    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
-        use_light_preset(&mut cx, &showcase, preset);
-        let roomless = theme(&mut cx, &showcase).is_some_and(|r| {
-            let part = r.toolbar.button(WidgetState::NONE);
-            let stated = native_theme_gpui::padding_of(&part)
-                .into_iter()
-                .chain(part.min_size);
-            stated.flatten().next().is_none()
-        });
-        if !roomless {
-            continue;
-        }
-        told += 1;
-        let side = cx.update(|window, _| window.rem_size()) * 2.;
-        for (page, selector) in [
-            (Page::Buttons, "buttons-toolbar-undo"),
-            (Page::Buttons, "buttons-toolbar-search"),
-            (Page::Buttons, CHROME_SIDE_PANEL_TOGGLE),
-            (Page::Basic, "basic-icon-copy"),
-        ] {
-            show(&mut cx, &showcase, page);
-            let button = bounds_of(&mut cx, selector).size;
-            if button != gpui::size(side, side) {
-                faults.push(format!(
-                    "{preset}, {selector}: {button:?}, not {side} square"
-                ));
-            }
+    for (page, selector, width, height) in [
+        (Page::Basic, CHROME_TOOLBAR_PALETTE, 72., 44.),
+        (Page::Basic, "basic-icon-copy", 72., 44.),
+        (Page::Buttons, "buttons-toolbar-undo", 72., 44.),
+        (Page::Buttons, CHROME_SIDE_PANEL_TOGGLE, 64., 40.),
+    ] {
+        show(&mut cx, &showcase, page);
+        let button = bounds_of(&mut cx, selector).size;
+        if button != size(px(width), px(height)) {
+            faults.push(format!("{selector}: {button:?}, not {width} x {height}"));
         }
     }
-    assert!(told > 0, "precondition: a preset states it no room");
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
@@ -35801,16 +35783,16 @@ fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
     );
 }
 
-/// The open side panel's theme-drawn toggle, a toolbar's button where the
-/// theme states one no room (macos-monterey light), is drawn in the look the
-/// theme resolves at `toolbar.button(CHECKED)` and
-/// `toolbar.button_label(CHECKED)`, never in its pressed look (0.8.0
+/// The open side panel's theme-drawn toggle under a theme that states no
+/// checked flat fill or label (macos-monterey light states none) is drawn in
+/// the look the theme resolves at `button.body(CHECKED; variant=Flat)` and
+/// `button.label(CHECKED; variant=Flat)`, never in its pressed look (0.8.0
 /// spec §10, rule 0a), and its info claims that look.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn a_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
-    use native_theme::WidgetState;
-    use native_theme_gpui::text_color_of;
+fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, WidgetState};
+    use native_theme_gpui::{state_text_color_of, text_color_of};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "macos-monterey");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
@@ -35818,20 +35800,21 @@ fn a_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
     let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
+    let flat = |state| ButtonQuery::flat().state(state);
+    let checked = flat(WidgetState::CHECKED);
     assert!(
-        crate::info::buttons::roomless(&r),
-        "macos-monterey states a toolbar's button some room"
+        drawn_state_fill(&r.button.body(checked)).is_none()
+            && state_text_color_of(&r.button.label(checked)).is_none(),
+        "macos-monterey light states a checked flat fill or label, so this test proves nothing"
     );
-    let [(fill, text), pressed] = [WidgetState::CHECKED, WidgetState::PRESSED].map(|state| {
-        (
-            crate::support::drawn_fill(&r.toolbar.button(state)),
-            text_color_of(&r.toolbar.button_label(state)),
-        )
-    });
+    let fill = crate::support::drawn_fill(&r.button.body(checked));
+    let text = text_color_of(&r.button.label(checked));
+    let pressed = crate::support::drawn_fill(&r.button.body(flat(WidgetState::PRESSED)));
+    let pressed_text = text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
     assert_ne!(
         (fill, text),
-        pressed,
-        "macos-monterey light resolves the checked look to the pressed one"
+        (pressed, pressed_text),
+        "macos-monterey light resolves the checked flat look to the pressed one"
     );
     assert!(
         read(&mut cx, &showcase, |this, _| this.side_panel_visible),
@@ -35840,13 +35823,12 @@ fn a_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
     assert_eq!(
         toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
         fill.filter(|fill| !fill.is_transparent()),
-        "the open side panel's toggle is not filled with the checked body the theme resolves"
+        "the open side panel's toggle is not filled with the checked flat body the theme resolves"
     );
-    let icon = crate::info::icon_color_of(&r.toolbar.button_icon(WidgetState::CHECKED));
     assert_eq!(
         toggle_icon_colour(&mut cx, &showcase),
-        icon.or(text),
-        "the open side panel's toggle does not draw its icon in the checked colour"
+        text,
+        "the open side panel's toggle does not letter its icon in the checked flat label"
     );
     let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
     for (role, value) in [("fill", fill), ("text", text)] {
@@ -36364,8 +36346,7 @@ fn words(text: &str) -> std::collections::BTreeSet<&str> {
 /// sized (M9-035): their size note names their resting body's padding
 /// (`toolbar.button`, and the toggle's flat `button.body`), and upstream's
 /// height (`h_8`) and side padding (`px_2p5`) only for what the theme leaves
-/// unstated, and the size of its icon button (`size_8`) where it states a
-/// toolbar's button no room, under adwaita, kde-breeze and windows-11.
+/// unstated, under adwaita, kde-breeze and windows-11.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
@@ -36389,19 +36370,11 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 "NONE",
                 r.toolbar.button(WidgetState::NONE),
             ),
-            // The toggle, its icon alone, is a toolbar's button where the
-            // theme states one no room.
             (
                 CHROME_SIDE_PANEL_TOGGLE,
-                match crate::info::buttons::roomless(&r) {
-                    true => "toolbar.button",
-                    false => "button.body",
-                },
+                "button.body",
                 if open { "CHECKED" } else { "NONE" },
-                match crate::info::buttons::roomless(&r) {
-                    true => r.toolbar.button(toggle.state),
-                    false => r.button.body(toggle),
-                },
+                r.button.body(toggle),
             ),
         ] {
             let info = settle_on(&mut cx, &showcase, selector);
@@ -36436,14 +36409,6 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 said.contains("px_2p5"),
                 left.is_none() || right.is_none(),
                 "{preset} {selector}: upstream's px_2p5 is named against the stated padding:\n{note}"
-            );
-            // Its icon alone is upstream's icon button where the theme
-            // states a toolbar's button no room.
-            let room = own.iter().chain(&rest.min_size).any(Option::is_some);
-            assert_eq!(
-                said.contains("size_8"),
-                home == "toolbar.button" && !room,
-                "{preset} {selector}: upstream's size_8 is named against the stated room:\n{note}"
             );
             assert_eq!(
                 note.contains(&format!("{home}({at}).padding")),
@@ -36570,22 +36535,11 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
     let variants = every_next_variant();
     for (name, r, t) in &variants {
         let body = r.button.body(WidgetState::NONE);
-        // Square with its icon alone where a tool button is stated no room,
-        // the push button's padding then no part of it.
-        let square = crate::info::buttons::roomless(r);
-        let p = match square {
-            true => [Some(0.); 4],
-            false => padding_of(&body),
-        };
+        let p = padding_of(&body);
         let [top, right, bottom, left] = p;
         for (which, height, across, info) in infos(t, Some(r)) {
             let text = info.to_text();
             let said = words(&text);
-            assert_eq!(
-                text.contains("2rem square"),
-                square,
-                "{name}: the {which}'s info says a square only where it is one:\n{text}"
-            );
             assert_eq!(
                 said.contains(height),
                 top.is_none() && bottom.is_none(),
@@ -36626,7 +36580,7 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
                 ("bottom", bottom),
                 ("left", left),
             ] {
-                if let Some(v) = v.filter(|_| !square) {
+                if let Some(v) = v {
                     let stated = format!("{side} {}px", crate::info::px_text(v));
                     assert!(
                         text.contains("button.body(NONE).padding") && text.contains(&stated),
@@ -37090,7 +37044,6 @@ fn a_partly_stated_tool_button_padding_leaves_upstream_the_rest() {
                 sides,
                 radius,
                 capsule,
-                square: false,
             }),
             None,
         );

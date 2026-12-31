@@ -2235,7 +2235,7 @@ pub(crate) fn toolbar_button(
         &mut button_info,
     )
     .map(|button| match icon {
-        Some(icon) => squared(cx, button).child(listed_icon(ui, icon, elements::icon_of(id))),
+        Some(icon) => button.child(listed_icon(ui, icon, elements::icon_of(id))),
         None => labelled(ui, cx, button, id, tooltip),
     })
     .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx));
@@ -2384,7 +2384,7 @@ fn toolbar_item(ui: &Entity<InfoRegistry>, cx: &App, set: &str, item: ToolItem) 
         &mut button_info,
     )
     .map(|button| match icon {
-        Some(icon) => squared(cx, button).accessibility_label(label).child(icon),
+        Some(icon) => button.accessibility_label(label).child(icon),
         None => labelled(ui, cx, button, id, label),
     });
     // `InfoExt::info` by path: `ButtonVariants::info` picks the Info variant.
@@ -2550,12 +2550,9 @@ pub(crate) fn panel_toggle(
             WidgetState::NONE
         });
         let glyph = chrome_glyph(&drawn, &icon);
-        // With an icon alone a tool button, where the theme states one no
-        // room: square, as the window's tool bar's.
-        let toolbar = glyph.is_some() && info::buttons::roomless(r);
         let drawn_as = info::buttons::NativeButton {
             query,
-            toolbar,
+            toolbar: false,
             icon: glyph.is_some() && !drawn.is_raster(),
             loading: false,
         };
@@ -2575,7 +2572,6 @@ pub(crate) fn panel_toggle(
         let dispatched = action.boxed_clone();
         let button = widgets::Button::new(id)
             .variant(native_theme::ButtonVariant::Flat)
-            .when(toolbar, widgets::Button::toolbar)
             .when_some(size_px(size), |button, side| button.icon_sized(side))
             .toggled(open)
             .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
@@ -2692,7 +2688,7 @@ pub(crate) fn panel_toggle(
         .selected(open)
         .toggled(open)
         .map(|button| match icon {
-            Some(icon) => squared(cx, button).child(listed_icon(ui, icon, elements::icon_of(id))),
+            Some(icon) => button.child(listed_icon(ui, icon, elements::icon_of(id))),
             None => labelled(ui, cx, button, id, tooltip),
         })
         .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx));
@@ -14144,19 +14140,6 @@ fn tool_box_of(r: &native_theme::ResolvedTheme) -> StyleRefinement {
     padded(style, sides, None::<Pixels>, None)
 }
 
-/// A tool button `button` with an icon alone, square where the installed
-/// 0.8.0 theme states a tool button no room (`info::buttons::roomless`), as
-/// `native_theme_gpui::widgets::Button::toolbar` is: 2 rem, gpui-component's
-/// own icon button's (button/button.rs, `RenderOnce for Button`: `size_8`).
-/// Set after the refinement at rest, which pads the button again.
-fn squared(cx: &App, button: Button) -> Button {
-    if value(cx, info::buttons::roomless).unwrap_or(false) {
-        button.size_8().p_0()
-    } else {
-        button
-    }
-}
-
 /// Where a tool button's icon colour comes from ([`tool_icon_tinted`]): the
 /// 0.8.0 builder that gives it for a state, its name, and the homes it reads
 /// at rest, in `CHECKED` and in `DISABLED`.
@@ -14813,7 +14796,7 @@ pub(crate) fn icon_button(
         None => button,
     };
     let button = match icon {
-        Some(icon) => squared(cx, button)
+        Some(icon) => button
             .accessibility_label(name)
             .child(listed_icon(ui, icon, Some(listed))),
         None => labelled(ui, cx, button, id, name),

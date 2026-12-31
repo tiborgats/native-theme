@@ -689,8 +689,9 @@ pub(super) fn icon_button_height(
 pub(super) const KIT_XSMALL: [Rems; 2] = [rems(1.25), rems(0.75)];
 
 /// Whether `r` states no room for a toolbar's button: no padding, no least
-/// size. One with a label then has the push button's paddings
-/// ([`Button::toolbar`]), wide for an icon alone.
+/// size. It then has the push button's paddings ([`Button::toolbar`]), wide
+/// for the close buttons and a calendar's arrows, which take
+/// gpui-component's sizes instead ([`Button::square`]).
 pub(super) fn roomless(r: &ResolvedTheme) -> bool {
     let part = r.toolbar.button(WidgetState::NONE);
     let stated = crate::padding_of(&part).into_iter().chain(part.min_size);
@@ -877,8 +878,8 @@ impl Button {
     }
 
     /// A toolbar's button: `toolbar.button*` in place of `button.*`. Where
-    /// the theme states it neither a padding nor a least size, one with an
-    /// icon alone is gpui-component's icon button, [`BUTTON_HEIGHT`] square.
+    /// the theme states it no padding, it has the push button's,
+    /// `button.body`'s, with an icon alone too.
     #[must_use]
     pub fn toolbar(mut self) -> Self {
         self.toolbar = true;
@@ -1328,10 +1329,6 @@ impl Button {
             square,
             ..
         } = self;
-        // A toolbar's icon alone where the theme states it no room is
-        // gpui-component's icon button.
-        let own_square = || BUTTON_HEIGHT.to_pixels(window.rem_size());
-        let square = square.or_else(|| (toolbar && !labelled && roomless(r)).then(own_square));
         let (font, room) = match lettering {
             Some((font, labels)) => {
                 let room = font.room_for(font.weight, labels);
