@@ -2149,6 +2149,18 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
         "the title ends at {:?} in {bar:?}",
         title.right()
     );
+    // The theme states no distance between the two: `layout.widget_gap`.
+    let gap = cx
+        .update(|_, cx| crate::support::metric(cx, native_theme_gpui::geometry::widget_gap))
+        .unwrap_or_default();
+    assert!(gap > px(0.), "kde-breeze states layout.widget_gap");
+    let icon = bounds_of(&mut cx, "native-window-icon");
+    let label = bounds_of(&mut cx, "title-bar-label");
+    assert_eq!(label.left() - icon.right(), gap, "the icon and the text");
+    let info = settle_on(&mut cx, &showcase, LAYOUT_TITLE_BAR);
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    let said = format!("{}px from the title", crate::info::px_text(gap.as_f32()));
+    assert!(text.contains(&said), "the info does not say {said}: {text}");
     let none = place(&mut cx, "adwaita", 16);
     assert!(none.is_none(), "adwaita places no icon: {none:?}");
 }

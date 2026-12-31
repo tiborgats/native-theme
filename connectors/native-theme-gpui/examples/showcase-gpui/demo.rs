@@ -361,7 +361,18 @@ fn window_icon_lead(
                 "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase lays itself out left to right (app.rs, context) and leaves decoration_direction None, so its title bars are laid out left to right (kde-more.md K972)",
                 r.context.title_bar_direction()
             );
-            (Some(lead), info.config("window icon", line))
+            let gap = match metric(cx, native_theme_gpui::geometry::widget_gap) {
+                Some(gap) => format!(
+                    "{}px from the title, layout.widget_gap: the theme states no distance between the two",
+                    info::px_text(gap.as_f32())
+                ),
+                None => "no distance from the title: the theme states none, nor layout.widget_gap"
+                    .to_owned(),
+            };
+            let info = info
+                .config("window icon", line)
+                .config("window icon gap", gap);
+            (Some(lead), info)
         }
         Some((_, Ok(None))) => (None, info),
         Some((_, Err(unstated))) => {
@@ -379,6 +390,8 @@ fn window_icon_lead(
 /// bar, at its start: the icon first, last from right to left in the title
 /// bar's direction. gpui-component's bar and the connector's spread their
 /// children (title_bar.rs, `justify_between`), which would part the two.
+/// They stand `layout.widget_gap` apart, no theme stating a distance of its
+/// own there.
 fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
     let rtl = title_bar_rtl(cx);
     let (first, last) = if rtl { (None, lead) } else { (lead, None) };
@@ -387,6 +400,7 @@ fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
         .flex()
         .flex_row()
         .items_center()
+        .gap(metric(cx, native_theme_gpui::geometry::widget_gap).unwrap_or_default())
         // The icon stands at its margin from the bar's top.
         .h_full()
         .min_w_0()
@@ -395,7 +409,12 @@ fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` gives the bar.
-        .child(label)
+        .child(
+            div()
+                .debug_selector(|| "title-bar-label".into())
+                .min_w_0()
+                .child(label),
+        )
         .children(last)
 }
 
