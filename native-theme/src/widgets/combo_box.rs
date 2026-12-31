@@ -449,7 +449,8 @@ impl ComboBoxWidget {
     /// The chevron's style for `query` in an editable combo box, the arrow at
     /// the end of its text field: `HOVER` with the pointer on the arrow's
     /// column, not elsewhere on the field. Where it states no colour, the
-    /// arrow takes the field's text colour.
+    /// arrow has the field's text colour, or that of the toolkit's other
+    /// combo boxes' arrow.
     #[must_use]
     pub fn edit_chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
         self.edit_chevron.eval(&query.into())
