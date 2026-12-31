@@ -2440,9 +2440,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   open inside another overlay (a `MenuBar`'s row, a `DropDown`'s list,
   another `ContextMenu`'s content), an operation under `window_scale`
   leaves the window's overlays out and goes through the window's own
-  widgets alone. Without them an application's
-  own operation meets the fault, and with them a `ContextMenu` held open by
-  its `open(true)` does: leave the operation out while such a menu is open.
+  widgets alone. Without them an application's own operation meets the
+  fault: leave it out while such a menu is open. A `ContextMenu` its
+  `open(true)` holds open meets it with them too, and `window_scale` runs
+  operations of its own, at each key press among others: under
+  `window_scale` leave `open(true)` out, and let the right press open the
+  menu.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
   own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel
