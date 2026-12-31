@@ -13,8 +13,8 @@ use gpui::{
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
 use native_theme::{
-    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeAlign,
-    StrokeSide, WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    WidgetState,
 };
 
 use super::button::bands_inside;
@@ -127,9 +127,9 @@ struct Section {
 }
 
 /// A panel of items at a window's side: `sidebar.container` in a
-/// [`PartFrame`], its line as the theme states it, where it states nothing
-/// of the panel gpui-component's on the edge towards the content,
-/// `sidebar.width` wide unless the application sets a width, and as high as its place;
+/// [`PartFrame`], its line on the edge towards the content alone, or on the
+/// sides the theme states one by one, `sidebar.width` wide unless the
+/// application sets a width, and as high as its place;
 /// items that pass its height scroll.
 ///
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
@@ -253,7 +253,7 @@ impl Sidebar {
 
     /// The window's side it stands at, by the reading direction as
     /// gpui-component's is: `Left` is the start side, `Right` the end side.
-    /// A line on one edge alone is on the edge away from it.
+    /// Its line is on the edge away from it.
     #[must_use]
     pub fn side(mut self, side: Side) -> Self {
         self.side = side;
@@ -485,23 +485,37 @@ fn mirrored(mut part: PartStyle) -> PartStyle {
     part
 }
 
+/// `part` with a line the theme states for every side alike, the general
+/// border with no word of sides, on the edge towards the content alone, the
+/// left one where `left`, as gpui-component's `Sidebar` lays its line
+/// (`sidebar/mod.rs`, `border_r_1`, `border_l_1`); one stated by sides stays.
+fn edged(mut part: PartStyle, left: bool) -> PartStyle {
+    if let Stroke::Uniform {
+        width,
+        color,
+        align,
+    } = part.stroke
+    {
+        let line = StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        };
+        let none = StrokeSide::default;
+        let (left, right) = if left { (line, none()) } else { (none(), line) };
+        part.stroke = Stroke::sides(none(), right, none(), left, align);
+    }
+    part
+}
+
 /// `part`, a panel the theme states nothing of, in gpui-component's fill
-/// and line, on the edge towards the content alone, the left one where
-/// `left` (`sidebar/mod.rs`, `Sidebar::render`: `border_r_1`,
-/// `border_l_1`), dimmed by `opacity`.
+/// and line (`sidebar/mod.rs`, `Sidebar::render`), dimmed by `opacity`.
 fn own_panel(part: PartStyle, left: bool, opacity: Option<f32>, cx: &App) -> PartStyle {
     let t = cx.theme();
     let mut part = or_filled(part, colour_at(t.sidebar, opacity));
     let gpui::Rgba { r, g, b, a } = colour_at(t.sidebar_border, opacity).into();
-    let line = StrokeSide {
-        width: 1.0,
-        paint: Paint::Solid(Color::new(r, g, b, a)),
-    };
-    let none = StrokeSide::default;
-    let (left, right) = if left { (line, none()) } else { (none(), line) };
-    part.stroke = Stroke::sides(none(), right, none(), left, StrokeAlign::default());
+    part.stroke = Stroke::uniform(1.0, Color::new(r, g, b, a));
     part.stated |= PartStated::STROKE;
-    part
+    edged(part, left)
 }
 
 /// What a sidebar paints, from `SidebarWidget`.
@@ -531,10 +545,10 @@ struct Look {
 }
 
 impl Look {
-    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`. An
-    /// error where the theme states neither the panel nor an item in any
-    /// state.
-    fn of(r: &ResolvedTheme, side: Side, state: WidgetState) -> Mapped<Self> {
+    /// The look of a panel at `side` at `state`, `NONE` or `DISABLED`, read
+    /// from right to left where `rtl`. An error where the theme states
+    /// neither the panel nor an item in any state.
+    fn of(r: &ResolvedTheme, side: Side, rtl: bool, state: WidgetState) -> Mapped<Self> {
         let s = &r.sidebar;
         let container = Dim::of(r).part(state, |at| s.container(at));
         let item_states = [
@@ -551,6 +565,7 @@ impl Look {
             Side::Left => container,
             Side::Right => mirrored(container),
         };
+        let container = edged(container, (side == Side::Right) != rtl);
         PartFrame::new(&container, "sidebar.container")?;
         ItemLook::of(r, WidgetState::NONE)?;
         let header = Dim::of(r).label(state, |at| s.section_header(at));
@@ -892,7 +907,7 @@ impl RenderOnce for Sidebar {
             WidgetState::NONE
         };
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, state)));
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
         let Some(mut look) = look else {
             return self.fallback(cx);
         };
@@ -1587,22 +1602,60 @@ mod tests {
         assert_eq!(page_items(55.0, 26.0, 4.0), 0, "one whole and a part");
     }
 
-    /// A line stated on all four sides is drawn on all four, under every
-    /// preset, at either side of the window.
+    /// A uniform line, a preset's own or a patch's, stands on the edge
+    /// towards the content alone, and one stated by sides is drawn as
+    /// stated, mirrored at the window's other side: under every preset, at
+    /// both sides, in both reading directions.
     #[test]
-    fn a_line_stated_on_four_sides_is_drawn_on_four() -> Mapped<()> {
-        use native_theme::{PartPatch, Preset, SidebarRule, Theme, ThemeContext, ThemePatch};
-        for &preset in Preset::ALL {
-            let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
-            let line = Stroke::uniform(2.0, Color::BLACK);
+    fn a_uniform_line_stands_on_the_contents_edge_alone() -> Mapped<()> {
+        use native_theme::{Direction, PartPatch, Preset, SidebarRule};
+        use native_theme::{StrokeAlign, Theme, ThemeContext, ThemePatch};
+        let patched = |r: &ResolvedTheme, line: Stroke| {
+            let mut r = r.clone();
             let panel = SidebarRule::new().container(PartPatch::new().stroke(line));
             r.apply_patch(&ThemePatch::new().sidebar(panel));
-            for side in [Side::Left, Side::Right] {
-                let look = Look::of(&r, side, WidgetState::NONE)?;
-                let line = bands_inside(&look.container, "sidebar.container");
-                assert_eq!(line, [Some(2.0); 4], "{preset:?} {side:?}");
+            r
+        };
+        let wide = |width| StrokeSide {
+            width,
+            paint: Paint::Solid(Color::BLACK),
+        };
+        let mut own = 0;
+        for &preset in Preset::ALL {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ThemeContext::light().with_direction(direction);
+                let r = Theme::preset(preset).resolve(&ctx);
+                let rtl = direction == Direction::Rtl;
+                let align = StrokeAlign::default();
+                let by_sides = Stroke::sides(wide(1.0), wide(2.0), wide(3.0), wide(4.0), align);
+                let by_sides = patched(&r, by_sides);
+                let uniform = patched(&r, Stroke::uniform(2.0, Color::BLACK));
+                for (side, stated) in [
+                    (Side::Left, [1.0, 2.0, 3.0, 4.0]),
+                    (Side::Right, [1.0, 4.0, 3.0, 2.0]),
+                ] {
+                    let what = format!("{preset:?} {direction:?} {side:?}");
+                    let drawn = |r: &ResolvedTheme| {
+                        let look = Look::of(r, side, rtl, WidgetState::NONE)?;
+                        let line = bands_inside(&look.container, "sidebar.container");
+                        Ok::<_, Unmapped>(line.map(Option::unwrap_or_default))
+                    };
+                    let edge = |width| match (side == Side::Right) != rtl {
+                        true => [0.0, 0.0, 0.0, width],
+                        false => [0.0, width, 0.0, 0.0],
+                    };
+                    assert_eq!(drawn(&uniform)?, edge(2.0), "{what}, uniform");
+                    assert_eq!(drawn(&by_sides)?, stated, "{what}, by sides");
+                    if let Stroke::Uniform { width, .. } =
+                        r.sidebar.container(WidgetState::NONE).stroke
+                    {
+                        own += 1;
+                        assert_eq!(drawn(&r)?, edge(width), "{what}, its own");
+                    }
+                }
             }
         }
+        assert!(own > 0, "precondition: a preset states a uniform line");
         Ok(())
     }
 
@@ -1621,7 +1674,8 @@ mod tests {
         ] {
             let ctx = ThemeContext::light().with_direction(direction);
             let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
-            let look = Look::of(&r, side, WidgetState::NONE)?;
+            let rtl = direction == Direction::Rtl;
+            let look = Look::of(&r, side, rtl, WidgetState::NONE)?;
             let line = bands_inside(&look.container, "sidebar.container");
             assert_eq!(
                 line.map(Option::unwrap_or_default),
