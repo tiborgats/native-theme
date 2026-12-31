@@ -93,8 +93,10 @@ impl Dim {
 
     /// `text` at `state` before an opacity dims it: in the theme's disabled
     /// text's colour where nothing else tells a disabled label from an
-    /// enabled one, the theme stating its colour no rule for `DISABLED` and
-    /// no opacity.
+    /// enabled one, the theme stating its colour no rule for `DISABLED`,
+    /// alone or with the rest of `state`, and no opacity. A colour that is
+    /// the resting one again tells nothing: a rule of another state that
+    /// leaves `DISABLED` out gives it too.
     pub(super) fn label(
         self,
         state: WidgetState,
@@ -105,8 +107,10 @@ impl Dim {
             return off;
         };
         let (disabled, enabled) = (text(WidgetState::DISABLED), text(WidgetState::NONE));
-        let ruled =
-            disabled.from_state.contains(TextStated::COLOR) || disabled.color != enabled.color;
+        let on = text(state.difference(WidgetState::DISABLED));
+        let ruled = disabled.from_state.contains(TextStated::COLOR)
+            || disabled.color != enabled.color
+            || (off.color != on.color && off.color != enabled.color);
         if !ruled && off.stated.contains(TextStated::COLOR) {
             off.color = colour;
             off.from_state |= TextStated::COLOR;

@@ -1757,6 +1757,37 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// Under a theme that dims by no opacity (material-3), a label colour a rule
+/// states for `DISABLED` with another state is the theme's own and stays; a
+/// colour of another state's rule that leaves `DISABLED` out gives the
+/// resting one again, which is no disabled look, and so does no rule.
+#[test]
+fn a_label_ruled_with_disabled_and_another_state_is_the_themes() {
+    use native_theme::{Color, ListRule, TextPatch, ThemePatch};
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
+    let own = Color::from_srgb8(0x12, 0x34, 0x56, 0xff);
+    let lit = Color::from_srgb8(0x65, 0x43, 0x21, 0xff);
+    let label = |r: &ResolvedTheme, state: WidgetState| {
+        let dim = crate::widgets::dim::Dim::of(r);
+        dim.label(state, |s| r.list.item_label(ListQuery::new(s)))
+            .color
+    };
+    let fallback = r.colors.disabled_text;
+    assert_eq!(label(&r, SELECTED | OFF), fallback, "no rule");
+    let ruled = ListRule::new()
+        .states(SELECTED | OFF)
+        .item_label(TextPatch::new().color(own));
+    let hovered = ListRule::new()
+        .states(WidgetState::HOVER)
+        .not_states(OFF)
+        .item_label(TextPatch::new().color(lit));
+    r.apply_patch(&ThemePatch::new().list(ruled).list(hovered));
+    assert_eq!(label(&r, SELECTED | OFF), own, "the theme's rule");
+    assert_eq!(label(&r, OFF), fallback, "disabled alone");
+    assert_eq!(label(&r, WidgetState::HOVER), lit, "precondition");
+    assert_eq!(label(&r, WidgetState::HOVER | OFF), fallback, "at rest");
+}
+
 /// The chosen row of a disabled side bar that is gpui-component's own keeps
 /// the letters of its accent, faded with it, not `muted_foreground` on it;
 /// under a theme that fades nothing, only where they are of another colour
