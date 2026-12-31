@@ -3,10 +3,10 @@
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
-    TextStated, WidgetState,
+    StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
-use native_theme_egui::{padding_of, stroke_color_over};
+use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_color_of};
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
@@ -41,11 +41,14 @@ pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
 /// right to down in both directions: egui does not mirror its header, and the arrow follows the
 /// header it stands in. In its colour in the header's state ([`arrow_color`]), else
 /// the header's state's `fg_stroke`, the colour egui paints its own arrow in
-/// (`paint_default_icon`). Owns its values, so it is `'static` as `CollapsingHeader::icon`
-/// requires.
+/// (`paint_default_icon`), at the resting one's width in every state. Owns its values, so it is
+/// `'static` as `CollapsingHeader::icon` requires.
 fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
     move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| {
-        let mut stroke = ui.style().interact(response).fg_stroke;
+        let mut stroke = egui::Stroke::new(
+            ui.visuals().widgets.inactive.fg_stroke.width,
+            ui.style().interact(response).fg_stroke.color,
+        );
         if let Some(r) = ThemeAtlas::from_ctx(ui.ctx())
             .as_ref()
             .and_then(|atlas| atlas.resolved(ui.ctx()))
@@ -81,7 +84,7 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 ///   `typography.line_height_multiplier`, rounded up) and the wrapped title,
 ///   each with the padding above and below.
 /// * **Arrow:** `expander.arrow(NONE)`'s size, colour and stroke width (egui's
-///   `icon_width_inner` and the state's text colour and `fg_stroke` width where
+///   `icon_width_inner`, the state's text colour and the resting `fg_stroke` width where
 ///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
 ///   drop-down's chevron; never egui's triangle, which no preset's platform
 ///   draws. Its colour follows the header's state, by the fades the arrow
@@ -110,7 +113,9 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Focus line:** where `expander.header` states its focus as a line under the title
 ///   (`FocusKind::Underline`), it lies under the body, cut to the expander's box: a closed
 ///   expander shows none of a line below its header.
-/// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`.
+/// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`; a title no rule for
+///   it colours and no opacity dims is in `colors.disabled_text`
+///   (`native_theme_egui::disabled_label`).
 ///
 /// Where the theme states none of those four fields, or with no atlas
 /// installed, it is egui's own `CollapsingHeader` (in the expander scope with
@@ -641,8 +646,9 @@ fn view_state(ui: &egui::Ui) -> WidgetState {
     }
 }
 
-/// In a disabled expander's scope `ui`, its header's fill and its title's colour where a rule
-/// states them for `DISABLED`: the role has no disabled cell of its own.
+/// In a disabled expander's scope `ui`, its header's fill where a rule states it for `DISABLED`,
+/// and its title's colour there, or the theme's disabled text where nothing dims it
+/// (`native_theme_egui::disabled_label`): the role has no disabled cell of its own.
 fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     if ui.is_enabled() {
         return;
@@ -652,7 +658,12 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
         .ok()
         .flatten()
         .filter(|_| part.from_state.contains(PartStated::FILL));
-    let text = reads::state_text_color_of(&r.expander.header_label(WidgetState::DISABLED));
+    let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+    let off = WidgetState::DISABLED;
+    let label = |q: StyleQuery| r.expander.header_label(q);
+    let header = |q: StyleQuery| r.expander.header(q);
+    let text = reads::state_text_color_of(&label(off.into()))
+        .or_else(|| text_color_of(&disabled_label(r, off, alpha, ground, header, label)));
     let w = &mut ui.visuals_mut().widgets;
     for entry in [&mut w.inactive, &mut w.noninteractive] {
         if let Some(fill) = fill {
@@ -672,20 +683,21 @@ fn arrow_color(
     r: &NtResolvedTheme,
     own: egui::Color32,
 ) -> egui::Color32 {
-    let state = header_state(ui, response);
+    let state = header_state(ui, r, response);
     let id = response.id.with("arrow");
     marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own)
 }
 
 /// The state the header of `response` is drawn in: `DISABLED`, under the pointer, pressed
-/// and focused as egui reports it.
-fn header_state(ui: &egui::Ui, response: &egui::Response) -> WidgetState {
+/// and focused as egui reports it, a disabled one under the pointer where the theme `r` has it
+/// ([`reads::disabled_control_lights`]).
+fn header_state(ui: &egui::Ui, r: &NtResolvedTheme, response: &egui::Response) -> WidgetState {
     let mut state = WidgetState::NONE;
     let hovered = if ui.is_enabled() {
         response.hovered()
     } else {
         state |= WidgetState::DISABLED;
-        response.contains_pointer()
+        reads::disabled_control_lights(r) && response.contains_pointer()
     };
     if hovered {
         state |= WidgetState::HOVER;
@@ -802,7 +814,7 @@ fn header(
         }
     };
     let centre_y = rect.center().y;
-    let label = r.expander.header_label(header_state(ui, &response));
+    let label = r.expander.header_label(header_state(ui, r, &response));
     let arrow_box = egui::Rect::from_min_size(
         egui::pos2(arrow_x, centre_y - 0.5 * arrow),
         egui::Vec2::splat(arrow),
@@ -823,13 +835,14 @@ fn header(
     }
     let visuals = ui.style().interact(&response);
     // the header's outer layers in its state, under it (the 0.8.3 spec, E10)
-    let part = r.expander.header(header_state(ui, &response));
+    let part = r.expander.header(header_state(ui, r, &response));
     let drawn = layers::Drawn::filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
     layers::paint_outer(ui, &part, drawn);
     let painter = ui.painter();
     painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
-    let own = visuals.fg_stroke;
-    let stroke = egui::Stroke::new(own.width, arrow_color(ui, &response, r, own.color));
+    let own = visuals.fg_stroke.color;
+    let width = ui.visuals().widgets.inactive.fg_stroke.width;
+    let stroke = egui::Stroke::new(width, arrow_color(ui, &response, r, own));
     let turn = turn(state.openness(ui.ctx()), trailing, layout.rtl);
     painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();

@@ -688,6 +688,103 @@ fn the_expander_arrow_closed_half_open_open() {
     assert!(close(tip(turn(0.0, false, true)), egui::pos2(12.0, 15.0)));
 }
 
+/// Over every preset, light and dark, the arrow of a drop-down and of an expander and the outline
+/// of a slider's knobs are as thick under the pointer and pressed as at rest, where the theme
+/// states no pen for them too: egui's own states' lines are 1, 1.5 and 2 wide.
+#[test]
+fn a_mark_keeps_its_pen_in_every_state() {
+    type Add = fn(&mut egui::Ui) -> egui::Response;
+    let widgets: [(&str, Add, Option<f32>); 4] = [
+        (
+            "drop-down",
+            |ui| {
+                crate::combo_box::ComboBox::from_id_salt("pens")
+                    .selected_text("Row")
+                    .show_ui(ui, |_| ())
+                    .response
+            },
+            None,
+        ),
+        (
+            "expander",
+            |ui| {
+                crate::expander::Expander::new("Details")
+                    .show(ui, |_| ())
+                    .header_response
+            },
+            None,
+        ),
+        (
+            "slider",
+            |ui| ui.add(Slider::new(&mut 50.0, 0.0..=100.0)),
+            Some(0.5),
+        ),
+        (
+            "range slider",
+            |ui| {
+                ui.add(crate::slider::RangeSlider::new(
+                    &mut 50.0,
+                    &mut 90.0,
+                    0.0..=100.0,
+                ))
+            },
+            Some(0.5),
+        ),
+    ];
+    let (mut wrong, mut drawn) = (Vec::new(), std::collections::BTreeSet::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for (name, add, knob) in widgets {
+                let ctx = installed_still(&NtTheme::preset(preset));
+                ctx.set_theme(scheme);
+                let _ = response(&ctx, idle(), add);
+                let (_, laid) = response(&ctx, idle(), add);
+                let rect = laid.rect;
+                let on = match knob {
+                    // the knob in the middle
+                    Some(along) => rect.lerp_inside(egui::vec2(along, 0.5)),
+                    None => rect.center(),
+                };
+                let widths = |input: egui::RawInput| {
+                    let _ = response(&ctx, input, add);
+                    let (out, _) = response(&ctx, idle(), add);
+                    let mut widths: Vec<f32> = flat(&out.shapes)
+                        .iter()
+                        .filter(|shape| rect.expand(4.0).intersects(shape.visual_bounding_rect()))
+                        .filter_map(|shape| match shape {
+                            egui::Shape::Path(p) if !p.closed => Some(p.stroke.width),
+                            egui::Shape::Circle(c) if !c.stroke.is_empty() => Some(c.stroke.width),
+                            _ => None,
+                        })
+                        .collect();
+                    widths.sort_by(f32::total_cmp);
+                    widths
+                };
+                let rest = widths(idle());
+                if !rest.is_empty() {
+                    drawn.insert(name);
+                }
+                let hovered = widths(moved(on));
+                let pressed = widths(pointer(on, true));
+                // a line of its knob's own colour is one shape with it (`Outline::shapes_at`):
+                // adwaita's dark knob under the pointer
+                let one = preset == Preset::Adwaita && scheme == egui::Theme::Dark;
+                for (state, widths) in [("hovered", hovered), ("pressed", pressed)] {
+                    let short = one && knob.is_some() && widths.len() < rest.len();
+                    let kept = short && widths.iter().all(|width| rest.contains(width));
+                    if widths != rest && !kept {
+                        wrong.push(format!(
+                            "{preset:?} {scheme:?} {name} {state}: {widths:?}, at rest {rest:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(drawn.len(), widgets.len(), "every kind drawn: {drawn:?}");
+}
+
 /// The expander draws the theme's arrow, not egui's triangle: under kde-breeze, on the painted
 /// header, one mesh, K42 in `expander.arrow(NONE)`'s square (10) at its pen (1.001) on the arrow's
 /// box: open pointing down, closed pointing right, and closed pointing left where the theme's

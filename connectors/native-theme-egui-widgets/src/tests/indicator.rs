@@ -290,6 +290,66 @@ fn box_outline(r: &Resolved, place: egui::Rect) -> Outline {
     outline
 }
 
+/// Over every preset, light and dark, enabled and disabled, a half checked box whose theme states
+/// nothing for one (material-3, macOS) is filled as the checked box, not as the unchecked one, and
+/// its dash is seen on it.
+#[test]
+fn a_mixed_box_the_theme_is_silent_on_is_the_checked_one() -> TestResult {
+    let (mut silent, mut wrong) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for off in [false, true] {
+                let ctx = installed_still(&theme);
+                ctx.set_theme(scheme);
+                let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+                let r = atlas.resolved(&ctx).ok_or("no theme")?;
+                if native_theme_egui::mixed_checkbox_state(r) == S::INDETERMINATE {
+                    continue;
+                }
+                silent.push(preset);
+                let ground = crate::reads::window_background(r).ok_or("no background")?;
+                // the box's fill beside the mark and the colour in its middle
+                let read = |check: Check| -> Result<[egui::Color32; 2], String> {
+                    let shown = Cell::new(check);
+                    let mut add = check_box(&shown);
+                    let mut show = |ui: &mut egui::Ui| {
+                        if off {
+                            ui.disable();
+                        }
+                        add(ui)
+                    };
+                    let _ = response(&ctx, idle(), &mut show);
+                    let _ = response(&ctx, idle(), &mut show);
+                    let (out, laid) = response(&ctx, idle(), &mut show);
+                    let place = Parts::of(&laid)
+                        .and_then(|parts| parts.get("indicator"))
+                        .ok_or("no indicator")?;
+                    let picture = Picture::of(&ctx, out.shapes);
+                    let beside = place.center_top() + egui::vec2(0.0, 3.5);
+                    Ok([beside, place.center()].map(|p| picture.at(ground, p)))
+                };
+                let case = format!("{preset:?} {scheme:?}, disabled {off}");
+                let (mixed, on) = (read(Check::Mixed)?, read(Check::On)?);
+                let (unchecked, [fill, dash]) = (read(Check::Off)?, mixed);
+                // macos-monterey fills a disabled box alike, checked or not
+                let alike = apart(on[0], unchecked[0]) <= 1;
+                if apart(fill, on[0]) > 1 || !alike && apart(fill, unchecked[0]) <= 1 {
+                    wrong.push(format!(
+                        "{case}: {fill:?}, checked {on:?}, not {unchecked:?}"
+                    ));
+                }
+                if apart(dash, fill) <= 8 {
+                    wrong.push(format!("{case}: the dash {dash:?} on {fill:?}"));
+                }
+            }
+        }
+    }
+    assert!(silent.contains(&Preset::Material3), "the case: {silent:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Corners of 4.5 are drawn so in a theme that states no motion of its check box too.
 #[test]
 fn a_fractional_corner_needs_no_motion() {

@@ -216,7 +216,8 @@ impl Ticks {
 ///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
 ///   the focus colour shows after Tab, not after a click. Where the width is unstated the
-///   outline is egui's, the interaction state's `fg_stroke`. The outline and the fill change by
+///   outline is egui's, the interaction state's `fg_stroke` colour at the width of
+///   `widgets.inactive.fg_stroke` in every state. The outline and the fill change by
 ///   the fades `slider.thumb` states, else over its `transition`. The knob's centre travels the
 ///   width less one knob radius and `slider.thumb(NONE)`'s margin at each end (the handle's
 ///   space, Breeze's 20 for an 18 px handle: its end marks 10 in, kde-more.md K130).
@@ -1441,6 +1442,7 @@ impl egui::Widget for Slider<'_> {
             }
             return ui.add_enabled(enabled, slider);
         };
+        let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
@@ -1451,6 +1453,7 @@ impl egui::Widget for Slider<'_> {
                 marks,
                 axis,
                 qt,
+                ring,
             };
             labelled(ui, (label, None), parts.height(ui), |ui, text| {
                 slider_ui(ui, value, &range, text, &parts)
@@ -1470,6 +1473,9 @@ struct SliderParts<'p> {
     /// The steps the slider runs in as Qt's `QSlider`; `None` where the theme states no such
     /// rule, egui's own then standing.
     qt: Option<QtSteps>,
+    /// The corners of a focus ring round the whole slider: the calling `Ui`'s, as the slider's
+    /// scope holds the rail's.
+    ring: egui::CornerRadius,
 }
 
 /// A slider's single and page steps under `slider.interaction` `QSlider`.
@@ -1916,9 +1922,10 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         sl.disabled_thumb_color.unwrap_or(rest_thumb)
     };
     // E8: the knob's own line where the theme states its width (0: none); else egui's, as
-    // without it (the class doc)
+    // without it, at rest's width in every state, as the crate's other marks (the class doc)
+    let own_width = ui.visuals().widgets.inactive.fg_stroke.width;
     let outline = |state: WidgetState| match g.outline {
-        None => knob.own.fg_stroke,
+        None => egui::Stroke::new(own_width, knob.own.fg_stroke.color),
         Some(width) => {
             let rest = sl.thumb_border_color; // a disabled knob's too
             let colour = if state.contains(WidgetState::HOVER) {
@@ -1946,7 +1953,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
             let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
             (place, round)
         } else {
-            (knob.slider, ui.visuals().widgets.active.corner_radius)
+            (knob.slider, p.ring)
         };
         register_focus_shape(ui.ctx(), knob.id, rect, round);
     }
@@ -2140,9 +2147,11 @@ impl egui::Widget for RangeSlider<'_> {
             thumb_border_color: own.thumb_line.or(sl.thumb_border_color),
             ..sl
         };
+        let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
+                ring,
                 g: geometry,
                 sl: &sl,
                 fade: fade.map(|fade| Fade { own, ..fade }),

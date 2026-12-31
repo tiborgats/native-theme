@@ -404,7 +404,14 @@ impl Look {
             focus_lines: Lines::of(r, WidgetState::FOCUS_VISIBLE),
             hover_focus_lines: Lines::of(r, WidgetState::HOVER | WidgetState::FOCUS_VISIBLE),
             disabled_lines: Lines::of(r, off),
-            disabled_hover_lines: Lines::of(r, off | WidgetState::HOVER),
+            disabled_hover_lines: Lines::of(
+                r,
+                if reads::disabled_control_lights(r) {
+                    off | WidgetState::HOVER
+                } else {
+                    off
+                },
+            ),
             text,
             hover_text: reads::state_text_color_of(&sw.label(WidgetState::HOVER)),
             pressed_text: reads::state_text_color_of(&sw.label(WidgetState::PRESSED)),

@@ -307,12 +307,13 @@ pub(crate) fn field_corners(
     }
 }
 
-/// [`crate::expander_icon`]'s closure, painting in `arrow`, or egui's own arrow where it
-/// is `None` (spec §6.19: the soft option decides whether egui's own arrow colour stands).
+/// [`crate::expander_icon`]'s closure, painting in `arrow` of the header's response, or egui's
+/// own arrow where it is `None` (spec §6.19: the soft option decides whether egui's own arrow
+/// colour stands).
 pub(crate) fn expander_icon_from(
-    arrow: Option<egui::Color32>,
+    arrow: impl Fn(&egui::Response) -> Option<egui::Color32> + 'static,
 ) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
-    move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| match arrow {
+    move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| match arrow(response) {
         None => egui::collapsing_header::paint_default_icon(ui, openness, response),
         Some(color) => {
             let saved = std::sync::Arc::clone(ui.style());

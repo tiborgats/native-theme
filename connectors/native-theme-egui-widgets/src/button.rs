@@ -1247,9 +1247,10 @@ impl Look {
     ///   as egui's selected button keeps its fill and label in every state; an outline so stated
     ///   is the scope's own. A tool button that is on whose label colour the toolbar so states
     ///   in neither is lettered, disabled, in the toolbar's disabled label where a rule for
-    ///   `DISABLED` states it, else in `button.label(CHECKED).color` where a rule for `CHECKED`
-    ///   states it, the checked button text the table of homes keeps for both
-    ///   (`button.checked_text_color`).
+    ///   `DISABLED` states it, else, where the toolbar states the fill, in
+    ///   `button.label(CHECKED).color` where a rule for `CHECKED` states it, the checked button
+    ///   text the table of homes keeps for both (`button.checked_text_color`); with no fill
+    ///   stated both are the scope's selection colours, never that text on another part's fill.
     ///
     /// Each fill or corners the theme states in a form egui cannot draw is read as unstated and
     /// noted in `unmapped` ([`reads::fill`], [`reads::corners`]). The icon's colour is the
@@ -1332,7 +1333,8 @@ impl Look {
             if state.contains(WidgetState::DISABLED) && off.from_state.contains(TextStated::COLOR) {
                 reads::text_color_of(&off)
             } else {
-                reads::state_text_color_of(&r.button.label(held))
+                // over the toolbar's own fill alone: on egui's selection colour, its text
+                fill.and_then(|_| reads::state_text_color_of(&r.button.label(held)))
             }
         });
         let (stroke_color, stroke_width) =

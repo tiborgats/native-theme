@@ -87,6 +87,116 @@ fn the_busy_bars_uv_at_0_a_quarter_and_a_whole_period() -> TestResult {
     Ok(())
 }
 
+/// Over every preset that states no stripes, light and dark, moving and still, the busy bar shows
+/// a fill as wide as itself, square corners too (material-3), where egui's own at 0 is only its
+/// two rounded ends, of a square bar nothing.
+#[test]
+fn a_busy_bar_without_stripes_is_filled_whole() -> TestResult {
+    let (mut square, mut wrong) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for motion in [MotionPreference::Full, MotionPreference::Reduced] {
+                let theme = NtTheme::preset(preset);
+                let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_motion(motion)));
+                ctx.set_theme(scheme);
+                let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+                let r = atlas.resolved(&ctx).ok_or("no theme")?;
+                if r.progress_bar.indeterminate_stripes.is_some() {
+                    continue;
+                }
+                let track = r.progress_bar.track(WidgetState::NONE);
+                if native_theme_egui::radius_of(&track).unwrap_or_default() == 0.0 {
+                    square.push(preset);
+                }
+                let groove = native_theme_egui::fill_of(&track, "the groove")?;
+                let _ = response(&ctx, at(0.0), busy);
+                let (out, bar) = response(&ctx, at(0.1), busy);
+                let filled = rects(&out).into_iter().any(|shape| {
+                    shape.fill.a() > 0
+                        && Some(shape.fill) != groove
+                        && (shape.rect.width() - bar.rect.width()).abs() < 1.0
+                        && shape.rect.height() > 0.5
+                });
+                if !filled {
+                    let drawn = rects(&out);
+                    wrong.push(format!("{preset:?} {scheme:?} {motion:?}: {drawn:?}"));
+                }
+            }
+        }
+    }
+    assert!(square.contains(&Preset::Material3), "the case: {square:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A disabled bar whose theme dims by an opacity is faded as one: its groove and its fill are the
+/// enabled bar's as seen on the window, or on the colour [`ProgressBar::backdrop`] names, each
+/// once at that opacity, the groove not showing through the fill; with a value and busy, over
+/// every preset, light and dark, disabled in the `Ui`.
+#[test]
+fn a_disabled_bar_is_faded_as_one() -> TestResult {
+    use super::pixels::{Picture, apart};
+    let (mut faded, mut wrong) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let theme = NtTheme::preset(preset);
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let window = crate::reads::window_background(r).ok_or("no background")?;
+            let named = egui::Color32::from_rgb(0x60, 0x30, 0x90); // a datum, not a theme value
+            for (value, backdrop) in [
+                (Some(0.5), None),
+                (None, None),
+                (Some(0.5), Some(named)),
+                (None, Some(named)),
+            ] {
+                let ground = backdrop.unwrap_or(window);
+                // the colours in the middle of the bar's first and last quarter, and the fade
+                let read = |off: bool| {
+                    let mut alpha = 1.0;
+                    let mut show = |ui: &mut egui::Ui| {
+                        if off {
+                            ui.disable();
+                            alpha = ui.visuals().disabled_alpha();
+                        }
+                        let bar = value.map_or_else(ProgressBar::busy, ProgressBar::new);
+                        let bar = bar.desired_width(WIDTH);
+                        ui.add(match backdrop {
+                            Some(backdrop) => bar.backdrop(backdrop),
+                            None => bar,
+                        })
+                    };
+                    let _ = response(&ctx, at(0.0), &mut show);
+                    let (out, bar) = response(&ctx, at(0.0), &mut show);
+                    let picture = Picture::of(&ctx, out.shapes);
+                    let (y, w) = (bar.rect.center().y, bar.rect.width());
+                    let seen = [0.25, 0.75]
+                        .map(|x| picture.at(ground, egui::pos2(bar.rect.left() + x * w, y)));
+                    (seen, alpha)
+                };
+                let (on, _) = read(false);
+                let (off, alpha) = read(true);
+                if alpha >= 1.0 {
+                    continue;
+                }
+                faded += 1;
+                for (off, on) in off.iter().zip(on) {
+                    let want = ground.lerp_to_gamma(on, alpha);
+                    if apart(*off, want) > 2 {
+                        let case = format!("{preset:?} {scheme:?} {value:?} on {ground:?}");
+                        wrong.push(format!("{case}: {off:?}, not {want:?}, enabled {on:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faded > 0, "no preset dims by an opacity");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// From right to left (`context.direction`) the bands move the other way: at a quarter period
 /// the left edge is at +0.25.
 #[test]

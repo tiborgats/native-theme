@@ -1865,11 +1865,11 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
         // Hovered and pressed, no outline: the filled tonal button has no outline token in any
         // state (_md-comp-filled-tonal-button.scss, its tokens :37-99).
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.button_hover), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.button_pressed), PartProp::Stroke(Stroke::None)],
         )
         // Checked, the selected tonal toggle, after the HOVER and PRESSED rules so that its own
@@ -1881,11 +1881,13 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
         // pixels unmeasured (U70; `docs/facts/material/state-models.toml` and `button.toml`,
         // their headers, on `v0.8.0-rc1` at `78ee0efd`).
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
             [fill(c.button_checked_hover)],
         )
         .rule(
-            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
             [fill(c.secondary)],
         )
         .rule(primary(), [fill(roles.accent.fill)])
@@ -1905,11 +1907,11 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
             [fill(TRANSPARENT), PartProp::Stroke(Stroke::None)],
         )
         .rule(
-            flat(WidgetState::HOVER),
+            flat(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.primary.mul_alpha(HOVER_STATE_LAYER_OPACITY))],
         )
         .rule(
-            flat(WidgetState::PRESSED),
+            flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.primary.mul_alpha(PRESSED_STATE_LAYER_OPACITY))],
         )
         .rule(
@@ -1929,8 +1931,8 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
     ))
     .rules(
         [
-            RuleSelector::on(WidgetState::HOVER),
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(c.on_secondary_container)],
     )
@@ -1950,8 +1952,8 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
     .rules(
         [
             flat(WidgetState::NONE),
-            flat(WidgetState::HOVER),
-            flat(WidgetState::PRESSED),
+            flat(WidgetState::HOVER).except(WidgetState::DISABLED),
+            flat(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(c.primary)],
     )
@@ -1978,19 +1980,16 @@ fn button(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Butt
 /// outline at its own width, no shadow; under the pointer the hover layer;
 /// checked, the accent's fill (0.7.2: `checkbox.checked_background` is
 /// `defaults.accent_color` where unstated) in its own outline colour; disabled,
-/// the disabled fill, checked or not. Where `checkbox`, the check box's own
-/// unchecked states (the radio button's tokens are not read): hovered and
-/// pressed the outline in on-surface (unselected-hover-outline-color,
+/// the disabled fill, checked or not. Unchecked, hovered and pressed the
+/// outline in on-surface (unselected-hover-outline-color,
 /// unselected-pressed-outline-color, `_md-comp-checkbox.scss:111-112`,
-/// `:121-122`), pressed the pressed state layer, primary at the pressed
-/// opacity (unselected-pressed-state-layer-color, `:124-127`), laid where the
-/// hover layer is.
-fn indicator(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    size: f32,
-    checkbox: bool,
-) -> RuleBuilder<PartStyle, PartProp> {
+/// `:121-122`; the radio's unselected-hover-icon-color and
+/// unselected-pressed-icon-color, `_md-comp-radio-button.scss:57`,
+/// `:64-65`), pressed the pressed state layer, primary at the pressed
+/// opacity (unselected-pressed-state-layer-color,
+/// `_md-comp-checkbox.scss:124-127`, `_md-comp-radio-button.scss:66-69`), laid
+/// where the hover layer is.
+fn indicator(c: &SchemeColors, roles: &ColorRoles, size: f32) -> RuleBuilder<PartStyle, PartProp> {
     let outline = stroke(CHECKBOX_BORDER_WIDTH, c.on_surface);
     RuleBuilder::new(PartStyle::default())
         .base([
@@ -2001,13 +2000,12 @@ fn indicator(
             PartProp::MinSize([Some(size); 2]),
             PartProp::MaxSize([Some(size); 2]),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
-        .rules(
-            checkbox.then(|| RuleSelector::on(WidgetState::HOVER)),
-            [outline.clone()],
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer), outline.clone()],
         )
-        .rules(
-            checkbox.then(|| RuleSelector::on(WidgetState::PRESSED)),
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [
                 fill(c.primary.mul_alpha(PRESSED_STATE_LAYER_OPACITY)),
                 outline,
@@ -2049,8 +2047,8 @@ fn check_label(typography: &Typography) -> RuleSet<TextStyle, TextProp> {
 /// (platform-facts.md (§2.1.1) `size`, `weight`).
 fn switch_label(typography: &Typography) -> RuleSet<TextStyle, TextProp> {
     let same = [
-        RuleSelector::on(WidgetState::HOVER),
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         RuleSelector::on(WidgetState::CHECKED),
     ];
     RuleBuilder::new(label(&typography.body, None))
@@ -2080,8 +2078,8 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [IconProp::Color(roles.accent.foreground)],
         )
@@ -2094,7 +2092,7 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
         .build();
     CheckboxWidget::new(
         WidgetOrigin::Native,
-        indicator(c, roles, CHECKBOX_INDICATOR_SIZE, true)
+        indicator(c, roles, CHECKBOX_INDICATOR_SIZE)
             .base([corners(CHECKBOX_CORNER_RADIUS)])
             // Checked, no outline, enabled or disabled: selected-outline-width and
             // selected-disabled-container-outline-width 0 (_md-comp-checkbox.scss:80, :48-49,
@@ -2136,19 +2134,28 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
     // overlapping, so each at alpha 0.38; disabled and unchecked the same,
     // disabled-unselected-icon-color on-surface at disabled-unselected-icon-opacity 0.38
     // (_radio.scss:163-166; _md-comp-radio-button.scss:30-33), so the ring takes it on any
-    // disabled radio. Nothing fills the space between them in any state.
+    // disabled radio. Nothing fills the space between them in any state. Checked, hovered and
+    // pressed, both as at rest: selected-hover-icon-color and selected-pressed-icon-color = primary
+    // (_md-comp-radio-button.scss:40, :46), the ring's by [`indicator`]'s checked outline.
     let dot = RuleBuilder::new(PartStyle::default())
         .base([
             fill(roles.accent.fill),
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
         ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            ],
+            [fill(roles.accent.fill)],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.disabled_content)],
         )
         .build();
-    let indicator = indicator(c, roles, RADIO_INDICATOR_SIZE, false)
+    let indicator = indicator(c, roles, RADIO_INDICATOR_SIZE)
         .rules(
             [
                 RuleSelector::on(WidgetState::CHECKED),
@@ -2206,9 +2213,12 @@ fn list(
     // Pressed, the pressed state layer: list-item-pressed-state-layer-color on-surface at the
     // pressed opacity (_md-comp-list.scss:186-189).
     let highlight = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.on_surface.mul_alpha(PRESSED_STATE_LAYER_OPACITY))],
         )
         .rule(
@@ -2221,7 +2231,7 @@ fn list(
     // the rules of the states that replace it.
     let item_label = RuleBuilder::new(label(&typography.body, None))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(typography.body.color)],
         )
         .rule(
@@ -2294,9 +2304,12 @@ fn scrollbar(c: &SchemeColors, roles: &ColorRoles) -> ScrollbarWidget {
         RuleBuilder::new(PartStyle::default()).base(roles.window.foreground_muted.map(fill)),
         SCROLLBAR_THUMB_WIDTH,
     )
-    .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.outline)])
     .rule(
-        RuleSelector::on(WidgetState::PRESSED),
+        RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+        [fill(c.outline)],
+    )
+    .rule(
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [fill(c.scrollbar_thumb_pressed)],
     )
     .build();
@@ -2414,8 +2427,8 @@ fn input(
         // that presses hovers (hover-outline-color = on-surface, _md-comp-outlined-text-field.scss:87-88)
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [stroke(layout.border_width, c.on_surface)],
         )
@@ -2433,8 +2446,8 @@ fn input(
     ))
     .rules(
         [
-            RuleSelector::on(WidgetState::HOVER),
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(c.on_surface)],
     )
@@ -2466,7 +2479,7 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(TRANSPARENT)])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.link_hover_layer)],
         )
         .build();
@@ -2479,11 +2492,11 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
         // `link.hover_text_color`: 0.7.2 material-3.toml (uncited), the rest colour, stated for
         // `HOVER` (spec §2, `from_state`), before the rules of the states that replace it.
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(roles.link)],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(c.link_pressed)],
         )
         .rule(
@@ -2528,8 +2541,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
         // material-web cbd34a8); its pressed state layer is drawn around the handle (:93-96).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.primary)],
         )
@@ -2595,14 +2608,17 @@ fn splitter(c: &SchemeColors, roles: &ColorRoles) -> SplitterWidget {
     let handle = RuleBuilder::new(PartStyle::default())
         .base(roles.window.border.map(fill))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(roles.accent.fill)],
         )
         // Pressed, on-surface: the drag handle's pressed.color (latest/sass/_md-comp-drag-handle
         // .scss:47-48 at material-web cbd34a8; v0_192 has no drag handle, platform-facts.md
         // (§2.17)). Its pressed size, 12 × 52 (rest 4 × 48, :29-32), and corner-medium shape
         // are not stated: the handle's part is the divider's.
-        .rule(RuleSelector::on(WidgetState::PRESSED), [fill(c.on_surface)])
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [fill(c.on_surface)],
+        )
         .build();
     SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
 }
@@ -2637,14 +2653,17 @@ fn menu(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> MenuWi
             padding_sides(MENU_ITEM_PADDING_HORIZONTAL),
             PartProp::MaxSize([None, Some(MENU_ROW_HEIGHT)]),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
         .build();
     // `menu.hover_text_color`: platform-facts.md (§2.6), list-item-hover-label-text-color =
     // on-surface, the rest colour, stated for `HOVER` (spec §2, `from_state`), before the disabled
     // rule.
     let item_label = RuleBuilder::new(weighted(label(&typography.body, None), MENU_FONT_WEIGHT))
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(typography.body.color)],
         )
         .rule(
@@ -2711,16 +2730,23 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
         // material-web cbd34a8); platform-facts.md (§2.11) `border.line_width` 0.
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+                    .except(WidgetState::SELECTED),
             ],
             [PartProp::Stroke(Stroke::None)],
         )
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
         // Pressed, inactive-pressed-state-layer-color primary at the pressed opacity
         // (_md-comp-primary-navigation-tab.scss:63-66).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.primary.mul_alpha(PRESSED_STATE_LAYER_OPACITY))],
         )
         .rule(
@@ -2736,8 +2762,8 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TabWidg
     ))
     .rules(
         [
-            RuleSelector::on(WidgetState::HOVER),
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(c.on_surface)],
     )
@@ -2806,8 +2832,8 @@ fn toolbar(roles: &ColorRoles, typography: &Typography, units: FontUnits) -> Too
         ))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(typography.body.color)],
         )
@@ -2862,9 +2888,12 @@ fn sidebar(
     // Pressed, inactive-pressed-state-layer-color on-secondary-container at the pressed opacity
     // (_md-comp-navigation-drawer.scss:111-112, :160-161).
     let item = RuleBuilder::new(PartStyle::default())
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(
                 c.on_secondary_container
                     .mul_alpha(PRESSED_STATE_LAYER_OPACITY),
@@ -2884,8 +2913,8 @@ fn sidebar(
     ))
     .rules(
         [
-            RuleSelector::on(WidgetState::HOVER),
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(c.on_surface)],
     )
@@ -2959,8 +2988,8 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         // same, unselected-pressed-track-color = unselected-track-color (:131-132, :135-136).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.surface_container_highest)],
         )
@@ -3115,8 +3144,8 @@ fn combo_box(
         // its outline and which has no pressed rule (field/internal/_outlined-field.scss:247-257).
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             roles
                 .window
@@ -3136,8 +3165,8 @@ fn combo_box(
     ))
     .rules(
         [
-            RuleSelector::on(WidgetState::HOVER),
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         ],
         [TextProp::Color(typography.body.color)],
     )
@@ -3197,18 +3226,25 @@ fn segmented_control(
                 .into_iter()
                 .flat_map(|_| {
                     [
-                        RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
+                        RuleSelector::on(WidgetState::HOVER)
+                            .except(WidgetState::DISABLED)
+                            .except(WidgetState::SELECTED),
+                        RuleSelector::on(WidgetState::PRESSED)
+                            .except(WidgetState::DISABLED)
+                            .except(WidgetState::SELECTED),
                     ]
                 }),
             border(roles, layout.border_width),
         )
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
         // Pressed, unselected-pressed-state-layer-color on-surface
         // (_md-comp-outlined-segmented-button.scss:109-110) at its pressed-state-layer-opacity,
         // the focus opacity 0.12 (:67-68).
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.on_surface.mul_alpha(PRESSED_STATE_LAYER_OPACITY))],
         )
         .rule(
@@ -3222,8 +3258,8 @@ fn segmented_control(
     let label = RuleBuilder::new(weighted(label(&typography.body, None), SEGMENT_FONT_WEIGHT))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(typography.body.color)],
         )
@@ -3289,17 +3325,20 @@ fn expander(
         .build();
     let header = RuleBuilder::new(PartStyle::default())
         .base([PartProp::MinSize([None, Some(EXPANDER_HEADER_HEIGHT)])])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.on_surface.mul_alpha(PRESSED_STATE_LAYER_OPACITY))],
         )
         .build();
     let title = RuleBuilder::new(label(&typography.body, None))
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [TextProp::Color(typography.body.color)],
         )

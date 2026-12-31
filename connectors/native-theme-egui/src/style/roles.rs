@@ -928,14 +928,14 @@ fn slider(
     );
     if sl.radius.is_none_or(|(r, _)| !r.is_finite()) {
         // the rail's radius unstated, or not finite (`derived::slider_rail_radius` then keeps
-        // the sink's value): egui's own, not the base style's button corners (§6.8)
-        s.visuals.widgets.inactive.corner_radius = cx
-            .scheme
-            .default_style()
-            .visuals
-            .widgets
-            .inactive
-            .corner_radius;
+        // the sink's value): egui's own, not the base style's button corners (§6.8); in every
+        // state, as egui draws the box of the slider's number in the state's
+        let own = cx.scheme.default_style().visuals.widgets;
+        let w = &mut s.visuals.widgets;
+        w.inactive.corner_radius = own.inactive.corner_radius;
+        w.hovered.corner_radius = own.hovered.corner_radius;
+        w.active.corner_radius = own.active.corner_radius;
+        w.open.corner_radius = own.open.corner_radius;
     }
     set_opacity(s, sl.disabled_opacity, own, notes);
 }
@@ -3029,16 +3029,18 @@ mod tests {
             // the rail's radius unstated: egui's own, not the base's button corners; stated,
             // `derived`'s (D4)
             if crate::radius_of(&sl.track(S::NONE)).is_none() {
+                let own = scheme.default_style().visuals.widgets;
                 assert_eq!(
-                    w.inactive.corner_radius,
-                    scheme
-                        .default_style()
-                        .visuals
-                        .widgets
-                        .inactive
-                        .corner_radius,
+                    w.inactive.corner_radius, own.inactive.corner_radius,
                     "{at}: egui's own rail radius"
                 );
+                // the box of the number keeps its shape under the pointer, pressed and typed in
+                for (state, entry) in [("hovered", w.hovered), ("active", w.active)] {
+                    assert_eq!(
+                        entry.corner_radius, w.inactive.corner_radius,
+                        "{at}: {state}"
+                    );
+                }
             }
             assert_eq!(
                 c.visuals.disabled_alpha,

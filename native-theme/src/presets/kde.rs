@@ -11996,7 +11996,7 @@ fn window(
             lit_kinds
                 .into_iter()
                 .filter(|_| foreground.is_some())
-                .map(|kind| on(WidgetState::HOVER, kind)),
+                .map(|kind| on(WidgetState::HOVER, kind).except(WidgetState::DISABLED)),
             foreground
                 .map(|fg| [fill(fg), pill.clone()])
                 .into_iter()
@@ -12006,7 +12006,7 @@ fn window(
             lit_kinds
                 .into_iter()
                 .filter(|_| foreground.is_some())
-                .map(|kind| on(WidgetState::PRESSED, kind)),
+                .map(|kind| on(WidgetState::PRESSED, kind).except(WidgetState::DISABLED)),
             foreground
                 .map(|fg| {
                     [
@@ -12018,14 +12018,18 @@ fn window(
                 .flatten(),
         )
         .rules(
-            close_colors.map(|_| on(WidgetState::HOVER, CaptionButtonKind::Close)),
+            close_colors.map(|_| {
+                on(WidgetState::HOVER, CaptionButtonKind::Close).except(WidgetState::DISABLED)
+            }),
             close_colors
                 .map(|(hover, _)| [fill(hover), pill.clone()])
                 .into_iter()
                 .flatten(),
         )
         .rules(
-            close_colors.map(|_| on(WidgetState::PRESSED, CaptionButtonKind::Close)),
+            close_colors.map(|_| {
+                on(WidgetState::PRESSED, CaptionButtonKind::Close).except(WidgetState::DISABLED)
+            }),
             close_colors
                 .map(|(_, pressed)| [fill(pressed), pill.clone()])
                 .into_iter()
@@ -12093,7 +12097,10 @@ fn window(
             button_kinds
                 .into_iter()
                 .filter(|&kind| lit_glyph(kind) && title_bar_fill.is_some())
-                .flat_map(|kind| [on(WidgetState::HOVER, kind), on(WidgetState::PRESSED, kind)]),
+                .flat_map(|kind| {
+                    [WidgetState::HOVER, WidgetState::PRESSED]
+                        .map(|state| on(state, kind).except(WidgetState::DISABLED))
+                }),
             title_bar_fill.map(IconProp::Color),
         )
         .build();
@@ -14997,7 +15004,8 @@ fn segmented_control(
     let first_is_left = direction == Direction::Ltr;
     let highlighted = [
         RuleSelector::on(WidgetState::HOVER),
-        RuleSelector::on(WidgetState::PRESSED),
+        // a disabled one answers the pointer over it alone (kde-more.md K223)
+        RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         RuleSelector::on(WidgetState::SELECTED),
         RuleSelector::on(WidgetState::FOCUS_VISIBLE),
     ];
@@ -15207,8 +15215,8 @@ fn expander(
         ])
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(EXPANDER_HEADER_HOVER_BACKGROUND)],
         )

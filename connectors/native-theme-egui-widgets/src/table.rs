@@ -382,7 +382,10 @@ impl<'a> Table<'a> {
     /// given, the view holds it while a widget inside the frame (a cell of a table that senses
     /// clicks among them, which takes it when pressed) has egui's focus in an active window, as
     /// the last pass laid it, and a press on its header or its scroll bar gives it the focus;
-    /// where given, that is the application's to do too.
+    /// where given, that is the application's to do too. Where not given and the theme states no
+    /// `list.interaction`, a click gives the view no focus (egui's own model), so its rows are
+    /// `UNFOCUSED_VIEW`'s only where egui knows the focus elsewhere: in an inactive window, while
+    /// a widget outside the frame holds it, or in a disabled view, which can hold none.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = Some(focused);
         self
@@ -816,6 +819,8 @@ struct OnRow {
     held: bool,
     /// Whether a press on a disabled row of an enabled view came.
     dead_pressed: bool,
+    /// Whether the pointer is in the row's room, the one its presses are tested against.
+    over: bool,
 }
 
 /// Whether a press under egui's own model came before every release of the pass: a press and
@@ -1507,15 +1512,23 @@ fn show_themed<R>(
     } else if focused {
         state = state.union(WidgetState::FOCUSED);
     }
-    if before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
-        state = state.union(WidgetState::HOVER);
-    }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
         return add(given.builder(ui, None), &look);
     };
     // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
     let qt = qt_item_view(r);
+    // a disabled view takes the pointer's look under Qt's model alone, as its rows ([`Rows::lay`])
+    if (qt || ui.is_enabled()) && before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
+        state = state.union(WidgetState::HOVER);
+    }
+    // a click gives a press-only view no focus, so its rows stand in a focused view's look while
+    // no widget of the active window holds egui's
+    let rows_focused = focused
+        || !qt
+            && own_focus
+            && ui.input(|i| i.focused)
+            && ui.memory(egui::Memory::focused).is_none();
     // the current item (kde-more.md K271), kept from pass to pass: the keys move it while a
     // cell of the body or the view's own stop holds egui's focus, a widget inside a cell keeping
     // its own keys; none under egui's own model
@@ -1771,7 +1784,12 @@ fn show_themed<R>(
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);
-    let container = |state| r.list.container(query(state, false));
+    let variant = if given.list {
+        ListVariant::Plain
+    } else {
+        ListVariant::Table
+    };
+    let container = |state| r.list.container(query_of(variant, state, false));
     let part = container(state);
     let (mut painted, inner) = frame_of(&part);
     let parts = (&container(WidgetState::NONE), &part);
@@ -1801,6 +1819,9 @@ fn show_themed<R>(
     let shown = frame.show(ui, |ui| {
         if !ui.is_enabled() {
             disabled(ui.visuals_mut(), r);
+        }
+        if given.list {
+            plain_list(ui.visuals_mut(), r);
         }
         let own = ui.visuals().clone();
         let table = &mut ui.visuals_mut().table;
@@ -1987,14 +2008,21 @@ fn show_themed<R>(
             title_strokes: RefCell::new(Vec::new()),
             themed: Some(Themed::of(ui, id, atlas, r, given.sort_indicator)),
             fade: given.fade,
-            row_height: row_height(ui, r),
+            variant,
+            row_height: row_height(ui, r, variant),
             header_height: header.0,
             header_overrun: header.1,
             caller: (own.widgets.hovered.fg_stroke, own.widgets.active.fg_stroke),
-            own_fills: (own.table_hovered_row_fill(), own.table_selected_row_fill()),
+            // the scope's two of a table are the theme's own table rows'; a list's are egui's
+            own_fills: if given.list {
+                (own.widgets.hovered.weak_bg_fill, own.selection.bg_fill)
+            } else {
+                (own.table_hovered_row_fill(), own.table_selected_row_fill())
+            },
             stripe: own.table_stripe_fill(),
             striped: striped.unwrap_or(own.table_striped()),
             focused,
+            rows_focused,
             selected_before,
             selected: Cell::new(false),
             header: Cell::new(None),
@@ -2165,9 +2193,10 @@ fn show_themed<R>(
                 // line at the last column's far edge as on every column's (each column's right
                 // edge, from right to left its left edge), across the rows only, as Breeze's
                 // (kde-more.md K256); unstated, egui_extras' own: only those between two columns.
-                // Where the columns end at the view's edge, the frame's inside or the vertical
-                // bar, no room is left for it beyond them: it lies on the last column's own last
-                // pixels, inside the view, as each of Breeze's lies in its column
+                // Where the columns end at the view's edge, the frame's inside, the table's own
+                // edge or the vertical bar, no room is left for it beyond them: it lies on the last
+                // column's own last pixels, inside the view, as each of Breeze's lies in its
+                // column
                 let half = 0.5 * column.width;
                 let far = if rtl {
                     let end = laid.left;
@@ -2179,7 +2208,10 @@ fn show_themed<R>(
                     }
                 } else {
                     let end = laid.left + laid.span(column.width);
-                    let edge = inside.right() - look.bar.get();
+                    // the table's own right edge, short of the frame's inside where nothing
+                    // stands beyond its columns: the frame ends there
+                    let table = laid_out.response.rect.right();
+                    let edge = inside.right().min(table) - look.bar.get();
                     let shown = end - laid.end_out;
                     let fills = shown <= edge + 0.5 && shown + column.width > edge;
                     if fills { edge - half } else { end + half }
@@ -2189,6 +2221,7 @@ fn show_themed<R>(
                 // column line; where the table keeps the widths itself its own handle stands on
                 // it
                 let far_line = r.list.grid_line_after_last_column == Some(true)
+                    && !given.list
                     && !laid.widths.is_empty()
                     && bottom > laid.top
                     && (rtl || !sizes.last_resizes(laid.widths.len()));
@@ -3207,10 +3240,27 @@ fn corners(
 
 /// The query of a table's part in `state`, of an `alternate` row or not.
 fn query(state: WidgetState, alternate: bool) -> ListQuery {
-    ListQuery::new(state).variant(ListKind {
-        variant: ListVariant::Table,
-        alternate,
-    })
+    query_of(ListVariant::Table, state, alternate)
+}
+
+/// The query of a part of a view of `variant` in `state`, of an `alternate` row or not.
+fn query_of(variant: ListVariant, state: WidgetState, alternate: bool) -> ListQuery {
+    ListQuery::new(state).variant(ListKind { variant, alternate })
+}
+
+/// The visuals of a plain list in the scope's `visuals`, which the connector writes for a table:
+/// no grid, whose lines are a table's, and `list.row(NONE)`'s padding of a plain list's row as
+/// the cells' margin, egui's own where unstated.
+fn plain_list(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
+    let row = r
+        .list
+        .row(query_of(ListVariant::Plain, WidgetState::NONE, false));
+    let padding = native_theme_egui::padding_of(&row).map(|v| v.and_then(scope::length));
+    let table = &mut visuals.table;
+    table.cell_margin = to_margin(egui::style::TableStyle::default().cell_margin, padding);
+    table.row_stroke = egui::Stroke::NONE;
+    table.column_stroke = egui::Stroke::NONE;
+    table.resize_stroke = Some(egui::Stroke::NONE);
 }
 
 /// The width of the line between two column titles, `list.header_separator(NONE).min_size[0]`
@@ -3304,8 +3354,8 @@ impl MenuAnchor {
 }
 
 /// [`Look::row_height`] in the table's scope `ui`.
-fn row_height(ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
-    let q = query(WidgetState::NONE, false);
+fn row_height(ui: &egui::Ui, r: &ResolvedTheme, variant: ListVariant) -> f32 {
+    let q = query_of(variant, WidgetState::NONE, false);
     let rule = ui.visuals().table.row_stroke.width;
     inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), rule).0
 }
@@ -3336,6 +3386,8 @@ struct Themed {
     margin: egui::Margin,
     /// The scope's text colour, a title's where the theme states none.
     text: egui::Color32,
+    /// What the scope fades a disabled view by (`Visuals::disabled_alpha`).
+    disabled_alpha: f32,
     font: egui::FontId,
     /// The title of a section that holds a selected cell: `font`'s size in the face of
     /// `list.header_label(SELECTED)` (kde-more.md K248: bold), which a title's width is measured
@@ -3344,12 +3396,12 @@ struct Themed {
     /// The line between two titles ([`title_line`]); `None` where not a length.
     separator: Option<f32>,
     arrow: marks::Arrow,
-    /// The arrow's box, `list.sort_arrow(NONE)`'s size where stated (kde-more.md K817: 10).
-    arrow_size: Option<f32>,
-    /// The arrow's box where the sort arrow states no size: egui's own icon,
-    /// `spacing.icon_width` (egui-0.38.0 `src/style.rs`, `Spacing::icon_width`, the size egui's
-    /// collapsing and combo box arrows are drawn in).
-    icon_width: f32,
+    /// The arrow's box: `list.sort_arrow(NONE)`'s size where stated (kde-more.md K817: 10), else
+    /// the title's text's.
+    arrow_size: f32,
+    /// The room before the arrow: `list.sort_arrow_gap`, else `layout.widget_gap`, else the
+    /// scope's `spacing.icon_spacing`.
+    arrow_gap: f32,
     /// A line's pen where the sort arrow states none (K42, K817: 1.001 where stated): the
     /// scope's own.
     pen: f32,
@@ -3376,7 +3428,8 @@ impl Themed {
             .list_header_font(ui.ctx().theme())
             .unwrap_or_else(|_| egui::TextStyle::Body.resolve(ui.style()));
         let selected = r.list.header_label(query(WidgetState::SELECTED, false));
-        let selected_font = egui::FontId::new(font.size, atlas.font_family(&selected));
+        let font_size = font.size;
+        let selected_font = egui::FontId::new(font_size, atlas.font_family(&selected));
         Self {
             id,
             atlas: atlas.clone(),
@@ -3384,6 +3437,7 @@ impl Themed {
             painter: ui.painter().clone(),
             margin: v.table.cell_margin,
             text: v.text_color(),
+            disabled_alpha: v.disabled_alpha(),
             font,
             selected_font,
             separator: title_line(r),
@@ -3392,8 +3446,13 @@ impl Themed {
                 .stated
                 .contains(IconStated::SIZE)
                 .then_some(sort.size)
-                .and_then(scope::length),
-            icon_width: ui.spacing().icon_width,
+                .and_then(scope::length)
+                .unwrap_or(font_size),
+            arrow_gap: [r.list.sort_arrow_gap, r.layout.widget_gap]
+                .into_iter()
+                .flatten()
+                .find_map(scope::length)
+                .unwrap_or(ui.spacing().icon_spacing),
             pen: v.widgets.inactive.fg_stroke.width,
             header_line: v.table.header_stroke.width,
             header_fill: v.table.header_fill,
@@ -3440,6 +3499,9 @@ pub struct Look {
     /// The fade of a disabled calling `Ui` ([`fade::outer_fade`]), which a row's label with a
     /// disabled colour of its own does not take ([`Rows::lift_label`]).
     fade: Option<(f32, f32)>,
+    /// Which view's rows the theme is asked for: a list view's plain ones ([`Table::list_view`]),
+    /// else a table's.
+    variant: ListVariant,
     row_height: f32,
     header_height: f32,
     header_overrun: f32,
@@ -3451,6 +3513,8 @@ pub struct Look {
     stripe: egui::Color32,
     striped: bool,
     focused: bool,
+    /// Whether the rows are drawn as a focused view's, else `UNFOCUSED_VIEW` ([`Table::focused`]).
+    rows_focused: bool,
     selected_before: bool,
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
@@ -3826,6 +3890,11 @@ impl Look {
         })
     }
 
+    /// The query of a row's part in `state`, an `alternate` one or not, of the view's variant.
+    fn query(&self, state: WidgetState, alternate: bool) -> ListQuery {
+        query_of(self.variant, state, alternate)
+    }
+
     /// egui's own look in `ui`: egui_extras' own fills and rows `interact_size.y` tall.
     fn egui(ui: &egui::Ui, striped: Option<bool>) -> Self {
         let v = ui.visuals();
@@ -3845,6 +3914,7 @@ impl Look {
             title_strokes: RefCell::new(Vec::new()),
             themed: None,
             fade: None,
+            variant: ListVariant::Table,
             row_height: own,
             header_height: own,
             header_overrun: 0.0,
@@ -3853,6 +3923,7 @@ impl Look {
             stripe: v.table_stripe_fill(),
             striped: striped.unwrap_or(v.table_striped()),
             focused: true,
+            rows_focused: true,
             selected_before: false,
             selected: Cell::new(false),
             header: Cell::new(None),
@@ -4363,12 +4434,12 @@ impl Look {
         let side = |v: Option<f32>, own: i8| {
             v.and_then(scope::length).unwrap_or(f32::from(own)) - f32::from(own)
         };
-        let width =
-            side(left, m.left) + size.x + arrow_room(r, themed, sorted) + side(right, m.right);
+        let width = side(left, m.left) + size.x + arrow_room(themed, sorted) + side(right, m.right);
         floored(width).max(0.0)
     }
 
-    /// A title in its own cell of the header `row`:`list.header_label`'s font and colour, in
+    /// A title in its own cell of the header `row`: `list.header_label`'s font and colour (in a
+    /// disabled view `native_theme_egui::disabled_label`'s), in
     /// `list.header_label(SELECTED)`'s face while the table's last pass showed a selected row,
     /// laid by `list.header`'s padding from the cell's outer edge on all four sides and aligned
     /// by `list.header_align` between them (at the leading side where unstated); a hovered,
@@ -4377,11 +4448,11 @@ impl Look {
     /// title before in `list.header_separator`'s fill, its `min_size[0]` wide, ending at its
     /// cell's leading edge, from the header's top to the line under it; with `sorted`,
     /// `marks.arrow` flush with the trailing padding, `list.sort_arrow_gap` from the title's
-    /// room, in `list.sort_arrow`'s size, pen and colour (egui's icon size, the scope's pen and
-    /// the title's colour where unstated): up for an ascending sort where `list.ascending_arrow_up` is
-    /// `Some(true)`, down where it is `Some(false)`, the descending one the other way, none
-    /// where unstated. The cell takes the room its content and padding need. Reported to
-    /// AccessKit as a column header with its sort.
+    /// room, in `list.sort_arrow`'s size, pen and colour (where unstated the crate's own
+    /// chevron, as large as the title's text, in its colour, `layout.widget_gap` from it): up for
+    /// an ascending sort, down where `list.ascending_arrow_up` is `Some(false)`, the descending
+    /// one the other way. The cell takes the room its content and padding need.
+    /// Reported to AccessKit as a column header with its sort.
     pub fn title(
         &self,
         row: &mut TableRow<'_, '_>,
@@ -4459,6 +4530,11 @@ impl Look {
         if let Some(mode) = self.mode.filter(|mode| !mode.rows())
             && pressed
             && response.contains_pointer()
+            // on the title itself, as the focus the press gives, not within egui's
+            // `interact_radius` of it
+            && response
+                .ctx
+                .rect_contains_pointer(response.layer_id, outer)
             && !self.on_resize_handle(&response.ctx, column)
             && self.rows_held.1 > 0
         {
@@ -4505,17 +4581,23 @@ impl Look {
     ) {
         self.header
             .set(Some(self.header.get().map_or(outer, |h| h.union(outer))));
+        // under the pointer and pressed on the title itself, not within egui's `interact_radius`
+        // of it, as a press chooses a column
+        let (ctx, layer) = (&response.ctx, response.layer_id);
         let mut state = WidgetState::NONE;
         let hovered = if response.enabled() {
             response.hovered()
         } else {
             state = WidgetState::DISABLED;
-            response.contains_pointer()
+            self.qt && response.contains_pointer()
         };
-        if hovered {
+        if hovered && ctx.rect_contains_pointer(layer, outer) {
             state = state.union(WidgetState::HOVER);
         }
-        if response.is_pointer_button_down_on() {
+        let origin = ctx.input(|i| i.pointer.press_origin());
+        if response.is_pointer_button_down_on()
+            && origin.is_some_and(|pos| contains_at(ctx, layer, outer, pos))
+        {
             state = state.union(WidgetState::PRESSED);
         }
         // a column-selecting table's selected column's own title (kde-more.md K1182)
@@ -4529,7 +4611,15 @@ impl Look {
         }
         let q = query(state, false);
         let part = r.list.header(q);
-        let colour = reads::text_color_of(&r.list.header_label(q)).unwrap_or(themed.text);
+        let label = native_theme_egui::disabled_label(
+            r,
+            state,
+            themed.disabled_alpha,
+            themed.header_fill,
+            |q| r.list.header(query(q.state, false).asking(q.asked)),
+            |q| r.list.header_label(query(q.state, false).asking(q.asked)),
+        );
+        let colour = reads::text_color_of(&label).unwrap_or(themed.text);
         // a section without a fill of its own state shows the header's under it
         let section = |state| {
             let part = r.list.header(query(state, false));
@@ -4554,15 +4644,11 @@ impl Look {
         // ([`Look::finish_titles`]), in shapes reserved here, over the header's fill
         self.titles.borrow_mut().push(Titled {
             // the section where it has a fill, the arrow where it is sorted, the label
-            slots: [
-                fill != egui::Color32::TRANSPARENT,
-                sorted.and_then(|s| turn_of(r, s)).is_some(),
-                true,
-            ]
-            .into_iter()
-            .filter(|&drawn| drawn)
-            .map(|_| themed.painter.add(egui::Shape::Noop))
-            .collect(),
+            slots: [fill != egui::Color32::TRANSPARENT, sorted.is_some(), true]
+                .into_iter()
+                .filter(|&drawn| drawn)
+                .map(|_| themed.painter.add(egui::Shape::Noop))
+                .collect(),
             outer,
             fill,
             under: under_side_line(&part) * themed.header_line,
@@ -4818,7 +4904,7 @@ impl Look {
                 outer.bottom() - side(bottom, m.bottom),
             ),
         );
-        let font = if self.selected_before {
+        let font = if q.state.contains(WidgetState::SELECTED) {
             themed.selected_font.clone()
         } else {
             themed.font.clone()
@@ -4829,16 +4915,13 @@ impl Look {
         let size = galley.size();
         let mut room = content.x_range();
         let mut over = Vec::new();
-        if let Some(turn) = title.sorted.and_then(|s| turn_of(r, s)) {
-            let side = themed.arrow_size.unwrap_or(themed.icon_width);
+        if let Some(turn) = title.sorted.map(|s| turn_of(r, s)) {
+            let side = themed.arrow_size;
             let arrow = egui::Rect::from_center_size(
                 egui::pos2(content.right() - 0.5 * side, content.center().y),
                 egui::Vec2::splat(side),
             );
-            room.max = arrow.left();
-            if let Some(gap) = r.list.sort_arrow_gap.and_then(scope::length) {
-                room.max -= gap;
-            }
+            room.max = arrow.left() - themed.arrow_gap;
             let pen = reads::icon(&r.list.sort_arrow(q)).unwrap_or(colour);
             let stroke = egui::Stroke::new(themed.pen, pen);
             over.push(themed.arrow.shape(&themed.ctx, arrow, turn, stroke));
@@ -4933,14 +5016,15 @@ impl Look {
         if !ui.is_enabled() {
             view = view.union(WidgetState::DISABLED);
         }
-        if !self.focused {
+        if !self.rows_focused {
             view = view.union(WidgetState::UNFOCUSED_VIEW);
         }
-        if !view.is_empty()
+        // the scope's is a table's focused view's
+        if (!view.is_empty() || self.variant == ListVariant::Plain)
             && let Some(r) = r
             && let Some(colour) = reads::text_color_of(
                 &r.list
-                    .item_label(query(WidgetState::SELECTED.union(view), false)),
+                    .item_label(self.query(WidgetState::SELECTED.union(view), false)),
             )
         {
             ui.visuals_mut().selection.stroke.color = colour;
@@ -5338,28 +5422,24 @@ const ROW_PIECES: usize = 4;
 /// The shapes of one piece of a body row's fills, and where they are cut ([`clip_box`]).
 type Piece = (Vec<egui::Shape>, Option<egui::Rect>);
 
-/// The room a sorted title's arrow takes before the trailing padding: its box and
-/// `list.sort_arrow_gap`; none without an arrow.
-fn arrow_room(r: &ResolvedTheme, themed: &Themed, sorted: Option<Sort>) -> f32 {
-    if sorted.and_then(|s| turn_of(r, s)).is_none() {
+/// The room a sorted title's arrow takes before the trailing padding: its box and the gap before
+/// it; none for a title not sorted.
+fn arrow_room(themed: &Themed, sorted: Option<Sort>) -> f32 {
+    if sorted.is_none() {
         return 0.0;
     }
-    let side = themed.arrow_size.unwrap_or(themed.icon_width);
-    match r.list.sort_arrow_gap.and_then(scope::length) {
-        Some(gap) => side + gap,
-        None => side,
-    }
+    themed.arrow_size + themed.arrow_gap
 }
 
-/// Which way a sorted title's arrow turns, in radians clockwise from pointing down; `None`
-/// where the theme states no `list.ascending_arrow_up`.
-fn turn_of(r: &ResolvedTheme, sort: Sort) -> Option<f32> {
-    let up = r.list.ascending_arrow_up?;
-    let up = match sort {
-        Sort::Ascending => up,
-        Sort::Descending => !up,
-    };
-    Some(if up { std::f32::consts::PI } else { 0.0 })
+/// Which way a sorted title's arrow turns, in radians clockwise from pointing down:
+/// `list.ascending_arrow_up`'s, else the crate's own, up for an ascending sort.
+fn turn_of(r: &ResolvedTheme, sort: Sort) -> f32 {
+    let ascending = sort == Sort::Ascending;
+    let up = r
+        .list
+        .ascending_arrow_up
+        .map_or(ascending, |up| up == ascending);
+    if up { std::f32::consts::PI } else { 0.0 }
 }
 
 /// A title's AccessKit node: a column header with its sort, disabled where its cell is.
@@ -5412,8 +5492,10 @@ impl Rows<'_> {
     /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
     /// `TableRow::index`, as Qt's views alternate, with a header or without); then
     /// `list.highlight` of its state, `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in
-    /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
-    /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone,
+    /// a view without the focus ([`Table::focused`]) and `DISABLED` in a disabled one, with its
+    /// margin, corners and line; `HOVER` under the pointer in a table that senses clicks, on the
+    /// row, which a click selects whole; where the theme states Qt's item view, in a disabled
+    /// table too, `HOVER` and `PRESSED` on the cell under the pointer alone,
     /// the rest of the row as at rest, as a table's in Breeze (kde-more.md K275 (1)), on a
     /// selected row too (K478: the cell asked `SELECTED` and `HOVER`; read in a focused view
     /// alone, a view without the focus asks `UNFOCUSED_VIEW` too, not measured); where the
@@ -5574,7 +5656,8 @@ impl Rows<'_> {
 
     /// A row that cannot be chosen in a view whose others can: [`Rows::row`] with its `list.row`
     /// and `list.highlight` `DISABLED`, `HOVER` too on the cell under the pointer (a press
-    /// counting as the hover), never selected, whatever the application holds selected
+    /// counting as the hover) where the theme states Qt's item view, elsewhere unchanged under
+    /// it as egui's own disabled widgets, never selected, whatever the application holds selected
     /// (kde-more.md K275 (1)); what `add` lays in its cells ([`DisabledRow::col`]) is disabled.
     /// Its response is not enabled and reports no click; a press on it gives an enabled view the
     /// focus and leaves the current item and the selection as they were (K274 (6), K276 (3)).
@@ -5593,11 +5676,11 @@ impl Rows<'_> {
         row: TableRow<'_, '_>,
         add: impl FnOnce(&mut DisabledRow<'_, '_, '_>),
     ) -> egui::Response {
-        let r = self.look.themed.as_ref().and_then(Themed::theme);
-        let text = r.and_then(|r| {
-            reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
-        });
         let look = self.look;
+        let r = look.themed.as_ref().and_then(Themed::theme);
+        let text = r.and_then(|r| {
+            reads::text_color_of(&r.list.item_label(look.query(WidgetState::DISABLED, false)))
+        });
         let mut response = self.lay(row, false, true, |row| {
             add(&mut DisabledRow { row, text, look });
         });
@@ -5629,11 +5712,12 @@ impl Rows<'_> {
         let mut state = WidgetState::DISABLED;
         if selected {
             state |= WidgetState::SELECTED;
-            if !self.look.focused {
+            if !self.look.rows_focused {
                 state |= WidgetState::UNFOCUSED_VIEW;
             }
         }
-        let label = fade::own_disabled_label(state, |q| r.list.item_label(query(q, false)));
+        let label =
+            fade::own_disabled_label(state, |q| r.list.item_label(self.look.query(q, false)));
         fade::lift(&self.painter, first, self.faded, label, &[]);
     }
 
@@ -5911,12 +5995,15 @@ impl Rows<'_> {
         if qt && (pressed || held) {
             self.look.row_pressed.set(true);
         }
-        // a disabled cell senses nothing, so egui finds none between two of them
-        let within = disabled
-            && response
-                .ctx
-                .rect_contains_pointer(response.layer_id, response.interact_rect);
-        let hovered = response.sense.interactive() && (response.contains_pointer() || within);
+        // under Qt's model the room a press is tested against (`Rows::step_row`), a disabled row's
+        // too, the one measured (kde-more.md K275 (1)); under egui's own egui's hit test, which
+        // tells a click too and takes a widget within its `interact_radius` of the pointer
+        let hovered = response.sense.interactive()
+            && if qt {
+                on.over
+            } else {
+                !disabled && response.contains_pointer()
+            };
         let mut state = WidgetState::NONE;
         if disabled {
             state = WidgetState::DISABLED;
@@ -5934,7 +6021,7 @@ impl Rows<'_> {
         }
         // a view without the focus draws its rows from the Inactive group, a hovered one too
         // (kde-more.md K310)
-        if !self.look.focused {
+        if !self.look.rows_focused {
             state = state.union(WidgetState::UNFOCUSED_VIEW);
         }
         let dead = disabled && !self.disabled;
@@ -6074,7 +6161,9 @@ impl Rows<'_> {
         let dead_pressed = if qt {
             on.dead_pressed
         } else {
-            dead && within && ctx.input(|i| i.pointer.any_pressed())
+            // a disabled cell senses nothing, so egui finds none between two of them
+            dead && ctx.rect_contains_pointer(layer, response.interact_rect)
+                && ctx.input(|i| i.pointer.any_pressed())
         };
         if dead_pressed {
             self.look.disabled_pressed.set(true);
@@ -6093,15 +6182,19 @@ impl Rows<'_> {
                 self.look.key_clicks.borrow_mut().push((response.id, ctrl));
             }
         }
-        // the hover on a row is its cell's under the pointer, the rest of the row as at rest, as
-        // a table's in Breeze, in a disabled row too (kde-more.md K275 (1)) and on a selected row
-        // (K478: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
+        // under Qt's model the hover and the press on a row are its cell's under the pointer, the
+        // rest of the row as at rest, as a table's in Breeze, in a disabled row too (kde-more.md
+        // K217, K275 (1)) and on a selected row (K478: the hovered cell in
+        // `Highlight.lighter(110)`, the row's other cells selected); under egui's own the row's,
+        // which a click selects whole, as a plain list's row is one item
+        let query = |state, alternate| self.look.query(state, alternate);
+        let by_cell = qt && self.look.variant == ListVariant::Table;
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let hovered_cell = pointer
-            .filter(|_| hovered)
+            .filter(|_| hovered && by_cell)
             .and_then(|at| nearest_cell(&cells, at.x));
-        let row_state = if hovered_cell.is_some() {
-            state.difference(WidgetState::HOVER)
+        let row_state = if by_cell {
+            state.difference(WidgetState::HOVER | WidgetState::PRESSED)
         } else {
             state
         };
@@ -6426,6 +6519,7 @@ impl Rows<'_> {
             }
         }
         on.held = held && !disabled;
+        on.over = ctx.input(|i| i.pointer.interact_pos()).is_some_and(in_room);
         on
     }
 

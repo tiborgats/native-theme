@@ -119,6 +119,15 @@ fn the_pressed_and_hovered_states_are_webkit_s() {
             at(accent.foreground)
         );
         assert_eq!(theme.checkbox.checkmark(hover).color, accent.foreground);
+        // the radio's dot in the check mark's colours (checkboxRadioIndicatorColor)
+        for (state, want) in [(pressed, at(accent.foreground)), (hover, accent.foreground)] {
+            let dot = theme.radio.dot(state);
+            assert!(
+                dot.from_state.contains(crate::style::PartStated::FILL),
+                "{state:?}"
+            );
+            assert_eq!(dot.fill, Paint::Solid(want), "{state:?}");
+        }
         assert_eq!(
             theme.combo_box.field(pressed).fill,
             Paint::Solid(at(c.secondary_fill))

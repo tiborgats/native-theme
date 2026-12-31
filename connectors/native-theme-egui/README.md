@@ -407,15 +407,16 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
-`default_button`, `flat_button`, `mixed_checkbox`, `toolbar_button_checked`,
+`default_button`, `flat_button`, `mixed_checkbox`, `mixed_checkbox_state`,
+`toolbar_button_checked`,
 `icon_size`, `tooltip_show_delay`, `selection_inactive_*`, `info_*`,
-`warning_text_color`, `disabled_text_color`, and part converters (`fill_of`,
+`warning_text_color`, `disabled_text_color`, `disabled_label`, and part converters (`fill_of`,
 `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of`, …, `None`
 where the theme states none). Text sizes are already scaled by
 `ThemeContext::text_scale`. `expander_icon` paints egui's own triangle in the
-theme's colour and size; a stock `CollapsingHeader` takes the theme's arrow
-(`marks.arrow`) through `CollapsingHeader::icon` and `native-theme-egui-widgets`'
-`marks::shape`.
+theme's colour at the header's state and in its size; a stock
+`CollapsingHeader` takes the theme's arrow (`marks.arrow`) through
+`CollapsingHeader::icon` and `native-theme-egui-widgets`' `marks::shape`.
 
 A stroke on some sides only, which no one `egui::Stroke` holds, is read side
 by side with `edge_strokes_of` and drawn with `paint_edges`, a line per side
@@ -985,7 +986,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   circle egui painted, and round the whole widget where it painted none (a
   button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
-  `Slider` is ringed whole, as it tells nobody where its handle is. A widget
+  `Slider` is ringed whole, as it tells nobody where its handle is, with the
+  corners of a widget in no scope. A widget
   of your own names its shape with `register_focus_shape`. An editable combo
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s

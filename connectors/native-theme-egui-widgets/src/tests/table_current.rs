@@ -5592,8 +5592,10 @@ fn a_row_inserted_during_a_hold_is_not_drawn_pressed() -> TestResult {
     for _ in 0..3 {
         window.pass(idle());
     }
-    assert_ne!(colour(&window), hovered, "row 5 drawn pressed");
+    let pressed = |window: &Window| window.pressed_look.borrow().clone();
+    assert_eq!(pressed(&window), [5], "row 5 drawn pressed");
     window.change(true, 0, 1);
+    assert_eq!(pressed(&window), [6], "the row pressed, at its new place");
     assert_eq!(
         colour(&window),
         hovered,
@@ -6140,6 +6142,52 @@ fn a_titles_press_makes_the_columns_first_cell_current() -> TestResult {
             "{mode:?}: (0, 2) current, Down (1, 2)"
         );
     }
+    Ok(())
+}
+
+/// A press 3 points above a title, within egui's reach of it (`interact_radius`, 5) but off the
+/// header, is none of the title's, as it gives the table no focus: a column-selecting table
+/// selects no column.
+#[test]
+fn a_press_beside_a_title_selects_no_column() -> TestResult {
+    let mut window = Window::tall();
+    window.mode.set(Some(tables::Selection::Columns));
+    window.settle(idle());
+    let title = window.titles.borrow().get(1).copied().ok_or("no title")?;
+    window.click_at(egui::pos2(title.center().x, title.top() - 3.0), false);
+    assert_eq!(
+        window.columns_picked(),
+        [] as [usize; 0],
+        "beside the title"
+    );
+    assert!(!window.table_focused(), "no focus");
+    window.click_at(egui::pos2(title.center().x, title.top() + 1.0), false);
+    assert_eq!(window.columns_picked(), [1], "on the title");
+    Ok(())
+}
+
+/// The pointer 3 points above a title, within egui's reach of it but off the header, neither
+/// lights the title nor, pressed there, draws it pressed; on the title it does.
+#[test]
+fn the_pointer_beside_a_title_does_not_light_it() -> TestResult {
+    let mut window = Window::tall();
+    let title = window.titles.borrow().get(1).copied().ok_or("no title")?;
+    let fills = |window: &Window| -> Vec<egui::Color32> {
+        rects(&window.out)
+            .into_iter()
+            .filter(|s| title.contains(s.rect.center()))
+            .map(|s| s.fill)
+            .collect()
+    };
+    let beside = egui::pos2(title.center().x, title.top() - 3.0);
+    let rest = fills(&window);
+    window.settle(moved(beside));
+    assert_eq!(fills(&window), rest, "beside");
+    window.settle(pointer(beside, true));
+    assert_eq!(fills(&window), rest, "pressed beside");
+    window.settle(pointer(beside, false));
+    window.settle(moved(title.center()));
+    assert_ne!(fills(&window), rest, "on it");
     Ok(())
 }
 

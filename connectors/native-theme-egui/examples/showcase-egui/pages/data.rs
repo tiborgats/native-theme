@@ -41,6 +41,19 @@ pub(crate) const HEADER_SHORT_NOTE: (&str, &str) = (
      is taller by the difference (native_theme_egui_widgets::table::Look::header_overrun)",
 );
 
+/// The enabled table's disabled row, the third as the Basic page's list's: a datum.
+pub(crate) const TABLE_DISABLED: usize = 2;
+
+/// What the Widget Info of that row's cells says of a row that cannot be chosen among rows that
+/// can.
+pub(crate) const DISABLED_ROW_NOTE: (&str, &str) = (
+    "the disabled row",
+    "a disabled row is drawn in list.row, list.highlight and list.item_label asked with DISABLED \
+     and never selected; HOVER too under the pointer only where the theme states \
+     list.interaction, else as at rest, as egui hovers no disabled widget \
+     (native_theme_egui_widgets::table::Rows::disabled_row)",
+);
+
 /// The items of the table's context menu, the gpui showcase's context menu's (its `SAMPLE_MENU`):
 /// a group, then, after a separator, one more, and after a second separator a last one.
 pub(crate) const TABLE_MENU: ([&str; 3], &str, &str) =
@@ -72,7 +85,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "table::Table: striped, resizable columns, a selected row (Role::List)",
+        "table::Table: stripes asked for, resizable columns, a selected row, its third row \
+         disabled (Role::List)",
     );
     table(reg, state, ui, true);
     caption(
@@ -85,13 +99,22 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "table::Table: selecting columns (Selection::Columns), and selecting nothing \
+        "table::Table: asked to select columns (Selection::Columns), and to select nothing \
          (Selection::Nothing) (Role::List)",
     );
-    ui.horizontal_top(|ui| {
-        lined_table(reg, ui, Selection::Columns);
+    let selects = ui.horizontal_top(|ui| {
+        let selects = lined_table(reg, ui, Selection::Columns);
         lined_table(reg, ui, Selection::Nothing);
+        selects
     });
+    if !selects.inner {
+        caption(
+            reg,
+            ui,
+            "Under this theme no click selects a column: only one whose lists are Qt's item views \
+             (list.interaction) has a table keep its selection",
+        );
+    }
 
     caption(
         reg,
@@ -107,7 +130,7 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Grid: striped (Role::List), and disabled (RoleVariant::Disabled)",
+        "Grid: stripes asked for (Role::List), and disabled (RoleVariant::Disabled)",
     );
     ui.horizontal_top(|ui| {
         demo::scoped_container(
@@ -192,16 +215,19 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         |ui, list, reg| {
             ui.vertical(|ui| {
                 ui.set_width(CHECK_LIST_WIDTH);
+                // a list's rows touch, as the page's other lists' and the Basic page's
+                ui.spacing_mut().item_spacing.y = 0.0;
                 // the list holds the focus while one of its rows does, as the last pass laid
-                // them: its rows unfocused otherwise (kde-more.md K1007)
+                // them: its rows unfocused otherwise (kde-more.md K1007; `demo::rows_focused`)
                 let focus_id = egui::Id::unique("data/check_list/focused");
                 let was = ui.data(|d| d.get_temp::<bool>(focus_id).unwrap_or(false));
+                let lit = demo::rows_focused(ui, was);
                 let mut holds = false;
                 for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks.iter_mut()).enumerate() {
                     let row = list.add(reg, ui, "checkable list row", |ui| {
                         let row = CheckRow::new(checked, *words)
                             .selected(*selected == Some(at))
-                            .view_focused(was);
+                            .view_focused(lit);
                         ui.add_enabled(at != 2, row)
                     });
                     holds |= row.has_focus();
@@ -220,7 +246,8 @@ fn check_list(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The page's table of [`ROWS`], the row `DemoState::table_selected` selected (where the theme
-/// states Qt's item view, several, kept by the table: `table::Table::selection`), its context menu
+/// states Qt's item view, several, kept by the table: `table::Table::selection`), the row
+/// [`TABLE_DISABLED`] disabled among them (`table::Rows::disabled_row`), its context menu
 /// of [`TABLE_MENU`] opened by a secondary click on a row and by the Menu key at the point the
 /// table gives for it (`table::Look::menu_key_point`: the current cell's centre, as KDE's view,
 /// kde-more.md K1185, K1186); not `enabled`, the same table in a disabled `Ui`, with no menu.
@@ -302,9 +329,24 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
                                 let Some(&(theme, platform)) = ROWS.get(i) else {
                                     return;
                                 };
+                                let texts = [theme, platform];
+                                if enabled && i == TABLE_DISABLED {
+                                    let _ = rows.disabled_row(row, |row| {
+                                        row.each_col(texts.len(), |row, i| {
+                                            let text = texts.get(i).copied().unwrap_or_default();
+                                            row.col(|ui| {
+                                                list.add(reg, ui, parts.1, |ui| {
+                                                    ui.add(egui::Label::new(text).selectable(false))
+                                                });
+                                                let (what, note) = DISABLED_ROW_NOTE;
+                                                reg.note_last(what, note);
+                                            });
+                                        });
+                                    });
+                                    return;
+                                }
                                 let selected = state.table_selected == Some(i);
                                 let response = rows.row(row, selected, |row| {
-                                    let texts = [theme, platform];
                                     look.each_col(row, texts.len(), |row, i| {
                                         let text = texts.get(i).copied().unwrap_or_default();
                                         // not selectable text: egui's selectable label senses
@@ -386,8 +428,8 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
 /// The page's table of [`ROWS`] selecting by `mode`: `Selection::Columns` its columns, kept by
 /// the table where the theme states Qt's item view (its titles `SELECTED`), else none;
 /// `Selection::Nothing` none, its current cell ringed while it holds the focus (kde-more.md
-/// K1182 to K1184).
-fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
+/// K1182 to K1184). Returns whether the table keeps its selection (`Look::keeps_selection`).
+fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) -> bool {
     let (kind, id, parts) = if mode == Selection::Columns {
         let parts = ("table header (columns)", "table cell (columns)");
         ("Table (columns)", "data/table-columns", parts)
@@ -396,6 +438,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
         ("Table (no selection)", "data/table-nothing", parts)
     };
     let overrun = std::cell::Cell::new(0.0_f32);
+    let keeps = std::cell::Cell::new(false);
     demo::scoped_container(
         reg,
         ui,
@@ -414,6 +457,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
                         .selection(mode)
                         .show(|builder, look| {
                             overrun.set(look.header_overrun());
+                            keeps.set(look.keeps_selection());
                             let theme_column = texts.max(look.title_width(TITLES[0], None));
                             let platform_column = look.title_width(TITLES[1], None);
                             let builder = builder
@@ -469,6 +513,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
     if overrun.get() > 0.0 {
         reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
     }
+    keeps.get()
 }
 
 /// The page's list of [`ROWS`]' themes selecting by `mode`, `Selection::Row` one row at a time

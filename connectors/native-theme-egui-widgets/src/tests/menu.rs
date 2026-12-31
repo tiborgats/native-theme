@@ -2387,6 +2387,163 @@ fn three_items_the_last_checkable_share_one_text_column() {
     );
 }
 
+/// egui's own check mark of a pass, relative to the middle of the smallest box drawn round its
+/// middle, and that box, relative too.
+fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
+    let tick = flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Path(p) if p.points.len() == 3 && !p.closed => {
+            Some(egui::Rect::from_points(&p.points))
+        }
+        _ => None,
+    })?;
+    let area = |rect: &egui::Rect| rect.area();
+    let around = boxes(out)
+        .into_iter()
+        .map(|s| s.rect)
+        .filter(|rect| rect.contains(tick.center()) && rect.width() == rect.height())
+        .min_by(|a, b| area(a).total_cmp(&area(b)))?;
+    let by = -around.center().to_vec2();
+    Some((tick.translate(by), around.translate(by)))
+}
+
+/// Over every preset, light, egui's own check mark, where the theme states no `marks.check`, is
+/// in a checked item's box and in a [`CheckRow`](crate::list::CheckRow)'s the one of the
+/// [`CheckBox`](crate::check_box::CheckBox): as large, as far from the box's middle, and inside
+/// the box; and a chosen item's dot is a [`RadioButton`](crate::radio_button::RadioButton)'s.
+#[test]
+fn an_items_own_mark_is_its_check_boxs() -> TestResult {
+    type Add<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Response;
+    let in_menu = |ui: &mut egui::Ui, item: Item<'_>| {
+        let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal);
+        if let Some(style) = style {
+            style.apply(ui.style_mut());
+        }
+        ui.add(item)
+    };
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.marks.check = None);
+        let shown = |add: Add<'_>| {
+            let ctx = installed_still(&theme);
+            let _ = response(&ctx, at(0.0), add);
+            response(&ctx, at(0.1), add).0
+        };
+        let tick = |what: &str, add: Add<'_>| {
+            own_tick(&shown(add)).ok_or_else(|| format!("{preset:?}: no mark in {what}"))
+        };
+        let (want, want_box) = tick("the check box", &|ui| {
+            ui.add(crate::check_box::CheckBox::new(&mut true, "Wrap"))
+        })?;
+        assert!(want_box.contains_rect(want), "{preset:?}: {want:?}");
+        // the box is drawn on whole pixels, the mark where the layout puts it
+        let near = |a: egui::Rect, b: egui::Rect| {
+            let off = (a.center() - b.center()).abs();
+            (a.size() - b.size()).length() < 0.01 && off.max_elem() <= 0.51
+        };
+        let item = tick("the item", &|ui| {
+            in_menu(ui, Item::new("Wrap").checked(true))
+        })?;
+        let row = tick("the row", &|ui| {
+            ui.add(crate::list::CheckRow::new(&mut true, "Wrap"))
+        })?;
+        for (what, (mark, around)) in [("item", item), ("row", row)] {
+            assert!(near(mark, want), "{preset:?}, {what}: {mark:?}, {want:?}");
+            assert!(around.contains_rect(mark), "{preset:?}, {what}: {mark:?}");
+        }
+
+        let dot = |what: &str, add: Add<'_>| {
+            let dot = circles(&shown(add)).last().map(|circle| circle.radius);
+            dot.ok_or_else(|| format!("{preset:?}: no dot in {what}"))
+        };
+        let want = dot("the radio button", &|ui| {
+            ui.add(crate::radio_button::RadioButton::new(true, "One"))
+        })?;
+        let item = dot("the item", &|ui| in_menu(ui, Item::new("One").chosen(true)))?;
+        assert!((item - want).abs() < 0.01, "{preset:?}: {item}, {want}");
+    }
+    Ok(())
+}
+
+/// Over every preset and in both directions the labels of a check box item and of a radio item
+/// start in one column, each indicator in the middle of one room, where the theme states no
+/// `menu.check_column`.
+#[test]
+fn a_check_box_and_a_radio_item_share_one_text_column() -> TestResult {
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.check_column = None);
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let at = format!("{preset:?} {direction:?}");
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let row = Cell::new(egui::Rect::NOTHING);
+            let mut content = |ui: &mut egui::Ui| {
+                row.set(ui.add(Item::new("Wrap").checked(false)).rect);
+                ui.add(Item::new("Left").chosen(false));
+            };
+            let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+            let edge = if direction == Direction::Rtl {
+                text_right
+            } else {
+                text_left
+            };
+            let (boxed, round) = (edge(&out, "Wrap"), edge(&out, "Left"));
+            let (boxed, round) = boxed.zip(round).ok_or("both labels")?;
+            assert!((boxed - round).abs() < 0.01, "{at}: {boxed}, {round}");
+            let square = boxes(&out)
+                .into_iter()
+                .map(|s| s.rect)
+                .filter(|rect| row.get().contains(rect.center()) && rect.width() == rect.height())
+                .last()
+                .ok_or_else(|| format!("{at}: no box"))?;
+            let circle = circles(&out).pop().ok_or("no circle")?.center;
+            // the box is drawn on whole pixels
+            assert!(
+                (square.center().x - circle.x).abs() <= 0.51,
+                "{at}: {square:?}, {circle:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Over every preset and in both directions a heading of a theme that states no `menu.section`
+/// starts egui's own menu margin from the panel's side, or the panel's own padding where that is
+/// more, and the line under it is as long as the menu's rows.
+#[test]
+fn an_unstated_heading_stands_off_the_panels_side() -> TestResult {
+    let own = f32::from(egui::Style::default().spacing.menu_margin.left);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.section = None);
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let at = format!("{preset:?} {direction:?}");
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let room = Cell::new((egui::Rect::NOTHING, egui::Margin::ZERO));
+            let mut content = |ui: &mut egui::Ui| {
+                menu::section(ui, "Tools");
+                ui.add(Item::new("A much longer item"));
+                room.set((ui.min_rect(), ui.spacing().menu_margin));
+            };
+            let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+            let (inside, given) = room.get();
+            let (from, given) = if direction == Direction::Rtl {
+                let right = text_right(&out, "Tools").ok_or("no heading")?;
+                (inside.right() - right, f32::from(given.right))
+            } else {
+                let left = text_left(&out, "Tools").ok_or("no heading")?;
+                (left - inside.left(), f32::from(given.left))
+            };
+            let want = own.max(given);
+            assert!((from + given - want).abs() < 0.51, "{at}: {from} + {given}");
+            let line = flat(&out.shapes).into_iter().any(|s| match s {
+                egui::Shape::LineSegment { points: [a, b], .. } => {
+                    a.y == b.y && ((b.x - a.x) - inside.width()).abs() < 0.51
+                }
+                _ => false,
+            });
+            assert!(line, "{at}: no line {} long", inside.width());
+        }
+    }
+    Ok(())
+}
+
 /// The separator is `menu.separator`'s line, its margin above and below.
 #[test]
 fn the_separator_is_the_themes_line() {

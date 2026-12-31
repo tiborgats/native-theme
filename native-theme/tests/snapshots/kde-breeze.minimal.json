@@ -617,6 +617,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "minimize",
           "caption_button": {
             "fill": "#eff0f1",
@@ -626,6 +629,9 @@
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "maximize",
           "caption_button": {
@@ -637,6 +643,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "restore",
           "caption_button": {
             "fill": "#eff0f1",
@@ -646,6 +655,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "minimize",
           "caption_button": {
@@ -657,6 +669,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "maximize",
           "caption_button": {
             "fill": "#eff0f14d",
@@ -667,6 +682,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "restore",
           "caption_button": {
             "fill": "#eff0f14d",
@@ -676,6 +694,9 @@
         {
           "states": [
             "hover"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "close",
           "caption_button": {
@@ -686,6 +707,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "close",
           "caption_button": {
@@ -733,6 +757,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "close",
           "caption_icon": {
             "color": "#31363b"
@@ -741,6 +768,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "variant": "close",
           "caption_icon": {
@@ -7834,6 +7864,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_label": {
             "color": "#eff0f1"
           }
@@ -7841,6 +7874,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button_label": {
             "color": "#eff0f1"
@@ -8664,6 +8700,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "segment": {
             "stroke": {
               "width": 1.0,
@@ -8826,6 +8865,9 @@
           "states": [
             "pressed"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#eff0f1"
           }
@@ -8908,6 +8950,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "header": {
             "fill": "#00000000"
           }
@@ -8915,6 +8960,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "header": {
             "fill": "#00000000"
@@ -8941,6 +8989,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "header_label": {
             "color": "#eff0f1"
           }
@@ -8948,6 +8999,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "header_label": {
             "color": "#eff0f1"
@@ -9794,6 +9848,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#eff0f1"
           }
@@ -9802,6 +9859,9 @@
           "states": [
             "checked"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "label": {
             "color": "#eff0f1"
           }
@@ -9809,6 +9869,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "label": {
             "color": "#eff0f1"

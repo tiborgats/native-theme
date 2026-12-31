@@ -971,8 +971,9 @@ fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> TestResult {
 
 /// A tool button that is on whose label colour the toolbar states for `CHECKED` by neither of
 /// spec §2's two queries is lettered, disabled, in the toolbar's disabled label where a rule for
-/// `DISABLED` states one (the tool bar's disabled text), else in the checked button text,
-/// `button.label(CHECKED).color`, where a rule for `CHECKED` states it ([`Look::of`]); a rule
+/// `DISABLED` states one (the tool bar's disabled text), else, over a fill the toolbar states, in
+/// the checked button text, `button.label(CHECKED).color`, where a rule for `CHECKED` states it
+/// ([`Look::of`]), and with no such fill in the scope's; a rule
 /// for `HOVER` or `PRESSED` alone does not change it; where the toolbar states its own, that one. On every preset, with a rule for `CHECKED` stating the
 /// button's checked label patched in, and one for `DISABLED` stating the toolbar's.
 #[test]
@@ -1032,6 +1033,7 @@ fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResul
                     None => continue,
                 };
                 let look = Look::of(&r, ButtonKind::Tool, S::CHECKED | state, &mut Vec::new());
+                let want = want.filter(|c| *c != magenta || look.fill.is_some());
                 if look.label != want {
                     misses.push(format!(
                         "{what}, {preset:?}, {state:?}: {:?}, want {want:?}",
@@ -1046,6 +1048,52 @@ fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResul
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Over every preset, light and dark, the fill and the label of a tool button that is on have one
+/// source: the toolbar's fill for `CHECKED` with the theme's checked text, else the pair of
+/// egui's selection as the scope has it (material-3, whose checked button text is nearly the
+/// selection's fill).
+#[test]
+fn a_tool_button_that_is_ons_fill_and_label_have_one_source() -> TestResult {
+    let mut own = Vec::new();
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed(&theme);
+            ctx.set_theme(scheme);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            // adwaita's text-only tool button is a push button (the test below)
+            if r.toolbar.text_button_as_push_button == Some(true) {
+                continue;
+            }
+            let look = Look::of(r, ButtonKind::Tool, S::CHECKED, &mut Vec::new());
+            let selection = scope_style(&ctx, Role::Toolbar, RoleVariant::Selected)
+                .visuals
+                .selection;
+            let want = match look.fill {
+                Some(fill) => (fill, look.label.or(Some(selection.stroke.color))),
+                None => {
+                    own.push(preset);
+                    (selection.bg_fill, Some(selection.stroke.color))
+                }
+            };
+            let add = |ui: &mut egui::Ui| {
+                ui.add(Button::new("Bold").kind(ButtonKind::Tool).selected(true))
+            };
+            let (out, shown) = driven(&ctx, Drive::Rest, add);
+            let (frame, label) = painted(&out, shown.rect, "Bold");
+            let got = frame.map(|(fill, _)| (fill, label));
+            if got != Some(want) {
+                wrong.push(format!("{preset:?} {scheme:?}: {got:?}, not {want:?}"));
+            }
+        }
+    }
+    assert!(own.contains(&Preset::Material3), "the case: {own:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
 

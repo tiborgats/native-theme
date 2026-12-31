@@ -7,6 +7,7 @@ use native_theme_egui::egui;
 use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
 use native_theme_egui::{Note, ThemeAtlas};
 
+use crate::combo_box::{arrow_box, field_end};
 use crate::field::{self, Field};
 use crate::marks::Arrow;
 use crate::parts::Parts;
@@ -70,8 +71,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// application's: a number where that reads one of the range, else unfinished. The response is
 /// `changed()` where the number changed.
 ///
-/// Where the theme states no `step_column`, the column is an icon wide, inside the field's
-/// padding. With no atlas installed, it is egui's own `DragValue`.
+/// Where the theme states no `step_column`, the column stands at the field's own padding, as wide
+/// as `input.step_arrow`, or where that is unstated too as the drop-down's arrow, with egui's
+/// spacing before it. With no atlas installed, it is egui's own `DragValue`.
 ///
 /// ```rust,no_run
 /// use native_theme_egui_widgets::connector::egui;
@@ -415,7 +417,7 @@ impl SpinBox<'_> {
                 .width
                 .or_else(|| open.then_some(ui.spacing().text_edit_width)),
             enabled: self.enabled,
-            trailing: column.distance + column.width,
+            trailing: column.distance + column.width + column.gap,
             bare: None,
             least: None,
             escape: true,
@@ -619,6 +621,8 @@ struct Column {
     distance: f32,
     width: f32,
     height: Option<f32>,
+    /// The room kept between the number and the column: none where the theme states the column.
+    gap: f32,
 }
 
 impl Column {
@@ -628,12 +632,19 @@ impl Column {
                 distance: scope::length(distance)?,
                 width: scope::length(width)?,
                 height: Some(scope::length(height)?),
+                gap: 0.0,
             })
         });
-        stated.unwrap_or(Self {
-            distance: ui.spacing().button_padding.x,
-            width: ui.spacing().icon_width,
-            height: None,
+        // the field's own padding, and the drop-down's arrow where the theme states none here
+        stated.unwrap_or_else(|| {
+            let (width, gap) = arrow_box(ui);
+            let arrow = Arrow::of(r, &r.input.step_arrow(WidgetState::NONE));
+            Self {
+                distance: field_end(ui, Some(r)),
+                width: arrow.size().unwrap_or(width),
+                height: None,
+                gap,
+            }
         })
     }
 

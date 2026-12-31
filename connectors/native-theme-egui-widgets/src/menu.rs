@@ -20,11 +20,15 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
     PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
+use native_theme_egui::{
+    Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup, role_modifier,
+    stroke_color_over,
+};
 
 use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
+use crate::radio_button::EGUI_DOT_DIVISOR;
 use crate::{look, marks, reads, scope, text};
 
 mod current;
@@ -129,7 +133,8 @@ impl<'a> Row<'a> {
 ///   stands `menu.check_column[0]` from the item's leading edge and the icon and text move by
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
-///   pass). Unstated, the indicator leads the row.
+///   pass). Unstated, the indicator leads the row, in the middle of a room as wide as the wider
+///   of a check box and a radio's circle.
 ///
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
@@ -606,8 +611,9 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// before it is drawn (`Popup::is_id_open` for the id `Popup::default_response_id` gives the last
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
-/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer. With
-/// no atlas installed it is egui's own `MenuButton`.
+/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer where
+/// the theme states `menu.interaction` `QMenu`. With no atlas installed it is egui's own
+/// `MenuButton`.
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
@@ -857,7 +863,7 @@ impl<'a> BarTitle<'a> {
 
 /// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
 /// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
-/// under the pointer; and the state it asked the theme for.
+/// under the pointer where the menus are Qt's ([`q_menu`]); and the state it asked the theme for.
 fn title_look(
     ui: &mut egui::Ui,
     r: &ResolvedTheme,
@@ -867,7 +873,7 @@ fn title_look(
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state |= WidgetState::DISABLED;
-        if last.is_some_and(|last| last.contains_pointer()) {
+        if q_menu(r) && last.is_some_and(|last| last.contains_pointer()) {
             state |= WidgetState::HOVER;
         }
     }
@@ -1113,9 +1119,10 @@ impl Line {
 /// centred across the room the padding leaves, and the separator's line, its colour and width,
 /// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
 /// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise it
-/// is egui's own heading, the text a label and `Ui::separator` under it, the separator in the
-/// line the theme gives egui's. The text is drawn in the family the atlas draws
-/// `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
+/// is egui's own heading, the text a label, egui's own `Spacing::menu_margin` from the panel's
+/// sides where the panel's own padding is less, from right to left at its right, and
+/// `Ui::separator` under it, the separator in the line the theme gives egui's. The text is drawn
+/// in the family the atlas draws `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
 /// another family, weight or slant than the body's (kde-breeze's weight 700, K89) and the
 /// atlas's font plan has one; its colour unstated, the weak text of `Ui::weak`. The row after it
 /// is as far from it as from an item ([`Item`]).
@@ -1154,10 +1161,28 @@ fn section_in(
         let line = Line::of(r, ui.is_enabled());
         return text::settled(ui, label, |ui| room.show(ui, rich, line, rtl));
     }
-    // egui's own heading: the label, and the separator under it
-    let response = ui.add(egui::Label::new(rich).selectable(false));
+    // egui's own heading: the label, and the separator under it. The label stands
+    // `Spacing::menu_margin` from the frame's edge in a menu of egui's own, of which the menu's
+    // panel gives what its own margin is
+    let own = egui::Style::default().spacing.menu_margin;
+    let given = ui.spacing().menu_margin;
+    let room = egui::Margin {
+        left: own.left.saturating_sub(given.left).max(0),
+        right: own.right.saturating_sub(given.right).max(0),
+        ..egui::Margin::ZERO
+    };
+    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let layout = if rtl && !ui.is_sizing_pass() {
+        egui::Layout::top_down_justified(egui::Align::Max)
+    } else {
+        *ui.layout()
+    };
+    let label = egui::Label::new(rich).selectable(false);
+    let heading = egui::Frame::new()
+        .inner_margin(room)
+        .show(ui, |ui| ui.with_layout(layout, |ui| ui.add(label)).inner);
     let _ = ui.separator();
-    response
+    heading.inner
 }
 
 /// A heading's room as `menu.section` states it: the padding round the text and the line, the
@@ -1383,7 +1408,18 @@ pub(crate) fn paint_check_box(
     .paint(ui, r, rect);
 }
 
+/// The side of the square egui draws its own mark of `role`'s indicator in, a check box's or a
+/// radio button's: their scope's `icon_width_inner`, not the menu's.
+fn inner_width(ui: &egui::Ui, role: Role) -> f32 {
+    let mut style = (**ui.style()).clone();
+    if let Some(own) = role_modifier(ui, role, RoleVariant::Normal) {
+        own.apply(&mut style);
+    }
+    style.spacing.icon_width_inner
+}
+
 /// The indicator of a checkable item in the item's state `q`.
+#[derive(Clone, Copy)]
 struct Indicator {
     check: Check,
     style: Option<MenuCheckStyle>,
@@ -1412,8 +1448,19 @@ impl Indicator {
         stated.unwrap_or(ui.spacing().icon_width)
     }
 
+    /// The room it leads a row in where the theme states no `menu.check_column`: as wide as the
+    /// wider of a check box's and a radio's, so that the labels of a menu with both start in one
+    /// column.
+    fn lead(self, ui: &egui::Ui, r: &ResolvedTheme) -> egui::Vec2 {
+        let on = self.check.on();
+        let side = |check| Self { check, ..self }.side(ui, r);
+        let width = side(Check::Box(on)).max(side(Check::Radio(on)));
+        egui::vec2(width, self.side(ui, r))
+    }
+
     /// The check mark in the box `rect`: `marks.check` in a square of `checkbox.checkmark(q)`'s
-    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`).
+    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`) as wide as
+    /// a check box's under this theme ([`inner_width`]).
     fn mark(&self, ui: &egui::Ui, r: &ResolvedTheme, rect: egui::Rect) {
         let icon = r.checkbox.checkmark(self.query());
         let own = ui.visuals().widgets.inactive.fg_stroke;
@@ -1427,12 +1474,13 @@ impl Indicator {
         let shape = theirs
             .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
             .unwrap_or_else(|| {
-                let (_, small) = ui.spacing().icon_rectangles(rect);
+                let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
+                let small = egui::Rect::from_center_size(rect.center(), side);
                 egui::Shape::line(
                     vec![
-                        egui::pos2(small.left(), small.center().y),
-                        egui::pos2(small.center().x, small.bottom()),
-                        egui::pos2(small.right(), small.top()),
+                        small.left_center(),
+                        small.center_bottom(),
+                        small.right_top(),
                     ],
                     stroke,
                 )
@@ -1482,11 +1530,11 @@ impl Indicator {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
                         .unwrap_or(own.fg_stroke.color);
-                    let side = box_side(&dot).unwrap_or_else(|| {
-                        let (_, small) = ui.spacing().icon_rectangles(rect);
-                        small.width()
-                    });
-                    painter.circle_filled(rect.center(), 0.5 * side, color);
+                    let radius = match box_side(&dot) {
+                        Some(side) => 0.5 * side,
+                        None => inner_width(ui, Role::Radio) / EGUI_DOT_DIVISOR,
+                    };
+                    painter.circle_filled(rect.center(), radius, color);
                 }
             }
         }
@@ -1643,10 +1691,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let lead = egui::IdSalt::new("native_theme_egui_widgets::menu::indicator");
     let mut contents = egui::Atoms::new(());
     if let (Some(indicator), None) = (&indicator, column) {
-        contents.push_right(egui::Atom::custom(
-            lead,
-            egui::Vec2::splat(indicator.side(ui, r)),
-        ));
+        contents.push_right(egui::Atom::custom(lead, indicator.lead(ui, r)));
     }
     let swapped = enabled && label != label_rest;
     let picture = match (icon, icon_selected) {
@@ -1777,7 +1822,9 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                             egui::Vec2::splat(side),
                         ))
                     }
-                    None => shown.rect(lead),
+                    None => shown.rect(lead).map(|room| {
+                        egui::Rect::from_center_size(room.center(), egui::Vec2::splat(side))
+                    }),
                 };
                 if let Some(at) = at {
                     indicator.paint(ui, r, at);

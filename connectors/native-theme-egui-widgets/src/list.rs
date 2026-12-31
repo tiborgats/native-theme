@@ -25,7 +25,8 @@ use crate::{fade, menu, reads, text};
 /// check state: disabled where the row is, hovered while the pointer is anywhere on the row but
 /// in a disabled row, and in a selected row as in an unselected one (K1007). The row's
 /// highlight is `list.highlight` at its state, selected ([`CheckRow::selected`]), hovered or
-/// disabled, its text lettered `list.item_label` at that state, a plain list's.
+/// disabled, a disabled one hovered too where the theme states `list.interaction` `QtItemView`
+/// (kde-breeze, K1007), its text lettered `list.item_label` at that state, a plain list's.
 ///
 /// A click on an enabled row's box toggles the check, which the response tells by `changed`,
 /// and is no click of the row (K1007: it does not select the row); on a disabled row's box,
@@ -207,7 +208,7 @@ impl CheckRow<'_> {
         } else if selected {
             state |= WidgetState::SELECTED;
         }
-        if on {
+        if on && (enabled || reads::disabled_row_lights(r)) {
             state |= WidgetState::HOVER;
         }
         // a list without the focus, or in a window without the system's, draws its rows from
@@ -290,9 +291,12 @@ impl CheckRow<'_> {
 /// `QListWidget` draws and answers them where the theme states `list.interaction`
 /// `QtItemView` (kde-breeze).
 ///
-/// It is a [`Table`](crate::table::Table) of one column and no titles, its look the table's:
-/// `list.container`'s frame and the scroll bar, each row `list.row` tall where stated and its
-/// highlight `list.highlight` at its state, the current item ringed as K267 measured, a
+/// It is a [`Table`](crate::table::Table) of one column and no titles, drawn as a plain list,
+/// every part asked with `ListVariant::Plain`: `list.container`'s frame and the scroll bar, each
+/// row `list.row` tall where stated (kde-breeze: 24, kde-more.md K472) with its padding, no line
+/// between two rows (K75), what the application lays in it centred across the row and from the
+/// reading side on, its highlight `list.highlight` at its state across the whole row
+/// (kde-breeze's inset and rounded, K308), the current item ringed as K267 measured, a
 /// disabled row ([`List::disabled`]) in `list.item_label(DISABLED)`'s text. Its current item
 /// and its keys are the table's ([`Look`](crate::table::Look),
 /// [`Rows::row`](crate::table::Rows::row)) but for a list's
@@ -463,7 +467,8 @@ impl<'a> List<'a> {
         self
     }
 
-    /// The list of `count` rows, each laid by `add` with its index in a cell as wide as the list.
+    /// The list of `count` rows, each laid by `add` with its index in a cell as wide as the list,
+    /// its widgets beside each other from the reading side, centred across the row.
     pub fn show(self, count: usize, mut add: impl FnMut(&mut egui::Ui, usize)) -> ListOutput {
         let List {
             ui,
@@ -505,7 +510,9 @@ impl<'a> List<'a> {
             table = table.select(lines);
         }
         table.show(|builder, look| {
+            let centred = egui::Layout::left_to_right(egui::Align::Center);
             let mut builder = builder
+                .cell_layout(look.cell_layout(centred))
                 .sense(egui::Sense::click())
                 .auto_shrink([false, height.is_none()]);
             if let Some(height) = height {

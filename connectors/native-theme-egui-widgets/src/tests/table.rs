@@ -167,6 +167,99 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
+/// A selected row's fill and text, over every preset, light and dark: where the theme states no
+/// `list.interaction` a click gives the table no focus, so the row is a focused view's before and
+/// after one, and `UNFOCUSED_VIEW`'s while another widget has the focus, in an inactive window
+/// and where the application says the view has not the focus ([`Table::focused`]); where it
+/// states one, a view no click focused yet is `UNFOCUSED_VIEW`'s and a click focuses it.
+#[test]
+fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> TestResult {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Rest,
+        Clicked,
+        Beside,
+        Inactive,
+        Told,
+    }
+    let (mut wrong, mut told_apart) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            for case in [
+                Case::Rest,
+                Case::Clicked,
+                Case::Beside,
+                Case::Inactive,
+                Case::Told,
+            ] {
+                let ctx = installed_still(&NtTheme::preset(preset));
+                ctx.set_theme(scheme);
+                let shown = |mut input: egui::RawInput| {
+                    input.focused = case != Case::Inactive;
+                    let (mut d, mut beside) = (Drawn::default(), None);
+                    let out = pass(&ctx, input, |ui| {
+                        beside = Some(ui.button("Beside").id);
+                        let mut t = Table::new(ui);
+                        if case == Case::Told {
+                            t = t.focused(false);
+                        }
+                        table(t, None, Some(2), &mut d);
+                    });
+                    (out, d, beside)
+                };
+                let _ = shown(idle());
+                let (_, d, beside) = shown(idle());
+                let row = d.rows.get(2).ok_or("the third row")?.rect;
+                match case {
+                    Case::Clicked => {
+                        let at = row.right_center() - egui::vec2(10.0, 0.0);
+                        let _ = shown(pointer(at, true));
+                        let _ = shown(pointer(at, false));
+                        let _ = shown(moved(egui::pos2(500.0, 500.0)));
+                    }
+                    Case::Beside => {
+                        ctx.memory_mut(|m| m.request_focus(beside.unwrap_or(egui::Id::NULL)));
+                    }
+                    Case::Rest | Case::Inactive | Case::Told => {}
+                }
+                let _ = shown(idle());
+                let (out, ..) = shown(idle());
+                let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+                let r = atlas.resolved(&ctx).ok_or("no theme")?;
+                let lit =
+                    case == Case::Clicked || case == Case::Rest && r.list.interaction.is_none();
+                let asked = |state: S| {
+                    let fill = reads::fill_of(&r.list.highlight(q(state, false)), "a row's fill");
+                    let ink = reads::text_color_of(&r.list.item_label(q(state, false)));
+                    (fill.ok().flatten(), ink)
+                };
+                let (focused, left) = (asked(S::SELECTED), asked(S::SELECTED | S::UNFOCUSED_VIEW));
+                told_apart += usize::from(focused != left && r.list.interaction.is_none());
+                let (fill, ink) = if lit { focused } else { left };
+                let at = format!("{preset:?} {scheme:?} {case:?}");
+                // the fills over the row's middle, a theme's inset or a rounding to device pixels
+                // aside
+                let fills: Vec<egui::Color32> = rects(&out)
+                    .into_iter()
+                    .filter(|r| row.expand(1.0).contains_rect(r.rect))
+                    .filter(|r| r.rect.contains(row.center()))
+                    .map(|r| r.fill)
+                    .collect();
+                if fill.is_some_and(|fill| fill.a() > 0 && !fills.contains(&fill)) {
+                    wrong.push(format!("{at}: {fill:?} is not in {fills:?}"));
+                }
+                let drawn = lettered(&out, "row 2")?;
+                if ink.is_some_and(|ink| ink != drawn) {
+                    wrong.push(format!("{at}: lettered {drawn:?}, not {ink:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(told_apart > 0, "no preset states the two apart");
+    Ok(())
+}
+
 /// K212 and the press on a header: the view takes the focus at the press on its header or its
 /// scroll bar and keeps it after the release beside them, its handle the focused view's; an
 /// arrow key goes on to its rows, and a row that has the focus keeps it through a press on the
@@ -650,6 +743,125 @@ fn every_row_state_has_its_highlight() -> TestResult {
     Ok(())
 }
 
+/// The fills under `at`, but the fully clear ones.
+fn fills_under(out: &egui::FullOutput, at: egui::Pos2) -> Vec<egui::Color32> {
+    rects(out)
+        .into_iter()
+        .filter(|r| r.rect.contains(at) && r.fill.a() > 0)
+        .map(|r| r.fill)
+        .collect()
+}
+
+/// Over every preset, light and dark, the pointer lights what a click selects, the whole row,
+/// hovered and held; where the theme states `list.interaction` (kde-breeze) the cell under it
+/// alone, held too (kde-more.md K217, K275 (1), K478), the application selecting nothing here.
+#[test]
+fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
+    let (mut wrong, mut by_row) = (Vec::new(), Vec::new());
+    for &preset in Preset::ALL {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&NtTheme::preset(preset));
+            ctx.set_theme(scheme);
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let cell_rule = r.list.interaction.is_some();
+            let (rest, d) = drawn_at(&ctx, idle(), true, None);
+            let row = d.rows.get(1).ok_or("row 1")?.rect;
+            let spots =
+                [row.left() + 20.0, row.right() - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
+            let [first, _] = spots;
+            let hover = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(first)],
+                focused: true,
+                ..Default::default()
+            };
+            for (case, input) in [("hovered", hover), ("held", pointer(first, true))] {
+                let _ = drawn_at(&ctx, input, true, None);
+                let (out, _) = drawn_at(&ctx, idle(), true, None);
+                let [under, beside] =
+                    spots.map(|at| fills_under(&out, at) != fills_under(&rest, at));
+                if under && !cell_rule {
+                    by_row.push(preset);
+                }
+                if beside != (under && !cell_rule) || (cell_rule && !under) {
+                    wrong.push(format!(
+                        "{preset:?} {scheme:?} {case}: the cell lit {under}, the one beside {beside}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(by_row.contains(&Preset::Adwaita), "the case: {by_row:?}");
+    Ok(())
+}
+
+/// Over every preset a row of a table and of a list lights up only where a click reaches it:
+/// 3 points outside its free edge, within egui's `interact_radius`, it does neither under
+/// kde-breeze, whose presses are tested against the row's room, and inside it both.
+#[test]
+fn a_row_lights_up_only_where_a_click_reaches_it() -> TestResult {
+    use crate::list::List;
+    type Show = fn(&mut egui::Ui) -> Vec<egui::Response>;
+    let of_table: Show = |ui| {
+        let mut d = Drawn::default();
+        table(Table::new(ui), None, None, &mut d);
+        d.rows
+    };
+    let of_list: Show = |ui| {
+        ui.set_max_width(300.0);
+        let out = List::new(ui).show(4, |ui, row| {
+            ui.label(format!("Row {row}"));
+        });
+        out.rows.into_iter().map(|(_, r)| r).collect()
+    };
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        for (name, show) in [("table", of_table), ("list", of_list)] {
+            for outside in [true, false] {
+                let ctx = installed_still(&NtTheme::preset(preset));
+                let shown = |input: egui::RawInput| {
+                    let mut rows = Vec::new();
+                    let out = pass(&ctx, input, |ui| rows = show(ui));
+                    (out, rows)
+                };
+                for _ in 0..3 {
+                    let _ = shown(idle());
+                }
+                let (rest, rows) = shown(idle());
+                let row = rows.first().ok_or("no row")?.rect;
+                let at = if !outside {
+                    egui::pos2(row.right() - 6.0, row.bottom() - 3.0)
+                } else if name == "table" {
+                    egui::pos2(row.left() - 3.0, row.center().y)
+                } else {
+                    egui::pos2(row.right() - 20.0, row.top() - 3.0)
+                };
+                let inside = row.clamp(at) + 6.0 * (row.center() - row.clamp(at)).normalized();
+                let mut input = idle();
+                input.events.push(egui::Event::PointerMoved(at));
+                let _ = shown(input);
+                let _ = shown(idle());
+                let (on, _) = shown(idle());
+                let lit = fills_under(&on, inside) != fills_under(&rest, inside);
+                let mut clicked = false;
+                for down in [true, false] {
+                    let (_, rows) = shown(pointer(at, down));
+                    clicked |= rows.iter().any(egui::Response::clicked);
+                }
+                let kde = preset == Preset::KdeBreeze;
+                if lit && !clicked || kde && lit == outside || !outside && !clicked {
+                    wrong.push(format!(
+                        "{preset:?}, {name}, outside {outside}: lit {lit}, clicked {clicked}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// The ruling on scales below 1, PEN, under kde-breeze: below scale 1 the line between two titles
 /// is one device column at the floor of the scale times the column it has at scale 1, one
 /// device pixel wide, in the separator's colour at the scale's share (`QHeaderView`'s inner
@@ -832,8 +1044,8 @@ fn from_right_to_left_a_drawn_tables_titles_line_follows_k454() -> TestResult {
 /// moves the body's content off by part of a device pixel, the table draws its body in the
 /// header's frame: a selected row's fill begins at the first title's left edge, its top below the
 /// header and its line by the rows above it; the grid's upright lines lie on floor(s × (X +
-/// 0.5)), X each title's right edge, the last's the line at the far edge (the measured amendments
-/// 2, item 1; K152, K256), not on the columns egui laid the cells at.
+/// 0.5)), X each title's right edge, the last's one less, the line at the far edge on its column's
+/// last pixel (the measured amendments 2, item 1; K152, K256), not on the columns egui laid the cells at.
 #[test]
 fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -918,7 +1130,8 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
             above.contains(&fill_top),
             "{case}: the selected row's fill from {fill_top}, not {above:?}"
         );
-        let want = vec![column(first.right()), column(last.right())];
+        // the last on its column's own last pixel, as the columns end where the view does
+        let want = vec![column(first.right()), column(last.right() - 1.0)];
         let mut lines: Vec<f64> = rects(&out)
             .into_iter()
             .filter(|drawn| {
@@ -932,7 +1145,7 @@ fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
         assert_eq!(lines, want, "{case}: the grid's upright lines");
         let own = vec![
             column(first.right() + shift.x),
-            column(last.right() + shift.x),
+            column(last.right() - 1.0 + shift.x),
         ];
         let own_fill = edges(fill.translate(shift));
         if own != want || own_fill != edges(fill) {
@@ -1813,6 +2026,81 @@ fn a_sorted_title_has_its_arrow_and_both_speak() -> TestResult {
     assert_eq!(first.is_selected(), Some(true));
     let second = node(&out, d.rows.get(1).ok_or("a row")?.id);
     assert_eq!(second.is_selected(), Some(false));
+    Ok(())
+}
+
+/// Over every preset that states no arrow for a sorted title (`list.ascending_arrow_up`), light
+/// and dark, the title has the crate's own, in the title's colour, up for an ascending sort and
+/// down for a descending one, beside the label, its box as large as the label's text and
+/// `layout.widget_gap` from it; an unsorted title has none.
+#[test]
+fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
+    let (mut wrong, mut own) = (Vec::new(), 0);
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset);
+        if light(&theme).list.ascending_arrow_up.is_some() {
+            continue;
+        }
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            own += 1;
+            let mut widths = [0.0; 2];
+            let _ = pass(&ctx, idle(), |ui| {
+                widths = Table::new(ui).show(|_, look| {
+                    [Some(Sort::Ascending), None].map(|sort| look.title_width("Name", sort))
+                });
+            });
+            let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+            let r = atlas.resolved(&ctx).ok_or("no theme")?;
+            let size = atlas.list_header_font(scheme).map_err(|e| e.to_string())?;
+            let size = size.size;
+            let gap = r.list.sort_arrow_gap.or(r.layout.widget_gap);
+            let (room, want) = (widths[0] - widths[1], size + gap.ok_or("no gap")?);
+            if (room - want).abs() > 0.01 {
+                wrong.push(format!("{preset:?} {scheme:?}: room {room}, not {want}"));
+            }
+            for (sort, up) in [
+                (Some(Sort::Ascending), Some(true)),
+                (Some(Sort::Descending), Some(false)),
+                (None, None),
+            ] {
+                let shown = || {
+                    let mut d = Drawn::default();
+                    let out = pass(&ctx, idle(), |ui| table(Table::new(ui), sort, None, &mut d));
+                    (out, d)
+                };
+                let _ = (shown(), shown());
+                let (out, d) = shown();
+                let title = d.titles.first().ok_or("a title")?.rect;
+                let label = painted_text(&out, "Name")?;
+                let words = label.visual_bounding_rect();
+                let ink = label.fallback_color;
+                let arrows: Vec<(bool, bool, bool)> = flat(&out.shapes)
+                    .iter()
+                    .filter_map(|shape| match shape {
+                        egui::Shape::Path(p) if !p.closed => match p.points.as_slice() {
+                            [a, tip, b] if title.contains(*tip) => Some((
+                                tip.y < a.y && tip.y < b.y,
+                                p.stroke.color == egui::epaint::ColorMode::Solid(ink),
+                                a.x.min(b.x) >= words.right() - 0.5
+                                    && a.x.max(b.x) <= title.right() + 0.5
+                                    && (a.x - b.x).abs() <= size,
+                            )),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
+                let want: Vec<_> = up.map(|up| (up, true, true)).into_iter().collect();
+                if arrows != want {
+                    wrong.push(format!("{preset:?} {scheme:?} {sort:?}: {arrows:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(own > 0, "every preset states an arrow");
     Ok(())
 }
 
@@ -6126,6 +6414,48 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
             "{selected:?}: {widths:?} {in_bold}"
         );
     }
+    // a table that selects columns: the selected column's own title, a cell chosen in no other
+    let ctx = installed_atlas(&atlas);
+    let place = std::cell::Cell::new(egui::Pos2::ZERO);
+    let shown = |input| {
+        pass(&ctx, input, |ui| {
+            Table::new(ui)
+                .selection(tables::Selection::Columns)
+                .show(|builder, look| {
+                    builder
+                        .columns(Column::exact(80.0), 2)
+                        .header(look.header_height(), |mut row| {
+                            place.set(look.title(&mut row, "Name", None).rect.center());
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let r = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = r.row(row, false, |row| {
+                                    for _ in 0..2 {
+                                        let _ = row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    }
+                                });
+                            });
+                        });
+                });
+        })
+    };
+    for _ in 0..3 {
+        let _ = shown(idle());
+    }
+    let _ = shown(pointer(place.get(), true));
+    let _ = shown(pointer(place.get(), false));
+    let _ = shown(idle());
+    let out = shown(idle());
+    for (text, want) in [("Name", &bold_family), ("Size", &rest_family)] {
+        let title = painted_text(&out, text)?;
+        let sections = &title.galley.job.sections;
+        let family = sections.first().map(|s| &s.format.font_id.family);
+        assert_eq!(family, Some(want), "{text}, the first column selected");
+    }
     Ok(())
 }
 
@@ -6810,6 +7140,74 @@ fn a_far_line_lies_inside_a_view_the_columns_fill() {
             "{direction:?}: {upright:?}, {row:?}"
         );
         assert_ne!(other, Some(far), "{direction:?}: the line between the two");
+    }
+}
+
+/// In a table as wide as its columns, which end where its view does, the same line lies on the
+/// last column's last pixel, not in the frame's padding beside the frame's own line, where the
+/// two look as one line doubled: at the end the text reads to, light and dark.
+#[test]
+fn a_far_line_of_a_table_as_wide_as_its_columns_leaves_the_frames_alone() {
+    use native_theme_egui::native_theme::Direction;
+    for (scheme, direction) in [
+        (egui::Theme::Light, Direction::Ltr),
+        (egui::Theme::Dark, Direction::Ltr),
+        (egui::Theme::Light, Direction::Rtl),
+    ] {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |c| {
+            c.with_direction(direction)
+        }));
+        ctx.set_theme(scheme);
+        let mut row = egui::Rect::NOTHING;
+        let mut show = |ui: &mut egui::Ui| {
+            Table::new(ui).show(|builder, look| {
+                look.columns(builder.vscroll(false), [tables::Column::exact(80.0); 2])
+                    .body(|mut body| {
+                        let rows = look.body(&mut body);
+                        body.row(look.row_height(), |r| {
+                            row = rows
+                                .row(r, false, |r| {
+                                    look.each_col(r, 2, |r, _| {
+                                        r.col(|_| {});
+                                    });
+                                })
+                                .rect;
+                        });
+                    });
+            });
+        };
+        for _ in 0..3 {
+            let _ = pass(&ctx, idle(), &mut show);
+        }
+        let out = pass(&ctx, idle(), &mut show);
+        let case = format!("{scheme:?} {direction:?}");
+        let mut upright: Vec<f32> = flat(&out.shapes)
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points: [a, b], .. } if a.x == b.x => Some(a.x),
+                _ => None,
+            })
+            .collect();
+        upright.sort_by(f32::total_cmp);
+        upright.dedup();
+        assert_eq!(upright.len(), 2, "{case}: {upright:?} in {row:?}");
+        // the frame's own line, a stroked box round the rows
+        let frame = rects(&out)
+            .into_iter()
+            .find(|r| r.stroke.width > 0.0 && r.rect.contains_rect(row))
+            .map(|r| r.rect);
+        let gap = |rect: egui::Rect| {
+            if direction == Direction::Rtl {
+                upright.first().map(|x| x - 0.5 - rect.left())
+            } else {
+                upright.last().map(|x| rect.right() - (x + 0.5))
+            }
+        };
+        assert_eq!(gap(row), Some(0.0), "{case}: {upright:?} in {row:?}");
+        assert!(
+            frame.and_then(gap).is_some_and(|gap| gap >= 1.0),
+            "{case}: {upright:?} in the frame {frame:?}"
+        );
     }
 }
 

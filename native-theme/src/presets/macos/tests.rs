@@ -259,6 +259,16 @@ fn a_radio_takes_the_check_box_s_fills() {
                 "{preset:?} {state:?}"
             );
         }
+        // Hovered and pressed, the chosen one's dot as at rest, stated (os-probe run 45345116763).
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let dot = theme.radio.dot(state | WidgetState::CHECKED);
+            assert!(dot.from_state.contains(PartStated::FILL), "{preset:?}");
+            assert_eq!(
+                dot.fill,
+                theme.radio.dot(WidgetState::CHECKED).fill,
+                "{preset:?} {state:?}"
+            );
+        }
         // Pressed, the circle's own measured edge where one was read, else the rest one.
         let edge = |state: WidgetState| stroke_color(&theme.radio.indicator(state).stroke);
         let expected = match (preset, theme.context.scheme) {

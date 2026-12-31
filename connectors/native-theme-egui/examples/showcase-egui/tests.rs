@@ -1193,6 +1193,123 @@ fn side_bar_scroll_bar(
     }
 }
 
+/// A press on the corner of the `Resize` round the Containers page's side bar leaves the side bar
+/// its width, held and released, over every preset: egui's `Resize` lays its content once at its
+/// least width as a drag starts.
+#[test]
+fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Containers, egui::Theme::Light, preset);
+        // a window tall enough to show the page's layouts
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let rect = |harness: &Harness<'_, App>, kind: &str| {
+            let records = harness.state().registry.records();
+            let found = records
+                .iter()
+                .find(|r| r.info.kind == kind)
+                .map(|r| r.whole);
+            found.ok_or_else(|| format!("{preset}: no {kind}"))
+        };
+        let panel = rect(&harness, "side bar panel")?;
+        let before = panel.width();
+        // the corner `Resize` lays: a square of its size that drags, below the panel's top left
+        let side = harness.ctx.global_style().visuals.resize_corner_size;
+        let corner = harness.ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .layers()
+                .flat_map(|(_, laid)| laid)
+                .filter(|w| w.sense.senses_drag())
+                .map(|w| w.rect)
+                .filter(|r| (r.size() - egui::Vec2::splat(side)).length() < 0.5)
+                .filter(|r| r.left() > panel.left() && r.top() > panel.top())
+                .min_by(|a, b| {
+                    a.min
+                        .distance(panel.min)
+                        .total_cmp(&b.min.distance(panel.min))
+                })
+        });
+        let corner = corner
+            .ok_or_else(|| format!("{preset}: no corner"))?
+            .center();
+        harness.hover_at(corner);
+        harness.run_steps(2);
+        harness.drag_at(corner);
+        let mut widths = Vec::new();
+        for _ in 0..4 {
+            harness.step();
+            widths.push(rect(&harness, "side bar panel")?.width());
+        }
+        let resizing = harness.ctx.dragged_id().is_some();
+        harness.drop_at(corner);
+        harness.run_steps(4);
+        widths.push(rect(&harness, "side bar panel")?.width());
+        if !resizing {
+            wrong.push(format!("{preset}: the press at {corner:?} drags nothing"));
+        }
+        if widths.iter().any(|width| (width - before).abs() > 0.5) {
+            wrong.push(format!("{preset}: {before} wide, then {widths:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The rows of the Overlays page's menu "With icon" touch, as a menu's, and their texts start at
+/// one place, over every preset the menu is shown under.
+#[cfg(feature = "material-icons")]
+#[test]
+fn the_icon_menus_rows_stand_as_a_menus() -> Result<(), String> {
+    let (mut wrong, mut shown) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, preset);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        // the button has another name where the theme states no size of an icon
+        let Some(button) = harness.query_by_label("With icon") else {
+            continue;
+        };
+        button.click();
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        let texts = ["Edit", "Save", "Copy"].map(|word| {
+            shapes.iter().rev().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == word => {
+                    Some(t.galley.rect.translate(t.pos.to_vec2()))
+                }
+                _ => None,
+            })
+        });
+        let [Some(a), Some(b), Some(c)] = texts else {
+            return Err(format!("{preset}: {texts:?}"));
+        };
+        shown += 1;
+        let records = harness.state().registry.records();
+        let rows: Vec<egui::Rect> = records
+            .iter()
+            .filter(|r| r.info.kind.starts_with("menu item (icon"))
+            .map(|r| r.rect)
+            .collect();
+        assert_eq!(rows.len(), 3, "{preset}: {rows:?}");
+        let gaps: Vec<f32> = rows
+            .iter()
+            .zip(rows.iter().skip(1))
+            .map(|(a, b)| b.top() - a.bottom())
+            .collect();
+        if gaps.iter().any(|gap| gap.abs() > 0.6) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        }
+        if (a.left() - b.left()).abs() > 0.6 || (a.left() - c.left()).abs() > 0.6 {
+            wrong.push(format!("{preset}: the texts at {a:?}, {b:?}, {c:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(shown > 0, "no preset shows the menu");
+    Ok(())
+}
+
 /// The Containers page's side bar has its scroll bar drawn focused while it has the focus: its
 /// handle is drawn in `scrollbar.thumb`'s fill of a view without the focus at the start, in
 /// that of a view with it after a click on a row gives the side bar the focus, and without it
@@ -6149,9 +6266,9 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
     for preset in ["adwaita", "kde-breeze"] {
         let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
         let at = harness
-            .query_all_by_label("macos-monterey")
+            .query_all_by_label("windows-11")
             .next()
-            .ok_or("no macos-monterey cell")?
+            .ok_or("no windows-11 cell")?
             .rect()
             .center();
         harness.drag_at(at);
@@ -6162,10 +6279,92 @@ fn a_click_on_a_data_cells_text_chooses_its_row() -> Result<(), String> {
         harness.run_steps(3);
         assert_eq!(
             harness.state().demo_state.table_selected,
-            Some(2),
-            "{preset}: the third row chosen"
+            Some(3),
+            "{preset}: the fourth row chosen"
         );
     }
+    Ok(())
+}
+
+/// The Data table shows a disabled row among its enabled ones (`pages::data::TABLE_DISABLED`,
+/// `table::Rows::disabled_row`), under every preset, light and dark: its cells lettered in
+/// `list.item_label(DISABLED)`'s colour, no highlight drawn in it once clicked, which leaves the
+/// row before it chosen; its cells' Widget Info says so, and no other row's.
+#[test]
+fn the_data_table_shows_a_disabled_row() -> Result<(), String> {
+    use crate::pages::data::{DISABLED_ROW_NOTE, ROWS, TABLE_DISABLED};
+    use native_theme::WidgetState as S;
+    let table = |state: S| {
+        native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        })
+    };
+    let (dead, _) = ROWS.get(TABLE_DISABLED).ok_or("no such row")?;
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let at = format!("{preset} {theme:?}");
+            let mut harness = open_page_under(Page::Data, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{at}: no 0.8.0 theme installed"))?;
+            let cells: Vec<(egui::Rect, bool)> = harness
+                .state()
+                .registry
+                .records()
+                .iter()
+                .filter(|r| r.info.kind == "table cell")
+                .map(|r| {
+                    let (what, note) = DISABLED_ROW_NOTE;
+                    let line = (what, note.to_owned());
+                    (r.whole, r.info.not_themeable.contains(&line))
+                })
+                .collect();
+            let noted: Vec<usize> = (0..cells.len()).filter(|&i| cells[i].1).collect();
+            if noted != [2 * TABLE_DISABLED, 2 * TABLE_DISABLED + 1] {
+                wrong.push(format!("{at}: the cells noted disabled are {noted:?}"));
+                continue;
+            }
+            let (cell, _) = cells[2 * TABLE_DISABLED];
+            let before = harness.state().demo_state.table_selected;
+            click_row(&mut harness, cell);
+            if harness.state().demo_state.table_selected != before {
+                wrong.push(format!("{at}: a click chose the disabled row"));
+            }
+            let row = r.list.item_label(table(S::DISABLED));
+            let want = native_theme_egui::state_text_color_of(&row);
+            let shapes = flat_shapes(&harness);
+            let ink = shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == *dead && cell.contains(t.pos) => {
+                    Some(t.override_text_color.unwrap_or(t.fallback_color))
+                }
+                _ => None,
+            });
+            let ink = ink.ok_or_else(|| format!("{at}: {dead} is not painted"))?;
+            let rest = native_theme_egui::text_color_of(&r.list.item_label(table(S::NONE)));
+            // a colour the theme keeps from rest is faded, one of its own is drawn as stated
+            let faded = |c: egui::Color32| c.gamma_multiply(r.colors.disabled_opacity);
+            let want = want.map(|c| if want == rest { faded(c) } else { c });
+            if want.is_some_and(|want| want != ink) {
+                wrong.push(format!("{at}: lettered {ink:?}, not {want:?}"));
+            }
+            let chosen = [S::SELECTED, S::SELECTED | S::UNFOCUSED_VIEW]
+                .map(|s| crate::demo::drawn_state_fill(&r.list.highlight(table(s))));
+            let lit = shapes.iter().any(|shape| match shape {
+                egui::Shape::Rect(s) => {
+                    s.fill.a() > 0
+                        && chosen.contains(&Some(s.fill))
+                        && s.rect.contains(cell.center())
+                        && s.rect.height() < 2.0 * cell.height()
+                }
+                _ => false,
+            });
+            if lit {
+                wrong.push(format!("{at}: the disabled row is drawn chosen"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }
 
@@ -6194,9 +6393,9 @@ fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> R
     };
     let mut harness = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
     let cell = harness
-        .query_all_by_label("macos-monterey")
+        .query_all_by_label("windows-11")
         .next()
-        .ok_or("no macos-monterey cell")?
+        .ok_or("no windows-11 cell")?
         .rect();
     let at = cell.center();
     assert!(items(&harness).is_empty(), "closed at first");
@@ -6228,7 +6427,7 @@ fn the_data_tables_menu_opens_by_the_secondary_button_and_by_the_menu_key() -> R
     assert!(items(&harness).is_empty(), "Escape closes it");
     // a click makes the row current; the Menu key then opens the menu at its cell's centre
     click_row(&mut harness, cell);
-    assert_eq!(harness.state().demo_state.table_selected, Some(2));
+    assert_eq!(harness.state().demo_state.table_selected, Some(3));
     harness.key_press(egui::Key::Menu);
     harness.run_steps(3);
     let by_key = items(&harness);
@@ -10762,14 +10961,8 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             }
         }
         // the click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
-        // the view is without the focus, and its selected row asks `UNFOCUSED_VIEW` too
-        let focused = l.interaction == Some(native_theme::ListInteraction::QtItemView);
-        let lit_state = if focused {
-            WidgetState::SELECTED
-        } else {
-            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW
-        };
-        let table_lit = l.highlight(query(ListVariant::Table, lit_state));
+        // nothing has the focus, and the selected row is a focused view's too
+        let table_lit = l.highlight(query(ListVariant::Table, WidgetState::SELECTED));
         let mut selected = places[format!("basic.table.row_{}", TABLE_SELECTED + 1).as_str()];
         // its place holds the grid's line under it, its fill does not
         selected.max.y -= list_table(&harness)?.row_stroke.width;
@@ -10872,8 +11065,10 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 (list_lit.clone(), want)
             };
             harness.run_steps(4);
-            // a theme stating it transparent (macos-tahoe) draws none: no corners
-            if dead && drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0) {
+            // a theme stating it transparent (macos-tahoe) draws none: no corners; nor does one
+            // whose list states no interaction (`RowLook::of`)
+            let lights = l.interaction == Some(native_theme::ListInteraction::QtItemView);
+            if dead && (!lights || drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0)) {
                 continue;
             }
             let place = harness.state().registry.places()[id.as_str()];
@@ -12332,7 +12527,8 @@ fn reads_separator(r: &native_theme::ResolvedTheme) -> bool {
 /// egui_extras' in each cell, is rounded by the frame's inner radius at the corners its cells
 /// touch, the top right one not where the bar lies between them; a row's fill is one square
 /// rectangle across the table, the Data table's last row's too when selected, which has no fill
-/// at rest; under the pointer the hovered cell's alone is filled (kde-more.md K275 (1)). The three presets together state each of these, a bar of each
+/// at rest; under the pointer the row is filled, under kde-breeze the hovered cell alone (kde-more.md
+/// K275 (1)). The three presets together state each of these, a bar of each
 /// kind and rounded corners.
 #[test]
 fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<(), String> {
@@ -12728,21 +12924,8 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .table_selected
                 .ok_or("the Data page selects no row")?;
             // a click focuses the table under Qt's item view alone (`list.interaction`); elsewhere
-            // the view stays without the focus, and a selected row takes
-            // `list.highlight(SELECTED | UNFOCUSED_VIEW)`'s fill where the theme states one
-            let qt_view = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
-            let selected_fill = |row: usize| {
-                let unfocused = native_theme::ListQuery::new(
-                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
-                )
-                .variant(native_theme::ListKind {
-                    variant: ListVariant::Table,
-                    alternate: row % 2 == 1,
-                });
-                let own = crate::demo::drawn_fill(&r.list.highlight(unfocused));
-                own.filter(|_| !qt_view)
-                    .unwrap_or(visuals.table_selected_row_fill())
-            };
+            // it gives no focus, and nothing else has it, so the rows are a focused view's too
+            let selected_fill = visuals.table_selected_row_fill();
             // the table focused: its selected row clicked again
             let selected_row = cells
                 .get(selected * columns + columns - 1)
@@ -12753,7 +12936,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected row",
                 row(selected),
-                selected_fill(selected),
+                selected_fill,
                 ([square, square], false),
             ));
             // The last row, neither striped nor selected at rest: under the pointer, then
@@ -12767,8 +12950,10 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .ok_or("the Data table has no cell")?;
             harness.hover_at(over);
             harness.run_steps(3);
-            // the hover is the hovered cell's alone, the last one's here, as a table's in
+            // the hover is the row's, which a click selects, or, where the theme states
+            // `list.interaction`, the hovered cell's alone, the last one's here, as a table's in
             // Breeze (kde-more.md K275 (1)), square
+            let by_cell = r.list.interaction.is_some();
             let colour = visuals.table_hovered_row_fill();
             let cell = last_title.ok_or("the Data table has no title")?;
             let span = row(last);
@@ -12782,10 +12967,11 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 })
                 .map(|r| r.rect)
                 .collect();
-            let the_cell = |r: &egui::Rect| close(r.left(), cell.left()) && close(r.right(), right);
-            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_cell)) {
+            let from = if by_cell { cell.left() } else { inside.left() };
+            let the_part = |r: &egui::Rect| close(r.left(), from) && close(r.right(), right);
+            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_part)) {
                 wrong.push(format!(
-                    "{at}: the hovered cell {cell:?} to {right} in {colour:?}: {lit:?}"
+                    "{at}: the hovered part {from} to {right} in {colour:?}: {lit:?}"
                 ));
             }
             // selected with the pointer gone, which would add `HOVER` to its state
@@ -12796,7 +12982,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 &harness,
                 "the selected last row",
                 row(last),
-                selected_fill(last),
+                selected_fill,
                 ([square, square], false),
             ));
         }
@@ -20290,15 +20476,16 @@ fn the_widget_buttons_routes_name_what_the_widget_draws() {
             format!(
                 "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the \
                  tool button in it while on, in every state, where a rule for CHECKED states it \
-                 and the toolbar states the label's colour neither at rest while on nor in the \
-                 state drawn ({call})"
+                 and the toolbar states the fill, and the label's colour neither at rest while on \
+                 nor in the state drawn ({call})"
             ),
         ),
         (
             "basic.icons.edit.label",
             "toolbar.button_label(HOVER|CHECKED).color",
             format!(
-                "{}, or button.label(CHECKED).color where a rule for CHECKED states it ({call})",
+                "{}, or, over a fill the toolbar states, button.label(CHECKED).color where a rule \
+                 for CHECKED states it ({call})",
                 lays(
                     "Tool",
                     "the label's colour",
@@ -25521,6 +25708,517 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
         let want = text_color_of(&r.list.item_label(q(off | chosen)));
         assert_eq!(lettered(list, text), want, "{text}");
     }
+    Ok(())
+}
+
+/// In a disabled `Ui` the Basic page is drawn the same with the pointer on any of its widgets as
+/// without it, under every preset whose list states no interaction, light and dark, as egui
+/// hovers no disabled widget: its tab bar's tabs and its list's rows among them, and the list's
+/// disabled row in an enabled page. kde-breeze's rows light up (kde-more.md K275 (1)).
+#[test]
+fn a_disabled_part_lights_up_only_where_the_theme_says_so() -> Result<(), String> {
+    on_big_stack(disabled_parts_light_up)
+}
+
+/// [`a_disabled_part_lights_up_only_where_the_theme_says_so`]'s body.
+fn disabled_parts_light_up() -> Result<(), String> {
+    let (mut wrong, mut lit) = (Vec::new(), std::collections::BTreeSet::new());
+    // the presets' own hover rules leave a disabled part out; these say nothing of it
+    let hover = [("list", "highlight"), ("tab", "tab")]
+        .map(|(widget, part)| {
+            format!("[[widgets.{widget}.rules]]\nstates = [\"hover\"]\n{part}.fill = \"#ff00ff\"\n")
+        })
+        .concat();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let (harness, r) = open_patched(Page::Basic, theme, preset, |_| {
+                native_theme::ThemePatch::from_toml(&hover).ok()
+            })?;
+            let atlas = harness.state().atlas.clone();
+            let stated = r.list.interaction.is_some();
+            let ctx = harness.ctx.clone();
+            let chosen = harness.state().chosen_icons();
+            let mut time = 1000.0;
+            for off in [true, false] {
+                let mut state = crate::pages::DemoState::default();
+                // three passes with the pointer at `at`, the last's records and shapes, ten seconds
+                // apart so that every fade has ended
+                let mut shown = |at: Option<egui::Pos2>| {
+                    let mut last = None;
+                    for _ in 0..3 {
+                        time += 10.0;
+                        let mut reg = crate::demo::Registry::default();
+                        let events = match at {
+                            Some(at) => egui::Event::PointerMoved(at),
+                            None => egui::Event::PointerGone,
+                        };
+                        let input = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(1280.0, 2400.0),
+                            )),
+                            // in an enabled page a text field has the focus, its caret blinking in
+                            // a focused window
+                            focused: off,
+                            time: Some(time),
+                            events: vec![events],
+                            ..Default::default()
+                        };
+                        let mut out = ctx.run_ui(input, |ui| {
+                            if off {
+                                ui.disable();
+                            }
+                            crate::pages::basic::show(&mut reg, &mut state, &atlas, ui, &chosen);
+                        });
+                        out.textures_delta.clear();
+                        // but the spinner's, which the time alone turns, and the list's scroll
+                        // bar's, which shows while the pointer is in the list
+                        let place = |kind: &str| {
+                            let found = reg.records().iter().find(|w| w.info.kind == kind);
+                            found.map_or(egui::Rect::NOTHING, |w| w.rect.expand(1.0))
+                        };
+                        let (spinner, list) = (place("Spinner"), place("List"));
+                        let wide = ctx.style_of(theme).spacing.scroll.bar_width + 8.0;
+                        let bar = list.with_min_x(list.right() - wide);
+                        let shapes: Vec<egui::Shape> = out
+                            .shapes
+                            .into_iter()
+                            .map(|s| s.shape)
+                            .filter(|s| {
+                                let seen = s.visual_bounding_rect();
+                                seen.is_positive()
+                                    && !spinner.contains_rect(seen)
+                                    && !bar.contains_rect(seen)
+                            })
+                            .collect();
+                        last = Some((reg, shapes));
+                    }
+                    last
+                };
+                let (reg, rest) = shown(None).ok_or("no pass")?;
+                let (_, later) = shown(None).ok_or("no pass")?;
+                assert!(rest == later, "{preset} {theme:?}: the time alone moves it");
+                let dead = format!("basic.list.row_{}", crate::pages::basic::LIST_DISABLED + 1);
+                let widgets: Vec<(String, egui::Rect)> = if off {
+                    let records = reg.records().iter();
+                    records.map(|w| (w.info.kind.to_owned(), w.rect)).collect()
+                } else {
+                    let place = reg.places().get(dead.as_str());
+                    place
+                        .map(|rect| (dead.clone(), *rect))
+                        .into_iter()
+                        .collect()
+                };
+                for (kind, rect) in widgets {
+                    let (_, on) = shown(Some(rect.center())).ok_or("no pass")?;
+                    if on == rest {
+                        continue;
+                    }
+                    if stated {
+                        lit.insert(kind);
+                    } else {
+                        wrong.push(format!("{preset} {theme:?}, page off {off}: {kind}"));
+                    }
+                }
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "lit up:\n{}", wrong.join("\n"));
+    for kind in ["List row", "basic.list.row_3"] {
+        assert!(
+            lit.contains(kind),
+            "kde-breeze's {kind} stayed dark: {lit:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
+/// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
+/// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.
+#[test]
+fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
+    use native_theme::WidgetState;
+    let (mut wrong, mut apart) = (Vec::new(), Vec::new());
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let harness = open_page_under(Page::Basic, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let rest = r.tab.tab(WidgetState::NONE);
+            let fill = crate::demo::drawn_fill(&rest).filter(|fill| fill.a() > 0);
+            // the scope's: the theme's, else egui's own (macOS states none)
+            let role = native_theme_egui::Role::Tab;
+            let style = scope_style_under(&harness, role, RoleVariant::Normal, theme)?;
+            let radius = style.visuals.widgets.inactive.corner_radius.nw;
+            let Some(fill) = fill.filter(|_| radius > 0) else {
+                continue;
+            };
+            let records = harness.state().registry.records();
+            let middle = records
+                .iter()
+                .find(|r| r.info.element.as_deref() == Some("chrome.page_tabs.buttons"))
+                .ok_or("no second page tab")?;
+            let gap = records
+                .iter()
+                .filter(|r| r.info.kind == middle.info.kind)
+                .map(|r| r.rect.left() - middle.rect.right())
+                .filter(|gap| *gap > -0.5)
+                .fold(f32::INFINITY, f32::min);
+            let joined = gap < 0.5;
+            if !joined {
+                apart.push(preset);
+            }
+            let corners: Vec<_> = flat_shapes(&harness)
+                .iter()
+                .filter_map(as_rect_shape)
+                .filter(|(s, _)| s.fill == fill && near_rect(s.rect, middle.rect))
+                .map(|(s, _)| s.corner_radius)
+                .collect();
+            let right = |c: &egui::CornerRadius| {
+                if joined {
+                    c.nw == 0 && c.ne == 0
+                } else {
+                    c.nw > 0 && c.nw == c.ne
+                }
+            };
+            if corners.is_empty() || !corners.iter().all(right) {
+                wrong.push(format!("{preset} {theme:?}, {gap} apart: {corners:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for preset in ["macos-tahoe", "macos-monterey"] {
+        assert!(apart.contains(&preset), "the case: {apart:?}");
+    }
+    Ok(())
+}
+
+/// In a disabled `Ui` the Basic page's tabs do not look like enabled ones, over every preset,
+/// light and dark: each label is another colour than the enabled tab's, a rule's or the fade's,
+/// and where the theme states neither `colors.disabled_text`, but for the chosen tab of macos-tahoe
+/// and of macos-monterey dark, on whose fill that text could hardly be read
+/// (`native_theme_egui::disabled_label`).
+#[test]
+fn a_disabled_tab_looks_disabled() -> Result<(), String> {
+    let (mut wrong, mut silent) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let harness = open_page_under(Page::Basic, theme, preset);
+            let atlas = harness.state().atlas.clone();
+            let r = atlas.resolved(theme).ok_or("no 0.8.0 theme installed")?;
+            let ctx = harness.ctx.clone();
+            let chosen = harness.state().chosen_icons();
+            let ground = ctx.style_of(theme).visuals.panel_fill;
+            // the two tabs' labels as they are seen on the panel, and what a disabled part fades by
+            let shown = |off: bool| {
+                let mut state = crate::pages::DemoState::default();
+                let mut last = None;
+                for _ in 0..3 {
+                    let mut reg = crate::demo::Registry::default();
+                    let mut alpha = 1.0;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280.0, 2400.0),
+                        )),
+                        focused: true,
+                        ..Default::default()
+                    };
+                    let mut out = ctx.run_ui(input, |ui| {
+                        if off {
+                            ui.disable();
+                            alpha = ui.visuals().disabled_alpha();
+                        }
+                        crate::pages::basic::show(&mut reg, &mut state, &atlas, ui, &chosen);
+                    });
+                    out.textures_delta.clear();
+                    let tabs: Vec<egui::Rect> = reg
+                        .records()
+                        .iter()
+                        .filter(|r| r.info.kind == "Tab · Basic")
+                        .map(|r| r.rect)
+                        .collect();
+                    let inks: Vec<egui::Color32> = tabs
+                        .iter()
+                        .filter_map(|tab| {
+                            out.shapes.iter().find_map(|s| match &s.shape {
+                                egui::Shape::Text(t)
+                                    if tab
+                                        .intersect(s.clip_rect)
+                                        .contains(t.visual_bounding_rect().center()) =>
+                                {
+                                    let ink = t.override_text_color.unwrap_or(t.fallback_color);
+                                    let own = t.galley.job.sections.first().map(|s| s.format.color);
+                                    let own = own.filter(|c| *c != egui::Color32::PLACEHOLDER);
+                                    Some(ground.blend(own.unwrap_or(ink)))
+                                }
+                                _ => None,
+                            })
+                        })
+                        .collect();
+                    last = Some((inks, alpha));
+                }
+                last
+            };
+            let (on, _) = shown(false).ok_or("no pass")?;
+            let (off, alpha) = shown(true).ok_or("no pass")?;
+            let at = format!("{preset} {theme:?}");
+            if on.len() != 2 || off.len() != 2 {
+                wrong.push(format!("{at}: labels {on:?} and {off:?}"));
+                continue;
+            }
+            for (held, (on, off)) in [native_theme::WidgetState::SELECTED, Default::default()]
+                .into_iter()
+                .zip(on.iter().zip(&off))
+            {
+                let state = held | native_theme::WidgetState::DISABLED;
+                let q =
+                    native_theme::TabQuery::new(state).asking(native_theme::WidgetState::DISABLED);
+                let ruled = r.tab.label(q).from_state;
+                let lost = matches!(
+                    (preset, theme),
+                    ("macos-tahoe", _) | ("macos-monterey", egui::Theme::Dark)
+                );
+                if lost && held == native_theme::WidgetState::SELECTED {
+                    if on != off {
+                        wrong.push(format!("{at} {held:?}: {off:?}, not its own {on:?}"));
+                    }
+                    continue;
+                }
+                if on == off {
+                    wrong.push(format!("{at} {held:?}: {off:?} as the enabled one"));
+                }
+                if alpha >= 1.0 && !ruled.contains(native_theme::TextStated::COLOR) {
+                    silent += 1;
+                    let want = ground.blend(native_theme_egui::disabled_text_color(r));
+                    if *off != want {
+                        wrong.push(format!("{at} {held:?}: {off:?}, not {want:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(silent > 0, "every preset dims its disabled tabs");
+    Ok(())
+}
+
+/// Over every preset the fill and the text of the tool bar's edit switch while on have one source
+/// (`pages::basic::edit_look`): the push button's checked text only over the toolbar's own fill,
+/// else both egui's selection's (material-3).
+#[test]
+fn the_edit_switchs_fill_and_text_have_one_source() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    let mut own = Vec::new();
+    for &preset in native_theme::Preset::ALL {
+        for ctx in [
+            native_theme::ThemeContext::light(),
+            native_theme::ThemeContext::dark(),
+        ] {
+            let r = native_theme::Theme::preset(preset).resolve(&ctx);
+            let look = crate::pages::basic::edit_look(Some(&r));
+            if look.fill.is_some() {
+                continue;
+            }
+            own.push(preset);
+            let stated =
+                native_theme_egui::state_text_color_of(&r.toolbar.button_label(S::CHECKED));
+            assert_eq!(look.text, stated, "{preset:?}: the toolbar's or none");
+        }
+    }
+    let material = native_theme::Preset::Material3;
+    assert!(own.contains(&material), "the case: {own:?}");
+    Ok(())
+}
+
+/// The Overlays page's buttons that open something have their label in the middle, their least
+/// width wider than it, over every preset (`pages::overlays::trigger`).
+#[test]
+fn the_overlays_buttons_have_their_labels_in_the_middle() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Overlays, egui::Theme::Light, preset);
+        // a window tall enough to show the whole page
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let shapes = flat_shapes(&harness);
+        for (kind, words) in [
+            ("open window button", "Open window"),
+            ("open modal button", "Open modal"),
+            ("open role dialog button", "Open"),
+        ] {
+            let records = harness.state().registry.records();
+            let button = records.iter().find(|r| r.info.kind == kind);
+            let button = button.ok_or_else(|| format!("{preset}: no {kind}"))?.rect;
+            let text = shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Text(t) if t.galley.text() == words => {
+                    let laid = t.galley.rect.translate(t.pos.to_vec2());
+                    Some(laid).filter(|laid| button.contains(laid.center()))
+                }
+                _ => None,
+            });
+            let text = text.ok_or_else(|| format!("{preset}: {words} is not painted"))?;
+            let off = text.center().x - button.center().x;
+            if off.abs() > 1.0 {
+                wrong.push(format!("{preset}: {words} {off} from the middle"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The Data page says that no click selects a column in its table asked to select them, over every
+/// preset where a click on a title selects none, and only there.
+#[test]
+fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
+    let (mut wrong, mut silent) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        // a window tall enough to show the whole page
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let place = |harness: &Harness<'_, App>, kind: &str| {
+            let records = harness.state().registry.records();
+            let found = records.iter().find(|r| r.info.kind == kind).map(|r| r.rect);
+            found.ok_or_else(|| format!("{preset}: no {kind}"))
+        };
+        let title = place(&harness, "table header (columns)")?;
+        let shapes = |harness: &Harness<'_, App>| -> Vec<egui::Shape> {
+            let table = title.expand2(egui::vec2(0.0, 200.0));
+            flat_shapes(harness)
+                .into_iter()
+                .filter(|shape| table.contains(shape.visual_bounding_rect().center()))
+                .collect()
+        };
+        let rest = shapes(&harness);
+        harness.hover_at(title.center());
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: title.center(),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.event(egui::Event::PointerGone);
+        harness.run_steps(60);
+        let selects = shapes(&harness) != rest;
+        let said = flat_shapes(&harness).iter().any(|shape| match shape {
+            egui::Shape::Text(t) => t.galley.text().contains("no click selects a column"),
+            _ => false,
+        });
+        silent += usize::from(!said);
+        if said == selects {
+            wrong.push(format!("{preset}: selects {selects}, said {said}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(silent > 0, "a preset selects a column");
+    Ok(())
+}
+
+/// The Data page's list with check boxes has its rows touching, as a list's, over every preset;
+/// and no caption of the page says a table is striped, which only a theme with a stripe draws.
+#[test]
+fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        let rows: Vec<egui::Rect> = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| r.info.kind == "checkable list row")
+            .map(|r| r.whole)
+            .collect();
+        assert!(rows.len() > 1, "{preset}: {rows:?}");
+        let gaps: Vec<f32> = rows
+            .iter()
+            .zip(rows.iter().skip(1))
+            .map(|(a, b)| b.top() - a.bottom())
+            .collect();
+        if gaps.iter().any(|gap| gap.abs() > 0.5) {
+            wrong.push(format!("{preset}: the rows {gaps:?} apart"));
+        }
+        for shape in flat_shapes(&harness) {
+            if let egui::Shape::Text(t) = shape
+                && t.galley.text().contains("striped")
+            {
+                wrong.push(format!("{preset}: {}", t.galley.text()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The Basic page's list draws its selected row a focused view's where the theme states no
+/// `list.interaction`, since egui gives it no focus at a click, and `UNFOCUSED_VIEW`'s while
+/// another widget has the focus and in an inactive window (`demo::rows_focused`); under kde-breeze
+/// it is `UNFOCUSED_VIEW`'s until a press focuses it.
+#[test]
+fn a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere() -> Result<(), String>
+{
+    use crate::pages::basic::list_query;
+    use native_theme::{ListVariant, WidgetState as S};
+    let (mut wrong, mut told_apart) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut harness = open_page_under(Page::Basic, theme, preset);
+            let r = harness.state().atlas.resolved(theme).cloned();
+            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let selected = harness.state().demo_state.basic_list.ok_or("no row")?;
+            let row = format!("basic.list.row_{}", selected + 1);
+            let asked = |view: S| {
+                let q = list_query(ListVariant::Plain, S::SELECTED | view);
+                crate::demo::drawn_state_fill(&r.list.highlight(q)).filter(|fill| fill.a() > 0)
+            };
+            let (held, left) = (asked(S::NONE), asked(S::UNFOCUSED_VIEW));
+            let plain = r.list.interaction.is_none();
+            told_apart += usize::from(plain && held != left);
+            for case in ["at rest", "another widget focused", "an inactive window"] {
+                match case {
+                    "another widget focused" => {
+                        let other = basic_tabs(&harness).first().map(|tab| tab.0);
+                        let other = other.ok_or("no tab")?;
+                        harness.ctx.memory_mut(|m| m.request_focus(other));
+                    }
+                    "an inactive window" => {
+                        if let Some(focused) = harness.ctx.memory(egui::Memory::focused) {
+                            harness.ctx.memory_mut(|m| m.surrender_focus(focused));
+                        }
+                        harness.input_mut().focused = false;
+                    }
+                    // the page's focused field gives its focus up
+                    _ => harness.ctx.memory_mut(egui::Memory::stop_text_input),
+                }
+                harness.run_steps(3);
+                let want = if plain && case == "at rest" {
+                    held
+                } else {
+                    left
+                };
+                let place = place_of(&harness, &row);
+                let fills: Vec<egui::Color32> = flat_shapes(&harness)
+                    .iter()
+                    .filter_map(as_rect_shape)
+                    .filter(|(s, _)| place.expand(0.5).contains_rect(s.rect) && s.fill.a() > 0)
+                    .map(|(s, _)| s.fill)
+                    .collect();
+                if want.is_some_and(|want| !fills.contains(&want)) {
+                    wrong.push(format!("{preset} {theme:?}, {case}: {want:?} in {fills:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(told_apart > 0, "no preset states the two apart");
     Ok(())
 }
 

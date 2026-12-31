@@ -747,23 +747,32 @@ const TABLE_TITLE_LINE: &str = "egui: per call, the line between two titles, \
 /// The route of a selected list row's `colors.selection.unfocused_background`, per call in
 /// `pages::basic::RowLook::of`.
 const SELECTED_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight while \
-     the list or its window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule states \
-     it for that state (pages::basic::RowLook::of)";
+     the list or its window is not focused, where the theme states no list.interaction while \
+     another widget has the focus or the window is not active, list.highlight's query with \
+     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
+     demo::rows_focused)";
 /// The route of a selected list row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_ROW_UNFOCUSED_FILL`].
 const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text colour while \
-     the list or its window is not focused, list.item_label's query with UNFOCUSED_VIEW where a rule states \
-     it for that state (pages::basic::RowLook::of)";
+     the list or its window is not focused, where the theme states no list.interaction while \
+     another widget has the focus or the window is not active, list.item_label's query with \
+     UNFOCUSED_VIEW where a rule states it for that state (pages::basic::RowLook::of, \
+     demo::rows_focused)";
 /// The route of a selected table row's `colors.selection.unfocused_background`: the table is
-/// focused while a widget inside it has the focus in an active window (`table::Table::focused`).
+/// focused while a widget inside it has the focus in an active window, and where the theme states
+/// no `list.interaction` while none outside it has it (`table::Table::focused`).
 const SELECTED_TABLE_ROW_UNFOCUSED_FILL: &str = "egui: per call, the selected row's highlight \
-     while the table or its window is not focused, list.highlight's query with UNFOCUSED_VIEW where a rule \
-     states it for that state (native-theme-egui-widgets table::Rows::row)";
+     while the table or its window is not focused, where the theme states no list.interaction \
+     while another widget has the focus or the window is not active, list.highlight's query with \
+     UNFOCUSED_VIEW where a rule states it for that state (native-theme-egui-widgets \
+     table::Rows::row)";
 /// The route of a selected table row's `colors.selection.unfocused_foreground`, as
 /// [`SELECTED_TABLE_ROW_UNFOCUSED_FILL`].
 const SELECTED_TABLE_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's text \
-     colour while the table or its window is not focused, list.item_label's query with UNFOCUSED_VIEW where a \
-     rule states it for that state (native-theme-egui-widgets table::Look::body)";
+     colour while the table or its window is not focused, where the theme states no \
+     list.interaction while another widget has the focus or the window is not active, \
+     list.item_label's query with UNFOCUSED_VIEW where a rule states it for that state \
+     (native-theme-egui-widgets table::Look::body)";
 /// The route of the table frame's corner radius.
 const TABLE_FRAME_CORNERS: &str = "egui: per call, the frame's corner radius, drawn after the \
      rows over the backdrop outside its arcs (native-theme-egui-widgets table::Table)";
@@ -1160,7 +1169,8 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
         return Some(format!(
             "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the tool \
              button in it while on, in every state, where a rule for CHECKED states it and the \
-             toolbar states the label's colour neither at rest while on nor in the state drawn \
+             toolbar states the fill, and the label's colour neither at rest while on nor in the \
+             state drawn \
              ({WIDGET_BUTTON_CALL})"
         ));
     }
@@ -1281,7 +1291,8 @@ fn kind_route(kind: ButtonKind, held: Held, home: &str) -> Option<String> {
         }
     };
     let fallback = if tool && checked && part.ends_with("label") {
-        ", or button.label(CHECKED).color where a rule for CHECKED states it"
+        ", or, over a fill the toolbar states, button.label(CHECKED).color where a rule for \
+         CHECKED states it"
     } else {
         ""
     };
