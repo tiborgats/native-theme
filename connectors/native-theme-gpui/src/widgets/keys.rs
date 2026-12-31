@@ -65,9 +65,9 @@ pub(super) const LINK: &str = "NativePresses";
 /// it has none, and what holds its title's close button; they claim no key.
 pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
-/// A dialog of ours, which Control with Enter accepts from wherever its
-/// focus is, a text area's too, as the shortcut KDE's dialog gives its
-/// accepting button (probe Q16, K585, K586).
+/// A dialog of ours, whose default button Control with Enter presses from
+/// wherever its focus is, a text area's too, as the shortcut KDE's dialog
+/// gives its accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
 /// A dialog of ours under Kirigami's rules, in which Enter presses no
 /// button, the focused one's neither (kde-more.md K377, K234): a button in it

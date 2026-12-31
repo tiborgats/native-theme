@@ -3745,6 +3745,53 @@ fn a_role_row_opened_again_starts_on_its_accepting_button(base: &mut TestAppCont
     }
 }
 
+/// Under `QDialog`'s rules a dialog of buttons alone opens with the focus on
+/// the button `dialog.default_button` names, in both forms, and on the
+/// accepting one where it names none.
+#[gpui::test]
+fn the_opening_focus_is_the_default_buttons(base: &mut TestAppContext) {
+    use native_theme::{DialogButtonRole, DialogDefaultButton};
+    for (named, want) in [
+        (
+            DialogDefaultButton::Role(DialogButtonRole::Accept),
+            ["ok", "OK"],
+        ),
+        (
+            DialogDefaultButton::Role(DialogButtonRole::Reject),
+            ["cancel", "Cancel"],
+        ),
+        (DialogDefaultButton::None, ["ok", "OK"]),
+    ] {
+        let mut r = qt_dialog();
+        r.dialog.default_button = Some(named);
+        for (by_roles, want) in [false, true].into_iter().zip(want) {
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _) = themed(&mut app, &r);
+            let pressed: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+            let told = pressed.clone();
+            open(&mut cx, move |dialog| {
+                if by_roles {
+                    return role_row(dialog, &told);
+                }
+                let say = |word: &'static str| {
+                    let told = told.clone();
+                    move |_: &mut Window, _: &mut App| {
+                        told.borrow_mut().push(word);
+                        true
+                    }
+                };
+                dialog.title("Title").buttons(
+                    DialogButton::new("OK").on_click(say("ok")),
+                    DialogButton::new("Cancel").on_click(say("cancel")),
+                )
+            });
+            settle(&mut cx);
+            press(&mut cx, "space");
+            assert_eq!(*pressed.borrow(), [want], "{named:?}, by roles {by_roles}");
+        }
+    }
+}
+
 /// kde-breeze's row by roles (kde-more.md K66, K375, K376): Help, OK, Apply
 /// and Cancel from the leading end, in one block at the trailing end, the
 /// footer's padding 8 from the panel's outer edge, boxes 84 x 34 `button_gap`

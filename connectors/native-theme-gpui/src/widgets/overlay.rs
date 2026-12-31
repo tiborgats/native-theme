@@ -191,7 +191,8 @@ impl RoleRow {
 /// * `QDialog` (K234, K585, K932): Enter presses the button or follows the
 ///   link that has the focus where the theme states `button.interaction`,
 ///   and where what has the focus takes no Enter it presses the default
-///   button, where there is one; Control with Enter accepts from any field.
+///   button, where there is one; Control with Enter presses the default
+///   button from any field.
 /// * Neither, and the press outside under `QDialog`: as gpui-component's
 ///   dialog, a left press outside the panel rejects it and Enter goes to the
 ///   focused control first, the dialog's `Confirm` where that takes none
@@ -930,9 +931,9 @@ enum DialogRules {
     /// gpui-base `dialog.rs`).
     Kit,
     /// `QDialog` (kde-more.md K234, K584 to K586, K932, K933): the first
-    /// focus on the first control or the accepting button, Control with
-    /// Enter accepting from any field; a press outside, not measured, as
-    /// gpui-base's.
+    /// focus on the first control or the default button, Control with
+    /// Enter pressing that button from any field; a press outside, not
+    /// measured, as gpui-base's.
     QDialog,
     /// `KirigamiDialog`, kde-breeze's (K377, K234, K189): the first focus on
     /// the dialog itself, Enter pressing no button, Tab from the footer's
@@ -997,8 +998,8 @@ fn kept_of(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Kept {
 
 /// Takes the focus from the dialog's own handle `dialog`, where it still is
 /// as the first frame is drawn, to the first control of the Tab order, and
-/// to the accepting button where that control is a push button, as a
-/// `QDialog` does (kde-more.md K234, K932); with no control but the title's
+/// to the default button ([`keys::ACCEPT`]) where that control is a push
+/// button, as a `QDialog` does (kde-more.md K234, K932); with no control but the title's
 /// close button it stays on the dialog. Under Kirigami's rules it stays on
 /// the dialog the first time it opens (K377), and when it opens `again`
 /// goes where the focus was as it last closed (K939): to the Tab stop at the
@@ -1169,8 +1170,8 @@ fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Optio
 /// gpui-component. The dialog takes the focus and keeps it within, and gives
 /// it back when it is gone. The focus starts on the first control, the
 /// body's before the dialog's buttons, or, where the theme states
-/// `dialog.interaction` `QDialog`, on the accepting button where that
-/// control is a push button; where it states `KirigamiDialog`, on the dialog
+/// `dialog.interaction` `QDialog`, on the default button, the accepting one
+/// where there is none, where that control is a push button; where it states `KirigamiDialog`, on the dialog
 /// itself the first time it opens, and when it opens again where the focus
 /// was as it last closed: the Tab stop at the same place in the Tab order,
 /// the title's close button or a control of the content, the accepting
@@ -1937,7 +1938,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-accept",
                             b,
-                            (true, self.default == Some(0)),
+                            (self.default != Some(1), self.default == Some(0)),
                             icon,
                             self.accept,
                             window,
@@ -1949,7 +1950,7 @@ impl Panel<'_> {
                         row_button(
                             "native-dialog-reject",
                             b,
-                            (false, self.default == Some(1)),
+                            (self.default == Some(1), self.default == Some(1)),
                             icon,
                             self.reject,
                             window,
