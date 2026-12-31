@@ -3083,8 +3083,11 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_asked()
             [base, value],
             magenta,
             |r| {
-                let [_, hovered, pressed] = source(r).radio_checked.mark;
-                of([hovered, pressed]).map(crate::convert::to_color32)
+                // with no rule for the flag the dot keeps the colour it has at rest
+                let [rest, hovered, pressed] = source(r).radio_checked.mark;
+                of([hovered, pressed])
+                    .filter(|dot| Some(*dot) != rest)
+                    .map(crate::convert::to_color32)
             },
         )?;
     }
@@ -3132,6 +3135,95 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_asked()
         },
     )?;
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Over every preset, light and dark, the chosen radio's dot hovered and pressed is the colour
+/// the theme states for that state, alone or with `CHECKED`, else the one it has at rest, never
+/// egui's own text colour, black or white on the theme's fill.
+#[test]
+fn a_chosen_radios_dot_is_the_themes_in_every_state() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::PartStated;
+    let (mut silent, mut stated) = (Vec::new(), Vec::new());
+    for &(key, preset) in PRESETS {
+        let atlas = patched_light(preset, "")?;
+        for (scheme, ctx) in [
+            (egui::Theme::Light, ThemeContext::light()),
+            (egui::Theme::Dark, ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let dot = |state: WidgetState| {
+                let query = native_theme::StyleQuery::new(state | WidgetState::CHECKED);
+                let part = r.radio.dot(query.asking(state));
+                Ok::<_, super::Unmapped>((part.from_state, super::fill_of(&part, "radio.dot")?))
+            };
+            let Some(rest) = dot(WidgetState::NONE)?.1 else {
+                continue;
+            };
+            let on = &atlas
+                .scheme(scheme)
+                .cell(Role::Radio, RoleVariant::Selected);
+            let w = &on.visuals.widgets;
+            assert_eq!(
+                w.inactive.fg_stroke.color, rest,
+                "{key} {scheme:?}: at rest"
+            );
+            for (state, drawn) in [
+                (WidgetState::HOVER, w.hovered.fg_stroke.color),
+                (WidgetState::PRESSED, w.active.fg_stroke.color),
+            ] {
+                let (from_state, own) = dot(state)?;
+                let own = own.filter(|_| from_state.contains(PartStated::FILL));
+                match own {
+                    Some(_) => stated.push(key),
+                    None => silent.push(key),
+                }
+                assert_eq!(drawn, own.unwrap_or(rest), "{key} {scheme:?} {state:?}");
+            }
+        }
+    }
+    assert!(!silent.is_empty(), "every preset states the dot's states");
+    for key in ["adwaita", "windows-11"] {
+        assert!(stated.contains(&key), "{key} states no dot: {stated:?}");
+    }
+    Ok(())
+}
+
+/// An unchosen radio button pressed is the theme's own circle, `radio.indicator(PRESSED)`'s fill,
+/// not egui's mid grey for a pressed widget: over every preset, light and dark; under the
+/// pointer likewise where the theme states one.
+#[test]
+fn an_unchosen_radio_pressed_takes_the_themes_fill() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::PartStated;
+    let grey = egui::Visuals::light().widgets.active.bg_fill;
+    for &(key, preset) in PRESETS {
+        let atlas = patched_light(preset, "")?;
+        for (scheme, ctx) in [
+            (egui::Theme::Light, ThemeContext::light()),
+            (egui::Theme::Dark, ThemeContext::dark()),
+        ] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let off = &atlas.scheme(scheme).cell(Role::Radio, RoleVariant::Normal);
+            let w = &off.visuals.widgets;
+            for (state, drawn) in [
+                (WidgetState::HOVER, w.hovered.bg_fill),
+                (WidgetState::PRESSED, w.active.bg_fill),
+            ] {
+                let part = r.radio.indicator(state);
+                let own = super::fill_of(&part, "radio.indicator")?
+                    .filter(|_| part.from_state.contains(PartStated::FILL));
+                if state == WidgetState::PRESSED {
+                    assert!(own.is_some(), "{key} {scheme:?}: no pressed circle stated");
+                    assert_ne!(drawn, grey, "{key} {scheme:?}: egui's own grey");
+                }
+                if let Some(own) = own {
+                    assert_eq!(drawn, own, "{key} {scheme:?} {state:?}");
+                }
+            }
+        }
+    }
     Ok(())
 }
 

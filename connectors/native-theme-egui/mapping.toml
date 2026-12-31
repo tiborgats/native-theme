@@ -3018,6 +3018,8 @@ note    = "egui paints the dot in fg_stroke, in which it letters a label with no
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "radio", variant = "selected" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "no rule states a dot for HOVER, alone or with CHECKED" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "no rule states a dot for PRESSED, alone or with CHECKED" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "radio", variant = "selected" },
 ]
 
@@ -3028,8 +3030,8 @@ sinks   = [{ path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio",
 
 ["radio.dot(HOVER|CHECKED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for HOVER or HOVER|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for HOVER, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for HOVER or HOVER|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, the dot's colour at rest, radio.dot(CHECKED).fill"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for HOVER, alone or with CHECKED; else radio.dot(CHECKED).fill" }]
 
 ["radio.dot(NONE).max_size[0]"]
 leaf    = "checkbox.radio_dot_diameter"
@@ -3056,8 +3058,8 @@ upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.dot
 
 ["radio.dot(PRESSED|CHECKED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for PRESSED or PRESSED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for PRESSED, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for PRESSED or PRESSED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, the dot's colour at rest, radio.dot(CHECKED).fill"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for PRESSED, alone or with CHECKED; else radio.dot(CHECKED).fill" }]
 
 ["radio.indicator(CHECKED).fill"]
 leaf    = "checkbox.checked_background"

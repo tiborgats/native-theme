@@ -1556,7 +1556,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // ---- the radio's dot, which egui draws in the checked cells' `fg_stroke`: the colour
         // `radio.dot` states, hovered, pressed and disabled the one a rule states for the state
-        // (the two queries), else egui's own under the pointer and pressed (rule 0); disabled,
+        // (the two queries), else under the pointer and pressed the one at rest; disabled,
         // the disabled label's with a stated disabled circle, else the checked dot's. The label
         // is held to its colour at rest where a dot is stated (`style::variants::mark_colours`)
         (Some("radio"), "selected", None, _) if field == "fg_stroke.color" => {
@@ -1574,7 +1574,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 let stated = stated_for(&r.radio.dot(at), &r.radio.dot(own), PartStated::FILL)
                     .then(|| dot(own))
                     .flatten();
-                Some(or_rule_0(stated.map(c32), p)?)
+                Some(c32(stated.unwrap_or(rest)))
             } else {
                 Some(c32(rest))
             }

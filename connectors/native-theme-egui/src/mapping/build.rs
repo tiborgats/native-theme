@@ -2162,10 +2162,13 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
 
 /// The radio's checked circle, read as the checked check box is, its dot's fill the mark's
 /// colour: at rest `radio.dot(CHECKED)`'s, hovered, pressed and disabled the combined state's
-/// where the theme states one for that state by the two queries ([`stated_for`]).
+/// where the theme states one for that state by the two queries ([`stated_for`]); hovered and
+/// pressed with none the one at rest, as egui's own text colour on the theme's fill may not be
+/// seen.
 fn checked_radio(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckedBox {
     use WidgetState as S;
     let k = &r.radio;
+    let rest = fill(&k.dot(S::CHECKED), "radio.dot(CHECKED).fill", notes);
     let off_on = StyleQuery::new(S::DISABLED | S::CHECKED).asking(S::DISABLED);
     let (circle_off, circle_off_on) = (k.indicator(S::DISABLED), k.indicator(off_on));
     let (label_off, label_off_on) = (k.label(S::DISABLED), k.label(off_on));
@@ -2195,9 +2198,9 @@ fn checked_radio(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckedBox {
             notes,
         ),
         mark: [
-            fill(&k.dot(S::CHECKED), "radio.dot(CHECKED).fill", notes),
-            state_dot(S::HOVER, "radio.dot(HOVER|CHECKED).fill", notes),
-            state_dot(S::PRESSED, "radio.dot(PRESSED|CHECKED).fill", notes),
+            rest,
+            state_dot(S::HOVER, "radio.dot(HOVER|CHECKED).fill", notes).or(rest),
+            state_dot(S::PRESSED, "radio.dot(PRESSED|CHECKED).fill", notes).or(rest),
         ],
         disabled_fill: stated_for(&circle_off, &circle_off_on, PartStated::FILL)
             .then(|| {
