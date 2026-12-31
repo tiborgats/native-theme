@@ -791,6 +791,51 @@ fn a_remove_button_makes_no_tag_higher(cx: &mut TestAppContext) {
     }
 }
 
+/// The remove button of a tag drawn as gpui-component's stands off its text
+/// in every preset that states the tag none of its own: by `tag.remove_gap`
+/// where that is stated, else by gpui-component's gap between a small
+/// button's icon and label (`gap_1`).
+#[gpui::test]
+fn components_tag_keeps_its_remove_button_off_its_text(cx: &mut TestAppContext) {
+    let mut told = 0;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            for gap in [None, Some(7.0)] {
+                let mut r = preset_resolved(preset, &ctx);
+                let checks = WidgetState::NONE;
+                if !r.tag.container(checks).stated.is_empty() {
+                    continue;
+                }
+                r.tag.remove_gap = gap;
+                told += 1;
+                let cx = window_with_preset_resolved(
+                    cx,
+                    &r,
+                    Box::new(|_, _| {
+                        let tag = |id: &'static str, tag: Tag| {
+                            div().flex().debug_selector(move || id.into()).child(tag)
+                        };
+                        div()
+                            .flex()
+                            .items_start()
+                            .child(tag("without", Tag::new("a", "Ada")))
+                            .child(tag("with", Tag::new("b", "Ada").on_remove(|_, _, _| {})))
+                            .into_any_element()
+                    }),
+                );
+                settle(cx);
+                let [without, with] = ["without", "with"].map(|id| bounds(cx, id).size.width);
+                let rem = cx.update(|window, _| window.rem_size());
+                // gpui-component's `xsmall` icon button, `size_5`.
+                let button = rem * 1.25;
+                let want = gap.map_or(rem * 0.25, px);
+                assert_eq!(with - without - button, want, "{preset:?} {:?}", ctx.scheme);
+            }
+        }
+    }
+    assert!(told > 0, "precondition: a preset states the tag nothing");
+}
+
 /// K756's gate: a closable tag's text box ends `tag.remove_gap` before its
 /// remove button (4 and 10 give text boxes 6 apart), and where the theme
 /// leaves the gap unstated the box ends at the tag's end padding, as a tag
