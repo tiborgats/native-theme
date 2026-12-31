@@ -358,10 +358,14 @@ impl Letters {
     }
 
     pub(super) fn rich(&self, words: impl Into<String>) -> egui::RichText {
+        self.plain(words).color(self.color)
+    }
+
+    /// [`Self::rich`] in the colour of the widget it is on.
+    pub(super) fn plain(&self, words: impl Into<String>) -> egui::RichText {
         egui::RichText::new(words)
             .font(self.font.clone())
             .line_height(self.line)
-            .color(self.color)
     }
 
     /// The size of `words` on one line.

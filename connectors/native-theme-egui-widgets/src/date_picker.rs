@@ -7,7 +7,9 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::icons::IconKey;
-use native_theme_egui::native_theme::{CalendarInteraction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    CalendarInteraction, ResolvedTheme, TextStated, TextStyle, WidgetState,
+};
 use native_theme_egui::{
     NativeThemeResponseExt as _, Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup,
     role_modifier,
@@ -685,7 +687,8 @@ impl Parts<'_, '_> {
     /// letters a label in, lightened under the pointer and pressed where the theme draws it so
     /// (`IconRenderingMode::Lightened`). Where the icon set has no icon for it, egui_extras' own
     /// text: `<<<` a year back, `<<` a month back, `>>` a month on, `>>>` a year on (mirrored from
-    /// right to left), as no theme value states an arrow's size and pen for it.
+    /// right to left), as no theme value states an arrow's size and pen for it, as large as the
+    /// month's name where `calendar.title` states no size.
     fn step(&self, ui: &mut egui::Ui, step: Step, name: &str) -> egui::Response {
         let rtl = self.look.rtl();
         if let Some((icon, tinted)) = self.icon(ui, step.icon(rtl)) {
@@ -700,6 +703,15 @@ impl Parts<'_, '_> {
             "arrow-left" => "<<",
             "arrow-right" => ">>",
             _ => ">>>",
+        };
+        // in the month's and the year's letters beside it where the theme states no size of their
+        // own: a tool bar's label may be a title's, as material-3's
+        let title = self.title(ui);
+        let stated = |title: &TextStyle| title.stated.contains(TextStated::SIZE_PX);
+        let text = if title.style.as_ref().is_some_and(stated) {
+            egui::RichText::new(text)
+        } else {
+            title.plain(text)
         };
         let button = Button::new(text).kind(ButtonKind::Tool);
         named(ui.add(button), name)

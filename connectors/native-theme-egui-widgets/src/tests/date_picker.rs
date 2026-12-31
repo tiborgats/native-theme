@@ -794,6 +794,42 @@ fn the_calendars_controls_stand_a_gap_apart() -> TestResult {
     Ok(())
 }
 
+/// Over every preset, where the icon set has no arrows: the steps' text is as large as the month
+/// and the year beside it, but where the theme states a size of its own for the two
+/// (`calendar.title`): there it is a tool button's.
+#[test]
+fn the_steps_are_lettered_in_the_months_size() -> TestResult {
+    use native_theme_egui::native_theme::{TextStated, icons::IconSet};
+    let mut wrong = Vec::new();
+    for &preset in Preset::ALL {
+        let theme = NtTheme::preset(preset).with_transform(|r| r.icons.set = IconSet::Material);
+        let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        let r = light(&theme);
+        let font = |name: &str| -> Result<(egui::FontId, Option<f32>), String> {
+            let text = picker.text_in(picker.named(name)?)?;
+            let format = text.galley.job.sections.first().map(|s| &s.format);
+            let format = format.ok_or("no text")?;
+            Ok((format.font_id.clone(), format.line_height))
+        };
+        let month = font("December")?;
+        assert_eq!(font("2026")?, month, "{preset:?}");
+        let stated = r.calendar.title.stated.contains(TextStated::SIZE_PX);
+        for name in ["Previous year", "Previous month", "Next month", "Next year"] {
+            let step = font(name)?;
+            let right = if stated {
+                step.0.size == r.toolbar.button_label(WidgetState::NONE).size_px
+            } else {
+                step == month
+            };
+            if !right {
+                wrong.push(format!("{preset:?}: {name} {step:?}, the month {month:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
 /// Over every preset, light and dark, the calendar's rows, where the theme states not their
 /// height, are a list row's: their text in its padding, its least height at least, or where it
 /// states neither that nor its upper and lower padding, egui's own (`Spacing::interact_size`);
