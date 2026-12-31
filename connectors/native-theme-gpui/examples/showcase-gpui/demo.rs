@@ -12443,12 +12443,20 @@ pub(crate) fn role_dialog(
                 Role::Help,
                 widgets::DialogButton::new("Help").on_click(|_, _| false),
             ),
-            (Role::Accept, widgets::DialogButton::new("OK")),
+            // OK's and Cancel's icons are KDE's (kde-more.md K67); no fact
+            // names Help's or Apply's.
+            (
+                Role::Accept,
+                widgets::DialogButton::new("OK").icon("dialog-ok"),
+            ),
             (
                 Role::Apply,
                 widgets::DialogButton::new("Apply").on_click(|_, _| false),
             ),
-            (Role::Reject, widgets::DialogButton::new("Cancel")),
+            (
+                Role::Reject,
+                widgets::DialogButton::new("Cancel").icon("dialog-cancel"),
+            ),
         ])
         .child(
             div()

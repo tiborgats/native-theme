@@ -14672,6 +14672,32 @@ fn the_role_dialog_shows_its_four_roles_and_closes_by_two(cx: &mut TestAppContex
     }
 }
 
+/// Under kde-breeze OK and Cancel of the dialog by roles show the icons
+/// they have in the Dialog beside it (kde-more.md K67), where the icon
+/// theme has them.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_role_dialogs_ok_and_cancel_have_the_other_dialogs_icons(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let icons = |cx: &mut VisualTestContext, trigger| {
+        click(cx, trigger);
+        draw(cx);
+        assert!(a_dialog_is_open(cx), "{trigger} did not open it");
+        let has = ["native-icon-dialog-ok", "native-icon-dialog-cancel"]
+            .map(|name| cx.debug_bounds(name).is_some());
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert!(!a_dialog_is_open(cx), "Escape did not close it");
+        has
+    };
+    let want = icons(&mut cx, OVERLAYS_DIALOG_TRIGGER);
+    let got = icons(&mut cx, crate::OVERLAYS_ROLE_DIALOG_TRIGGER);
+    assert_eq!(got, want);
+}
+
 /// K269: under kde-breeze the Overlays page's Dialog stands at
 /// `Math.round((room − size) / 2)` in the window's room on each axis, a
 /// whole logical pixel with the half rounded up, and its title beside the
