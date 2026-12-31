@@ -485,6 +485,10 @@ release adds only the fields its platforms need. But once it is out a field cann
 more, so before one is added for KDE, the fact files of the other platforms are asked whether it
 can hold their values too.
 
+**No longer a rule (the maintainer, 2026-12-31):** before 1.0.0 no release owes the one before it compatibility. 0.8.3
+was built under the three limits below; from 0.8.4 on a public type is changed where that is the better model, and the
+CHANGELOG marks it **breaking**.
+
 Three limits keep it compatible: a public constructor keeps its parameters, so new fields are set
 by methods of their own; the closed types (`ShadowLayer`, `Stroke`, `Paint` and the like) get no
 new field or variant; and theme files written for 0.8.2 still load. Core and connectors have to be

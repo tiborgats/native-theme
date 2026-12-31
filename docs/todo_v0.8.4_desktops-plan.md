@@ -101,7 +101,7 @@ expected gets a row and is fixed in this release.
    rationale and the fact files, `gnome.md`, `windows.md`, `macos.md` and `desktops-more.md` among them, stay in
    `docs/todo_v0.8.3_correct-values-facts/` until 0.8.5: the check reads one folder (0.8.3's close-out).
 6. The version, 0.8.4, which makes the comparing test strict. The compatibility run; beside it the checks CI has not (packaging, the
-   emulated documentation build, the comparison with the released API, the ignored tests, outdated dependencies);
+   emulated documentation build, the ignored tests, outdated dependencies);
    CI green.
 7. The asset run, with the desktop unlocked and untouched; then the release commit, which changes only
    pictures, stamps and the date, and CI on it.
@@ -115,5 +115,7 @@ expected gets a row and is fixed in this release.
 
 - The comparison of phase 1 shows no gain.
 - A run cannot give a value that a visible part needs, after its cause was looked for.
-- A fix needs an `unsafe` call the specification does not name, or a change of a public type.
+- A fix needs an `unsafe` call the specification does not name. A change of a public type needs no question: before
+  1.0.0 no release owes the one before it compatibility (the maintainer, 2026-12-31); the CHANGELOG marks it
+  **breaking**.
 - A toolkit's new version or an advisory forces a release in between (rationale, §4).
