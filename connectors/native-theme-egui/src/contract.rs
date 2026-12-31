@@ -2223,6 +2223,27 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => Some(Val::Radius(own)),
             }
         }
+        // the box of the slider's number in its other states: egui's own there too where the
+        // rail's radius is unstated, else the base style's
+        (
+            Some("slider"),
+            "normal",
+            None,
+            path @ ("visuals.widgets.hovered.corner_radius"
+            | "visuals.widgets.active.corner_radius"
+            | "visuals.widgets.open.corner_radius"),
+        ) => {
+            let own = c.scheme.default_style().visuals.widgets;
+            let own = match path {
+                "visuals.widgets.hovered.corner_radius" => own.hovered,
+                "visuals.widgets.active.corner_radius" => own.active,
+                _ => own.open,
+            };
+            match number_at(c, "slider.track(NONE).corners")? {
+                Some(radius) if radius.is_finite() => Some(inherited),
+                _ => Some(Val::Radius(own.corner_radius)),
+            }
+        }
         // ---- §2 *Unstated sizes*: an unstated row height leaves egui's own `interact_size.y`,
         // never the base style's `button.body(NONE).min_size[1]` (`style::roles::row_height`) ----
         // E4: the menu's least row height where no row height is stated (S2: the row wins)

@@ -1441,6 +1441,7 @@ impl egui::Widget for Slider<'_> {
             }
             return ui.add_enabled(enabled, slider);
         };
+        let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
@@ -1451,6 +1452,7 @@ impl egui::Widget for Slider<'_> {
                 marks,
                 axis,
                 qt,
+                ring,
             };
             labelled(ui, (label, None), parts.height(ui), |ui, text| {
                 slider_ui(ui, value, &range, text, &parts)
@@ -1470,6 +1472,9 @@ struct SliderParts<'p> {
     /// The steps the slider runs in as Qt's `QSlider`; `None` where the theme states no such
     /// rule, egui's own then standing.
     qt: Option<QtSteps>,
+    /// The corners of a focus ring round the whole slider: the calling `Ui`'s, as the slider's
+    /// scope holds the rail's.
+    ring: egui::CornerRadius,
 }
 
 /// A slider's single and page steps under `slider.interaction` `QSlider`.
@@ -1946,7 +1951,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
             let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
             (place, round)
         } else {
-            (knob.slider, ui.visuals().widgets.active.corner_radius)
+            (knob.slider, p.ring)
         };
         register_focus_shape(ui.ctx(), knob.id, rect, round);
     }
@@ -2140,9 +2145,11 @@ impl egui::Widget for RangeSlider<'_> {
             thumb_border_color: own.thumb_line.or(sl.thumb_border_color),
             ..sl
         };
+        let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
+                ring,
                 g: geometry,
                 sl: &sl,
                 fade: fade.map(|fade| Fade { own, ..fade }),
