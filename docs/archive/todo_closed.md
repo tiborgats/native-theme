@@ -11880,3 +11880,32 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       unstated `combo_box.row_padding` is iced's `button::DEFAULT_PADDING`; the new `widgets::drop_down_rows_unmapped`
       names each (its parity exception in `scripts/connector_parity_exceptions.toml`). Test
       `drop_down::tests::the_lists_rows_are_the_combo_boxs_items_alone`.
+
+### Closed items from native-theme-gpui connector (the 0.8.3 fixes, 2026-12-30)
+
+- [x] [error 0.8.4] (gpui audit, minor 4) The gpui connector asks a disabled part with HOVER while the pointer is over
+      it, as Qt's disabled widgets are drawn (`widgets/frame.rs` `FrameParts::inert`, `widgets/list_row.rs`), under
+      every preset; README Limits ("Disabled views") says so too. Left: a datum stating that a disabled part answers
+      the pointer (core), then the HOVER only where it is stated; under `None` the toolkit's own, gpui-component's
+      disabled parts taking no hover style. Crates: native-theme, gpui; size S; checked: the audit; release in the
+      sorting: 0.8.3.
+      *Retagged 2026-12-28* (the 0.8.3 close-out; gpui round 37j, item 7, stopped with nothing changed): the connector
+      draws what the theme resolves for `DISABLED | HOVER`, so under kde-breeze it draws Qt's disabled widget under
+      the pointer; whether the other presets' hover rules should leave `DISABLED` out is the other desktops' preset
+      data, 0.8.4's. gpui-component 0.13.0's list item takes a hover only on a selectable item; no core datum says
+      whether a disabled part answers the pointer.
+  *Closed 2026-12-30, fixed; the 0.8.3 fixes:* a disabled part is asked with `HOVER` only where the theme's own
+      `interaction` for its kind (a list, side bar, tab bar, scroll bar, menu, field, drop-down or button) is stated,
+      which kde-breeze alone does for these; elsewhere it keeps its resting look, as gpui-component's disabled parts.
+      No new datum in the core. Test `a_disabled_widget_answers_no_pointer_but_where_the_theme_says`, over every
+      preset, light and dark.
+- [x] [error 0.8.4] gpui's tab bar compares its strip's width one layout late (review 37b S1): `TabBar::render`
+      reads `scroll.bounds()`, the previous frame's layout, and only a tab click or a scroll button records the
+      width (`width_taken`), so on GPUI Fast the first wheel over the strip can snap it back to the current tab, and
+      on the official engine a resize that hides the current tab scrolls nothing until an unrelated redraw (read
+      from the code, not run). Written, not compiled: branch `v0.8.3-gpui-w15` (b46eeaf47: a prepaint `width_probe`,
+      test `a_sideways_scroll_over_the_strip_stays`). Crate: gpui; size not estimated; checked: review 37b, gpui
+      writer 15's report; release in the sorting: 0.8.4.
+  *Closed 2026-12-30, fixed; the 0.8.3 fixes:* a probe laid after the strip compares the width in the frame that lays
+      it out and asks for the next one where it changed. Tests `a_sideways_scroll_over_the_strip_stays` and
+      `a_narrower_bar_shows_its_current_tab_unasked`.
