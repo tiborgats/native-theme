@@ -23233,6 +23233,30 @@ fn disabled_row_table_info(state: &State) -> String {
     )
 }
 
+/// What the Layout page says of its tables that select columns or nothing:
+/// that the current cell is ringed only where the theme states a frame for
+/// it, `list.item_focus`'s fill or line.
+fn selection_tables_caption(r: &native_theme::ResolvedTheme) -> &'static str {
+    let query = |flags| native_theme::ListQuery::new(flags).variant(list_kind(true));
+    let rings = [
+        WidgetState::FOCUSED,
+        WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+    ]
+    .into_iter()
+    .any(|flags| {
+        (r.list.item_focus(query(flags)).stated).intersects(PartStated::FILL | PartStated::STROKE)
+    });
+    if rings {
+        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
+         or a header, several with Shift or Control; the second selects nothing, its current \
+         cell ringed while it holds the focus."
+    } else {
+        "The connector's widgets::Table: the first selects its columns, by a click on a cell \
+         or a header, several with Shift or Control; the second selects nothing, and its \
+         current cell is not marked, as this theme states no frame for it."
+    }
+}
+
 /// The Layout page's tables beside the styled one, each the
 /// connector's `widgets::Table` of the Basic table's columns, Name and
 /// Size, [`BASIC_WIDE`] wide: over [`BASIC_TABLE_ROWS`] one selecting
@@ -23318,12 +23342,7 @@ fn selection_tables_demo(state: &State) -> Element<'_, Message> {
     );
     column![
         text("Tables selecting columns or nothing").text(&section_title(next), typography),
-        text(
-            "The connector's widgets::Table: the first selects its columns, by a \
-             click on a cell or a header, several with Shift or Control; the second \
-             selects nothing, its current cell ringed while it holds the focus."
-        )
-        .body(next),
+        text(selection_tables_caption(next)).body(next),
         columns,
         nothing,
         disabled_row,
@@ -37769,7 +37788,8 @@ mod tests {
 
     /// Under every preset the samples say what is drawn: the Layout page's
     /// checkable list that a click on a row's text selects it only where the
-    /// theme places a box in a row, the Extra page's group box that the theme
+    /// theme places a box in a row, its second table that the current cell is
+    /// ringed only where the theme frames it, the Extra page's group box that the theme
     /// places the title only where it states a box; and the Display page's
     /// Popover and Card hold their names in from their edges, by the part's
     /// padding or by `layout.container_margin`.
@@ -37790,6 +37810,12 @@ mod tests {
             let places = group_box_caption(shown).contains("where the theme puts it");
             if places != (boxed != PartStated::default()) {
                 faults.push(format!("{name}: the group box, places: {places}"));
+            }
+            // kde-breeze alone states a frame for a list's current item.
+            let ringed = (texts(&mut ui).iter())
+                .any(|(content, _)| content.contains("its current cell ringed"));
+            if ringed != (*preset == Preset::KdeBreeze) {
+                faults.push(format!("{name}: the current cell, ringed: {ringed}"));
             }
             for part in [
                 shown.popover.panel.clone(),
