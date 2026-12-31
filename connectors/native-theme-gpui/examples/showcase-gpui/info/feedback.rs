@@ -466,7 +466,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:781"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:794"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {

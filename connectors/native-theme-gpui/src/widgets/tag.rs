@@ -33,6 +33,12 @@ const PADDING: [gpui::Rems; 4] = [
     gpui::rems(0.625),
 ];
 
+/// The space before the remove button of gpui-component's `Tag` where the
+/// theme leaves `tag.remove_gap` unstated: the `gap_1` between the label and
+/// the icon of its `Button` at the size of that button
+/// (`button/button.rs`, `RenderOnce for Button`).
+const REMOVE_GAP: gpui::Rems = gpui::rems(0.25);
+
 /// The group the label takes its hovered and pressed colours from.
 const GROUP: &str = "native-tag";
 
@@ -119,7 +125,8 @@ impl Look {
 /// gpui-component's `Tag` answers no pointer; `geometry::tag` gives it this
 /// one's resting look. Without a native theme, and where the theme leaves
 /// the tag unstated, this is gpui-component's `Tag`, in its primary look
-/// while selected.
+/// while selected, its remove button `tag.remove_gap` after its text, else
+/// the gap of gpui-component's small button between a label and an icon.
 pub struct Tag {
     id: ElementId,
     label: SharedString,
@@ -164,8 +171,10 @@ impl Tag {
         self
     }
 
-    fn fallback(self) -> AnyElement {
+    fn fallback(self, theme: Option<ThemeSource<'_>>) -> AnyElement {
         use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+        let gap = theme.and_then(|ThemeSource::Next(r)| r.tag.remove_gap);
+        let gap = gap.map_or(gpui::DefiniteLength::from(REMOVE_GAP), |gap| px(gap).into());
         let tag = if self.selected == Some(true) {
             gpui_component::tag::Tag::primary()
         } else {
@@ -187,7 +196,8 @@ impl Tag {
                     });
                 // In a box of no height, centred on the text's line, so the
                 // tag is as high as one without it.
-                tag.child(div().h_0().flex().flex_none().items_center().child(button))
+                let button = div().h_0().flex().flex_none().items_center().child(button);
+                tag.child(button.ml(gap))
             });
         match self.on_click {
             None => tag.into_any_element(),
@@ -255,12 +265,12 @@ impl RenderOnce for Tag {
             )
         });
         let Some(look) = look else {
-            return self.fallback();
+            return self.fallback(theme);
         };
         let Ok(frame) =
             PartFrame::answering((self.id.clone(), "box"), &look.parts, "tag.container")
         else {
-            return self.fallback();
+            return self.fallback(theme);
         };
         let own = PADDING.map(|side| f32::from(side.to_pixels(window.rem_size())));
         let [top, right, bottom, left] = padding_inside(&look.rest, own, "tag.container");

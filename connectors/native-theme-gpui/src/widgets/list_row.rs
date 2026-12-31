@@ -72,8 +72,11 @@ pub(crate) struct ListRowLook {
     /// ([`super::TableParts::stripes`]) tells it which rows to mark
     /// ([`ListRow::alternate`]).
     pub(crate) alternates: bool,
-    /// What dims the label ([`item_opacity`]).
+    /// What dims the label ([`item_opacity`]), whose colours above are drawn
+    /// inside it by `dims`.
     opacity: Option<f32>,
+    /// [`Dim::on`] the row at its state and under the pointer.
+    dims: [Dim; 2],
 }
 
 impl ListRowLook {
@@ -106,18 +109,20 @@ impl ListRowLook {
             .transpose()?
             .flatten();
         let style = |s: WidgetState| r.list.item_label(at(s));
-        let label = |s: WidgetState| {
+        let hovered = under_pointer(query.state, answers);
+        let dims = [query.state, hovered].map(|s| {
             let row = super::dim::ground_of(r, [r.list.container(s), r.list.row(at(s))]);
-            let dim = dim.on(s, row, |s| r.list.highlight(at(s)));
-            crate::text_color_of(&dim.label(s, style))
-        };
+            dim.on(s, row, |s| r.list.highlight(at(s)))
+        });
+        let [rest, over] = dims;
         Ok(Self {
             opacity: item_opacity(r, query.state, style),
             margin: margin_of(&highlight.rest),
             highlight,
             stripe,
-            text: label(query.state),
-            hover_text: label(under_pointer(query.state, answers)),
+            text: crate::text_color_of(&rest.label(query.state, style)),
+            hover_text: crate::text_color_of(&over.label(hovered, style)),
+            dims,
             row: {
                 let mut row = crate::geometry::list_item(r)?;
                 row.padding.top.get_or_insert(PADDING_Y.into());
@@ -134,7 +139,8 @@ impl ListRowLook {
     /// This look in a disabled view, whose ground and alternate fill are
     /// dimmed: a row that covers a `ListItem`'s fills (`covers`) takes them
     /// opaque, as they show over the window's background, an alternate fill
-    /// else lying on the view's own ground.
+    /// else lying on the view's own ground. The label stands on the
+    /// highlight, else on the alternate fill.
     fn in_disabled_view(
         mut self,
         r: &ResolvedTheme,
@@ -145,13 +151,22 @@ impl ListRowLook {
         let ground = dim.part_over(query.state, r.colors.window.background, |s| {
             r.list.container(s)
         });
+        let at = |s| {
+            let mut asked = query;
+            asked.state = s;
+            asked
+        };
+        let row = |s| r.list.row(at(s));
+        let hovered = under_pointer(query.state, r.list.interaction.is_some());
+        self.dims = [query.state, hovered].map(|s| {
+            let view = super::dim::ground_of(r, [ground.clone()]);
+            let under = super::dim::ground_of(r, [ground.clone(), dim.part(s, row)]);
+            dim.on(s, view, row)
+                .on(s, under, |s| r.list.highlight(at(s)))
+        });
         if self.stripe.is_some() {
             let under = ground.fill.fallback_color().filter(|_| covers);
-            let stripe = dim.part_over(query.state, under, |s| {
-                let mut asked = query;
-                asked.state = s;
-                r.list.row(asked)
-            });
+            let stripe = dim.part_over(query.state, under, row);
             self.stripe = crate::fill_of(&stripe, "list.row")?;
         }
         self.ground = crate::fill_of(&ground, "list.container")?;
@@ -178,8 +193,14 @@ struct RowIcon {
 }
 
 impl RowIcon {
-    /// The icon of a row at `query` whose label `opacity` dims.
-    fn of(r: &ResolvedTheme, query: ListQuery, opacity: Option<f32>) -> Mapped<Self> {
+    /// The icon of a row at `query` whose label `opacity` dims, `dims` as
+    /// [`ListRowLook::dims`].
+    fn of(
+        r: &ResolvedTheme,
+        query: ListQuery,
+        opacity: Option<f32>,
+        dims: [Dim; 2],
+    ) -> Mapped<Self> {
         let l = &r.list;
         let icon = |s: WidgetState| {
             let mut asked = query;
@@ -188,6 +209,12 @@ impl RowIcon {
         };
         let mut hovered = query;
         hovered.state = under_pointer(query.state, l.interaction.is_some());
+        let label = |s: WidgetState| {
+            let mut asked = query;
+            asked.state = s;
+            l.item_label(asked)
+        };
+        let [rest, over] = dims;
         Ok(Self {
             size: l.icon_size.and_then(super::length),
             inset: l.icon_inset.filter(|v| v.is_finite()),
@@ -198,7 +225,10 @@ impl RowIcon {
                 "list.item_label",
             )?,
             room: l.icon_room.and_then(super::length).unwrap_or_default(),
-            icons: [l.item_icon(query), l.item_icon(hovered)],
+            icons: [
+                rest.mark(query.state, icon, label),
+                over.mark(hovered.state, icon, label),
+            ],
             enabled: [query, hovered].map(|mut asked| {
                 asked.state = asked.state.difference(WidgetState::DISABLED);
                 crate::text_color_of(&l.item_label(asked))
@@ -438,7 +468,9 @@ impl ListRow {
     /// readable there, and mutes a disabled one's. Its check stands where the
     /// item draws its own, muted as that one is, but in the text's colour on
     /// the highlight and in a disabled row; its place
-    /// takes the press [`ListRow::on_check`] answers, checked or not.
+    /// takes the press [`ListRow::on_check`] answers, checked or not. The
+    /// item is told of no check (`ListItem::confirmed`): a confirmed one
+    /// answers no pointer, which a checked row does.
     fn fallback_lettered(self, text: Option<Hsla>) -> AnyElement {
         let icon = self.icon.map(|icon| match icon.upstream() {
             Ok(icon) => icon.into_any_element(),
@@ -455,7 +487,7 @@ impl ListRow {
             .secondary_selected(self.secondary)
             .disabled(off)
             .when_some(self.check, |item, checked| {
-                item.confirmed(checked).suffix(move |_, cx| {
+                item.suffix(move |_, cx| {
                     div()
                         .debug_selector(|| "native-list-row-item-check".into())
                         .flex()
@@ -605,7 +637,7 @@ impl RenderOnce for ListRow {
             return self.fallback();
         };
         let with_icon = match &self.icon {
-            Some(_) => match source.look(|r| RowIcon::of(r, query, look.opacity)) {
+            Some(_) => match source.look(|r| RowIcon::of(r, query, look.opacity, look.dims)) {
                 Some(icon) => Some(icon),
                 None => return self.fallback(),
             },
@@ -771,14 +803,18 @@ impl RenderOnce for ListRow {
             }
             None => None,
         };
+        let [dim, dim_hovered] = look.dims;
         let label = at_opacity(div(), look.opacity)
             .id("label")
             .flex_row_dir(cx)
             .items_center()
             .flex_grow_1()
             .min_w_0()
-            .when_some(look.text, |label, text| label.text_color(text))
+            .when_some(look.text, |label, text| {
+                label.text_color(dim.inside(look.opacity, text))
+            })
             .when_some(look.hover_text, |label, text| {
+                let text = dim_hovered.inside(look.opacity, text);
                 label.group_hover(ROW_GROUP, move |style| style.text_color(text))
             })
             .children(self.children);
@@ -793,15 +829,15 @@ impl RenderOnce for ListRow {
             let size = at.size.unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(rem));
             let line = at.line.line_height.to_pixels(at.line.size.into(), rem);
             let high = px(f32::from(line.max(size)) + f32::from(at.room));
-            let ink = |state: usize, text: Hsla| {
-                let drawn = at.colour(state, text);
+            let ink = |state: usize, dim: Dim, text: Hsla| {
+                let drawn = dim.inside(at.opacity, at.colour(state, text));
                 let enabled = at.enabled.get(state).copied().flatten().unwrap_or(text);
                 match at.icons.get(state) {
-                    Some(style) => icon.ink(at.own, drawn, style, enabled),
+                    Some(style) => icon.ink((at.own, dim), drawn, style, enabled),
                     None => drawn,
                 }
             };
-            let (colour, hovered) = (ink(0, text), ink(1, hover_text));
+            let (colour, hovered) = (ink(0, dim, text), ink(1, dim_hovered, hover_text));
             let gap = at.gap.unwrap_or_else(|| ICON_GAP.to_pixels(rem));
             at_opacity(div(), at.opacity)
                 .debug_selector(|| "native-list-row-icon".into())

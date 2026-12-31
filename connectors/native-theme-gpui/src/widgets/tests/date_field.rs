@@ -2557,6 +2557,76 @@ fn the_calendars_controls_stand_a_gap_apart(base: &mut TestAppContext) {
     }
 }
 
+/// The bottom row's date is whole, every day of its year, also with the
+/// caret behind it: in every preset, light and dark, in both directions, as
+/// ISO 8601 writes it and in words, whose longest is in another month than
+/// the shown one; and the row ends inside the calendar. Without a theme too.
+#[gpui::test]
+fn the_calendars_date_is_whole(base: &mut TestAppContext) {
+    let words = DateLocale::default().dates(
+        |day| day.strftime("%A, %d %B %Y").to_string().into(),
+        |_| None,
+    );
+    let longest = "Wednesday, 30 September 2020";
+    let schemes = [ThemeContext::light(), ThemeContext::dark()];
+    let mut themes: Vec<(String, Option<ResolvedTheme>)> = Preset::ALL
+        .iter()
+        .flat_map(|&preset| schemes.iter().map(move |ctx| (preset, ctx)))
+        .map(|(preset, ctx)| {
+            let r = preset_resolved(preset, ctx);
+            (format!("{preset:?} {:?}", ctx.scheme), Some(r))
+        })
+        .collect();
+    themes.push(("no theme".into(), None));
+    let mut faults = Vec::new();
+    for (name, r) in &themes {
+        for rtl in [false, true] {
+            for (locale, text) in [
+                (DateLocale::default(), "2020-12-16"),
+                (words.clone(), longest),
+            ] {
+                let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+                app.update(|cx| {
+                    if rtl {
+                        gpui_base::LayoutDirection::Rtl.set_global(cx);
+                    }
+                });
+                let (cx, field) = opened(&mut app, r.as_ref(), locale);
+                let size = match r {
+                    Some(r) => r.input.text(WidgetState::NONE).size_px,
+                    // gpui-component's `text_sm` in its `Input`.
+                    None => 14.0,
+                };
+                let (room, wide) = cx.update(|window, cx| {
+                    let run = window.text_style().to_run(text.len());
+                    #[allow(
+                        clippy::disallowed_methods,
+                        reason = "the text holds no newline and its one run is the whole text, so \
+                                  it neither splits a character nor runs past the text, the cases \
+                                  the ban names"
+                    )]
+                    let line = window
+                        .text_system()
+                        .shape_line(text.into(), px(size), &[run], None);
+                    let line_box = field.state.read(cx).line().read(cx).text_bounds();
+                    (line_box.expect("a laid date").size.width, line.width())
+                });
+                // gpui-base's room behind the caret.
+                let want = wide + px(10.0);
+                if room < want - px(0.5) {
+                    faults.push(format!("{name}, right to left {rtl}: {room} for {want}"));
+                }
+                let row = bounds(cx, "native-date-line").union(&bounds(cx, "native-weeks"));
+                let grid = bounds(cx, "native-calendar-days");
+                if row.left() < grid.left() - px(1.0) || row.right() > grid.right() + px(1.0) {
+                    faults.push(format!("{name}, right to left {rtl}: {row:?} in {grid:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Without a theme the calendar is drawn in gpui-component's colours and
 /// works the same.
 #[gpui::test]

@@ -42,9 +42,9 @@
 //!   docs/platform-facts.md §2.1): a colour the theme states for `DISABLED`,
 //!   another than enabled and at rest, is drawn as it is; where it states
 //!   the same, the widget's `disabled_opacity` fades it, or, of a widget
-//!   that has none, `colors.disabled_opacity`. A checkbox, a radio, a
-//!   switch and a slider are faded whole by theirs, over the disabled
-//!   colours too;
+//!   that has none, `colors.disabled_opacity`, a label with the opaque fill
+//!   it stands on as one. A checkbox, a radio, a switch and a slider are
+//!   faded whole by theirs, over the disabled colours too;
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!

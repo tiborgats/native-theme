@@ -716,7 +716,7 @@ pub fn button(
         (ButtonState::Disabled, Some(opacity)) => info
             .instance("fill and text", "button.body(DISABLED).fill and button.label(DISABLED).color, through geometry::button_disabled: upstream paints its own literals -- input_background() or the variant's token faded, and muted_foreground at 0.5 -- and then replays the caller's refinement over them (button/button.rs, ButtonVariant::disabled and RenderOnce for Button)")
             .config("opacity", if opacity < 1. {
-                format!("button.disabled_opacity {}: geometry::button_disabled fades the whole Button by it, over the stated pair", percent_text(opacity))
+                format!("button.disabled_opacity {}: geometry::button_disabled fades the whole Button by it, over the stated pair, the label with an opaque fill as one", percent_text(opacity))
             } else {
                 format!("button.disabled_opacity {}: no fade, the stated pair painted as it is", percent_text(opacity))
             })
@@ -1549,7 +1549,8 @@ impl ToolSize {
 /// rounded by `button.body(NONE).corners` where stated, and padded by the
 /// `button.body(NONE)` padding sides it states, with no fixed height where a
 /// top or bottom side is stated, upstream's height, side padding and radius
-/// standing only for what it leaves unstated; with no native theme,
+/// standing only for what it leaves unstated, but square round an icon alone
+/// where it states a tool button no room ([`roomless`]); with no native theme,
 /// upstream's whole. `icon_child` is whether the icon is the Button's child,
 /// which has upstream lay it out as a labelled Button. `outline` is the
 /// border a refinement after the box gives the Button, which it takes off
@@ -1721,6 +1722,17 @@ pub(crate) struct ToolBox {
     pub sides: [Option<f32>; 4],
     pub radius: Option<f32>,
     pub capsule: Option<f32>,
+    /// Whether it is square round an icon alone ([`roomless`]).
+    pub square: bool,
+}
+
+/// Whether `r` states a tool button no room, neither a padding nor a least
+/// size of `toolbar.button(NONE)`: one with an icon alone is then square
+/// (`demo::squared`).
+pub(crate) fn roomless(r: &NtTheme) -> bool {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let stated = padding_of(&part).into_iter().chain(part.min_size);
+    stated.flatten().next().is_none()
 }
 
 impl ToolBox {
@@ -1731,6 +1743,7 @@ impl ToolBox {
             sides: padding_of(&body),
             radius: radius_of(&body),
             capsule: None,
+            square: roomless(r),
         }
     }
 
@@ -1768,6 +1781,7 @@ pub(crate) fn tool_box_size(
         sides: [top, right, bottom, left],
         radius,
         capsule,
+        square,
     }) = stated
     else {
         return info.not_themeable(
@@ -1796,6 +1810,14 @@ pub(crate) fn tool_box_size(
         (None, None) => "the Theme's radius upstream rounds a Button by (button/button.rs, RenderOnce for Button), where button.body(NONE).corners states none gpui can draw".to_string(),
     };
     let sets = "which the showcase sets on the Button (demo::tool_box_of)";
+    if square && icon_child {
+        return info
+            .config("radius and padding", format!("{radius}, {sets}, and no padding"))
+            .config(
+                "size",
+                "2rem square, gpui-component's own icon button's, which the showcase sets on the Button (demo::squared): the theme states neither a padding nor a least size of toolbar.button(NONE)",
+            );
+    }
     let text = match (stated.is_empty(), vertical) {
         (true, _) => {
             format!("{radius}, {sets}; the theme states no button.body(NONE).padding side")
@@ -3025,7 +3047,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
         (true, _, Some(opacity)) => info.config(
             "disabled",
             format!(
-                "at {}, button.disabled_opacity, each colour above that the theme states for DISABLED as at rest, and a label's that it states as the standard button's at rest; one it states another for as it stands (native-theme-gpui/widgets/dim.rs, Dim)",
+                "at {}, button.disabled_opacity, each colour above that the theme states for DISABLED as at rest, and a label's that it states as the standard button's at rest; one it states another for as it stands; the label and the icon on an opaque fill so faded are faded with it as one, over colors.window.background (native-theme-gpui/widgets/dim.rs, Dim)",
                 percent_text(opacity)
             ),
         ),

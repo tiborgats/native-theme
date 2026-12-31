@@ -3151,6 +3151,67 @@ fn a_sheet_opened_from_a_dialogs_button_gives_the_focus_back(cx: &mut TestAppCon
     }
 }
 
+/// A toast keeps its icon and its text at least as far from its edges as
+/// gpui-component's notification, 0.875 rem above and below and 1 rem at the
+/// sides, in every preset, light and dark, whose popover panel states less,
+/// in both directions. A theme with a message box of its own (kde-breeze)
+/// keeps what its panel states.
+#[gpui::test]
+fn a_toast_is_padded_as_components_where_the_panel_states_less(base: &mut TestAppContext) {
+    let mut faults = Vec::new();
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            for rtl in [false, true] {
+                let r = preset_resolved(preset, &ctx);
+                let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+                app.update(|cx| {
+                    if rtl {
+                        gpui_base::LayoutDirection::Rtl.set_global(cx);
+                    }
+                });
+                let (mut cx, _) = themed(&mut app, &r);
+                let toast = Toast::new("One").body("Text");
+                let shown = cx.update(|window, cx| show_toast(toast, window, cx));
+                assert_eq!(shown, Shown::Ours, "{preset:?}");
+                settle(&mut cx);
+                let card = bounds(&mut cx, "native-toast");
+                let icon = bounds(&mut cx, "native-toast-1-icon");
+                let title = bounds(&mut cx, "native-toast-1");
+                let body = bounds(&mut cx, "native-toast-1-body");
+                let (first, last) = if rtl { (body, icon) } else { (icon, body) };
+                let got = [
+                    title.top() - card.top(),
+                    card.right() - last.right(),
+                    card.bottom() - body.bottom(),
+                    first.left() - card.left(),
+                ];
+                let stated = crate::padding_of(&r.popover.panel);
+                let bands = crate::widgets::button::bands_inside(&r.popover.panel, "panel");
+                let message = r.message.container(native_theme::StatusKind::Information);
+                let own_box = !message.stated.is_empty();
+                // `py_3p5` and `px_4`, in the window's rem.
+                let rem = cx.update(|window, _| f32::from(window.rem_size()));
+                let own = [0.875, 1.0, 0.875, 1.0].map(|side| side * rem);
+                for ((got, stated), (own, band)) in
+                    got.into_iter().zip(stated).zip(own.into_iter().zip(bands))
+                {
+                    let side = match stated {
+                        Some(stated) if own_box => stated,
+                        Some(stated) => stated.max(own),
+                        None => own,
+                    };
+                    let want = side + band.unwrap_or_default();
+                    if (f32::from(got) - want).abs() > 0.6 {
+                        let at = ctx.scheme;
+                        faults.push(format!("{preset:?} {at:?}, rtl {rtl}: {got} for {want}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Over a dialog that is `closable` or not, shows two toasts and clicks
 /// between them, which gives the keyboard to them.
 fn click_between_toasts(cx: &mut VisualTestContext, closable: bool) {

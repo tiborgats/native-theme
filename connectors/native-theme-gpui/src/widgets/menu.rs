@@ -1016,8 +1016,8 @@ impl MenuLook {
                 frame: m.item(s),
                 text: crate::text_color_of(&dim.label(s, |s| m.item_label(s))),
                 shortcut: crate::text_color_of(&dim.label(s, |s| m.shortcut(s))),
-                arrow: icon_colour(&m.submenu_arrow(s)),
-                icon: m.icon(s),
+                arrow: icon_colour(&dim.mark(s, |s| m.submenu_arrow(s), |s| m.item_label(s))),
+                icon: dim.mark(s, |s| m.icon(s), |s| m.item_label(s)),
                 own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),
                 opacity,
             }

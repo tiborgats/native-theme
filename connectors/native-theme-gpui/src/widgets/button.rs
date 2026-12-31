@@ -252,12 +252,12 @@ impl ButtonLook {
             dim.part(s, |s| body_at(r, query.state(s), kind))
         });
         PartFrame::answering("look", &body, homes.body)?;
+        // The label and the icon stand on the body, and fade with it as one.
+        let on_body = |state| on_body(dim, r, query.state(state), kind);
+        let text = |s| label_at(r, query.state(s), kind);
         let label = |extra| {
             let state = query.state | extra;
-            let text = |s| label_at(r, query.state(s), kind);
-            let body = |s| body_at(r, query.state(s), kind);
-            let dim = dim.on(state, r.colors.window.background, body);
-            dim.text_beside(state, text, |s| label_at(r, s.into(), kind))
+            on_body(state).text_beside(state, text, |s| label_at(r, s.into(), kind))
         };
         let label_colors = ButtonColors {
             rest: text_color(&label(WidgetState::NONE), homes.label)?,
@@ -265,7 +265,7 @@ impl ButtonLook {
             pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
         };
         let stated_icon = |s| icon_at(r, query.state(s), kind);
-        let icon = |extra| dim.icon(query.state | extra, stated_icon);
+        let icon = |x| on_body(query.state | x).icon_beside(query.state | x, stated_icon, text);
         let icon_colour = |extra, label: Hsla| {
             let icon = icon(extra);
             if icon.stated.contains(IconStated::COLOR) {
@@ -409,6 +409,14 @@ fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -
     part
 }
 
+/// `dim` for what stands on the button's body at `query`, over the window's
+/// background.
+fn on_body(dim: Dim, r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> Dim {
+    dim.on(query.state, r.colors.window.background, |s| {
+        body_at(r, query.state(s), kind)
+    })
+}
+
 /// Gives `part` each padding side and the corners of `under` that `under`
 /// states and `part` does not.
 fn padded_and_rounded_as(part: &mut PartStyle, under: &PartStyle) {
@@ -445,16 +453,17 @@ impl ButtonIcon {
     /// is painted in `drawn`. An element is a picture `own`'s opacity dims
     /// whole, so where there is one what it draws in that text colour takes
     /// it before any dimming: `icon`'s stated colour without its opacity,
-    /// else `label`, the part's label's while enabled.
+    /// else `label`, the part's label's while enabled, each as `dim`, the
+    /// part's ([`Dim::on`]), draws it inside that opacity.
     pub(super) fn ink(
         &self,
-        own: OwnColours,
+        (own, dim): (OwnColours, Dim),
         drawn: Hsla,
         icon: &native_theme::IconStyle,
         label: Hsla,
     ) -> Hsla {
         match self.source {
-            IconSource::Element(_) => picture_ink(own, drawn, icon, label),
+            IconSource::Element(_) => picture_ink((own, dim), drawn, icon, label),
             _ => drawn,
         }
     }
@@ -496,17 +505,23 @@ impl ButtonIcon {
 }
 
 /// [`ButtonIcon::ink`] of a picture, which `own`'s opacity dims whole.
-fn picture_ink(own: OwnColours, drawn: Hsla, icon: &native_theme::IconStyle, label: Hsla) -> Hsla {
+fn picture_ink(
+    (own, dim): (OwnColours, Dim),
+    drawn: Hsla,
+    icon: &native_theme::IconStyle,
+    label: Hsla,
+) -> Hsla {
     if own.opacity.is_none() {
         return drawn;
     }
     let mut icon = icon.clone();
     icon.stated = icon.stated.difference(IconStated::OPACITY);
-    if icon.stated.contains(IconStated::COLOR) {
+    let ink = if icon.stated.contains(IconStated::COLOR) {
         crate::icon_color(&icon)
     } else {
         crate::at_icon_opacity(&icon, label)
-    }
+    };
+    dim.inside(own.opacity, ink)
 }
 
 /// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
@@ -1343,7 +1358,8 @@ impl Button {
             Some(icon) if !loading => {
                 let ink = |extra: WidgetState, own: OwnColours, drawn: Hsla| {
                     let (part, label) = undimmed(extra, drawn);
-                    icon.ink(own, drawn, &part, label)
+                    let dim = on_body(dim, r, query.state(query.state | extra), kind);
+                    icon.ink((own, dim), drawn, &part, label)
                 };
                 let [rest, hovered, pressed] = look.own;
                 ButtonColors {
@@ -1359,7 +1375,8 @@ impl Button {
             // the icon's opacity dims whole.
             let [own, ..] = look.own;
             let (part, label) = undimmed(WidgetState::NONE, look.icon.rest);
-            let ink = picture_ink(own, look.icon.rest, &part, label);
+            let on = (own, on_body(dim, r, query, kind));
+            let ink = picture_ink(on, look.icon.rest, &part, label);
             Some(
                 super::Spinner::new((id.clone(), "loading"))
                     .with_size(gpui_component::Size::Size(icon_size))

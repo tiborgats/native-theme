@@ -130,7 +130,8 @@ struct Section {
 /// [`PartFrame`], its line on the edge towards the content alone, or on the
 /// sides the theme states one by one, `sidebar.width` wide unless the
 /// application sets a width, and as high as its place;
-/// items that pass its height scroll.
+/// items that pass its height scroll inside its padding, the scroll bar at
+/// the panel's edge.
 ///
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
 /// at rest, hovered, pressed, at SELECTED for the chosen one, and with
@@ -364,7 +365,7 @@ impl FadedSection {
             let filled = |colour| or_filled(PartStyle::default(), colour);
             let gpui::Rgba { r, g, b, a } = t.background.into();
             let under = Color::new(r, g, b, a);
-            let panel = super::dim::filled_over(under, &filled(t.sidebar));
+            let panel = super::dim::filled_over(under, &filled(colour_at(t.sidebar, opacity)));
             let item = |at: WidgetState| match at.contains(WidgetState::SELECTED) {
                 true => filled(t.sidebar_accent),
                 false => PartStyle::default(),
@@ -575,7 +576,7 @@ impl Look {
         };
         let container = edged(container, (side == Side::Right) != rtl);
         PartFrame::new(&container, "sidebar.container")?;
-        ItemLook::of(r, WidgetState::NONE)?;
+        ItemLook::of(r, WidgetState::NONE, &container)?;
         let header = Dim::of(r).label(state, |at| s.section_header(at));
         let header = if header.stated.is_empty() {
             None
@@ -638,13 +639,17 @@ struct ItemLook {
     style: IconStyle,
     enabled: [Hsla; 3],
     /// What dims the label and the icon ([`item_opacity`],
-    /// [`item_icon_opacity`]).
+    /// [`item_icon_opacity`]), whose colours above are drawn inside it
+    /// ([`Dim::inside`]).
     opacity: Option<f32>,
     icon_opacity: Option<f32>,
+    /// [`Dim::on`] the item at the state, under the pointer and pressed.
+    dims: [Dim; 3],
 }
 
 impl ItemLook {
-    fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+    /// The look of an item at `state` in `panel`, as that is drawn.
+    fn of(r: &ResolvedTheme, state: WidgetState, panel: &PartStyle) -> Mapped<Self> {
         let s = &r.sidebar;
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
@@ -656,19 +661,20 @@ impl ItemLook {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
+        let panel = super::dim::ground_of(r, [panel.clone()]);
+        let dim_at = |at| Dim::of(r).on(at, panel, |at| s.item(at));
         let colour = |at| {
-            let panel = super::dim::ground_of(r, [s.container(WidgetState::NONE)]);
-            let dim = Dim::of(r).on(at, panel, |at| s.item(at));
-            let label = dim.label(at, |at| s.item_label(at));
+            let label = dim_at(at).label(at, |at| s.item_label(at));
             crate::text_color(&label, "sidebar.item_label.color")
         };
-        let style = s.item_icon(state);
+        let style = dim_at(state).mark(state, |at| s.item_icon(at), |at| s.item_label(at));
         let pointed = under_pointer(state, answers);
         let pressed = if state.contains(WidgetState::DISABLED) {
             pointed
         } else {
             pointed | WidgetState::PRESSED
         };
+        let dims = [state, pointed, pressed].map(dim_at);
         let enabled = [
             colour(state.difference(WidgetState::DISABLED))?,
             colour(pointed.difference(WidgetState::DISABLED))?,
@@ -683,17 +689,20 @@ impl ItemLook {
             }
         };
         let opacity = item_opacity(r, state, |at| s.item_label(at));
+        let icon_opacity = item_icon_opacity(opacity, |at| s.item_icon(at));
+        let [rest, over, down] = dims;
         Ok(Self {
             parts,
             opacity,
-            icon_opacity: item_icon_opacity(opacity, |at| s.item_icon(at)),
+            icon_opacity,
             rest: s.item(WidgetState::NONE),
-            icon: icon(colour),
-            icon_hovered: icon(hovered),
-            icon_pressed: icon(pressed),
-            colour,
-            hovered,
-            pressed,
+            icon: rest.inside(icon_opacity, icon(colour)),
+            icon_hovered: over.inside(icon_opacity, icon(hovered)),
+            icon_pressed: down.inside(icon_opacity, icon(pressed)),
+            colour: rest.inside(opacity, colour),
+            hovered: over.inside(opacity, hovered),
+            pressed: down.inside(opacity, pressed),
+            dims,
             font: LabelFont::of(
                 &s.item_label(WidgetState::NONE),
                 r.typography.line_height_multiplier,
@@ -737,6 +746,8 @@ struct Wait {
     doubled: bool,
     /// The current item as the sidebar was last drawn.
     current: Option<usize>,
+    /// The panel's paddings above and below the items, as last drawn.
+    room: [f32; 2],
 }
 
 impl Wait {
@@ -821,12 +832,13 @@ fn press_on_item(
             .await;
         // An error is a window gone, and the wait with it.
         let _ = cx.update(|window, cx| {
-            let Ok(Some(current)) = ended.update(cx, |wait, _| wait.end.take().and(wait.current))
+            let Ok((Some(current), room)) =
+                ended.update(cx, |wait, _| (wait.end.take().and(wait.current), wait.room))
             else {
                 return;
             };
             if let Some(place) = places.borrow().get(current) {
-                reveal(&scroll, *place);
+                reveal(&scroll, *place, room);
             }
             window.refresh();
         });
@@ -889,12 +901,16 @@ fn page_items(view: f32, row: f32, gap: f32) -> usize {
     page_rows(view + gap, row + gap)
 }
 
-/// Scrolls `handle` by as much as brings `place` into its view.
-fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
+/// Scrolls `handle` by as much as brings `place` into its view, the panel's
+/// paddings `above` and `below` kept free.
+fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
     let view = handle.bounds();
     let at = handle.offset();
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
-    let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
+    let (view_top, view_bottom) = (
+        f32::from(view.top()) + above,
+        f32::from(view.bottom()) - below,
+    );
     // An item taller than the view stands with its top at the view's top
     // (probe Q6, K506, K507).
     let taller = bottom - top > view_bottom - view_top;
@@ -934,6 +950,21 @@ impl RenderOnce for Sidebar {
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
             return self.fallback(cx);
         };
+        // The panel holds its line's width, and the scrolled items its
+        // padding inside that, so the scroll bar stands at the panel's edge.
+        let own = if look.own_rows {
+            f32::from(PANEL_PADDING.to_pixels(rem))
+        } else {
+            0.0
+        };
+        let lines =
+            bands_inside(&look.container, "sidebar.container").map(Option::unwrap_or_default);
+        let mut padding = padding_inside(&look.container, [own; 4], "sidebar.container");
+        for (side, line) in padding.iter_mut().zip(lines) {
+            *side = (*side - line).max(0.0);
+        }
+        let [top, right, bottom, left] = padding;
+        let room = [top, bottom];
         super::keys::claim(cx);
         let Self {
             id,
@@ -991,6 +1022,7 @@ impl RenderOnce for Sidebar {
         let scale = window.scale_factor();
         wait.update(cx, |wait, _| {
             wait.current = (count > 0).then_some(current);
+            wait.room = room;
             if wait.end.is_some() && wait.seen.drawn(now, scale) {
                 wait.end = None;
             }
@@ -1078,7 +1110,7 @@ impl RenderOnce for Sidebar {
                 // current item's and the gap between two items, none before
                 // the item was laid.
                 let page = || {
-                    let view = f32::from(scroll.bounds().size.height);
+                    let view = f32::from(scroll.bounds().size.height) - top - bottom;
                     let row = places
                         .borrow()
                         .get(current)
@@ -1152,26 +1184,28 @@ impl RenderOnce for Sidebar {
                     f(&click(target, KeyboardButton::Enter), window, cx);
                 }
                 if let Some(place) = places.borrow().get(target) {
-                    reveal(&scroll, *place);
+                    reveal(&scroll, *place, room);
                 }
                 window.refresh();
             }
         };
-        let own = if look.own_rows {
-            f32::from(PANEL_PADDING.to_pixels(rem))
-        } else {
-            0.0
-        };
-        let [top, right, bottom, left] =
-            padding_inside(&look.container, [own; 4], "sidebar.container").map(px);
         let list = scroll_area(
             (id.clone(), "items"),
             &scroll,
-            div().flex().flex_col().w_full().children(groups),
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .pt(px(top))
+                .pr(px(right))
+                .pb(px(bottom))
+                .pl(px(left))
+                .children(groups),
         )
         .of_view(&focus)
         .disabled(disabled)
         .size_full();
+        let [line_top, line_right, line_bottom, line_left] = lines.map(px);
         let name = id.clone();
         let pressed = wait.clone();
         let root = div()
@@ -1205,10 +1239,10 @@ impl RenderOnce for Sidebar {
                 panel
                     .flex_1()
                     .min_w_0()
-                    .pt(top)
-                    .pr(right)
-                    .pb(bottom)
-                    .pl(left)
+                    .pt(line_top)
+                    .pr(line_right)
+                    .pb(line_bottom)
+                    .pl(line_left)
                     .child(list),
             )
             .refine_style(&style);
@@ -1302,7 +1336,10 @@ impl RowContext<'_> {
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {
-            t.look(|r| ItemLook::of(r, state).or_else(|_| ItemLook::of(r, WidgetState::NONE)))
+            let panel = &self.look.container;
+            t.look(|r| {
+                ItemLook::of(r, state, panel).or_else(|_| ItemLook::of(r, WidgetState::NONE, panel))
+            })
         });
         let disabled = self.disabled;
         let Some(look) = look else {
@@ -1360,15 +1397,16 @@ impl RowContext<'_> {
         let on_selection = selected && self.focused;
         let (hovered, held) = (look.hovered, look.pressed);
         let own = look.own;
-        let ink = |drawn: Hsla, enabled: Hsla| match &icon {
-            Some((_, icon)) => icon.ink(own, drawn, &look.style, enabled),
+        let ink = |dim: Dim, drawn: Hsla, enabled: Hsla| match &icon {
+            Some((_, icon)) => icon.ink((own, dim), drawn, &look.style, enabled),
             None => drawn,
         };
         let [enabled, enabled_hovered, enabled_pressed] = look.enabled;
+        let [dim, dim_hovered, dim_pressed] = look.dims;
         let (icon_colour, icon_hovered, icon_pressed) = (
-            ink(look.icon, enabled),
-            ink(look.icon_hovered, enabled_hovered),
-            ink(look.icon_pressed, enabled_pressed),
+            ink(dim, look.icon, enabled),
+            ink(dim_hovered, look.icon_hovered, enabled_hovered),
+            ink(dim_pressed, look.icon_pressed, enabled_pressed),
         );
         let pointer = FramePointer::default();
         let [margin_top, margin_right, margin_bottom, margin_left] = margin.map(px);

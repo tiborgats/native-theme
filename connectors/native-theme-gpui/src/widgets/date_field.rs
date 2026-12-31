@@ -18,7 +18,9 @@ use gpui_base::{
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::searchable_list::{SearchableListItem, SearchableVec};
-use gpui_component::{ActiveTheme as _, ElementExt as _, IconName, StyledExt as _};
+use gpui_component::{
+    ActiveTheme as _, ElementExt as _, IconName, Size, StyleSized as _, StyledExt as _,
+};
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
 use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
@@ -40,6 +42,11 @@ use crate::{Mapped, Unmapped};
 /// gpui-component's `gap_3` between the parts of its date picker's popup
 /// (`time/date_picker.rs`, `DatePicker`).
 const KIT_GAP: gpui::Rems = gpui::rems(0.75);
+
+/// The room gpui-base keeps behind a field's caret, scrolling the text off
+/// where there is less (`input/base/element.rs`, `RIGHT_MARGIN`, which it
+/// does not export).
+const CARET_ROOM: Pixels = px(10.0);
 
 /// KDE's date table, whose numbers core states by its methods: the
 /// navigation row's group gap, the names' and today's weights, the line
@@ -565,6 +572,14 @@ impl SearchableListItem for Week {
     }
 }
 
+/// The days of `year`; none where the calendar has no such year.
+fn days_of(year: i16) -> impl Iterator<Item = Date> {
+    Date::new(year, 1, 1)
+        .into_iter()
+        .flat_map(|first| first.series(Span::new().days(1)))
+        .take_while(move |day| day.year() == year)
+}
+
 /// The days the weeks of `year` are listed by: every seventh from 1 January
 /// on, and the last day of the year where its week is none of theirs
 /// (K1055: KDE's lists each week from 1 January's to 31 December's).
@@ -634,6 +649,9 @@ pub struct DateFieldState {
     weeks: Entity<DropDownState<SearchableVec<Week>>>,
     /// The year whose weeks are listed.
     listed: Option<i16>,
+    /// That year's days as the bottom row writes them, one a line: the
+    /// widest is the least room of its date.
+    dates: SharedString,
     popover: Option<DeferredPopover>,
     _subscriptions: [Subscription; 2],
 }
@@ -683,6 +701,7 @@ impl DateFieldState {
                 DropDownState::new(SearchableVec::new(Vec::new()), Vec::new(), window, cx)
             }),
             listed: None,
+            dates: SharedString::default(),
             popover: None,
             _subscriptions: [typed, entered],
         }
@@ -732,6 +751,12 @@ impl DateFieldState {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// The field of the bottom row's date.
+    #[cfg(test)]
+    pub(super) fn line(&self) -> &Entity<InputState> {
+        &self.line
     }
 
     /// The date the calendar is at: the one it was moved to, else today.
@@ -859,6 +884,12 @@ impl DateFieldState {
         });
         let fresh = self.listed != Some(date.year());
         self.listed = Some(date.year());
+        if fresh {
+            let dates: Vec<SharedString> = days_of(date.year())
+                .map(|day| (self.locale.format)(day))
+                .collect();
+            self.dates = dates.join("\n").into();
+        }
         let label = self.locale.week_label.clone();
         self.weeks.update(cx, |weeks, cx| {
             if fresh {
@@ -2432,7 +2463,9 @@ impl Day {
     }
 }
 
-/// The bottom row, `gap` between its controls and over it.
+/// The bottom row, `gap` between its controls and over it, the date's field
+/// at least as wide as the widest of its year's dates: the calendar grows
+/// where the row needs more.
 fn bottom(
     state: &Entity<DateFieldState>,
     gap: Pixels,
@@ -2456,7 +2489,7 @@ fn bottom(
             })
     });
     let s = state.read(cx);
-    let (line, weeks) = (s.line.clone(), s.weeks.clone());
+    let (line, weeks, dates) = (s.line.clone(), s.weeks.clone(), s.dates.clone());
     let state = state.clone();
     // As high as the theme's field, as the week's drop-down beside it is.
     let refinement =
@@ -2465,6 +2498,22 @@ fn bottom(
         gpui::Refineable::refine(input.style(), style);
         input
     });
+    // The dates in the field's font between its paddings and lines, as
+    // gpui-component's `Input` lays its own and the theme's, with no height
+    // and showing nothing.
+    let least = div()
+        .input_px(Size::Medium)
+        .input_text_size(Size::Medium)
+        .refine_style(&refinement.unwrap_or_default())
+        .flex_none()
+        .py_0()
+        .border_t_0()
+        .border_b_0()
+        .min_h_0()
+        .h(px(0.0))
+        .invisible()
+        .whitespace_nowrap()
+        .child(div().h(px(0.0)).pr(CARET_ROOM).child(dates));
     div()
         .flex()
         .flex_row_dir(cx)
@@ -2475,9 +2524,11 @@ fn bottom(
         .child(
             div()
                 .debug_selector(|| "native-date-line".into())
+                .flex()
+                .flex_col()
                 .flex_1()
-                .min_w_0()
-                .child(TextField::input(&line, input)),
+                .child(least)
+                .child(div().min_w_0().child(TextField::input(&line, input))),
         )
         .child(
             div().flex_none().child(

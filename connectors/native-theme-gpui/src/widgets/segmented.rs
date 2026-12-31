@@ -368,7 +368,8 @@ impl RenderOnce for SegmentedControl {
                         look.text.unwrap_or(t.tab_foreground)
                     }
                 };
-                let track = super::dim::ground_of(r, [r.segmented_control.track(whole)]);
+                let track = dim.part(whole, |s| r.segmented_control.track(s));
+                let track = super::dim::ground_of(r, [track]);
                 let dimmed = |s: WidgetState| dim.on(s, track, stated);
                 let label = |s: WidgetState| dimmed(s).text(s, |s| r.segmented_control.label(s));
                 // Under Qt's buttons a disabled segment answers the pointer

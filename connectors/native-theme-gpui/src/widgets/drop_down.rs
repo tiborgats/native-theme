@@ -119,7 +119,8 @@ impl DropDownLook {
     fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
-        let label_at = |s| crate::text_color_of(&dim.text(s, |s| r.combo_box.label(s)));
+        let on = |s| on_field(r, s, dim);
+        let label_at = |s| crate::text_color_of(&on(s).text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
         let pointed = under_pointer(state, r.combo_box.interaction.is_some());
         let hover_label = label_at(pointed).unwrap_or(label);
@@ -143,8 +144,10 @@ impl DropDownLook {
             field,
             label,
             hover_label,
-            placeholder: crate::text_color_of(&dim.text(state, |s| r.combo_box.placeholder(s)))
-                .or_else(|| crate::text_color_of(&dim.text(state, |s| r.input.placeholder(s)))),
+            placeholder: crate::text_color_of(
+                &on(state).text(state, |s| r.combo_box.placeholder(s)),
+            )
+            .or_else(|| crate::text_color_of(&on(state).text(state, |s| r.input.placeholder(s)))),
             chevron: chevron_colour,
             hover_chevron,
             arrow,
@@ -166,6 +169,12 @@ impl DropDownLook {
     }
 }
 
+/// `dim` for what stands on `combo_box.field` at `state`, over the window's
+/// background.
+fn on_field(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Dim {
+    dim.on(state, r.colors.window.background, |s| r.combo_box.field(s))
+}
+
 /// `combo_box.chevron`'s colour at `state` and with HOVER added, dimmed by
 /// `dim` in a disabled trigger, each `None` where unstated.
 fn chevron_colours(
@@ -174,7 +183,11 @@ fn chevron_colours(
     dim: Dim,
 ) -> (Option<Hsla>, Option<Hsla>) {
     let colour = |state: WidgetState| {
-        let icon = dim.icon(state, |s| r.combo_box.chevron(s));
+        let icon = on_field(r, state, dim).icon_beside(
+            state,
+            |s| r.combo_box.chevron(s),
+            |s| r.combo_box.label(s),
+        );
         icon.stated
             .contains(IconStated::COLOR)
             .then(|| crate::icon_color(&icon))
@@ -2035,8 +2048,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   stated, the arrow's column lies `combo_box.edit_arrow_inset` from the
 ///   trailing edge (K250), else at the line's inner edge, the field's
 ///   trailing padding between it and the text (K45); without a column the
-///   arrow is the field's last content, inside that padding, as a
-///   [`DropDown`]'s.
+///   arrow is the field's last content, inside `combo_box.field`'s trailing
+///   padding, as a [`DropDown`]'s.
 /// * **Width:** where the application gives it none and the theme states
 ///   `combo_box.text_end_room`, `input.field`'s line and padding on the
 ///   leading side, the widest text in `input.text`'s font, as a
@@ -2044,8 +2057,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   edit's, which `QComboBox`'s size hint does not count), and that room
 ///   (K250).
 /// * **Arrow:** `combo_box.edit_chevron` at the field's state, `HOVER` with
-///   the pointer on the column alone; its colour, where unstated, the
-///   field's text's (K160). `marks.arrow` at its size and stroke, each
+///   the pointer on the column alone; its colour, where unstated,
+///   `combo_box.chevron`'s, else the
+///   toolkit's, as a [`DropDown`]'s (K160). `marks.arrow` at its size and stroke, each
 ///   `combo_box.chevron`'s where unstated, else component's chevron. A
 ///   press on the column opens or closes the list.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
@@ -2173,9 +2187,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         });
         // The trailing padding, and the arrow's distance from the trailing
         // edge, which the frame lays out no room for: `edit_arrow_inset`
-        // (K250), else the line's part inside the field on that side, and
-        // the padding where the theme states no column, the arrow then the
-        // field's last content, as a plain drop-down's ([`themed`]).
+        // (K250), else the line's part inside the field on that side; where
+        // the theme states no column the arrow is the field's last content,
+        // as far in as a plain drop-down's ([`themed`]).
         let (trail, band) = theme
             .map(|r| {
                 let rest = r.input.field(WidgetState::NONE);
@@ -2188,7 +2202,10 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                     .edit_arrow_inset
                     .filter(|inset| inset.is_finite() && *inset >= 0.0);
                 let within = if framed && column.is_none() {
-                    band + padding.unwrap_or(f32::from(Size::Medium.input_px()))
+                    let plain = r.combo_box.field(WidgetState::NONE);
+                    let line = at(inside(&plain, "combo_box.field").map(Some));
+                    let padding = at(crate::padding_of(&plain));
+                    line.unwrap_or_default() + padding.unwrap_or(f32::from(Size::Medium.input_px()))
                 } else {
                     band
                 };
@@ -2323,10 +2340,11 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
 }
 
 /// An editable combo box's arrow (K160): `combo_box.edit_chevron` at `at`,
-/// under the pointer at `at | HOVER`, each colour where unstated the
-/// field's text's, dimmed by `dim` in a disabled field; `marks.arrow` at its
-/// size and stroke, whose colour then changes by the fades the theme states
-/// for it (K203), else component's chevron in the toolkit's colour.
+/// under the pointer at `at | HOVER`, each colour where unstated the plain
+/// box's arrow's, `combo_box.chevron`'s, else the toolkit's colour as that
+/// one's ([`themed`]), dimmed by `dim` in a disabled field; `marks.arrow` at
+/// its size and stroke, whose colour then changes by the fades the theme
+/// states for it (K203), else component's chevron.
 fn edit_arrow(
     theme: Option<&ResolvedTheme>,
     at: WidgetState,
@@ -2349,17 +2367,25 @@ fn edit_arrow(
             .text_color(cx.theme().muted_foreground)
             .child(Icon::new(IconName::ChevronDown));
     };
-    let text = |s: WidgetState| crate::text_color_of(&dim.text(s, |s| r.input.text(s)));
-    let colour = |s: WidgetState| {
-        let icon = dim.icon(s, |s| r.combo_box.edit_chevron(s));
-        icon.stated
-            .contains(IconStated::COLOR)
-            .then(|| crate::icon_color(&icon))
-            .or_else(|| text(s).map(|text| crate::at_icon_opacity(&icon, text)))
-    };
+    let on_field =
+        move |r: &ResolvedTheme, s| dim.on(s, r.colors.window.background, |s| r.input.field(s));
     let chevron = r.combo_box.edit_chevron(at);
     // The plain box's arrow's, where this one's is unstated.
     let plain = r.combo_box.chevron(at);
+    let own = chevron.stated.contains(IconStated::COLOR);
+    let drawn = move |r: &ResolvedTheme, s: WidgetState| {
+        if own {
+            on_field(r, s).icon(s, |s| r.combo_box.edit_chevron(s))
+        } else {
+            on_field(r, s).icon_beside(s, |s| r.combo_box.chevron(s), |s| r.combo_box.label(s))
+        }
+    };
+    let colour = |s: WidgetState| {
+        let icon = drawn(r, s);
+        icon.stated
+            .contains(IconStated::COLOR)
+            .then(|| crate::icon_color(&icon))
+    };
     let size_of = |icon: &IconStyle| {
         (icon.stated.contains(IconStated::SIZE) && icon.size.is_finite() && icon.size > 0.0)
             .then_some(icon.size)
@@ -2379,10 +2405,8 @@ fn edit_arrow(
         }
         _ => None,
     };
-    let tint = Tint::of(r, at, move |r, s| {
-        dim.icon(s, |s| r.combo_box.edit_chevron(s))
-    })
-    .filter(|_| mark.is_some() && chevron.stated.contains(IconStated::COLOR));
+    let tint = Tint::of(r, at, drawn)
+        .filter(|_| mark.is_some() && (own || plain.stated.contains(IconStated::COLOR)));
     let glyph = match mark {
         Some(mark) => mark.into_any_element(),
         None => Icon::new(IconName::ChevronDown)
@@ -2402,7 +2426,10 @@ fn edit_arrow(
     }
     let disabled = at.contains(WidgetState::DISABLED);
     column
-        .text_color(colour(at).unwrap_or_else(|| dim.own_label(at, cx.theme().muted_foreground)))
+        .text_color(
+            colour(at)
+                .unwrap_or_else(|| on_field(r, at).own_label(at, cx.theme().muted_foreground)),
+        )
         .when(!disabled, |c| {
             c.when_some(colour(at | WidgetState::HOVER), |c, hover| {
                 c.hover(move |s| s.text_color(hover))
@@ -2981,7 +3008,7 @@ fn themed(
         .text_color(look.chevron.unwrap_or_else(|| match dim.at(at) {
             // Dimmed by its colours alone: the disabled label's.
             None if disabled => look.label,
-            by => colour_at(cx.theme().muted_foreground, by),
+            _ => on_field(r, at, dim).faded_at(at, cx.theme().muted_foreground),
         }))
         .when(!disabled, |a| {
             a.when_some(look.hover_chevron, |a, c| {

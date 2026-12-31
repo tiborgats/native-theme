@@ -361,7 +361,18 @@ fn window_icon_lead(
                 "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase lays itself out left to right (app.rs, context) and leaves decoration_direction None, so its title bars are laid out left to right (kde-more.md K972)",
                 r.context.title_bar_direction()
             );
-            (Some(lead), info.config("window icon", line))
+            let gap = match metric(cx, native_theme_gpui::geometry::widget_gap) {
+                Some(gap) => format!(
+                    "{}px from the title, layout.widget_gap: the theme states no distance between the two",
+                    info::px_text(gap.as_f32())
+                ),
+                None => "no distance from the title: the theme states none, nor layout.widget_gap"
+                    .to_owned(),
+            };
+            let info = info
+                .config("window icon", line)
+                .config("window icon gap", gap);
+            (Some(lead), info)
         }
         Some((_, Ok(None))) => (None, info),
         Some((_, Err(unstated))) => {
@@ -379,6 +390,8 @@ fn window_icon_lead(
 /// bar, at its start: the icon first, last from right to left in the title
 /// bar's direction. gpui-component's bar and the connector's spread their
 /// children (title_bar.rs, `justify_between`), which would part the two.
+/// They stand `layout.widget_gap` apart, no theme stating a distance of its
+/// own there.
 fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
     let rtl = title_bar_rtl(cx);
     let (first, last) = if rtl { (None, lead) } else { (lead, None) };
@@ -387,6 +400,7 @@ fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
         .flex()
         .flex_row()
         .items_center()
+        .gap(metric(cx, native_theme_gpui::geometry::widget_gap).unwrap_or_default())
         // The icon stands at its margin from the bar's top.
         .h_full()
         .min_w_0()
@@ -395,7 +409,12 @@ fn icon_and_title(cx: &App, lead: Option<Div>, label: SharedString) -> Div {
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
         // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` gives the bar.
-        .child(label)
+        .child(
+            div()
+                .debug_selector(|| "title-bar-label".into())
+                .min_w_0()
+                .child(label),
+        )
         .children(last)
 }
 
@@ -2216,7 +2235,7 @@ pub(crate) fn toolbar_button(
         &mut button_info,
     )
     .map(|button| match icon {
-        Some(icon) => button.child(listed_icon(ui, icon, elements::icon_of(id))),
+        Some(icon) => squared(cx, button).child(listed_icon(ui, icon, elements::icon_of(id))),
         None => labelled(ui, cx, button, id, tooltip),
     })
     .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx));
@@ -2365,7 +2384,7 @@ fn toolbar_item(ui: &Entity<InfoRegistry>, cx: &App, set: &str, item: ToolItem) 
         &mut button_info,
     )
     .map(|button| match icon {
-        Some(icon) => button.accessibility_label(label).child(icon),
+        Some(icon) => squared(cx, button).accessibility_label(label).child(icon),
         None => labelled(ui, cx, button, id, label),
     });
     // `InfoExt::info` by path: `ButtonVariants::info` picks the Info variant.
@@ -2531,9 +2550,12 @@ pub(crate) fn panel_toggle(
             WidgetState::NONE
         });
         let glyph = chrome_glyph(&drawn, &icon);
+        // With an icon alone a tool button, where the theme states one no
+        // room: square, as the window's tool bar's.
+        let toolbar = glyph.is_some() && info::buttons::roomless(r);
         let drawn_as = info::buttons::NativeButton {
             query,
-            toolbar: false,
+            toolbar,
             icon: glyph.is_some() && !drawn.is_raster(),
             loading: false,
         };
@@ -2553,6 +2575,7 @@ pub(crate) fn panel_toggle(
         let dispatched = action.boxed_clone();
         let button = widgets::Button::new(id)
             .variant(native_theme::ButtonVariant::Flat)
+            .when(toolbar, widgets::Button::toolbar)
             .when_some(size_px(size), |button, side| button.icon_sized(side))
             .toggled(open)
             .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx))
@@ -2669,7 +2692,7 @@ pub(crate) fn panel_toggle(
         .selected(open)
         .toggled(open)
         .map(|button| match icon {
-            Some(icon) => button.child(listed_icon(ui, icon, elements::icon_of(id))),
+            Some(icon) => squared(cx, button).child(listed_icon(ui, icon, elements::icon_of(id))),
             None => labelled(ui, cx, button, id, tooltip),
         })
         .on_click(move |_, window, cx| window.dispatch_action(dispatched.boxed_clone(), cx));
@@ -6984,7 +7007,7 @@ pub(crate) fn disabled_select(
             id,
             info::inputs::select(cx.theme(), resolved(cx)).instance(
                 "disabled",
-                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, each that is the look at rest faded once by combo_box.disabled_opacity where stated (native-theme-gpui/widgets/dim.rs, Dim)",
+                "takes no focus and opens no list; the field, label and arrow in combo_box's DISABLED looks, each that is the look at rest faded once by combo_box.disabled_opacity where stated, the label and the arrow with an opaque field as one (native-theme-gpui/widgets/dim.rs, Dim)",
             ),
         )
         .debug_selector(move || id.into())
@@ -14116,6 +14139,19 @@ fn tool_box_of(r: &native_theme::ResolvedTheme) -> StyleRefinement {
     padded(style, sides, None::<Pixels>, None)
 }
 
+/// A tool button `button` with an icon alone, square where the installed
+/// 0.8.0 theme states a tool button no room (`info::buttons::roomless`), as
+/// `native_theme_gpui::widgets::Button::toolbar` is: 2 rem, gpui-component's
+/// own icon button's (button/button.rs, `RenderOnce for Button`: `size_8`).
+/// Set after the refinement at rest, which pads the button again.
+fn squared(cx: &App, button: Button) -> Button {
+    if value(cx, info::buttons::roomless).unwrap_or(false) {
+        button.size_8().p_0()
+    } else {
+        button
+    }
+}
+
 /// Where a tool button's icon colour comes from ([`tool_icon_tinted`]): the
 /// 0.8.0 builder that gives it for a state, its name, and the homes it reads
 /// at rest, in `CHECKED` and in `DISABLED`.
@@ -14772,7 +14808,7 @@ pub(crate) fn icon_button(
         None => button,
     };
     let button = match icon {
-        Some(icon) => button
+        Some(icon) => squared(cx, button)
             .accessibility_label(name)
             .child(listed_icon(ui, icon, Some(listed))),
         None => labelled(ui, cx, button, id, name),

@@ -18,7 +18,7 @@ use gpui_component::notification::{Notification, NotificationDelivery, Notificat
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _, window_paddings};
 use native_theme::{PartStyle, ResolvedTheme, StatusKind};
 
-use super::super::button::{BUTTON_ICON_SIZE, KIT_XSMALL};
+use super::super::button::{BUTTON_ICON_SIZE, KIT_XSMALL, bands_inside};
 use super::super::frame::{Fade, padding_inside};
 use super::super::paragraph::paragraph;
 use super::super::popup::Inert;
@@ -37,7 +37,9 @@ const ADVANCE: Duration = Duration::from_millis(50);
 const GROUP: &str = "native-toast";
 
 /// What [`show_toast`] shows: a title, a line under it, and what it is
-/// about. The theme draws it as `popover.panel`, its shadows with it.
+/// about. The theme draws it as `popover.panel`, its shadows with it, inside
+/// at least the paddings of gpui-component's notification where the theme
+/// states no `message.container`.
 #[derive(Clone, Debug, Default)]
 pub struct Toast {
     title: SharedString,
@@ -123,6 +125,9 @@ struct Look {
     panel: PartStyle,
     text: LabelFont,
     colour: Option<gpui::Hsla>,
+    /// Whether the theme states a message box of its own
+    /// (`message.container`), the paddings of whose panels stand as stated.
+    own_box: bool,
 }
 
 fn look(r: &ResolvedTheme) -> Mapped<Look> {
@@ -136,6 +141,11 @@ fn look(r: &ResolvedTheme) -> Mapped<Look> {
             "popover.text",
         )?,
         colour: crate::text_color_of(&r.popover.text),
+        own_box: !r
+            .message
+            .container(StatusKind::Information)
+            .stated
+            .is_empty(),
     })
 }
 
@@ -349,11 +359,22 @@ fn card(
     );
 
     // gpui-component's paddings and gap (`notification.rs`, `Render for
-    // Notification`) where the panel states none, inside its line.
+    // Notification`) where the panel states none, inside its line, and
+    // where it states less under a theme with no message box of its own: a
+    // popover's panel may be a menu's, whose rows bring their own paddings,
+    // and gpui-base lets the older ones of a collapsed stack peek out by
+    // `ToastMotion`'s 14 px, where only a padding's fill is to show.
     let rem = window.rem_size();
     let [down, across] = [rems(0.875), rems(1.0)].map(|v| f32::from(v.to_pixels(rem)));
     let own = [down, across, down, across];
-    let [top, right, bottom, left] = padding_inside(&look.panel, own, "popover.panel").map(px);
+    let mut inside = padding_inside(&look.panel, own, "popover.panel");
+    if !look.own_box {
+        let lines = bands_inside(&look.panel, "popover.panel");
+        for ((side, own), line) in inside.iter_mut().zip(own).zip(lines) {
+            *side = side.max(own + line.unwrap_or_default());
+        }
+    }
+    let [top, right, bottom, left] = inside.map(px);
     let gap = look.text.line_gap;
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
@@ -369,6 +390,7 @@ fn card(
         .child(
             // As high as a line of text, the icon in its middle.
             div()
+                .debug_selector(move || format!("native-toast-{id}-icon"))
                 .h(look.text.line_height.to_pixels(look.text.size.into(), rem))
                 .flex_none()
                 .flex()

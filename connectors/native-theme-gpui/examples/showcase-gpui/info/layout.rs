@@ -2798,7 +2798,7 @@ pub fn disabled_widget(
         .variant("disabled")
         .config("drawn by", widget)
         .config("state", format!("DISABLED on every part: {homes}"))
-        .config("dimmed", "by colors.disabled_opacity, once, each part the theme states no other look for at DISABLED than at rest (native-theme-gpui/widgets/dim.rs, Dim)")
+        .config("dimmed", "by colors.disabled_opacity, once, each part the theme states no other look for at DISABLED than at rest, a label with the opaque fill it stands on as one (native-theme-gpui/widgets/dim.rs, Dim)")
         .instance("input", behaves)
 }
 

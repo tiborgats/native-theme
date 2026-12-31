@@ -2149,6 +2149,18 @@ fn the_title_bar_sample_shows_the_window_icon_where_the_theme_places_it(cx: &mut
         "the title ends at {:?} in {bar:?}",
         title.right()
     );
+    // The theme states no distance between the two: `layout.widget_gap`.
+    let gap = cx
+        .update(|_, cx| crate::support::metric(cx, native_theme_gpui::geometry::widget_gap))
+        .unwrap_or_default();
+    assert!(gap > px(0.), "kde-breeze states layout.widget_gap");
+    let icon = bounds_of(&mut cx, "native-window-icon");
+    let label = bounds_of(&mut cx, "title-bar-label");
+    assert_eq!(label.left() - icon.right(), gap, "the icon and the text");
+    let info = settle_on(&mut cx, &showcase, LAYOUT_TITLE_BAR);
+    let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+    let said = format!("{}px from the title", crate::info::px_text(gap.as_f32()));
+    assert!(text.contains(&said), "the info does not say {said}: {text}");
     let none = place(&mut cx, "adwaita", 16);
     assert!(none.is_none(), "adwaita places no icon: {none:?}");
 }
@@ -11500,8 +11512,9 @@ fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
 
 /// The cells of a selected column are lettered as a selected row's, in
 /// `list.item_label(SELECTED)`, and the other columns' as before, in every
-/// preset whose table selects a column. Read in the GPUI Fast form, which
-/// paints glyphs under [`PaintedGlyphs`].
+/// preset whose table selects a column; a disabled row's in it are lettered
+/// at `DISABLED` with `SELECTED` for the column's fill. Read in the GPUI Fast
+/// form, which paints glyphs under [`PaintedGlyphs`].
 #[cfg(all(feature = "gpui-fast", feature = "widgets"))]
 #[gpui::test]
 fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
@@ -11520,7 +11533,7 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
             .iter()
             .all(|(x, y)| (x - y).abs() <= 1.5 / 255.0)
     };
-    let mut told = 0;
+    let (mut told, mut faults) = (0, Vec::new());
     for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         use_light_preset(&mut cx, &showcase, preset);
         let label = theme(&mut cx, &showcase).map(|r| {
@@ -11567,7 +11580,82 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
                 "{preset}, column {column}: {inks:?}, not {want:?}"
             );
         }
+        // The disabled row's cell in that column, on the same fill.
+        let off = WidgetState::DISABLED | WidgetState::SELECTED;
+        let looks = theme(&mut cx, &showcase).and_then(|r| {
+            let query = |state: WidgetState| {
+                ListQuery::new(state).variant(ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                })
+            };
+            let colour = |fill: Option<gpui::Hsla>| {
+                let c = gpui::Rgba::from(fill?);
+                Some(native_theme::Color::new(c.r, c.g, c.b, c.a))
+            };
+            let fill = colour(drawn_fill(&r.list.highlight(query(WidgetState::SELECTED))))?;
+            let window = r.colors.window.background?;
+            let ground = colour(drawn_fill(&r.list.container(WidgetState::NONE)))
+                .map_or(window, |c| c.composite_over(window));
+            let label = |state| r.list.item_label(query(state)).color;
+            Some((
+                fill.composite_over(ground),
+                ground,
+                [off, WidgetState::DISABLED, WidgetState::NONE].map(label),
+                r.colors.disabled_opacity,
+            ))
+        });
+        let Some((fill, ground, [label, resting, enabled], opacity)) = looks else {
+            faults.push(format!("{preset}: no fill of a selected column"));
+            continue;
+        };
+        let row = bounds_of(&mut cx, "data-table-row-3");
+        let head = bounds_of(&mut cx, HEAD_CELLS[1]);
+        let inks = cx.update(|window, _| {
+            let s = window.scale_factor();
+            let (row, head) = (row.scale(s), head.scale(s));
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(b, _)| {
+                    (row.top()..row.bottom()).contains(&b.origin.y)
+                        && (head.left()..head.right()).contains(&b.origin.x)
+                })
+                .map(|(_, colour)| gpui::Rgba::from(colour))
+                .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a))
+                .collect::<Vec<_>>()
+        });
+        assert!(!inks.is_empty(), "{preset}: the disabled cell has no text");
+        let contrast = |ink: native_theme::Color, on: native_theme::Color| {
+            ink.composite_over(on).contrast_ratio(on)
+        };
+        let least = inks
+            .iter()
+            .map(|ink| contrast(*ink, fill))
+            .fold(f32::INFINITY, f32::min);
+        println!("{preset}: a disabled cell of a selected column, contrast {least:.2}");
+        // A disabled colour of the theme's own is final; else its opacity
+        // fades the label over the fill, or its disabled text's colour is
+        // kept off a fill it could hardly be read on.
+        let ruled = resting != enabled;
+        if ruled || opacity < 1.0 {
+            let opacity = if ruled { 1.0 } else { opacity };
+            let want = label.mul_alpha(opacity).composite_over(fill);
+            let same = |ink: &native_theme::Color| {
+                let ink = ink.composite_over(fill);
+                [(ink.r, want.r), (ink.g, want.g), (ink.b, want.b)]
+                    .iter()
+                    .all(|(a, b)| (a - b).abs() <= 1.5 / 255.0)
+            };
+            if !inks.iter().all(same) {
+                faults.push(format!("{preset}, disabled: {inks:?}, not {want:?}"));
+            }
+        } else if least < 2.0 && least < 0.9 * contrast(resting, ground) {
+            faults.push(format!(
+                "{preset}, disabled: {inks:?} on {fill:?}, {least:.2}"
+            ));
+        }
     }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
     assert!(told > 0, "precondition: a theme letters them apart");
     drop(cx);
     app.run_until_parked();
@@ -18378,6 +18466,105 @@ fn the_checkable_lists_box_turns_its_check_and_the_row_selects_it(cx: &mut TestA
         ([false, false, false], Some(0)),
         "a press on the disabled row's box and a click on its text"
     );
+}
+
+/// An unselected row of the Data page's checkable list is lit under the
+/// pointer on its text whether it is checked, as the first, or not, as the
+/// second, in every preset, light, that lights either.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_checked_row_of_the_checkable_list_answers_the_pointer(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    without_motion(&mut cx);
+    let (mut told, mut faults) = (0, Vec::new());
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let rows = ["data-check-list-row-0", "data-check-list-row-1"];
+        let mut answers = Vec::new();
+        for (at, selector) in rows.into_iter().enumerate() {
+            showcase.update_in(&mut cx, |this, _, cx| {
+                this.check_rows.1 = Some(1 - at);
+                cx.notify();
+            });
+            let shown = |cx: &mut VisualTestContext| {
+                draw(cx);
+                let row = bounds_of(cx, selector);
+                cx.update(|window, _| {
+                    let row = row.scale(window.scale_factor());
+                    let within = |b: Bounds<gpui::ScaledPixels>| {
+                        row.contains(&b.center()) && b.size.width.0 > row.size.width.0 / 2.
+                    };
+                    let quads = scene_quads(window).into_iter();
+                    let quads =
+                        quads.filter(|q| within(q.bounds) && !q.background.is_transparent());
+                    let paths = scene_paths(window).into_iter().filter(|(b, _)| within(*b));
+                    (
+                        quads.map(|q| q.background).collect::<Vec<_>>(),
+                        paths.map(|(_, colour)| colour).collect::<Vec<_>>(),
+                    )
+                })
+            };
+            hover(&mut cx, point(px(1.), px(1.)));
+            let rest = shown(&mut cx);
+            let row = bounds_of(&mut cx, selector);
+            hover(&mut cx, point(row.left() + px(30.), row.center().y));
+            let lit = shown(&mut cx);
+            answers.push(lit != rest);
+        }
+        told += usize::from(answers.contains(&true));
+        if answers.contains(&true) && answers.contains(&false) {
+            faults.push(format!(
+                "{preset}: the checked and the unchecked {answers:?}"
+            ));
+        }
+    }
+    assert!(told > 0, "precondition: a preset lights a row");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Where the theme states a toolbar's button no room, neither a padding nor
+/// a least size, the Buttons page's Toolbar's buttons and the status bar's
+/// toggle with an icon alone are `widgets::Button::toolbar`'s square, 2 rem,
+/// as the Basic page's icon buttons are, in every such preset, light.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_showcases_tool_buttons_of_no_stated_room_are_square(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut faults = Vec::new();
+    let mut told = 0;
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let roomless = theme(&mut cx, &showcase).is_some_and(|r| {
+            let part = r.toolbar.button(WidgetState::NONE);
+            let stated = native_theme_gpui::padding_of(&part)
+                .into_iter()
+                .chain(part.min_size);
+            stated.flatten().next().is_none()
+        });
+        if !roomless {
+            continue;
+        }
+        told += 1;
+        let side = cx.update(|window, _| window.rem_size()) * 2.;
+        for (page, selector) in [
+            (Page::Buttons, "buttons-toolbar-undo"),
+            (Page::Buttons, "buttons-toolbar-search"),
+            (Page::Buttons, CHROME_SIDE_PANEL_TOGGLE),
+            (Page::Basic, "basic-icon-copy"),
+        ] {
+            show(&mut cx, &showcase, page);
+            let button = bounds_of(&mut cx, selector).size;
+            if button != gpui::size(side, side) {
+                faults.push(format!(
+                    "{preset}, {selector}: {button:?}, not {side} square"
+                ));
+            }
+        }
+    }
+    assert!(told > 0, "precondition: a preset states it no room");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// The bounds of the quads of the last frame filled `fill`, in scaled
@@ -31078,17 +31265,35 @@ fn a_disabled_buttons_info_prints_its_fade() {
 }
 
 /// The info of a disabled theme-drawn button whose label the theme states as
-/// the standard button's at rest, which is dimmed though its own at rest is
-/// another, does not say that the label stands as it is.
+/// the standard button's at rest (no preset does: patched so), which is
+/// dimmed though its own at rest is another, does not say that the label
+/// stands as it is.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_disabled_native_buttons_info_says_that_its_label_is_dimmed() {
     use crate::info::buttons::{NativeButton, native_button};
-    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, TextPatch, TextStated, ThemePatch, WidgetState,
+    };
     use native_theme_gpui::text_color_of;
     use native_theme_gpui::widgets::ButtonLook;
     let mut labels = 0usize;
-    for (name, r, _) in every_next_variant() {
+    for (name, mut r, _) in every_next_variant() {
+        let plain = r.button.label(WidgetState::NONE);
+        if !plain.stated.contains(TextStated::COLOR) {
+            continue;
+        }
+        let rule = |variant| {
+            ButtonRule::new()
+                .variant(variant)
+                .states(WidgetState::DISABLED)
+                .label(TextPatch::new().color(plain.color))
+        };
+        r.apply_patch(
+            &ThemePatch::new()
+                .button(rule(ButtonVariant::Primary))
+                .button(rule(ButtonVariant::Destructive)),
+        );
         for variant in [ButtonVariant::Primary, ButtonVariant::Destructive] {
             let query = ButtonQuery::from(variant).state(WidgetState::DISABLED);
             let Ok(look) = ButtonLook::of(&r, query, false) else {
@@ -35595,16 +35800,16 @@ fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
     );
 }
 
-/// The open side panel's theme-drawn toggle under a theme that states no
-/// checked flat fill or label (macos-monterey light states none) is drawn in
-/// the look the theme resolves at `button.body(CHECKED; variant=Flat)` and
-/// `button.label(CHECKED; variant=Flat)`, never in its pressed look (0.8.0
+/// The open side panel's theme-drawn toggle, a toolbar's button where the
+/// theme states one no room (macos-monterey light), is drawn in the look the
+/// theme resolves at `toolbar.button(CHECKED)` and
+/// `toolbar.button_label(CHECKED)`, never in its pressed look (0.8.0
 /// spec §10, rule 0a), and its info claims that look.
 #[cfg(feature = "widgets")]
 #[gpui::test]
-fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
-    use native_theme::{ButtonQuery, WidgetState};
-    use native_theme_gpui::{state_text_color_of, text_color_of};
+fn a_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "macos-monterey");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
@@ -35612,21 +35817,20 @@ fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
     let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
-    let flat = |state| ButtonQuery::flat().state(state);
-    let checked = flat(WidgetState::CHECKED);
     assert!(
-        drawn_state_fill(&r.button.body(checked)).is_none()
-            && state_text_color_of(&r.button.label(checked)).is_none(),
-        "macos-monterey light states a checked flat fill or label, so this test proves nothing"
+        crate::info::buttons::roomless(&r),
+        "macos-monterey states a toolbar's button some room"
     );
-    let fill = crate::support::drawn_fill(&r.button.body(checked));
-    let text = text_color_of(&r.button.label(checked));
-    let pressed = crate::support::drawn_fill(&r.button.body(flat(WidgetState::PRESSED)));
-    let pressed_text = text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
+    let [(fill, text), pressed] = [WidgetState::CHECKED, WidgetState::PRESSED].map(|state| {
+        (
+            crate::support::drawn_fill(&r.toolbar.button(state)),
+            text_color_of(&r.toolbar.button_label(state)),
+        )
+    });
     assert_ne!(
         (fill, text),
-        (pressed, pressed_text),
-        "macos-monterey light resolves the checked flat look to the pressed one"
+        pressed,
+        "macos-monterey light resolves the checked look to the pressed one"
     );
     assert!(
         read(&mut cx, &showcase, |this, _| this.side_panel_visible),
@@ -35635,12 +35839,13 @@ fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
     assert_eq!(
         toggle_fill(&mut cx, CHROME_SIDE_PANEL_TOGGLE),
         fill.filter(|fill| !fill.is_transparent()),
-        "the open side panel's toggle is not filled with the checked flat body the theme resolves"
+        "the open side panel's toggle is not filled with the checked body the theme resolves"
     );
+    let icon = crate::info::icon_color_of(&r.toolbar.button_icon(WidgetState::CHECKED));
     assert_eq!(
         toggle_icon_colour(&mut cx, &showcase),
-        text,
-        "the open side panel's toggle does not letter its icon in the checked flat label"
+        icon.or(text),
+        "the open side panel's toggle does not draw its icon in the checked colour"
     );
     let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
     for (role, value) in [("fill", fill), ("text", text)] {
@@ -36183,11 +36388,19 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 "NONE",
                 r.toolbar.button(WidgetState::NONE),
             ),
+            // The toggle, its icon alone, is a toolbar's button where the
+            // theme states one no room.
             (
                 CHROME_SIDE_PANEL_TOGGLE,
-                "button.body",
+                match crate::info::buttons::roomless(&r) {
+                    true => "toolbar.button",
+                    false => "button.body",
+                },
                 if open { "CHECKED" } else { "NONE" },
-                r.button.body(toggle),
+                match crate::info::buttons::roomless(&r) {
+                    true => r.toolbar.button(toggle.state),
+                    false => r.button.body(toggle),
+                },
             ),
         ] {
             let info = settle_on(&mut cx, &showcase, selector);
@@ -36356,11 +36569,22 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
     let variants = every_next_variant();
     for (name, r, t) in &variants {
         let body = r.button.body(WidgetState::NONE);
-        let p = padding_of(&body);
+        // Square with its icon alone where a tool button is stated no room,
+        // the push button's padding then no part of it.
+        let square = crate::info::buttons::roomless(r);
+        let p = match square {
+            true => [Some(0.); 4],
+            false => padding_of(&body),
+        };
         let [top, right, bottom, left] = p;
         for (which, height, across, info) in infos(t, Some(r)) {
             let text = info.to_text();
             let said = words(&text);
+            assert_eq!(
+                text.contains("2rem square"),
+                square,
+                "{name}: the {which}'s info says a square only where it is one:\n{text}"
+            );
             assert_eq!(
                 said.contains(height),
                 top.is_none() && bottom.is_none(),
@@ -36401,7 +36625,7 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
                 ("bottom", bottom),
                 ("left", left),
             ] {
-                if let Some(v) = v {
+                if let Some(v) = v.filter(|_| !square) {
                     let stated = format!("{side} {}px", crate::info::px_text(v));
                     assert!(
                         text.contains("button.body(NONE).padding") && text.contains(&stated),
@@ -36865,6 +37089,7 @@ fn a_partly_stated_tool_button_padding_leaves_upstream_the_rest() {
                 sides,
                 radius,
                 capsule,
+                square: false,
             }),
             None,
         );

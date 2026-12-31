@@ -89,7 +89,7 @@ pub fn framed_field(info: WidgetInfo, r: &NtTheme, disabled: bool) -> WidgetInfo
             Some(fade) => format!("input.disabled_opacity, {}", percent_text(fade)),
             None => "nothing more: the theme states no input.disabled_opacity".to_string(),
         };
-        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, each part the theme states for DISABLED as at rest faded once by {fade}, one it states another look for drawn as stated (native-theme-gpui/widgets/dim.rs, Dim): gpui has no group opacity, so the text is faded over the faded fill, not the field as one; the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), and gpui-component a prefix's and a suffix's by half in their own boxes (gpui-component/input/input.rs, RenderOnce for Input), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled)"))
+        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, each part the theme states for DISABLED as at rest faded once by {fade}, one it states another look for drawn as stated (native-theme-gpui/widgets/dim.rs, Dim): the text on an opaque fill so faded, and the selected text on the selection's, is faded with it as one; the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), and gpui-component a prefix's and a suffix's by half in their own boxes (gpui-component/input/input.rs, RenderOnce for Input), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled)"))
     } else {
         info.colors(stated_claim(
             "fill",
@@ -2956,15 +2956,16 @@ fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("EditableDropDown")
-        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the field's trailing padding, as large as combo_box.chevron where edit_chevron states no size, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
+        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
         .config("keys", "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)")
         .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
-    // The arrow takes `combo_box.edit_chevron`'s colour, else the field's
-    // text colour (native-theme-gpui/widgets/drop_down.rs, edit_arrow).
+    // The arrow takes `combo_box.edit_chevron`'s colour, else a plain
+    // drop-down's arrow's (native-theme-gpui/widgets/drop_down.rs,
+    // edit_arrow).
     let own =
         native.filter(|r| icon_color_of(&r.combo_box.edit_chevron(WidgetState::NONE)).is_some());
-    let text = native.filter(|r| text_color_of(&r.input.text(WidgetState::NONE)).is_some());
-    match (own, text) {
+    let plain = native.filter(|r| icon_color_of(&r.combo_box.chevron(WidgetState::NONE)).is_some());
+    match (own, plain) {
         (Some(r), _) => info.colors(stated_claim(
             "arrow",
             "combo_box.edit_chevron(NONE).color",
@@ -2972,14 +2973,14 @@ pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         )),
         (None, Some(r)) => info.colors(stated_claim(
-            "arrow, the text's",
-            "input.text(NONE).color",
-            text_color_of(&r.input.text(WidgetState::NONE)),
+            "arrow, a drop-down's",
+            "combo_box.chevron(NONE).color",
+            icon_color_of(&r.combo_box.chevron(WidgetState::NONE)),
             "showcase",
         )),
         (None, None) => info.not_themeable(
             "arrow",
-            "gpui-component's muted_foreground: no native theme is installed, or it states neither combo_box.edit_chevron's colour nor input.text's (native-theme-gpui/widgets/drop_down.rs, edit_arrow)",
+            "gpui-component's muted_foreground: no native theme is installed, or it states a colour of neither combo_box.edit_chevron nor combo_box.chevron (native-theme-gpui/widgets/drop_down.rs, edit_arrow)",
         ),
     }
 }
