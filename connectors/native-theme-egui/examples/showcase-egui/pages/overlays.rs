@@ -555,7 +555,7 @@ pub(crate) fn show(
         reg,
         ui,
         "Dialog of four roles (K66): Help, OK, Apply and Cancel by dialog::role_buttons, in the \
-         order and at the end the theme states",
+         theme's order of roles, or as given where it states none",
     );
     let open = trigger(reg, ui, "open role dialog button", "Open", min);
     reg.place(ui, "overlays-role-dialog-trigger", open.rect);
@@ -592,8 +592,8 @@ pub(crate) fn show(
                         let body = demo::styled(*reg, ui, Role::Dialog, normal, "role dialog body");
                         body.add(*reg, ui, "role dialog message", |ui| {
                             ui.label(
-                                "A row of four roles, in the order and at the end the theme \
-                                 states.",
+                                "A row of four roles, in the theme's order of roles, or as \
+                                 given where it states none.",
                             )
                         });
                     },

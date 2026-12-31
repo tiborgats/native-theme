@@ -3621,12 +3621,7 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::CloseOverlay => state.overlay = None,
-        Message::OpenRoleDialog => {
-            state.role_dialog = true;
-            // As a dialog of the showcase's own: the window's tree is
-            // replaced, and the Icon theme drop-down's menu with it.
-            state.icon_theme_menu_open = false;
-        }
+        Message::OpenRoleDialog => state.role_dialog = true,
         // The accepting and the rejecting button close the dialog, Help and
         // Apply leave it open, as a dialog's do.
         Message::RoleDialogPressed(index) => {
@@ -3876,11 +3871,7 @@ fn view(state: &State) -> Element<'_, Message> {
             .style(surface(state.shown(), Surface::Window)),
     )
     .root();
-    let window: Element<'_, Message> = if state.role_dialog {
-        role_dialog(state, window.into())
-    } else {
-        window.into()
-    };
+    let window = role_dialog(state, window.into());
     // A press on a blank part of a shown picker goes through it, and it may
     // lie over any part of the window: none may reach what is there.
     let covered = state
@@ -21744,7 +21735,10 @@ const ROLE_DIALOG_BUTTONS: [(native_theme::DialogButtonRole, &str); 4] = [
 /// gives, at the end `dialog.button_align` names, `dialog.button_gap`
 /// apart, the default button as `dialog.default_button` states it, OK
 /// where it states none), closed by its close button and Escape, the
-/// window its base, which takes no key while it is open. Where the
+/// window its base, which takes no key while it is open. It is there while
+/// closed too (`State::role_dialog`), as `widgets::Dialog` asks: the window
+/// keeps its state, its pages' scroll offsets among it, as the dialog opens
+/// and closes, and the dialog has its way out. Where the
 /// connector maps no dialog for the theme (tried over a space first, so
 /// that the window is not lost), a line naming why stacked over the window,
 /// which a click closes (no button: the theme that maps no dialog may map
@@ -21765,7 +21759,11 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
     let body = || {
         tagged(
             "overlays-role-dialog-content",
-            text("A row of four roles, in the order and at the end the theme states.").body(r),
+            text(
+                "A row of four roles, in the theme's order of roles, or as given where it states \
+                 none.",
+            )
+            .body(r),
         )
     };
     let made = |base: Element<'a, Message>| {
@@ -21773,6 +21771,9 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
             .and_then(|dialog| dialog.buttons(r, &buttons, Message::RoleDialogPressed))
     };
     if let Err(unmapped) = made(space().width(Fill).height(Fill).into()) {
+        if !state.role_dialog {
+            return window;
+        }
         let line = opaque(
             mouse_area(
                 text(format!(
@@ -21786,7 +21787,10 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
     }
     match made(window) {
         Ok(dialog) => {
-            let dialog = dialog.title("Dialog").on_dismiss(Message::CloseRoleDialog);
+            let dialog = dialog
+                .title("Dialog")
+                .on_dismiss(Message::CloseRoleDialog)
+                .open(state.role_dialog);
             role_dialog_buttons_tagged(r, dialog.into())
         }
         Err(unmapped) => text(format!("The dialog is not drawn: {unmapped}"))
@@ -43703,6 +43707,76 @@ mod tests {
         }
     }
 
+    /// The window keeps its state as the dialog of roles opens and closes:
+    /// a page scrolled before it opened stands as far down after it closed.
+    #[test]
+    fn the_role_dialog_leaves_the_page_where_it_was() {
+        /// Scrolls every scrollable `down`, where stated, and notes how far
+        /// down each is.
+        struct Scrolls {
+            down: Option<f32>,
+            at: Vec<f32>,
+        }
+        impl iced::advanced::widget::Operation for Scrolls {
+            fn traverse(
+                &mut self,
+                operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation),
+            ) {
+                operate(self);
+            }
+
+            fn scrollable(
+                &mut self,
+                _id: Option<&iced::widget::Id>,
+                _bounds: Rectangle,
+                _content_bounds: Rectangle,
+                translation: iced::Vector,
+                state: &mut dyn iced::advanced::widget::operation::Scrollable,
+            ) {
+                self.at.push(translation.y);
+                if let Some(down) = self.down {
+                    state.scroll_to(iced::widget::operation::AbsoluteOffset {
+                        x: None,
+                        y: Some(down),
+                    });
+                }
+            }
+        }
+        for preset in ["kde-breeze", "adwaita", "material-3"] {
+            let mut state = page_state(preset, Tab::Display);
+            let mut renderer = headless();
+            let mut cache = Default::default();
+            let mut seen = Vec::new();
+            for (open, down) in [
+                (false, Some(40.0)),
+                (false, None),
+                (true, None),
+                (false, None),
+            ] {
+                state.role_dialog = open;
+                let mut ui = operable(&state, cache, &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                let mut scrolls = Scrolls {
+                    down,
+                    at: Vec::new(),
+                };
+                ui.operate(&renderer, &mut scrolls);
+                if !open {
+                    seen.push(scrolls.at);
+                }
+                cache = ui.into_cache();
+            }
+            let [_, before, after] = seen.as_slice() else {
+                panic!("{preset}: {seen:?}");
+            };
+            assert!(
+                before.iter().any(|down| *down > 0.0),
+                "{preset}: nothing scrolled, {before:?}"
+            );
+            assert_eq!(before, after, "{preset}: the page moved");
+        }
+    }
+
     /// The Basic page under `state`, drawn at the window's width and tall
     /// enough for every column: the frame's pixels and the rectangles of the
     /// listed elements in it, in the frame's pixels per logical pixel.
@@ -53185,7 +53259,8 @@ thing(0);
     ///
     /// A call is only a call when nothing joins it to what precedes it, so
     /// `styles::slider(` is not a `slider(` site and `vertical_slider(` is not
-    /// one either.
+    /// one either; and a function defined under that name, `fn slider(`, is
+    /// none.
     ///
     /// That rule is what the coverage count rests on: a constructor is seen
     /// only under its bare imported name, and a site written
@@ -53200,7 +53275,7 @@ thing(0);
                 .chars()
                 .next_back()
                 .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':' || c == '.');
-            if joined_before {
+            if joined_before || source[..at].ends_with("fn ") {
                 continue;
             }
             let rest = &source[at + name.len()..];
