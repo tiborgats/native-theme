@@ -28,12 +28,12 @@ use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTitlePlacement, DialogWidget,
-    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme, WidgetState,
+    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
 };
 
 use centred::{Centred, Centring};
 
-use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height};
+use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
 use super::frame::{Fade, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
@@ -1309,15 +1309,6 @@ const CLOSE: &str = "Close";
 /// `button/button.rs`, `RenderOnce for Button`: `size_6`), and its icon's
 /// (`icon.rs`, `RenderOnce for Icon`: `size_3p5`).
 const KIT_CLOSE: [Rems; 2] = [rems(1.5), rems(0.875)];
-
-/// Whether `r` states no room for a toolbar's button: no padding, no least
-/// size. A toolbar's button then has the push button's
-/// ([`Button::toolbar`]), wide for an icon alone.
-fn roomless(r: &ResolvedTheme) -> bool {
-    let part = r.toolbar.button(WidgetState::NONE);
-    let stated = crate::padding_of(&part).into_iter().chain(part.min_size);
-    stated.flatten().next().is_none()
-}
 
 /// The close button of an overlay, called `label`: a flat tool button with
 /// `window-close-symbolic`, and `window-close` while the pointer is on it

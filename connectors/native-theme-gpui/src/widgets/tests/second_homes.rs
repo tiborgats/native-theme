@@ -230,10 +230,62 @@ fn same(a: Hsla, b: Hsla) -> bool {
         .all(|(a, b)| (a - b).abs() < 1.0 / 512.0)
 }
 
-/// A toolbar's button with an icon is its icon in the push button's
-/// padding, rounded by its corners, where the theme states none of
-/// `toolbar.button`: 38 x 27 under windows-11, 72 x 44 round material-3's
-/// 24 px icon.
+/// The presets, light, that state no room for a toolbar's button: no
+/// padding and no least size.
+pub(super) fn roomless() -> Vec<(Preset, ResolvedTheme)> {
+    let mut found = Vec::new();
+    for &preset in Preset::ALL {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let tool = r.toolbar.button(WidgetState::NONE);
+        let padded = crate::padding_of(&tool).iter().any(Option::is_some);
+        if !padded && tool.min_size.iter().all(Option::is_none) {
+            found.push((preset, r));
+        }
+    }
+    assert!(!found.is_empty(), "precondition: a theme states none");
+    found
+}
+
+/// Where the theme states no room for a toolbar's button, one with an icon
+/// alone is gpui-component's own icon button, 2 rem square, in every preset,
+/// disabled, checked and opening a menu too; the push button's padding made
+/// one 72 px wide under Material. A size the application gives it stands.
+#[gpui::test]
+fn a_toolbars_icon_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
+    for (preset, r) in roomless() {
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                let tool = |id: &'static str| {
+                    let icon = gpui_component::IconName::Search;
+                    Button::new(id).toolbar().icon(icon)
+                };
+                div()
+                    .flex()
+                    .items_start()
+                    .child(tool("rest"))
+                    .child(tool("off").disabled(true))
+                    .child(tool("on").toggled(true))
+                    .child(tool("menu").menu(|rows| rows))
+                    .child(tool("wide").w(px(50.)))
+                    .into_any_element()
+            }),
+        );
+        let side = cx.update(|window, _| window.rem_size()) * 2.;
+        for name in ["rest", "off", "on", "menu"] {
+            let button = bounds(cx, name).size;
+            assert_eq!(button, gpui::size(side, side), "{preset:?}, {name}");
+        }
+        assert_eq!(bounds(cx, "wide").size.width, px(50.), "{preset:?}");
+    }
+}
+
+/// A toolbar's button with a label has the push button's padding, and with
+/// an icon alone or not its corners, where the theme states none of
+/// `toolbar.button`; an icon alone has no padding
+/// (`a_toolbars_icon_of_no_stated_room_is_gpui_components`).
 #[gpui::test]
 fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext) {
     for (at, r) in themes() {
@@ -257,24 +309,17 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
             Box::new(|_, _| {
                 let button = Button::new("tool")
                     .toolbar()
-                    .icon(gpui_component::IconName::Close);
+                    .icon(gpui_component::IconName::Close)
+                    .label("Close");
                 div().flex().child(button).into_any_element()
             }),
         );
         redraw(cx);
-        let icon = look
-            .icon_size
-            .unwrap_or_else(|| cx.update(|window, _| window.rem_size()));
-        let [top, right, bottom, left] = sides(&push);
-        let size = bounds(cx, "tool").size;
-        let want = gpui::size(icon + px(left + right), icon + px(top + bottom));
-        assert_eq!(size, want, "{at}");
-        let known = [("Windows11", 38., 27.), ("Material3", 72., 44.)]
-            .into_iter()
-            .find(|(preset, _, _)| at.starts_with(preset));
-        if let Some((_, w, h)) = known {
-            assert_eq!(size, gpui::size(px(w), px(h)), "{at}");
-        }
+        let [_, right, _, left] = sides(&push);
+        let tool = bounds(cx, "tool");
+        let (icon, label) = (bounds(cx, "tool-icon"), bounds(cx, "tool-label"));
+        assert_eq!(icon.left() - tool.left(), px(left), "{at}");
+        assert_eq!(tool.right() - label.right(), px(right), "{at}");
     }
 }
 

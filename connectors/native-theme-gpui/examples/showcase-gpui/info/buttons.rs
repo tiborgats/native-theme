@@ -2347,8 +2347,17 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         ),
         None => String::new(),
     };
+    // With no room stated a toolbar's icon alone has none of the above.
+    let alone = if toolbar
+        && padding_of(&rest).iter().all(Option::is_none)
+        && rest.min_size.iter().all(Option::is_none)
+    {
+        "an icon alone 2rem square, gpui-component's medium icon button's size_8: the theme states neither a padding nor a least size of toolbar.button; with a label, "
+    } else {
+        ""
+    };
     format!(
-        "padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
+        "{alone}padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
     )
 }
 

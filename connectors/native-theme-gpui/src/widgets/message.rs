@@ -16,6 +16,7 @@ use gpui_component::alert::Alert;
 use native_theme::icons::IconRole;
 use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
 
+use super::button::{KIT_XSMALL, roomless};
 use super::frame::padding_inside;
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{Button, ButtonIcon, LabelFont, PartFrame, ThemeSource};
@@ -334,10 +335,20 @@ impl Element for IconPlace {
 }
 
 /// The message's close button: a flat button with `dialog-close`
-/// (kde-more.md K191).
+/// (kde-more.md K191), as large as gpui-component's `Alert`'s
+/// ([`KIT_XSMALL`]) where the theme states no room for a toolbar's button.
 fn close_button(id: ElementId, f: ClickHandler, window: &mut Window, cx: &mut App) -> Button {
-    let size = icon_size(true, window, cx);
-    flat_tool((id, "close").into(), "dialog-close", size, window, cx)
+    let kit = ThemeSource::of(cx)
+        .filter(|ThemeSource::Next(r)| roomless(r))
+        .map(|_| KIT_XSMALL.map(|size| size.to_pixels(window.rem_size())));
+    let size = kit.map_or_else(|| icon_size(true, window, cx), |[_, icon]| icon);
+    let button = flat_tool((id, "close").into(), "dialog-close", size, window, cx);
+    let button = match kit {
+        // The push button's least height is not its.
+        Some([side, _]) => button.square(side).min_h(px(0.)),
+        None => button,
+    };
+    button
         .accessibility_label("Close")
         .on_click(move |event, window, cx| f(event, window, cx))
 }

@@ -36158,7 +36158,8 @@ fn words(text: &str) -> std::collections::BTreeSet<&str> {
 /// sized (M9-035): their size note names their resting body's padding
 /// (`toolbar.button`, and the toggle's flat `button.body`), and upstream's
 /// height (`h_8`) and side padding (`px_2p5`) only for what the theme leaves
-/// unstated, under adwaita, kde-breeze and windows-11.
+/// unstated, and the size of its icon button (`size_8`) where it states a
+/// toolbar's button no room, under adwaita, kde-breeze and windows-11.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
@@ -36221,6 +36222,14 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
                 said.contains("px_2p5"),
                 left.is_none() || right.is_none(),
                 "{preset} {selector}: upstream's px_2p5 is named against the stated padding:\n{note}"
+            );
+            // Its icon alone is upstream's icon button where the theme
+            // states a toolbar's button no room.
+            let room = own.iter().chain(&rest.min_size).any(Option::is_some);
+            assert_eq!(
+                said.contains("size_8"),
+                home == "toolbar.button" && !room,
+                "{preset} {selector}: upstream's size_8 is named against the stated room:\n{note}"
             );
             assert_eq!(
                 note.contains(&format!("{home}({at}).padding")),

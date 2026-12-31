@@ -130,6 +130,21 @@ fn within(b: Bounds<Pixels>, by: Edges) -> Bounds<Pixels> {
     }
 }
 
+/// Where the theme states no room for a toolbar's button, the calendar's
+/// arrows are gpui-component's, 2 rem square, in every preset.
+#[gpui::test]
+fn arrows_of_no_stated_room_are_gpui_components(base: &mut TestAppContext) {
+    for (preset, r) in super::second_homes::roomless() {
+        let mut app = base.clone();
+        let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+        let side = cx.update(|window, _| window.rem_size()) * 2.;
+        for name in ["native-month-back", "native-month-on"] {
+            let arrow = bounds(cx, name).size;
+            assert_eq!(arrow, gpui::size(side, side), "{preset:?}, {name}");
+        }
+    }
+}
+
 /// The highlight `list.highlight` states at `state`.
 fn highlight(r: &ResolvedTheme, state: WidgetState) -> Option<gpui::Hsla> {
     crate::fill_color(&r.list.highlight(ListQuery::new(state)))

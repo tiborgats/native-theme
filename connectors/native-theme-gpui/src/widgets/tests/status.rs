@@ -591,6 +591,32 @@ fn a_message_is_titled_and_closed(cx: &mut TestAppContext) {
     assert!(told("role", "Alert") || told("role", "alert"), "{nodes:?}");
 }
 
+/// Where the theme states no room for a toolbar's button, a message's close
+/// button is gpui-component's `Alert`'s, 1.25 rem square, in every preset;
+/// none of them states a message, and has kde-breeze's here.
+#[gpui::test]
+fn a_messages_close_button_of_no_stated_room_is_gpui_components(base: &mut TestAppContext) {
+    let message = kde(&ThemeContext::light()).message;
+    for (preset, mut r) in super::second_homes::roomless() {
+        r.message = message.clone();
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                Message::new("m", StatusKind::Error, "Text")
+                    .on_close(|_, _, _| {})
+                    .into_any_element()
+            }),
+        );
+        let side = cx.update(|window, _| window.rem_size()) * 1.25;
+        let close = bounds(cx, "m-close").size;
+        for given in [close.width, close.height] {
+            assert!((given - side).abs() < px(0.5), "{preset:?}: {close:?}");
+        }
+    }
+}
+
 /// Tab reaches each item with a handler, one by one; Enter runs it; an item
 /// the keyboard is at has the theme's look for it.
 #[gpui::test]

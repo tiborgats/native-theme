@@ -667,6 +667,21 @@ pub(super) fn icon_button_height(
     Some(margin_top + content.max(rest.min_size[1].unwrap_or_default()) + margin_bottom)
 }
 
+/// The side of gpui-component's `xsmall` button with an icon alone, an
+/// `Alert`'s and a notification's close button (`button/button.rs`,
+/// `RenderOnce for Button`: `size_5`), and its icon's (`icon.rs`,
+/// `RenderOnce for Icon`: `size_3`).
+pub(super) const KIT_XSMALL: [Rems; 2] = [rems(1.25), rems(0.75)];
+
+/// Whether `r` states no room for a toolbar's button: no padding, no least
+/// size. One with a label then has the push button's paddings
+/// ([`Button::toolbar`]), wide for an icon alone.
+pub(super) fn roomless(r: &ResolvedTheme) -> bool {
+    let part = r.toolbar.button(WidgetState::NONE);
+    let stated = crate::padding_of(&part).into_iter().chain(part.min_size);
+    stated.flatten().next().is_none()
+}
+
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A button whose body, label and icon are `ButtonWidget`'s in each state,
@@ -846,7 +861,9 @@ impl Button {
         self
     }
 
-    /// A toolbar's button: `toolbar.button*` in place of `button.*`.
+    /// A toolbar's button: `toolbar.button*` in place of `button.*`. Where
+    /// the theme states it neither a padding nor a least size, one with an
+    /// icon alone is gpui-component's icon button, [`BUTTON_HEIGHT`] square.
     #[must_use]
     pub fn toolbar(mut self) -> Self {
         self.toolbar = true;
@@ -1296,6 +1313,10 @@ impl Button {
             square,
             ..
         } = self;
+        // A toolbar's icon alone where the theme states it no room is
+        // gpui-component's icon button.
+        let own_square = || BUTTON_HEIGHT.to_pixels(window.rem_size());
+        let square = square.or_else(|| (toolbar && !labelled && roomless(r)).then(own_square));
         let (font, room) = match lettering {
             Some((font, labels)) => {
                 let room = font.room_for(font.weight, labels);
