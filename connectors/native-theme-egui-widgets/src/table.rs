@@ -1512,15 +1512,16 @@ fn show_themed<R>(
     } else if focused {
         state = state.union(WidgetState::FOCUSED);
     }
-    if before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
-        state = state.union(WidgetState::HOVER);
-    }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
         return add(given.builder(ui, None), &look);
     };
     // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
     let qt = qt_item_view(r);
+    // a disabled view takes the pointer's look under Qt's model alone, as its rows ([`Rows::lay`])
+    if (qt || ui.is_enabled()) && before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
+        state = state.union(WidgetState::HOVER);
+    }
     // a click gives a press-only view no focus, so its rows stand in a focused view's look while
     // no widget of the active window holds egui's
     let rows_focused = focused
@@ -4575,7 +4576,7 @@ impl Look {
             response.hovered()
         } else {
             state = WidgetState::DISABLED;
-            response.contains_pointer()
+            self.qt && response.contains_pointer()
         };
         if hovered {
             state = state.union(WidgetState::HOVER);

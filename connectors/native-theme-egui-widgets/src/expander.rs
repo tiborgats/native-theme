@@ -679,20 +679,21 @@ fn arrow_color(
     r: &NtResolvedTheme,
     own: egui::Color32,
 ) -> egui::Color32 {
-    let state = header_state(ui, response);
+    let state = header_state(ui, r, response);
     let id = response.id.with("arrow");
     marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own)
 }
 
 /// The state the header of `response` is drawn in: `DISABLED`, under the pointer, pressed
-/// and focused as egui reports it.
-fn header_state(ui: &egui::Ui, response: &egui::Response) -> WidgetState {
+/// and focused as egui reports it, a disabled one under the pointer where the theme `r` has it
+/// ([`reads::disabled_control_lights`]).
+fn header_state(ui: &egui::Ui, r: &NtResolvedTheme, response: &egui::Response) -> WidgetState {
     let mut state = WidgetState::NONE;
     let hovered = if ui.is_enabled() {
         response.hovered()
     } else {
         state |= WidgetState::DISABLED;
-        response.contains_pointer()
+        reads::disabled_control_lights(r) && response.contains_pointer()
     };
     if hovered {
         state |= WidgetState::HOVER;
@@ -809,7 +810,7 @@ fn header(
         }
     };
     let centre_y = rect.center().y;
-    let label = r.expander.header_label(header_state(ui, &response));
+    let label = r.expander.header_label(header_state(ui, r, &response));
     let arrow_box = egui::Rect::from_min_size(
         egui::pos2(arrow_x, centre_y - 0.5 * arrow),
         egui::Vec2::splat(arrow),
@@ -830,7 +831,7 @@ fn header(
     }
     let visuals = ui.style().interact(&response);
     // the header's outer layers in its state, under it (the 0.8.3 spec, E10)
-    let part = r.expander.header(header_state(ui, &response));
+    let part = r.expander.header(header_state(ui, r, &response));
     let drawn = layers::Drawn::filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
     layers::paint_outer(ui, &part, drawn);
     let painter = ui.painter();

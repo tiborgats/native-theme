@@ -606,8 +606,9 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// before it is drawn (`Popup::is_id_open` for the id `Popup::default_response_id` gives the last
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
-/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer. With
-/// no atlas installed it is egui's own `MenuButton`.
+/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer where
+/// the theme states `menu.interaction` `QMenu`. With no atlas installed it is egui's own
+/// `MenuButton`.
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
@@ -857,7 +858,7 @@ impl<'a> BarTitle<'a> {
 
 /// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
 /// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
-/// under the pointer; and the state it asked the theme for.
+/// under the pointer where the menus are Qt's ([`q_menu`]); and the state it asked the theme for.
 fn title_look(
     ui: &mut egui::Ui,
     r: &ResolvedTheme,
@@ -867,7 +868,7 @@ fn title_look(
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state |= WidgetState::DISABLED;
-        if last.is_some_and(|last| last.contains_pointer()) {
+        if q_menu(r) && last.is_some_and(|last| last.contains_pointer()) {
             state |= WidgetState::HOVER;
         }
     }

@@ -20,8 +20,8 @@ use native_theme_egui::Note;
 use native_theme_egui::egui::{Color32, Image};
 use native_theme_egui::native_theme::icons::{gray, lightened};
 use native_theme_egui::native_theme::{
-    Color, CornerRadius, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle,
-    ResolvedTheme, TextStated, TextStyle,
+    ButtonInteraction, Color, CornerRadius, IconRenderingMode, IconStated, IconStyle,
+    ListInteraction, PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle,
 };
 
 /// [`fill_of`] `part` at `home`: the fill where the theme states it, `None` where it does not,
@@ -95,6 +95,21 @@ pub(crate) fn ruled_text(ruled: &TextStyle, text: &TextStyle) -> Option<Color32>
     (ruled.from_state.contains(TextStated::COLOR) || text.from_state.contains(TextStated::COLOR))
         .then(|| text_color_of(text))
         .flatten()
+}
+
+/// Whether a disabled row of a list takes the pointer's look: where the theme runs its lists as
+/// Qt's item view (`list.interaction` `QtItemView`), whose disabled rows were measured under the
+/// pointer (kde-more.md K275 (1), K1007); elsewhere it keeps its own, as egui hovers no disabled
+/// widget.
+pub(crate) fn disabled_row_lights(r: &ResolvedTheme) -> bool {
+    r.list.interaction == Some(ListInteraction::QtItemView)
+}
+
+/// [`disabled_row_lights`] of a control that is no list's row: where the theme runs its buttons as
+/// Qt's (`button.interaction` `QAbstractButton`), whose disabled controls were measured under the
+/// pointer (K223).
+pub(crate) fn disabled_control_lights(r: &ResolvedTheme) -> bool {
+    r.button.interaction == Some(ButtonInteraction::QAbstractButton)
 }
 
 /// A part's corner radius on a box `width` × `height`: [`radius_of`], or for a pill, half the

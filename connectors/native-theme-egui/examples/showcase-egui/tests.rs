@@ -25594,6 +25594,129 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
     Ok(())
 }
 
+/// In a disabled `Ui` the Basic page is drawn the same with the pointer on any of its widgets as
+/// without it, under every preset whose list states no interaction, light and dark, as egui
+/// hovers no disabled widget: its tab bar's tabs and its list's rows among them, and the list's
+/// disabled row in an enabled page. kde-breeze's rows light up (kde-more.md K275 (1)).
+#[test]
+fn a_disabled_part_lights_up_only_where_the_theme_says_so() -> Result<(), String> {
+    on_big_stack(disabled_parts_light_up)
+}
+
+/// [`a_disabled_part_lights_up_only_where_the_theme_says_so`]'s body.
+fn disabled_parts_light_up() -> Result<(), String> {
+    let (mut wrong, mut lit) = (Vec::new(), std::collections::BTreeSet::new());
+    // the presets' own hover rules leave a disabled part out; these say nothing of it
+    let hover = [("list", "highlight"), ("tab", "tab")]
+        .map(|(widget, part)| {
+            format!("[[widgets.{widget}.rules]]\nstates = [\"hover\"]\n{part}.fill = \"#ff00ff\"\n")
+        })
+        .concat();
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let (harness, r) = open_patched(Page::Basic, theme, preset, |_| {
+                native_theme::ThemePatch::from_toml(&hover).ok()
+            })?;
+            let atlas = harness.state().atlas.clone();
+            let stated = r.list.interaction.is_some();
+            let ctx = harness.ctx.clone();
+            let chosen = harness.state().chosen_icons();
+            let mut time = 1000.0;
+            for off in [true, false] {
+                let mut state = crate::pages::DemoState::default();
+                // three passes with the pointer at `at`, the last's records and shapes, ten seconds
+                // apart so that every fade has ended
+                let mut shown = |at: Option<egui::Pos2>| {
+                    let mut last = None;
+                    for _ in 0..3 {
+                        time += 10.0;
+                        let mut reg = crate::demo::Registry::default();
+                        let events = match at {
+                            Some(at) => egui::Event::PointerMoved(at),
+                            None => egui::Event::PointerGone,
+                        };
+                        let input = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(1280.0, 2400.0),
+                            )),
+                            // in an enabled page a text field has the focus, its caret blinking in
+                            // a focused window
+                            focused: off,
+                            time: Some(time),
+                            events: vec![events],
+                            ..Default::default()
+                        };
+                        let mut out = ctx.run_ui(input, |ui| {
+                            if off {
+                                ui.disable();
+                            }
+                            crate::pages::basic::show(&mut reg, &mut state, &atlas, ui, &chosen);
+                        });
+                        out.textures_delta.clear();
+                        // but the spinner's, which the time alone turns, and the list's scroll
+                        // bar's, which shows while the pointer is in the list
+                        let place = |kind: &str| {
+                            let found = reg.records().iter().find(|w| w.info.kind == kind);
+                            found.map_or(egui::Rect::NOTHING, |w| w.rect.expand(1.0))
+                        };
+                        let (spinner, list) = (place("Spinner"), place("List"));
+                        let wide = ctx.style_of(theme).spacing.scroll.bar_width + 8.0;
+                        let bar = list.with_min_x(list.right() - wide);
+                        let shapes: Vec<egui::Shape> = out
+                            .shapes
+                            .into_iter()
+                            .map(|s| s.shape)
+                            .filter(|s| {
+                                let seen = s.visual_bounding_rect();
+                                seen.is_positive()
+                                    && !spinner.contains_rect(seen)
+                                    && !bar.contains_rect(seen)
+                            })
+                            .collect();
+                        last = Some((reg, shapes));
+                    }
+                    last
+                };
+                let (reg, rest) = shown(None).ok_or("no pass")?;
+                let (_, later) = shown(None).ok_or("no pass")?;
+                assert!(rest == later, "{preset} {theme:?}: the time alone moves it");
+                let dead = format!("basic.list.row_{}", crate::pages::basic::LIST_DISABLED + 1);
+                let widgets: Vec<(String, egui::Rect)> = if off {
+                    let records = reg.records().iter();
+                    records.map(|w| (w.info.kind.to_owned(), w.rect)).collect()
+                } else {
+                    let place = reg.places().get(dead.as_str());
+                    place
+                        .map(|rect| (dead.clone(), *rect))
+                        .into_iter()
+                        .collect()
+                };
+                for (kind, rect) in widgets {
+                    let (_, on) = shown(Some(rect.center())).ok_or("no pass")?;
+                    if on == rest {
+                        continue;
+                    }
+                    if stated {
+                        lit.insert(kind);
+                    } else {
+                        wrong.push(format!("{preset} {theme:?}, page off {off}: {kind}"));
+                    }
+                }
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "lit up:\n{}", wrong.join("\n"));
+    for kind in ["List row", "basic.list.row_3"] {
+        assert!(
+            lit.contains(kind),
+            "kde-breeze's {kind} stayed dark: {lit:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
 /// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
 /// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.

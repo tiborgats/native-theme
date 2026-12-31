@@ -2144,7 +2144,8 @@ impl RowLook {
     /// selected or under the pointer, `list.highlight(<state>)`'s fill and stroke and
     /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
-    /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
+    /// hovered, a disabled one under the pointer where the theme states `list.interaction`
+    /// `QtItemView` alone, `UNFOCUSED_VIEW` too while the window is not active, egui's
     /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
     /// on every row while the list lacks it, `focused` false, a selected one and a hovered one,
     /// as the table's (D38, kde-more.md K310),
@@ -2188,8 +2189,11 @@ impl RowLook {
             view.union(NtState::UNFOCUSED_VIEW)
         };
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
+        // a disabled row lights up in Qt's item view, the one measured (kde-more.md K275 (1));
+        // elsewhere not, as egui hovers no disabled widget
+        let lights = l.interaction == Some(ListInteraction::QtItemView);
         let hovered = response.is_some_and(|response| {
-            response.hovered() || !response.enabled() && response.contains_pointer()
+            response.hovered() || lights && !response.enabled() && response.contains_pointer()
         });
         let mut state = view;
         if selected {

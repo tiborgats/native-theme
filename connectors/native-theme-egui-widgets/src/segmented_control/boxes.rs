@@ -357,7 +357,7 @@ pub(super) fn show(
             response.widget_info(|| {
                 egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, chosen, &text)
             });
-            let mut state = state_of(ui, &response, held);
+            let mut state = state_of(ui, r, &response, held);
             if chosen {
                 state |= WidgetState::SELECTED;
             }
@@ -437,10 +437,15 @@ pub(super) fn show(
 }
 
 /// The state of the segment answering with `response`, `held` by Space or not.
-fn state_of(ui: &egui::Ui, response: &egui::Response, held: bool) -> WidgetState {
+fn state_of(
+    ui: &egui::Ui,
+    r: &NtResolvedTheme,
+    response: &egui::Response,
+    held: bool,
+) -> WidgetState {
     if !ui.is_enabled() {
         // egui hovers no disabled widget, and the theme may state its look (K223)
-        return if response.contains_pointer() {
+        return if response.contains_pointer() && reads::disabled_control_lights(r) {
             WidgetState::DISABLED | WidgetState::HOVER
         } else {
             WidgetState::DISABLED

@@ -4326,6 +4326,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     // The flares in the selected tab's own fill and outline.
                     let flare_paint = (ui.visuals().selection.bg_fill, idle.bg_stroke);
                     let gap = ui.spacing().item_spacing.x;
+                    let qt_bar = value(ui, |r| r.tab.interaction).flatten()
+                        == Some(native_theme::TabInteraction::QTabBar);
                     // Room for the end tabs' flares, inside the row's clip.
                     if let Some(r) = flare {
                         ui.add_space(r);
@@ -4378,7 +4380,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             })
                             .corner_radius(corners);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
+                        // a disabled tab lights up under the pointer in Qt's bar alone; elsewhere
+                        // not, as egui hovers no disabled widget
                         let over = off
+                            && qt_bar
                             && ui
                                 .ctx()
                                 .read_response(ui.next_auto_id())

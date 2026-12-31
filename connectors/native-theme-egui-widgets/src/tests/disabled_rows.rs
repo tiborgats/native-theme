@@ -4,7 +4,8 @@
 use super::*;
 
 use super::menu::{ink, picture};
-use crate::list::CheckRow;
+use crate::list::{CheckRow, List};
+use crate::menu::BarTitle;
 use crate::sidebar::{Sidebar, SidebarItem};
 use crate::table::Table;
 use crate::{combo_box, reads};
@@ -24,6 +25,8 @@ enum Site {
     Table,
     /// A disabled row of a table in a disabled `Ui`.
     RowOfTable,
+    /// A disabled row of an enabled list view.
+    ListRow,
     /// An item of a side bar in a disabled `Ui`.
     Sidebar,
     /// A row of a drop-down's list in a disabled `Ui`.
@@ -32,11 +35,12 @@ enum Site {
     Color,
 }
 
-const SITES: [Site; 7] = [
+const SITES: [Site; 8] = [
     Site::Check,
     Site::TableRow,
     Site::Table,
     Site::RowOfTable,
+    Site::ListRow,
     Site::Sidebar,
     Site::Combo,
     Site::Color,
@@ -73,7 +77,7 @@ impl Site {
             r.list.item_label(ListQuery::new(state).variant(kind))
         };
         match self {
-            Self::Check | Self::Color => list(ListVariant::Plain),
+            Self::Check | Self::Color | Self::ListRow => list(ListVariant::Plain),
             Self::TableRow | Self::Table | Self::RowOfTable => list(ListVariant::Table),
             Self::Sidebar => r.sidebar.item_label(state),
             Self::Combo => r.combo_box.item_label(state),
@@ -83,7 +87,7 @@ impl Site {
     /// The disabled row "Row", with an image where `pictured`.
     fn show(self, ui: &mut egui::Ui, pictured: bool) {
         ui.set_max_width(400.0);
-        if self != Self::TableRow {
+        if !matches!(self, Self::TableRow | Self::ListRow) {
             ui.disable();
         }
         match self {
@@ -92,6 +96,11 @@ impl Site {
             }
             Self::TableRow | Self::RowOfTable => table(ui, true, false, pictured),
             Self::Table => table(ui, false, false, pictured),
+            Self::ListRow => {
+                List::new(ui).disabled(&[0]).show(1, |ui, _| {
+                    ui.label("Row");
+                });
+            }
             Self::Sidebar => {
                 let mut item = SidebarItem::new("Row");
                 if pictured {
@@ -133,13 +142,13 @@ fn table(ui: &mut egui::Ui, dead: bool, selected: bool, pictured: bool) {
         });
     };
     Table::new(ui).show(|builder, look| {
-        let table =
-            builder
-                .columns(Column::exact(140.0), 2)
-                .header(look.header_height(), |mut row| {
-                    let _ = look.title(&mut row, "Name", None);
-                    let _ = look.title(&mut row, "Kind", None);
-                });
+        let table = builder
+            .sense(egui::Sense::click())
+            .columns(Column::exact(140.0), 2)
+            .header(look.header_height(), |mut row| {
+                let _ = look.title(&mut row, "Name", None);
+                let _ = look.title(&mut row, "Kind", None);
+            });
         table.body(|mut body| {
             let rows = look.body(&mut body);
             body.row(look.row_height(), |row| {
@@ -206,6 +215,143 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// What lays a part in a `Ui`.
+type Show = fn(&mut egui::Ui);
+
+/// The parts that are no row of a list and draw a state's look of their own, each lettered "Row"
+/// in a disabled `Ui`.
+fn controls() -> [(&'static str, Show); 5] {
+    [
+        ("segments", |ui| {
+            ui.add(SegmentedControl::new(&mut 1, ["Row", "Week"]));
+        }),
+        ("switch", |ui| {
+            ui.add(Switch::new(&mut false).label("Row"));
+        }),
+        ("expander", |ui| {
+            Expander::new("Row").show(ui, |_| ());
+        }),
+        ("bar title", |ui| {
+            BarTitle::new("Row").show(ui, |_| ());
+        }),
+        ("title", |ui| {
+            Table::new(ui).show(|builder, look| {
+                builder
+                    .column(Column::exact(140.0))
+                    .header(look.header_height(), |mut row| {
+                        let _ = look.title(&mut row, "Row", None);
+                    });
+            });
+        }),
+    ]
+}
+
+/// Over every preset, light and dark, a disabled part draws the same with the pointer on it and
+/// off, as egui hovers no disabled widget, but where the theme says how such a part answers the
+/// pointer (`list.interaction` of a row and a title, `button.interaction` of the other controls,
+/// `menu.interaction` of a menu bar's title): kde-breeze, whose measured parts light up
+/// (kde-more.md K223, K275 (1), K479, K1007).
+#[test]
+fn a_disabled_part_lights_up_only_where_the_theme_says_so() -> TestResult {
+    let text_at = |out: &egui::FullOutput| {
+        flat(&out.shapes).into_iter().find_map(|shape| match shape {
+            egui::Shape::Text(t) if t.galley.text() == "Row" => {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+    };
+    // without the clear fill `egui_extras` lays under a hovered cell (`Table::show` clears its own)
+    let visible = |out: &egui::FullOutput| {
+        let mut shapes = flat(&out.shapes);
+        shapes.retain(|shape| match shape {
+            egui::Shape::Rect(rect) => {
+                rect.fill != egui::Color32::TRANSPARENT || !rect.stroke.is_empty()
+            }
+            _ => true,
+        });
+        shapes
+    };
+    let mut wrong = Vec::new();
+    let mut lit = [Vec::new(), Vec::new()];
+    // the presets' own hover rules leave a disabled part out; these say nothing of it
+    let hover: String = [
+        ("list", "highlight.fill = \"#ff00ff\""),
+        ("list", "header.fill = \"#ff00ff\""),
+        ("sidebar", "item.fill = \"#ff00ff\""),
+        ("combo_box", "item.fill = \"#ff00ff\""),
+        ("segmented_control", "segment.fill = \"#ff00ff\""),
+        (
+            "switch",
+            "track.stroke = { width = 1.0, color = \"#ff00ff\" }",
+        ),
+        ("expander", "arrow.color = \"#ff00ff\""),
+        ("menu_bar", "item.fill = \"#ff00ff\""),
+    ]
+    .map(|(widget, look)| format!("[[widgets.{widget}.rules]]\nstates = [\"hover\"]\n{look}\n"))
+    .concat();
+    for &preset in Preset::ALL {
+        let theme = if preset == Preset::KdeBreeze {
+            NtTheme::preset(preset)
+        } else {
+            patched_theme(preset, &hover)
+        };
+        for (scheme, lit) in [egui::Theme::Light, egui::Theme::Dark]
+            .into_iter()
+            .zip(&mut lit)
+        {
+            let rows = SITES.map(|site| {
+                let show = Box::new(move |ui: &mut egui::Ui| site.show(ui, false));
+                (format!("{site:?}"), show as Box<dyn Fn(&mut egui::Ui)>)
+            });
+            let others = controls().map(|(name, add)| {
+                let show = Box::new(move |ui: &mut egui::Ui| {
+                    ui.set_max_width(400.0);
+                    ui.disable();
+                    add(ui);
+                });
+                (name.to_owned(), show as Box<dyn Fn(&mut egui::Ui)>)
+            });
+            for (name, show) in rows.into_iter().chain(others) {
+                let ctx = installed_still(&theme);
+                ctx.set_theme(scheme);
+                for _ in 0..3 {
+                    let _ = pass(&ctx, idle(), &show);
+                }
+                let off = pass(&ctx, idle(), &show);
+                let at = text_at(&off).ok_or_else(|| format!("{preset:?} {name}: no text"))?;
+                for _ in 0..3 {
+                    let _ = pass(&ctx, moved(at), &show);
+                }
+                let on = pass(&ctx, idle(), &show);
+                if visible(&off) == visible(&on) {
+                    continue;
+                }
+                if preset == Preset::KdeBreeze {
+                    lit.push(name);
+                } else {
+                    wrong.push(format!("{preset:?} {scheme:?}: {name}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "lit up under the pointer: {wrong:#?}");
+    for lit in lit {
+        let want = [
+            "Check",
+            "TableRow",
+            "Table",
+            "RowOfTable",
+            "ListRow",
+            "Color",
+            "segments",
+            "switch",
+        ];
+        assert_eq!(lit, want, "kde-breeze's");
+    }
     Ok(())
 }
 

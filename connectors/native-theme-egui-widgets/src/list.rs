@@ -25,7 +25,8 @@ use crate::{fade, menu, reads, text};
 /// check state: disabled where the row is, hovered while the pointer is anywhere on the row but
 /// in a disabled row, and in a selected row as in an unselected one (K1007). The row's
 /// highlight is `list.highlight` at its state, selected ([`CheckRow::selected`]), hovered or
-/// disabled, its text lettered `list.item_label` at that state, a plain list's.
+/// disabled, a disabled one hovered too where the theme states `list.interaction` `QtItemView`
+/// (kde-breeze, K1007), its text lettered `list.item_label` at that state, a plain list's.
 ///
 /// A click on an enabled row's box toggles the check, which the response tells by `changed`,
 /// and is no click of the row (K1007: it does not select the row); on a disabled row's box,
@@ -207,7 +208,7 @@ impl CheckRow<'_> {
         } else if selected {
             state |= WidgetState::SELECTED;
         }
-        if on {
+        if on && (enabled || reads::disabled_row_lights(r)) {
             state |= WidgetState::HOVER;
         }
         // a list without the focus, or in a window without the system's, draws its rows from
