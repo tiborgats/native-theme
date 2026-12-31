@@ -4892,7 +4892,7 @@ impl Look {
                 outer.bottom() - side(bottom, m.bottom),
             ),
         );
-        let font = if self.selected_before {
+        let font = if q.state.contains(WidgetState::SELECTED) {
             themed.selected_font.clone()
         } else {
             themed.font.clone()

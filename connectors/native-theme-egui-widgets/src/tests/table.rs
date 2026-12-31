@@ -6397,6 +6397,48 @@ fn a_title_over_a_selected_cell_is_in_its_selected_face() -> TestResult {
             "{selected:?}: {widths:?} {in_bold}"
         );
     }
+    // a table that selects columns: the selected column's own title, a cell chosen in no other
+    let ctx = installed_atlas(&atlas);
+    let place = std::cell::Cell::new(egui::Pos2::ZERO);
+    let shown = |input| {
+        pass(&ctx, input, |ui| {
+            Table::new(ui)
+                .selection(tables::Selection::Columns)
+                .show(|builder, look| {
+                    builder
+                        .columns(Column::exact(80.0), 2)
+                        .header(look.header_height(), |mut row| {
+                            place.set(look.title(&mut row, "Name", None).rect.center());
+                            let _ = look.title(&mut row, "Size", None);
+                        })
+                        .body(|mut body| {
+                            let r = look.body(&mut body);
+                            body.row(look.row_height(), |row| {
+                                let _ = r.row(row, false, |row| {
+                                    for _ in 0..2 {
+                                        let _ = row.col(|ui| {
+                                            ui.label("cell");
+                                        });
+                                    }
+                                });
+                            });
+                        });
+                });
+        })
+    };
+    for _ in 0..3 {
+        let _ = shown(idle());
+    }
+    let _ = shown(pointer(place.get(), true));
+    let _ = shown(pointer(place.get(), false));
+    let _ = shown(idle());
+    let out = shown(idle());
+    for (text, want) in [("Name", &bold_family), ("Size", &rest_family)] {
+        let title = painted_text(&out, text)?;
+        let sections = &title.galley.job.sections;
+        let family = sections.first().map(|s| &s.format.font_id.family);
+        assert_eq!(family, Some(want), "{text}, the first column selected");
+    }
     Ok(())
 }
 
