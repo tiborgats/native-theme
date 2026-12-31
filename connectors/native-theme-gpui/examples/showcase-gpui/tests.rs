@@ -11024,6 +11024,51 @@ fn two_paginations_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
+/// The full Pagination's Widget Info names the fill its current page is
+/// drawn in, in every preset: gpui-component's selected one where the
+/// theme states none for a checked flat button (material-3).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let mut drawn = 0;
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let info = settle_on(&mut cx, &showcase, DATA_PAGINATION);
+        let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
+        let line = text.lines().find(|line| line.contains("current page"));
+        let named = line
+            .and_then(|line| line.split_once("fill "))
+            .map(|(_, rest)| rest.split([',', ' ']).next().unwrap_or_default());
+        assert!(named.is_some(), "{preset}: no fill named: {text}");
+        let away = gpui::point(px(1.), px(1.));
+        cx.simulate_mouse_move(away, None, gpui::Modifiers::default());
+        draw(&mut cx);
+        draw(&mut cx);
+        let area = bounds_of(&mut cx, DATA_PAGINATION);
+        let painted: Vec<String> = cx.update(|window, _| {
+            let area = area.scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| area.contains(&q.bounds.center()))
+                .filter_map(|q| q.background.as_solid())
+                .map(|c| crate::info::as_rgba(c).to_string())
+                .collect()
+        });
+        // A preset that draws none, or a clear one, says so.
+        if named.is_some_and(|c| c == "none" || (c.len() == 9 && c.ends_with("00"))) {
+            continue;
+        }
+        drawn += 1;
+        assert!(
+            painted.iter().any(|c| Some(c.as_str()) == named),
+            "{preset}: {named:?} is not painted: {painted:?}"
+        );
+    }
+    assert!(drawn > 0, "precondition: a preset fills the current page");
+}
+
 /// What a List row's info is titled by: `widgets::ListRow` with the
 /// `widgets` feature, which draws it, else the `ListItem` it is.
 const LIST_ROW_KIND: &str = if cfg!(feature = "widgets") {

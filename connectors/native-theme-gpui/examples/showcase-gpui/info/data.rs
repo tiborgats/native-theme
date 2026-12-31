@@ -1111,14 +1111,24 @@ fn current_page_fill(t: &Theme) -> ColorClaim {
 pub fn drawn_pagination(r: &NtTheme, compact: bool, page: usize, pages: usize) -> WidgetInfo {
     use native_theme::ButtonQuery;
     let look = |state: WidgetState, at: &str| {
-        let body = r.button.body(ButtonQuery::flat().state(state));
+        let query = ButtonQuery::flat().state(state);
+        let stated = r.button.body(query);
+        // What `widgets::Button` draws: under a theme that states no fill
+        // for a checked button, gpui-component's.
+        let body = native_theme_gpui::widgets::ButtonLook::of(r, query, false)
+            .map_or_else(|_| stated.clone(), |look| look.body.rest);
         let colour = |c: Option<gpui::Hsla>| match c {
             Some(c) => super::as_rgba(c).to_string(),
             None => "none".to_owned(),
         };
         let fill = fill_of(&body, "button.body.fill").ok().flatten();
+        let own = if body.fill == stated.fill {
+            ""
+        } else {
+            "; the fill gpui-component's selected ghost button's, the theme stating none for CHECKED (native-theme-gpui/mapping.rs, selected_fill)"
+        };
         format!(
-            "button.body({at}; variant=Flat): fill {}, edge {}",
+            "button.body({at}; variant=Flat): fill {}, edge {}{own}",
             colour(fill),
             colour(stroke_color_of(&body))
         )
