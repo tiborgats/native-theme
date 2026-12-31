@@ -11489,6 +11489,83 @@ fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
     assert_eq!(marked(&mut cx), [true, true, true], "row 1 selected");
 }
 
+/// The cells of a selected column are lettered as a selected row's, in
+/// `list.item_label(SELECTED)`, and the other columns' as before, in every
+/// preset whose table selects a column. Read in the GPUI Fast form, which
+/// paints glyphs under [`PaintedGlyphs`].
+#[cfg(all(feature = "gpui-fast", feature = "widgets"))]
+#[gpui::test]
+fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    without_motion(&mut cx);
+    let near = |a: gpui::Hsla, b: gpui::Hsla| {
+        let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+        [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+            .iter()
+            .all(|(x, y)| (x - y).abs() <= 1.5 / 255.0)
+    };
+    let mut told = 0;
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        use_light_preset(&mut cx, &showcase, preset);
+        let label = theme(&mut cx, &showcase).map(|r| {
+            [WidgetState::SELECTED, WidgetState::NONE].map(|state| {
+                let query = ListQuery::new(state).variant(ListKind {
+                    variant: ListVariant::Table,
+                    alternate: false,
+                });
+                native_theme_gpui::text_color_of(&r.list.item_label(query))
+            })
+        });
+        let Some([Some(chosen), Some(rest)]) = label else {
+            continue;
+        };
+        told += usize::from(!near(chosen, rest));
+        showcase.update_in(&mut cx, |this, window, cx| {
+            window.activate_window();
+            this.table_state.update(cx, |table, cx| {
+                gpui::Focusable::focus_handle(table, cx).focus(window, cx);
+                table.set_selected_col(1, cx);
+            });
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        draw(&mut cx);
+        let row = bounds_of(&mut cx, "data-table-row-1");
+        for (column, want) in [(1, chosen), (0, rest)] {
+            let head = bounds_of(&mut cx, HEAD_CELLS[column]);
+            let inks = cx.update(|window, _| {
+                let s = window.scale_factor();
+                let (row, head) = (row.scale(s), head.scale(s));
+                scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(b, _)| {
+                        (row.top()..row.bottom()).contains(&b.origin.y)
+                            && (head.left()..head.right()).contains(&b.origin.x)
+                    })
+                    .map(|(_, colour)| colour)
+                    .collect::<Vec<_>>()
+            });
+            assert!(!inks.is_empty(), "{preset}: column {column} has no text");
+            assert!(
+                inks.iter().all(|ink| near(*ink, want)),
+                "{preset}, column {column}: {inks:?}, not {want:?}"
+            );
+        }
+    }
+    assert!(told > 0, "precondition: a theme letters them apart");
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
 /// A header dragged to another place takes its cells with it
 /// (`SampleTableDelegate::move_column`, which upstream asks for in
 /// table/delegate.rs:197-207): the Role column dragged before the Name

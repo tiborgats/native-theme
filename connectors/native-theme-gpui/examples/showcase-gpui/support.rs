@@ -1706,10 +1706,13 @@ sample_table_delegate! {
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
-        // `widgets::TableParts`: the selected row's text in
+        // `widgets::TableParts`: the selected row's and column's text in
         // `list.item_label(SELECTED)`, and the grid's line down its right edge.
         #[cfg(feature = "widgets")]
-        let text = self.parts.cell(text, self.row_shown_selected(row_ix));
+        let text = self.parts.cell(
+            text,
+            self.row_shown_selected(row_ix) || self.selected_column == Some(col_ix),
+        );
         text
     }
 }
