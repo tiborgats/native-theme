@@ -1173,10 +1173,15 @@ impl Reading {
             table.as_ref().map(|look| look.section_line),
         );
         x.accessor(
-            "crate::widgets::Table (sort arrows, gap, title's place)",
-            table
-                .as_ref()
-                .map(|look| (look.arrows.clone(), look.arrow_gap, look.align)),
+            "crate::widgets::Table (sort arrows, their size, gap, title's place)",
+            table.as_ref().map(|look| {
+                (
+                    look.arrows.clone(),
+                    look.own_arrow,
+                    look.arrow_gap,
+                    look.align,
+                )
+            }),
         );
         x.accessor(
             "crate::widgets::Table (ring)",
