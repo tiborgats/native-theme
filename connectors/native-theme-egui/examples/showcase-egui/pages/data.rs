@@ -99,13 +99,22 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "table::Table: selecting columns (Selection::Columns), and selecting nothing \
+        "table::Table: asked to select columns (Selection::Columns), and to select nothing \
          (Selection::Nothing) (Role::List)",
     );
-    ui.horizontal_top(|ui| {
-        lined_table(reg, ui, Selection::Columns);
+    let selects = ui.horizontal_top(|ui| {
+        let selects = lined_table(reg, ui, Selection::Columns);
         lined_table(reg, ui, Selection::Nothing);
+        selects
     });
+    if !selects.inner {
+        caption(
+            reg,
+            ui,
+            "Under this theme no click selects a column: only one whose lists are Qt's item views \
+             (list.interaction) has a table keep its selection",
+        );
+    }
 
     caption(
         reg,
@@ -419,8 +428,8 @@ fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: 
 /// The page's table of [`ROWS`] selecting by `mode`: `Selection::Columns` its columns, kept by
 /// the table where the theme states Qt's item view (its titles `SELECTED`), else none;
 /// `Selection::Nothing` none, its current cell ringed while it holds the focus (kde-more.md
-/// K1182 to K1184).
-fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
+/// K1182 to K1184). Returns whether the table keeps its selection (`Look::keeps_selection`).
+fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) -> bool {
     let (kind, id, parts) = if mode == Selection::Columns {
         let parts = ("table header (columns)", "table cell (columns)");
         ("Table (columns)", "data/table-columns", parts)
@@ -429,6 +438,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
         ("Table (no selection)", "data/table-nothing", parts)
     };
     let overrun = std::cell::Cell::new(0.0_f32);
+    let keeps = std::cell::Cell::new(false);
     demo::scoped_container(
         reg,
         ui,
@@ -447,6 +457,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
                         .selection(mode)
                         .show(|builder, look| {
                             overrun.set(look.header_overrun());
+                            keeps.set(look.keeps_selection());
                             let theme_column = texts.max(look.title_width(TITLES[0], None));
                             let platform_column = look.title_width(TITLES[1], None);
                             let builder = builder
@@ -502,6 +513,7 @@ fn lined_table(reg: &mut Registry, ui: &mut egui::Ui, mode: Selection) {
     if overrun.get() > 0.0 {
         reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
     }
+    keeps.get()
 }
 
 /// The page's list of [`ROWS`]' themes selecting by `mode`, `Selection::Row` one row at a time

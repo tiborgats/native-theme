@@ -26056,6 +26056,58 @@ fn the_overlays_buttons_have_their_labels_in_the_middle() -> Result<(), String> 
     Ok(())
 }
 
+/// The Data page says that no click selects a column in its table asked to select them, over every
+/// preset where a click on a title selects none, and only there.
+#[test]
+fn the_data_page_says_where_no_column_is_selected() -> Result<(), String> {
+    let (mut wrong, mut silent) = (Vec::new(), 0);
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+        let mut harness = open_page_under(Page::Data, egui::Theme::Light, preset);
+        // a window tall enough to show the whole page
+        harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+        harness.run_steps(SETTLE);
+        let place = |harness: &Harness<'_, App>, kind: &str| {
+            let records = harness.state().registry.records();
+            let found = records.iter().find(|r| r.info.kind == kind).map(|r| r.rect);
+            found.ok_or_else(|| format!("{preset}: no {kind}"))
+        };
+        let title = place(&harness, "table header (columns)")?;
+        let shapes = |harness: &Harness<'_, App>| -> Vec<egui::Shape> {
+            let table = title.expand2(egui::vec2(0.0, 200.0));
+            flat_shapes(harness)
+                .into_iter()
+                .filter(|shape| table.contains(shape.visual_bounding_rect().center()))
+                .collect()
+        };
+        let rest = shapes(&harness);
+        harness.hover_at(title.center());
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: title.center(),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.event(egui::Event::PointerGone);
+        harness.run_steps(60);
+        let selects = shapes(&harness) != rest;
+        let said = flat_shapes(&harness).iter().any(|shape| match shape {
+            egui::Shape::Text(t) => t.galley.text().contains("no click selects a column"),
+            _ => false,
+        });
+        silent += usize::from(!said);
+        if said == selects {
+            wrong.push(format!("{preset}: selects {selects}, said {said}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(silent > 0, "a preset selects a column");
+    Ok(())
+}
+
 /// The Data page's list with check boxes has its rows touching, as a list's, over every preset;
 /// and no caption of the page says a table is striped, which only a theme with a stripe draws.
 #[test]
