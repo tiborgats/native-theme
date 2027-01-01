@@ -109,10 +109,16 @@ fn gpui_components_disabled_controls_are_as_kit_disabled_has_them(cx: &mut TestA
                 cx,
                 &r,
                 move |off, _, _| {
-                    switch::Switch::new("s")
-                        .label("Label")
-                        .checked(checked)
-                        .disabled(off)
+                    // Its label states no colour and is lettered in the
+                    // one of gpui-component's `Root` (1.2.0 `root.rs`).
+                    div()
+                        .text_color(t.text)
+                        .child(
+                            switch::Switch::new("s")
+                                .label("Label")
+                                .checked(checked)
+                                .disabled(off),
+                        )
                         .into_any_element()
                 },
                 true,
