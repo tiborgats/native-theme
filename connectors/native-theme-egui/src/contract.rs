@@ -2074,6 +2074,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => None,
             }
         }
+        // a disabled text of its own, which no fade dims once more (`style::variants::own_text`)
+        (Some("link"), "disabled", None, "visuals.disabled_alpha") => {
+            let own = colour_at(c, "link.label(DISABLED).color")?;
+            let rest = colour_at(c, "link.label(NONE).color")?;
+            own.filter(|_| own != rest).map(|_| Val::F32(1.0))
+        }
         // §6.3: the role's own `disabled_opacity`, which egui fades a disabled widget by on top
         // of its disabled colours (docs/platform-facts.md §2.1.6); unstated, the base style's
         (Some(w), _, None, "visuals.disabled_alpha") => {

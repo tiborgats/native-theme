@@ -3013,7 +3013,10 @@ probe     = "#ff000080"
 ["link.label(DISABLED).color"]
 leaf    = "link.disabled_text_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.hyperlink_color", scope = "link", variant = "disabled" }]
+sinks   = [
+  { path = "visuals.hyperlink_color", scope = "link", variant = "disabled" },
+  { path = "visuals.disabled_alpha", scope = "link", variant = "disabled", when = "the colour is another than link.label(NONE).color: 1, as a fade would dim it once more; else the base style's stays" },
+]
 
 ["link.label(HOVER).color"]
 leaf    = "link.hover_text_color"

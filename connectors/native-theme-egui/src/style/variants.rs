@@ -219,6 +219,16 @@ fn labels(w: &mut egui::style::Widgets, text: Option<Rgba>) {
     }
 }
 
+/// Takes egui's fade off a `Disabled` cell's `visuals` where its disabled `text` is another
+/// colour than the one at rest, `rest`: `colors.disabled_opacity` is for a part that looks
+/// disabled as at rest, and one with a disabled look of its own is not dimmed again (adwaita's
+/// link, its colour already at the platform's opacity).
+fn own_text(visuals: &mut egui::Visuals, text: egui::Color32, rest: egui::Color32) {
+    if text != rest {
+        visuals.disabled_alpha = 1.0;
+    }
+}
+
 /// The `Selected` cell of `role`, or `None` where the role's selected look lives in its
 /// `Normal` cell (`Button`, `Tab`, `SegmentedControl`, `Switch`, §6.2) or the role has none.
 pub(crate) fn selected_cell(
@@ -675,8 +685,9 @@ pub(crate) fn disabled_cell(
         }
         // `Link::ui` paints with `hyperlink_color` alone (`egui/src/widgets/hyperlink.rs:47`).
         Role::Link => {
-            if let Some(text) = src.link {
-                v.hyperlink_color = to_color32(text);
+            if let Some(text) = src.link.map(to_color32) {
+                own_text(v, text, normal.visuals.hyperlink_color);
+                v.hyperlink_color = text;
             }
         }
         // A disabled tool button is a `Button` in `WidgetState::Inactive`, filled from
@@ -701,7 +712,8 @@ pub(crate) fn disabled_cell(
     // `disabled_alpha` stays the role's own, its `disabled_opacity` (or, for a role with none,
     // `colors.disabled_opacity`, the base style's): `Ui::disable` multiplies painter opacity
     // by it (`egui/src/ui.rs:497-502`) on top of these colours. A platform dims by one of the
-    // two, and the data makes the other an identity (docs/platform-facts.md §2.1.6).
+    // two, and the data makes the other an identity (docs/platform-facts.md §2.1.6); where a
+    // role's disabled text is a colour of its own all the same, `own_text` takes the fade off.
     Some(style)
 }
 
@@ -1252,7 +1264,8 @@ mod tests {
         assert_eq!(d.visuals.hyperlink_color, to_color32(c(81)));
 
         // Each keeps its role's `disabled_opacity`, and a role with none the theme's one, for
-        // egui to fade it by on top of those colours (docs/platform-facts.md §2.1.6).
+        // egui to fade it by on top of those colours (docs/platform-facts.md §2.1.6); the link's
+        // is 1 (`a_disabled_text_of_its_own_is_not_faded_again`), kde-breeze's one.
         let theme = unit_interval(t.colors.disabled_opacity);
         for (role, opacity) in [
             (Role::ComboBox, t.combo_box.disabled_opacity),
@@ -1375,6 +1388,36 @@ mod tests {
                 "{role:?}"
             );
         }
+        Ok(())
+    }
+
+    /// A disabled link's colour is final where the theme states one of its own: adwaita's
+    /// `link.label(DISABLED).color` is the window's text at 15 % already, and egui's fade by the
+    /// theme's 0.5 over it would leave a link of half of that. A link stated disabled in the
+    /// colour it has at rest is dimmed by that opacity alone.
+    #[test]
+    fn a_disabled_text_of_its_own_is_not_faded_again() -> TestResult {
+        let t = resolved(Preset::Adwaita);
+        let theme = unit_interval(t.colors.disabled_opacity);
+        assert!(theme < 1.0, "the premise: the theme dims by an opacity");
+        let mut src = sources(&t, &t, &mut Vec::new())?;
+        let (s, _) = build_from(&src);
+        let link = &s.cell(Role::Link, RoleVariant::Disabled).visuals;
+        let own = state_text_color_of(&t.link.label(S::DISABLED));
+        assert_eq!(Some(link.hyperlink_color), own);
+        assert_eq!(link.disabled_alpha, 1.0);
+
+        src.variants.link = text_color_of(&t.link.label(S::NONE)).map(|color| {
+            let [r, g, b, a] = color.to_srgba_unmultiplied();
+            Rgba { r, g, b, a }
+        });
+        assert!(
+            src.variants.link.is_some(),
+            "adwaita states a link's colour"
+        );
+        let (s, _) = build_from(&src);
+        let link = s.cell(Role::Link, RoleVariant::Disabled);
+        assert_eq!(link.visuals.disabled_alpha, theme);
         Ok(())
     }
 
