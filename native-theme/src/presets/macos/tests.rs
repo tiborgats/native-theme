@@ -2418,12 +2418,31 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         };
         assert!(dialog.button.stated.contains(PartStated::CORNERS));
         assert_eq!(dialog.button.corners, corners);
-        let align = if preset == Preset::MacosTahoe {
-            DialogTextAlign::StartWithBody
-        } else {
-            DialogTextAlign::Center
+        // 15 sets its Cancel apart (F2D-2.4)
+        let before_cancel = (preset == Preset::MacosMonterey).then_some(16.0);
+        assert_eq!(dialog.button_stack_cancel_gap, before_cancel, "{preset:?}");
+        let align = match preset {
+            Preset::MacosMonterey => Some(DialogTextAlign::Center),
+            Preset::MacosTahoe => Some(DialogTextAlign::StartWithBody),
+            _ => continue,
         };
-        assert_eq!(dialog.text_align, Some(align), "{preset:?}");
+        assert_eq!(dialog.text_align, align, "{preset:?}");
+    }
+}
+
+/// macOS 27's alert leads with a control of the application's, with the check box that keeps it
+/// from being shown again and with a long informative text, and is centred with a short one
+/// (measured/macos-rows.md MAC-58.8).
+#[test]
+fn golden_gates_alert_leads_with_content() {
+    for (_, theme) in every_theme()
+        .into_iter()
+        .filter(|(preset, _)| *preset == Preset::MacosGoldenGate)
+    {
+        assert_eq!(
+            theme.dialog.text_align,
+            Some(DialogTextAlign::StartWithContent { body_lines: 12 })
+        );
     }
 }
 

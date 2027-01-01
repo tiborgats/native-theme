@@ -3288,6 +3288,9 @@ struct Generation {
     dialog_button_order: DialogButtonOrder,
     /// Where an alert's icon and texts stand.
     dialog_text_align: DialogTextAlign,
+    /// The space before an alert's Cancel in a column of buttons; `None`: the
+    /// others' gap.
+    dialog_button_stack_cancel_gap: Option<f32>,
     /// How long the dimming behind a sheet takes to come, linear and without
     /// a delay.
     dialog_scrim_ms: u32,
@@ -3791,6 +3794,8 @@ const MONTEREY: Generation = Generation {
     // `dialog.text_align`: centred in every alert (measured, macos.md E13,
     // measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::Center,
+    // `dialog.button_stack_cancel_gap`: 16 (measured, measured/macos-rows.md F2D-2.4)
+    dialog_button_stack_cancel_gap: Some(16.0),
     // `dialog.scrim_transition`: linear in 241 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 241,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
@@ -4343,6 +4348,9 @@ const TAHOE: Generation = Generation {
     // `dialog.text_align`: leading with an informative text, centred with the message alone
     // (measured, macos.md E13, measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::StartWithBody,
+    // `dialog.button_stack_cancel_gap`: Cancel 6 after the others, as they are among themselves
+    // (measured, measured/macos-rows.md F2D-2.4)
+    dialog_button_stack_cancel_gap: None,
     // `dialog.scrim_transition`: linear in 271 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 271,
     // `dialog.title_font` size and weight: 13 at 700 (measured, macos.md 93, measured/macos-rows.md
@@ -4446,9 +4454,10 @@ const GOLDEN_GATE: Generation = Generation {
     // and every label 12 further in (measured, measured/macos-rows.md MAC-58.20); the mark is
     // macOS 26's (MAC-58.49), so its square begins 3 before the ink, at 5
     menu_check_column: [5.0, 12.0],
-    // `dialog.text_align`: centred with the message alone and with a short informative text
-    // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
-    dialog_text_align: DialogTextAlign::Center,
+    // `dialog.text_align`: centred with the message alone and with an informative text of one
+    // line, leading with one of 12 and with an accessory field or the suppression box (measured,
+    // measured/macos-rows.md MAC-58.8); what lies between 1 and 12 was not read
+    dialog_text_align: DialogTextAlign::StartWithContent { body_lines: 12 },
     // `dialog.scrim_transition`: linear in 251 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 251,
     // `timings.menu_linger_ms`: 125 after the button goes up (measured, measured/macos-rows.md
@@ -8720,6 +8729,7 @@ fn dialog(
     dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
+    dialog.button_stack_cancel_gap = g.dialog_button_stack_cancel_gap;
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
     // large push button, on 26 a capsule (MAC-RDS-2.1) in that button's curve (fits.md C2)
     for (_, height, radius) in g

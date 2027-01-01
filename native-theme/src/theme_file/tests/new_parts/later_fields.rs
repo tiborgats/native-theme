@@ -220,6 +220,28 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `dialog.button_stack_cancel_gap`; the gap of the other buttons states none.
+    a_column_s_gap_before_cancel_is_read_back:
+    dialog.button_stack_cancel_gap = 16.0;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().dialog(DialogPatch::new().button_stack_cancel_gap(16.0)),
+    );
+    "[widgets.dialog]\nbutton_stack_cancel_gap = 16.0\n";
+    "[widgets.dialog]\nbutton_stack_gap = 6.0\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.text_align` by the dialog's content; the buttons' gap states none.
+    a_dialog_s_text_align_by_its_content_is_read_back:
+    dialog.text_align = DialogTextAlign::StartWithContent { body_lines: 12 };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
+        DialogPatch::new().text_align(DialogTextAlign::StartWithContent { body_lines: 12 }),
+    ));
+    "[widgets.dialog]\ntext_align = { start_with_content = { body_lines = 12 } }\n";
+    "[widgets.dialog]\nbutton_stack_gap = 6.0\n"
+}
+
+a_field_is_read_back! {
     /// `progress_bar.indeterminate_rest_ms`; the motion alone states none.
     a_busy_bar_s_rest_is_read_back:
     progress_bar.indeterminate_rest_ms = 122;
@@ -260,6 +282,10 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
             "[widgets.calendar]\n\
              refused_day_strike = { color = \"#ff0000\", width = 0.0, side_em = 1.25 }\n",
             "calendar.refused_day_strike.width",
+        ),
+        (
+            "[widgets.dialog]\ntext_align = { start_with_content = { body_lines = 0 } }\n",
+            "dialog.text_align.start_with_content.body_lines",
         ),
         (unroll_file!("menu", "unroll", "1.5"), "menu.unroll.hidden"),
         (

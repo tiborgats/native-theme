@@ -69876,8 +69876,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+value = { start_with_content = { body_lines = 12 } }
+source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
 
 [[entry]]
 row = "macOS E13"
@@ -69885,8 +69885,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+value = { start_with_content = { body_lines = 12 } }
+source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
 
 [[not_taken]]
 row = "macOS E13"
@@ -94023,3 +94023,21 @@ scheme = "dark"
 at = "progress_bar.indeterminate_rest_ms"
 value = 122
 source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_stack_cancel_gap"
+value = 16.0
+source = "measured/macos-rows.md F2D-2.4: 16 before 15's Cancel"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_stack_cancel_gap"
+value = 16.0
+source = "measured/macos-rows.md F2D-2.4: 16 before 15's Cancel"

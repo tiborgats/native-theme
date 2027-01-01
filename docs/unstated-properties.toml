@@ -1917,3 +1917,21 @@ presets = ["windows-11"]
 properties = ["progress_bar.indeterminate_rest_ms"]
 row = "windows.md E69"
 reason = "its segments run through the bar and do not rest"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = "measured/macos-rows.md F2D-2.4"
+reason = "Cancel stands as far from the others as they do from each other"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = "kde-more.md K833, K1070"
+reason = "the buttons never stack: they share the row"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"

@@ -1847,7 +1847,8 @@ widget_patch! {
             button_row_shares: DialogButtonShares => button_shares,
             button_row_max: u32 => positive,
             button_stack_gap: f32 => size,
-            text_align: DialogTextAlign => none,
+            button_stack_cancel_gap: f32 => size,
+            text_align: DialogTextAlign => text_align,
             interaction: DialogInteraction => none,
         }
     }
@@ -2878,6 +2879,7 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.dialog.button_stack_gap);
+        self.optional_gap(&mut theme.dialog.button_stack_cancel_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.badge.icon_text_gap);
@@ -4013,6 +4015,18 @@ pub(crate) mod check {
             DialogButtonShares::EqualUpToNatural => Ok(()),
             DialogButtonShares::Equal { min_shares } => {
                 positive(&format!("{path}.equal.min_shares"), min_shares)
+            }
+        }
+    }
+
+    /// Where a dialog's texts stand: at least one line where it counts them.
+    pub(super) fn text_align(path: &str, value: &DialogTextAlign) -> Result<(), Error> {
+        match value {
+            DialogTextAlign::Start | DialogTextAlign::Center | DialogTextAlign::StartWithBody => {
+                Ok(())
+            }
+            DialogTextAlign::StartWithContent { body_lines } => {
+                positive(&format!("{path}.start_with_content.body_lines"), body_lines)
             }
         }
     }

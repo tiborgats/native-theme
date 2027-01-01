@@ -322,6 +322,11 @@ pub struct DialogWidget {
     /// one the row's width made too; `None` where no source states it
     /// ([`button_gap`](Self::button_gap)).
     pub button_stack_gap: Option<f32>,
+    /// The space before the button of the cancel role in such a column of
+    /// three or more, in logical pixels, in place of
+    /// [`button_stack_gap`](Self::button_stack_gap); `None` where no source
+    /// states it (that gap there too).
+    pub button_stack_cancel_gap: Option<f32>,
     /// Where the title, the body text and the icon stand along the dialog;
     /// `None` where no source states it (the toolkit's own).
     pub text_align: Option<DialogTextAlign>,
@@ -404,6 +409,7 @@ impl DialogWidget {
             button_row_shares: None,
             button_row_max: None,
             button_stack_gap: None,
+            button_stack_cancel_gap: None,
             text_align: None,
             interaction: None,
             panel,
