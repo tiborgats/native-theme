@@ -290,9 +290,10 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 /// Alt+Up, Alt+Down and Tab close and take nothing, and Tab goes on to the next control (E59,
 /// E103). A letter chooses the next row that begins with the word at once, the focus going to it,
 /// and Escape closes and brings back the row chosen as the list opened, where there was one and it
-/// is still among the rows (E105). Ctrl with Enter or Space on the chosen row takes the choice away and leaves the list open, and on another one
-/// takes it and closes (E59); where the drop-down has no number for no row (`clears` false), it
-/// does nothing on the chosen one. Any other key does nothing.
+/// is still among the rows (E105); held on it does nothing more (E120). Ctrl with Enter or Space on
+/// the chosen row takes the choice away and leaves the list open, and on another one takes it and
+/// closes (E59); where the drop-down has no number for no row (`clears` false), it does nothing on
+/// the chosen one. Any other key does nothing.
 pub(super) fn open(
     ctx: &egui::Context,
     (id, popup): (Id, Id),
@@ -341,6 +342,7 @@ pub(super) fn open(
             Key::Escape if held.is_none() => {
                 row = list.before.or(row);
                 done.closed = true;
+                keyboard::use_up(ctx, id, key);
             }
             Key::Tab if held.is_none() || held.shift_only() => {
                 leaves = Some(held.shift);

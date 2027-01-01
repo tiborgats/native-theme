@@ -255,11 +255,51 @@ fn an_open_list_has_the_keyboard_alone() {
         assert!(!list.is_open(), "{model}: Escape");
         assert_eq!(list.passed.is_empty(), own, "{model}: Escape");
         rest(&mut list);
+        let _ = list.release(Key::Escape);
         list.press(Key::Escape);
         assert_eq!(list.passed, [Key::Escape], "{model}: the next Escape");
         // it does nothing on GTK's and WinUI's (GN-86.1, E56); AppKit's was not measured
         if [GTK, WIN_UI].contains(&model) {
             assert!(list.has_focus(), "{model}: the next Escape");
+        }
+    }
+}
+
+/// The Escape that closed WinUI's list does nothing more while it is held, nor at its release, of
+/// the plain and of the editable drop-down (E120); pressed anew it goes on, and so it does held
+/// where another widget has the focus. Were the closing press used alone, the next repeat would
+/// close a dialog round the drop-down. Under GTK's model it goes on.
+#[test]
+fn a_held_escape_goes_no_further_than_win_uis_list() {
+    for editable in [false, true] {
+        let closed = |model: &str| {
+            let mut list = combo(model, editable).focused();
+            list.press(if model == WIN_UI { Key::F4 } else { Key::Space });
+            rest(&mut list);
+            list.press(Key::Escape);
+            assert!(!list.is_open() && list.passed.is_empty(), "{model}");
+            list
+        };
+        let mut list = closed(WIN_UI);
+        for _ in 0..3 {
+            list.press(Key::Escape);
+            assert!(list.passed.is_empty(), "editable: {editable}, held");
+            assert!(list.has_focus(), "editable: {editable}, held");
+        }
+        assert!(!list.release(Key::Escape), "editable: {editable}");
+        list.press(Key::Escape);
+        assert_eq!(list.passed, [Key::Escape], "editable: {editable}, anew");
+
+        let mut list = closed(WIN_UI);
+        list.ctx.memory_mut(|m| m.surrender_focus(list.id));
+        list.frame(idle());
+        list.press(Key::Escape);
+        assert_eq!(list.passed, [Key::Escape], "editable: {editable}, left");
+
+        if !editable {
+            let mut list = closed(GTK);
+            list.press(Key::Escape);
+            assert_eq!(list.passed, [Key::Escape], "GTK");
         }
     }
 }

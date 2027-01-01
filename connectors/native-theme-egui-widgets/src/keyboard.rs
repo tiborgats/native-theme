@@ -40,6 +40,8 @@ struct View {
     owner: Option<Owner>,
     /// The events taken out of the pass's input, each with how many left in it came before.
     dropped: Vec<(usize, Event)>,
+    /// The key that is still held after it closed a popup of the widget ([`use_up`]).
+    held: Option<(Id, Key)>,
 }
 
 /// The plugin that takes the keys out of a viewport's input, registered by the first popup that
@@ -54,11 +56,24 @@ impl egui::Plugin for Keyboard {
         "native-theme-egui-widgets::keyboard"
     }
 
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        // the release of a key that is used up is left to egui, which keeps the keys held by it
+        if let Some(view) = self.views.get_mut(&ctx.viewport_id())
+            && let Some((_, key)) = view.held
+            && take_release(ctx, key)
+        {
+            view.held = None;
+        }
+    }
+
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx();
         let Some(view) = self.views.get_mut(&ctx.viewport_id()) else {
             return;
         };
+        let held = view.held;
+        view.held = held.filter(|(id, _)| ctx.memory(|m| m.focused()) == Some(*id));
         if !crate::popups::any_open(ctx) {
             view.owner = None;
         }
@@ -83,6 +98,19 @@ impl egui::Plugin for Keyboard {
             return;
         };
         view.dropped.clear();
+        if !input.focused {
+            view.held = None;
+        }
+        if let Some((_, used_up)) = view.held {
+            let mut held = true;
+            input.events.retain(|event| match event {
+                Event::Key { key, pressed, .. } if *key == used_up => {
+                    held &= *pressed;
+                    !held
+                }
+                _ => true,
+            });
+        }
         let Some(owner) = view.owner.take() else {
             return;
         };
@@ -208,6 +236,33 @@ fn own_with(
     if !owner.layers.contains(&layer) {
         owner.layers.push(layer);
     }
+}
+
+/// Takes every further press of `key`, which closed a popup of the widget `id` in this pass, out of
+/// the input until its release, which is taken too, or until the widget or the window loses the
+/// focus.
+pub(crate) fn use_up(ctx: &egui::Context, id: Id, key: Key) {
+    // a press taken out before the pass is not among egui's held keys
+    if !ctx.input(|i| i.key_down(key)) && take_release(ctx, key) {
+        return;
+    }
+    let viewport = ctx.viewport_id();
+    let keyboard = ctx.plugin_or_default::<Keyboard>();
+    let mut keyboard = keyboard.lock();
+    keyboard.views.entry(viewport).or_default().held = Some((id, key));
+}
+
+/// Takes the first release of `key` out of this pass's input; whether there was one.
+fn take_release(ctx: &egui::Context, key: Key) -> bool {
+    ctx.input_mut(|i| {
+        let released =
+            |event: &Event| matches!(event, Event::Key { key: k, pressed: false, .. } if *k == key);
+        let at = i.events.iter().position(released);
+        if let Some(at) = at {
+            let _ = i.events.remove(at);
+        }
+        at.is_some()
+    })
 }
 
 /// The keys and the text taken out of this pass's input, for the popup that has the keyboard;

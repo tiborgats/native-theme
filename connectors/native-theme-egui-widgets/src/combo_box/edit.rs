@@ -16,6 +16,7 @@ use super::{
     qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
+use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
@@ -107,6 +108,9 @@ impl ComboBox {
             let done = win_ui::field_open(&ctx, popup, &items, (chosen, text.as_str()));
             picked = done.row;
             leaves = done.leaves;
+            if done.back {
+                keyboard::use_up(&ctx, id, egui::Key::Escape);
+            }
             if let Some(back) = win_ui::back(&ctx, id).filter(|_| done.back) {
                 win_ui::write(&ctx, id, text, &back);
                 chosen = items.iter().position(|item| item.text == *text);

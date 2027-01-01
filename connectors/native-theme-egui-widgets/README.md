@@ -662,7 +662,8 @@ egui_extras' own `TableBuilder::striped`.
   case of letters are not counted, as in WinUI). Chosen here: a page is the
   rows whole in view, and Home and End in an editable one's open list are the text's.
 - An open list under these three has the keyboard alone, as a menu has (below), and
-  the Escape that closes it closes nothing round it (GN-86.4). Where the rows are
+  the Escape that closes it closes nothing round it (GN-86.4); under WinUI's it does
+  nothing more until it is released, its repeats included (E120). Where the rows are
   the application's (`show_ui`), the arrows, Enter and Space among them are egui's.
 - A menu under them (`menu.interaction` `gtk_popover_menu`, GN-27, and `ns_menu`,
   F2I-11 and MENUS-4.7) has one highlighted row the pointer and the keys share,

@@ -134,6 +134,21 @@ impl Combo {
         self.press_with(key, egui::Modifiers::NONE);
     }
 
+    /// The release of `key`; whether it is left for the application.
+    fn release(&mut self, key: egui::Key) -> bool {
+        self.frame(egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..idle()
+        });
+        self.ctx.input(|i| i.key_released(key))
+    }
+
     fn letter(&mut self, text: &str) {
         self.frame(egui::RawInput {
             events: vec![egui::Event::Text(text.to_owned())],
