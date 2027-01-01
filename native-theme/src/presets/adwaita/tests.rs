@@ -535,6 +535,34 @@ fn a_destructive_button_is_gn_38_s() {
     }
 }
 
+/// The suggested and the destructive action keep their text hovered and pressed, the suggested one
+/// checked too (GN-38, measured; platform-facts.md §2.3: no `:checked` rule sets a colour), and
+/// state it for each: without the rules the text at rest, whose rule comes after the plain
+/// button's states, would stand there without a mark.
+#[test]
+fn a_suggested_and_a_destructive_button_state_their_text_in_each_state() {
+    for theme in both_schemes() {
+        let (primary, destructive) = (
+            ButtonQuery::primary(),
+            ButtonQuery::from(ButtonVariant::Destructive),
+        );
+        for (query, state) in [
+            (primary, WidgetState::HOVER),
+            (primary, WidgetState::PRESSED),
+            (primary, WidgetState::CHECKED),
+            (destructive, WidgetState::HOVER),
+            (destructive, WidgetState::PRESSED),
+        ] {
+            let label = theme.button.label(query.state(state));
+            assert_eq!(label.color, theme.button.label(query).color, "{state:?}");
+            assert!(
+                label.from_state.contains(crate::style::TextStated::COLOR),
+                "{state:?}"
+            );
+        }
+    }
+}
+
 /// libadwaita draws a disabled flat or toolbar button that is not checked, a disabled link and a
 /// disabled toggle's label at 0.3 of their opacity, at normal and at high contrast (gnome.md 3.23
 /// and E8; measured/gnome.md 4d, R6; the high-contrast sheets' `button_flat__disabled`,
