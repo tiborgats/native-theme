@@ -475,7 +475,9 @@ fn side_bar(
     (set, icon_theme): &(IconSet, Option<String>),
     ui: &mut egui::Ui,
 ) {
-    let width = demo::value(ui, |r| r.sidebar.width).flatten();
+    let width = demo::value(ui, |r| r.sidebar.width)
+        .flatten()
+        .map(|width| width.in_window(ui.ctx().content_rect().width()));
     let size = demo::value(ui, |r| {
         let icon = r.sidebar.item_icon(WidgetState::NONE);
         icon.stated.contains(IconStated::SIZE).then_some(icon.size)

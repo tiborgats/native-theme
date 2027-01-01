@@ -1040,7 +1040,7 @@ let controls: Column<'_, Message> = column![
   tool button in its kind's `styles` function. Where the theme states
   `button.interaction` `QAbstractButton` (kde-breeze, K177) it takes the
   keyboard focus by Tab (a tool button only where
-  `toolbar.button_takes_focus` lets it) and by a press, Space holds it pressed
+  `toolbar.button_focus` lets it) and by a press, Space holds it pressed
   and clicks at the key's release, Escape or the focus leaving cancels, as
   Qt's buttons, and Enter presses it once per key press; elsewhere it
   answers as iced's `button`, a left press and its release over it, no

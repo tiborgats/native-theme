@@ -25260,7 +25260,10 @@ fn side_bar_info(state: &State) -> String {
     .flatten()
     .collect();
     let width = match s.width {
-        Some(width) => format!("{}, sidebar.width", px_text(width)),
+        Some(native_theme::SidebarWidth::Fixed(width)) => {
+            format!("{}, sidebar.width", px_text(width))
+        }
+        Some(_) => "the widest row's: sidebar.width a part of the window's, not drawn".to_owned(),
         None => "the widest row's: sidebar.width unstated".to_owned(),
     };
     let gap = match s.item_gap {

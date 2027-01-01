@@ -537,10 +537,14 @@ pub(crate) fn gsettings_get(
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
 /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as the GNOME
-/// reader takes it (the KDE reader reads it through its own lookup).
-#[cfg(all(target_os = "linux", feature = "portal"))]
+/// reader and a marked text scale's resolution take it (the KDE reader reads
+/// it through its own lookup); `None` but on Linux.
 pub(crate) fn session_type() -> Option<String> {
-    std::env::var("XDG_SESSION_TYPE").ok()
+    if cfg!(target_os = "linux") {
+        std::env::var("XDG_SESSION_TYPE").ok()
+    } else {
+        None
+    }
 }
 
 /// Whether the colour scheme is dark: the portal's answer when it gave one,
@@ -813,8 +817,10 @@ pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
     }
 }
 
-/// The accessibility preferences `context`, a reader's context, states: its
-/// text scale; reduced motion where its motion preference is not
+/// The accessibility preferences `context`, a reader's context, states: the
+/// text scale a theme applies for it, 1.0 where the X11 font size holds it
+/// ([`ThemeContext::text_scale_in_x11_font`](crate::ThemeContext::text_scale_in_x11_font));
+/// reduced motion where its motion preference is not
 /// `Full`; high contrast where its contrast is not `Normal` (macOS'
 /// Increase contrast, which the reader reads as `Contrast::Increased`, is
 /// 0.7.2's `high_contrast`); its reduced transparency.
@@ -822,7 +828,7 @@ pub(crate) fn accessibility_from_context(
     context: &crate::ThemeContext,
 ) -> crate::AccessibilityPreferences {
     crate::AccessibilityPreferences {
-        text_scaling_factor: context.text_scale,
+        text_scaling_factor: context.applied_text_scale(session_type),
         reduce_motion: context.motion != crate::MotionPreference::Full,
         high_contrast: context.contrast != crate::Contrast::Normal,
         reduce_transparency: context.reduced_transparency,

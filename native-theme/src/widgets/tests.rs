@@ -4,6 +4,7 @@ use crate::preset::nothing_stated;
 use crate::query::{ButtonKind, ButtonVariant, ListKind, ListVariant, Orientation, WidgetState};
 use crate::rules::RuleSelector;
 
+mod busy_motion;
 mod controls_and_panels;
 mod menus_tabs_bars;
 
@@ -296,6 +297,7 @@ fn list_getters_evaluate_their_rule_sets() {
                     item_focus: list.item_focus(query),
                     item_check: list.item_check(query),
                     drop_indicator: list.drop_indicator(query),
+                    selection_indicator: list.selection_indicator(query),
                 }
             );
         }
@@ -472,6 +474,8 @@ fn slider_getters_evaluate_their_rule_sets() {
                     active_track: slider.active_track(query),
                     thumb: slider.thumb(query),
                     tick: slider.tick(query),
+                    thumb_dot: slider.thumb_dot(query),
+                    container: slider.container(query),
                 }
             );
         }
@@ -511,6 +515,7 @@ fn progress_bar_and_splitter_getters_evaluate_their_rule_sets() {
             splitter.parts(query),
             SplitterParts {
                 handle: splitter.handle(query),
+                grip: splitter.grip(query),
             }
         );
     }

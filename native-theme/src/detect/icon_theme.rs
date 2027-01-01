@@ -2,14 +2,16 @@
 // icon theme each Linux desktop keeps in its settings.
 
 use crate::icons::IconSet;
+use crate::preset::Preset;
 
 /// Detect the native icon set for the current operating system.
 ///
-/// Returns the platform-appropriate icon set at runtime using `cfg!()` macros:
+/// It is the set of the preset [`Preset::detect`] gives there:
 /// - macOS / iOS: [`IconSet::SfSymbols`]
 /// - Windows: [`IconSet::SegoeFluent`]
-/// - Linux: [`IconSet::Freedesktop`]
-/// - Other: [`IconSet::Material`] (safe cross-platform fallback)
+/// - Android: [`IconSet::Material`]
+/// - Linux and every other system: [`IconSet::Freedesktop`], as the BSDs run
+///   the desktops of Linux
 ///
 /// # Examples
 ///
@@ -21,15 +23,7 @@ use crate::icons::IconSet;
 /// ```
 #[must_use]
 pub fn system_icon_set() -> IconSet {
-    if cfg!(any(target_os = "macos", target_os = "ios")) {
-        IconSet::SfSymbols
-    } else if cfg!(target_os = "windows") {
-        IconSet::SegoeFluent
-    } else if cfg!(target_os = "linux") {
-        IconSet::Freedesktop
-    } else {
-        IconSet::Material
-    }
+    Preset::on_os(std::env::consts::OS).icon_set()
 }
 
 /// Detect the icon theme name for the current platform (cached).

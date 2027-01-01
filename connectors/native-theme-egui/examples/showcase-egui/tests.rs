@@ -1158,6 +1158,7 @@ fn side_bar_harness() -> Result<(Harness<'static, App>, egui::Pos2, f32), String
         .atlas
         .resolved(egui::Theme::Light)
         .and_then(|r| r.sidebar.width)
+        .map(|width| width.in_window(harness.ctx.content_rect().width()))
         .ok_or("kde-breeze states no side bar width")?;
     Ok((harness, row, width))
 }
@@ -15858,15 +15859,16 @@ fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
 
 /// [`the_side_panel_opens_at_the_themes_sidebar_width`]'s body.
 fn side_panel_sidebar_width() -> Result<(), String> {
-    use native_theme::{SidebarPatch, ThemePatch, WidgetPatchMap};
+    use native_theme::{SidebarPatch, SidebarWidth, ThemePatch, WidgetPatchMap};
     for width in [300.0, 260.0] {
+        let stated = SidebarWidth::Fixed(width);
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
             Some(
                 ThemePatch::new()
-                    .widget_rules(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(width))),
+                    .widget_rules(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(stated))),
             )
         })?;
-        assert_eq!(r.sidebar.width, Some(width));
+        assert_eq!(r.sidebar.width, Some(stated));
         harness
             .ctx
             .data_mut(|d| d.remove_by_type::<egui::PanelState>());

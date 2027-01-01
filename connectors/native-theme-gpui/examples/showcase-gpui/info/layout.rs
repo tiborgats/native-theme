@@ -2933,8 +2933,8 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", match native.and_then(|r| r.sidebar.width) {
-        Some(width) => format!("{}px, sidebar.width", px_text(width)),
-        None => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
+        Some(native_theme::SidebarWidth::Fixed(width)) => format!("{}px, sidebar.width", px_text(width)),
+        _ => "the sample's own, as the theme states no one sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
     })
 }
 

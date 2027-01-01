@@ -7,8 +7,8 @@ use iced_core::widget;
 use iced_core::{Element, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{
-    Direction, IconStated, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
-    WidgetState,
+    Direction, IconStated, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth, Stroke,
+    StrokeSide, WidgetState,
 };
 
 use super::list::{focus_states, frame_room};
@@ -227,7 +227,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         },
         margin,
         padding,
-        width: s.width,
+        width: match s.width {
+            Some(SidebarWidth::Fixed(width)) => Some(width),
+            _ => None,
+        },
     })
 }
 

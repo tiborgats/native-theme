@@ -25,7 +25,7 @@ use super::layout::{
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings,
+    CaretSpec, DialogEntranceStyle, DragRule, Timing, TooltipCharTime, Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
@@ -46,6 +46,9 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
+    ArcMotion, BusyMotion, ButtonFocus, SidebarWidth, SpinnerSpokes, StepButtons,
+};
+use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
     DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
     MenuInteraction, MessageWidget, ProgressLabelLayout, ProgressShortFill, RichTextLayout,
@@ -63,6 +66,8 @@ use super::widgets::{
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
     TooltipWidget,
 };
+
+use super::window::WindowChrome;
 
 /// A struct of sparse fields, its `new()` (the patch that states nothing) and
 /// one chained setter per field. A field is `opt` (an `Option` the setter
@@ -1073,7 +1078,7 @@ impl ColorPatch {
 }
 
 // ---------------------------------------------------------------------------
-// The layout's, the timings', the caret's and the marks' patches
+// The layout's, the timings', the caret's, the window's and the marks' patches
 // ---------------------------------------------------------------------------
 
 sparse! {
@@ -1120,8 +1125,10 @@ impl LayoutPatch {
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
     /// submenu, of a number field's arrows, of a view's row reveal, of a
-    /// long press and of a tab bar's slide.
+    /// long press and of a tab bar's slide, and the rule a drag starts by.
     pub struct TimingsPatch {
+        /// `drag_rule`.
+        drag_rule: opt DragRule,
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
         /// `tooltip_linger_ms`.
@@ -1146,6 +1153,7 @@ sparse! {
 impl TimingsPatch {
     /// The timings it states written.
     fn apply_to(&self, timings: &mut UiTimings) {
+        set_some(&mut timings.drag_rule, self.drag_rule);
         set_some(
             &mut timings.tooltip_reshow_delay_ms,
             self.tooltip_reshow_delay_ms,
@@ -1179,6 +1187,21 @@ impl CaretPatch {
     /// The fade it states written.
     fn apply_to(&self, caret: &mut CaretSpec) {
         set_some(&mut caret.fade_ms, self.fade_ms);
+    }
+}
+
+sparse! {
+    /// A sparse [`WindowChrome`]: the title's place it states.
+    pub struct WindowPatch {
+        /// `title_place`.
+        title_place: opt TitleAlign,
+    }
+}
+
+impl WindowPatch {
+    /// The title's place it states written.
+    fn apply_to(&self, window: &mut WindowChrome) {
+        set_some(&mut window.title_place, self.title_place);
     }
 }
 
@@ -1253,6 +1276,7 @@ widget_patch! {
         opt {
             disabled_opacity: f32 => unit,
             step_column: [f32; 3] => sizes,
+            step_buttons: StepButtons => none,
             text_box_height: f32 => size,
             wheel_steps: bool => none,
             interaction: InputInteraction => none,
@@ -1307,7 +1331,14 @@ widget_patch! {
 
 widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
-        parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
+        parts {
+            track: PartPatch,
+            active_track: PartPatch,
+            thumb: PartPatch,
+            thumb_dot: PartPatch,
+            tick: PartPatch,
+            container: PartPatch,
+        }
         set { tick_length: f32 => size }
         opt {
             disabled_opacity: f32 => unit,
@@ -1330,6 +1361,7 @@ widget_patch! {
             label_end_inset: f32 => size,
             label_layout: ProgressLabelLayout => none,
             short_fill: ProgressShortFill => none,
+            busy_motion: BusyMotion => busy_motion,
         }
     }
 }
@@ -1353,6 +1385,7 @@ widget_patch! {
             close_icon: IconPatch,
             scroll_button: PartPatch,
             scroll_arrow: IconPatch,
+            separator: PartPatch,
         }
         set {}
         opt {
@@ -1421,6 +1454,7 @@ widget_patch! {
             item_focus: PartPatch,
             item_check: PartPatch,
             drop_indicator: PartPatch,
+            selection_indicator: PartPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1441,6 +1475,7 @@ widget_patch! {
             header_line_placement: HeaderLinePlacement => none,
             header_min_section_size: f32 => size,
             interaction: ListInteraction => none,
+            takes_focus_at_press: bool => none,
         }
     }
 }
@@ -1454,11 +1489,12 @@ widget_patch! {
             item_icon: IconPatch,
             section_header: TextPatch,
             item_focus: PartPatch,
+            selection_indicator: PartPatch,
         }
         set {}
         opt {
             item_gap: f32 => size,
-            width: f32 => size,
+            width: SidebarWidth => sidebar_width,
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
@@ -1482,7 +1518,7 @@ widget_patch! {
         set {}
         opt {
             item_gap: f32 => size,
-            button_takes_focus: bool => none,
+            button_focus: ButtonFocus => none,
             button_label_spaces: f32 => size,
             item_centring: WholePixelCentring => none,
             layout: ToolbarLayout => none,
@@ -1503,6 +1539,9 @@ widget_patch! {
             chevron: IconPatch,
             edit_chevron: IconPatch,
             placeholder: TextPatch,
+            arrow_area: PartPatch,
+            item_icon: IconPatch,
+            selection_indicator: PartPatch,
         }
         set {}
         opt {
@@ -1514,6 +1553,8 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
             first_row_padding: Edges => padding,
+            item_icon_text_gap: f32 => size,
+            item_icon_room: f32 => size,
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
@@ -1521,13 +1562,20 @@ widget_patch! {
             edit_list_as_plain: bool => none,
             edit_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
+            chevron_shape: MarkShape => mark,
         }
     }
 }
 
 widget_patch! {
     ruled segmented_control: SegmentedControlWidget, SegmentedControlPatch, SegmentedControlRule<()> {
-        parts { track: PartPatch, segment: PartPatch, label: TextPatch, separator: PartPatch }
+        parts {
+            track: PartPatch,
+            segment: PartPatch,
+            label: TextPatch,
+            separator: PartPatch,
+            indicator: PartPatch,
+        }
         set { separator_width: f32 => size }
         opt {
             disabled_opacity: f32 => unit,
@@ -1540,7 +1588,13 @@ widget_patch! {
 
 widget_patch! {
     ruled expander: ExpanderWidget, ExpanderPatch, ExpanderRule<()> {
-        parts { container: PartPatch, header: PartPatch, header_label: TextPatch, arrow: IconPatch }
+        parts {
+            container: PartPatch,
+            header: PartPatch,
+            header_label: TextPatch,
+            arrow: IconPatch,
+            arrow_button: PartPatch,
+        }
         set {}
         opt {
             arrow_side: ArrowSide => none,
@@ -1561,9 +1615,9 @@ widget_patch! {
 
 widget_patch! {
     ruled splitter: SplitterWidget, SplitterPatch, SplitterRule<()> {
-        parts { handle: PartPatch }
+        parts { handle: PartPatch, grip: PartPatch }
         set { divider_width: f32 => size }
-        opt {}
+        opt { grab_width: f32 => size }
     }
 }
 
@@ -1685,7 +1739,13 @@ widget_patch! {
 
 widget_patch! {
     static dialog: DialogWidget, DialogPatch {
-        parts { panel: PartPatch, title: TextPatch, body: TextPatch, icon: IconPatch }
+        parts {
+            panel: PartPatch,
+            title: TextPatch,
+            body: TextPatch,
+            icon: IconPatch,
+            button_row: PartPatch,
+        }
         set { button_gap: f32 => size }
         opt {
             button_order: DialogButtonOrder => none,
@@ -1694,6 +1754,7 @@ widget_patch! {
             button_align: DialogButtonAlign => none,
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
+            entrance_scale: f32 => positive,
             entrance_transition: Transition => transition,
             exit_transition: Transition => transition,
             window_margin: f32 => size,
@@ -1742,6 +1803,10 @@ widget_patch! {
             icon_sizes: Arc<[f32]> => ascending_sizes,
             disabled_color: Color => color,
             fade: Transition => transition,
+            ring_color: Color => color,
+            spokes: SpinnerSpokes => spokes,
+            arc_motion: ArcMotion => arc_motion,
+            ignores_motion: bool => none,
         }
     }
 }
@@ -1919,6 +1984,14 @@ impl WidgetPatchMap {
             };
         }
         for_each_widget!(check_each);
+        let bar = &self.progress_bar;
+        if let (Some(motion), Some(period_ms)) = (&bar.busy_motion, bar.indeterminate_period_ms) {
+            check::busy_cycle(
+                &format!("{path}.progress_bar.busy_motion"),
+                motion,
+                period_ms,
+            )?;
+        }
         Ok(())
     }
 
@@ -1963,6 +2036,9 @@ finite_without_numbers!(
     char,
     TabLayout,
     ToolbarLayout,
+    ButtonFocus,
+    StepButtons,
+    DragRule,
     TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,
@@ -2010,6 +2086,44 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for BusyMotion {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Slide { length } => length.is_finite(),
+            Self::GrowShrink => true,
+            Self::Segments(segments) => segments.iter().all(|segment| {
+                [segment.length, segment.from, segment.to].all_finite()
+                    && segment.timing.all_finite()
+            }),
+        }
+    }
+}
+
+impl Finite for SpinnerSpokes {
+    fn all_finite(&self) -> bool {
+        self.length.is_finite() && self.width.is_finite() && self.opacities.all_finite()
+    }
+}
+
+impl Finite for SidebarWidth {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Fixed(width) => width.is_finite(),
+            Self::Fraction {
+                of_window,
+                least,
+                greatest,
+            } => of_window.is_finite() && least.is_finite() && greatest.is_none_or(f32::is_finite),
+        }
+    }
+}
+
+impl Finite for ArcMotion {
+    fn all_finite(&self) -> bool {
+        self.least.is_finite() && self.greatest.is_finite()
     }
 }
 
@@ -2211,19 +2325,25 @@ impl Finite for FocusIndicator {
 
 impl Finite for Transition {
     fn all_finite(&self) -> bool {
-        match self.timing {
-            Timing::CubicBezier(x1, y1, x2, y2) => [x1, y1, x2, y2].all_finite(),
-            Timing::Spring {
+        self.timing.all_finite()
+    }
+}
+
+impl Finite for Timing {
+    fn all_finite(&self) -> bool {
+        match *self {
+            Self::CubicBezier(x1, y1, x2, y2) => [x1, y1, x2, y2].all_finite(),
+            Self::Spring {
                 mass,
                 stiffness,
                 damping,
             } => [mass, stiffness, damping].all_finite(),
-            Timing::Linear
-            | Timing::Steps(_)
-            | Timing::SineInOut
-            | Timing::ExpoOut
-            | Timing::QuadInOut
-            | Timing::QuartOut => true,
+            Self::Linear
+            | Self::Steps(_)
+            | Self::SineInOut
+            | Self::ExpoOut
+            | Self::QuadInOut
+            | Self::QuartOut => true,
         }
     }
 }
@@ -2635,6 +2755,8 @@ impl Rescale {
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         self.optional_padding(&mut theme.combo_box.first_row_padding);
+        self.optional_gap(&mut theme.combo_box.item_icon_text_gap);
+        self.optional_gap(&mut theme.combo_box.item_icon_room);
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
         self.optional_gap(&mut theme.rich_text.list_indent);
@@ -2884,9 +3006,13 @@ impl ResolvedTheme {
         if let Some(line) = patch.mnemonic_line {
             self.typography.mnemonic_line = Some(line);
         }
+        if let Some(ms) = patch.mnemonic_delay_ms {
+            self.typography.mnemonic_delay_ms = Some(ms);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.caret.apply_to(&mut self.caret);
+        patch.window.apply_to(&mut self.window);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
@@ -2970,6 +3096,10 @@ impl ResolvedTheme {
                 RequiredValue::StatusForeground(StatusKind::Information),
                 colors.info.foreground.is_some_and(|c| c.all_finite()),
             ),
+            (
+                RequiredValue::ShadowColor,
+                colors.shadow.is_some_and(|c| c.all_finite()),
+            ),
         ];
         for (value, set) in stated {
             if set {
@@ -3042,14 +3172,19 @@ pub struct ThemePatch {
     /// Where and how thick a mnemonic's line is drawn, replacing the
     /// resolved rule.
     pub mnemonic_line: Option<MnemonicLinePlacement>,
+    /// How long Alt is held before the mnemonics' lines show, in
+    /// milliseconds, replacing the resolved time.
+    pub mnemonic_delay_ms: Option<u32>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
     pub layout: LayoutPatch,
-    /// The tooltip timings it states.
+    /// The timings it states.
     pub timings: TimingsPatch,
     /// The caret's fade it states.
     pub caret: CaretPatch,
+    /// The place of the window's title it states.
+    pub window: WindowPatch,
     /// The mark shapes it replaces.
     pub marks: MarksPatch,
     /// Per widget: the rules appended to a ruled widget's parts, the
@@ -3065,8 +3200,8 @@ pub struct ThemePatch {
 
 /// A theme patch as a TOML file lays it out (spec §7): `[metrics]`,
 /// `[typography]`, `[colors]`, `[layout]`, `[timings]`, `[caret]`,
-/// `[marks]`, `[widgets]`, `[custom_colors]` and `[custom_metrics]`, each may
-/// be left out.
+/// `[window]`, `[marks]`, `[widgets]`, `[custom_colors]` and
+/// `[custom_metrics]`, each may be left out.
 #[cfg(feature = "serde")]
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -3083,6 +3218,8 @@ pub(crate) struct PatchFile {
     pub(crate) timings: TimingsPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) caret: CaretPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) window: WindowPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) marks: MarksPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
@@ -3121,6 +3258,8 @@ pub(crate) struct TypographySection {
     text_metrics: Option<TextMetrics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mnemonic_line: Option<MnemonicLinePlacement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_delay_ms: Option<u32>,
 }
 
 #[cfg(feature = "serde")]
@@ -3135,10 +3274,12 @@ impl From<PatchFile> for ThemePatch {
             mnemonic_underline: file.typography.mnemonic_underline,
             text_metrics: file.typography.text_metrics,
             mnemonic_line: file.typography.mnemonic_line,
+            mnemonic_delay_ms: file.typography.mnemonic_delay_ms,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
             caret: file.caret,
+            window: file.window,
             marks: file.marks,
             widget_rules: file.widgets,
             custom_colors: file.custom_colors,
@@ -3162,11 +3303,13 @@ impl From<ThemePatch> for PatchFile {
                 mnemonic_underline: patch.mnemonic_underline,
                 text_metrics: patch.text_metrics,
                 mnemonic_line: patch.mnemonic_line,
+                mnemonic_delay_ms: patch.mnemonic_delay_ms,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
             timings: patch.timings,
             caret: patch.caret,
+            window: patch.window,
             marks: patch.marks,
             widgets: patch.widget_rules,
             custom_colors: patch.custom_colors,
@@ -3304,6 +3447,14 @@ impl ThemePatch {
         self
     }
 
+    /// This patch with the mnemonics' lines shown once Alt has been held for
+    /// `ms` milliseconds.
+    #[must_use]
+    pub fn mnemonic_delay_ms(mut self, ms: u32) -> Self {
+        self.mnemonic_delay_ms = Some(ms);
+        self
+    }
+
     /// This patch with its colour overrides replaced.
     #[must_use]
     pub fn color_overrides(mut self, colors: ColorPatch) -> Self {
@@ -3329,6 +3480,13 @@ impl ThemePatch {
     #[must_use]
     pub fn caret(mut self, caret: CaretPatch) -> Self {
         self.caret = caret;
+        self
+    }
+
+    /// This patch with its window patch replaced.
+    #[must_use]
+    pub fn window(mut self, window: WindowPatch) -> Self {
+        self.window = window;
         self
     }
 
@@ -3404,10 +3562,10 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole, Edges, Error,
-        FlagFade, FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer,
-        ProgressStripes, SelectedEdgeFill, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        ArcMotion, BevelFrame, BusyMotion, Color, ColorSwatch, CornerRadius, Corners,
+        DialogButtonRole, Edges, Error, FlagFade, FocusIndicator, GradientStop, MarkShape,
+        MenuSection, Paint, PaintLayer, ProgressStripes, SelectedEdgeFill, ShadowLayer,
+        SidebarWidth, SpinnerSpokes, Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3811,11 +3969,14 @@ pub(crate) mod check {
     }
 
     pub(super) fn transition(path: &str, transition: &Transition) -> Result<(), Error> {
-        let timing = format!("{path}.timing");
-        match &transition.timing {
+        timing(&format!("{path}.timing"), &transition.timing)
+    }
+
+    fn timing(path: &str, value: &Timing) -> Result<(), Error> {
+        match value {
             Timing::CubicBezier(x1, y1, x2, y2) => {
                 for value in [x1, y1, x2, y2] {
-                    finite(&timing, value)?;
+                    finite(path, value)?;
                 }
                 Ok(())
             }
@@ -3825,13 +3986,127 @@ pub(crate) mod check {
                 damping,
             } => {
                 for value in [mass, stiffness, damping] {
-                    finite(&timing, value)?;
+                    finite(path, value)?;
                 }
                 Ok(())
             }
-            Timing::Steps(0) => Err(invalid(&timing, "0 steps draw no curve")),
+            Timing::Steps(0) => Err(invalid(path, "0 steps draw no curve")),
             _ => Ok(()),
         }
+    }
+
+    /// A busy bar's motion: a sliding segment above 0 and at most the bar
+    /// long; of several segments at least one, each length above zero, each
+    /// place a finite number, each start before its end.
+    pub(super) fn busy_motion(path: &str, value: &BusyMotion) -> Result<(), Error> {
+        match value {
+            BusyMotion::Slide { length } => share(&format!("{path}.slide.length"), length, 1.0),
+            BusyMotion::GrowShrink => Ok(()),
+            BusyMotion::Segments(segments) => {
+                let path = format!("{path}.segments");
+                if segments.is_empty() {
+                    return Err(invalid(&path, "no segment"));
+                }
+                segments
+                    .iter()
+                    .enumerate()
+                    .try_for_each(|(index, segment)| {
+                        let at = format!("{path}[{index}]");
+                        positive(&format!("{at}.length"), &segment.length)?;
+                        finite(&format!("{at}.from"), &segment.from)?;
+                        finite(&format!("{at}.to"), &segment.to)?;
+                        if segment.start_ms >= segment.end_ms {
+                            return Err(invalid(&format!("{at}.end_ms"), "not after start_ms"));
+                        }
+                        timing(&format!("{at}.timing"), &segment.timing)
+                    })
+            }
+        }
+    }
+
+    /// Each segment of a busy bar's motion over within the cycle of
+    /// `period_ms`.
+    pub(super) fn busy_cycle(path: &str, value: &BusyMotion, period_ms: u32) -> Result<(), Error> {
+        let BusyMotion::Segments(segments) = value else {
+            return Ok(());
+        };
+        match segments
+            .iter()
+            .position(|segment| segment.end_ms > period_ms)
+        {
+            Some(index) => Err(invalid(
+                &format!("{path}.segments[{index}].end_ms"),
+                "after the cycle, indeterminate_period_ms",
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// A part of a whole: above zero, at most `most`.
+    fn share(path: &str, value: &f32, most: f32) -> Result<(), Error> {
+        positive(path, value)?;
+        if *value <= most {
+            Ok(())
+        } else {
+            Err(invalid(path, &format!("above {most}")))
+        }
+    }
+
+    /// A spinner's wheel: a spoke at most half the diameter long and at most
+    /// the diameter wide, at least one opacity.
+    pub(super) fn spokes(path: &str, value: &SpinnerSpokes) -> Result<(), Error> {
+        share(&format!("{path}.length"), &value.length, 0.5)?;
+        share(&format!("{path}.width"), &value.width, 1.0)?;
+        let opacities = format!("{path}.opacities");
+        if value.opacities.is_empty() {
+            return Err(invalid(&opacities, "no spoke"));
+        }
+        each(&opacities, &value.opacities, unit)
+    }
+
+    /// A sidebar's width: a part of the window above 0 and at most 1, the
+    /// greatest width not below the least.
+    pub(super) fn sidebar_width(path: &str, value: &SidebarWidth) -> Result<(), Error> {
+        match value {
+            SidebarWidth::Fixed(width) => size(&format!("{path}.fixed"), width),
+            SidebarWidth::Fraction {
+                of_window,
+                least,
+                greatest,
+            } => {
+                let path = format!("{path}.fraction");
+                share(&format!("{path}.of_window"), of_window, 1.0)?;
+                size(&format!("{path}.least"), least)?;
+                let Some(greatest) = greatest else {
+                    return Ok(());
+                };
+                let at = format!("{path}.greatest");
+                size(&at, greatest)?;
+                if greatest < least {
+                    return Err(invalid(&at, "below least"));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// A spinner's growing arc: lengths in `0.0..=360.0`, the greatest not
+    /// below the least, a cycle above zero.
+    pub(super) fn arc_motion(path: &str, value: &ArcMotion) -> Result<(), Error> {
+        for (name, degrees) in [("least", value.least), ("greatest", value.greatest)] {
+            let at = format!("{path}.{name}");
+            size(&at, &degrees)?;
+            if degrees > 360.0 {
+                return Err(invalid(&at, "above 360"));
+            }
+        }
+        if value.greatest < value.least {
+            return Err(invalid(&format!("{path}.greatest"), "below least"));
+        }
+        if (value.grow_ms, value.shrink_ms, value.rest_ms) == (0, 0, 0) {
+            return Err(invalid(path, "a cycle of no length"));
+        }
+        Ok(())
     }
 
     /// The property bits of a fade: those no reader can mix between two
