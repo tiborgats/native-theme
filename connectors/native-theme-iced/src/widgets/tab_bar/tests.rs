@@ -16,6 +16,7 @@ use crate::widgets::text_field::tests::{
 };
 
 mod margin;
+mod moves;
 
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";

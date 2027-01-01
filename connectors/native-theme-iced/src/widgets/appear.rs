@@ -486,7 +486,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 34] = [
+const STILL_PARTS: [((&str, &str), Part); 32] = [
     (
         (
             "card.container(NONE).transition",
@@ -662,20 +662,6 @@ const STILL_PARTS: [((&str, &str), Part); 34] = [
     (
         ("tab.bar(NONE).transition", "tab.bar(NONE).fades"),
         |r, s| r.tab.bar(s),
-    ),
-    (
-        (
-            "tab.indicator(NONE).transition",
-            "tab.indicator(NONE).fades",
-        ),
-        |r, s| r.tab.indicator(s),
-    ),
-    (
-        (
-            "tab.scroll_button(NONE).transition",
-            "tab.scroll_button(NONE).fades",
-        ),
-        |r, s| r.tab.scroll_button(s),
     ),
     (
         ("window.tools_area.transition", "window.tools_area.fades"),
@@ -1110,10 +1096,13 @@ mod tests {
     /// A part whose look goes along its transition names none, nor a fade of
     /// its fill: a segment of a segmented control, a drop-down's field and
     /// its rows, a list's, a table's and a side bar's rows, a number field's
-    /// step buttons, an expander's header. Without the code each is named.
+    /// step buttons, an expander's header, a tab bar's indicator and scroll
+    /// buttons. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
-        use native_theme::{ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule};
+        use native_theme::{
+            ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule, TabRule,
+        };
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
             patched(
@@ -1123,6 +1112,7 @@ mod tests {
                     .list(rows)
                     .input(InputRule::new().step_button(p()))
                     .expander(ExpanderRule::new().header(p()).arrow_button(p()))
+                    .tab(TabRule::new().indicator(p()).scroll_button(p()))
                     .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };

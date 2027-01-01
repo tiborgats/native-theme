@@ -75,6 +75,20 @@ impl PartMoves {
         if let Some(runs) = FlagRuns::of(r, rest.stated_fades(), fades_home, MIXED) {
             return runs.run().then_some(Self::Fades(runs));
         }
+        Self::by_transition(r, home, states, part)
+    }
+
+    /// [`Self::of`] of a part whose widget draws its fades itself: `None`
+    /// where it states them.
+    pub(crate) fn by_transition(
+        r: &ResolvedTheme,
+        home: &'static str,
+        states: impl IntoIterator<Item = WidgetState>,
+        part: impl Fn(WidgetState) -> PartStyle,
+    ) -> Option<Self> {
+        if part(WidgetState::NONE).stated_fades().is_some() {
+            return None;
+        }
         let to: Vec<(WidgetState, Motion)> = states
             .into_iter()
             .filter_map(|state| Some((state, Motion::of(r, part(state).transition, home)?)))
