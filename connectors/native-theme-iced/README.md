@@ -937,7 +937,9 @@ let controls: Column<'_, Message> = column![
   split where the theme states one (`splitter.grip`), by the split's state.
   It takes the grid's `State` and the leeway its `on_resize` took, which
   iced's `PaneGrid` keeps to itself; without a leeway the marks are the
-  disabled ones.
+  disabled ones. The marks are drawn in a layer over the grid, so they lie
+  over a pane while it is dragged too: `PaneGrid` draws that pane in a layer
+  of its own and tells the application alone (`on_drag`) that it is dragged.
 - `widgets::TextField` / `widgets::TextArea` — iced's `TextInput` and
   `TextEditor` with the theme's caret (`colors.caret`, `caret.width`, and its
   blink: `blink_on_ms`, `blink_off_ms`, `fade_ms`, over which it fades at the
