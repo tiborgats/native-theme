@@ -91919,3 +91919,21 @@ scheme = "dark"
 at = "toolbar.button(NONE).padding.right"
 value = 12.0
 source = "measured/macos-rows.md MAC-60.59: the title 41 wide in a button of 65"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+value = 255.0
+source = "measured/macos-rows.md MAC-42.1, MAC-58.39: the long tip and the one-letter words as wide on 27 as on 26, 253 and 263, so the text wraps at 247 there too; the padding beside it is 4 (MAC-60.13)"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+value = 255.0
+source = "measured/macos-rows.md MAC-42.1, MAC-58.39: the long tip and the one-letter words as wide on 27 as on 26, 253 and 263, so the text wraps at 247 there too; the padding beside it is 4 (MAC-60.13)"
