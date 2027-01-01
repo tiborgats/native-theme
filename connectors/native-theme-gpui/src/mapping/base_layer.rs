@@ -24,7 +24,7 @@ pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
 /// the splitter's handle fill at rest and hovered
 /// (`splitter.handle(NONE).fill`, `splitter.handle(HOVER).fill`). Upstream
 /// projects `border` / `drag_border` into the same two slots
-/// (gpui-component `src/theme/mod.rs:481-482`); gpui-base's own line is a
+/// (gpui-component `src/theme/mod.rs:514-515`); gpui-base's own line is a
 /// constant 1 px (gpui-base `src/resizable/resize_handle.rs:13`), and
 /// `splitter.divider_width` is drawn by the connector's own renderer,
 /// [`crate::widgets::splitter_handle`], which `crate::widgets::h_resizable`,
@@ -40,7 +40,7 @@ pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
 /// renderer (a `border` hairline and a `muted_foreground` pill,
 /// gpui-component `src/resizable.rs:28-31, 119, 130-137`), nor `Settings`'
 /// divider or the dock's edges, which install it internally
-/// (`src/setting/settings.rs:944`, `src/dock/dock.rs:153`).
+/// (`src/setting/settings.rs:948`, `src/dock/dock.rs:153`).
 pub fn resizable_theme(r: &ResolvedTheme) -> Mapped<ResizableTheme> {
     super::resizable_theme(r)
 }

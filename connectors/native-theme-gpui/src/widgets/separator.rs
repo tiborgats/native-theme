@@ -46,7 +46,7 @@ impl SeparatorLook {
 /// `separator.color`, and at least one device pixel thick, a box filled
 /// in the colour, which every gpui renderer draws: gpui-component's
 /// `Separator` draws its line as an
-/// absolute child a literal `px(1.)` thick (separator.rs:78-82), which the
+/// absolute child a literal `px(1.)` thick (separator.rs:114-119), which the
 /// caller's style does not reach.
 ///
 /// Without a native theme, or with a width that is not finite, it renders

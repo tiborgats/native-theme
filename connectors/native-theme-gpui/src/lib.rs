@@ -52,7 +52,7 @@
 #![deny(clippy::expect_used)]
 #![deny(clippy::disallowed_methods)]
 // GPUI through gpui-kit, which re-exports the core it is built on: official
-// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
 pub(crate) mod colors;
@@ -731,7 +731,7 @@ pub(crate) fn apply_inner(
     };
     // The four settings are the application's, not theme data: upstream's own
     // switch (`Theme::change` -> `apply_config`, gpui-component
-    // src/theme/schema.rs:1082-1129) leaves them, and so does `apply`, but
+    // src/theme/schema.rs:1087-1136) leaves them, and so does `apply`, but
     // for the two durations of `motion` written below; the blink is the
     // theme's, or the application's where the theme states none.
     let installed = GpuiTheme::global_mut(cx);
@@ -786,8 +786,8 @@ pub(crate) fn apply_inner(
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
     // leaves the refresh to such a caller (gpui-component
-    // src/theme/mod.rs:497-498), where its own `Theme::change` refreshes every
-    // window (`:365`) -- and `refresh_windows` schedules every window (gpui
+    // src/theme/mod.rs:530-531), where its own `Theme::change` refreshes every
+    // window (`:398`) -- and `refresh_windows` schedules every window (gpui
     // src/app.rs:1533).
     cx.refresh_windows();
 }
@@ -866,9 +866,9 @@ fn handles_hold_native_values(cx: &App) -> bool {
 /// `ThemeConfigColors` keeps them private (gpui-component
 /// `src/theme/schema.rs:660-694`), so the config `apply` installs for a variant
 /// cannot carry them; every `Theme::change` / `sync_system_appearance` resets
-/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1102-1106`) and
-/// ends in `sync_base` (`theme/mod.rs:364`), whose `cx.set_global` of
-/// `gpui_base::Theme` (`:502-507`) is the one write of it; its notification
+/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1103-1107`) and
+/// ends in `sync_base` (`theme/mod.rs:397`), whose `cx.set_global` of
+/// `gpui_base::Theme` (`:535-540`) is the one write of it; its notification
 /// reaches the base-theme observer. Writes only when a field differs; the
 /// styled theme has no upstream observer, so the write triggers no rebuild.
 /// After `apply` the connector is the sole writer of these 12 fields: it

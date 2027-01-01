@@ -21,7 +21,7 @@ use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
 /// A tab's side padding where `tab.tab(NONE).padding` states none: gpui-component's for a
 /// tab at the default `Size`, 0.75 rem at the theme's font size, the window's rem under
-/// gpui-component's `Root` (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
+/// gpui-component's `Root` (tab/tab.rs:130-137, `TabVariant::inner_paddings`).
 const TAB_PADDING: gpui::Rems = rems(0.75);
 
 /// [`TabLook::padding_left`] and [`TabLook::padding_right`] where the theme
@@ -92,7 +92,7 @@ pub struct TabLook {
     pub padding_bottom: Option<Pixels>,
     /// `tab.item_gap`: the space between neighbouring tabs; where the theme
     /// states none, gpui-component's for its `TabVariant::Tab`, none
-    /// (tab/tab_bar.rs:406-409).
+    /// (tab/tab_bar.rs:661-664).
     pub gap: Pixels,
     /// The line that marks the selected tab, where the theme states its
     /// colour, width and side.
@@ -241,7 +241,7 @@ pub struct TabIndicator {
 
 /// The space between tabs where `tab.item_gap` is unstated: gpui-component
 /// lays the tabs of its default variant, `TabVariant::Tab`, with no gap
-/// (tab/tab_bar.rs:406-409).
+/// (tab/tab_bar.rs:661-664).
 const TAB_GAP: f32 = 0.;
 
 /// A stated side, `None` where it is unstated, or `Err` where it is not a
@@ -1403,7 +1403,7 @@ impl RenderOnce for TabBar {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
-        // tab, as gpui-component's does (tab/tab_bar.rs:484-492).
+        // tab, as gpui-component's does (tab/tab_bar.rs:738-746).
         let scroll = self.scroll.clone().unwrap_or_else(|| {
             window
                 .use_keyed_state(format!("{}-scroll", self.id), cx, |_, _| {
@@ -2243,7 +2243,7 @@ impl RenderOnce for TabBar {
                     .capture_any_mouse_down(|_, window, _| window.prevent_default())
             })
             // Room for the end tabs' flares, inside the row's clip, as
-            // gpui-component pads its Folder row (tab/tab_bar.rs:783-784).
+            // gpui-component pads its Folder row (tab/tab_bar.rs:1139-1140).
             .when_some(outward, |row, r| row.pl(r).pr(r))
             .gap(look.gap)
             .debug_selector(|| TAB_STRIP_SELECTOR.into())

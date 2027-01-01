@@ -24,15 +24,15 @@ use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, state
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
-/// (slider.rs:268-271).
+/// (slider.rs:310).
 const THUMB_OUTLINE_ALPHA: f32 = 0.5;
 
 /// The outline's width inside the thumb: gpui-component's `p(px(1.))`
-/// (slider.rs:271).
+/// (slider.rs:310).
 const THUMB_OUTLINE_WIDTH: Pixels = gpui::px(1.);
 
 /// The length of a vertical slider, which `SliderWidget` does not state:
-/// gpui-component's own, `h(px(120.))` (slider.rs:336).
+/// gpui-component's own, `h(px(120.))` (slider.rs:375).
 const VERTICAL_LENGTH: Pixels = gpui::px(120.);
 
 /// The group name the thumb's hover style listens to.
@@ -60,7 +60,7 @@ pub struct SliderLook {
     /// hover is stated, where the slider is enabled.
     pub hover_thumb: Option<Hsla>,
     /// The thumb's outline, which the model does not state: gpui-component's
-    /// fill colour at half alpha (gpui-component's, slider.rs:268-271).
+    /// fill colour at half alpha (gpui-component's, slider.rs:310).
     pub outline: Hsla,
     /// The whole control's opacity: `slider.disabled_opacity` when disabled,
     /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
@@ -342,7 +342,7 @@ struct SliderReads {
 /// (gpui-component 0.8.1 slider.rs:157-164, :316-319): a press moves the nearer thumb, as
 /// gpui-base picks it, and the keys move the end, which stops at the start.
 /// The start moves by pointer only: a screen reader is told the range's end
-/// alone, as gpui-base's slider reports it (slider.rs:793), and AccessKit's
+/// alone, as gpui-base's slider reports it (slider.rs:802), and AccessKit's
 /// Increment and Decrement step the end.
 ///
 /// Where the theme states `slider.thumb(NONE).stroke.width`, a thumb takes
@@ -873,7 +873,7 @@ fn framed_thumb(
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
 /// and the line the part states, in what `line` makes of its colour; `pill`
 /// round where the theme states no corners, as gpui-component's rail is
-/// unless the theme squares its corners (slider.rs:214).
+/// unless the theme squares its corners (slider.rs:246).
 fn groove(
     mut part: native_theme::PartStyle,
     home: &'static str,
@@ -1042,7 +1042,7 @@ impl RenderOnce for Slider {
                 (room, room)
             }
         };
-        // gpui-base's slider's id (slider.rs:786), under which gpui-kit's
+        // gpui-base's slider's id (slider.rs:794), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));
         let focus_handle = window

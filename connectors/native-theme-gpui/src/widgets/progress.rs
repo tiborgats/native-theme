@@ -23,7 +23,7 @@ use super::{
 use crate::{Mapped, control_line, fill, radius};
 
 /// The bar's height where the theme states none: gpui-component's own at
-/// its default `Size::Medium`, 8 (progress/progress.rs:106).
+/// its default `Size::Medium`, 8 (progress/progress.rs:114).
 const UPSTREAM_HEIGHT: f32 = 8.;
 
 /// The bar's least width where the theme states none: gpui-component's
@@ -32,17 +32,17 @@ const UPSTREAM_MIN_WIDTH: f32 = 0.;
 
 /// The period of an indeterminate bar's sweep, which the model does not
 /// state: gpui-component's `Animation::new(Duration::from_secs(1)).repeat()`
-/// (progress/progress.rs:160).
+/// (progress/progress.rs:169).
 const LOADING_PERIOD: Duration = Duration::from_secs(1);
 
 /// How far in from either end of the track a still indeterminate fill
 /// stands under reduced motion: gpui-component's `relative(0.325)`
-/// (progress/progress.rs:174-175).
+/// (progress/progress.rs:183-184).
 const LOADING_STILL_INSET: f32 = 0.325;
 
 /// Where an indeterminate bar's fill lies at `delta` of its sweep, as the
 /// fractions of the track left before its start and after its end:
-/// gpui-component's `progress-loading` motion (progress/progress.rs:161-168),
+/// gpui-component's `progress-loading` motion (progress/progress.rs:170-177),
 /// the end running out over the whole turn, `ease_in_out(1 − delta)` short of
 /// the track's end, and the start following over its second half,
 /// `ease_in_out((delta − 0.5) / 0.5)` from the track's start.
@@ -235,7 +235,7 @@ struct ProgressBarReads {
 /// `Progress`: it reports itself as a progress indicator with its value out
 /// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
 /// `transition` where the theme states one (on KDE none: it jumps, K55),
-/// else on gpui-component's eased transition (progress/progress.rs:116-123).
+/// else on gpui-component's eased transition (progress/progress.rs:126-133).
 /// A [`loading`](Self::loading) bar is indeterminate: where the theme
 /// states `indeterminate_stripes`, the stripes fill the bar and move
 /// (`Stripes`, K56); else its fill sweeps across the track on
@@ -341,8 +341,8 @@ impl ProgressBar {
     /// the theme states `indeterminate_ignores_motion` (kde-breeze's, K56,
     /// K110); else the fill, in the theme's colours and
     /// radius, sweeps across the track once a second on gpui-component's own
-    /// motion (progress/progress.rs:154-165), and stands still in the middle
-    /// of the track under reduced motion (`App::reduce_motion`, :166-169). It
+    /// motion (progress/progress.rs:166-181), and stands still in the middle
+    /// of the track under reduced motion (`App::reduce_motion`, :182-185). It
     /// reports itself as an indeterminate progress indicator, with no value.
     #[must_use]
     pub fn loading(mut self, loading: bool) -> Self {
@@ -457,7 +457,7 @@ impl RenderOnce for ProgressBar {
                     .as_ref()
                     .map(|o| part_bounds(Part::Fill, o, px(0.))),
             );
-        // As gpui-component lays its indicator out (progress/progress.rs:156-180):
+        // As gpui-component lays its indicator out (progress/progress.rs:165-190):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
         let indicator = if let Some(stripes) = stripes {
@@ -794,7 +794,7 @@ impl Stripes {
 mod tests {
     use super::*;
 
-    /// gpui-component's sweep (progress/progress.rs:161-168): the fill grows
+    /// gpui-component's sweep (progress/progress.rs:170-177): the fill grows
     /// from the track's start over the first half turn, then its start runs
     /// after its end, and the turn ends with the fill gone at the far end.
     #[test]
