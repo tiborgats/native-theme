@@ -94874,3 +94874,1176 @@ scheme = "dark"
 at = "toolbar.bar(NONE).padding.right"
 value = 8.0
 source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+# A tree (theme.tree): kde-more.md K1304 to K1309, measured/gnome-rows.md GN-95.1 to GN-95.7,
+# windows.md E150 to E154, measured/macos-rows.md MAC-60.70 and MAC-60.71
+
+[[entry]]
+row = "KDE K1304"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.toggles_at_press"
+value = true
+source = "kde-more.md K1304, K1308: measured: at the press, the selection as it was"
+
+[[entry]]
+row = "KDE K1304"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.toggles_at_press"
+value = true
+source = "kde-more.md K1304, K1308: measured: at the press, the selection as it was"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.indent"
+value = 20.0
+source = "kde-more.md K1305: measured: 20 a level"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.indent"
+value = 20.0
+source = "kde-more.md K1305: measured: 20 a level"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 6.0
+source = "kde-more.md K1305: measured: the text 6 after the column"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 6.0
+source = "kde-more.md K1305: measured: the text 6 after the column"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow_icon_gap"
+value = 5.0
+source = "kde-more.md K1305: measured: the icon 5 after the column"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow_icon_gap"
+value = 5.0
+source = "kde-more.md K1305: measured: the icon 5 after the column"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.highlight_after_arrow"
+value = true
+source = "kde-more.md K1305: measured: the fill begins after the column"
+
+[[entry]]
+row = "KDE K1305"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.highlight_after_arrow"
+value = true
+source = "kde-more.md K1305: measured: the fill begins after the column"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#444749"
+source = "kde-more.md K1306: measured at rest"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#d9dada"
+source = "kde-more.md K1306: measured at rest"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1306: measured with the pointer on the column"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow(HOVER).color"
+value = "#3daee9"
+source = "kde-more.md K1306: measured with the pointer on the column"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow(SELECTED).color"
+value = "#444749"
+source = "kde-more.md K1306: measured on a selected row, as at rest"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow(SELECTED).color"
+value = "#d9dada"
+source = "kde-more.md K1306: measured on a selected row, as at rest"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow(DISABLED).color"
+value = "#b5b6b7"
+source = "kde-more.md K1306: measured in a disabled view"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow(DISABLED).color"
+value = "#555658"
+source = "kde-more.md K1306: measured in a disabled view"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1306: 9 x 4.5 about the column's middle: ArrowSize 10, from 0.05 to 0.95"
+
+[[entry]]
+row = "KDE K1306"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 10.0
+source = "kde-more.md K1306: 9 x 4.5 about the column's middle: ArrowSize 10, from 0.05 to 0.95"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.branch_line.color"
+value = "#c8c9ca"
+source = "kde-more.md K1307: measured: Base and a quarter of Text"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.branch_line.color"
+value = "#4e5051"
+source = "kde-more.md K1307: measured: Base and a quarter of Text"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.branch_line_disabled.color"
+value = "#e1e1e1"
+source = "kde-more.md K1307: measured in a disabled view"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.branch_line_disabled.color"
+value = "#26282a"
+source = "kde-more.md K1307: measured in a disabled view"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.branch_line.width"
+value = 1.0
+source = "kde-more.md K1307: measured: one pixel"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.branch_line.width"
+value = 1.0
+source = "kde-more.md K1307: measured: one pixel"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.branch_line_arrow_room"
+value = 12.0
+source = "kde-more.md K1307: measured: nothing on rows 5 to 16 of 24, and up to column 14"
+
+[[entry]]
+row = "KDE K1307"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.branch_line_arrow_room"
+value = 12.0
+source = "kde-more.md K1307: measured: nothing on rows 5 to 16 of 24, and up to column 14"
+
+[[entry]]
+row = "KDE K1308"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.arrow_button(NONE).min_size[0]"
+value = 20.0
+source = "kde-more.md K1308: measured: a press counts in the whole column"
+
+[[entry]]
+row = "KDE K1308"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.arrow_button(NONE).min_size[0]"
+value = 20.0
+source = "kde-more.md K1308: measured: a press counts in the whole column"
+
+[[entry]]
+row = "KDE K1309"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.rows_transition.duration_ms"
+value = 250
+source = "kde-more.md K1309: measured: 250 ms at the factors 0.5, 1 and 2"
+
+[[entry]]
+row = "KDE K1309"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.rows_transition.duration_ms"
+value = 250
+source = "kde-more.md K1309: measured: 250 ms at the factors 0.5, 1 and 2"
+
+[[entry]]
+row = "KDE K1309"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tree.rows_transition.timing"
+value = "quad_in_out"
+source = "kde-more.md K1309: measured: InOutQuad"
+
+[[entry]]
+row = "KDE K1309"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tree.rows_transition.timing"
+value = "quad_in_out"
+source = "kde-more.md K1309: measured: InOutQuad"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.indent"
+value = 20.0
+source = "measured/gnome-rows.md GN-95.1: each level 20: 16 and 4"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.indent"
+value = 20.0
+source = "measured/gnome-rows.md GN-95.1: each level 20: 16 and 4"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 4.0
+source = "measured/gnome-rows.md GN-95.1: the gap after the arrow's box"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 4.0
+source = "measured/gnome-rows.md GN-95.1: the gap after the arrow's box"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow_button(NONE).min_size[0]"
+value = 16.0
+source = "measured/gnome-rows.md GN-95.1, GN-95.5: the box 16 wide, where alone a press counts"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow_button(NONE).min_size[0]"
+value = 16.0
+source = "measured/gnome-rows.md GN-95.1, GN-95.5: the box 16 wide, where alone a press counts"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; variant=Table).padding.left"
+value = 6.0
+source = "measured/gnome-rows.md GN-95.1, GN-91.3: a cell keeps 6 at its sides"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; variant=Table).padding.left"
+value = 6.0
+source = "measured/gnome-rows.md GN-95.1, GN-91.3: a cell keeps 6 at its sides"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; variant=Table).padding.right"
+value = 6.0
+source = "measured/gnome-rows.md GN-95.1, GN-91.3: a cell keeps 6 at its sides"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; variant=Table).padding.right"
+value = 6.0
+source = "measured/gnome-rows.md GN-95.1, GN-91.3: a cell keeps 6 at its sides"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 16.0
+source = "measured/gnome-rows.md GN-95.3: in a square of 16"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 16.0
+source = "measured/gnome-rows.md GN-95.3: in a square of 16"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#000006cc"
+source = "measured/gnome-rows.md GN-95.3: the text's colour"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#ffffff"
+source = "measured/gnome-rows.md GN-95.3: the text's colour"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow(HOVER).color"
+value = "#000006cc"
+source = "measured/gnome-rows.md GN-95.3: as at rest"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow(HOVER).color"
+value = "#ffffff"
+source = "measured/gnome-rows.md GN-95.3: as at rest"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow(SELECTED).color"
+value = "#000006cc"
+source = "measured/gnome-rows.md GN-95.3: as at rest"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow(SELECTED).color"
+value = "#ffffff"
+source = "measured/gnome-rows.md GN-95.3: as at rest"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.arrow(DISABLED).color"
+value = "#00000666"
+source = "measured/gnome-rows.md GN-95.3: insensitive at 0.5"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.arrow(DISABLED).color"
+value = "#ffffff80"
+source = "measured/gnome-rows.md GN-95.3: insensitive at 0.5"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.highlight_after_arrow"
+value = false
+source = "measured/gnome-rows.md GN-95.4: the row's fills take the arrow in"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.highlight_after_arrow"
+value = false
+source = "measured/gnome-rows.md GN-95.4: the row's fills take the arrow in"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.toggles_at_press"
+value = false
+source = "measured/gnome-rows.md GN-95.6, GN-89.12: at the release"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.toggles_at_press"
+value = false
+source = "measured/gnome-rows.md GN-95.6, GN-89.12: at the release"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tree.rows_transition.duration_ms"
+value = 0
+source = "measured/gnome-rows.md GN-95.7: in one frame"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tree.rows_transition.duration_ms"
+value = 0
+source = "measured/gnome-rows.md GN-95.7: in one frame"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.indent"
+value = 16.0
+source = "windows.md E150: 16 for each level"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.indent"
+value = 16.0
+source = "windows.md E150: 16 for each level"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.row(NONE).min_size[1]"
+value = 32.0
+source = "windows.md E150: 28 and a margin of 2 above and below"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.row(NONE).min_size[1]"
+value = 32.0
+source = "windows.md E150: 28 and a margin of 2 above and below"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.row(NONE).padding.top"
+value = 5.0
+source = "windows.md E150: the margin 2 and the padding 3"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.row(NONE).padding.top"
+value = 5.0
+source = "windows.md E150: the margin 2 and the padding 3"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.row(NONE).padding.bottom"
+value = 7.0
+source = "windows.md E150: the margin 2 and the padding 5"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.row(NONE).padding.bottom"
+value = 7.0
+source = "windows.md E150: the margin 2 and the padding 5"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow_button(NONE).margin.left"
+value = 4.0
+source = "windows.md E150: the row's margin; the text at 44 + 16n"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow_button(NONE).margin.left"
+value = 4.0
+source = "windows.md E150: the row's margin; the text at 44 + 16n"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 0.0
+source = "windows.md E150: the text begins after the box of 40"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 0.0
+source = "windows.md E150: the text begins after the box of 40"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 8.0
+source = "windows.md E151: GlyphSize 8"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 8.0
+source = "windows.md E151: GlyphSize 8"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#000000e4"
+source = "windows.md E151: TextFillColorPrimary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#ffffff"
+source = "windows.md E151: TextFillColorPrimary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow(PRESSED).color"
+value = "#0000009e"
+source = "windows.md E151: TextFillColorSecondary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow(PRESSED).color"
+value = "#ffffffc5"
+source = "windows.md E151: TextFillColorSecondary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E151: TextFillColorDisabled, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E151: TextFillColorDisabled, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.item_label(NONE).color"
+value = "#000000e4"
+source = "windows.md E151: TextFillColorPrimary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.item_label(NONE).color"
+value = "#ffffff"
+source = "windows.md E151: TextFillColorPrimary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.item_label(PRESSED).color"
+value = "#0000009e"
+source = "windows.md E151: TextFillColorSecondary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.item_label(PRESSED).color"
+value = "#ffffffc5"
+source = "windows.md E151: TextFillColorSecondary, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.item_label(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E151: TextFillColorDisabled, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E151"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.item_label(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E151: TextFillColorDisabled, the arrow's and the text's"
+
+[[entry]]
+row = "Windows E152"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.highlight_after_arrow"
+value = false
+source = "windows.md E150, E152: the row's fill takes the arrow in"
+
+[[entry]]
+row = "Windows E152"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.highlight_after_arrow"
+value = false
+source = "windows.md E150, E152: the row's fill takes the arrow in"
+
+[[entry]]
+row = "Windows E153"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.arrow_button(NONE).min_size"
+value = [40.0, 20.0]
+source = "windows.md E153: the arrow's box takes the press"
+
+[[entry]]
+row = "Windows E153"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.arrow_button(NONE).min_size"
+value = [40.0, 20.0]
+source = "windows.md E153: the arrow's box takes the press"
+
+[[entry]]
+row = "Windows E153"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.toggles_at_press"
+value = true
+source = "windows.md E153: PointerPressed, any button"
+
+[[entry]]
+row = "Windows E153"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.toggles_at_press"
+value = true
+source = "windows.md E153: PointerPressed, any button"
+
+[[entry]]
+row = "Windows E154"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.rows_transition.duration_ms"
+value = 0
+source = "windows.md E154: derived from the source: no transition acts"
+
+[[entry]]
+row = "Windows E154"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.rows_transition.duration_ms"
+value = 0
+source = "windows.md E154: derived from the source: no transition acts"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.indent"
+value = 13.0
+source = "measured/macos-rows.md MAC-60.70: indentationPerLevel 13, the arrows 13 apart"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.arrow_gap"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.70: from the arrow's ink to the label's"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.arrow_button(NONE).margin.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-60.70: the second level's arrow at 27, less 13"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.arrow(NONE).size"
+value = 8.15
+source = "measured/macos-rows.md MAC-60.71: 6.7 from end to end and the line's 1.45"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.arrow(NONE).stroke_width"
+value = 1.45
+source = "measured/macos-rows.md MAC-60.71: 1.45 thick"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tree.arrow(NONE).color"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tree.arrow(NONE).color"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-60.71: secondaryLabelColor"
