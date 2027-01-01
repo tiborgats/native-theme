@@ -4711,6 +4711,30 @@ leaf    = "input.placeholder_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.weak_text_color", scope = "input" }]
 
+["input.step_button(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; the fill of each of a number field's two buttons beside each other, in its own state, changing by the part's fades or transition; a field whose buttons stand in a column has none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_button(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; the line of each button, on one side alone too, its left and right sides changed over from right to left"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_button(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; as input.step_button(NONE).stroke.color"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_buttons"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, in input.step_column's distance, width and height of one button; Column or unstated: an arrow up above one down"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
 ["input.text(DISABLED).color"]
 leaf    = "input.disabled_text_color"
 verdict = "scoped"

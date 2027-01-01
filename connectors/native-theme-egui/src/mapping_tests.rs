@@ -2029,7 +2029,11 @@ const MODEL_ONLY: &[&str] = &[
     "list.grid_width",
     // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog and a window's title
     // stand, how wide a side bar is, the icon of a drop-down's row, a search match, a misspelled
-    // word and a tooltip's way to the next control
+    // word, a tooltip's way to the next control, and a number field's two buttons in a row
+    "input.step_button(NONE).fill",
+    "input.step_button(NONE).stroke.color",
+    "input.step_button(NONE).stroke.width",
+    "input.step_buttons",
     "colors.find_highlight",
     "colors.spelling_error",
     "tooltip.glides",

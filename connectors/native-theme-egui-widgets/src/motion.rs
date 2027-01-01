@@ -222,6 +222,13 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             with_fades: false,
         },
         Part {
+            at: &|state| r.input.step_button(state),
+            transitions: homes!("input.step_button", "", [HOVER, PRESSED, DISABLED]),
+            fades: "input.step_button(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
             at: &|state| r.slider.thumb(state),
             transitions: homes!("slider.thumb", "", [HOVER, PRESSED, FOCUSED, DISABLED]),
             fades: "slider.thumb(NONE).fades",
