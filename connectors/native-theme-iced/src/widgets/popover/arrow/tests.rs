@@ -156,6 +156,27 @@ fn the_arrow_points_where_it_is_told_clear_of_the_corners() -> TestResult {
     Ok(())
 }
 
+/// On a panel without a line an opaque arrow's foot goes a pixel under the
+/// edge, as far while the popover fades as at rest; by the faded colour it
+/// would jump by that pixel in the fade's last frame. A translucent arrow's
+/// goes no further than the line.
+#[test]
+fn a_fade_does_not_move_the_arrows_foot() -> TestResult {
+    let mut r = stated(gnome());
+    r.popover.panel.stroke = Stroke::None;
+    let arrow = Arrow::of(&r)?.ok_or("no arrow")?;
+    for opacity in [0.25, 0.5, 1.0] {
+        let depth = crate::opacity::with_opacity(opacity, || arrow.depth(2.0));
+        assert_eq!(depth, 0.5, "at {opacity}");
+    }
+    let color = Color {
+        a: 0.5,
+        ..arrow.color
+    };
+    assert_eq!(Arrow { color, ..arrow }.depth(2.0), 0.0);
+    Ok(())
+}
+
 /// The arrow is drawn in a fill of its own where the theme states one; one
 /// that cannot be drawn is reported.
 #[test]

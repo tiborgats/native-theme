@@ -73,6 +73,15 @@ impl Arrow {
         }
     }
 
+    /// How far under the panel's edge the foot goes at `scale`: the panel's
+    /// line, and a pixel under an opaque arrow too, so that no seam shows. By
+    /// the arrow's own colour, so that the foot stays where it is while the
+    /// popover fades.
+    fn depth(self, scale: f32) -> f32 {
+        let under = if self.color.a < 1.0 { 0.0 } else { 1.0 / scale };
+        self.foot.max(under)
+    }
+
     /// Draws the arrow of `panel`, which stands on the side `position` of its
     /// anchor: its tip `along` the panel's edge from the panel's left or top,
     /// in its middle where `None`, as near to it as the round corners leave
@@ -89,9 +98,7 @@ impl Arrow {
             return;
         }
         let scale = crate::scale::current();
-        // A pixel under an opaque panel's edge too, so that no seam shows.
-        let under = if color.a < 1.0 { 0.0 } else { 1.0 / scale };
-        let foot = self.foot.max(under);
+        let foot = self.depth(scale);
         let middle = |long: f32| {
             let half = self.width / 2.0;
             let (first, last) = (self.corner + half, long - self.corner - half);
