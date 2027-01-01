@@ -703,6 +703,23 @@ where
                 shell.capture_event();
                 return;
             }
+            // AppKit's opens on Down alone, and not as it is typed in
+            // (F2I-5.2); its field would take the key to the text's end.
+            if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event
+                && self.enabled
+                && focused
+                && !state.list.open
+                && !shell.is_event_captured()
+                && rule.is_some_and(|rule| rule.opens(event, ListKeys::Arrows))
+            {
+                if !repeat {
+                    self.open(state, renderer);
+                    shell.invalidate_layout();
+                    shell.request_redraw();
+                }
+                shell.capture_event();
+                return;
+            }
         }
         if self.text_key(tree, event, shell) {
             return;
@@ -753,8 +770,7 @@ where
             // Closed, as Qt's editable combo box (K185): Alt+Down and F4
             // open the list; Up, Down, Page Up and Page Down choose another
             // option without opening it; Space, Home, End, Enter and Return
-            // stay the field's. AppKit's opens on Down alone, and not as it
-            // is typed in (F2I-5.2).
+            // stay the field's.
             let mut opens = typed && rule.is_none();
             if rule == Some(Rule::Win) && !shell.is_event_captured() {
                 match event {
@@ -784,13 +800,6 @@ where
                     }
                     _ => {}
                 }
-            }
-            if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event
-                && !shell.is_event_captured()
-                && rule.is_some_and(|rule| rule.opens(event, ListKeys::Arrows))
-            {
-                opens = !repeat;
-                shell.capture_event();
             }
             if let Event::Keyboard(keyboard::Event::KeyPressed {
                 key,

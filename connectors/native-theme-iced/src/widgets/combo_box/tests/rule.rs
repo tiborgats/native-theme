@@ -23,6 +23,10 @@ fn closed_keys_open_or_type_by_platform() -> TestResult {
     ] {
         let mut r = kde();
         r.combo_box.interaction = interaction;
+        if !follows {
+            // AppKit's field alone would take Down to the text's end.
+            r.input.interaction = Some(native_theme::InputInteraction::NsTextField);
+        }
         for (name, event) in k185_keys() {
             let (typed, picked) = (Picked::default(), Picked::default());
             let ours = combo_box(&r, &all, "Charlie", &typed, &picked)?;

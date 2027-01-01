@@ -340,7 +340,9 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     let mut given_up = 0;
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            // Two pictures of one caret, whatever the time between them.
+            r.caret.blink_off_ms = Some(0);
             let rule = r.combo_box.interaction;
             let gtk = native_theme::ComboBoxInteraction::GtkDropDown;
             let own_rule = rule.is_none_or(|rule| rule == gtk);

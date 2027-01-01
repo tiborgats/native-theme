@@ -2745,13 +2745,17 @@ fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
                 .then(|| text_color(&label, "label"))
                 .transpose()
         };
-        // At rest, and held where the theme states that label for the checked
-        // button, another than an unchecked one's.
+        // At rest, and where it is stated there hovered and held.
         let labels = |of: &dyn Fn(WidgetState) -> native_theme::TextStyle| -> crate::Mapped<_> {
-            let (on, held) = (WidgetState::CHECKED, WidgetState::PRESSED);
-            let both = of(on | held);
-            let own = both.color != of(held).color;
-            Ok([stated_label(of(on))?, stated_label(both)?.filter(|_| own)])
+            let on = WidgetState::CHECKED;
+            let Some(rest) = stated_label(of(on))? else {
+                return Ok([None; 3]);
+            };
+            Ok([
+                Some(rest),
+                stated_label(of(on | WidgetState::HOVER))?,
+                stated_label(of(on | WidgetState::PRESSED))?,
+            ])
         };
         type Styled = Box<dyn Fn(&iced_core::theme::Theme, Status) -> iced_widget::button::Style>;
         for (stated, checked_labels, style, unchecked, counted) in [
@@ -2780,8 +2784,9 @@ fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
                     checked.background, shown.background,
                     "{preset:?} {status:?}"
                 );
-                let [at_rest, held] = checked_labels;
+                let [at_rest, hovered, held] = checked_labels;
                 let checked_label = match status {
+                    Status::Hovered => hovered.or(at_rest),
                     Status::Pressed => held.or(at_rest),
                     _ => at_rest,
                 };

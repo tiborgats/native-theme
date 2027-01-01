@@ -1934,8 +1934,11 @@ context's `with_*` methods before it resolves.
   (see [Helper widgets](#helper-widgets)).
 - **`reduced_transparency` and `contrast`** have no receiver in iced's theme:
   the resolve takes the theme's own colours for a raised contrast where they
-  are stated, and the application reads `reduced_transparency` where it draws
-  translucent surfaces.
+  are stated. The macOS presets give their panels and the title bar a
+  translucent look only where the context's `backdrop_blur` is on, which an
+  application sets that itself blurs what lies behind them, and
+  `reduced_transparency` is off; one that draws translucent surfaces of its
+  own reads `reduced_transparency` for these.
 
 **Keyboard focus.** iced's text input and text editor draw a focused border
 and no ring. Wrap a field in `focus_ring(&resolved, corner_radius, field)` to
