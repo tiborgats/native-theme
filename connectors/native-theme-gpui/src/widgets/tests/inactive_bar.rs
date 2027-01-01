@@ -34,6 +34,84 @@ fn a_tiled_windows_own_line_is_named() {
     }
 }
 
+/// A child that grows, one as high as the bar and one with its two parts at
+/// its ends are laid out in the bar's row the same where the theme states an
+/// opacity for an inactive window's content and where it states none, in an
+/// active window and in an inactive one, and the growing one is drawn at 0.5
+/// in the last. With a box round each child in the row the growing one is 30
+/// wide, as its content, and the high one as its content.
+#[gpui::test]
+fn a_bars_children_are_laid_out_as_without_an_opacity(cx: &mut TestAppContext) {
+    const GROWN: &str = "inactive-grown";
+    const HIGH: &str = "inactive-high";
+    const SPREAD: &str = "inactive-spread";
+    const LAST: &str = "inactive-last";
+    fn held(name: &'static str) -> gpui::Div {
+        div()
+            .debug_selector(move || name.into())
+            .bg(gpui::red())
+            .child(div().w(px(30.)).h(px(10.)))
+    }
+    const CASES: [(bool, [&str; 2]); 4] = [
+        (false, [GROWN, HIGH]),
+        (true, [GROWN, HIGH]),
+        (false, [SPREAD, LAST]),
+        (true, [SPREAD, LAST]),
+    ];
+    for (titled, names) in CASES {
+        let mut want = None;
+        for stated in [None, Some(0.5)] {
+            let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+            r.window.inactive_content_opacity = stated;
+            let cx = window_with_preset_resolved(
+                cx,
+                &r,
+                Box::new(move |_, _| {
+                    let bar = if titled {
+                        TitleBar::new().title("Title")
+                    } else {
+                        TitleBar::new()
+                    };
+                    let spread = || {
+                        div()
+                            .debug_selector(|| SPREAD.into())
+                            .flex()
+                            .w_full()
+                            .justify_between()
+                            .child(div().size(px(10.)))
+                            .child(held(LAST))
+                    };
+                    let bar = if names == [SPREAD, LAST] {
+                        bar.child(spread())
+                    } else {
+                        bar.child(held(GROWN).flex_1()).child(held(HIGH).h_full())
+                    };
+                    div().w(px(640.)).child(bar).into_any_element()
+                }),
+            );
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            redraw(cx);
+            for active in [true, false] {
+                if !active {
+                    cx.deactivate_window();
+                    cx.run_until_parked();
+                    redraw(cx);
+                }
+                let got = names.map(|name| bounds(cx, name));
+                let want = *want.get_or_insert(got);
+                let case = format!("{names:?}, titled {titled}, {stated:?}, active {active}");
+                assert_eq!(got, want, "{case}");
+                if names.contains(&GROWN) && !titled {
+                    assert!(got[0].size.width > px(300.), "{case}: {got:?}");
+                    let opacity = stated.filter(|_| !active).or(Some(1.0));
+                    assert_eq!(ink(cx, GROWN), opacity, "{case}");
+                }
+            }
+        }
+    }
+}
+
 /// The opacity of the red fill of `name`'s box.
 fn ink(cx: &mut VisualTestContext, name: &'static str) -> Option<f32> {
     let b = bounds(cx, name);
