@@ -87,8 +87,9 @@
 //! at `High` is `Normal`'s, except what GN-46's section I lists beyond these
 //! lines (inset lines on buttons and fields, other alphas), a known error
 //! for 0.8.4 (docs/todo.md). A query for anything else returns
-//! the part's base style. A maximized, full-screen or tiled window is square,
-//! with neither line nor shadow, its title bar the normal window's.
+//! the part's base style. A maximized or full-screen window is square, with
+//! neither line nor shadow, its title bar the normal window's, and a tiled
+//! one square with no shadow.
 //!
 //! A part's exclusive state group names only the flags that part has a rule
 //! for: a state without data of its own returns what the query returns
@@ -3745,25 +3746,25 @@ fn across(
     builder: RuleBuilder<PartStyle, PartProp>,
     thickness: f32,
 ) -> RuleBuilder<PartStyle, PartProp> {
-    across_on(builder, WidgetState::NONE, thickness)
+    across_on(builder, RuleSelector::on(WidgetState::NONE), thickness)
 }
 
-/// [`across`] in every state that holds `state`.
+/// [`across`] where `selector` holds.
 fn across_on(
     builder: RuleBuilder<PartStyle, PartProp>,
-    state: WidgetState,
+    selector: RuleSelector,
     thickness: f32,
 ) -> RuleBuilder<PartStyle, PartProp> {
     builder
         .rule(
-            RuleSelector::on(state).orientation(Orientation::Vertical),
+            selector.orientation(Orientation::Vertical),
             [
                 PartProp::MinSize([Some(thickness), None]),
                 PartProp::MaxSize([Some(thickness), None]),
             ],
         )
         .rule(
-            RuleSelector::on(state).orientation(Orientation::Horizontal),
+            selector.orientation(Orientation::Horizontal),
             [
                 PartProp::MinSize([None, Some(thickness)]),
                 PartProp::MaxSize([None, Some(thickness)]),
@@ -3786,11 +3787,13 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
     // An overlay bar is narrow until the pointer is on it, a classic one wide in every state.
     let widened = |builder, narrow: f32, wide: f32| {
         if overlay {
-            [WidgetState::HOVER, WidgetState::PRESSED]
-                .into_iter()
-                .fold(across(builder, narrow), |builder, state| {
-                    across_on(builder, state, wide)
-                })
+            [WidgetState::HOVER, WidgetState::PRESSED].into_iter().fold(
+                across(builder, narrow),
+                |builder, state| {
+                    let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
+                    across_on(builder, enabled, wide)
+                },
+            )
         } else {
             across(builder, wide)
         }
@@ -3907,8 +3910,8 @@ fn window_title(
 /// `window.background_color` is `defaults.background_color` where unstated)
 /// with a faint line inside its edge, the large corners
 /// (`resolve_border_inheritance`) and its shadows, an inactive window's its
-/// own; maximized, full screen or tiled, square with neither line nor shadow,
-/// the title bar kept; the title bar in the window's background with no
+/// own; maximized or full screen, square with neither line nor shadow, the
+/// title bar kept, and tiled, square with no shadow; the title bar in the window's background with no
 /// outline, the active one in a palette's own colour where it states one;
 /// each caption button a circle in the window's text, translucent, its icon
 /// smaller; its `title` ([`window_title`]), centred. An inactive window's
@@ -3977,11 +3980,11 @@ fn window(
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         .rule(
-            RuleSelector::on(WidgetState::HOVER),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(header_text(BUTTON_HOVER_ALPHA))],
         )
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(header_text(BUTTON_PRESSED_ALPHA))],
         )
         .build();
@@ -4683,9 +4686,12 @@ fn tab(
             PartProp::MinSize([Some(TAB_CLOSE_BUTTON_SIZE); 2]),
             PartProp::MaxSize([Some(TAB_CLOSE_BUTTON_SIZE); 2]),
         ])
-        .rule(RuleSelector::on(WidgetState::HOVER), [fill(c.hover_layer)])
         .rule(
-            RuleSelector::on(WidgetState::PRESSED),
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [fill(c.hover_layer)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.active_layer)],
         )
         .build();
