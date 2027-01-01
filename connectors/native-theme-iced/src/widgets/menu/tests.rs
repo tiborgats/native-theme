@@ -5753,12 +5753,20 @@ fn context_window_of(
     r: &ResolvedTheme,
     entries: Vec<Entry<'static, (), iced::Renderer>>,
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    Ok(Window::new(context_element(r, entries)?, SIZE)?)
+}
+
+/// What [`context_window_of`] shows.
+fn context_element(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+) -> Mapped<El<'static>> {
     let titles = ['F', 'E', 'H'].map(|mark| MnemonicItem::new(Some(mark), true, true));
     let underlay = iced_widget::container(iced_widget::Space::new())
         .width(Length::Fill)
         .height(Length::Fill);
     let menu = context(r, underlay, entries, titles.to_vec())?.id(widget::Id::new("panel"));
-    Ok(Window::new(Element::from(menu), SIZE)?)
+    Ok(Element::from(menu))
 }
 
 /// The open context menu's rows' box and each entry, as laid out; `None`
@@ -5991,6 +5999,245 @@ fn a_context_menus_submenu_opens_and_closes_under_the_pointer() -> TestResult {
     Ok(())
 }
 
+/// Under a theme that states no time a left submenu stays (adwaita) the
+/// pointer on its way to a context menu's submenu crosses a row with a
+/// submenu of its own and the one it left stays, as `iced_aw`'s
+/// `SafeTriangle` keeps a bar's; straight down on that row it is not on its
+/// way, and that row's submenu opens, and on a row with none it closes.
+/// Without the triangle the row crossed opens its submenu in place of the
+/// one the pointer goes to.
+#[test]
+fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        (r.timings.menu_hover_open_ms, r.timings.menu_hover_close_ms),
+        (None, None)
+    );
+    let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    let four = ["1", "2", "3", "4"].map(row).into();
+    let entries = vec![
+        Entry::new(&r, "Recent documents").submenu(four),
+        Entry::new(&r, "Old").submenu(vec![row("1")]),
+        row("Copy"),
+    ];
+    let mut window = context_window_of(&r, entries)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let &[recent, old, copy] = rows.as_slice() else {
+        return Err("not three rows".into());
+    };
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let start = iced_core::time::Instant::now();
+    // The pointer moved to `point`: how many rows the open submenu has.
+    let go = |window: &mut Window<'_>, point: Point| {
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+        let _ = send(window, moved, at(point));
+        let _ = context_frame(window, start, 0, point);
+        context_menus(window).get(1).map(|(_, rows)| rows.len())
+    };
+    let from = Point::new(recent.x + 10.0, recent.center_y());
+    assert_eq!(go(&mut window, from), Some(4), "Recent's");
+    let menus = context_menus(&mut window);
+    let (_, rows) = menus.get(1).ok_or("no submenu")?;
+    let to = rows.last().ok_or("no row")?.center();
+    let part = (old.center_y() - from.y) / (to.y - from.y);
+    let crossed = Point::new(from.x + (to.x - from.x) * part, old.center_y());
+    assert!(old.contains(crossed), "{crossed:?} on {old:?}");
+    assert_eq!(go(&mut window, crossed), Some(4), "on its way over Old");
+    assert_eq!(go(&mut window, to), Some(4), "in Recent's submenu");
+    assert_eq!(go(&mut window, from), Some(4), "back on Recent");
+    let below = |row: Rectangle| Point::new(from.x, row.center_y());
+    assert_eq!(go(&mut window, below(old)), Some(1), "straight down on Old");
+    assert_eq!(go(&mut window, below(copy)), None, "on Copy");
+    Ok(())
+}
+
+/// A finger's tap on a row that publishes closes the menus as a click does:
+/// in a context menu, in a submenu a tap opened, and in a bar's menu.
+/// Without it the row published and the menus stayed.
+#[test]
+fn a_tap_on_a_row_closes_the_menus() -> TestResult {
+    let tap = |window: &mut Window<'_>, position: Point| -> usize {
+        let id = touch::Finger(0);
+        [
+            touch::Event::FingerPressed { id, position },
+            touch::Event::FingerLifted { id, position },
+        ]
+        .map(|event| send_told(window, Event::Touch(event), at(position)).1)
+        .iter()
+        .sum()
+    };
+    let r = kde();
+    let (mut window, [_, copy]) = context_with_submenus(&r)?;
+    assert_eq!(tap(&mut window, copy.center()), 1, "Copy's message");
+    assert!(context_menus(&mut window).is_empty(), "closed by Copy");
+
+    let (mut window, [recent, _]) = context_with_submenus(&r)?;
+    assert_eq!(tap(&mut window, recent.center()), 0, "a tap on Recent");
+    let _ = shot(&mut window, at(recent.center()));
+    let menus = context_menus(&mut window);
+    let (_, rows) = menus.get(1).ok_or("Recent's submenu is not open")?;
+    let one = *rows.first().ok_or("no row")?;
+    assert_eq!(tap(&mut window, one.center()), 1, "One's message");
+    assert!(context_menus(&mut window).is_empty(), "closed by One");
+
+    let (mut window, _, menu) = opened(&r)?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let quit = *menu.rows.get(3).ok_or("no row")?;
+    assert_eq!(tap(&mut window, quit.center()), 1, "Quit's message");
+    assert!(open(&mut window).is_empty(), "the bar's closed by Quit");
+    Ok(())
+}
+
+/// A key a context menu takes ends the pointer's waits: moved again long
+/// after, the pointer off an open submenu's row waits the whole 300 ms
+/// before the submenu closes, and on a submenu's row the whole 150 before
+/// it opens. Kept over the key, both were over at the first redraw.
+#[test]
+fn a_key_ends_the_pointers_waits_in_a_context_menu() -> TestResult {
+    let r = kde();
+    let unmarked = || letter("x", iced_core::keyboard::Modifiers::empty());
+    for leaving in [true, false] {
+        let (mut window, [recent, copy]) = context_with_submenus(&r)?;
+        let start = iced_core::time::Instant::now();
+        let go = |window: &mut Window<'_>, point: Point| {
+            let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+            let _ = send(window, moved, at(point));
+        };
+        let on = recent.center();
+        go(&mut window, on);
+        assert_eq!(context_frame(&mut window, start, 0, on), 1);
+        let (point, frames) = if leaving {
+            let off = copy.center();
+            assert_eq!(context_frame(&mut window, start, 150, on), 2, "opened");
+            go(&mut window, off);
+            assert_eq!(context_frame(&mut window, start, 160, off), 2, "left");
+            (off, [(5000, 2), (5290, 2), (5300, 1)])
+        } else {
+            (on, [(5000, 1), (5140, 1), (5150, 2)])
+        };
+        let (taken, told) = send_told(&mut window, unmarked(), at(point));
+        assert!(taken && told == 0, "a letter no row marks");
+        go(&mut window, point);
+        for (after, menus) in frames {
+            assert_eq!(
+                context_frame(&mut window, start, after, point),
+                menus,
+                "leaving {leaving}, at {after} ms"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The context menu of `entries` opened at `place` and drawn, and the
+/// middle of its second row.
+fn context_drawn(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+    place: Point,
+) -> Result<(Window<'static>, Point), Box<dyn std::error::Error>> {
+    let mut window = context_window_of(r, entries)?;
+    right_click(&mut window, place);
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let second = rows.get(1).ok_or("no second row")?.center();
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    Ok((window, second))
+}
+
+/// A view that takes the first row away while a context menu is open puts
+/// another row in the place of each: the submenu open from the second closes
+/// instead of showing the next one's, the keys' current row is none, so that
+/// Return triggers nothing, and the wait of the row the pointer rested on
+/// starts anew on the one under it now. A view of the same rows keeps the
+/// submenu, and so does one that renames its row but not the row's id.
+#[test]
+fn another_row_in_its_place_closes_a_context_menus_submenu() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let publishes = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    let opens = |label: &str| Entry::new(&r, label).submenu(vec![publishes("one")]);
+    let place = Point::new(100.0, 80.0);
+    let named = |label: &str| opens(label).id(widget::Id::new("recent"));
+    let changes = [
+        (opens("Recent"), vec![opens("Recent"), opens("Share")], 1),
+        (opens("Recent"), vec![publishes("Undo"), opens("Recent")], 2),
+        (named("Recent"), vec![publishes("Undo"), named("Files")], 2),
+        (named("Recent"), vec![publishes("Undo"), opens("Recent")], 1),
+    ];
+    for (index, (opener, rows, menus)) in changes.into_iter().enumerate() {
+        let (mut window, row) = context_drawn(&r, vec![publishes("Undo"), opener], place)?;
+        assert_eq!(click(&mut window, row), 0);
+        assert_eq!(context_menus(&mut window).len(), 2, "change {index}: open");
+        window.rebuild(context_element(&r, rows)?);
+        assert_eq!(context_menus(&mut window).len(), menus, "change {index}");
+    }
+
+    let before = || vec![publishes("Undo"), publishes("Copy"), publishes("Paste")];
+    for (taken, told) in [(true, 0), (false, 1)] {
+        let (mut window, _) = context_drawn(&r, before(), place)?;
+        for _ in 0..2 {
+            assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+        }
+        let rows = before().split_off(usize::from(taken));
+        window.rebuild(context_element(&r, rows)?);
+        let _ = shot(&mut window, at(place));
+        let published = key_at(&mut window, Named::Enter, place);
+        assert_eq!(published, told, "the first row taken: {taken}");
+    }
+
+    let before = || vec![publishes("Undo"), opens("Recent"), opens("Share")];
+    for (taken, menus) in [(true, 1), (false, 2)] {
+        let (mut window, row) = context_drawn(&r, before(), place)?;
+        let start = iced_core::time::Instant::now();
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: row });
+        let _ = send(&mut window, moved, at(row));
+        assert_eq!(context_frame(&mut window, start, 0, row), 1);
+        let rows = before().split_off(usize::from(taken));
+        window.rebuild(context_element(&r, rows)?);
+        let _ = shot(&mut window, at(row));
+        let open = context_frame(&mut window, start, 150, row);
+        assert_eq!(open, menus, "resting, the first row taken: {taken}");
+    }
+    Ok(())
+}
+
+/// The wheel turned over an open context menu, on whichever of its entries,
+/// reaches nothing under it, and off the menu it does. Without the menu's
+/// own pointer the area below took it over a submenu's row, a separator and
+/// a disabled row.
+#[test]
+fn a_context_menu_covers_what_lies_under_it() -> TestResult {
+    let r = kde();
+    let entries = vec![
+        Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        separator(&r),
+        Entry::new(&r, "Gone"),
+        Entry::new(&r, "Copy").on_press_maybe(Some(())),
+    ];
+    let space = iced_widget::Space::new()
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let underlay = iced_widget::mouse_area(space).on_scroll(|_| ());
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+    });
+    assert_eq!(rows.len(), 4);
+    for (index, row) in rows.iter().enumerate() {
+        let (_, told) = send_told(&mut window, wheel.clone(), at(row.center()));
+        assert_eq!(told, 0, "over entry {index}");
+    }
+    let (_, told) = send_told(&mut window, wheel, at(Point::new(20.0, 20.0)));
+    assert_eq!(told, 1, "off the menu");
+    assert!(context_open(&mut window).is_some(), "open still");
+    Ok(())
+}
+
 /// A press on a context menu's submenu row opens the submenu at once, the
 /// release keeping it, and one on a row of a submenu, however deep,
 /// publishes once and closes every menu; a press outside them closes them
@@ -6083,6 +6330,51 @@ fn a_context_menus_submenu_is_kept_in_the_window() -> TestResult {
     look.rtl = true;
     assert_eq!(place(&look, at_right), Point::new(134.0, 50.0));
     assert_eq!(place(&look, at_left), Point::new(116.0, 50.0));
+    Ok(())
+}
+
+/// The open menu's submenu stands where [`branch_place`] puts it, over the
+/// menu by kde-breeze's 4: right of the row left to right, left of it right
+/// to left, on the other side at the window's edge, and moved up at its
+/// foot; a click on its first row there triggers it. A submenu laid at one
+/// place in every window misses three of the sides.
+#[test]
+fn a_context_menus_submenu_opens_on_the_side_with_room() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let (right, foot) = (SIZE.width - 5.0, SIZE.height - 5.0);
+    for (r, pointer, rightward) in [
+        (kde(), (100.0, 80.0), true),
+        (kde(), (right, 80.0), false),
+        (kde(), (100.0, foot), true),
+        (rtl.clone(), (300.0, 80.0), false),
+        (rtl, (5.0, 80.0), true),
+    ] {
+        let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+        let four = ["1", "2", "3", "4"].map(row).into();
+        let entries = vec![row("Copy"), Entry::new(&r, "Recent").submenu(four)];
+        let (mut window, recent) = context_drawn(&r, entries, Point::from(pointer))?;
+        assert_eq!(click(&mut window, recent), 0, "{pointer:?}");
+        let _ = shot(&mut window, at(recent));
+        let menus = context_menus(&mut window);
+        let [(menu, rows), (submenu, first)] = menus.as_slice() else {
+            return Err(format!("{pointer:?}: no submenu").into());
+        };
+        let x = if rightward {
+            menu.x + menu.width - 4.0
+        } else {
+            menu.x + 4.0 - submenu.width
+        };
+        let level = rows.get(1).ok_or("no second row")?.y;
+        let y = level.min(SIZE.height - submenu.height);
+        assert_eq!(y < level, pointer.1 == foot, "{pointer:?}: moved up");
+        assert!(
+            (submenu.x - x).abs() < 0.01 && (submenu.y - y).abs() < 0.01,
+            "{pointer:?}: {submenu:?} of {menu:?}, not at ({x}, {y})"
+        );
+        let one = first.first().ok_or("no row")?.center();
+        assert_eq!(click(&mut window, one), 1, "{pointer:?}: its first row");
+    }
     Ok(())
 }
 

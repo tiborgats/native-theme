@@ -48,7 +48,7 @@ const ICED_HIDDEN: Duration = Duration::from_millis(750);
 /// down to one, its width the nearest count of them, one at least (K804: 1
 /// device pixel at 1, 2 at 2). iced reports the caret at a fraction of a
 /// pixel, which would spread it over two columns.
-fn on_device_columns(stem: Rectangle) -> Rectangle {
+pub(super) fn on_device_columns(stem: Rectangle) -> Rectangle {
     let scale = crate::scale::current();
     Rectangle {
         x: (stem.x * scale).floor() / scale,
