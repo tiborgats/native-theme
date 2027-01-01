@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, Element, ElementId, Entity,
-    FocusHandle, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, ScrollEvent,
-    SharedString, StatefulInteractiveElement, Styled as _, Subscription, Task, WeakEntity,
-    WeakFocusHandle, Window, canvas, deferred, div,
+    FocusHandle, GlobalElementId, InspectorElementId, InteractiveElement as _, IntoElement,
+    LayoutId, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point,
+    Render, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement, Styled as _,
+    Subscription, Task, WeakEntity, WeakFocusHandle, Window, canvas, deferred, div,
 };
 use gpui_base::{TooltipDefaults, TooltipOverlay, TooltipPositioner, TooltipRequest};
 use native_theme::{TooltipDismissal, TooltipReshowFrom};
@@ -59,7 +59,13 @@ impl Gone {
 /// Where a control is, held by the window for as long as it draws the
 /// control: letting go of it tells the host.
 struct Place {
-    bounds: Cell<Bounds<Pixels>>,
+    /// Of the recorder as it was drawn last. GPUI Fast moves the content of a
+    /// scrolled area without drawing it again (`fast/layers`) and tells where
+    /// a part of it stands through a scroll handle alone.
+    at: RefCell<ScrollHandle>,
+    /// Where it was drawn last: another place tells the host, as the `Root`
+    /// is not drawn with it on GPUI Fast.
+    drawn: Cell<Bounds<Pixels>>,
     /// Never focused: its place in the focus tree, right inside the control,
     /// tells whether the focused element is the control.
     probe: FocusHandle,
@@ -84,16 +90,33 @@ struct Trigger {
 impl Trigger {
     /// Where the control is; `None` once the window draws it no longer.
     fn bounds(&self) -> Option<Bounds<Pixels>> {
-        self.place.upgrade().map(|place| place.bounds.get())
+        self.place.upgrade().map(|place| place.at.borrow().bounds())
     }
 
     /// Whether `other`'s control lies inside this one: its path goes through
-    /// this one's, which ends with the recorder's own name.
+    /// this one's, which ends with the recorder's own two names.
     fn holds(&self, other: &Self) -> bool {
-        self.id
-            .split_last()
-            .is_some_and(|(_, control)| other.id.starts_with(control))
+        let control = self.id.len().checked_sub(2);
+        control
+            .and_then(|names| self.id.get(..names))
+            .is_some_and(|control| other.id.starts_with(control))
     }
+}
+
+/// How far a control may move and keep its tooltip: WinUI's half a pixel
+/// (windows-rows.md W-125), and no rounding of a place drawn again is as much.
+const STILL: Pixels = gpui::px(0.5);
+
+/// Whether a control now at `now` still stands where it was, `at`.
+fn still(now: Bounds<Pixels>, at: Bounds<Pixels>) -> bool {
+    [
+        (now.origin.x, at.origin.x),
+        (now.origin.y, at.origin.y),
+        (now.size.width, at.size.width),
+        (now.size.height, at.size.height),
+    ]
+    .into_iter()
+    .all(|(now, at)| (now - at).abs() <= STILL)
 }
 
 /// A tooltip that stands, and where its control was as it was shown.
@@ -194,13 +217,18 @@ pub(crate) struct Tips {
     /// as long ([`hold`](Self::hold)), and where it is: it shows no tooltip
     /// until the pointer has left it.
     pressed: Option<(GlobalElementId, Bounds<Pixels>)>,
+    /// Under [`TooltipDismissal::WinUiToolTip`], the controls whose tooltip a
+    /// press, a scroll or the loss of the focus closed: until the pointer has
+    /// left them the control round them is the innermost (W-126).
+    forgotten: Vec<Trigger>,
     /// Whether the window went inactive and has not come back since.
     inactive: bool,
     /// Under [`TooltipDismissal::QToolTip`], where the pointer was as the
     /// window went inactive or came back, or as a key cancelled a tooltip
     /// still to come: none comes until it has moved from there in the active
     /// window (K974, K1063, K1284). Under [`TooltipDismissal::GtkTooltip`],
-    /// where it was as a press, a key or the wheel closed one (GN-92.20).
+    /// where it was as a press, a key or the wheel closed one (GN-92.20), and
+    /// under [`TooltipDismissal::WinUiToolTip`] as a control was forgotten.
     unmoved: Option<Point<Pixels>>,
     shown: Option<Standing>,
     /// When a tooltip was shown last, or closed where the theme counts from
@@ -256,6 +284,7 @@ impl Tips {
             over: Vec::new(),
             on: None,
             pressed: None,
+            forgotten: Vec::new(),
             inactive: false,
             unmoved: None,
             shown: None,
@@ -303,10 +332,16 @@ impl Tips {
         cx.defer_in(window, Self::follow);
     }
 
+    /// The innermost control the pointer is on, those forgotten aside.
+    fn innermost(&self) -> Option<&Trigger> {
+        let forgotten = |over: &Trigger| self.forgotten.iter().any(|gone| gone.id == over.id);
+        self.over.iter().rev().find(|over| !forgotten(over))
+    }
+
     /// Goes to the innermost control the pointer is on, once every control
     /// has heard where the pointer is.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let innermost = self.over.last().cloned();
+        let innermost = self.innermost().cloned();
         let on = innermost.as_ref().map(|trigger| trigger.id.clone());
         if self.on == on {
             return;
@@ -448,12 +483,28 @@ impl Tips {
     /// pointer has left it.
     fn hold(&mut self) {
         let on = self
-            .over
-            .last()
+            .innermost()
             .and_then(|over| Some((over.id.clone(), over.bounds()?)));
         if on.is_some() {
             self.pressed = on;
         }
+    }
+
+    /// As [`dismiss`](Self::dismiss) without ending the shorter delay, and
+    /// WinUI's service has forgotten `control`: none comes on it before the
+    /// pointer, now `at`, has left it, and from the pointer's next move on
+    /// the control round it is the one the pointer is on (W-126).
+    fn forget(&mut self, control: Option<Trigger>, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(control) = control {
+            self.forgotten.push(control);
+            self.unmoved = Some(at);
+        }
+        self.dismiss(false, cx);
+    }
+
+    /// The control the shown tooltip is of.
+    fn shown_of(&self) -> Option<Trigger> {
+        self.shown.as_ref().map(|shown| shown.trigger.clone())
     }
 
     /// `key`, a modifier alone too, which gpui tells at its release.
@@ -510,14 +561,16 @@ impl Tips {
     /// The window went inactive or came back.
     fn turned(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.inactive = !window.is_window_active();
+        // What is pressed or let go in another window is not told here.
+        self.held = Modifiers::default();
+        self.modifier = false;
         match dismissal(cx) {
             // GN-92.21
             Some(TooltipDismissal::GtkTooltip) => {}
             // The focus leaves its control with the window's (W-125).
             Some(TooltipDismissal::WinUiToolTip) => {
                 if self.inactive && self.on_focused(self.focus.as_ref(), window) {
-                    self.hold();
-                    self.dismiss(false, cx);
+                    self.forget(self.shown_of(), window.mouse_position(), cx);
                 }
             }
             Some(TooltipDismissal::QToolTip) => {
@@ -541,27 +594,35 @@ impl Tips {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        match dismissal(cx) {
+        let rule = dismissal(cx);
+        match rule {
             Some(TooltipDismissal::GtkTooltip) => {}
             Some(TooltipDismissal::WinUiToolTip) => {
                 if self.on_focused(left, window) {
-                    self.hold();
-                    cx.defer_in(window, |tips, _, cx| tips.dismiss(false, cx));
+                    let control = self.shown_of();
+                    cx.defer_in(window, |tips, window, cx| {
+                        tips.forget(control, window.mouse_position(), cx);
+                    });
                 }
             }
-            _ => cx.defer_in(window, |tips, _, cx| tips.dismiss(true, cx)),
+            _ => cx.defer_in(window, move |tips, _, cx| {
+                tips.dismiss(rule == Some(TooltipDismissal::QToolTip), cx);
+            }),
         }
     }
 
     /// Takes away the tooltip of a control that moved from where it was, or
     /// that the window no longer draws.
     fn check_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .shown
-            .as_ref()
-            .is_some_and(|shown| shown.trigger.bounds() != Some(shown.at))
-        {
-            self.take_down(true, cx);
+        if let Some(shown) = &self.shown {
+            let now = shown.trigger.bounds();
+            if !now.is_some_and(|now| still(now, shown.at)) {
+                if now.is_some() && dismissal(cx) == Some(TooltipDismissal::WinUiToolTip) {
+                    self.forget(self.shown_of(), window.mouse_position(), cx);
+                } else {
+                    self.take_down(true, cx);
+                }
+            }
         }
         self.over.retain(|over| over.bounds().is_some());
         self.follow(window, cx);
@@ -570,6 +631,11 @@ impl Tips {
     /// The pointer came to `at`.
     fn moved(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.pressed.take_if(|(_, control)| !control.contains(&at));
+        self.forgotten.retain(|control| {
+            control
+                .bounds()
+                .is_some_and(|control| control.contains(&at))
+        });
         let asleep = self.inactive && dismissal(cx) == Some(TooltipDismissal::QToolTip);
         if !asleep && self.unmoved.take_if(|rest| *rest != at).is_some() {
             self.on = None;
@@ -580,11 +646,18 @@ impl Tips {
     /// The wheel, turned with the pointer `at`. Under `QToolTip` one turned
     /// over a control while the window is, or has just been, inactive keeps
     /// its tooltip away as a press does. WinUI's closes alone where its
-    /// control moves, which [`check_place`](Self::check_place) sees.
-    fn wheeled(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+    /// control moves, which [`check_place`](Self::check_place) sees: after
+    /// each frame that draws the `Root`, so it is told to be in the next.
+    fn wheeled(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
         match dismissal(cx) {
             Some(TooltipDismissal::GtkTooltip) => self.start_anew(at, cx),
-            Some(TooltipDismissal::WinUiToolTip) => {}
+            Some(TooltipDismissal::WinUiToolTip) => {
+                if self.shown.is_some()
+                    && let Some(root) = window.root::<gpui_base::Root>().flatten()
+                {
+                    root.update(cx, |_, cx| cx.notify());
+                }
+            }
             Some(TooltipDismissal::QToolTip) => {
                 if self.unmoved.is_some() {
                     self.hold();
@@ -600,8 +673,13 @@ impl Tips {
         let rule = dismissal(cx);
         match rule {
             Some(TooltipDismissal::GtkTooltip) => self.start_anew(at, cx),
-            // The left button's alone takes the pointer for its control (W-125).
-            Some(TooltipDismissal::WinUiToolTip) if button != MouseButton::Left => {}
+            // The left button's alone takes the pointer for its control (W-125),
+            // and there is none to forget before the next move.
+            Some(TooltipDismissal::WinUiToolTip) => {
+                if button == MouseButton::Left && self.unmoved.is_none() {
+                    self.forget(self.innermost().cloned(), at, cx);
+                }
+            }
             _ => {
                 self.hold();
                 self.dismiss(rule == Some(TooltipDismissal::QToolTip), cx);
@@ -688,11 +766,11 @@ impl Element for Heard {
                 });
             }
         });
-        window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Capture
                 && let Some(tips) = turned.upgrade()
             {
-                tips.update(cx, |tips, cx| tips.wheeled(event.position, cx));
+                tips.update(cx, |tips, cx| tips.wheeled(event.position, window, cx));
             }
         });
         self.surface.paint(window, cx);
@@ -784,7 +862,7 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 ///
 /// * nothing stated: a press, a key, the wheel or a change of focus or of
 ///   window, and none comes on the same control before the pointer has left
-///   it. A change of focus or of window ends the shorter delay;
+///   it. A change of window ends the shorter delay;
 /// * `QToolTip` (kde-breeze): the same but a key, which leaves a shown one.
 ///   Each ends the shorter delay. None comes in an inactive window, and after
 ///   one was inactive, or a key was pressed before the tooltip came, none
@@ -794,7 +872,8 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// * `WinUiToolTip` (windows-11): the left button's press, Ctrl alone at its
 ///   release, and the focus leaving its control, with the window's too; none
 ///   comes before the pointer has left the control. The wheel closes it only
-///   where the control moves.
+///   where the control moves. After each but Ctrl the pointer's next move
+///   starts the wait for the tooltip of a control round this one.
 ///
 /// That needs a `gpui_component::Root` opened after the first
 /// [`apply`](crate::apply), as the theme's dialogs do
@@ -836,18 +915,24 @@ where
     let tips = tips.downgrade();
     let drawn: Rc<RefCell<Option<Trigger>>> = Rc::default();
     let seen = drawn.clone();
+    let at = ScrollHandle::new();
+    let tracked = at.clone();
     let recorder = canvas(
         move |bounds, window, cx| {
-            let id = window.with_global_id("native-tooltip-trigger".into(), |id, _| id.clone());
+            let id = window.with_global_id("place".into(), |id, _| id.clone());
             let (place, probe) = window.with_element_state(&id, |held: Option<Rc<Place>>, _| {
                 let held = held.unwrap_or_else(|| {
                     Rc::new(Place {
-                        bounds: Cell::new(bounds),
+                        at: RefCell::new(at.clone()),
+                        drawn: Cell::new(bounds),
                         probe: cx.focus_handle(),
                         gone,
                     })
                 });
-                held.bounds.set(bounds);
+                held.at.replace(at);
+                if !still(bounds, held.drawn.replace(bounds)) {
+                    held.gone.tell();
+                }
                 ((Rc::downgrade(&held), held.probe.clone()), held)
             });
             window.set_focus_handle(&probe, cx);
@@ -855,10 +940,16 @@ where
         },
         |_, (), _, _| {},
     )
-    .absolute()
-    .top_0()
-    .left_0()
     .size_full();
+    // GPUI Fast tells the place of an element with children alone.
+    let recorder = div()
+        .id("native-tooltip-trigger")
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .track_scroll(&tracked)
+        .child(recorder);
     element
         .child(recorder)
         // A key moves no pointer: by gpui's own mode the control is left at
