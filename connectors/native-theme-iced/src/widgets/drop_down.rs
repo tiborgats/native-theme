@@ -24,7 +24,7 @@ use super::appear::{Appear, Comings, overlay_index};
 use super::baseline::{Baseline, line_top};
 use super::button::Icon;
 use super::mark::{MarkPaint, Turn, Written};
-use super::row::{Label, RowLook, menu_row_height, paint_row};
+use super::row::{Label, RowLook, inside, menu_row_height, off_the_line, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
@@ -753,6 +753,23 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         rtl: r.context.direction == Direction::Rtl,
         popup_placement: r.layout.popup_placement,
     })
+}
+
+impl ListLook {
+    /// How far the rows stand in from the panel laid out now:
+    /// [`Self::padding`], off a line narrower than a pixel
+    /// ([`off_the_line`]).
+    pub(crate) fn inset(&self) -> Padding {
+        let pad = self.padding;
+        let sides = [pad.top, pad.right, pad.bottom, pad.left];
+        let [top, right, bottom, left] = off_the_line(sides, [self.line; 4]);
+        Padding {
+            top,
+            right,
+            bottom,
+            left,
+        }
+    }
 }
 
 impl DropDownLook {
@@ -1905,7 +1922,7 @@ where
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         self.window.set(bounds);
-        let pad = self.look.padding;
+        let pad = self.look.inset();
         let row_pad = self.text_padding;
         let [top, right, bottom, left] = self.look.room;
         let room = Rectangle {
@@ -1944,13 +1961,8 @@ where
             vec![area.move_to(Point::new(pad.left, pad.top))],
         )
         .move_to(panel.position());
-        let line = self.look.line;
-        self.frame.set(Rectangle {
-            x: panel.x + line,
-            y: panel.y + line,
-            width: (panel.width - 2.0 * line).max(0.0),
-            height: (panel.height - 2.0 * line).max(0.0),
-        });
+        let lines = [self.look.line; 4];
+        self.frame.set(inside(panel, off_the_line(lines, lines)));
         if *self.reveal {
             *self.reveal = false;
             self.reveal(Layout::new(&node), renderer);
