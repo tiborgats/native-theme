@@ -24,7 +24,8 @@ impl Width {
     /// The track's and the handle's widths `r` states for a bar along
     /// `axis`, the track's in the state `track` and the handle's in
     /// `thumb`: their least sizes across it, gpui-base's own where
-    /// unstated, each by its part's `transition`.
+    /// unstated, each by its part's `transition`, at once where the part
+    /// states fades ([`Motion::of_part`]).
     pub(super) fn of(
         r: &ResolvedTheme,
         axis: Axis,
@@ -40,7 +41,7 @@ impl Width {
             };
             Ok(Self {
                 to: finite(length(across.unwrap_or(upstream)), home)?,
-                motion: Motion::drawn(part.transition),
+                motion: Motion::of_part(&part).flatten(),
             })
         };
         Ok([
@@ -135,7 +136,9 @@ impl Glide {
 mod tests {
     use std::time::Duration;
 
-    use native_theme::{Timing, Transition};
+    use native_theme::{
+        PartPatch, Preset, ScrollbarRule, Theme, ThemeContext, ThemePatch, Timing, Transition,
+    };
 
     use super::*;
 
@@ -165,6 +168,25 @@ mod tests {
         assert_eq!(glide.sample(width(11., 200), after(100)), (px(17.), true));
         assert_eq!(glide.sample(width(11., 200), after(200)), (px(14.), true));
         assert_eq!(glide.sample(width(11., 200), after(300)), (px(11.), false));
+    }
+
+    /// A groove whose part states fades is at its width at once: where a
+    /// theme states them, `transition` is not read. It glided by it.
+    #[test]
+    fn a_part_that_states_fades_does_not_glide() {
+        let glides = |track: PartPatch| {
+            let track = track.transition(Some(Transition {
+                duration_ms: 200,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            }));
+            let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
+            let none = WidgetState::NONE;
+            Width::of(&r, Axis::Vertical, none, none).map(|[track, _]| track.motion.is_some())
+        };
+        assert_eq!(glides(PartPatch::new()).ok(), Some(true));
+        assert_eq!(glides(PartPatch::new().fades(None)).ok(), Some(false));
     }
 
     /// Without a stated motion, and with one taken off for less motion, the
