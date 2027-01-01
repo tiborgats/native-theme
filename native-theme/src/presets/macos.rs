@@ -5808,13 +5808,12 @@ fn indicator(
             // measured/macos-rows.md MAC-60.10)
             PartProp::Transition(Some(AT_ONCE)),
         ])
-        .rule(
-            if g.checked_shadow_unfitted {
+        .base((!g.checked_shadow_unfitted).then(|| shadows(c.checkbox_shadow)))
+        .rules(
+            g.checked_shadow_unfitted.then(|| {
                 RuleSelector::on(WidgetState::NONE)
                     .except(WidgetState::CHECKED | WidgetState::INDETERMINATE)
-            } else {
-                RuleSelector::on(WidgetState::NONE)
-            },
+            }),
             [shadows(c.checkbox_shadow)],
         )
         .rules(
@@ -7013,9 +7012,11 @@ fn menu(
             )),
             PartProp::MinSize([None, Some(g.menu_row_height)]),
             PartProp::MaxSize([None, Some(g.menu_row_height)]),
-            // `menu.item.stroke`: the highlight is its fill alone (measured,
-            // measured/macos-rows.md MENUS-3.1)
+            // `menu.item`, fill, stroke, shadows: at rest the panel shows; the highlight is its fill
+            // alone (measured, measured/macos-rows.md MENUS-3.1)
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),

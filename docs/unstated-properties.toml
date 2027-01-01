@@ -408,16 +408,6 @@ reason = "posted clicks never counted as a double click, at any distance"
 
 [[reason]]
 presets = ["macos-*"]
-properties = [
-  "{switch.thumb,switch.track,menu.panel}.transition",
-  "{checkbox.check_reveal,menu.exit_transition,focus_ring.transition,popover.exit_transition}",
-  "dialog.{entrance_transition,exit_transition,entrance_distance}",
-]
-row = "measured/macos.md O8; macos.md E49"
-reason = "the durations are read, no curve was fitted, and a transition needs one"
-
-[[reason]]
-presets = ["macos-*"]
 properties = ["menu.section"]
 row = "macos.md E31"
 reason = "the model's section has a line to the item's end, which an AppKit heading has not"
@@ -559,12 +549,6 @@ row = "macos.md 31"
 reason = "the blink did not end while it was recorded, 26 s"
 
 [[reason]]
-presets = ["macos-*"]
-properties = ["menu.section_label.text"]
-row = "macos.md E31"
-reason = "a heading's size and weight were not read"
-
-[[reason]]
 presets = ["windows-11"]
 properties = ["timings.long_press_clicks", "timings.row_reveal_extra_ms"]
 row = "windows.md E42"
@@ -613,7 +597,6 @@ reason = "no row of this platform names it"
 presets = ["windows-11", "macos-*"]
 properties = [
   "button.even_label_box",
-  "caret.shown_in_read_only",
   "combo_box.max_rows",
   "dialog.title_close_gap",
   "input.{caret_typing,step_button}",
@@ -693,11 +676,6 @@ properties = [
 question = "a row gives the value and the preset does not state it: no transition (measured/gnome-rows.md GN-30, GN-73), false (GN-83.12), no inset (GN-58). Left unstated, a toolkit's own fade or rule stays"
 
 [[open]]
-presets = ["macos-*"]
-properties = ["layout.context_menu_dismissal", "segmented_control.segment.transition", "switch.show_state_glyphs"]
-question = "a row gives the value and the preset does not state it: the press that closes a menu is used up (measured/macos-rows.md F2I-7.1), the selection does not slide (MAC-33.3), the marks are off unless the setting is on (MAC-53.1)"
-
-[[open]]
 presets = ["windows-11"]
 properties = ["segmented_control.separator", "timings.double_click_distance_px"]
 question = "a row gives the value and the preset does not state it: no line stands between two segments (measured/windows-rows.md W-53), and the system's SM_CXDOUBLECLK is 4 (W-31), which the reader could ask for"
@@ -708,17 +686,17 @@ properties = ["*.*.centre_baseline"]
 question = "measured/windows-rows.md W-41 gives the baseline at 1.0791 of the size in a line of 1.3301, so 0.414 of the size below the middle: is a centred text of WinUI placed so, and is it to be stated?"
 
 [[open]]
-presets = ["adwaita", "macos-*"]
+presets = ["adwaita"]
 properties = ["*.*.centre_baseline"]
 question = "how far below the middle of its box a centred text's baseline stands, before rounding: no row reads it, and each toolkit then centres its own way"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "windows-11"]
 properties = ["*.*.line_gap"]
 question = "what the platform adds between two lines of one paragraph: the rows give one line's height (W-41 the line's own, `LineHeight` 0), none compares it with the pitch of several"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "windows-11"]
 properties = ["*.*.transition", "*.{check_reveal,dot_reveal,exit_transition,list_exit_transition,entrance_distance}"]
 question = "the part's own motion: GNOME's rows name the parts that have one (GN-30, GN-73) and the others are not said to have none; WinUI's brush transitions are in its public source (measured/windows.md O8) and not in a row; AppKit's are read for a few controls alone"
 
@@ -728,22 +706,22 @@ properties = ["{scrollbar.track,focus_ring}.transition", "focus_ring.transition"
 question = "kde-more.md K51 says that the focus ring comes at once, and K199 that the handle fades: is the track's fade none too? Then both are to be stated as none"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["*.*.{min_size,max_size}"]
 question = "has the platform a least or a greatest size here? Where its rows build the size from the content and the padding (kde-more.md K28: \"No fixed least height\"), that is the reason to write; where they give a size, it is to be stated"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["*.*.{padding,margin}"]
 question = "is the room none, or is it unread? A toolkit's own padding stands where it is unstated, so none has to be stated as 0"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["*.*.{stroke,corners,shadows,fill,focus}"]
 question = "has the part no line, no round corners, no shadow, no fill or no ring of its own on this platform? Then \"none\" (0 for corners) is to be stated, since a toolkit's own stays where it is unstated; else the value is to be read"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "windows-11"]
 properties = [
   "*.*.{color,opacity,rendering_mode,size,stroke_width}",
   "{button.icon,list.item_icon,sidebar.item_icon,combo_box.item_icon}",
@@ -763,7 +741,7 @@ properties = [
 question = "no row of kde.md or kde-more.md was found that says why KDE has none of these or takes them from another property: the calendar's box and days (K133, K242), a page list's heading, a chosen row's check, a dialog's buttons and texts (K66, K136), an arrow on a popover, a tab's close button (K168), the largest text, the pointer's theme, an arrow's strength, the font rendering the system's settings give"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "windows-11"]
 properties = [
   "{caret.shape,input.helper_text,text_area.helper_text,dialog.window_margin,separator.inset,separator.margin}",
   "colors.{error,info,success,warning}.standalone",
@@ -790,25 +768,6 @@ properties = [
   "typography.rendering.hinting",
 ]
 question = "named by another preset, and no row says why not here: the breadcrumb's bar (W-63), a drop-down's row (W-11), a slider's ticks, the line between tool buttons, WinUI's named durations (83, 167, 250 ms, which its rows use), the selection of a field without the focus, a font's size in whole pixels (W-41: fractional)"
-
-[[open]]
-presets = ["macos-*"]
-properties = [
-  "{breadcrumb.container,breadcrumb.item,combo_box.row_padding,combo_box.arrow_area_width,dialog.area_line,dialog.default_button}",
-  "{input.step_arrow,input.step_column,list.icon_size,list.icon_text_gap,list.item_focus,sidebar.item_focus,sidebar.icon_text_gap,sidebar.item_gap,sidebar.section_header}",
-  "{menu_bar.item,menu_bar.item_gap,menu_bar.item_label,progress_bar.short_fill,toolbar.separator,window.caption_icon,expander.content_indent}",
-  "tab.{close_button,close_icon,indicator,indicator_side,item_gap}",
-  "timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms,tooltip_reshow_ms,tooltip_reshow_delay_ms}",
-  "{caret.width,focus_ring.trigger,colors.tooltip,layout.cursor_theme,layout.cursor_size_px}",
-  "typography.{font_whole_pixels,mnemonic_delay_ms}",
-  "typography.rendering.{coverage,hinting}",
-]
-question = "named by another preset, and no entry says why not here, though rows speak of several: the path control (MAC-CTL-7.1), the stepper's column (MAC-CTL-5.3, MAC-57.11), the reveal of a row (MAC-48.1), the next tooltip after 327 to 339 ms (EVENTS-1.4) and its stay of at least 1022 ms (EVENTS-1.3), a submenu that closes (MENUS-6.1), the title bar's buttons without a glyph at rest (F2W-2.1), the menu bar, which the system draws"
-
-[[open]]
-presets = ["macos-monterey"]
-properties = ["{dialog.entrance_scale,marks.arrow,combo_box.edit_chevron}"]
-question = "macos-tahoe states both: a sheet of 15 only fades, which its entrance says already, and the shape of 15's arrows is not fitted (only the pop-up button's is)"
 
 # ---------------------------------------------------------------------------
 # What a preset states in part: under a state alone, on one side, in one
@@ -899,35 +858,374 @@ properties = [
 ]
 question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
 
-[[open]]
-presets = ["macos-monterey", "macos-tahoe"]
+# ---------------------------------------------------------------------------
+# macOS (0.8.4, unit A4)
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["caret.shown_in_read_only"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["{list,sidebar}.selects_at_press"]
+row = "kde-more.md K267, K278; measured/gnome-rows.md GN-89.8, GN-89.13; windows.md E40, E48"
+reason = "the preset's list.interaction and sidebar.interaction are this platform's own, and they say when a press selects: Qt's at the press, GNOME's and WinUI's at the release; macOS has no such model stated, so it states the field"
+
+[[reason]]
+presets = ["macos-*"]
 properties = [
-  "button.body.shadows.rest",
-  "checkbox.indicator.shadows.rest",
-  "combo_box.item.fill.rest",
-  "menu.shortcut.text.rest",
-  "radio.indicator.shadows.rest",
-  "scrollbar.thumb.fill.rest",
-  "segmented_control.segment.fill.rest",
-  "segmented_control.segment.shadows.rest",
-  "segmented_control.segment.stroke.rest",
-  "toolbar.button.stroke.rest",
+  "{button.body,combo_box.field,checkbox.indicator,radio.indicator,segmented_control.segment,tab.tab,slider.thumb,switch.track,text_area.field}.focus",
 ]
-question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
+row = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.4"
+reason = "the theme's focus_ring, drawn round each of these parts; one of the part's own would say the same again"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["card.container.focus"]
+row = "macos.md E19"
+reason = "a box is no control: nothing of it takes the focus"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{list,sidebar}.item_focus"]
+row = "measured/macos-rows.md MAC-30.3, F2F-4.1"
+reason = "no frame is drawn round the current row: the selection's colour shows the focus"
+
+[[reason]]
+presets = ["macos-*"]
+properties = [
+  "{checkbox,radio}.container.min_size.width",
+  "toolbar.button.min_size.width",
+  "card.container.min_size",
+  "breadcrumb.container.min_size.width",
+  "tab.tab.max_size",
+]
+row = "measured/macos-rows.md MAC-RDS-1.8, MAC-17.1, MAC-CTL-7.1; macos.md 82"
+reason = "as wide as its content and no wider: no least or greatest width of its own"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = [
+  "combo_box.field.min_size.width",
+  "tab.tab.min_size.width",
+  "progress_bar.track.min_size.width",
+]
+row = "macos.md 82, 94; measured/macos-rows.md MAC-57.8"
+reason = "as wide as its content or as the application makes it: no least width of its own"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["dialog.panel.min_size.height"]
+row = "measured/macos-rows.md F2D-1.1, F2D-1.2"
+reason = "its content gives the height; the width alone is fixed"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["dialog.panel.max_size"]
+row = "measured/macos-rows.md F2D-1.1, F2D-1.2"
+reason = "260 wide whatever the text, and as high as the text makes it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["dialog.window_margin"]
+row = "measured/macos-rows.md F2D-1.1, F2D-1.2"
+reason = "an alert is a window of its own, which the window behind it does not bound"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["dialog.area_line"]
+row = "measured/macos-rows.md F2D-1.1, F2D-2.1"
+reason = "nothing in an alert scrolls: it grows with its text"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["dialog.default_button"]
+row = "measured/macos-rows.md F2D-2.1, F2D-2.2"
+reason = "the first button the application adds, whatever its role, which the field has no form for"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["dialog.entrance_scale"]
+row = "measured/macos-rows.md MAC-28.2"
+reason = "a fade in place, no scale"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.row_padding", "combo_box.list.{margin,max_size,min_size}"]
+row = "measured/macos-rows.md MENUS-5.1"
+reason = "the list is the menu laid over the button: its row is the menu's item, its size what the items need, and no gap lies between them"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{checkbox,radio}.indicator.padding"]
+row = "measured/macos-rows.md MAC-RDS-1.8, MAC-57.38"
+reason = "the indicator holds its mark alone, whose own size and shape say where it stands"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["{button.body,checkbox.indicator,radio.indicator}.shadows.rest"]
+row = "macos.md 25, 27"
+reason = "stated at rest by a rule that leaves out the looks on the accent, whose shadow was not fitted"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+row = "measured/macos-rows.md MAC-60.10"
+reason = "the mark is whole at once; the field has a form for each way of coming and none for that"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{breadcrumb,list}.container.transition"]
+row = "measured/macos-rows.md MAC-CTL-7.1, MAC-30.3"
+reason = "one look in every state: there is nothing to go between"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["input.{step_arrow,step_column}"]
+row = "measured/macos-rows.md MAC-CTL-5.3, MAC-57.11"
+reason = "NSStepper is a control of its own beside the field, not a column in it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["scrollbar.thumb.fill.rest"]
+row = "measured/macos-rows.md MAC-34.4"
+reason = "an overlay knob is hidden at rest; the other looks state theirs by their rules"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["progress_bar.short_fill"]
+row = "measured/macos-rows.md MAC-CTL-9.4"
+reason = "a short fill is the cap its least size states; the one form of the field is Breeze's cut"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["slider.thumb.margin"]
+row = "measured/macos-rows.md MAC-60.16"
+reason = "the knob stands on the middle of its bar with no room round it that the slider's size would count"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["tab.{close_button,close_icon,indicator,indicator_side}"]
+row = "macos.md 109"
+reason = "a tab view draws its tabs alone: no close button, and no line that marks the selected one"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["timings.{tooltip_reshow_ms,tooltip_reshow_delay_ms}"]
+row = "measured/macos-rows.md EVENTS-1.3, EVENTS-1.4"
+reason = "no second tip is shown: the same panel moves on to the next control, which tooltip.glides states"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["toolbar.bar.{corners,shadows,stroke}"]
+row = "macos.md 47; measured/macos-rows.md MAC-58.26"
+reason = "the bar is the window's title bar: its line is window.title_bar's and its corners are the window's"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["toolbar.button.margin"]
+row = "measured/macos-rows.md MAC-57.16"
+reason = "the room between two buttons is toolbar.item_gap"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["toolbar.button.stroke.rest"]
+row = "measured/macos-rows.md MAC-17.2"
+reason = "a line of #0000000d round a button with a title and none round an image; the part does not know which it holds"
+
+[[reason]]
+presets = ["macos-tahoe"]
+properties = ["toolbar.button.stroke.rest"]
+row = "measured/macos-rows.md MAC-51.3"
+reason = "the glass's rim follows what lies under it and is no fixed colour"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["toolbar.button_icon.{opacity,rendering_mode}"]
+row = "macos.md 34"
+reason = "the icon's colour in each state is the pixel read: one colour, its opacity in it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["window.caption_button.margin.{bottom,right}"]
+row = "macos.md E15; measured/macos-rows.md F2W-2.1, F2W-2.2"
+reason = "the place is read from the left and the top: the next button's own margin and the bar's height leave the rest"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["window.caption_button.stroke"]
+row = "measured/macos-rows.md F2W-2.3"
+reason = "stated in light; in dark the edge is barely darker than the disc and has no colour read"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["window.title_bar_maximized.corners"]
+row = "macos.md E47"
+reason = "no capture shows a zoomed window"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["typography.mnemonic_delay_ms"]
+row = 'todo_v0.8.4_desktops-spec.md "neither line nor key"'
+reason = "macOS has no mnemonics, so no delay before their lines"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["status_bar.bar.{padding,stroke}"]
+row = 'platform-facts.md "no window status-bar widget"'
+reason = "AppKit has no status bar"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["list.container.{corners,stroke}"]
+row = "macos.md 47"
+reason = "a table's frame is its scroll view's border, which the application chooses"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["colors.tooltip.foreground"]
+row = "measured/macos-rows.md MAC-52.1"
+reason = "in dark the help tag's ink is lighter than controlTextColor at any coverage, so its colour is not known; light states it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = [
+  "{breadcrumb.item_label,input.placeholder,input.text,menu.item_label,menu.section_label,menu.shortcut,tab.label,toolbar.button_label}.line_gap",
+]
+row = "kde-more.md K175"
+reason = "a text of one line: nothing lies between two lines of it"
 
 [[open]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["kde-breeze"]
 properties = [
-  "checkbox.container.min_size.width",
-  "combo_box.field.padding.right",
-  "radio.container.min_size.width",
-  "segmented_control.segment.padding.left",
-  "segmented_control.segment.padding.right",
-  "segmented_control.separator.min_size.width",
-  "toolbar.button.min_size.width",
-  "tooltip.panel.padding.left",
-  "tooltip.panel.padding.right",
-  "window.caption_button.margin.bottom",
-  "window.caption_button.margin.right",
+  "text_area.placeholder.{centre_baseline,line_gap}",
+  "menu.item.{fill,stroke}.rest",
+  "combo_box.item.{shadows,stroke}.rest",
+  "{menu.icon,combo_box.item_icon}.{opacity,rendering_mode}.rest",
+  "menu.icon.color.rest",
+  "{list.highlight,sidebar.item}.stroke.rest",
 ]
-question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
+question = "the macOS presets state these since 0.8.4, as \"none\" or as the item's own colour: has KDE none either, or a value of its own?"
+
+[[open]]
+presets = ["adwaita"]
+properties = ["menu.item.fill.rest"]
+question = 'the macOS presets state these since 0.8.4, as "none": has GNOME none either?'
+
+[[open]]
+presets = ["windows-11"]
+properties = [
+  "menu.item.fill.rest",
+  "progress_bar.fill.min_size.width",
+  "segmented_control.segment.margin.rest",
+  "tab.tab.margin.rest",
+]
+question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "{input.field,text_area.field,combo_box.field,list.header,list.highlight,menu.item,progress_bar.fill,scrollbar.thumb,scrollbar.track,sidebar.item,slider.thumb,tab.tab,toolbar.button,tooltip.panel,window.caption_button}.transition",
+  "tooltip.exit_transition",
+]
+question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "{switch.thumb,switch.track,menu.panel,popover.panel,combo_box.list}.transition",
+  "{menu.exit_transition,popover.exit_transition,combo_box.list_exit_transition,focus_ring.transition}",
+  "dialog.{entrance_transition,exit_transition,entrance_distance}",
+]
+question = "the durations are read (MAC-23.3, MAC-28.2, MAC-28.3, MAC-33.2, MAC-37.2, F2D-5.1) and the recordings kept; the curve has to be fitted to them, without a new run. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "{slider.thumb,switch.thumb,scrollbar.thumb}.shadows",
+  "scrollbar.{thumb.corners,thumb.stroke,track.stroke}",
+]
+question = "seen in kept renders (the knobs at scale 2, the scrollers in the control pass) and not fitted. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+
+[[open]]
+presets = ["macos-golden-gate"]
+properties = ["tab.tab.corners"]
+question = "the selected tab's corners, blurred by its glass's rim, were not fitted from the kept capture (MAC-60.19). Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+
+[[open]]
+presets = ["macos-monterey"]
+properties = ["{dialog.button.corners,marks.arrow}"]
+question = "the large push button's corners and the shape of 15's arrows were not fitted from the kept renders. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+
+[[open]]
+presets = ["macos-monterey"]
+properties = ["{menu.panel,combo_box.list,popover.panel,popover.arrow,dialog.panel}.stroke"]
+question = "the line inside the edge of an opaque panel, in dark and for the menu in light too. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "button.icon",
+  "combo_box.arrow_area_width",
+  "combo_box.field.padding.right",
+  "toolbar.button.padding",
+  "tag.container.padding",
+  "expander.{content_indent,header.padding}",
+  "list.{icon_size,icon_text_gap,item_icon}",
+  "sidebar.{icon_text_gap,item_icon,section_header}",
+  "list.header.padding",
+  "{list,sidebar}.container.padding.bottom",
+  "slider.tick.margin",
+]
+question = "the room and the image of the part. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = [
+  "toolbar.bar.padding",
+  "segmented_control.segment.padding",
+  "combo_box.edit_chevron.color",
+]
+question = "the room in the part, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-monterey"]
+properties = ["segmented_control.segment.padding.{left,right}", "combo_box.edit_chevron"]
+question = "the room beside a segment's text, and the arrow of an editable box. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "list.sort_arrow.{color,stroke_width}",
+  "menu.submenu_arrow.stroke_width",
+  "toolbar.separator",
+  "window.caption_icon",
+  "separator.{inset,margin}",
+  "expander.header.focus",
+]
+question = "how the mark, the line or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["menu_bar.{bar.min_size,bar.padding,bar.stroke,item,item_gap,item_label}"]
+question = "the system draws the bar above the screen; a toolkit that draws one in the window has nothing to take from it. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms}"]
+question = "how long it waits. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["macos-*"]
+properties = [
+  "{input,text_area}.helper_text",
+  "colors.{error,info,success,warning}.standalone",
+  "colors.view.{foreground,foreground_muted}",
+  "layout.{cursor_theme,cursor_size_px}",
+  "typography.font_whole_pixels",
+  "typography.rendering.{coverage,hinting}",
+]
+question = "has AppKit one? Calls of its API answer it: the system colours beside their use as a text, the pointer's image, a font at a size between two whole ones. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"

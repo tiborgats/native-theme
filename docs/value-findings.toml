@@ -76286,3 +76286,696 @@ scheme = "dark"
 at = "tag.label(NONE).family"
 value = "SF Pro"
 source = "measured/macos-rows.md MAC-60.21"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1, MENUS-5.1: the list is a menu"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_icon(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_check(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_check(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_check(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_check(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_check(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_check(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1: the menu item’s"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).opacity"
+value = 1.0
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E22"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "measured/macos-rows.md MAC-60.15, MENUS-5.1"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#d0d0d0" }, left = { width = 0.0, paint = "none" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.tooltip.background"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#000000" }, left = { width = 0.0, paint = "none" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.tooltip.background"
+value = "#383838"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#e6e6e6" }, left = { width = 0.0, paint = "none" } }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.tooltip.background"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#232323" }, left = { width = 0.0, paint = "none" } }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.tooltip.background"
+value = "#383838"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#e5e5e5" }, left = { width = 0.0, paint = "none" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.tooltip.background"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title_bar(maximized).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#2e2e2e" }, left = { width = 0.0, paint = "none" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.12, MAC-58.26, MAC-58.27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "colors.tooltip.background"
+value = "#383838"
+source = "measured/macos-rows.md MAC-52.1: the help tag’s"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MENUS-3.1: at rest the panel shows"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 27"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.tooltip.foreground"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-52.1"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.tooltip.foreground"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-52.1"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "colors.tooltip.foreground"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-52.1"
