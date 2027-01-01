@@ -507,6 +507,50 @@ fn a_drop_down_draws_its_own_chevron(cx: &mut TestAppContext) {
     }
 }
 
+/// An expander draws `expander.arrow_shape`, stated pointing down as
+/// `marks.arrow` is, in its place, turned as that one is: a leading arrow
+/// down while open and at the title while closed. Without it the arrow is
+/// `marks.arrow`'s lines.
+#[gpui::test]
+fn an_expander_draws_its_own_arrow(cx: &mut TestAppContext) {
+    let arrow = native_theme::IconPatch::new()
+        .size(16.0)
+        .stroke_width(Some(1.0))
+        .color(INK);
+    let arrow = ThemePatch::new().expander(ExpanderRule::new().arrow(arrow));
+    for (own, open) in [(false, true), (true, true), (true, false)] {
+        let mut r = patched(windows(), [arrow.clone()]);
+        r.expander.arrow_side = Some(native_theme::ArrowSide::Leading);
+        if own {
+            r.expander.arrow_shape = Some(MarkShape::Boxes {
+                boxes: Arc::from([[0.0, 0.0, 0.5, 0.25]]),
+                corner_radius: 0.0,
+            });
+        }
+        let mut app = cx.clone();
+        let cx = shown(
+            &mut app,
+            &r,
+            Box::new(move |_, _| {
+                Expander::new("e")
+                    .item(ExpanderItem::new("Title").open(open))
+                    .into_any_element()
+            }),
+        );
+        let found = ink_boxes(cx);
+        if !own {
+            let boxed = found.iter().any(|[_, _, width, _]| near(*width, 8.0));
+            assert!(!boxed, "the arrow is lines: {found:?}");
+            continue;
+        }
+        let [left, top, ..] = in_the_middle(bounds(cx, "e-arrow-0"), 16.0, 16.0);
+        // Turned to the right, [x, y] stands at [y, x].
+        let size = if open { [8.0, 4.0] } else { [4.0, 8.0] };
+        let [width, height] = size;
+        assert_one(&found, [left, top, width, height], "the stated shape");
+    }
+}
+
 /// The box round an expander's arrow: its size, its margin from the title
 /// row's edge, the arrow in its middle, its fill hovered as the row is; the
 /// gap lies between it and the title. Without it the arrow stands at the

@@ -95,7 +95,8 @@ pub struct ExpanderLook {
     pub arrow_size: Option<f32>,
     /// `expander.arrow(NONE).stroke_width`, the mark's line.
     pub arrow_stroke: Option<f32>,
-    /// `marks.arrow`, the arrow's shape, pointing down. With its size, line
+    /// `expander.arrow_shape`, else `marks.arrow`, the arrow's shape,
+    /// pointing down. With its size, line
     /// and colour stated the arrow is this mark ([`Mark`]); else
     /// gpui-component's `ChevronDown`, turned.
     pub mark: Option<MarkShape>,
@@ -177,7 +178,7 @@ impl ExpanderLook {
                 .contains(IconStated::STROKE_WIDTH)
                 .then_some(arrow.stroke_width)
                 .flatten(),
-            mark: r.marks.arrow.clone(),
+            mark: e.arrow_shape.clone().or_else(|| r.marks.arrow.clone()),
             hover: crate::state_fill_of(&e.header(pointed), "expander.header(HOVER).fill")?,
             header_height: header.min_size[1],
             padding: crate::padding_of(&header),
@@ -295,7 +296,8 @@ type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 ///   `expander.header(NONE).min_size[1]`, growing with its text, padded by
 ///   `expander.header(NONE).padding`, rounded where it meets the corners of
 ///   the frame round it, its title in `expander.header_label(NONE)`;
-/// * its arrow `marks.arrow` at `expander.arrow`'s size, line and colour, on
+/// * its arrow, `expander.arrow_shape`, else `marks.arrow`, at
+///   `expander.arrow`'s size, line and colour, on
 ///   the `arrow_side` the theme states, `arrow_gap` from the title, pointing
 ///   at the title while closed and down while open where it leads, down
 ///   while closed and up while open where it trails; where the theme states
