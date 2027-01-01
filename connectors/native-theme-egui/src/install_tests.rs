@@ -1436,8 +1436,8 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
 }
 
 /// Over every preset whose slider's ring states no corners of its own: the ring round egui's own
-/// `Slider` in its scope has the base style's corners, and the one round the box of its number
-/// the box's, which the scope's style holds.
+/// `Slider` in its scope has the base style's corners, and so has the one round the box of its
+/// number, a push button's box, where the scope's style holds the rail's.
 #[test]
 fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
     let mut ringed = Vec::new();
@@ -1454,7 +1454,7 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
         };
         let corners = |style: &egui::Style| style.visuals.widgets.active.corner_radius;
         let base = corners(&scheme.base);
-        let number = corners(scheme.cell(Role::Slider, RoleVariant::Normal));
+        let rail = corners(scheme.cell(Role::Slider, RoleVariant::Normal));
         let mut value = 1.0;
         let mut show = |ui: &mut egui::Ui| {
             in_window(ui, |ui| {
@@ -1465,7 +1465,8 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
             })
         };
         let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
-        for radius in [base, number] {
+        // the slider, then its number
+        for radius in [base; 2] {
             watch(&probe, &[first.layer_id]);
             let _ = pass_ui(&ctx, tab_press(), &mut show);
             let rings = rings_on(&seen(&probe), first.layer_id, ring.stroke);
@@ -1481,7 +1482,7 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
                 grown(radius, ring.offset)
             };
             assert_eq!(shape.corner_radius, want, "{preset:?} {edge:?}");
-            if base != number {
+            if base != rail {
                 ringed.push(preset);
             }
         }

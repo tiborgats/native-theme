@@ -356,6 +356,13 @@ impl Paint<'_> {
                 rect.rect = number.rect.expand(button.expansion.round());
                 if rect.corner_radius == own.corner_radius {
                     rect.corner_radius = button.corner_radius;
+                    // the focus ring's corners follow the box's, the scope's are the rail's
+                    crate::register_focus_shape(
+                        self.ui.ctx(),
+                        number.id,
+                        number.rect,
+                        self.base.visuals.widgets.active.corner_radius,
+                    );
                 }
                 true
             }

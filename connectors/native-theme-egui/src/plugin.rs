@@ -122,7 +122,8 @@ enum Indicator {
 pub(crate) struct ScopeLook {
     radius: CornerRadius,
     /// The corners round egui's own `Slider`, not round the box of its number, in a slider's
-    /// scope, whose style holds the rail's and the box's.
+    /// scope, whose style holds the rail's; the box's own are told where the scope gives it a push
+    /// button's corners (`OwnSliders`).
     slider: Option<CornerRadius>,
     rings: PartRings,
     indicator: Option<(Indicator, f32)>,
