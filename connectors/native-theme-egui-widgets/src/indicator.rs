@@ -10,7 +10,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{FlagFades, ThemeAtlas, egui};
 
 use crate::motion::way;
-use crate::{fade, reads};
+use crate::{fade, layers, reads};
 
 /// What an indicator's widget states beside its part: `checked_fill_alpha`, `hover_line_over`.
 pub(crate) type Stated = (Option<f32>, Option<bool>);
@@ -666,6 +666,22 @@ pub(crate) fn look_of(
         stated.map_or(own.bg_fill, faded),
         egui::Stroke::new(width, color.map_or(own.bg_stroke.color, faded)),
     )
+}
+
+/// An indicator's box or circle `drawn` in the look [`look_of`] gives `part` over `ground`, as its
+/// own layers ([`layers`]) need it: its fill ending under its line as it is painted, and the fade
+/// of a disabled widget where the look is faded by its colours.
+pub(crate) fn casting(
+    ui: &egui::Ui,
+    part: &PartStyle,
+    drawn: layers::Drawn,
+    ground: Option<egui::Color32>,
+) -> layers::Drawn {
+    let alpha = ui.visuals().disabled_alpha();
+    let faded = ground.is_some() && !ui.is_enabled() && alpha < 1.0;
+    drawn
+        .filled_to(under_line(part), line_inset(part))
+        .faded(faded.then_some(alpha))
 }
 
 /// Takes the box or the circle and the mark egui would draw out of `ui`'s entries, the label's

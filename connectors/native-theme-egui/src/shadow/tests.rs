@@ -8,6 +8,8 @@ use native_theme::{
 
 use super::*;
 
+mod desktops;
+
 /// kde-breeze, resolved light for an active window.
 fn kde() -> ResolvedTheme {
     Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())

@@ -12,7 +12,7 @@ use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
-use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
+use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -360,7 +360,8 @@ fn add_box(
             mixed_checkbox_state(painted.r),
         ]
         .into_iter()
-        .any(|check| states_more(&checkbox.indicator(painted.state | check)))
+        .map(|check| checkbox.indicator(painted.state | check))
+        .any(|part| states_more(&part) || layers::stated(&part))
         || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
@@ -451,8 +452,23 @@ fn add_box(
             let part = checkbox.indicator(state);
             indicator::look_of(ui, &part, &own, painted.ground)
         };
-        let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
+        let corners = style.checkbox_frame.corner_radius;
+        let outline = Outline::stated_box(box_rect, &now, corners);
+        // the box's own layers, the outer ones under it, the inner ones over its fill
+        let (fill, line) = look(state);
+        let rounded = reads::radius_of(&now)
+            .map(|radius| native_theme_egui::convert::to_corner_radius(corners, radius));
+        let boxed = egui::style::WidgetVisuals {
+            weak_bg_fill: fill,
+            bg_stroke: line,
+            corner_radius: rounded.unwrap_or(corners),
+            ..own
+        };
+        let boxed = layers::Drawn::boxed(box_rect, &boxed);
+        let casting = indicator::casting(ui, &now, boxed, painted.ground);
+        layers::paint_outer(ui, &now, casting);
         drawn.paint(ui.painter(), outline, &now, look);
+        layers::paint_inner(ui, &now, casting);
         on_its_way = drawn.check;
     }
     let mut pen = style.check_stroke;

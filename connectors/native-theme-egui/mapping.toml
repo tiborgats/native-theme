@@ -2801,8 +2801,8 @@ probe   = 5.0
 ["checkbox.indicator(NONE).shadows"]
 leaf    = "checkbox.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: CheckBox (layers): the box's layers in the state it is drawn in, the outer ones under it, the inner ones over its fill (native_theme_egui::shadow_shape); egui's own Checkbox casts none, WidgetVisuals holding no shadow"
 
 ["checkbox.indicator(NONE).stroke.color"]
 leaf    = "checkbox.unchecked_border_color"
@@ -3293,8 +3293,8 @@ upstream = "egui: its radio dot is sized by one length, spacing.icon_width_inner
 ["radio.indicator(NONE).shadows"]
 leaf    = "checkbox.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (layers): the circle's layers in the state it is drawn in, the outer ones under it, the inner ones over its fill (native_theme_egui::shadow_shape); egui's own RadioButton casts none, WidgetVisuals holding no shadow"
 
 ["radio.indicator(NONE).stroke.color"]
 leaf    = "checkbox.unchecked_border_color"

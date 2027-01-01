@@ -108,6 +108,31 @@ fn a_parts_gradient_runs_over_its_box() -> Result<(), String> {
     Ok(())
 }
 
+/// A check box and a radio button cast the layers their indicator states (macOS 15's dark check
+/// box, fits.md S22, here stronger and lower to be read on one pixel), and under a theme that
+/// states none, macos-tahoe, nothing lies round them: the pixel 2.5 points below the box is the
+/// ground.
+#[test]
+fn an_indicator_casts_its_own_layers() -> Result<(), String> {
+    for (widget, add) in [("checkbox", check_box as Add), ("radio", radio)] {
+        let patch = format!(
+            "[[widgets.{widget}.rules]]\nstates = []\nindicator.shadows = [{{ offset_x = 0.0, \
+             offset_y = 4.0, blur = 0.0, spread = 0.0, color = \"#000000\", inset = false }}]\n"
+        );
+        let below = |theme: &NtTheme| -> Result<egui::Color32, String> {
+            let (picture, parts, _) = third(theme, add)?;
+            let rect = parts.get("indicator").ok_or("no indicator")?;
+            let at = rect.center_bottom() + egui::vec2(0.0, 2.5);
+            Ok(picture.at(egui::Color32::WHITE, at))
+        };
+        let cast = below(&patched_theme(Preset::MacosTahoe, &patch))?;
+        assert!(cast.r() < 128, "{widget}: {cast:?}");
+        let silent = below(&NtTheme::preset(Preset::MacosTahoe))?;
+        assert_eq!(silent, egui::Color32::WHITE, "{widget}");
+    }
+    Ok(())
+}
+
 /// A disabled primary button has the outline its own part states, none under windows-11, where a
 /// disabled push button has one: egui's own selected button takes the push button's.
 #[test]

@@ -186,11 +186,13 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   expander's frame is drawn composited over that part's fill; one laid outside
   is drawn as stated (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
-- **Shadows:** the button's body, the drop-down's field, the slider's and the
+- **Shadows:** the button's body, the drop-down's field, the check box's box,
+  the radio button's circle, a segment, the slider's and the
   switch's handle and the expander's header and frame draw the layers their
   part states in the state they are drawn in
   (`native_theme_egui::shadow_shape`): the outer ones under the part, a
-  handle's and a framed expander's inner ones over its fill. An inner layer of
+  handle's, a check box's, a radio button's and a framed expander's inner ones
+  over its fill. They follow circular corners, a part's continuous corner too. An inner layer of
   the button's body, the drop-down's field or the expander's header is not
   drawn, the label lying on the fill, and is reported as a `Note::Unmapped`.
 

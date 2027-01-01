@@ -191,6 +191,11 @@ fn shape(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, inset: bool) -> Option<e
     Some(shape)
 }
 
+/// Whether `part` states layers of its own.
+pub(crate) fn stated(part: &PartStyle) -> bool {
+    layers_of(part).is_some()
+}
+
 /// `part`'s layers where it states its shadows and some.
 fn layers_of(part: &PartStyle) -> Option<&[ShadowLayer]> {
     if !part.stated.contains(PartStated::SHADOWS) {
