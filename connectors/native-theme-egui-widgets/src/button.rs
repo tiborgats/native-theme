@@ -138,7 +138,7 @@ impl<'a> Button<'a> {
 
     /// Lays the button no wider than the room its `Ui` gives it: a label wider than that room is
     /// cut, and the theme's least width (`button.body(NONE).min_size[0]`) gives way to the room,
-    /// as a row of buttons sharing a footer too narrow for them lays each (K1070).
+    /// as a row of buttons sharing a footer lays one wider than its share (K1070).
     pub(crate) fn cut_to_room(mut self) -> Self {
         self.cut = true;
         self
