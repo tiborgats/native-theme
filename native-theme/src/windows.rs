@@ -947,21 +947,9 @@ mod tests {
         );
     }
 
-    /// The blink switch is the one `GetSystemMetrics` answers, which WinUI
-    /// asks: the metric has no size, and asking for it at a DPI changes
-    /// nothing.
-    #[cfg(all(target_os = "windows", feature = "windows"))]
-    #[allow(unsafe_code)]
-    #[test]
-    fn the_blink_switch_is_get_system_metrics() {
-        use ::windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics;
-        let index = SYSTEM_METRICS_INDEX(SM_CARETBLINKINGENABLED.cast_signed());
-        let switch = unsafe { GetSystemMetrics(index) } != 0;
-        assert_eq!(read_unwatched(None).caret_blinking, switch);
-    }
-
     /// What the reader reads of this system: every call answers, none is an
-    /// error.
+    /// error. The caret blinks, as on both images measured (row W-70 of the
+    /// 0.8.3 facts' `measured/windows-rows.md`).
     #[cfg(all(target_os = "windows", feature = "windows"))]
     #[test]
     fn every_setting_is_read() {
@@ -972,6 +960,7 @@ mod tests {
         );
         assert!(read.auto_hide_scroll_bars.is_some());
         let unwatched = &read.unwatched;
+        assert!(unwatched.caret_blinking);
         assert!(unwatched.double_click_time.is_some_and(|time| time > 0));
         assert!(unwatched.drag_distance > 0.0);
         assert!(!unwatched.language.is_empty());
