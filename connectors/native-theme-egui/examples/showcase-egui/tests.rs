@@ -3555,7 +3555,8 @@ fn disabled_and_normal_label(r: &native_theme::ResolvedTheme) -> (egui::Color32,
 
 /// The colours each text in the Basic list's disabled row is drawn in: egui's painter fades a
 /// text's colours themselves, its glyphs' and its fallback (`Painter::multiply_opacity`,
-/// epaint's `adjust_colors`), not its `opacity_factor`.
+/// epaint's `adjust_colors`), not its `opacity_factor`. A glyph laid in no colour of its own,
+/// `Color32::PLACEHOLDER`, is drawn in the fallback.
 fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
     use crate::pages::basic::LIST_DISABLED;
     let dead = place_of(harness, &format!("basic.list.row_{}", LIST_DISABLED + 1));
@@ -3569,6 +3570,7 @@ fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
                     .iter()
                     .flat_map(|placed| placed.row.visuals.mesh.vertices.iter())
                     .map(|v| v.color)
+                    .filter(|colour| *colour != egui::Color32::PLACEHOLDER)
                     .chain([t.fallback_color])
                     .collect();
                 seen.dedup();
@@ -9701,10 +9703,11 @@ fn the_basic_list_rows_are_the_stated_text_line_and_padding() {
 /// a framed view's first row starts 2 in from the frame's outer edge, its line and the blank
 /// pixel after it (kde.md D42; kde-more.md K267: the cell of row 0 at x 2, y 2 of the view), the
 /// frame 1 + 1 + 3 x 24 + 1 + 1 = 76 high, and the scroll bar ends 2 inside the frame's right
-/// edge; under adwaita, which states no padding, the rows start 1 in, after the line alone.
+/// edge; under material-3, which states no padding, the rows start 1 in, after the line alone,
+/// and under adwaita, which states no line either, at the frame's edge.
 #[test]
 fn the_basic_list_rows_lie_inside_the_frames_padding() {
-    for (preset, inset) in [("kde-breeze", 2.0), ("adwaita", 1.0)] {
+    for (preset, inset) in [("kde-breeze", 2.0), ("material-3", 1.0), ("adwaita", 0.0)] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let frame = place_of(&harness, "basic.list.frame");
         let row = place_of(&harness, "basic.list.row_1");
@@ -24487,11 +24490,10 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
                 egui::Shape::Vec(inner) => inner.as_slice(),
                 shape => std::slice::from_ref(shape),
             };
-            for part in parts {
-                if let egui::Shape::Rect(s) = part
-                    && within.expand(0.5).contains_rect(s.rect)
-                {
-                    fills.push(s.fill);
+            // a highlight on Breeze's own path is a path, not a rectangle
+            for (part, _) in parts.iter().filter_map(as_rect_shape) {
+                if within.expand(0.5).contains_rect(part.rect) {
+                    fills.push(part.fill);
                 }
             }
         }
