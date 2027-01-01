@@ -121,6 +121,39 @@ fn enter_chooses_the_row_with_the_focus(cx: &mut TestAppContext) {
     assert!(!field.is_open(cx), "closed");
 }
 
+/// Of the pointer and the focus the last to come to a row highlights it, and
+/// Enter chooses the highlighted one. With the pointer's row always first,
+/// Enter chose another than the one shown.
+#[gpui::test]
+fn enter_chooses_the_highlighted_row(base: &mut TestAppContext) {
+    let r = kde();
+    for (pointer_last, want) in [(false, date(2027, 1, 25)), (true, date(2026, 12, 26))] {
+        let mut app = base.clone();
+        let (cx, field) = open_on(&mut app, &r);
+        let (second, fourth) = (bounds(cx, ROWS[1]), bounds(cx, ROWS[3]));
+        let on_fourth = |cx: &mut VisualTestContext, by: f32| {
+            let at = fourth.center() + point(px(by), px(0.));
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            settle(cx);
+        };
+        on_fourth(cx, 0.);
+        let mut steps = 0;
+        while !highlighted(cx, &r, second) {
+            steps += 1;
+            assert!(steps < 13, "the focus reaches the second row");
+            focus_next(cx);
+            settle(cx);
+        }
+        assert!(!highlighted(cx, &r, fourth), "one row alone");
+        if pointer_last {
+            on_fourth(cx, 1.);
+            assert!(highlighted(cx, &r, fourth) && !highlighted(cx, &r, second));
+        }
+        press(cx, "enter");
+        assert_eq!(field.date(cx), Some(want), "{pointer_last}");
+    }
+}
+
 /// K978: a range leaves out the rows of the dates it excludes, and the
 /// others keep their dates.
 #[gpui::test]

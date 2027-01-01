@@ -14,17 +14,22 @@ use gpui_base::LayoutDirection;
 use super::{KIT_ROW_GAP, MenuItem, RowParts, Skin, keys, row_state, separator};
 use crate::widgets::ThemeSource;
 
+type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// The label of a row and what choosing it does.
 pub(in crate::widgets) struct LaidRow {
     pub(in crate::widgets) label: SharedString,
-    pub(in crate::widgets) choose: Rc<dyn Fn(&mut Window, &mut App)>,
+    pub(in crate::widgets) choose: Choose,
 }
 
 /// What a row keeps between frames, by its place among all the rows there
 /// may be, so that one that is absent moves no other's.
 struct Kept<const N: usize> {
     focus: [FocusHandle; N],
-    /// The row under the pointer.
+    /// The row that had the focus as the rows were last drawn.
+    at: Option<usize>,
+    /// The row the pointer moved on last, until it leaves it or the focus
+    /// comes to a row.
     over: Option<usize>,
     /// The row pressed.
     pressed: Option<usize>,
@@ -32,9 +37,10 @@ struct Kept<const N: usize> {
 
 /// A menu's separator and below it those of `rows` that there are, drawn as
 /// a menu's without icons, checks or shortcuts and as wide as what holds
-/// them. One row alone is highlighted: the one under the pointer, else the
-/// one with the focus, which Tab gives it and a press does not. A click on a
-/// row, or Enter on the one with the focus, chooses it.
+/// them. One row alone is highlighted: the one the pointer moved onto or the
+/// one Tab gave the focus, whichever came last; a press gives none the focus.
+/// A click on a row chooses it, and Enter, while one of them has the focus,
+/// the highlighted one.
 pub(in crate::widgets) fn laid_rows<const N: usize>(
     id: &ElementId,
     rows: [Option<LaidRow>; N],
@@ -43,6 +49,7 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
 ) -> Div {
     let kept = window.use_keyed_state((id.clone(), "rows"), cx, |_, cx| Kept::<N> {
         focus: std::array::from_fn(|_| cx.focus_handle()),
+        at: None,
         over: None,
         pressed: None,
     });
@@ -50,14 +57,20 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
     let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
     let rtl = LayoutDirection::global(cx).is_rtl();
     let rem = window.rem_size();
-    let (focus, over, pressed) = {
-        let kept = kept.read(cx);
-        (kept.focus.clone(), kept.over, kept.pressed)
-    };
+    let (focus, at, over, pressed) = kept.update(cx, |kept, _| {
+        let at = kept.focus.iter().position(|focus| focus.is_focused(window));
+        if at.is_some() && at != kept.at {
+            kept.over = None;
+        }
+        kept.at = at;
+        (kept.focus.clone(), at, kept.over, kept.pressed)
+    });
     let there = |ix: &usize| rows.get(*ix).is_some_and(Option::is_some);
-    let lit = over
-        .filter(there)
-        .or_else(|| focus.iter().position(|focus| focus.is_focused(window)));
+    let lit = over.filter(there).or(at);
+    let acts: Rc<[Option<Choose>]> = rows
+        .iter()
+        .map(|row| row.as_ref().map(|row| row.choose.clone()))
+        .collect();
     let line = separator(skin.look(), window, cx);
     let mut drawn = Vec::with_capacity(N);
     for (ix, (row, focus)) in rows.into_iter().zip(focus).enumerate() {
@@ -86,8 +99,8 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
             (Skin::Theme(look), Some(r)) => parts.themed(look, r, cx),
             _ => parts.kit(cx),
         };
-        let (hovered, down, up) = (kept.clone(), kept.clone(), kept.clone());
-        let (clicked, by_key) = (kept.clone(), choose.clone());
+        let (moved, left, down, up) = (kept.clone(), kept.clone(), kept.clone(), kept.clone());
+        let (clicked, keyed, acts) = (kept.clone(), kept.clone(), acts.clone());
         drawn.push(
             div()
                 .id(("native-laid-row", ix))
@@ -96,15 +109,20 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
                 .aria_label(label)
                 .track_focus(&focus.tab_stop(true))
                 .key_context(keys::LINK)
-                .on_hover(move |on, _, cx| {
-                    let on = *on;
-                    hovered.update(cx, |kept, cx| {
-                        if on {
+                .on_mouse_move(move |_, _, cx| {
+                    moved.update(cx, |kept, cx| {
+                        if kept.over != Some(ix) {
                             kept.over = Some(ix);
-                        } else if kept.over == Some(ix) {
-                            kept.over = None;
+                            cx.notify();
                         }
-                        cx.notify();
+                    });
+                })
+                .on_hover(move |on, _, cx| {
+                    left.update(cx, |kept, cx| {
+                        if !*on && kept.over == Some(ix) {
+                            kept.over = None;
+                            cx.notify();
+                        }
                     });
                 })
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -135,7 +153,10 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
                     let stroke = &event.keystroke;
                     if stroke.key == "enter" && !stroke.modifiers.modified() {
                         cx.stop_propagation();
-                        by_key(window, cx);
+                        let lit = keyed.read(cx).over.and_then(|over| acts.get(over)?.clone());
+                        if let Some(choose) = lit.or_else(|| acts.get(ix)?.clone()) {
+                            choose(window, cx);
+                        }
                     }
                 })
                 .child(look)
