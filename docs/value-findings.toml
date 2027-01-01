@@ -8493,6 +8493,24 @@ at = "dialog.area_line.color"
 value = "#474c51"
 source = "kirigami v6.33.0 Separator.qml :65 linearInterpolation(backgroundColor, textColor, frameContrast 0.2) in the Window set (DialogHeader.qml :68, Dialog.qml :483 set no colorSet; only :329 and :351 set View); computed by sep_color.py; the formula measured on the chip's line and the dialog's outline in quick_*.png 2026-12-15 (facts-settled.md K136)"
 
+[[entry]]
+row = "KDE K136"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.area_line_placement"
+value = "header_and_footer"
+source = "kde-more.md K136: a line below the header and above the footer while the content scrolls"
+
+[[entry]]
+row = "KDE K136"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.area_line_placement"
+value = "header_and_footer"
+source = "kde-more.md K136: a line below the header and above the footer while the content scrolls"
+
 # kde-more.md §8: icons (not values of the preset: tests hold them)
 
 [[entry]]
@@ -26518,6 +26536,24 @@ value = "q_tool_tip"
 source = "kde-more.md K98 (a click, the wheel, or a change of the focus or the window hides the tooltip at once; a click, a key, the wheel or a change of the focus ends the quick reshow); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
 
 [[entry]]
+row = "KDE K98"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "shown"
+source = "kde-more.md K98, K931: counted from the moment the last tooltip was shown"
+
+[[entry]]
+row = "KDE K98"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "shown"
+source = "kde-more.md K98, K931: counted from the moment the last tooltip was shown"
+
+[[entry]]
 row = "KDE K231"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -34556,6 +34592,24 @@ scheme = "dark"
 at = "timings.tooltip_reshow_ms"
 value = 200
 source = "windows.md, tooltips: BETWEEN_SHOW_DELAY"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/windows-rows.md W-17: BETWEEN_SHOW_DELAY counts from s_lastToolTipOpenedTime, which is set as a tooltip closes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/windows-rows.md W-17: BETWEEN_SHOW_DELAY counts from s_lastToolTipOpenedTime, which is set as a tooltip closes"
 
 [[entry]]
 row = "Windows E94"
@@ -58705,8 +58759,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "timings.tooltip_reshow_delay_ms"
-value = 75
-source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+value = 61
+source = "gnome.md E65: measured/gnome-rows.md GN-92.12: 61 ms after the pointer's last move, 60.6 to 68.1 in 125 trials"
 
 [[entry]]
 row = "GNOME E65"
@@ -58714,8 +58768,422 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "timings.tooltip_reshow_delay_ms"
-value = 75
-source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+value = 61
+source = "gnome.md E65: measured/gnome-rows.md GN-92.12: 61 ms after the pointer's last move, 60.6 to 68.1 in 125 trials"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.1: in one frame, by the pointer and by the keys"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.1: in one frame, by the pointer and by the keys"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.2: in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.2: in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: a GtkNotebook's tab in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: a GtkNotebook's tab in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(SELECTED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: the line at the tab's foot in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(SELECTED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: the line at the tab's foot in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.6: the knob's fill in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.6: the knob's fill in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.7: a new value's length in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.7: a new value's length in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.dot(CHECKED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.8: whole in its first frame, gone in the first after"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.dot(CHECKED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.8: whole in its first frame, gone in the first after"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(HOVER).fill"
+value = "#e0e0e1"
+source = "measured/gnome-rows.md GN-92.5: #0000061f / #ffffff26, the text at 15 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(HOVER).fill"
+value = "#3f3f41"
+source = "measured/gnome-rows.md GN-92.5: #0000061f / #ffffff26, the text at 15 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(HOVER|PRESSED).fill"
+value = "#c2c2c3"
+source = "measured/gnome-rows.md GN-92.5: #0000063d / #ffffff4d, the text at 30 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(HOVER|PRESSED).fill"
+value = "#616163"
+source = "measured/gnome-rows.md GN-92.5: #0000063d / #ffffff4d, the text at 30 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "measured/gnome-rows.md GN-92.5: 200 ms, both ways"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "measured/gnome-rows.md GN-92.5: 200 ms, both ways"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-92.10: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-92.10: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.15: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.15: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-92.11: 1 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-92.11: 1 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line.color"
+value = "#0000060d"
+source = "measured/gnome-rows.md GN-92.11: the line above the buttons"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line.color"
+value = "#00000630"
+source = "measured/gnome-rows.md GN-92.11: the line above the buttons"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line_placement"
+value = "footer_over_more"
+source = "measured/gnome-rows.md GN-92.11: above the buttons while text lies below, never under the title"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line_placement"
+value = "footer_over_more"
+source = "measured/gnome-rows.md GN-92.11: above the buttons while text lies below, never under the title"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_reshow_ms"
+value = 500
+source = "measured/gnome-rows.md GN-92.12: the latest sooner one due 497.6 ms after the closing"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_reshow_ms"
+value = 500
+source = "measured/gnome-rows.md GN-92.12: the latest sooner one due 497.6 ms after the closing"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/gnome-rows.md GN-92.12: counted from the closing, however long it had been shown"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/gnome-rows.md GN-92.12: counted from the closing, however long it had been shown"
+
+[[entry]]
+row = "GNOME E139"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.container(NONE).padding.top"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.13: a text 4 inside the line"
+
+[[entry]]
+row = "GNOME E139"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.container(NONE).padding.top"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.13: a text 4 inside the line"
+
+[[entry]]
+row = "GNOME E140"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#000006cc"
+source = "measured/gnome-rows.md GN-92.14: the field's own text colour"
+
+[[entry]]
+row = "GNOME E140"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffff"
+source = "measured/gnome-rows.md GN-92.14: the field's own text colour"
 
 [[entry]]
 row = "GNOME E70"

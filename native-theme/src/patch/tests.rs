@@ -1767,6 +1767,38 @@ a_patch_states! {
     ))
 }
 
+a_patch_states! {
+    /// `timings.tooltip_reshow_from` (K98, K931): the next tooltip's delay alone states no start.
+    a_patch_states_where_the_reshow_window_starts:
+    timings.tooltip_reshow_from = crate::TooltipReshowFrom::Shown;
+    ThemePatch::new().timings(TimingsPatch::new().tooltip_reshow_delay_ms(20));
+    ThemePatch::new().timings(
+        TimingsPatch::new().tooltip_reshow_from(crate::TooltipReshowFrom::Shown),
+    );
+    also: [
+        // windows.md W-17
+        Windows11 => crate::TooltipReshowFrom::Closed,
+        // gnome-rows.md GN-92.12
+        Adwaita => crate::TooltipReshowFrom::Closed,
+    ]
+}
+
+a_patch_states! {
+    /// `dialog.area_line_placement` (K136): the line alone states no place.
+    a_patch_states_which_lines_a_dialog_draws:
+    dialog.area_line_placement = crate::DialogAreaLinePlacement::HeaderAndFooter;
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().area_line(Stroke::uniform(1.0, Color::BLACK)),
+    ));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().area_line_placement(crate::DialogAreaLinePlacement::HeaderAndFooter),
+    ));
+    also: [
+        // gnome-rows.md GN-92.11
+        Adwaita => crate::DialogAreaLinePlacement::FooterOverMore,
+    ]
+}
+
 /// `tab.interaction` (K231, K164; GN-81): kde-breeze states `QTabBar` and adwaita `GtkNotebook`,
 /// no other preset one; on Windows 11 a gap between the tabs alone states no model.
 #[test]

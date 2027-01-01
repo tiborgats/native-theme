@@ -243,15 +243,16 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
-    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement,
+    DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
+    WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, Timing,
-    TooltipCharTime, Transition, UiTimings,
+    TooltipCharTime, TooltipReshowFrom, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -7934,6 +7935,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: Some(TOOLTIP_HIDE_MS),
             tooltip_hide_per_char: Some(TOOLTIP_HIDE_PER_CHAR),
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // kde-more.md K98, K931 (measured)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Shown),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: system
@@ -14715,6 +14718,8 @@ fn dialog(
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
+    // kde-more.md K136: both, the header's and the footer's, while the content scrolls
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::HeaderAndFooter);
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);

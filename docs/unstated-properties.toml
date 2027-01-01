@@ -580,7 +580,7 @@ properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
   "combo_box.{arrow_inset,edit_arrow_inset,edit_focus,edit_height,edit_list_as_plain,first_row_padding}",
-  "combo_box.{item_icon_room,list_enter_reaches_parent,placeholder,text_end_room}",
+  "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
   "list.{drop_indicator,icon_room,item_check}",
@@ -595,6 +595,12 @@ properties = [
   "tooltip.dismissal",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["windows-11", "macos-*"]
+properties = ["combo_box.placeholder"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
 
@@ -774,6 +780,12 @@ presets = ["adwaita"]
 properties = ["dialog.close_button"]
 row = "measured/gnome-rows.md GN-56; gnome.md E133"
 reason = "the preset's dialog is an alert, whose only buttons are its answers; the close button is an AdwDialog's"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+row = "measured/gnome-rows.md GN-92.8; measured/gnome-rows.md GN-92.9; gnome.md E141"
+reason = "the mark and the dot are there at once and gone at once: nothing is revealed"
 
 [[reason]]
 presets = ["adwaita"]
@@ -1093,19 +1105,6 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 # ---------------------------------------------------------------------------
 
 [[open]]
-presets = ["adwaita"]
-properties = [
-  "{menu.item,menu_bar.item,tab.tab,list.header}.transition",
-  "{slider.thumb,progress_bar.fill,radio.dot}.transition",
-  "{checkbox.check_reveal,radio.dot_reveal}",
-  "tab.tab.focus",
-  "dialog.area_line",
-  "timings.tooltip_reshow_ms",
-  "group_box.container.padding.top",
-]
-question = "not read by any run of the probe: each is a line of the table \"To measure\" in reports/A4-gnome.md, with the control to show and what to read. How long a hovered item, title, tab and column title takes to change, and the slider's knob, a progress bar whose value changes and a radio button's dot; how a check mark and a dot come and go; the ring on a tab; a line between an alert's text and its buttons while the text scrolls; until when the next tooltip comes sooner; the room above a frame's content with no title over it"
-
-[[open]]
 presets = ["macos-*"]
 properties = ["layout.context_menu_dismissal", "segmented_control.segment.transition", "switch.show_state_glyphs"]
 question = "a row gives the value and the preset does not state it: the press that closes a menu is used up (measured/macos-rows.md F2I-7.1), the selection does not slide (MAC-33.3), the marks are off unless the setting is on (MAC-53.1)"
@@ -1191,13 +1190,18 @@ properties = [
 question = "named by another preset, and no row says why not here: the breadcrumb's bar (W-63), a drop-down's row (W-11), a slider's ticks, the line between tool buttons, WinUI's named durations (83, 167, 250 ms, which its rows use), the selection of a field without the focus, a font's size in whole pixels (W-41: fractional)"
 
 [[open]]
+presets = ["windows-11"]
+properties = ["dialog.area_line_placement"]
+question = "the line stands above the command area alone, and is drawn when nothing scrolls too (measured/windows-rows.md W-16, W-39): neither value of DialogAreaLinePlacement says that, and unstated each connector draws the line under the header too, both while the content scrolls alone. Does the model need a third value?"
+
+[[open]]
 presets = ["macos-*"]
 properties = [
-  "{breadcrumb.container,breadcrumb.item,combo_box.row_padding,combo_box.arrow_area_width,dialog.area_line,dialog.default_button}",
+  "{breadcrumb.container,breadcrumb.item,combo_box.row_padding,combo_box.arrow_area_width,dialog.area_line,dialog.area_line_placement,dialog.default_button}",
   "{input.step_arrow,input.step_column,list.icon_size,list.icon_text_gap,list.item_focus,sidebar.item_focus,sidebar.icon_text_gap,sidebar.item_gap,sidebar.section_header}",
   "{menu_bar.item,menu_bar.item_gap,menu_bar.item_label,progress_bar.short_fill,toolbar.separator,window.caption_icon,expander.content_indent}",
   "tab.{close_button,close_icon,indicator,indicator_side,item_gap}",
-  "timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms,tooltip_reshow_ms,tooltip_reshow_delay_ms}",
+  "timings.{menu_hover_close_ms,row_reveal_extra_ms,tooltip_linger_ms,tooltip_reshow_ms,tooltip_reshow_from,tooltip_reshow_delay_ms}",
   "{caret.width,focus_ring.trigger,colors.tooltip,layout.cursor_theme,layout.cursor_size_px}",
   "typography.{font_whole_pixels,mnemonic_delay_ms}",
   "typography.rendering.{coverage,hinting}",

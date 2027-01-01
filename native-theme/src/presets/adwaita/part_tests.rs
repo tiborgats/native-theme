@@ -184,8 +184,8 @@ fn the_parts_with_no_fill_or_shadow_say_so() {
 }
 
 /// The parts with no room of their own and the rooms the sheets show: a banner's 6, a column
-/// title's 3 and 6, a side bar row's sides alone, a frame's 4 at its foot (GN-91.3, .7 to .11,
-/// .14, .18, .19). A toolkit's own margin would push the parts apart.
+/// title's 3 and 6, a side bar row's sides alone, a frame's 4 round a text (GN-91.3, .7 to .11,
+/// .14, .18, .19; GN-92.13). A toolkit's own margin would push the parts apart.
 #[test]
 fn the_parts_have_gnome_s_rooms() {
     let margin = PartStated::MARGIN_TOP
@@ -230,11 +230,11 @@ fn the_parts_have_gnome_s_rooms() {
                 theme.sidebar.item(NONE),
                 Edges::symmetric(0.0, 14.0),
             ),
+            ("frame", theme.group_box.container(NONE), Edges::all(4.0)),
         ] {
             assert!(part.stated.contains(padding), "{what}");
             assert_eq!(part.padding, want, "{what}");
         }
-        assert_eq!(theme.group_box.container(NONE).padding.bottom, 4.0);
         assert_eq!(theme.separator.inset, Some(0.0));
         assert_eq!(theme.separator.margin, Some(0.0));
         assert_eq!(theme.progress_bar.label_gap, Some(0.0));
@@ -270,9 +270,10 @@ fn the_square_parts_are_square() {
     }
 }
 
-/// The ring is 2 inside a drop-down, a list's row and a side bar's, and on no box of a check box, no
-/// list and no side bar (GN-15, GN-91.7, .8, .11). A container that said nothing got a ring beside
-/// its row's; a side bar whose row said nothing showed no focus at all.
+/// The ring is 2 inside a drop-down, a list's row, a side bar's and a tab, and on no box of a check
+/// box, no list and no side bar (GN-15, GN-91.7, .8, .11, GN-92.10, .15). A container that said
+/// nothing got a ring beside its row's; a side bar whose row said nothing showed no focus at all.
+/// Its outer edge lies on the part's, with the part's corners: 9 on a side bar's row, 0 on a tab.
 #[test]
 fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
     for theme in both_schemes() {
@@ -289,17 +290,32 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
             ("drop-down", theme.combo_box.field(NONE)),
             ("row", theme.list.row(NONE)),
             ("side bar row", theme.sidebar.item(NONE)),
+            ("tab", theme.tab.tab(NONE)),
         ] {
             let ring = part.focus.ok_or(what)?;
             assert_eq!(ring.offset, -2.0, "{what}");
+        }
+        for (what, part, corners) in [
+            ("side bar row", theme.sidebar.item(NONE), 9.0),
+            ("tab", theme.tab.tab(NONE), 0.0),
+        ] {
+            let ring = part.focus.ok_or(what)?;
+            let line = Stroke::uniform(2.0, theme.colors.focus_ring);
+            assert_eq!(ring.stroke, line, "{what}");
+            // Concentric with the part, whose corners its outer edge so has.
+            assert_eq!(ring.corners, None, "{what}");
+            assert_eq!(part.corners, Corners::uniform(corners), "{what}");
         }
     }
     Ok(())
 }
 
 /// What GNOME shows at once says that it takes no time (GN-30, GN-73, GN-84.1, GN-84.2; gnome.md
-/// E60), and the other controls with a button's look change over its 200 ms (GN-73, gnome.md
-/// E118). Without the first a toolkit faded them by its own time.
+/// E60; a menu's item and a menu bar's title, a tab and its line, the slider's knob, the
+/// progress's length and the radio button's dot, GN-92.1, .2, .4, .6 to .8), and the other controls
+/// with a button's look change over its 200 ms (GN-73, gnome.md E118). Without the first a toolkit
+/// faded them by its own time. A mark and a dot are there at once (GN-92.8, .9), so nothing is
+/// revealed.
 #[test]
 fn what_gnome_shows_at_once_takes_no_time() {
     for theme in both_schemes() {
@@ -312,6 +328,13 @@ fn what_gnome_shows_at_once_takes_no_time() {
             ("tooltip", theme.tooltip.panel.clone()),
             ("drop-down list", theme.combo_box.list(NONE)),
             ("calendar's popup", theme.calendar.popup.clone()),
+            ("menu item", theme.menu.item(NONE)),
+            ("menu bar title", theme.menu_bar.item(NONE)),
+            ("tab", theme.tab.tab(NONE)),
+            ("tab's line", theme.tab.indicator(WidgetState::SELECTED)),
+            ("slider's knob", theme.slider.thumb(NONE)),
+            ("progress", theme.progress_bar.fill(NONE)),
+            ("radio's dot", theme.radio.dot(WidgetState::CHECKED)),
         ] {
             assert!(part.stated.contains(PartStated::TRANSITION), "{what}");
             assert_eq!(part.transition, Some(NO_TRANSITION), "{what}");
@@ -326,6 +349,84 @@ fn what_gnome_shows_at_once_takes_no_time() {
             assert_eq!(part.transition, Some(STATE_TRANSITION), "{what}");
         }
         assert_eq!(theme.dialog.entrance_distance, Some(0.0));
+        assert_eq!(theme.checkbox.check_reveal, None);
+        assert_eq!(theme.radio.dot_reveal, None);
+    }
+}
+
+/// A column's title is filled under the pointer with the text at 15 %, pressed 30 %, over the
+/// view, and its fill comes and goes in 200 ms on the row's curve (GN-92.5). Before, the title
+/// showed the pointer in its text alone.
+#[test]
+fn a_column_s_title_is_filled_under_the_pointer() {
+    let want = [
+        (0xffff_ffff, 0x0000_061f, 0x0000_063d),
+        (0x1d1d_20ff, 0xffff_ff26, 0xffff_ff4d),
+    ];
+    for (theme, (view, hovered, pressed)) in both_schemes().into_iter().zip(want) {
+        let over = |layer| Paint::Solid(srgb8(layer).composite_over(srgb8(view)));
+        for (state, fill) in [
+            (NONE, Paint::Solid(srgb8(view))),
+            (WidgetState::HOVER, over(hovered)),
+            (WidgetState::HOVER | WidgetState::PRESSED, over(pressed)),
+            (
+                WidgetState::HOVER | WidgetState::DISABLED,
+                Paint::Solid(srgb8(view)),
+            ),
+        ] {
+            let header = theme.list.header(state);
+            assert_eq!(header.fill, fill, "{state:?}");
+            assert_eq!(header.corners, Corners::NONE, "{state:?}");
+            assert_eq!(
+                header.transition,
+                Some(Transition {
+                    duration_ms: 200,
+                    delay_ms: 0,
+                    timing: Timing::CubicBezier(0.25, 0.46, 0.45, 0.94),
+                }),
+                "{state:?}"
+            );
+        }
+    }
+}
+
+/// An alert's line: 1 high, above its buttons while more of its text lies below, none under its
+/// title (GN-92.11).
+#[test]
+fn a_dialog_s_line_stands_above_its_buttons() {
+    for (theme, line) in both_schemes().into_iter().zip([0x0000_060d, 0x0000_0630]) {
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.area_line, Some(Stroke::uniform(1.0, srgb8(line))));
+        assert_eq!(
+            dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::FooterOverMore)
+        );
+    }
+}
+
+/// The next tooltip comes sooner for 500 ms, counted from the last one's closing, and then 61 ms
+/// after the pointer's last move (GN-92.12).
+#[test]
+fn the_next_tooltip_comes_sooner_after_a_closing() {
+    let timings = at(&ThemeContext::light()).timings;
+    assert_eq!(timings.tooltip_reshow_ms, Some(500));
+    assert_eq!(timings.tooltip_reshow_from, Some(TooltipReshowFrom::Closed));
+    assert_eq!(timings.tooltip_reshow_delay_ms, Some(61));
+}
+
+/// A drop-down with nothing chosen shows the field's own text colour, not a paler one (GN-92.14).
+#[test]
+fn a_drop_down_s_placeholder_is_its_own_text() {
+    for theme in both_schemes().into_iter().chain(high_contrast()) {
+        for state in [NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            let placeholder = theme.combo_box.placeholder(state);
+            assert!(placeholder.stated.contains(TextStated::COLOR), "{state:?}");
+            assert_eq!(
+                placeholder.color,
+                theme.combo_box.label(state).color,
+                "{state:?}"
+            );
+        }
     }
 }
 

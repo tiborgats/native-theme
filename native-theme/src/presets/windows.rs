@@ -220,7 +220,9 @@ use crate::layout::{
     LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
+use crate::motion::{
+    CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
@@ -2139,6 +2141,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // `s_lastToolTipOpenedTime`, set as a tooltip closes (windows.md W-17)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: system
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),

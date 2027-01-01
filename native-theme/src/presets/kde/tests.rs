@@ -7846,6 +7846,11 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
         );
         assert_eq!(theme.dialog.entrance_distance, Some(36.0));
         assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
+        // kde-more.md K98, K931
+        assert_eq!(
+            theme.timings.tooltip_reshow_from,
+            Some(TooltipReshowFrom::Shown)
+        );
         assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
         assert_eq!(theme.timings.tooltip_hide_ms, Some(10_000));
         assert_eq!(
@@ -7919,6 +7924,10 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
         assert_eq!(
             dialog.area_line,
             Some(Stroke::uniform(1.0, c.popover_border))
+        );
+        assert_eq!(
+            dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::HeaderAndFooter)
         );
         assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
         assert_eq!(dialog.button_icons, Some(true));

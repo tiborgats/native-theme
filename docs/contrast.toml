@@ -459,12 +459,6 @@ colours = ["unstated"]
 question = "a table's title cell in rich text is read as bold (kde-more.md K836), its colour not, and no run shows a section's heading in a side bar (the table \"To measure\" in reports/A4-kde.md)"
 
 [[open]]
-presets = ["adwaita"]
-pairs = ["combo_box.placeholder"]
-colours = ["unstated"]
-question = "what a GtkDropDown shows while nothing is chosen, and in which colour: no row reads it (the table \"To measure\" in reports/A4-gnome.md)"
-
-[[open]]
 presets = ["windows-11"]
 pairs = [
   "combo_box.placeholder",

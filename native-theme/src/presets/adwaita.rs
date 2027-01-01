@@ -175,13 +175,14 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
-    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonOrder,
+    DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
     CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, ThemeChangePolicy, Timing,
-    Transition, UiTimings,
+    TooltipReshowFrom, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::{MIN_TEXT_CONTRAST, Palette};
@@ -285,6 +286,8 @@ struct SchemeColors {
     sidebar_background: Color,
     /// The line at the side bar's edge to the content.
     sidebar_border: Color,
+    /// The line above a dialog's buttons while more of its text lies below.
+    dialog_area_line: Color,
     slider_thumb: Color,
     slider_thumb_hover: Color,
     /// The paned separator's line, in every state.
@@ -347,8 +350,8 @@ const LIGHT: SchemeColors = SchemeColors {
     window_border: srgb8(0xdcdc_ddff),
     // `defaults.surface_color`: platform-facts.md (§2.1.3): view_bg_color #ffffff (libadwaita
     // 1.10.0 _colors.scss:36)
-    // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
-    // (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #ffffff
+    // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent at
+    // rest (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #ffffff
     // (_column-view.scss:72-76, _views.scss:1-4, _colors.scss:36, libadwaita 1.10.0)
     // `list.container`, `text_area.field` fill: gnome.md 3.5, 3.17: var(--view-bg-color)
     // (_lists.scss:5-8, _views.scss:1-4 at libadwaita 1.10.0)
@@ -449,6 +452,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `sidebar.border`: gnome.md 3.22: #00000612 (_sidebars.scss:21-39, _colors.scss:52 at
     // libadwaita 1.10.0)
     sidebar_border: srgb8(0x0000_0612),
+    // `dialog.area_line`: gnome-rows.md GN-92.11 (measured)
+    dialog_area_line: srgb8(0x0000_060d),
     // `slider.thumb_color`: platform-facts.md §2.9 thumb_color: $slider_color, white 80 % over the
     // view's #ffffff (libadwaita 1.10.0 _scale.scss:50, _colors.scss:288, :36)
     slider_thumb: srgb8(0xffff_ffff),
@@ -523,8 +528,8 @@ const DARK: SchemeColors = SchemeColors {
     window_border: srgb8(0x4343_46ff),
     // `defaults.surface_color`: platform-facts.md (§2.1.3): view_bg_color #1d1d20 (libadwaita
     // 1.10.0 _colors.scss:99)
-    // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent
-    // (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #1d1d20
+    // `list.header_background`: platform-facts.md (§2.15): the header's buttons are transparent at
+    // rest (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #1d1d20
     // (_column-view.scss:72-76, _views.scss:1-4, _colors.scss:99, libadwaita 1.10.0)
     // `list.container`, `text_area.field` fill: gnome.md 3.5, 3.17: var(--view-bg-color)
     // (_lists.scss:5-8, _views.scss:1-4 at libadwaita 1.10.0)
@@ -624,6 +629,8 @@ const DARK: SchemeColors = SchemeColors {
     // `sidebar.border`: gnome.md 3.22: #0000065c (_sidebars.scss:21-39, _colors.scss:114 at
     // libadwaita 1.10.0)
     sidebar_border: srgb8(0x0000_065c),
+    // `dialog.area_line`: gnome-rows.md GN-92.11 (measured)
+    dialog_area_line: srgb8(0x0000_0630),
     // `slider.thumb_color`: platform-facts.md §2.9 thumb_color: $slider_color, white 80 % over the
     // view's #1d1d20 (libadwaita 1.10.0 _scale.scss:50, _colors.scss:288, :99)
     slider_thumb: srgb8(0xd2d2_d2ff),
@@ -1221,10 +1228,16 @@ const DOUBLE_CLICK_MS: u32 = 400;
 // `timings.drag_threshold_px`: gnome.md E25; gnome-rows.md GN-1 (measured): the schema's default
 const DRAG_THRESHOLD: f32 = 8.0;
 
+/// The time within which the next control's tooltip comes sooner.
+// `timings.tooltip_reshow_ms`, `timings.tooltip_reshow_from`: gnome-rows.md GN-92.12 (measured): the
+// sooner one where it is due within 500 ms of the last one's closing (the latest at 497.6), however
+// long that had been shown
+const TOOLTIP_RESHOW_MS: u32 = 500;
+
 /// The delay before the next control's tooltip shows, one just shown.
-// `timings.tooltip_reshow_delay_ms`: gnome.md E65; gnome-rows.md GN-84.3 (measured): about 75 ms
-// after the pointer stops on the neighbour
-const TOOLTIP_RESHOW_DELAY_MS: u32 = 75;
+// `timings.tooltip_reshow_delay_ms`: gnome-rows.md GN-92.12 (measured): 61 ms after the pointer's
+// last move (60.6 to 68.1 in 125 trials), which refines GN-84.3's 75 and gnome.md E65
+const TOOLTIP_RESHOW_DELAY_MS: u32 = 61;
 
 /// How long an overlay scroll bar stays after the last move.
 // `timings.scrollbar_auto_hide_ms`: gnome.md E24; gnome-rows.md GN-84.19 (measured)
@@ -1354,7 +1367,7 @@ const STATE_TRANSITION: Transition = Transition {
 
 /// A part GNOME changes, or a panel it shows, at once.
 // `transition` of row fills, a switch's thumb and the panels: gnome-rows.md GN-30, GN-73, GN-84.1,
-// GN-84.2 (measured): in one frame, so 0 ms
+// GN-84.2 (measured): in one frame, so 0 ms; the others name their row
 const NO_TRANSITION: Transition = Transition {
     duration_ms: 0,
     delay_ms: 0,
@@ -1449,6 +1462,16 @@ const LIST_ICON_TEXT_GAP: f32 = 12.0;
 // `list.sort_arrow` colour: gnome.md E21; gnome-rows.md GN-49 (measured): #000006 at 0.128 light,
 // white at 0.16 dark
 const LIST_SORT_ARROW_ALPHA: f32 = 0.16;
+
+/// How a column title's fill comes and goes under the pointer.
+// `list.header` transition: gnome-rows.md GN-92.5 (measured): 200 ms on
+// cubic-bezier(0.25, 0.46, 0.45, 0.94), both ways, no frame off it by more than 0.0001; the
+// title's text changes in one frame
+const LIST_HEADER_TRANSITION: Transition = Transition {
+    duration_ms: 200,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(0.25, 0.46, 0.45, 0.94),
+};
 
 /// A list header's height.
 // `list.header_height`: platform-facts.md (§2.15): the column title button's min-height 24 +
@@ -2027,6 +2050,10 @@ const DIALOG_MAX_WIDTH_LIMIT: f32 = 600.0;
 // widgets
 const DIALOG_TITLE_CLOSE_GAP: f32 = 6.0;
 
+/// The width of the line above a dialog's buttons.
+// `dialog.area_line`: gnome-rows.md GN-92.11 (measured): 1
+const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
+
 /// The part of its size a dialog enters from and leaves to.
 // `dialog.entrance_scale`: fits.md T1, T2 (fitted to gnome-rows.md GN-84.4's frames): 0.8
 const DIALOG_ENTRANCE_SCALE: f32 = 0.8;
@@ -2233,8 +2260,8 @@ const GROUP_BOX_BORDER_WIDTH: f32 = 1.0;
 const GROUP_BOX_CORNER_RADIUS: f32 = 12.0;
 
 /// The group box's title, and a label in it, from the line's inner edge.
-// gnome-rows.md GN-60, GN-91.18 (measured): the label at 5, the line 1 of them: 4 inside it, a
-// label's foot too
+// gnome-rows.md GN-60, GN-91.18, GN-92.13 (measured): the label at 5, the line 1 of them: 4 inside
+// it, a label's foot too, and its top where no title stands over it
 const GROUP_BOX_TITLE_INSET: f32 = 4.0;
 
 /// The room round the group box's title, below it to the content.
@@ -2544,6 +2571,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.window_border = p.border;
     c.menu_separator = p.border;
     c.sidebar_border = p.border;
+    c.dialog_area_line = p.border;
     c.error = p.error;
     c.error_standalone = standalone(p.error, scheme);
     c.warning = p.warning;
@@ -2672,7 +2700,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
-            tooltip_reshow_ms: None,
+            tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: None,
             double_click_ms: system
@@ -2747,7 +2776,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             inputs.palette.is_none() || inputs.accent.is_some(),
             motion,
         ),
-        tab: tab(c, &colors, &typography, ctx.contrast),
+        tab: tab(c, &colors, &typography, ctx.contrast, motion),
         menu: menu(c, &colors, &typography, &layout, ctx.direction),
         menu_bar: menu_bar(c, &colors, &typography),
         sidebar: sidebar(
@@ -3967,6 +3996,10 @@ fn radio(
             fill(roles.accent.foreground),
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
+            // `radio.dot` transition: gnome-rows.md GN-92.8 (measured): whole in the first frame,
+            // gone in the first frame, while the circle behind it changes over 200 ms; so no
+            // `radio.dot_reveal`
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rules(
             [
@@ -3998,7 +4031,8 @@ fn radio(
 /// text, which a hovered row keeps (`list.hover_text_color`), the selection's
 /// text on a selected row, disabled or not, and the disabled text's colour on
 /// another disabled one (0.7.2: `list.disabled_text_color` is
-/// `defaults.disabled_text_color` where unstated); headers in the view's background, of a stated
+/// `defaults.disabled_text_color` where unstated); headers in the view's background, hovered and
+/// pressed under a button's layers, of a stated
 /// height, their label small, bold and faint, stronger hovered and pressed; the grid
 /// in the default border colour (0.7.2: `list.grid_color` is
 /// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
@@ -4123,6 +4157,11 @@ fn list(
             [TextProp::Color(roles.selection.foreground)],
         )
         .build();
+    // `list.header` hovered and pressed: gnome-rows.md GN-92.5 (measured): the title's whole box,
+    // square, filled with the text at 15 %, pressed 30 % (#0000061f, #0000063d / #ffffff26,
+    // #ffffff4d), the button's layers; laid here over the view, the title's fill at rest
+    let over_view =
+        |alpha: f32| fill(layer_of(c.window_foreground, alpha).composite_over(c.view_background));
     let header = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.view_background),
@@ -4134,7 +4173,16 @@ fn list(
                 LIST_HEADER_PADDING_HORIZONTAL,
             )),
             PartProp::Stroke(Stroke::None),
+            PartProp::Transition(Some(transition(LIST_HEADER_TRANSITION, motion))),
         ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [over_view(BUTTON_HOVER_ALPHA)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [over_view(BUTTON_PRESSED_ALPHA)],
+        )
         .build();
     // `list.header_font`: gnome.md 3.15: a column title is the text at 40 %, hovered 70 %, pressed
     // 100 %, at 82 % of the size, bold (_column-view.scss:27-48, _labels.scss:64-67 at libadwaita
@@ -4854,6 +4902,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             // `slider.thumb`, `slider.tick` margin: gnome-rows.md GN-91.10 (measured): none
             PartProp::Margin(Edges::ZERO),
             focus_ring(roles, SLIDER_THUMB_FOCUS_RING_OFFSET, motion),
+            // `slider.thumb` transition: gnome-rows.md GN-92.6 (measured): its fill in one frame
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rules(
             [
@@ -4939,6 +4989,10 @@ fn progress_bar(
             // `progress_bar.fill` stroke: gnome-rows.md GN-44, GN-91.10 (measured): none
             PartProp::Stroke(Stroke::None),
             corners(PROGRESS_BAR_CORNER_RADIUS),
+            // `progress_bar.fill` transition: gnome-rows.md GN-92.7 (measured): a new value's
+            // length in one frame; out of 0 its colour fades in over 200 ms, for which the model
+            // has no field
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
@@ -5072,6 +5126,9 @@ fn menu(
                 Edges::symmetric(MENU_ITEM_PADDING_VERTICAL, MENU_ITEM_PADDING_HORIZONTAL),
                 direction,
             ))),
+            // `menu.item` transition: gnome-rows.md GN-92.1 (measured): in one frame, by the
+            // pointer and by the keys
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .base(clear_line(c))
         .rule(
@@ -5194,6 +5251,8 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Me
             // `menu_bar.item` stroke, corners: gnome-rows.md GN-91.6 (measured)
             PartProp::Stroke(Stroke::None),
             corners(MENU_BAR_ITEM_CORNER_RADIUS),
+            // `menu_bar.item` transition: gnome-rows.md GN-92.2 (measured): in one frame
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         // gnome.md E14; gnome-rows.md GN-83.14 (measured): #00000614 / #ffffff1a on the title's
         // box, with the pointer on it and with its menu open
@@ -5224,7 +5283,7 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Me
 /// selected tab's indicator in the accent along its bottom, a hovered or
 /// pressed one's in the window text, translucent; the bar's room at its ends
 /// (GN-80); the overflow's scroll buttons and arrows (GN-77); the notebook's
-/// presses, keys and wheel (GN-81). Under
+/// presses, keys and wheel (GN-81), its ring inside the tab (GN-92.10). Under
 /// `Contrast::High` the line under the tabs and the hovered tab's line are
 /// the window text at [`TAB_LINE_ALPHA_HIGH`] (GN-46).
 fn tab(
@@ -5232,6 +5291,7 @@ fn tab(
     roles: &ColorRoles,
     typography: &Typography,
     contrast: Contrast,
+    motion: Motion,
 ) -> TabWidget {
     let (bar_line_alpha, hover_line_alpha) = match contrast {
         Contrast::High => (TAB_LINE_ALPHA_HIGH, TAB_LINE_ALPHA_HIGH),
@@ -5271,6 +5331,13 @@ fn tab(
             PartProp::Corners(Corners::NONE),
             PartProp::Shadows(None),
             PartProp::Margin(Edges::ZERO),
+            // `tab.tab` focus: gnome-rows.md GN-92.10 (measured): 2 wide, its outer edge on the
+            // tab's box, corners of 0 as the tab's own; an AdwTabBar's has corners of 9
+            focus_ring(roles, FOCUS_RING_OFFSET, motion),
+            // `tab.tab`, `tab.indicator` transition: gnome-rows.md GN-92.4 (measured): in one
+            // frame. An AdwTabBar's tab fades its fill, and its close button's opacity, over
+            // 150 ms on cubic-bezier(0.42, 0, 0.58, 1) (GN-92.3)
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         // Hovered and pressed, no outline, as at rest: `&:hover, &:active` sets only the
         // background (_notebook.scss:127-129 at libadwaita 1.10.0); the hovered tab's 4px
@@ -5300,7 +5367,10 @@ fn tab(
         // `tab.active_background`, the window's fill, had no source)
         .build();
     let indicator = RuleBuilder::new(PartStyle::default())
-        .base([PartProp::Corners(Corners::NONE)])
+        .base([
+            PartProp::Corners(Corners::NONE),
+            PartProp::Transition(Some(NO_TRANSITION)),
+        ])
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             [
@@ -5699,8 +5769,8 @@ fn sidebar(
             // `sidebar.item` stroke, margin: gnome-rows.md GN-91.8 (measured): none but the gap
             PartProp::Stroke(Stroke::None),
             PartProp::Margin(Edges::ZERO),
-            // `sidebar.item` focus: gnome-rows.md GN-91.8 (measured): the ring is on the row, whose
-            // box is the fill's; GN-15 (measured): inside a list's row by its own width, 2
+            // `sidebar.item` focus: gnome-rows.md GN-92.15 (measured): the ring is on the row, 2
+            // wide, its outer edge on the row's box, with the row's own corners of 9
             focus_ring(roles, FOCUS_RING_OFFSET, motion),
             // `sidebar.item` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
             PartProp::Transition(Some(NO_TRANSITION)),
@@ -6068,6 +6138,11 @@ fn dialog(
     dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
     dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
+    // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): on the last row above the buttons'
+    // area, as wide as the dialog, while text lies below; never under the title, which scrolls
+    // away with the text. The shade over the line, 4 high, has no field
+    dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.dialog_area_line));
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
     dialog
 }
 
@@ -6208,6 +6283,17 @@ fn combo_box(
     combo_box.item_check_place = Some(RowCheckPlace::Trailing);
     combo_box.row_padding = Some(COMBO_BOX_ROW_PADDING);
     combo_box.chevron_shape = Some(arrow_mark(&BUTTON_ARROW_MARK_LINE));
+    // `combo_box.placeholder`: gnome-rows.md GN-92.14 (measured): GTK has no placeholder; the one
+    // text it shows with nothing chosen, "(None)" of an empty list, is in the field's own text
+    // colour, #000006cc / #ffffff, not paler, and insensitive fades as an item's does
+    combo_box.placeholder = RuleBuilder::new(TextStyle::default())
+        .base([TextProp::Color(c.window_foreground)])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            // `combo_box.disabled_text_color`: platform-facts.md (§2.24, §2.1.3)
+            [TextProp::Color(roles.disabled_text)],
+        )
+        .build();
     // `combo_box.interaction`: gnome.md E35 (measured): GTK's drop-down
     combo_box.interaction = Some(ComboBoxInteraction::GtkDropDown);
     combo_box
@@ -6517,12 +6603,11 @@ fn group_box(c: &SchemeColors, typography: &Typography) -> GroupBoxWidget {
                 corners(GROUP_BOX_CORNER_RADIUS),
                 // `group_box.container` shadows: gnome-rows.md GN-91.14 (measured)
                 PartProp::Shadows(None),
-                // `group_box.container` padding: gnome-rows.md GN-91.18 (measured); above the
-                // content, where no title stands over it, not read
-                PartProp::PaddingSides(
-                    Edges::all(GROUP_BOX_TITLE_INSET),
-                    EdgeFlags::LEFT | EdgeFlags::RIGHT | EdgeFlags::BOTTOM,
-                ),
+                // `group_box.container` padding: gnome-rows.md GN-91.18, GN-92.13 (measured): round
+                // a text, on all four sides with no title over it. It is the text's own room in
+                // the frame: another child (a box of 50 x 40) has none and stands at the line's
+                // inner edge; the model has one room for whatever stands in the box
+                PartProp::Padding(Edges::all(GROUP_BOX_TITLE_INSET)),
             ])
             .build(),
         RuleBuilder::new(label(&typography.body, Some(c.window_foreground))).build(),
