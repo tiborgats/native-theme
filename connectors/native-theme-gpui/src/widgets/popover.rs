@@ -35,6 +35,10 @@ const KIT_GAP: f32 = 0.25;
 /// `WINDOW_MARGIN`), kept by a popover on its way out as by an open one.
 const WINDOW_MARGIN: Pixels = px(8.);
 
+/// How far an arrow's foot lies over a panel without a line, so that no gap
+/// shows between the two edges, each drawn soft.
+const SEAM: Pixels = px(1.);
+
 type Trigger = Box<dyn FnOnce(bool, &Window, &App) -> AnyElement>;
 type Content =
     Box<dyn FnOnce(&mut PopoverState, &mut Window, &mut Context<PopoverState>) -> AnyElement>;
@@ -339,10 +343,16 @@ impl Arrow {
         ]
     }
 
-    /// Paints the arrow, over the panel's line, `band` thick, at its foot.
+    /// Paints the arrow, its foot over the panel's line, `band` thick, or,
+    /// where the panel has none, over [`SEAM`] of its edge; its own line
+    /// inside its two sides, the two ends on the panel's.
     fn paint(&self, points: [Point<Pixels>; 3], side: Placement, band: f32, window: &mut Window) {
         let [from, tip, to] = points;
-        let band = px(band);
+        let line = self
+            .line
+            .map(|(colour, width)| (colour, inside_line(points, width)));
+        let [foot_from, _, foot_to] = line.map_or(points, |(_, within)| within);
+        let band = if band > 0.0 { px(band) } else { SEAM };
         let inside = |p: Point<Pixels>| match side {
             Placement::Bottom => point(p.x, p.y + band),
             Placement::Top => point(p.x, p.y - band),
@@ -353,24 +363,45 @@ impl Arrow {
         shape.move_to(from);
         shape.line_to(tip);
         shape.line_to(to);
-        if band > px(0.) {
-            shape.line_to(inside(to));
-            shape.line_to(inside(from));
-        }
+        shape.line_to(foot_to);
+        shape.line_to(inside(foot_to));
+        shape.line_to(inside(foot_from));
+        shape.line_to(foot_from);
         shape.close();
         if let Ok(path) = shape.build() {
             window.paint_path(path, self.fill);
         }
-        if let Some((colour, width)) = self.line {
-            let mut sides = PathBuilder::stroke(px(width));
+        if let Some((colour, [within_from, within_tip, within_to])) = line {
+            let mut sides = PathBuilder::fill();
             sides.move_to(from);
             sides.line_to(tip);
             sides.line_to(to);
+            sides.line_to(within_to);
+            sides.line_to(within_tip);
+            sides.line_to(within_from);
+            sides.close();
             if let Ok(path) = sides.build() {
                 window.paint_path(path, colour);
             }
         }
     }
+}
+
+/// The inner edge of a line `width` thick inside the two sides of the arrow
+/// `points`, foot, tip and foot: the same arrow, smaller about the middle of
+/// its foot, which is all of it where the line is as thick.
+fn inside_line(points: [Point<Pixels>; 3], width: f32) -> [Point<Pixels>; 3] {
+    let [from, tip, to] = points;
+    let middle = point((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
+    let away = |p: Point<Pixels>| f32::from(p.x - middle.x).hypot(f32::from(p.y - middle.y));
+    let (half, depth) = (away(from), away(tip));
+    let less = (1.0 - width * half.hypot(depth) / (half * depth)).max(0.0);
+    points.map(|p| {
+        point(
+            middle.x + (p.x - middle.x) * less,
+            middle.y + (p.y - middle.y) * less,
+        )
+    })
 }
 
 /// `bounds` without the strip `depth` wide the arrow stands in, on the edge
@@ -631,6 +662,28 @@ mod tests {
         ] {
             assert_eq!(arrow.points(panel, trigger, side, 15.), points, "{side:?}");
         }
+    }
+
+    /// An arrow's line lies inside it: 1 thick in GNOME's arrow, its inner
+    /// edge runs 1 from either side and ends on the foot; as thick as the
+    /// arrow it leaves nothing within. Centred on the sides, half of it would
+    /// stand over the trigger.
+    #[test]
+    fn an_arrows_line_lies_inside_it() {
+        let arrow = [at(138., 100.), at(150., 88.), at(162., 100.)];
+        let [from, tip, to] = inside_line(arrow, 1.);
+        // Its sides are at 45 degrees, so 1 across is the square root of 2
+        // along either axis.
+        let off = std::f32::consts::SQRT_2;
+        for (got, want) in [
+            (from, at(138. + off, 100.)),
+            (tip, at(150., 88. + off)),
+            (to, at(162. - off, 100.)),
+        ] {
+            let away = f32::from(got.x - want.x).hypot(f32::from(got.y - want.y));
+            assert!(away < 0.001, "{got:?} against {want:?}");
+        }
+        assert_eq!(inside_line(arrow, 20.), [at(150., 100.); 3]);
     }
 
     /// The strip the arrow stands in is taken off the edge towards the

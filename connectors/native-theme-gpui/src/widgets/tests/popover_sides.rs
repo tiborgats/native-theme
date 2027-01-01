@@ -126,10 +126,11 @@ fn a_popover_opens_on_the_side_that_has_room(cx: &mut TestAppContext) {
         #[cfg(feature = "gpui-fast")]
         {
             let trigger = bounds(cx, "trigger");
+            // The left top of its box, its foot 1 over the panel.
             let tip = match side {
-                Placement::Top => [trigger.center().x - px(12.), trigger.top() - px(12.)],
+                Placement::Top => [trigger.center().x - px(12.), trigger.top() - px(13.)],
                 Placement::Bottom => [trigger.center().x - px(12.), trigger.bottom()],
-                Placement::Left => [trigger.left() - px(12.), trigger.center().y - px(12.)],
+                Placement::Left => [trigger.left() - px(13.), trigger.center().y - px(12.)],
                 Placement::Right => [trigger.right(), trigger.center().y - px(12.)],
             };
             let got = arrows(cx);
