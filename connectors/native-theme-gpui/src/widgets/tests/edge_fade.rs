@@ -91,6 +91,6 @@ fn no_fade_where_the_theme_states_none(cx: &mut TestAppContext) {
         handle.set_offset(point(px(0.0), px(-SIDE)));
         cx.update(|window, _| window.refresh());
         redraw(cx);
-        assert_eq!(fades(cx), [], "{fade:?}");
+        assert!(fades(cx).is_empty(), "{fade:?}");
     }
 }
