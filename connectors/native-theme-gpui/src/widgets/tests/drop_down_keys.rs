@@ -799,6 +799,15 @@ fn windowss_editable_tells_typing_from_taking_out(cx: &mut TestAppContext) {
         press(cx, key);
     }
     assert_eq!(now(cx, &edited.opened), (None, Some(1)), "the row moved to");
+
+    let told = edited.opened.log.borrow().len();
+    for key in ["down", "up", "escape"] {
+        press(cx, key);
+    }
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened), (None, Some(1)), "let go by Escape");
+    assert_eq!(edited.opened.log.borrow().len(), told, "nothing told");
 }
 
 /// E123 completes what is typed alone: undo takes back the completion, then

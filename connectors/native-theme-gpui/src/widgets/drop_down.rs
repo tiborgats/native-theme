@@ -1419,11 +1419,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let Some(input) = self.edit.clone() else {
             return false;
         };
-        if input.read(cx).value().to_lowercase() == self.taken.to_lowercase() {
-            return false;
-        }
-        self.write(self.taken.clone(), None, window, cx);
-        true
+        let other = input.read(cx).value().to_lowercase() != self.taken.to_lowercase();
+        // The row moved to, whose title may be the same, goes with it.
+        self.write(self.taken.clone(), self.selected_index(), window, cx);
+        other
     }
 
     /// The first enabled row after (`forward`) or before the row at
