@@ -46,10 +46,10 @@ pub enum Note {
     /// `font_plan_from_system`, which the OS has no face of under that name (compared
     /// case-insensitively, spec §8.2).
     /// From `font_plan_from_system`, the family the platform draws in its place —
-    /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux,
-    /// asked once per family per process — is drawn
-    /// instead where the OS has a face of it, and named in `substitute`; otherwise egui's own
-    /// face stays in that family's place.
+    /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux, the
+    /// system's own font on macOS and, with the `native` feature, on Windows, asked once per
+    /// family per process — is drawn instead where the OS has a face of it, and named in
+    /// `substitute`; otherwise egui's own face stays in that family's place.
     #[non_exhaustive]
     FontFamilyUnavailable {
         /// The family the theme asked for.

@@ -837,12 +837,11 @@ egui_extras' own `TableBuilder::striped`.
   they stay the field's (K959); push buttons are known only as
   this crate's `Button`s; the radio dot grows in only where `radio.dot_reveal` is
   `breeze_grow` (K179). Elsewhere each is egui's own.
-- Some of Qt's interaction rules still run under every theme once an atlas is
-  installed (`[error 0.8.3]` entries in `docs/todo.md`): the date picker's
-  keys and focus (K235, K330) and its month menu's place (K268), and the
-  calendar's bold names (K242); its six week rows and its groups' gap follow
-  `DateTablePlacement` where the theme states it, else egui_extras' layout.
-  With no atlas each is egui's own.
+- The date picker's keys and focus (K235, K330) and its month menu's place over
+  the button (K927, K945) are KDE's only where the theme states
+  `calendar.interaction` `KDatePicker`; the weight of its days' names (K242), its
+  six week rows and its groups' gap only where the theme states
+  `calendar.table_placement`. Elsewhere each is as egui_extras' picker has it.
 - Third-party egui widget crates are unaffected.
 - Every widget lays itself out in its role's scope, which egui does not wrap: in a
   wrapping row (`Ui::horizontal_wrapped`, or a right-to-left layout with

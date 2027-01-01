@@ -584,8 +584,8 @@ fn atlas(
 ```
 
   A family the platform lacks is drawn in the family the platform substitutes
-  (fontconfig's best match on Linux; none yet on macOS and Windows) and
-  reported as `Note::FontFamilyUnavailable`; a family with no substitute, or a
+  (fontconfig's best match on Linux, the system's own font on macOS and, with
+  the `native` feature, on Windows) and reported as `Note::FontFamilyUnavailable`; a family with no substitute, or a
   face epaint cannot read, leaves egui's own and is reported too.
   Installing the installed atlas again (the one `ThemeAtlas::from_ctx`
   returns) restores only its base styles and keeps the fonts and icons the
