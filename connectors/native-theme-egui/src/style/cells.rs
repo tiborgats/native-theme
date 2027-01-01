@@ -399,6 +399,8 @@ pub(crate) struct SplitterCell {
     /// The drag line's colour.
     pub pressed: Option<Rgba>,
     pub width: Read<f32>,
+    /// The width of the strip the pointer takes hold of the divider in.
+    pub grab: Read<f32>,
 }
 
 /// Every role cell's reads, the text sizes scaled by the text scale.

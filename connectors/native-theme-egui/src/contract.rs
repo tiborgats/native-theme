@@ -1981,6 +1981,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (Some("splitter"), "normal", None, "visuals.widgets.active.fg_stroke.color") => Some(
             or_rule_0(colour_at(c, "splitter.handle(PRESSED).fill")?.map(c32), p)?,
         ),
+        // the strip the splitter is taken hold of in (`style::derived::splitter_grab`): half of it
+        // to each side, and at least the divider's own width
+        (Some("splitter"), "normal", None, "interaction.resize_grab_radius_side") => {
+            let divider = number_at(c, "splitter.divider_width")?;
+            number_at(c, "splitter.grab_width")?
+                .map(|strip| divider.map_or(strip, |width| strip.max(width)))
+                .map(|strip| Val::F32(0.5 * convert::clamp_length(strip)))
+        }
         // ---- §6.3 on the 0.8.0 model (`mapping::build::variant_source`): a disabled cell's fill is
         // the one a rule states for `DISABLED`, else the cell it is built from stands ----
         (

@@ -901,6 +901,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   groove beside it, so a press there moves nothing; it still lights the handle
   and counts as a press on the bar. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
+- **The strip a panel's edge is dragged in:** egui centres it on the panel's
+  outer edge and draws the divider just inside that edge, so the strip of
+  `splitter.grab_width` lies half the divider's width off the divider's middle
+  (egui 0.38.1, `Panel::resize_panel`).
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. The scroll bar's handle and the boxes

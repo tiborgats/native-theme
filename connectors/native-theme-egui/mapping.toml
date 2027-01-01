@@ -6063,6 +6063,12 @@ sinks   = [
   { path = "visuals.widgets.active.fg_stroke.width", scope = "splitter" },
 ]
 
+["splitter.grab_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no strip of its own; the width across the split the pointer takes hold in, half of it to each side of the panel's edge and at least the divider's width (style::derived::splitter_grab); egui's own 3 to each side where unstated"
+probe   = 12.0
+sinks   = [{ path = "interaction.resize_grab_radius_side", scope = "splitter" }]
+
 ["splitter.handle(HOVER).fill"]
 leaf    = "splitter.hover_color"
 verdict = "scoped"
@@ -7314,7 +7320,6 @@ sinks   = [
 "spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf: egui's own, and 0 under reduced motion (style::finish)"
 "spacing.scroll.kinetic.stop_distance" = "input behaviour, no native leaf"
 "interaction.interact_radius"               = "input-behaviour policy with no ResolvedTheme field (§5.10)"
-"interaction.resize_grab_radius_side"       = "as interaction.interact_radius"
 "interaction.resize_grab_radius_corner"     = "as interaction.interact_radius"
 "interaction.show_tooltips_only_when_still" = "as interaction.interact_radius"
 "interaction.selectable_labels"             = "as interaction.interact_radius"

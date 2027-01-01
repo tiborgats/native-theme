@@ -1999,6 +1999,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 notes,
             ),
             width: Some((r.splitter.divider_width, "splitter.divider_width")),
+            grab: r.splitter.grab_width.map(|v| (v, "splitter.grab_width")),
         },
         scaled_up: r.context.text_scale > 1.0,
     }
