@@ -17,8 +17,8 @@ use super::button::{away, settle};
 use super::*;
 use crate::widgets::list_row::margin_of;
 use crate::widgets::{
-    DropDown, DropDownState, EditableDropDown, Expander, ExpanderItem, ListRow, Segment,
-    SegmentedControl, Sidebar, SidebarItem, Slider, TableParts,
+    ColorChoice, ColorField, DropDown, DropDownState, EditableDropDown, Expander, ExpanderItem,
+    ListRow, Segment, SegmentedControl, Sidebar, SidebarItem, Slider, TableParts,
 };
 
 const INK: Color = Color::rgb(1.0, 0.0, 1.0);
@@ -497,8 +497,9 @@ fn a_selected_row_shows_its_bar(cx: &mut TestAppContext) {
     }
 }
 
-/// The open list of a combo box shows `combo_box.selection_indicator` at the
-/// start of its selected row, and not the list's own bar, which a theme
+/// The open list of a combo box, and that of a colour field, whose rows KDE
+/// states as an item view's, show `combo_box.selection_indicator` at the
+/// start of the selected row, and not the list's own bar, which a theme
 /// states for its views. Without it the row is its highlight alone.
 #[gpui::test]
 fn a_drop_downs_selected_row_shows_its_own_bar(cx: &mut TestAppContext) {
@@ -507,15 +508,32 @@ fn a_drop_downs_selected_row_shows_its_own_bar(cx: &mut TestAppContext) {
     let of_list = ThemePatch::new().list(ListRule::new().states(at).selection_indicator(bar()));
     let of_combo =
         ThemePatch::new().combo_box(ComboBoxRule::new().states(at).selection_indicator(bar()));
-    for preset in [Preset::Windows11, Preset::KdeBreeze] {
+    let rows = [
+        (Preset::Windows11, false),
+        (Preset::KdeBreeze, false),
+        (Preset::KdeBreeze, true),
+    ];
+    for (preset, coloured) in rows {
         let silent = preset_resolved(preset, &ThemeContext::light());
+        assert!(
+            !coloured || silent.combo_box.swatch.is_some(),
+            "precondition: {preset:?} states a colour's row"
+        );
         for (patch, draws) in [(&of_list, false), (&of_combo, true)] {
             let r = patched(silent.clone(), [patch.clone()]);
             let mut app = cx.clone();
             let cx = shown(
                 &mut app,
                 &r,
-                Box::new(|window, cx| {
+                Box::new(move |window, cx| {
+                    if coloured {
+                        let state = window.use_keyed_state("state", cx, |window, cx| {
+                            let all = [("Red", gpui::red()), ("Blue", gpui::blue())]
+                                .map(|(name, colour)| ColorChoice::new(name, colour));
+                            DropDownState::colors(all.into(), Some(gpui::red()), window, cx)
+                        });
+                        return ColorField::new(&state).id("dd").into_any_element();
+                    }
                     let state = window.use_keyed_state("state", cx, |window, cx| {
                         let items = SearchableVec::new(vec!["One", "Two", "Three"]);
                         let first = gpui_component::IndexPath::default();

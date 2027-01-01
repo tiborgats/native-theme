@@ -1336,7 +1336,8 @@ fn check_mark(r: Option<&ResolvedTheme>, checked: bool) -> AnyElement {
 impl DropRow {
     /// A row of a [`ColorField`] whose theme `r` states the `swatch`, an
     /// item view's row: `list.highlight` at the row's state, `HOVER` the
-    /// pointer's row, laid `highlight_margin` inside it, the content over it
+    /// pointer's row, laid `highlight_margin` inside it, a combo box's bar
+    /// (`combo_box.selection_indicator`) at its start, the content over it
     /// in `list.item_label`'s font and colour. A disabled row is never the
     /// current one, and a held button changes nothing on it (kde-more.md
     /// K213, K214); where the theme states no `list.interaction` it does not
@@ -1364,7 +1365,7 @@ impl DropRow {
         let frame =
             PartFrame::answering((self.id.clone(), "highlight"), &highlight, "list.highlight")
                 .and_then(|frame| {
-                    let bar = super::list_row::row_bar(r, ListQuery::new(state))?;
+                    let bar = row_bar(r, state)?;
                     Ok(frame.children(bar.map(|bar| bar.sharing(&pointer).over())))
                 });
         let Ok(frame) = frame else {
@@ -2775,7 +2776,8 @@ fn keep_custom(
 /// `row_inset` round the box (kde-more.md K213, K315). Its rows are a list's:
 /// `list.highlight` at `highlight_margin` inside the row, under the box, a
 /// ring round it on the current row and, where a key moved that away, on
-/// the pointer's; at most `max_rows` of them show (K213). Unstated, the box
+/// the pointer's, at its start the bar `combo_box.selection_indicator` where
+/// stated; at most `max_rows` of them show (K213). Unstated, the box
 /// fills the label's room and the row's content room, with square corners,
 /// in a [`DropDown`]'s rows.
 ///
