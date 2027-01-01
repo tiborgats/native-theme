@@ -1,0 +1,58 @@
+GNOME, dialog (the exit ends at 0.809, its last sample before the dialog is gone)
+  CubicBezier: (0.333, 0.710, 0.270, 1.305) over 266 ms, begun 7 ms before the first sample, from scale 0.8
+      greatest 0.0020 of the scale = 0.7 px of 360, at sample 16; rms 0.0012
+  Spring: mass 1, stiffness 505, damping 28.1, begun 17 ms before the first sample, from scale 0.8
+      greatest 0.0011 of the scale = 0.4 px of 360, at sample 19; rms 0.0005
+  CubicBezier: (0.460, 0.636, 0.287, 1.266) over 311 ms, begun 52 ms before the first sample, from scale 0.738
+      greatest 0.0020 of the scale = 0.7 px of 360, at sample 16; rms 0.0012
+  Spring: mass 1, stiffness 501, damping 28.0, begun 17 ms before the first sample, from scale 0.799
+      greatest 0.0010 of the scale = 0.4 px of 360, at sample 19; rms 0.0005
+  CubicBezier, stated: (0.33, 0.71, 0.27, 1.305) over 266 ms, begun at 26 ms, from scale 0.8
+      greatest 0.0030 of the scale = 1.1 px of 360, at sample 1; rms 0.0014
+  Spring, stated: mass 1, stiffness 505, damping 28, begun at 16.6 ms, from scale 0.8
+      greatest 0.0011 of the scale = 0.4 px of 360, at sample 19; rms 0.0004
+  the opacity at the first seven samples, against (scale - 0.8) / 0.2: greatest difference 0.0018
+macOS 26, sheet (the recordings show no outline before the first sample; 0.84 is the first width of its button)
+ aqua, run 52070988181
+  CubicBezier: (1.000, 0.434, 0.944, 1.359) over 369 ms, begun 200 ms before the first sample, from scale 0.84
+      greatest 0.0078 of the scale = 2.0 px of 261, at sample 3; rms 0.0053
+  Spring: mass 1, stiffness 92, damping 10.3, begun 101 ms before the first sample, from scale 0.84
+      greatest 0.0173 of the scale = 4.5 px of 261, at sample 4; rms 0.0130
+  CubicBezier: (1.000, 0.647, 0.353, 1.479) over 222 ms, begun 0 ms before the first sample, from scale 0.906
+      greatest 0.0021 of the scale = 0.5 px of 261, at sample 4; rms 0.0017
+  Spring: mass 1, stiffness 282, damping 18.8, begun 0 ms before the first sample, from scale 0.895
+      greatest 0.0140 of the scale = 3.6 px of 261, at sample 4; rms 0.0109
+ darkAqua, run 52070988181
+  CubicBezier: (1.000, 0.700, 0.701, 1.382) over 268 ms, begun 128 ms before the first sample, from scale 0.84
+      greatest 0.0038 of the scale = 1.0 px of 261, at sample 6; rms 0.0029
+  Spring: mass 1, stiffness 332, damping 22.2, begun 60 ms before the first sample, from scale 0.84
+      greatest 0.0161 of the scale = 4.2 px of 261, at sample 6; rms 0.0105
+  CubicBezier: (1.000, 1.426, 0.000, 1.354) over 179 ms, begun 0 ms before the first sample, from scale 0.910
+      greatest 0.0017 of the scale = 0.4 px of 261, at sample 9; rms 0.0013
+  Spring: mass 1, stiffness 765, damping 27.7, begun 0 ms before the first sample, from scale 0.906
+      greatest 0.0111 of the scale = 2.9 px of 261, at sample 6; rms 0.0073
+ aqua, run 52059484392
+  CubicBezier: (1.000, 0.642, 0.565, 1.387) over 331 ms, begun 159 ms before the first sample, from scale 0.84
+      greatest 0.0031 of the scale = 0.8 px of 261, at sample 0; rms 0.0022
+  Spring: mass 1, stiffness 294, damping 21.0, begun 64 ms before the first sample, from scale 0.84
+      greatest 0.0158 of the scale = 4.1 px of 261, at sample 5; rms 0.0109
+  CubicBezier: (0.886, 0.686, 0.251, 1.480) over 217 ms, begun 39 ms before the first sample, from scale 0.894
+      greatest 0.0009 of the scale = 0.2 px of 261, at sample 3; rms 0.0007
+  Spring: mass 1, stiffness 694, damping 26.5, begun 0 ms before the first sample, from scale 0.905
+      greatest 0.0101 of the scale = 2.6 px of 261, at sample 5; rms 0.0071
+ darkAqua, run 52059484392
+  CubicBezier: (1.000, 0.378, 0.795, 1.503) over 337 ms, begun 200 ms before the first sample, from scale 0.84
+      greatest 0.0050 of the scale = 1.3 px of 261, at sample 0; rms 0.0034
+  Spring: mass 1, stiffness 300, damping 21.0, begun 64 ms before the first sample, from scale 0.84
+      greatest 0.0178 of the scale = 4.6 px of 261, at sample 6; rms 0.0117
+  CubicBezier: (0.892, 0.504, 0.602, 1.662) over 174 ms, begun 34 ms before the first sample, from scale 0.899
+      greatest 0.0038 of the scale = 1.0 px of 261, at sample 9; rms 0.0024
+  Spring: mass 1, stiffness 740, damping 27.0, begun 0 ms before the first sample, from scale 0.907
+      greatest 0.0117 of the scale = 3.0 px of 261, at sample 6; rms 0.0077
+ all four together, each with a start of its own
+  CubicBezier, begun at most 200 ms before the first sample: (1.000, 0.658, 0.606, 1.374) over 378 ms, from scale 0.84; begun 147, 200, 196, 198 ms before
+      greatest 0.0126 of the scale = 3.3 px of 261, at sample 0; rms 0.0060
+  CubicBezier, begun at most 50 ms before the first sample: (0.000, 0.321, 0.999, 1.410) over 208 ms, from scale 0.84; begun 20, 50, 49, 50 ms before
+      greatest 0.0245 of the scale = 6.4 px of 261, at sample 2; rms 0.0110
+  Spring: mass 1, stiffness 154, damping 14.3, from scale 0.84
+      greatest 0.0236 of the scale = 6.2 px of 261, at sample 36; rms 0.0135

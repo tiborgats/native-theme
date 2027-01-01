@@ -4151,7 +4151,7 @@ const SPINNER_ICON_SIZES: [f32; 5] = [16.0, 22.0, 32.0, 48.0, 64.0];
 /// A spinner's turn.
 // `spinner.period_ms`: kde.md B10, kde-more.md K68: one turn in 2000 ms, linear, clockwise, not
 // changed by the speed setting (BusyIndicator.qml:93 at qqc2-desktop-style v6.31.0)
-const SPINNER_PERIOD_MS: u32 = 2000;
+const SPINNER_PERIOD_MS: f32 = 2000.0;
 
 /// A menu item's least height.
 // `menu.min_row_height`: platform-facts.md (§2.6): min_row_height, the larger of the text's
@@ -8197,7 +8197,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 fn marks() -> Marks {
     let line = |points: &[[f32; 2]]| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: false,
+        round: false,
     };
     Marks {
         check: Some(line(&CHECK_MARK_LINE)),
