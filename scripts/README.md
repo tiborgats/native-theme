@@ -332,12 +332,16 @@ The upstream versions each connector has been verified against, recorded in
   and the stamp only, no network. `scripts/check_release.sh` runs it: a warning
   while the CHANGELOG entry says "Unreleased", a failure once it is dated. The
   crates.io workflow's release gate runs it on the pushed tag, so a tag whose
-  connector changed since it was verified is refused before anything is
+  connector, or what it is built with, changed since it was verified is refused
+  before anything is
   uploaded.
 - `hash <gpui|iced|egui>` prints a connector's sources hash at HEAD: a SHA-256
   over the git object ids of its `Cargo.toml`, `src`, `examples` and `tests`
   — for egui also `mapping.toml` and the egui widgets crate's `Cargo.toml` and
-  `src`.
+  `src` — and of what every connector is built with: `native-theme` (its
+  `Cargo.toml`, `build.rs`, `icons`, `src` and `tests`),
+  `tools/showcase-support`, `tools/test-fixtures`, the workspace's `Cargo.toml`
+  and `Cargo.lock`. A change of one of those makes all three claims stale.
 
 There is no verb that writes the stamp without the run. `--self-test` runs all
 of them in a synthetic repository with a stub for cargo; `check_release.sh`

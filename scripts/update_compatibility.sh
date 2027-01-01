@@ -25,9 +25,13 @@
 # The hash covers the git object ids of that connector's Cargo.toml, src,
 # examples and tests (for egui also mapping.toml, the manifest its showcase
 # embeds, and the egui widgets crate's Cargo.toml and src, which its showcase
-# draws with and its gates test): a connector that has changed has not been
-# verified, the rule scripts/update_provenance.sh applies to the sources its
-# screenshots came from. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check` works
+# draws with and its gates test), and for every connector of what its gates
+# build it with: native-theme (its tests too, whose fixtures the connectors'
+# tests read), tools/showcase-support, tools/test-fixtures, the workspace's
+# Cargo.toml and Cargo.lock. A connector whose sources or whose core have
+# changed has not been verified, the rule scripts/update_provenance.sh applies
+# to the sources its screenshots came from. So a change of the core or of the
+# lockfile makes all three claims stale. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check` works
 # on a depth-1 checkout and needs no network.
 #
 # There is deliberately no `write` verb. A stamp written without the run it
@@ -88,6 +92,10 @@ source_paths() {
                   connectors/native-theme-egui-widgets/src ;;
         *)    printf '%s\n' "$dir/Cargo.toml" "$dir/src" "$dir/examples" "$dir/tests" ;;
     esac
+    # What every connector's gates build it with.
+    printf '%s\n' Cargo.toml Cargo.lock native-theme/Cargo.toml native-theme/build.rs \
+        native-theme/icons native-theme/src native-theme/tests \
+        tools/showcase-support tools/test-fixtures
 }
 
 readme_of() {
@@ -174,9 +182,11 @@ write_stamp() {
 #
 # `sources` is a SHA-256 over the git object ids of that connector's
 # Cargo.toml, src, examples and tests (for egui also mapping.toml, the manifest
-# its showcase embeds, and the egui widgets crate's Cargo.toml and src). A
-# connector whose sources have changed has not been verified, whatever this
-# file says about the set.
+# its showcase embeds, and the egui widgets crate's Cargo.toml and src) and of
+# what every connector is built with: native-theme, tools/showcase-support,
+# tools/test-fixtures, the workspace's Cargo.toml and Cargo.lock. A connector
+# one of whose sources has changed has not been verified, whatever this file
+# says about the set.
 # Do not edit by hand.
 EOF
         for block in "${blocks[@]}"; do
@@ -348,7 +358,7 @@ claim_problem() {
     fi
     current=$(sources_hash "$connector" HEAD)
     if [ "$recorded" != "$current" ]; then
-        echo "$crate has changed since it was verified on $generated"
+        echo "$crate or what it is built with has changed since it was verified on $generated"
     fi
 }
 
@@ -477,7 +487,8 @@ EOF
     for connector in "${CONNECTORS[@]}"; do
         while read -r p; do
             case "$p" in
-                *.toml) mkdir -p "$repo/$(dirname "$p")" && echo "# $p" >"$repo/$p" ;;
+                Cargo.lock) ;;
+                *.toml | *.rs) mkdir -p "$repo/$(dirname "$p")" && echo "# $p" >"$repo/$p" ;;
                 *) mkdir -p "$repo/$p" && echo "$p" >"$repo/$p/file" ;;
             esac
         done < <(source_paths "$connector")
@@ -508,8 +519,9 @@ EOF
     synthetic run --stale >/dev/null && expect "run --stale with uncommitted sources" passes fails
     commit changed
     out=$(synthetic check) && expect "check after a change" passes fails
-    grep -q 'native-theme-iced has changed' <<<"$out" \
-        || expect "check names the changed connector" "$out" "native-theme-iced has changed"
+    expect "check names the changed connector" \
+        "$(grep -oE 'native-theme-[a-z]+ or what it is built with has changed' <<<"$out")" \
+        "native-theme-iced or what it is built with has changed"
 
     cp "$repo/$STAMP_REL" "$work/stamp"
     STUB_FAILS=clippy synthetic run --stale >/dev/null && expect "a failing gate" passes fails
@@ -520,6 +532,20 @@ EOF
     out=$(synthetic run --stale) || expect "run --stale, one stale" "$out" "exit 0"
     expect "run --stale verifies the stale connector alone" "$(verified_by)" native-theme-iced
     out=$(synthetic check) || expect "check after run --stale" "$out" "exit 0"
+
+    # What every connector is built with, each part changed alone.
+    for p in native-theme/src/file tools/showcase-support/file tools/test-fixtures/file \
+        Cargo.toml Cargo.lock; do
+        commit "verified before $p"
+        echo "# changed" >>"$repo/$p"
+        commit "$p alone"
+        synthetic check >/dev/null && expect "check after a change of $p alone" passes fails
+        rm -f "$calls"
+        out=$(synthetic run --stale) || expect "run --stale after a change of $p alone" "$out" "exit 0"
+        expect "run --stale after a change of $p alone verifies every connector" \
+            "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
+        out=$(synthetic check) || expect "check after that run" "$out" "exit 0"
+    done
 
     if [ "$failures" -ne 0 ]; then
         echo "self-test: $failures failure(s)"
