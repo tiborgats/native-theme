@@ -118,6 +118,18 @@ fn the_dialog_shrinks_as_it_leaves() -> TestResult {
     Ok(())
 }
 
+/// A start scale that is no size above 0 is noted at its home; one that is, and none, are not.
+/// Without the note nothing says why the dialog only fades.
+#[test]
+fn a_scale_that_is_none_is_noted() {
+    let bad = [0.0, -0.5, f32::NAN, f32::INFINITY].map(|scale| (Some(scale), 1));
+    for (scale, want) in bad.into_iter().chain([(Some(0.8), 0), (None, 0)]) {
+        let mut notes = Vec::new();
+        crate::dialog::noted(&light(&grows(scale)), &mut notes);
+        assert_eq!(notes.len(), want, "{scale:?}: {notes:?}");
+    }
+}
+
 /// Under less motion the dialog is there at its size at once; where the theme states no scale it
 /// fades at its size. Without the limit to what is stated it would shrink to nothing.
 #[test]

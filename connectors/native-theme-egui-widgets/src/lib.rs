@@ -288,7 +288,8 @@ pub use scope::row_room;
 /// one; a [`spinner::Spinner`] whose kind the theme states a `spinner.period_ms` of 0, where it
 /// stands still, a `spinner.spokes` that is no wheel under that kind and a `spinner.arc_motion`
 /// with no period. A [`popover::show`] notes `popover.arrow.fill` stated as gradients alone, where
-/// it draws no arrow. A part's
+/// it draws no arrow; a [`dialog::Dialog`] that is to grow in a `dialog.entrance_scale` that is no
+/// size above 0, where it fades alone. A part's
 /// `transition`, one of its `fades`, or a focus line's `transition`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
@@ -319,6 +320,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     sidebar::noted(r, &mut unmapped);
     popover::noted(r, &mut unmapped);
     focus_line::noted(r, &mut unmapped);
+    dialog::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     unmapped

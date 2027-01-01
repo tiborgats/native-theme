@@ -18,8 +18,8 @@ use native_theme_egui::native_theme::{
     WidgetState,
 };
 use native_theme_egui::{
-    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
-    ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
+    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
+    Surface, ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
@@ -747,6 +747,15 @@ impl Way {
             entrance: motion(d.entrance_transition, "dialog.entrance_transition"),
             exit: motion(d.exit_transition, "dialog.exit_transition"),
         })
+    }
+}
+
+/// A [`Note::Unmapped`] at `dialog.entrance_scale` where a dialog of `r` is to grow from a size
+/// that is none, for [`crate::fills_unmapped`]: it then fades alone.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    let grows = r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade);
+    if grows && r.dialog.entrance_scale.is_some() && dialog_scale(r, 1.0).is_none() {
+        unmapped.push(Note::unmapped("dialog.entrance_scale"));
     }
 }
 
