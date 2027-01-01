@@ -35881,22 +35881,22 @@ source = "gnome.md 3.7: the accent at 39 %: 0.39 x 255 = 99.45, 0x63"
 [[entry]]
 row = "GNOME 4.1"
 release = "0.8.4"
-test = "the_title_is_the_ui_font_in_bold"
+test = "src/reader/portal/tests.rs::the_title_is_the_ui_font_in_bold"
 
 [[entry]]
 row = "GNOME 4.2"
 release = "0.8.4"
-test = "a_free_colour_is_shown_as_the_accent_measured_for_it"
+test = "src/gnome/accent/tests.rs::a_free_colour_is_shown_as_the_accent_measured_for_it"
 
 [[entry]]
 row = "GNOME 4.3"
 release = "0.8.4"
-test = "the_accent_is_the_portals_one_of_nine_then_gsettings"
+test = "src/gnome/mod.rs::the_accent_is_the_portals_one_of_nine_then_gsettings"
 
 [[entry]]
 row = "backlog 1671"
 release = "0.8.4"
-test = "the_icon_theme_holds_in_both_schemes"
+test = "src/reader/portal/tests.rs::the_icon_theme_holds_in_both_schemes"
 
 [[entry]]
 row = "GNOME E25"

@@ -9,6 +9,12 @@ use super::query::Scheme;
 #[cfg(feature = "palettes")]
 mod bundled;
 
+/// The lowest WCAG contrast ratio of a text on a palette's colour, its
+/// `foreground` on each of its backgrounds and a preset's status text on its
+/// status fill: WCAG 2.2's minimum for large text and user-interface
+/// components, SC 1.4.3 and 1.4.11 (spec §11, item 5).
+pub(crate) const MIN_TEXT_CONTRAST: f32 = 3.0;
+
 /// Twenty colour slots used to recolour a platform preset for one colour
 /// scheme while keeping the preset's geometry, fonts, and materials.
 ///
@@ -316,12 +322,6 @@ mod tests {
         ("one-dark", Palette::one_dark, Scheme::Dark),
         ("one-light", Palette::one_light, Scheme::Light),
     ];
-
-    /// The lowest WCAG contrast ratio of `foreground` on a palette's
-    /// backgrounds: WCAG 2.2's minimum for large text and user-interface
-    /// components, SC 1.4.3 and 1.4.11 (spec §11, item 5).
-    #[cfg(feature = "palettes")]
-    const MIN_TEXT_CONTRAST: f32 = 3.0;
 
     /// The bundled palette `name`, or an error naming it.
     #[cfg(feature = "palettes")]
