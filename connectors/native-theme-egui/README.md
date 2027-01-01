@@ -316,6 +316,8 @@ reaches is then shown a frame later where the passes run out.
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
   on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
   (kde-breeze, K98) at a change of focus or of the active window too.
+  A key, Shift alone too, then cancels a tooltip that still waits, until the
+  pointer moves (K1284), and leaves an open one.
   `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.

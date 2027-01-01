@@ -92,9 +92,10 @@ fn describe(response: &egui::Response, text: &str) {
 /// - *Where `tooltip.dismissal` is `QToolTip`* (kde-breeze; K98, K930, K931), a change of focus
 ///   closes it at once too; the window no longer being the active one closes it at once and
 ///   ends a wait, and in a window that is the active one again the pointer's first movement
-///   starts the next wait; a click, a key, the wheel or a change of focus ends the time the next
-///   one comes sooner in. With no dismissal stated, none of these: egui's own hides a tooltip
-///   after a click or a scroll alone.
+///   starts the next wait; a key, a modifier alone too, ends a wait until the pointer moves, and
+///   leaves an open one (K1284, K930); a click, a key, the wheel or a change of focus ends the
+///   time the next one comes sooner in. With no dismissal stated, none of these: egui's own
+///   hides a tooltip after a click or a scroll alone.
 /// - *Of nested widgets* with tooltips the innermost under the pointer has its own, and its
 ///   container's does not stand in for it once its time is over.
 ///
@@ -138,9 +139,9 @@ struct Times {
     linger: Option<f64>,
     /// `tooltip_hide_per_char`: milliseconds a character, and the characters that add none.
     per_char: Option<(u32, u32)>,
-    /// Whether `tooltip.dismissal` states `QToolTip`'s (K98, K930, K931): the window going
-    /// inactive and a change of the focus close it, and a key, a click, the wheel or a change of
-    /// the focus end the time the next one comes sooner in.
+    /// Whether `tooltip.dismissal` states `QToolTip`'s (K98, K930, K931, K1284): the window going
+    /// inactive and a change of the focus close it, a key ends a wait, and a key, a click, the
+    /// wheel or a change of the focus end the time the next one comes sooner in.
     qt_dismissal: bool,
 }
 
@@ -210,9 +211,14 @@ struct Shown {
     /// A widget whose tooltip closed while the pointer was on it, by time, a click, the wheel or
     /// the focus: not again until the pointer leaves it; and the last pass it asked in.
     hidden: Option<(egui::Id, u64)>,
-    /// The window was not the active one, and the pointer has not moved in it since it is again:
-    /// no tooltip comes before it moves.
+    /// The window was not the active one, and the pointer has not moved in it since it is again,
+    /// or a key came since the pointer moved: no tooltip comes before it moves.
     asleep: bool,
+    /// The pointer was not in the window in the last pass.
+    away: bool,
+    /// The last pass the pointer came into the window in, which is a movement too, though egui's
+    /// `PointerState::delta` is zero then.
+    came_in: Option<u64>,
 }
 
 /// Where [`Shown`] is kept, for each window its own: each has its passes and its focus.
@@ -226,6 +232,44 @@ fn key(ctx: &egui::Context) -> egui::Id {
 fn reached(elapsed: f64, wait: f64) -> bool {
     let micros = |secs: f64| (secs * 1e6).round();
     micros(elapsed) >= micros(wait)
+}
+
+/// A key of this pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Typed {
+    /// The pointer moved after it.
+    BeforeAMove,
+    /// The pointer has not moved since.
+    AtRest,
+}
+
+/// Whether a key came in this pass, in which the pointer `moved` or not: a modifier alone too,
+/// one egui has no `Key` for, which gives its text alone, and one that was consumed, which
+/// `RawInput::events` holds still.
+fn typed(ctx: &egui::Context, moved: bool) -> Option<Typed> {
+    let is_key = |e: &egui::Event| match e {
+        egui::Event::Key { pressed, .. } => *pressed,
+        egui::Event::ModifiersChanged(held) => held.any(),
+        // egui-winit sends these in place of their shortcuts' keys
+        egui::Event::Copy
+        | egui::Event::Cut
+        | egui::Event::Paste(_)
+        | egui::Event::PasteImage(_)
+        | egui::Event::Text(_) => true,
+        _ => false,
+    };
+    ctx.input(|i| {
+        let events = &i.raw.events;
+        let key = events.iter().rposition(is_key)?;
+        let last_move = events
+            .iter()
+            .rposition(|e| matches!(e, egui::Event::PointerMoved(_)));
+        Some(if moved && last_move > Some(key) {
+            Typed::BeforeAMove
+        } else {
+            Typed::AtRest
+        })
+    })
 }
 
 /// How long a tooltip stays: `hide`, and `longer` beyond it where given; `None` where the theme
@@ -247,10 +291,11 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     };
     let id = response.id;
     let any = |is: fn(&egui::Event) -> bool| ctx.input(|i| i.events.iter().any(is));
-    let (now, moved, since_egui, pressed, focused) = ctx.input(|i| {
+    let (now, away, delta, since_egui, pressed, focused) = ctx.input(|i| {
         (
             i.time,
-            i.pointer.delta() != egui::Vec2::ZERO,
+            i.pointer.latest_pos().is_none(),
+            i.pointer.delta(),
             f64::from(i.pointer.time_since_last_movement()),
             i.pointer.any_pressed(),
             i.focused,
@@ -262,7 +307,6 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     let left_window = qt && (!focused || any(|e| matches!(e, egui::Event::WindowFocused(false))));
     let interrupted =
         pressed || left_window || any(|e| matches!(e, egui::Event::MouseWheel { .. }));
-    let typed = any(|e| matches!(e, egui::Event::Key { pressed: true, .. }));
     let focus = ctx.memory(|m| m.focused());
     let refocused = |s: &Shown| qt && focus != s.focus;
     let hovered = response.enabled() && response.hovered();
@@ -271,10 +315,16 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     let pass = ctx.cumulative_pass_nr();
     let key = key(ctx);
     let mut s: Shown = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
+    if s.away && !away {
+        s.came_in = Some(pass);
+    }
+    s.away = away;
+    let moved = delta != egui::Vec2::ZERO || s.came_in == Some(pass);
+    let typed = typed(ctx, moved);
     if s.hidden.is_some_and(|(hidden, _)| hidden == id) {
         s.hidden = inside.then_some((id, pass));
     }
-    if left_window {
+    if left_window || (qt && typed == Some(Typed::AtRest)) {
         s.asleep = true;
     } else if moved {
         s.asleep = false;
@@ -289,7 +339,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     }
     // a click, a key, the wheel or a change of focus or window ends the time the next tooltip
     // comes sooner in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98)
-    if qt && (interrupted || typed || (s.widget.is_some() && refocused(&s))) {
+    if qt && (interrupted || typed.is_some() || (s.widget.is_some() && refocused(&s))) {
         s.last_shown_at = None;
     }
     let moved_at = match s.moved_at {
@@ -395,6 +445,8 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
                 handover: None,
                 hidden: None,
                 asleep: s.asleep,
+                away: s.away,
+                came_in: s.came_in,
             };
             true
         } else {

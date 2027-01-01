@@ -379,6 +379,98 @@ fn a_key_ends_the_reshow_window() -> TestResult {
     Ok(())
 }
 
+/// A key while the tooltip still waits cancels it: none comes at its time nor later, until the
+/// pointer moves, and then after the whole show time; an open one stays at a key (K1284, K930).
+/// Where a key only ended the reshow window the tooltip would come at its time.
+#[test]
+fn a_key_cancels_a_waiting_tooltip_until_the_pointer_moves() -> TestResult {
+    let (_, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    for (case, event) in [
+        ("a letter", key(egui::Key::A)),
+        ("Escape, consumed", key(egui::Key::Escape)),
+        (
+            "Shift alone",
+            egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
+        ),
+        (
+            "a letter egui has no key for",
+            egui::Event::Text("ő".to_owned()),
+        ),
+        ("Ctrl+C", egui::Event::Copy),
+    ] {
+        let (ctx, _) = kde()?;
+        ctx.on_begin_pass(
+            "a shortcut of the application",
+            std::sync::Arc::new(|ui: &mut egui::Ui| {
+                let _ = ui
+                    .ctx()
+                    .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+            }),
+        );
+        let w = pass(&ctx, 0.0, None, false, None);
+        let at = w.a.center();
+        let _ = pass(&ctx, 0.0, Some(at), false, None);
+        let _ = run(&ctx, 0.2, vec![event.clone()], None, true);
+        let moved = 0.2 + 2.0 * show;
+        assert_eq!(shows_at(&ctx, 0, (0.2, moved)), None, "{case}: cancelled");
+        let to = at + egui::vec2(3.0, 0.0);
+        let _ = pass(&ctx, moved, Some(to), false, None);
+        let shown = shows_at(&ctx, 0, (moved, moved + 2.0 * show)).ok_or(case)?;
+        assert!(
+            (shown - moved - show).abs() <= 0.0025,
+            "{case}: {} after the move, not {show}",
+            shown - moved
+        );
+        let (w, _) = run(&ctx, shown + 0.01, vec![event], None, true);
+        assert!(w.shown[0], "{case}: an open one stays");
+    }
+    Ok(())
+}
+
+/// Of a key and a move of the pointer in one pass the later one counts: a key before the move
+/// leaves the wait the move starts, where the move is the pointer's first in the window too,
+/// whose delta egui gives as zero: taken for none, no tooltip would come.
+#[test]
+fn a_move_after_the_key_in_one_pass_starts_the_wait() -> TestResult {
+    let (_, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    for key_first in [true, false] {
+        let (ctx, _) = kde()?;
+        let w = pass(&ctx, 0.0, None, false, None);
+        let mut events = vec![egui::Event::PointerMoved(w.a.center()), key(egui::Key::A)];
+        if key_first {
+            events.reverse();
+        }
+        let _ = run(&ctx, 0.0, events, None, true);
+        let shown = shows_at(&ctx, 0, (0.0, 2.0 * show));
+        assert_eq!(shown.is_some(), key_first);
+    }
+    Ok(())
+}
+
+/// Where the theme states no `tooltip.dismissal` (adwaita) a key has no effect on a waiting
+/// tooltip: it comes at its time.
+#[test]
+fn under_none_a_key_leaves_a_waiting_tooltip() -> TestResult {
+    let ctx = egui::Context::default();
+    crate::install_tests::preset_atlas(Preset::Adwaita)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.tooltip.dismissal, None);
+    let show = f64::from(
+        r.timings
+            .tooltip_show_ms
+            .ok_or("adwaita states no show time")?,
+    ) / 1000.0;
+    let w = pass(&ctx, 0.0, None, false, None);
+    let _ = pass(&ctx, 0.0, Some(w.a.center()), false, None);
+    let _ = run(&ctx, show / 2.0, vec![key(egui::Key::A)], None, true);
+    let shown = shows_at(&ctx, 0, (show / 2.0, 2.0 * show)).ok_or("never shown")?;
+    assert!((shown - show).abs() <= 0.0025, "at {shown}, not {show}");
+    Ok(())
+}
+
 /// The wheel and a change of focus close an open tooltip at once (K98).
 #[test]
 fn the_wheel_and_a_focus_change_close_the_tooltip() -> TestResult {
