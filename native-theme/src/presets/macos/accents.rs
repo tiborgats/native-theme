@@ -111,13 +111,11 @@ fn entry<T: Copy>(table: &Table<T>, accent: Color, scheme: Scheme) -> Option<T> 
 }
 
 /// A gradient's stops from the top (0) to the bottom (1), or one colour.
-pub(super) type Stops = &'static [(f32, u32)];
+type Stops = &'static [(f32, u32)];
 
 /// The paint of `stops`, at `alpha` in place of its own where given: one
-/// colour for one stop, else the gradient, over its middle colour where it is
-/// opaque, which stands for it where no gradient is drawn
-/// ([`Paint::fallback_color`]).
-pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
+/// colour for one stop, else the gradient ([`down`]).
+fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
     let color = |rgba: u32| {
         let color = srgb8(rgba);
         alpha.map_or(color, |a| color.with_alpha(f32::from(a) / 255.0))
@@ -125,13 +123,39 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
     if let [(_, only)] = stops {
         return Paint::Solid(color(*only));
     }
-    let stops: Arc<[GradientStop]> = stops
-        .iter()
-        .map(|&(offset, rgba)| GradientStop {
-            offset,
-            color: color(rgba),
-        })
-        .collect();
+    down(
+        stops
+            .iter()
+            .map(|&(offset, rgba)| GradientStop {
+                offset,
+                color: color(rgba),
+            })
+            .collect(),
+    )
+}
+
+/// The paint of a fill from `top` to `bottom`: one colour where the two are
+/// the same, else the gradient ([`down`]).
+pub(super) fn top_to_bottom([top, bottom]: [Color; 2]) -> Paint {
+    if top == bottom {
+        return Paint::Solid(top);
+    }
+    down(Arc::new([
+        GradientStop {
+            offset: 0.0,
+            color: top,
+        },
+        GradientStop {
+            offset: 1.0,
+            color: bottom,
+        },
+    ]))
+}
+
+/// The gradient of `stops` from the top down, over its middle colour where
+/// it is opaque, which stands for it where no gradient is drawn
+/// ([`Paint::fallback_color`]).
+fn down(stops: Arc<[GradientStop]>) -> Paint {
     let opaque = stops.iter().all(|stop| stop.color.a >= 1.0);
     let middle = stops.windows(2).find_map(|pair| match pair {
         [a, b] if b.offset >= 0.5 && b.offset > a.offset => {
@@ -140,7 +164,7 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
         }
         _ => None,
     });
-    let down = PaintLayer::LinearGradient {
+    let gradient = PaintLayer::LinearGradient {
         // from the top to the bottom, as CSS counts the angle
         angle_deg: 180.0,
         stops,
@@ -152,9 +176,9 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
                 color: color.with_alpha(1.0),
                 blend: BlendMode::Normal,
             },
-            down,
+            gradient,
         ]),
-        None => Paint::layers([down]),
+        None => Paint::layers([gradient]),
     }
 }
 

@@ -11,7 +11,7 @@ use crate::patch::{
     DialogPatch, ExpanderPatch, ExpanderRule, InputPatch, InputRule, ListPatch, ListRule,
     MenuPatch, MenuRule, MessagePatch, PopoverPatch, ProgressBarPatch, RadioRule, ScrollbarPatch,
     SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
-    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
+    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, TooltipPatch, WindowPatch,
 };
 use crate::query::CalendarDay;
 use crate::style::{PartStyle, TextStated};
@@ -114,6 +114,8 @@ parts_are_read_back! {
     a_slider_s_container_is_read_back: slider.container, SliderRule;
     /// `combo_box.arrow_area`.
     a_combo_box_s_arrow_area_is_read_back: combo_box.arrow_area, ComboBoxRule;
+    /// `combo_box.edit_arrow_area`.
+    an_editable_combo_box_s_arrow_area_is_read_back: combo_box.edit_arrow_area, ComboBoxRule;
     /// `combo_box.selection_indicator`.
     a_combo_box_s_selection_indicator_is_read_back: combo_box.selection_indicator, ComboBoxRule;
     /// `splitter.grip`.
@@ -718,6 +720,30 @@ a_field_is_read_back! {
         .timings(TimingsPatch::new().tooltip_reshow_from(crate::TooltipReshowFrom::Closed));
     "[timings]\ntooltip_reshow_from = \"closed\"\n";
     "[timings]\ntooltip_reshow_delay_ms = 30\n"
+}
+
+a_field_is_read_back! {
+    /// `tooltip.dismissal`, GTK's; a tooltip that does not glide states none.
+    gtk_s_rule_for_a_tooltip_is_read_back:
+    tooltip.dismissal = crate::TooltipDismissal::GtkTooltip;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .tooltip(TooltipPatch::new().dismissal(crate::TooltipDismissal::GtkTooltip)),
+    );
+    "[widgets.tooltip]\ndismissal = \"gtk_tooltip\"\n";
+    "[widgets.tooltip]\nglides = false\n"
+}
+
+a_field_is_read_back! {
+    /// `tooltip.dismissal`, WinUI's; a tooltip that does not glide states none.
+    win_ui_s_rule_for_a_tooltip_is_read_back:
+    tooltip.dismissal = crate::TooltipDismissal::WinUiToolTip;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .tooltip(TooltipPatch::new().dismissal(crate::TooltipDismissal::WinUiToolTip)),
+    );
+    "[widgets.tooltip]\ndismissal = \"win_ui_tool_tip\"\n";
+    "[widgets.tooltip]\nglides = false\n"
 }
 
 a_field_is_read_back! {

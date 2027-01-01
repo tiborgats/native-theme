@@ -19,7 +19,9 @@ pub struct PopoverWidget {
     /// runs along the panel's [`transition`](PartStyle::transition), past 1
     /// where that does, and back to the same size along
     /// [`exit_transition`](Self::exit_transition). `None` where no source
-    /// states it (the popover keeps its size).
+    /// states it (the popover keeps its size). A popover without an arrow
+    /// keeps its size whatever this states and fades alone: no source
+    /// measures a growth without a tip to grow from.
     pub entrance_scale: Option<f32>,
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).

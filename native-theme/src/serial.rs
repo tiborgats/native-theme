@@ -1459,7 +1459,7 @@ ruled_widget! {
     }
     ToolbarWidget {
         origin, item_gap, button_focus, button_label_spaces, item_centring, layout,
-        menu_arrow_room, text_button_as_push_button;
+        menu_arrow_room, image_button_width, text_button_as_push_button;
         bar, button, button_label, button_icon, separator, handle, extension_button,
         extension_arrow
     }
@@ -1469,9 +1469,10 @@ ruled_widget! {
         row_padding, first_row_padding, item_icon_text_gap, item_icon_room, max_rows, swatch,
         list_exit_transition,
         list_enter_reaches_parent,
-        edit_list_as_plain, edit_focus, interaction, chevron_shape, item_check_place;
+        edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
+        item_check_place;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_area,
-        item_icon, item_check, selection_indicator
+        edit_arrow_area, item_icon, item_check, selection_indicator
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;

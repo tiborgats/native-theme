@@ -1554,6 +1554,7 @@ widget_patch! {
             item_centring: WholePixelCentring => none,
             layout: ToolbarLayout => none,
             menu_arrow_room: f32 => size,
+            image_button_width: f32 => size,
             text_button_as_push_button: bool => none,
         }
     }
@@ -1571,6 +1572,7 @@ widget_patch! {
             edit_chevron: IconPatch,
             placeholder: TextPatch,
             arrow_area: PartPatch,
+            edit_arrow_area: PartPatch,
             item_icon: IconPatch,
             item_check: IconPatch,
             selection_indicator: PartPatch,
@@ -1593,6 +1595,7 @@ widget_patch! {
             list_enter_reaches_parent: bool => none,
             edit_list_as_plain: bool => none,
             edit_focus: FocusIndicator => focus,
+            edit_arrow_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
             chevron_shape: MarkShape => mark,
             item_check_place: RowCheckPlace => check_place,

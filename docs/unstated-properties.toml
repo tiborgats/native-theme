@@ -42,7 +42,7 @@ reason = "a part or a rule of Windows or macOS: the table names who fills each, 
 [[reason]]
 presets = ["windows-11"]
 properties = [
-  "{combo_box.arrow_area,combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
+  "{combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,input.step_buttons}",
 ]
@@ -59,6 +59,24 @@ properties = [
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of GNOME or Windows: the table names who fills each, and macOS is not among them"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.arrow_area"]
+row = "measured/windows-rows.md W-129"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_arrow_area"]
+row = "kde-more.md K160"
+reason = "what a state changes at the editable box's arrow is the arrow's own ink"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_area"]
+row = "measured/macos-rows.md MAC-RTL-2.4"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
 
 [[reason]]
 presets = ["macos-*"]
@@ -471,6 +489,18 @@ row = "kde-more.md K218"
 reason = "the groove has no fill of its own, only a line on one straight edge: there is no corner to round"
 
 [[reason]]
+presets = ["adwaita", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.thumb.margin.{left,top}"]
+row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC-60.52"
+reason = "the handle runs to both ends of its groove; the sides stated are those at the edge of the view"
+
+[[reason]]
+presets = ["adwaita", "macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.track.padding"]
+row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC-60.51, MAC-60.52"
+reason = "the handle goes from one end of its groove to the other: nothing stands there that it keeps clear of"
+
+[[reason]]
 presets = ["kde-breeze", "macos-monterey"]
 properties = ["scrollbar.track.margin"]
 row = "kde-more.md K218; measured/macos-rows.md MAC-60.51"
@@ -575,7 +605,7 @@ presets = ["adwaita", "windows-11", "macos-*"]
 properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
-  "combo_box.{arrow_inset,edit_arrow_inset,edit_focus,edit_height,edit_list_as_plain,first_row_padding}",
+  "combo_box.{arrow_inset,edit_arrow_inset,edit_height,edit_list_as_plain,first_row_padding}",
   "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
@@ -588,11 +618,22 @@ properties = [
   "switch.{slide_fill,thumb_inset}",
   "timings.tab_slide",
   "toolbar.{button_label_spaces,extension_arrow,extension_button,handle,layout,menu_arrow_room}",
-  "tooltip.dismissal",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["windows-11", "macos-*"]
+properties = ["combo_box.edit_focus"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE and GNOME alone: no row of this platform names it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["tooltip.dismissal"]
+row = "measured/macos-rows.md EVENTS-1.1 to EVENTS-1.4"
+reason = "the runs moved the pointer alone: no press, key, wheel or loss of the focus was tried on a shown tooltip"
 
 [[reason]]
 presets = ["macos-*"]
@@ -878,6 +919,36 @@ presets = ["adwaita"]
 properties = ["combo_box.edit_chevron"]
 row = "gnome.md E35; measured/gnome-rows.md GN-83.6"
 reason = "the control measured is GtkDropDown, a button whose text cannot be edited"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_focus.{transition,exit_transition}"]
+row = "kde-more.md K51, K948"
+reason = "the frame comes and goes at once, which is what a ring that states no transition does"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_focus.corners"]
+row = "measured/gnome-rows.md GN-92.28"
+reason = "the ring has the entry's own corners: 9 at its start, square at the arrow"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "kde-more.md K948"
+reason = "one ring, the QFocusFrame, stands round the whole box"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "measured/windows-rows.md W-127"
+reason = "the focus is in the box's text or on the box, never on the arrow"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "measured/macos-rows.md F2I-5.2"
+reason = "the focus is in the field's editor, from where Down opens the list; the button takes none"
 
 [[reason]]
 presets = ["adwaita"]
@@ -1441,9 +1512,39 @@ reason = "the bar is the window's title bar: its line is window.title_bar's and 
 
 [[reason]]
 presets = ["macos-*"]
+properties = ["toolbar.button.padding.{bottom,top}"]
+row = "measured/macos-rows.md MAC-60.59"
+reason = "the button is min_size high and what it holds stands in its middle: on 26, 10 above and below a title and 8 above and below an image"
+
+[[reason]]
+presets = ["macos-*"]
 properties = ["toolbar.button.margin"]
 row = "measured/macos-rows.md MAC-57.16"
 reason = "the room between two buttons is toolbar.item_gap"
+
+[[reason]]
+presets = ["macos-tahoe"]
+properties = ["toolbar.image_button_width"]
+row = "measured/macos-rows.md MAC-60.59"
+reason = "an image alone lies at 8 from either side, the room a title has: the button's padding holds round both"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["toolbar.image_button_width"]
+row = "kde-more.md K149"
+reason = "the button is its content and one margin on every side, 34 x 34 round an icon of 22: the button's padding gives an icon's width"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["toolbar.image_button_width"]
+row = "measured/gnome-rows.md GN-51"
+reason = "an image button is 34 x 34, which toolbar.button.min_size states"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["toolbar.image_button_width"]
+row = "windows.md E28; measured/windows-rows.md W-40"
+reason = "the command bar's buttons were read with their label, below the icon or at its right: none with its icon alone"
 
 [[reason]]
 presets = ["macos-monterey"]
@@ -1530,16 +1631,6 @@ properties = [
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["adwaita", "windows-11"]
-properties = ["scrollbar.track.margin"]
-question = "how far from the ends of its view does the groove under the pointer begin and end? GN-84.19 gives GNOME's 282 long without its view's height, W-55 and W-79 read WinUI's across the bar alone. The dump asked for below (GNOME), one column of a captured bar (Windows) give it"
-
-[[open]]
-presets = ["adwaita"]
-properties = ["scrollbar.track.corners"]
-question = "the trough of 8 under the pointer (GN-84.19): has it the handle's corners of 4 or square ones? The kept render nodes hold no trough: one dump of an overlay bar with the pointer on it gives its rounded rectangle"
-
-[[open]]
 presets = ["macos-monterey"]
 properties = ["{menu.panel,combo_box.list,popover.panel,popover.arrow,dialog.panel}.stroke"]
 question = "the line inside the edge of an opaque panel, in dark and for the menu in light too. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
@@ -1550,7 +1641,6 @@ properties = [
   "button.icon",
   "combo_box.arrow_area_width",
   "combo_box.field.padding.right",
-  "toolbar.button.padding",
   "tag.container.padding",
   "expander.{content_indent,header.padding}",
   "list.{icon_size,icon_text_gap,item_icon}",
@@ -1690,16 +1780,6 @@ presets = ["kde-breeze", "adwaita"]
 properties = ["toolbar.separator.{corners,max_size}"]
 row = "kde-more.md K239; measured/gnome-rows.md GN-51"
 reason = "a line 1 wide, which its least size states: no corner to round and no other width"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["tab.close_button.{focus,shadows,stroke}"]
-question = "the line under high contrast is read (W-110): has the button a line, a shadow or a ring of its own in the other schemes? To read: TabViewCloseButtonStyle in TabView.xaml"
-
-[[open]]
-presets = ["macos-*"]
-properties = ["list.row.corners"]
-question = "the stripe's colour is read (MAC-CTL-11.3): are the ends of an alternate row's fill round, as the selection's are? To measure: the kept render of the table with alternate rows"
 
 [[open]]
 presets = ["macos-*"]

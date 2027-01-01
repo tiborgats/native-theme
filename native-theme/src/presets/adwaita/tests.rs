@@ -905,6 +905,61 @@ fn the_scroll_handle_stands_at_its_distance_from_the_edge() {
     }
 }
 
+/// The scroll bar's groove begins and ends 9 from the ends of its view, overlay and classic, in
+/// every state, upright and flat, and its ends are half circles of 4 (GN-92.30, measured). The
+/// handle runs to the groove's ends: it states no side along the bar. Without the margin both ran
+/// to the view's corners.
+#[test]
+fn the_scroll_groove_ends_before_its_view() {
+    use crate::style::PartStated;
+    for (ctx, overlay) in [
+        (ThemeContext::light(), true),
+        (ThemeContext::light(), false),
+        (ThemeContext::dark(), true),
+        (ThemeContext::dark(), false),
+    ] {
+        let theme = Theme::preset(Preset::Adwaita)
+            .with_system_overrides(SystemOverrides {
+                overlay_scrollbars: Some(overlay),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        for (orientation, ends, margin) in [
+            (
+                Orientation::Vertical,
+                PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM,
+                Edges::symmetric(9.0, 0.0),
+            ),
+            (
+                Orientation::Horizontal,
+                PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT,
+                Edges::symmetric(0.0, 9.0),
+            ),
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER_WITHIN,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+            ] {
+                let at = format!("overlay {overlay} {orientation:?} {state:?}");
+                let query: StyleQuery = StyleQuery::new(state).orientation(orientation);
+                let track = theme.scrollbar.track(query);
+                let sides = PartStated::MARGIN_TOP
+                    | PartStated::MARGIN_RIGHT
+                    | PartStated::MARGIN_BOTTOM
+                    | PartStated::MARGIN_LEFT;
+                assert_eq!(track.stated & sides, ends, "{at}");
+                assert_eq!(track.margin, margin, "{at}");
+                assert!(track.stated.contains(PartStated::CORNERS), "{at}");
+                assert_eq!(track.corners, Corners::uniform(4.0), "{at}");
+                let thumb = theme.scrollbar.thumb(query);
+                assert_eq!(thumb.stated & ends, PartStated::default(), "{at}");
+            }
+        }
+    }
+}
+
 /// A text area is the view's box, square, with no line and no ring of its own in any state
 /// (gnome.md 3.17; GN-40, measured), where the entry keeps its fill and its ring.
 #[test]
@@ -1285,12 +1340,13 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
     }
 }
 
-/// From right to left the side bar's line stays on the edge to the content, the left one there
-/// (gnome.md 3.22); stated for the right edge alone it would lie on the window's. Beside it only the
-/// scroll handle's distance changes its side
+/// From right to left three things change: the side bar's line, which stays on the edge to the
+/// content, the left one there (gnome.md 3.22), and would lie on the window's were it stated for
+/// the right edge alone; the corners of an editable combo box's arrow, round at its end; and the
+/// side of the scroll handle's distance
 /// ([`the_scroll_handle_stands_at_its_distance_from_the_edge`]).
 #[test]
-fn right_to_left_moves_the_side_bar_s_line_and_the_scroll_handle_alone() {
+fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let ltr = theme.resolve(&ctx);
@@ -1308,9 +1364,19 @@ fn right_to_left_moves_the_side_bar_s_line_and_the_scroll_handle_alone() {
             rtl.sidebar.container(WidgetState::NONE).stroke,
             Stroke::sides(none(), none(), none(), line(), StrokeAlign::Inside)
         );
+        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_area(WidgetState::NONE);
+        let round = |left: f32, right: f32| CornerRadius::PerCorner {
+            top_left: left,
+            top_right: right,
+            bottom_right: right,
+            bottom_left: left,
+        };
+        assert_eq!(arrow(&ltr).corners.radius, round(0.0, 9.0));
+        assert_eq!(arrow(&rtl).corners.radius, round(9.0, 0.0));
         rtl.context = ctx.clone();
         rtl.sidebar.container = ltr.sidebar.container.clone();
         rtl.scrollbar.thumb = ltr.scrollbar.thumb.clone();
+        rtl.combo_box.edit_arrow_area = ltr.combo_box.edit_arrow_area.clone();
         assert_eq!(rtl, ltr);
     }
 }
@@ -1838,6 +1904,15 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             global.transition = Some(STATE_TRANSITION);
             global.exit_transition = Some(STATE_TRANSITION);
             assert_eq!(theme.focus_ring, global);
+            // An editable combo box has an entry's ring round its text and the keyboard's round
+            // its arrow (gnome-rows.md GN-92.28); without them one stood round the whole box.
+            let combo_box = &theme.combo_box;
+            let entry = theme.input.field(none).focus;
+            assert!(entry.is_some());
+            assert_eq!(combo_box.edit_focus.as_ref(), entry.as_deref());
+            let trigger = |ring: &Option<FocusIndicator>| ring.as_ref().and_then(|r| r.trigger);
+            assert_eq!(trigger(&combo_box.edit_focus), Some(FocusTrigger::Always));
+            assert_eq!(combo_box.edit_arrow_focus.as_ref(), Some(&global));
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);
             assert_eq!(theme.focus_ring.offset, FOCUS_RING_OFFSET);

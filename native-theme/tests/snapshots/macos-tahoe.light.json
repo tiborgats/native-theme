@@ -2221,6 +2221,21 @@
               20.0
             ]
           }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "thumb": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
         }
       ]
     },
@@ -3265,6 +3280,7 @@
     },
     "row": {
       "base": {
+        "corners": "none",
         "padding": {
           "top": 4.0,
           "right": 18.0,
@@ -3621,6 +3637,7 @@
     "item_centring": null,
     "layout": null,
     "menu_arrow_room": null,
+    "image_button_width": null,
     "text_button_as_push_button": null,
     "bar": {
       "base": {
@@ -3635,6 +3652,10 @@
       "base": {
         "fill": "#ffffff",
         "corners": "pill",
+        "padding": {
+          "right": 8.0,
+          "left": 8.0
+        },
         "min_size": [
           "none",
           36.0
@@ -3905,6 +3926,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": "ns_pop_up_button",
     "chevron_shape": {
       "lines": [
@@ -4216,6 +4238,9 @@
       "base": {}
     },
     "arrow_area": {
+      "base": {}
+    },
+    "edit_arrow_area": {
       "base": {}
     },
     "item_icon": {
