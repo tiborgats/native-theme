@@ -61927,3 +61927,59 @@ reason = "partly: a chosen today, a marked day (an accent fill at 30 % in the da
 [[not_taken]]
 row = "GNOME E16"
 reason = "partly: a tiled window's line under high contrast was not read; window.tiled.line keeps its normal colour there"
+
+# 0.8.4, unit M3, the review of macOS 27: a list's pressed row
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_label(PRESSED).color"
+value = "#ffffff"
+source = "os-probe run 45198750893, pressed.table_row, label #ffffff on #0064e1 / #0059d1 (macOS 15, read in run 45208260830)"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_label(PRESSED).color"
+value = "#ffffff"
+source = "os-probe run 45198750893, pressed.table_row, label #ffffff on #0064e1 / #0059d1 (macOS 15, read in run 45208260830)"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_label(PRESSED).color"
+value = "#ffffff"
+source = "os-probe run 45198750893, pressed.table_row, label #ffffff on #0064e1 / #0059d1 (macOS 26, read in run 45208260830)"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_label(PRESSED).color"
+value = "#ffffff"
+source = "os-probe run 45198750893, pressed.table_row, label #ffffff on #0064e1 / #0059d1 (macOS 26, read in run 45208260830)"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_label(PRESSED).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_label(PRESSED).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-57.22: as at rest"

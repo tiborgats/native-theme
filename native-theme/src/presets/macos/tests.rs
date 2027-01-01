@@ -4244,6 +4244,40 @@ fn a_pressed_sidebar_row_is_read_over_the_reduce_transparency_rendering() {
     }
 }
 
+/// Up to macOS 26 the press selects a list's row, whose label is then white
+/// on the selection's fill (os-probe run 45198750893, `*.pressed.table_row`
+/// `label` #ffffff); on macOS 27 the label stays labelColor (MAC-57.22).
+/// Without a rule for the press the label would stay dark on the blue, and no
+/// connector would know that the state wrote it.
+#[test]
+fn a_pressed_list_row_s_label_is_the_selection_s_where_the_press_selects() {
+    for (preset, theme) in every_theme() {
+        let scheme = theme.context.scheme;
+        let want = match (preset, scheme) {
+            (Preset::MacosGoldenGate, Scheme::Dark) => srgb8(0xffff_ffd8),
+            (Preset::MacosGoldenGate, _) => srgb8(0x0000_00d8),
+            _ => Color::WHITE,
+        };
+        for query in [
+            ListQuery::new(WidgetState::PRESSED),
+            ListQuery::new(WidgetState::PRESSED | WidgetState::HOVER),
+        ] {
+            let label = theme.list.item_label(query);
+            assert_eq!(label.color, want, "{preset:?} {scheme:?}");
+            assert!(
+                label.from_state.contains(TextStated::COLOR),
+                "{preset:?} {scheme:?}"
+            );
+        }
+        let disabled = ListQuery::new(WidgetState::PRESSED | WidgetState::DISABLED);
+        assert_eq!(
+            theme.list.item_label(disabled).color,
+            theme.colors.disabled_text,
+            "{preset:?} {scheme:?}"
+        );
+    }
+}
+
 /// On macOS 27 nothing of a list's or a sidebar's row changes while it is
 /// held down; it is selected after the click (MAC-57.22). Up to macOS 26 the
 /// mouse-down selects it, which the presets say by stating nothing.
@@ -4269,11 +4303,14 @@ fn golden_gate_s_held_row_is_as_at_rest() {
         }
         let labels = |state| {
             [
-                theme.list.item_label(ListQuery::new(state)).color,
-                theme.sidebar.item_label(state).color,
+                theme.list.item_label(ListQuery::new(state)),
+                theme.sidebar.item_label(state),
             ]
         };
-        assert_eq!(labels(pressed), labels(none), "{scheme:?}");
+        for (held, rest) in labels(pressed).iter().zip(&labels(none)) {
+            assert_eq!(held.color, rest.color, "{scheme:?}");
+            assert!(held.from_state.contains(TextStated::COLOR), "{scheme:?}");
+        }
         // A selected row that is held keeps the selection.
         let selected = pressed | WidgetState::SELECTED;
         let selection = Some(theme.colors.selection.background);

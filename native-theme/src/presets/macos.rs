@@ -5540,7 +5540,8 @@ fn radio(
 /// and `selection_text_color` are the selection's where unstated); the item
 /// text in the window's text (0.7.2: `list.item_font` is `defaults.font`
 /// where unstated), which a hovered row keeps (`hover_text_color`:
-/// `item_font.color` where unstated), the disabled text when disabled;
+/// `item_font.color` where unstated), a pressed one in the selection's text
+/// where the press selects it, the disabled text when disabled;
 /// headers of the preset's height in their own fill and text, over their
 /// line, with their separators and the sort arrow. No hover fill
 /// (0.7.2: `list.hover_background` unset is the container's fill, "no tint")
@@ -5613,7 +5614,20 @@ fn list(
             roles.selection.unfocused_background.map(fill),
         )
         .build();
+    // Pressed, the selection's text, white over the pressed fill (the same run's
+    // `*.pressed.table_row` `label`, the reads of os-probe run 45208260830), or as at rest where
+    // the release selects the row (measured/macos-rows.md MAC-57.22).
+    let pressed_label = if g.row_selected_at_press {
+        Some(roles.selection.foreground)
+    } else {
+        roles.window.foreground
+    };
     let item_label = RuleBuilder::new(label(&typography.body, roles.window.foreground))
+        .rules(
+            pressed_label
+                .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
+            pressed_label.map(TextProp::Color),
+        )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             [TextProp::Color(roles.selection.foreground)],
