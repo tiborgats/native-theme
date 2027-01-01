@@ -61,6 +61,30 @@ impl Plan {
         }
     }
 
+    /// How wide each button of a row is, `share` the width of one share and
+    /// `room` what the row leaves all of them: its share, or what it needs
+    /// where that is more, those after it then sharing what is left
+    /// (windows-rows.md W-39); one before it gives way as far as its own
+    /// need lets it. Where they need more than the room together, each has
+    /// the same part of it.
+    fn widths(&self, share: f32, mut room: f32) -> Vec<f32> {
+        let count = self.own.len() as f32;
+        let mut needed: f32 = self.own.iter().map(|[w, _]| w).sum();
+        if needed > room {
+            return vec![(room / count).max(0.0); self.own.len()];
+        }
+        let (mut rest, mut left) = (share * count, count);
+        let each = self.own.iter().map(|[own, _]| {
+            needed -= own;
+            let width = (rest / left).min(room - needed).max(*own);
+            rest = (rest - width).max(0.0);
+            left -= 1.0;
+            room -= width;
+            width
+        });
+        each.collect()
+    }
+
     /// Each button's place in a footer `width` wide, by its number in the
     /// row's order and in the order the keys go through them, and how high
     /// they are together.
@@ -71,11 +95,16 @@ impl Plan {
             let share = ((width - gap * (shares - 1.0)) / shares).max(0.0);
             // Half a logical pixel for the boxes' own device pixels.
             if !(stacks && self.widest() > share + 0.5) {
-                let empty = shares - self.own.len() as f32;
+                let gaps = gap * (self.own.len() as f32 - 1.0).max(0.0);
+                let widths = self.widths(share, width - gaps);
+                let taken: f32 = widths.iter().sum();
                 let high = self.own.iter().fold(0.0, |most: f32, [_, h]| most.max(*h));
-                let places = self.own.iter().enumerate().map(|(at, [_, h])| {
-                    let x = (empty + at as f32) * (share + gap);
-                    (at, [x, (high - h) / 2.0, share, *h])
+                let mut x = (width - gaps - taken).max(0.0);
+                let each = self.own.iter().zip(widths).enumerate();
+                let places = each.map(|(at, ([_, h], w))| {
+                    let start = x;
+                    x += w + gap;
+                    (at, [start, (high - h) / 2.0, w, *h])
                 });
                 return (places.collect(), high);
             }
@@ -277,8 +306,42 @@ mod tests {
         assert_eq!(lone(1), vec![(0, [0.0, 0.0, 252.0, 44.0])]);
     }
 
+    /// WinUI's three buttons in a row of 270, 8 apart (windows-rows.md
+    /// W-39): the shares are 84.67, the second needs 89 and has it, and the
+    /// third has the 80.33 left: 85, 89 and 80 drawn. Divided alone each is
+    /// 84.67, its label cut.
+    #[test]
+    fn a_button_that_needs_more_than_its_share_has_it() {
+        let row = Stand::Row {
+            least: 1,
+            stacks: false,
+        };
+        let three = Plan {
+            gaps: [8.0, 8.0],
+            ..plan(&[[79.0, 32.0], [89.0, 32.0], [64.0, 32.0]], row)
+        };
+        let (places, _) = three.places(270.0);
+        let widths: Vec<f32> = places.iter().map(|(_, [_, _, w, _])| w.round()).collect();
+        assert_eq!(widths, [85.0, 89.0, 80.0]);
+        let ends: Vec<f32> = places.iter().map(|(_, [x, _, w, _])| x + w).collect();
+        assert!((ends[2] - 270.0).abs() < 0.01, "{ends:?}");
+        assert!((ends[0] + 8.0 - places[1].1[0]).abs() < 0.01, "{places:?}");
+
+        // A lone one of two shares of 131 grows into the empty one.
+        let lone = Plan {
+            own: vec![[200.0, 32.0]],
+            stand: Stand::Row {
+                least: 2,
+                stacks: false,
+            },
+            ..three
+        };
+        assert_eq!(lone.places(270.0).0, [(0, [70.0, 0.0, 200.0, 32.0])]);
+    }
+
     /// A button that needs more than its share makes the column where the
-    /// theme says the row stacks, and is cut to its share where it does not.
+    /// theme says the row stacks; where it does not, one before it gives way,
+    /// and two that need more than the whole row have half of it each.
     #[test]
     fn a_share_too_narrow_makes_a_column_where_the_row_stacks() {
         let own = [[50.0, 44.0], [130.0, 44.0]];
@@ -292,7 +355,9 @@ mod tests {
             )
         );
         assert_eq!(column.places(272.0).1, 44.0, "130 is its share of 272");
-        let (cut, _) = plan(&own, stand(false)).places(252.0);
-        assert_eq!(cut.last(), Some(&(1, [132.0, 0.0, 120.0, 44.0])));
+        let row = |own: &[[f32; 2]]| plan(own, stand(false)).places(252.0).0;
+        let two = |[a, b]: [f32; 2]| vec![(0, [0.0, 0.0, a, 44.0]), (1, [a + 12.0, 0.0, b, 44.0])];
+        assert_eq!(row(&own), two([110.0, 130.0]));
+        assert_eq!(row(&[[150.0, 44.0], [130.0, 44.0]]), two([120.0, 120.0]));
     }
 }

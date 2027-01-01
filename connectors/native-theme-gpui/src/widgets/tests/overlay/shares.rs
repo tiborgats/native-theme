@@ -176,18 +176,22 @@ fn a_dialogs_button_has_its_own_corners() {
 
 /// Where the title's box stands in the panel, from its middle: 0 in the
 /// middle, beside the close button or not; `StartWithBody` there only where
-/// the dialog has no body; unstated and `Start` at the leading edge.
+/// the dialog has no body, or one the application says has no text
+/// ([`Dialog::body_text`]); unstated and `Start` at the leading edge.
 /// Without the reader every title stands at the leading edge.
 #[gpui::test]
 fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
     use DialogTextAlign::{Center, Start, StartWithBody};
+    // The body: none, or one that has a text or not.
+    let (none, text, control) = (None, Some(true), Some(false));
     for (align, body, middle) in [
-        (None, true, false),
-        (Some(Start), false, false),
-        (Some(Center), true, true),
-        (Some(Center), false, true),
-        (Some(StartWithBody), true, false),
-        (Some(StartWithBody), false, true),
+        (None, text, false),
+        (Some(Start), none, false),
+        (Some(Center), text, true),
+        (Some(Center), none, true),
+        (Some(StartWithBody), text, false),
+        (Some(StartWithBody), none, true),
+        (Some(StartWithBody), control, true),
     ] {
         for closes in [true, false] {
             let mut r = kde();
@@ -196,13 +200,17 @@ fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
             let (mut cx, _) = themed(cx, &r);
             open(&mut cx, move |dialog| {
                 let dialog = dialog.title("Title").width(px(400.));
-                if body { dialog.child("Body") } else { dialog }
+                match body {
+                    Some(true) => dialog.child("Body"),
+                    Some(false) => dialog.child(div().size(px(20.))).body_text(false),
+                    None => dialog,
+                }
             });
             settle(&mut cx);
             let panel = bounds(&mut cx, "native-dialog-0");
             let title = bounds(&mut cx, "native-dialog-title");
             let off = f32::from(title.center().x - panel.center().x);
-            let what = format!("{align:?}, a body {body}, a close button {closes}");
+            let what = format!("{align:?}, a body's text {body:?}, a close button {closes}");
             if middle {
                 assert!(off.abs() <= 1.0, "{what}: {off}");
                 assert!(title.size.width < px(200.), "{what}: {title:?}");

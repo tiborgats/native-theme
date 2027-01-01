@@ -213,6 +213,7 @@ pub struct Dialog {
     close_label: Option<SharedString>,
     width: Option<Pixels>,
     fixed: bool,
+    textless: bool,
 }
 
 impl Dialog {
@@ -287,6 +288,17 @@ impl Dialog {
     #[must_use]
     pub fn closable(mut self, closable: bool) -> Self {
         self.fixed = !closable;
+        self
+    }
+
+    /// Whether its body has a text, or the check box that keeps the dialog
+    /// from being shown again, which decide where the title stands under
+    /// `dialog.text_align` `StartWithBody`. A body with any child has one
+    /// unless told here: a child does not say what it is, so a dialog whose
+    /// body is an icon or another control alone says `false`.
+    #[must_use]
+    pub fn body_text(mut self, text: bool) -> Self {
+        self.textless = !text;
         self
     }
 
@@ -1840,6 +1852,7 @@ impl Panel<'_> {
             close_label,
             width,
             fixed,
+            textless,
             on_close: _,
         } = self.dialog;
         let closes = look.close_button && !fixed;
@@ -1847,7 +1860,7 @@ impl Panel<'_> {
         // Whether the title and the body's text stand in the middle.
         let middled = match look.text_align {
             Some(DialogTextAlign::Center) => true,
-            Some(DialogTextAlign::StartWithBody) => body.is_empty(),
+            Some(DialogTextAlign::StartWithBody) => textless || body.is_empty(),
             _ => false,
         };
         let header = titled || closes;

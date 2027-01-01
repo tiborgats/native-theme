@@ -1226,8 +1226,44 @@ pub fn drawn_dialog(
             ),
         )
         .config(
+            "buttons' own look",
+            if r.dialog.button == native_theme::PartStyle::default() {
+                "none, as any other button: the theme states no dialog.button"
+            } else {
+                "what dialog.button states in place of button.body's, in every state"
+            },
+        )
+        .config(
+            "buttons in a column",
+            match r.dialog.button_row_most {
+                Some(most) => format!(
+                    "more than {most} (dialog.button_row_most), {}px apart, each the row's width, OK on top and Cancel lowest",
+                    px_text(r.dialog.button_stack_gap.unwrap_or(r.dialog.button_gap))
+                ),
+                None => "never by their number: the theme states no dialog.button_row_most".to_string(),
+            },
+        )
+        .config(
+            "title and text stand",
+            match r.dialog.text_align {
+                Some(native_theme::DialogTextAlign::Center) => "in the middle: dialog.text_align",
+                Some(native_theme::DialogTextAlign::StartWithBody) => {
+                    "at the start, as the body has a text: dialog.text_align StartWithBody"
+                }
+                Some(_) => "at the start: dialog.text_align",
+                None => "at the start, as gpui-component's: the theme states no dialog.text_align",
+            },
+        )
+        .config(
             "without room for its buttons",
             match (r.dialog.button_row_stacks, r.dialog.button_row_shares) {
+                (stacks, Some(native_theme::DialogButtonShares::Equal { .. })) => {
+                    if stacks == Some(true) {
+                        "a column: dialog.button_row_stacks; with room, equal shares of the row at every width, dialog.button_row_shares"
+                    } else {
+                        "equal shares of the row at every width, a wider button what it needs of it: dialog.button_row_shares"
+                    }
+                }
                 (Some(true), _) => "each button in a row of its own: dialog.button_row_stacks",
                 (_, Some(native_theme::DialogButtonShares::EqualUpToNatural)) => {
                     "one row, each button at most an equal share of it, its label cut: dialog.button_row_shares (kde-more.md K1070)"
