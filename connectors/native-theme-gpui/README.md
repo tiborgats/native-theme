@@ -784,7 +784,7 @@ raw-window-handle = "0.6"
 ```
 
 ```rust,no_run
-use gpui_kit::{Context, Subscription, Window};
+use gpui_kit::{Context, Subscription, Task, Window};
 use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::watch::UnwatchedSettings;
 use native_theme_gpui::native_theme::{Scheme, Theme, detect, set_title_bar_scheme};
@@ -793,6 +793,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 struct MyView {
     scheme: Scheme,               // the scheme of the theme applied
     unwatched: UnwatchedSettings, // read before that theme
+    reading: Option<Task<()>>,
     _title_bar: [Subscription; 2],
 }
 
@@ -811,6 +812,7 @@ impl MyView {
         let mut view = Self {
             scheme: Scheme::Light,
             unwatched: UnwatchedSettings::read(),
+            reading: None,
             _title_bar,
         };
         view.read_theme(window, cx);
@@ -841,7 +843,8 @@ impl MyView {
     fn on_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_title_bar(window);
         let read = cx.background_executor().spawn(async { UnwatchedSettings::read() });
-        cx.spawn_in(window, async move |view, cx| {
+        // Kept, so that a newer read ends an older one still under way.
+        self.reading = Some(cx.spawn_in(window, async move |view, cx| {
             let now = read.await;
             let _ = view.update_in(cx, |view, window, cx| {
                 if view.unwatched != now {
@@ -849,8 +852,7 @@ impl MyView {
                     view.read_theme(window, cx);
                 }
             });
-        })
-        .detach();
+        }));
     }
 }
 ```

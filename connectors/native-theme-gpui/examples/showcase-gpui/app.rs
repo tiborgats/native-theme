@@ -823,6 +823,10 @@ pub(crate) struct Showcase {
     /// (`Showcase::on_unwatched_settings`). `None` where none were read.
     #[cfg(any(test, feature = "watch"))]
     pub(crate) unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings the last activation started; dropped,
+    /// it ends.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) unwatched_read: Option<Task<()>>,
     /// The title bar given the scheme shown again where gpui gives it the
     /// system's, and at each activation of the window.
     _title_bar: [Subscription; 2],
@@ -2452,6 +2456,8 @@ impl Showcase {
             follows_os,
             #[cfg(any(test, feature = "watch"))]
             unwatched,
+            #[cfg(any(test, feature = "watch"))]
+            unwatched_read: None,
             _title_bar,
         };
         // Where the desktop's theme does not install -- its read failed, or
@@ -2877,21 +2883,22 @@ impl Showcase {
     /// where the run follows the OS, the settings no event reports are read
     /// again, on a background thread, so that a slow read does not hold the
     /// window.
-    fn on_window_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_window_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         Self::show_title_bar(window, cx);
         #[cfg(any(test, feature = "watch"))]
         if self.follows_os {
             let read = cx
                 .background_executor()
                 .spawn(async { UnwatchedSettings::read() });
-            cx.spawn_in(window, async move |this, cx| {
+            // In the place of an earlier read still under way, which would
+            // else come after this one with older settings.
+            self.unwatched_read = Some(cx.spawn_in(window, async move |this, cx| {
                 let now = read.await;
                 // An error is a window closed, and nothing to follow then.
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.on_unwatched_settings(now, window, cx)
                 });
-            })
-            .detach();
+            }));
         }
     }
 

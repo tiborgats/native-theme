@@ -39774,6 +39774,30 @@ fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed(cx: &mut
     assert_eq!(reads_of(false, None), (0, None), "a captured run");
 }
 
+/// A reading of the settings no event reports ends where it is let go, as
+/// the next activation's takes its place: detached, an older one could come
+/// after a newer one and be kept as the last, and a later activation would
+/// miss the change back to it.
+#[gpui::test]
+fn a_reading_let_go_is_not_taken(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let mut taken = |let_go: bool| {
+        cx.update(|window, cx| {
+            showcase.update(cx, |this, cx| {
+                this.follows_os = true;
+                this.on_window_activated(window, cx);
+                if let_go {
+                    this.unwatched_read = None;
+                }
+            })
+        });
+        cx.run_until_parked();
+        read(&mut cx, &showcase, |this, _| this.unwatched.is_some())
+    };
+    assert!(!taken(true), "a reading let go was taken");
+    assert!(taken(false), "the last reading was not taken");
+}
+
 /// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
 /// -- the macOS runners' -- the Basic page's Separator is one device pixel
 /// thick, as gpui draws the preset's 0.5 px frames, where it took no room
