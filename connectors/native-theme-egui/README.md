@@ -380,10 +380,16 @@ A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
 the pointer; where the theme does not state both, egui shows it while the
-pointer is over the view. Hidden, it still takes a press, as egui's does.
+pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
+and handle are as wide as the theme states at rest and under the pointer
+(adwaita's 11 with a handle of 3, and 24 with one of 8), the handle in the
+middle of the bar; in a bar as wide in both, where it is in the middle under the
+pointer (windows-11's). They widen over the handle's transition, or egui's own
+time where the theme states none.
 
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
-fills: the groove painted over its whole width, and the handle of a view without
+fills: the groove painted over its whole width, in a bar laid over the content
+as wide as the handle and with it, and the handle of a view without
 the focus, without its line, fading in over the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
@@ -1029,7 +1035,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
   egui senses the pointer in the handle's strip alone, not in the rest of the
   groove beside it, so a press there moves nothing; it still lights the handle
-  and counts as a press on the bar. A theme whose wheel stays in a view at its
+  and counts as a press on the bar. In a bar laid over the content the strip is
+  the handle's under the pointer, also while the handle is narrower: adwaita's,
+  8 to 16 from the view's edge, begins beside its handle at rest. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
 - **The mark on a splitter's line:** egui's panel paints its line alone, so
   `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the

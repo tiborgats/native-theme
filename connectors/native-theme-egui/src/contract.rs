@@ -2342,8 +2342,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // §6.1: the expander's hover fill lies in the collapsing-header frame.
         (Some("expander"), _, None, "visuals.collapsing_header_frame") => Some(Val::Bool(true)),
-        // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths and
-        // overlay_mode ----
+        // ---- §6.5 D1: the scroll fields, from the vertical bar's groove and thumb widths, an
+        // overlay bar's under the pointer too, and overlay_mode ----
         (
             None,
             _,
@@ -2364,10 +2364,27 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             if !(g.is_finite() && tw.is_finite()) {
                 return Ok(Some(None));
             }
+            // the bar under the pointer, the resting one where no rule states it
+            let wide = number_at(
+                c,
+                "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+            )?
+            .map_or(g, |wide| wide);
+            let wide_thumb = number_at(
+                c,
+                "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+            )?
+            .map_or(tw, |wide| wide);
+            let overlay = matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true));
+            if overlay && !(wide.is_finite() && wide_thumb.is_finite()) {
+                return Ok(Some(None));
+            }
             let g = convert::clamp_length(g);
             let tw = convert::clamp_length(tw).min(g);
             let pad = (g - tw) * 0.5;
-            let overlay = matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true));
+            let wide = convert::clamp_length(wide);
+            let wide_thumb = convert::clamp_length(wide_thumb).min(wide);
+            let wide_pad = (wide - wide_thumb) * 0.5;
             match (overlay, p) {
                 (_, "spacing.scroll.floating") => Some(Val::Bool(overlay)),
                 (false, "spacing.scroll.bar_width") => Some(Val::F32(tw)),
@@ -2375,7 +2392,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     Some(Val::F32(pad))
                 }
                 (true, "spacing.scroll.floating_width") => Some(Val::F32(tw)),
-                (true, "spacing.scroll.bar_width") => Some(Val::F32(g)),
+                (true, "spacing.scroll.bar_width") => Some(Val::F32(wide_thumb)),
+                (true, "spacing.scroll.bar_inner_margin" | "spacing.scroll.bar_outer_margin") => {
+                    Some(Val::F32(wide_pad))
+                }
                 (true, "spacing.scroll.floating_allocated_width") => Some(Val::F32(0.0)),
                 _ => None, // the other branch's fields: not written
             }

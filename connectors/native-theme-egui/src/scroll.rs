@@ -1,6 +1,7 @@
 //! The scroll bars egui paints, drawn as the theme states them (the 0.8.3 spec, E13): the shapes
 //! `egui::ScrollArea` added for a bar's track and handle are found in their layer once it is
-//! shown and rewritten, so the bar's place, its length and its input stay egui's.
+//! shown and rewritten, so the bar's place along the view, its length and its input stay egui's,
+//! and across it too where it takes room beside the content ([`across`] is one over it).
 
 use egui::epaint::{CornerRadiusF32, RectShape};
 use egui::layers::ShapeIdx;
@@ -16,6 +17,7 @@ use crate::mapping::{
 };
 use crate::plugin::window_active;
 use crate::{FlagFades, Motion, ThemeAtlas, fade};
+use across::Across;
 
 /// The home of the handle's transition.
 pub(crate) const THUMB_TRANSITION_HOME: &str = "scrollbar.thumb(NONE).transition";
@@ -49,8 +51,8 @@ struct Notch {
 struct Bar {
     id: Id,
     orientation: Orientation,
-    /// The strip egui senses the pointer in, the handle's width across
-    /// (`ScrollStyle::bar_width`).
+    /// The strip egui senses the pointer in, the handle's width across, the widened one's in a
+    /// bar laid over the content (`ScrollStyle::bar_width`).
     strip: Rect,
 }
 
@@ -277,9 +279,23 @@ impl Bar {
         Rect::from_center_size(groove.center(), size)
     }
 
-    /// The groove, the whole room the bar takes beside the content.
+    /// The groove, the whole room the bar takes beside the content, or over it at its widest.
     fn groove(&self, ui: &Ui, share: f32) -> Rect {
         self.grown(ui, self.strip, share)
+    }
+
+    /// `along` across the bar `width` wide and `outer` from the edge of the view it lies at.
+    fn from_edge(&self, ui: &Ui, along: Rect, outer: f32, width: f32) -> Rect {
+        let edge = self.groove(ui, 1.0).max;
+        let mut rect = along;
+        if self.is_vertical() {
+            rect.max.x = edge.x - outer;
+            rect.min.x = rect.max.x - width;
+        } else {
+            rect.max.y = edge.y - outer;
+            rect.min.y = rect.max.y - width;
+        }
+        rect
     }
 
     /// The track and the handle `Prepared::end` painted for this bar after `first`: the last two
@@ -370,8 +386,20 @@ impl Bar {
         } = painted;
         let scroll = ui.spacing().scroll;
         let track_part = self.track_part(ui, r);
-        let (groove, share) = if scroll.floating {
-            (self.strip, 1.0)
+        // a bar laid over the content: how egui drew its handle, and how the theme lays it across
+        let drawn = scroll.floating.then(|| {
+            let drawn_in = self.state(ui, handle.rect, self.strip, focused);
+            shown_at(ui, drawn_in, handle.fill)
+        });
+        let over = scroll
+            .floating
+            .then(|| Across::shown(self, ui, r, handle.rect, focused))
+            .flatten();
+        let (groove, share) = if let Some((_, across)) = over {
+            handle.rect = across.handle_of(self, ui, handle.rect);
+            (across.groove_of(self, ui, track.rect), 1.0)
+        } else if scroll.floating {
+            (track.rect, 1.0)
         } else {
             // egui draws the bar this share of its width while it comes or goes
             let across = if self.is_vertical() {
@@ -391,20 +419,27 @@ impl Bar {
                 .rect
                 .translate(self.beside_lines(groove, &track_part));
         }
-        let state = self.state(ui, handle.rect, groove, focused);
+        let (state, near) = match over {
+            Some((state, across)) => (state, across.near),
+            None if scroll.floating => (self.state(ui, handle.rect, self.strip, focused), 0.0),
+            None => (self.state(ui, handle.rect, groove, focused), 0.0),
+        };
         let revealed = if scroll.floating {
             reveal::share(ui, r, self, (view, handle.rect), state)
         } else {
             None
         };
-        let opacity = if scroll.floating {
-            let Some(egui_s) = shown_at(ui, state, handle.fill) else {
+        let opacity = if let Some(drawn) = drawn {
+            let Some(egui_s) = drawn else {
                 return;
             };
             // a bar the theme shows has at least egui's opacity of one shown, away from the
-            // pointer too
-            let least = scroll.active_handle_opacity * ui.painter().opacity();
-            revealed.map_or(egui_s, |share| share * egui_s.max(least))
+            // pointer too, and one under the pointer egui's of such a one, also where the pointer
+            // is on the bar beside the strip egui senses
+            let whole = ui.painter().opacity();
+            let pointed = near * scroll.interact_handle_opacity * whole;
+            let least = pointed.max(scroll.active_handle_opacity * whole);
+            revealed.map_or(egui_s.max(pointed), |share| share * egui_s.max(least))
         } else {
             ui.painter().opacity()
         };
@@ -424,11 +459,18 @@ impl Bar {
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track = if scroll.floating {
             // egui's own groove, as wide as the bar is now, hidden with it
-            (width.is_some() || revealed.is_some()).then(|| {
-                let rect = width.map_or(track.rect, |width| self.narrowed(track.rect, width));
+            (over.is_some() || width.is_some() || revealed.is_some()).then(|| {
+                let rect = width.map_or(groove, |width| self.narrowed(groove, width));
+                let pointed = near * scroll.interact_background_opacity * ui.painter().opacity();
+                let pointed = ui.visuals().extreme_bg_color.gamma_multiply(pointed);
+                let shown = if pointed.a() > track.fill.a() {
+                    pointed
+                } else {
+                    track.fill
+                };
                 let fill = match revealed {
-                    Some(share) => track.fill.gamma_multiply(share),
-                    None => track.fill,
+                    Some(share) => shown.gamma_multiply(share),
+                    None => shown,
                 };
                 RectShape {
                     rect,
@@ -716,6 +758,7 @@ fn mirrored(stroke: &native_theme::Stroke) -> native_theme::Stroke {
     }
 }
 
+mod across;
 mod reveal;
 
 #[cfg(test)]

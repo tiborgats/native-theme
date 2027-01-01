@@ -25,7 +25,7 @@ struct Seen {
 ///
 /// It comes at a scroll of the view or a press on the bar and, under
 /// [`ScrollbarReveal::ScrollOrPointer`], at a move of the pointer in the view, under
-/// [`ScrollbarReveal::ScrollOrBar`] at one on the bar's own strip, each of which starts the wait
+/// [`ScrollbarReveal::ScrollOrBar`] at one on the bar itself, each of which starts the wait
 /// again; under every one a bar that is shown stays while the pointer is on it (gnome-rows.md
 /// GN-84.19) or holds it. It comes and goes over the style's `animation_time`.
 pub(super) fn share(
@@ -53,8 +53,8 @@ pub(super) fn share(
     });
     // where a move of the pointer shows the bar
     let reach = match reveal {
-        ScrollbarReveal::ScrollOrPointer => Some(view.union(bar.strip)),
-        ScrollbarReveal::ScrollOrBar => Some(bar.strip),
+        ScrollbarReveal::ScrollOrPointer => Some(view.union(bar.groove(ui, 1.0))),
+        ScrollbarReveal::ScrollOrBar => Some(bar.groove(ui, 1.0)),
         _ => None,
     };
     let within = reach.is_some_and(|reach| ui.rect_contains_pointer(reach));

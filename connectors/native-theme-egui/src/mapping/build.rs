@@ -478,6 +478,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let rest = b.body(WidgetState::NONE);
     let sb = &r.scrollbar;
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let pointed = StyleQuery::new(WidgetState::HOVER | WidgetState::HOVER_WITHIN)
+        .orientation(Orientation::Vertical);
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
@@ -615,6 +617,20 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             .map(|v| (v, "scrollbar.track(NONE; orientation=Vertical).min_size[0]")),
         thumb_width: sb.thumb(vertical).min_size[0]
             .map(|v| (v, "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]")),
+        widened_bar: sb.track(pointed).min_size[0]
+            .zip(sb.thumb(pointed).min_size[0])
+            .map(|(groove, thumb)| {
+                [
+                    (
+                        groove,
+                        "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+                    ),
+                    (
+                        thumb,
+                        "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+                    ),
+                ]
+            }),
         window_shadow: shadowed(&frame),
         popup_shadow: r.layout.shadow_enabled,
         window_drop: drop_shadow(&frame, "window.frame(normal).shadows"),

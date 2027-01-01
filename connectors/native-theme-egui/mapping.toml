@@ -6056,9 +6056,9 @@ verdict = "derived"
 sinks   = [
   { path = "spacing.scroll.floating" },
   { path = "spacing.scroll.floating_allocated_width", when = "egui's own value is not 0.0, §6.5" },
-  { path = "spacing.scroll.bar_width", when = "the thumb is narrower than the groove, §6.5" },
-  { path = "spacing.scroll.bar_inner_margin", when = "the thumb is narrower than the groove, §6.5" },
-  { path = "spacing.scroll.bar_outer_margin", when = "the thumb is narrower than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "the bar is another under the pointer than at rest, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "the bar is another under the pointer than at rest, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "the bar is another under the pointer than at rest, §6.5" },
   { path = "spacing.scroll.floating_width", when = "egui's own floating width is not the thumb width, §6.5" },
   { path = "visuals.extreme_bg_color", when = "the track is fully transparent: the input background in overlay mode" },
   { path = "spacing.scroll.dormant_background_opacity", when = "the track is fully transparent: 0 in overlay mode" },
@@ -6095,6 +6095,20 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the handle's line under the pointer, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
 tested_by = "T18(i)"
 probe     = "#ff000080"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0], of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one width for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: how wide the handle is with the pointer on it, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width"
+sinks   = [
+  { path = "spacing.scroll.bar_width", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
+]
 
 ["scrollbar.thumb(HOVER_WITHIN).fill"]
 verdict   = "derived"
@@ -6206,6 +6220,20 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
 tested_by = "T18(i)"
 
+["scrollbar.track(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0], of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one width for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: how wide the whole bar is with the pointer on its handle, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width"
+sinks   = [
+  { path = "spacing.scroll.bar_width", when = "overlay mode, with a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
+]
+
 ["scrollbar.track(NONE).fill"]
 leaf    = "scrollbar.track_color"
 verdict = "derived"
@@ -6245,7 +6273,7 @@ probe     = { width = 2.0, color = "#ff000080" }
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6254,7 +6282,7 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6263,7 +6291,7 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6272,10 +6300,10 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
-  { path = "spacing.scroll.floating_width", when = "not overlay mode, or a thumb no wider than the groove, §6.5" },
+  { path = "spacing.scroll.floating_width", when = "overlay mode, with a thumb wider than the groove, §6.5" },
 ]
 
 ["separator.color"]
