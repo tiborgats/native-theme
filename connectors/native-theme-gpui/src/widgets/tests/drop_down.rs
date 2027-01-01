@@ -464,8 +464,7 @@ fn the_field_hands_over_its_text_and_its_arrow(cx: &mut TestAppContext) {
     );
     settle(cx);
     seen.borrow_mut().clear();
-    cx.update(|window, _| window.refresh());
-    redraw(cx);
+    repaint(cx);
     let parts = seen.borrow().clone();
     let of = |part: Part| -> Bounds<Pixels> {
         let found: Vec<_> = parts.iter().filter(|(p, _)| *p == part).collect();
@@ -1990,7 +1989,7 @@ fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
             if combo.arrow_area_width.is_some()
                 || combo.edit_arrow_inset.is_some()
                 || own.stated.contains(IconStated::SIZE)
-                || !combo.edit_arrow_area(WidgetState::NONE).stated.is_empty()
+                || !combo.edit_arrow_button(WidgetState::NONE).stated.is_empty()
             {
                 continue;
             }

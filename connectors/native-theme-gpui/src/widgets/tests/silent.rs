@@ -604,12 +604,39 @@ fn quads(cx: &mut VisualTestContext) -> Vec<Painted> {
     })
 }
 
-/// The smallest filled quad round the element named `inner`: the panel it
+/// The quads painted and the connector's parts painted as paths, as one
+/// with continuous corners is (macOS 26's and 27's), a line's box its outer
+/// edge; the radius of a path's corners is not read, and is 0 here.
+fn painted(cx: &mut VisualTestContext) -> Vec<Painted> {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let mut painted = quads(cx);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let paths = crate::widgets::frame::take_paths().into_iter();
+    painted.extend(paths.map(|(b, width, colour)| {
+        let logical = |v: gpui::ScaledPixels| px(v.0 / scale);
+        let line = width.unwrap_or(0.0) / scale;
+        Painted {
+            bounds: Bounds {
+                origin: point(logical(b.origin.x), logical(b.origin.y)),
+                size: size(logical(b.size.width), logical(b.size.height)),
+            }
+            .dilate(px(line / 2.0)),
+            fill: Some(colour).filter(|c| width.is_none() && c.a > 0.0),
+            line: Some(colour).filter(|c| line > 0.0 && c.a > 0.0),
+            widths: [line; 4],
+            radius: 0.0,
+        }
+    }));
+    painted
+}
+
+/// The smallest filled part round the element named `inner`: the panel it
 /// lies in.
 fn panel_round(cx: &mut VisualTestContext, inner: &'static str) -> Option<Bounds<Pixels>> {
     let inner = cx.debug_bounds(inner)?;
     let slack = px(0.51);
-    quads(cx)
+    painted(cx)
         .into_iter()
         .filter(|quad| {
             let b = quad.bounds;
@@ -1020,7 +1047,7 @@ fn line_fault(
     rings: &[Hsla],
 ) -> Option<String> {
     // Its rect may lie a margin of 1 px inside it.
-    let round: Vec<_> = quads(cx)
+    let round: Vec<_> = painted(cx)
         .into_iter()
         .filter(|q| {
             let short = f32::from(b.size.width) - f32::from(q.bounds.size.width);
@@ -1079,13 +1106,20 @@ fn lettered(base: &TestAppContext) -> TestAppContext {
     }
 }
 
-/// The colours of the letters and marks painted.
+/// The colours of the letters and marks painted on the button named "b": a
+/// path as large as the button, a line's inside its edge, is its frame's.
 #[cfg(feature = "gpui-fast")]
 fn inks(cx: &mut VisualTestContext) -> Vec<Hsla> {
+    let button = bounds(cx, "b").size;
     cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let inside = |of: gpui::ScaledPixels, whole: Pixels| of < (whole - px(2.51)).scale(scale);
         let glyphs = scene_read::scene_glyphs(window).into_iter().map(|(_, c)| c);
         let paths = scene_read::scene_paths(window)
             .into_iter()
+            .filter(|(b, _)| {
+                inside(b.size.width, button.width) || inside(b.size.height, button.height)
+            })
             .filter_map(|(_, c)| c);
         glyphs.chain(paths).filter(|c| c.a > 0.0).collect()
     })
@@ -1170,7 +1204,7 @@ fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
                 if let Some(fault) = line_fault(cx, b, line, &[]) {
                     faults.push(format!("{what}: {fault}"));
                 }
-                let on: Vec<Hsla> = quads(cx)
+                let on: Vec<Hsla> = painted(cx)
                     .into_iter()
                     .filter(|q| {
                         b.contains(&q.bounds.center())

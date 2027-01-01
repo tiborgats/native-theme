@@ -490,6 +490,20 @@ fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {
     assert!(outlined, "the panel is not outlined in {edge:?}");
 }
 
+/// A menu comes as `menu.panel` states it: the popover's spring is not
+/// macOS' menu's, which states none and is there at once.
+#[test]
+fn a_menu_does_not_come_as_a_popover() {
+    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    assert!(r.popover.panel.transition.is_some(), "precondition");
+    assert_eq!(r.menu.panel(WidgetState::NONE).transition, None);
+    assert_eq!(crate::widgets::menu::panel_of(&r).transition, None);
+    let r = kde();
+    let own = r.menu.panel(WidgetState::NONE).transition;
+    assert!(own.is_some(), "precondition: kde-breeze's menu fades");
+    assert_eq!(crate::widgets::menu::panel_of(&r).transition, own);
+}
+
 /// K873, K897, K899: a menu none of whose items has a shortcut ends each row's label
 /// `menu.trailing_padding_without_shortcuts` (kde-breeze's 14) before the
 /// row's trailing edge; with a shortcut, or where the datum is unstated,

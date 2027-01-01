@@ -717,6 +717,16 @@ fn windowss_number_box_reads_its_text_when_it_is_taken(cx: &mut TestAppContext) 
     assert_eq!(f.held(cx), None, "empty: no number");
     assert_eq!(f.text(cx), "");
     assert_eq!(f.told.borrow().last(), Some(&None), "and it is told");
+    let told = f.told.borrow().len();
+    cx.update(|window, cx| {
+        f.state
+            .update(cx, |s, cx| s.set_range(10.0..=90.0, window, cx));
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(f.held(cx), None, "empty under another range too");
+    assert_eq!(f.text(cx), "");
+    assert_eq!(f.told.borrow().len(), told, "nothing told");
     // The focus comes before the typing: it selects the text.
     f.caret(cx, 0);
     redraw(cx);

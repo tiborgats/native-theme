@@ -12001,14 +12001,22 @@ fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
         draw(&mut cx);
         // The page the pointer left passes from its hovered fill.
         pass_transitions(&mut cx);
+        // A button with continuous corners, macOS 26's and 27's, is painted
+        // as a path, which official GPUI hands no test: the connector records
+        // it (`widgets::take_fill_paths`).
+        native_theme_gpui::widgets::take_fill_paths();
+        cx.update(|window, _| window.refresh());
+        draw(&mut cx);
+        let paths = native_theme_gpui::widgets::take_fill_paths();
         let area = bounds_of(&mut cx, DATA_PAGINATION);
         let painted: Vec<String> = cx.update(|window, _| {
             let area = area.scale(window.scale_factor());
             scene_quads(window)
                 .into_iter()
-                .filter(|q| area.contains(&q.bounds.center()))
-                .filter_map(|q| q.background.as_solid())
-                .map(|c| crate::info::as_rgba(c).to_string())
+                .filter_map(|q| Some((q.bounds, q.background.as_solid()?)))
+                .chain(paths)
+                .filter(|(bounds, _)| area.contains(&bounds.center()))
+                .map(|(_, c)| crate::info::as_rgba(c).to_string())
                 .collect()
         });
         let clear = |c: &str| c.len() == 9 && c.ends_with("00");
