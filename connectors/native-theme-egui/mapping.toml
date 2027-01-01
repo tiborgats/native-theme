@@ -113,7 +113,7 @@ tested_by = "T18(a)"
 
 ["colors.find_highlight"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::mark_matches sets a text's matches on it (kde-more.md K71)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::highlight_matches sets a text's matches on it (kde-more.md K71)"
 sub_tag  = "egui-limited"
 upstream = "egui has no search and no Style field of a match; the ground of a part of a text is the application's (epaint's TextFormat::background)"
 

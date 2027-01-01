@@ -464,7 +464,7 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `window_title` (the title of an egui `Window` where `window.title_align` says),
-`mark_matches` (a search's matches on `colors.find_highlight`, in a label or a
+`highlight_matches` (a search's matches on `colors.find_highlight`, in a label or a
 `TextEdit`'s layouter),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
