@@ -407,6 +407,7 @@ fn input_getters_evaluate_their_rule_sets() {
                     placeholder: input.placeholder(query),
                     helper_text: input.helper_text(query),
                     step_arrow: input.step_arrow(query),
+                    step_button: PartStyle::default(),
                 }
             );
         }
@@ -534,7 +535,7 @@ fn separator_and_spinner_hold_their_metrics() {
         ),
         (RED, 1.0, Some(2.0), Some(3.0))
     );
-    let spinner = SpinnerWidget::new(WidgetOrigin::Native, BLUE, 24.0, 16.0, 2.0, Some(1000));
+    let spinner = SpinnerWidget::new(WidgetOrigin::Native, BLUE, 24.0, 16.0, 2.0, Some(1000.0));
     assert!(spinner.is_native());
     assert_eq!(
         (
@@ -544,7 +545,7 @@ fn separator_and_spinner_hold_their_metrics() {
             spinner.stroke_width,
             spinner.period_ms
         ),
-        (BLUE, 24.0, 16.0, 2.0, Some(1000))
+        (BLUE, 24.0, 16.0, 2.0, Some(1000.0))
     );
     let theme = nothing_stated(Preset::KdeBreeze, ThemeContext::light());
     assert_eq!(
