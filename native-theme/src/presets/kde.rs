@@ -35,12 +35,12 @@
 //! without that state, so a flag the part does not style removes no other.
 //! The groups: the button's body, the link's label and the slider's handle
 //! `DISABLED, PRESSED, HOVER`; the check box's and the radio button's
-//! indicator and the text field's frame `DISABLED, HOVER`; the list's header
-//! and the scroll bar's handle `PRESSED, HOVER`; the combo box's field
-//! `DISABLED, OPEN, HOVER`, as the button's with the open field, "a pressed
-//! button frame whatever the pointer does" (`combo_box.open_background`:
-//! platform-facts.md (§2.24)), in the pressed one's place; every other part
-//! none.
+//! indicator and the text field's frame `DISABLED, HOVER`; the list's header,
+//! the scroll bar's handle and a tab's close button `PRESSED, HOVER`; the
+//! combo box's field `DISABLED, OPEN, HOVER`, as the button's with the open
+//! field, "a pressed button frame whatever the pointer does"
+//! (`combo_box.open_background`: platform-facts.md (§2.24)), in the pressed
+//! one's place; every other part none.
 //!
 //! Where two rules can both match, the later one wins (spec §3, "State
 //! combinations a source does not state"); the precedences, each with its
@@ -244,9 +244,10 @@ use crate::geometry::{
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
-    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
+    WholePixelCentring,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -2426,6 +2427,17 @@ const ICON_SET: IconSet = IconSet::Freedesktop;
 // same #fcfcfc glyphs; the light scheme under an empty `Theme=` not measured
 const EMPTY_ICON_THEME_FALLBACK: &str = "breeze";
 
+/// The pointer's theme where the machine's files name none.
+// `layout.cursor_theme`: kde-more.md K1291 (measured): Breeze's global themes, the light, the dark
+// and the twilight one, all write `cursorTheme=breeze_cursors` into `kdedefaults/kcminputrc`; with
+// no file at all KWin draws the theme named `default`, which is no theme of KDE's
+const CURSOR_THEME: &str = "breeze_cursors";
+
+/// The pointer's size where the machine's files name none.
+// `layout.cursor_size_px`: kde-more.md K1291 (measured): KWin draws its pointer at 24, with no
+// file and with `cursorTheme=breeze_cursors` alone, as Breeze's global themes write no size
+const CURSOR_SIZE: f32 = 24.0;
+
 /// A toolbar icon's size.
 // `defaults.icon_sizes.toolbar`: platform-facts.md (§2.1.8): KIconLoader's MainToolbar 22, Small
 // 16, Desktop 48, Dialog 32 and Panel 48, Breeze's sizes
@@ -2659,8 +2671,9 @@ const SPINNER_FADE: Transition = Transition {
 
 /// A segment's change of fill and line: 100 ms, ease-out cubic.
 // `segmented_control.segment` transition: kde-more.md K34: `shortDuration`, Easing.OutCubic (the
-// two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2); ease-out cubic is exactly
-// the Bézier curve (1/3, 1, 2/3, 1)
+// two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2), and no delay, 0: the row's two
+// `Behavior`s hold the duration and the easing; ease-out cubic is exactly the Bézier curve
+// (1/3, 1, 2/3, 1)
 const SEGMENT_TRANSITION: Transition = Transition {
     duration_ms: 100,
     delay_ms: 0,
@@ -2798,7 +2811,8 @@ const MENU_SHADOW: [ShadowLayer; 2] = [
 
 /// The shadow KWin draws round an active decorated window.
 // `window.frame` shadows: kde-more.md K6: `ShadowLarge`, y 12, blur 48, black 0.8 and y 6, blur
-// 24, black 0.2, spread -3 (`Shadow_Overlap` 3) (breezedecoration.cpp `s_shadowParams`,
+// 24, black 0.2, spread -3 (`Shadow_Overlap` 3), and x 0, the offsets of its table a y alone
+// (kde-more.md "A window's shadow comes from the decoration") (breezedecoration.cpp `s_shadowParams`,
 // `createShadowObject`, `updateShadow`; kdecoration/breeze.h `Shadow_Overlap`;
 // breezesettingsdata.kcfg at breeze v6.8.4)
 const WINDOW_SHADOW: [ShadowLayer; 2] = [
@@ -2808,7 +2822,7 @@ const WINDOW_SHADOW: [ShadowLayer; 2] = [
 
 /// The same round an inactive window: both alphas halved.
 // `window.frame` shadows, inactive window: kde-more.md K6: `updateShadow`'s strength 0.5, so 0.1
-// and 0.4 (breezedecoration.cpp at breeze v6.8.4)
+// and 0.4, the layers' places as the active window's, x 0 (breezedecoration.cpp at breeze v6.8.4)
 const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
     black_layer(0.0, 6.0, 24.0, -3.0, 0.1),
     black_layer(0.0, 12.0, 48.0, -3.0, 0.4),
@@ -3224,8 +3238,8 @@ type EdgeReading = (f32, RowEdge, f32, u32, u32);
 // an_S.txt`, the colours from `an_B.txt`), the rows after 1.4's; the even rows the plain fill; from
 // 1.85 on every cover the plain fill; at 0.5 every cut edge a tie, the bottom one's tint stated;
 // at 1.15, 1.65, 1.7, 1.9, 2.05, 2.15, 2.3, 2.55 and 2.9 a cover of 1/2 goes to either row at an
-// edge, so neither is stated there. The palettes' Base and AlternateBase, #ffffff and #f7f7f7,
-// #141618 and #1d1f22
+// edge, so neither is stated there. The colours at the scales Q32 did not read: kde-more.md K1287,
+// K1288 and K1289. The palettes' Base and AlternateBase, #ffffff and #f7f7f7, #141618 and #1d1f22
 const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 245]); 2] = [
     (
         [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
@@ -4488,6 +4502,49 @@ const TAB_SCROLL_BUTTON_WIDTH: f32 = 16.0;
 // 4.5 deep between the pen's middle lines)
 const TAB_SCROLL_ARROW_SIZE: f32 = 10.0;
 
+/// A tab's close button's width and height.
+// `tab.close_button` size: kde-more.md K1293 (measured): 16 x 16
+const TAB_CLOSE_BUTTON_SIZE: f32 = 16.0;
+
+/// A tab's close button's corner radius: a full disc.
+// `tab.close_button` corners: kde-more.md K1293 (measured): a disc of radius 8 fits the hovered
+// and the pressed fill with no pixel off
+const TAB_CLOSE_BUTTON_RADIUS: f32 = 8.0;
+
+/// The room between a tab's label and its close button.
+// `tab.close_button` margin: kde-more.md K341 (measured, tabs 60 to 140 wide, both directions): the
+// label's box from 8 to W - 28 in a tab W wide, the button from W - 24, so 4 between them, its
+// outer side at the tab's 8 of room
+const TAB_CLOSE_BUTTON_GAP: f32 = 4.0;
+
+/// The ForegroundNegative in a hovered tab's close button's fill, the rest
+/// Window.
+// `tab.close_button` HOVER: kde-more.md K1293 (measured): #e59aa2 / #7d343d, half over Window, 0.5
+const TAB_CLOSE_HOVER_SHARE: f64 = 0.5;
+
+/// The ForegroundNegative in a pressed close button's fill, the rest Window.
+// `tab.close_button` PRESSED: kde-more.md K1293 (measured): #e07882 / #a23a46
+const TAB_CLOSE_PRESSED_SHARE: f64 = 0.7;
+
+/// The size of a tab's close icon.
+// `tab.close_icon` size: kde-more.md K1292 (measured): the style's own picture, 16 x 16
+const TAB_CLOSE_ICON_SIZE: f32 = 16.0;
+
+/// The width of the two lines of a tab's close icon.
+// `tab.close_icon` stroke width: kde-more.md K1292 (measured): 1.02, a fit no pixel of which is
+// more than 3 of 255 off
+const TAB_CLOSE_ICON_STROKE_WIDTH: f32 = 1.02;
+
+/// The WindowText in a tab's close icon at rest, the rest Window.
+// `tab.close_icon` colour: kde-more.md K1292 (measured): #898b8d / #8e9091, half over Window, 0.5
+const TAB_CLOSE_ICON_SHARE: f64 = 0.5;
+
+/// The WindowText in the close icon of a disabled tab bar, the rest Window.
+// `tab.close_icon` DISABLED: kde-more.md K1292 (measured): #c6c8c9 / #4c4e51, which WindowText at
+// 0.2 over Window, both of an enabled tab bar, gives in both schemes; the roles it is drawn from
+// were not read
+const TAB_CLOSE_ICON_DISABLED_SHARE: f64 = 0.2;
+
 /// How far a framed tab bar's first tab stands in from the tab widget's
 /// leading edge.
 // `tab.bar` padding: kde-more.md K814 (measured, probe Q37, a `QMainWindow` whose central widget
@@ -4729,8 +4786,9 @@ const MENU_BAR_ITEM_GAP: f32 = 0.0;
 
 /// Where a title's menu opens against its title.
 // `menu_bar.menu_offset`: kde-more.md K810 (measured, probe Q37, the menu opened by a click on
-// its title, offscreen, light and dark, 1, 1.25 and 2): its left edge on the title's left edge,
-// its top on the title's bottom; right to left its right edge on the title's right edge
+// its title, offscreen, light and dark, 1, 1.25 and 2): its left edge on the title's left edge
+// and its top on the title's bottom, 0 each way; right to left its right edge on the title's right
+// edge
 const MENU_BAR_MENU_OFFSET: [f32; 2] = [0.0, 0.0];
 
 /// A popover's padding left and right.
@@ -5156,6 +5214,15 @@ const SIDEBAR_ICON_INSET: f32 = 4.0;
 // spacing
 const SIDEBAR_ITEM_GAP: f32 = 0.0;
 
+/// The opacity of a side bar section's heading, in the view's text.
+// `sidebar.section_header` colour: kde-more.md K1298 (measured, Kirigami's `ListSectionHeader` on
+// the View set): #5a5c5f / #c2c3c3 on #ffffff / #141618
+const SIDEBAR_SECTION_ALPHA: f32 = 0.75;
+
+/// The weight of a side bar section's heading.
+// `sidebar.section_header` weight: kde-more.md K1298 (measured): 700, at the general font's 10 pt
+const SIDEBAR_SECTION_WEIGHT: u16 = 700;
+
 /// A segment's least height: none.
 // `segmented_control.segment` least height: kde-more.md K28: "No fixed least height", the content
 // + 12 as tall as the row gives (`Layout.fillHeight` in SegmentedButton.qml at kirigami-addons
@@ -5174,8 +5241,8 @@ const SEGMENT_CORNER_RADIUS: f32 = 6.0;
 const SEGMENT_BORDER_WIDTH: f32 = 1.0;
 
 /// The width of the line between two segments: none is drawn.
-// `segmented_control.separator_width`: kde-more.md K19: no separator, the segments' own lines meet
-// (SegmentedButton.qml at kirigami-addons v1.16.2)
+// `segmented_control.separator_width`: kde-more.md K19: neighbours overlap by one pixel and share
+// one line, so the width between them is 0 (SegmentedButton.qml at kirigami-addons v1.16.2)
 const SEGMENT_SEPARATOR_WIDTH: f32 = 0.0;
 
 /// The radius of a card's corners.
@@ -5560,12 +5627,13 @@ const FONT_DPI: f32 = 96.0;
 /// alpha of the selection colour over a checked indicator's fill
 /// (breezehelper.cpp:40), of the selection colour over a hovered item-view row
 /// (breezestyle.cpp:4871-4875 at breeze f0b1d75) and of the selection colour in
-/// the keyboard focus band (breezestyle.cpp:6776-6779); docs/platform-facts.md
-/// §2.5, §2.15.
+/// the keyboard focus band (breezestyle.cpp:6776-6779); kde-more.md K139, K143,
+/// K165; docs/platform-facts.md §2.5, §2.15.
 const BLEND_VALUE: f32 = 0.3;
 
 /// `kdeglobals` `[KDE] frameContrast` where it is unset, KColorScheme's own
-/// default (kcolorscheme.cpp:529-538 at 27066d47; docs/platform-facts.md §2.11).
+/// default (kcolorscheme.cpp:529-538 at 27066d47; kde.md D1;
+/// docs/platform-facts.md §2.11).
 const FRAME_CONTRAST_DEFAULT: f64 = 0.2;
 
 /// `kdeglobals` `[KDE] contrast` where it is unset or not an integer,
@@ -5611,8 +5679,8 @@ const BREEZE_DISABLED_EFFECTS: KdeStateEffects = KdeStateEffects {
 /// K43, K44).
 const ARROW_SHADE: f64 = 0.15;
 
-/// The alpha of the window text in a groove: its 0.2 times the groove's 0.7
-/// (breezehelper.cpp:1094, :1216; breezestyle.cpp:6302, :8069 at breeze
+/// The alpha of the window text in a groove: its 0.2 times the groove's 0.7,
+/// 0.14 (breezehelper.cpp:1094, :1216; breezestyle.cpp:6302, :8069 at breeze
 /// v6.8.2; kde.md D17, B1).
 const GROOVE_ALPHA: f32 = 0.14;
 
@@ -5668,8 +5736,8 @@ const DEFAULT_BUTTON_FRAME_MIX: f64 = 0.5;
 const HEADER_SECTION_MIX: f64 = 0.2;
 
 /// The alpha of `Highlight` in a hovered item-view row's 1 px outline
-/// (breezestyle.cpp:4880-4884 at breeze f0b1d75; docs/platform-facts.md
-/// §2.15).
+/// (breezestyle.cpp:4880-4884 at breeze f0b1d75; kde-more.md K143;
+/// docs/platform-facts.md §2.15).
 const LIST_HOVER_OUTLINE_ALPHA: f32 = 0.8;
 
 /// The factor of `QColor::lighter` that fills a hovered, selected item-view
@@ -5688,7 +5756,7 @@ const SCROLLBAR_HANDLE_ALPHA: f32 = 0.5;
 /// filled at half of that over the window, `overlayColors(Window, alphaColor(fg,
 /// 0.5))` (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at breeze
 /// f0b1d75, with animations on, their default (breeze.kcfg:45-47);
-/// docs/platform-facts.md §2.8.
+/// kde-more.md K172; docs/platform-facts.md §2.8.
 const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 
 /// The alpha of the window text over the window in a Breeze scroll-bar handle
@@ -5696,7 +5764,7 @@ const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 /// `WindowText` at 0.5 (breezehelper.cpp:279), times the factor 1 on the bar
 /// in place of 0.7 (breezestyle.cpp:6401-6403), filled at half of that over
 /// the window (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at
-/// breeze f0b1d75; docs/platform-facts.md §2.8.
+/// breeze f0b1d75; kde-more.md K172; docs/platform-facts.md §2.8.
 const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 
 /// The alpha of the idle colour of a Breeze scroll-bar handle, WindowText at
@@ -5768,7 +5836,8 @@ const MENU_HOVER_OUTLINE_MIX: f64 = 0.15;
 /// The opacity Breeze draws a menu item's shortcut at, in the item label's
 /// colour role and font: `WindowText`, `HighlightedText` on a pressed item,
 /// the Disabled group's on a disabled one (`drawMenuItemControl`,
-/// breezestyle.cpp:6153-6166 at breeze f0b1d75; platform-facts.md (§2.6)).
+/// breezestyle.cpp:6153-6166 at breeze f0b1d75; kde-more.md K124;
+/// platform-facts.md (§2.6)).
 /// Breeze's shortcut measures 178/255 where [`translucent`] stores 179
 /// (`docs/evidence/breeze-offscreen/2026-12-01/`).
 const MENU_SHORTCUT_ALPHA: f32 = 0.7;
@@ -5997,7 +6066,9 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// Plasma writes from the accent replaced by what it writes over them
 /// ([`lay_accent_over`]); a derived colour that reads a replaced setting, the
 /// handle of the view that has the focus (`S3`) among them, is derived again
-/// from the settings in force, every other one kept.
+/// from the settings in force, every other one kept. Kirigami's darker
+/// pressed link stays the palette's link where it would not be readable on
+/// the palette ([`Palette::link_shade`]).
 fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Option<Color>) {
     let by_palette = palette.is_some();
     if let Some(p) = palette {
@@ -6059,6 +6130,9 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
         c.tooltip_frame = p.border;
         c.title_bar_frame = p.border;
         c.title_bar_inactive_frame = p.border;
+        if accent.is_none() {
+            c.link_pressed = p.link_shade(c.link_pressed);
+        }
     }
 }
 
@@ -6066,8 +6140,10 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
 /// *Palette*): the Window, View, Tooltip and Header sets' backgrounds, their
 /// one text colour, the Window and the View set's muted text (so the
 /// placeholder too), the selection's pair, DecorationFocus and
-/// DecorationHover from `accent`, the link of the View set and the four status
-/// colours of the Window set; `[WM]` from the Header set and the text, as Plasma writes it
+/// DecorationHover from `accent`, the link of the View set (a palette has no
+/// colour of a visited link, so none is stated) and the four status
+/// colours of the Window set, `error` the negative the close button is lit
+/// from too; `[WM]` from the Header set and the text, as Plasma writes it
 /// for a scheme that states none; the border, every line drawn in
 /// `defaults.border.color`; the caret its own slot. The Button set is
 /// `surface_bg` with the text, and the View and the Window set's alternate
@@ -6104,7 +6180,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.window_decoration_focus = p.accent;
     c.window_decoration_hover = p.accent;
     c.link = p.link;
+    c.link_visited = None;
     c.error = p.error;
+    c.close_negative = Some(p.error);
     c.warning = p.warning;
     c.success = p.success;
     c.info = p.info;
@@ -7837,8 +7915,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // kde-more.md K80: none with wheel or touch pad, the position is bounded (wheelhandler.cpp
         // at kirigami v6.33.0)
         overscroll: Some(false),
-        cursor_size_px: system.and_then(|s| s.cursor_size_px),
-        cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
+        cursor_size_px: system.and_then(|s| s.cursor_size_px).or(Some(CURSOR_SIZE)),
+        cursor_theme: system
+            .and_then(|s| s.cursor_theme.clone())
+            .or_else(|| Some(Arc::from(CURSOR_THEME))),
         // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
         // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
         popup_placement: Some(PopupPlacement::GlobalRounded),
@@ -7888,17 +7968,20 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
     };
     // S §2.1: the spinner's ring (kde.md D21, D22, U59, U60) and the text on a solid status colour
-    // (kde-more.md K121): KDE states none, so the crate's defaults, unstated.
+    // (kde-more.md K121): KDE states none, so the crate's defaults, unstated; the text chosen for a
+    // palette's colour is stated.
     let mut unstated = Unstated::default();
-    for value in [
-        RequiredValue::SpinnerStrokeWidth,
-        RequiredValue::SpinnerMinDiameter,
-        RequiredValue::StatusForeground(StatusKind::Error),
-        RequiredValue::StatusForeground(StatusKind::Warning),
-        RequiredValue::StatusForeground(StatusKind::Success),
-        RequiredValue::StatusForeground(StatusKind::Information),
-    ] {
-        unstated.insert(value);
+    unstated.insert(RequiredValue::SpinnerStrokeWidth);
+    unstated.insert(RequiredValue::SpinnerMinDiameter);
+    if palette.is_none() {
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            unstated.insert(RequiredValue::StatusForeground(kind));
+        }
     }
     ResolvedTheme {
         name: Arc::from(Preset::KdeBreeze.display_name()),
@@ -7978,18 +8061,23 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion.motion,
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
-        focus_ring: FocusIndicator::new(
-            FocusKind::Ring,
-            Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
-            Stroke::None,
-            FOCUS_RING_OFFSET,
-            None,
-            Some(if FOCUS_RING_KEYBOARD_ONLY {
-                FocusTrigger::KeyboardOnly
-            } else {
-                FocusTrigger::Always
-            }),
-        ),
+        focus_ring: FocusIndicator {
+            // `focus_ring.transition`: kde-more.md K51: the 2 px frame comes and goes at once
+            // (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no animation engine)
+            transition: Some(transition(NO_TRANSITION, motion.motion)),
+            ..FocusIndicator::new(
+                FocusKind::Ring,
+                Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
+                Stroke::None,
+                FOCUS_RING_OFFSET,
+                None,
+                Some(if FOCUS_RING_KEYBOARD_ONLY {
+                    FocusTrigger::KeyboardOnly
+                } else {
+                    FocusTrigger::Always
+                }),
+            )
+        },
         caret: CaretSpec {
             width: Some(CARET_WIDTH),
             blink_on_ms: system
@@ -8071,12 +8159,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
             submenu_offset(system, ctx.direction),
         ),
-        menu_bar: menu_bar(c, &colors, ctx.window_active),
+        menu_bar: menu_bar(c, &colors, &menu_font, ctx.window_active),
         sidebar: sidebar(
             c,
             &as_read,
             &colors,
             &typography,
+            &ui_bold_face,
             &layout,
             icon_size(|s| s.small, ICON_SMALL),
             ctx.direction,
@@ -8172,6 +8261,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &colors,
             &typography,
             &layout,
+            icon_size(|s| s.small, ICON_SMALL),
             ctx.direction,
             ctx.window_active,
             motion,
@@ -8182,7 +8272,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         group_box: group_box(c, &typography, &layout),
         message: message(c, &as_read, &typography, &layout),
         tag: tag(c, &typography, &layout),
-        badge: badge(c, &as_read, &typography, &layout, &ui_bold_face),
+        badge: badge(c, &as_read, palette, &typography, &layout, &ui_bold_face),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, &ui_bold_face, motion),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
         // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
@@ -8198,7 +8288,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             &ui_face,
             units,
-            inputs.requested_contrast != Contrast::Normal && palette.is_none(),
+            // Qt's dark red is for Breeze's grounds; a palette states its own red
+            palette.map(|p| p.error).or_else(|| {
+                (inputs.requested_contrast == Contrast::Normal).then_some(CALENDAR_HOLIDAY)
+            }),
             motion,
         ),
         rich_text: rich_text(c, &typography, &ui_bold_face, units),
@@ -8267,10 +8360,11 @@ fn roles(
     // itself on the window and the view (InlineMessage.qml at kirigami v6.33.0; breezebutton.cpp
     // `foregroundColor` at breeze v6.8.4).
     // `foreground`: kde-more.md K121: NO SOURCE, KDE writes no text on a solid status colour, so the
-    // crate's default, left unstated by `resolve` (S §2.1).
+    // crate's default, left unstated by `resolve` (S §2.1); on a palette's colour it is the crate's
+    // choice too ([`Palette::text_on`]).
     let status = |fill, foreground| StatusColors {
         fill,
-        foreground,
+        foreground: palette.map_or(foreground, |p| p.text_on(fill, foreground)),
         standalone: Some(fill),
         origin,
     };
@@ -10104,6 +10198,9 @@ fn row_highlight<M: Default>(
         .base([
             PartProp::Transition(Some(NO_TRANSITION)),
             PartProp::StrokeInset(FRAME_PATH_INSET),
+            // `list.highlight`, `sidebar.item` stroke at rest: kde-more.md K862 (measured): only
+            // the selected and the hovered row are drawn, each with its line
+            PartProp::Stroke(Stroke::None),
         ])
         .rules(pointer(WidgetState::NONE), [fill(hover), corners.clone()])
         // `list.hover_border_color`: "the 1 px outline of a hovered, unselected row".
@@ -11006,6 +11103,9 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
             // `scrollbar.thumb` corners: probe FP2, one radius of 4.0 on the path, cut across the
             // bar to half the path's width ([`SCROLLBAR_THUMB_PATH_RADIUS`])
             PartProp::Corners(Corners::uniform(SCROLLBAR_THUMB_CORNERS)),
+            // `scrollbar.thumb` shadow: none: kde-more.md K215 (measured): the handle is one path
+            // with a brush and a pen; K344: the pen's own row the last over the ground
+            PartProp::Shadows(None),
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
@@ -12030,6 +12130,9 @@ fn window(
             [
                 PartProp::Transition(Some(NO_TRANSITION)),
                 PartProp::Fades(None),
+                // `window.caption_button` stroke: kde-more.md K1124 (measured): the filled circle
+                // has no outline; K1128 (measured): at rest the glyph alone
+                PartProp::Stroke(Stroke::None),
             ],
         )
         .rules(
@@ -12196,6 +12299,9 @@ fn window(
     // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
     // the user wrote it, not as this one
     chrome.caption_layout = caption_layout;
+    // `window.title_place`: kde-more.md K915 (measured, default kwinrc): the caption's ink 256 to
+    // 381 of a window 640 wide, its middle; K1051 (measured): the same in a maximized window
+    chrome.title_place = Some(TitleAlign::Center);
     chrome
 }
 
@@ -12602,6 +12708,9 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
             handle_outline(c.button_frame),
             PartProp::MinSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
+            // `slider.thumb` corners: kde-more.md K1015 (measured): the knob drawn round; kde.md
+            // U50: 18 from edge to edge
+            PartProp::Corners(Corners::uniform(SLIDER_THUMB_DIAMETER / 2.0)),
             PartProp::Margin(Edges::all(SLIDER_THUMB_MARGIN)),
             shadows(&SLIDER_HANDLE_SHADOW),
             engine_fade(CONTROL_TRANSITION, motion),
@@ -13048,6 +13157,9 @@ fn menu(
             // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
             // v6.8.4; kde-more.md K41, K89: an item 29 high)
             PartProp::Margin(Edges::ZERO),
+            // `menu.item` stroke at rest: kde-more.md K1290 (measured): every edge and corner pixel of
+            // a resting row is the panel's own colour
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -13333,9 +13445,16 @@ fn header_known(c: &SchemeColors, window_active: bool) -> bool {
 /// bar paints no fill: the window's tools area under it is its colour (K950,
 /// K968; [`bar_background`]), and it has no line of its own (the line at its
 /// foot is the window's tools area's, K950); a title's font has no 0.7.2
-/// field, so none is stated. A disabled title is lettered in the Header set's
-/// Disabled WindowText over nothing (K222).
-fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBarWidget {
+/// field, so none is stated, but where the menu font `font`, which letters it
+/// (K1297), stands in the title and how far apart two of its lines do. A
+/// disabled title is lettered in the Header set's Disabled WindowText over
+/// nothing (K222).
+fn menu_bar(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    font: &TextStyle,
+    window_active: bool,
+) -> MenuBarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
             // `menu_bar.bar` fill: kde-more.md K950 (measured, probe Q42): the Header-coloured
@@ -13363,6 +13482,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             )),
             PartProp::Corners(Corners::uniform(MENU_BAR_ITEM_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
+            // `menu_bar.item` stroke: kde-more.md K809 (measured): at rest the bar's colour over
+            // the whole bar; K171 (measured): the lit title has no outline
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -13389,7 +13511,15 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
     // A disabled title takes no other state's colour, so where its own is not stated
     // ([`header_known`]) it states none
     let [active_header, state_header] = [true, window_active].map(|state| header_pair(c, state));
-    let item_label = RuleBuilder::new(TextStyle::default())
+    // `menu_bar.item_label` baseline and line gap: kde-more.md K1297 (measured, a `QMainWindow`'s
+    // `QMenuBar` under seven menu fonts, light and dark, 28 of 28): `menuFont` letters the bar, its
+    // baseline stands by K188's rule, 5.046875 below the title's centre at the default, and a
+    // title's second line follows at the font's own height, nothing added
+    let text = item_text(TextStyle {
+        centre_baseline: font.centre_baseline,
+        ..TextStyle::default()
+    });
+    let item_label = RuleBuilder::new(text)
         // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37, an active window):
         // #232629 / #fcfcfc, the colours `header_foreground` holds (the row does not tell which
         // colour set Qt drew them from); where the system's colours leave the Header text unknown,
@@ -13530,6 +13660,9 @@ fn tab(
             fill(c.tab_background),
             PartProp::MinSize([Some(TAB_MIN_WIDTH), Some(TAB_MIN_HEIGHT)]),
             PartProp::Padding(padding),
+            // `tab.tab` margin: none: platform-facts.md (§2.11): QTabBar lays the tabs edge to
+            // edge; kde-more.md K814 (measured): the first tab's room is the bar's
+            PartProp::Margin(Edges::ZERO),
             // `tab.border.shadow_enabled`: platform-facts.md (§2.11): no shadow
             PartProp::Shadows(None),
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Breeze outlines
@@ -13699,14 +13832,73 @@ fn tab(
             [fill(c.disabled_highlight)],
         )
         .build();
+    // `tab.close_button`: kde-more.md K1293 (measured, a `QTabWidget` with closable tabs, light and
+    // dark): nothing at rest; hovered and pressed a disc, opaque and the same on every tab, no
+    // line in any state; the button takes no focus (`NoFocus`). `DISABLED` is the tab bar disabled
+    // as a whole, whose button shows nothing under the pointer; one disabled tab's button is
+    // enabled and keeps its discs
+    let disc = |share: f64| fill(mix(c.window_background, c.error, share));
+    let close_button = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Focus(None),
+            PartProp::Corners(Corners::uniform(TAB_CLOSE_BUTTON_RADIUS)),
+            PartProp::MinSize([Some(TAB_CLOSE_BUTTON_SIZE); 2]),
+            PartProp::MaxSize([Some(TAB_CLOSE_BUTTON_SIZE); 2]),
+            PartProp::Margin(physical_edges(
+                Edges::new(0.0, 0.0, 0.0, TAB_CLOSE_BUTTON_GAP),
+                direction,
+            )),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [disc(TAB_CLOSE_HOVER_SHARE)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [disc(TAB_CLOSE_PRESSED_SHARE)],
+        )
+        .build();
+    // `tab.close_icon`: kde-more.md K1292 (measured, the same): Breeze's own cross, no theme's
+    // icon, two diagonals from 4.45 to 11.55 with round ends; opaque, the same on every tab, with
+    // the pointer on the tab and on one disabled tab. Hovered and pressed it is a hole in the
+    // button's disc: the tab's own fill, the hovered tab's over the window where the tab is not
+    // the selected one. `DISABLED` as the button's
+    let cross = |share: f64| IconProp::Color(mix(c.window_background, c.window_foreground, share));
+    let close_icon = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(TAB_CLOSE_ICON_SIZE),
+            IconProp::StrokeWidth(Some(TAB_CLOSE_ICON_STROKE_WIDTH)),
+            cross(TAB_CLOSE_ICON_SHARE),
+        ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            ],
+            [IconProp::Color(over(c.tab_hover, c.window_background))],
+        )
+        .rules(
+            [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+                RuleSelector::on(WidgetState::SELECTED.union(state)).except(WidgetState::DISABLED)
+            }),
+            [IconProp::Color(c.tab_selected_background)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [cross(TAB_CLOSE_ICON_DISABLED_SHARE)],
+        )
+        .build();
     let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
         label,
         indicator,
-        RuleBuilder::new(PartStyle::default()).build(),
-        RuleBuilder::new(IconStyle::default()).build(),
+        close_button,
+        close_icon,
         Some(TAB_ITEM_GAP),
         Some(TAB_INDICATOR_SIDE),
         // `tab.active_outward_corner_radius`: kde-more.md K868 (measured, probe Q38, a
@@ -13731,6 +13923,8 @@ fn tab(
             fill(c.window_background),
             PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
             PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+            // `tab.scroll_button` corners: kde-more.md K1000 (measured): painted as a plain rect
+            PartProp::Corners(Corners::NONE),
         ])
         .build();
     // `tab.scroll_arrow`: kde-more.md K815 (measured): the enabled arrow #424447 / #dbdbdc, the
@@ -13775,7 +13969,7 @@ fn tab(
 /// window's fill under a bottom or side one, K971; kde.md B21), with no line
 /// of its own (the line in a top
 /// tool bar's last row is the window's tools area's, kde-more.md K950;
-/// kde.md B21), no corners stated (Breeze draws no frame round the tool
+/// kde.md B21), no corners (Breeze draws no frame round the tool
 /// bar, platform-facts.md (§2.13), where 0.7.2 took
 /// `defaults.border.corner_radius`), no shadow and
 /// ToolBar_ItemMargin's padding; its items edge to edge. Its buttons are
@@ -13817,7 +14011,8 @@ fn toolbar(
             PartProp::Stroke(Stroke::None),
             // `toolbar.border.corner_radius`: platform-facts.md (§2.13): none, Breeze draws no
             // frame round the tool bar (CE_ToolBar is emptyControl, breezestyle.cpp:1466-1467 at
-            // breeze f0b1d75): unstated
+            // breeze f0b1d75)
+            PartProp::Corners(Corners::NONE),
             // `toolbar.border.shadow_enabled`: platform-facts.md §2.13 border.shadow_enabled:
             // CE_ToolBar paints nothing, no shadow
             PartProp::Shadows(None),
@@ -13836,6 +14031,10 @@ fn toolbar(
     let highlight = as_read.selection_background;
     let button = RuleBuilder::new(PartStyle::default())
         .base([
+            // `toolbar.button` fill at rest: kde-more.md K268 (measured): the button's ground at rest
+            // and under the pointer alike, where the hover has no fill (platform-facts.md §2.13);
+            // K821 (measured): the bar's own behind the extension button, a tool button too
+            PartProp::Fill(Paint::None),
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
             PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
             PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
@@ -14166,7 +14365,9 @@ fn status_bar(
 /// its text; each item 1 inside its row, its content 2 / 5 inside it, its
 /// icon `icon_size`, the rows edge to edge (K167); the UI font in the view's
 /// text (0.7.2: `sidebar.font` is `defaults.font` where unstated); disabled,
-/// each colour from the Disabled group (K222).
+/// each colour from the Disabled group (K222). A section's heading is
+/// Kirigami's, the UI font bold in the view's text at
+/// [`SIDEBAR_SECTION_ALPHA`] (K1298).
 #[allow(
     clippy::too_many_arguments,
     reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
@@ -14177,6 +14378,7 @@ fn sidebar(
     as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
+    bold_face: &Face,
     layout: &LayoutMetrics,
     icon_size: f32,
     direction: Direction,
@@ -14314,13 +14516,28 @@ fn sidebar(
             disabled_icon(as_read.window_foreground),
         )
         .build();
+    // `sidebar.section_header`: kde-more.md K1298 (measured, Kirigami's `ListSectionHeader` in a
+    // `ListView` on the View set, light and dark): the general font, bold, at opacity 0.75, its
+    // text 18 high, the bold face's text line; the model states a text's opacity as its colour's
+    // alpha. Dolphin's places panel letters its own regular and weaker, on the Window set, where
+    // this side bar does not stand. A disabled side bar's heading was not read
+    let mut section_header = item_text(label(
+        &typography.body,
+        Some(c.view_foreground.with_alpha(SIDEBAR_SECTION_ALPHA)),
+    ));
+    section_header.weight = SIDEBAR_SECTION_WEIGHT;
+    section_header.centre_baseline = section_header
+        .centre_baseline
+        .map(|_| centre_baseline_px(bold_face, section_header.size_px));
+    section_header.line_height = text_line_px(bold_face, section_header.size_px);
+    section_header.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
     let mut sidebar = SidebarWidget::new(
         WidgetOrigin::Native,
         container,
         item,
         item_label,
         item_icon,
-        RuleBuilder::new(TextStyle::default()).build(),
+        RuleBuilder::new(section_header).build(),
         Some(SIDEBAR_ITEM_GAP),
     );
     sidebar.width = Some(SidebarWidth::Fixed(SIDEBAR_WIDTH));
@@ -14445,6 +14662,11 @@ fn switch(
             PartProp::Corners(Corners::uniform(SWITCH_TRACK_RADIUS)),
             PartProp::MinSize([Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)]),
             PartProp::MaxSize([Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)]),
+            // `switch.track` focus: kde-more.md K1294 (measured, qqc2-desktop-style's `Switch`, off
+            // and on, light and dark): no ring, nothing outside the switch's own outline; what
+            // shows the keyboard's focus is the handle's outline in #3daee9, and the off track's
+            // (`FOCUS_VISIBLE` below)
+            PartProp::Focus(None),
             // kde-more.md K54: the line and track colours change at once (SwitchIndicator.qml at
             // qqc2-desktop-style v6.33.0)
             fade(NO_TRANSITION, motion),
@@ -14504,6 +14726,9 @@ fn switch(
             thumb_outline.clone(),
             PartProp::MinSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
+            // `switch.thumb` shadow: none: kde-more.md K867 (measured): no ink besides the track,
+            // its fill and the handle
+            PartProp::Shadows(None),
             fade(SWITCH_TRANSITION, motion),
         ])
         // The on thumb: `switch.thumb_background`, platform-facts.md (§2.21), `[Colors:Button]`
@@ -14679,6 +14904,9 @@ fn dialog(
     // scales 1 and 2; seven title sizes, 18 to 35 high, at 1; whole heights 18 to 33 at 1, 1.25
     // and 1.5, 216 of 216, and fractional ones 24.2 to 30.7, 432 of 432, light and dark)
     dialog.title_placement = Some(DialogTitlePlacement::RoundedHalfUp);
+    // `dialog.text_align`: kde-more.md K1296 (measured, a `Kirigami.PromptDialog`, with a width and
+    // without, left to right): the text and the title at the content's leading side
+    dialog.text_align = Some(DialogTextAlign::Start);
     // `dialog.title_close_gap`, `dialog.button_row_stacks`: kde-more.md K255, K833 (measured, probe
     // Q37, a `Kirigami.Dialog` with a long title and five standard buttons in a 1200 and a 360
     // window, light and dark, 1, 1.25 and 2): the title's end 4 before the close button's box, the
@@ -14724,12 +14952,13 @@ fn dialog(
 /// box's list is at most 13 of the list view's rows, their highlight at
 /// Breeze's margins of a view without a frame, a text over a colour black or
 /// white (kde-more.md K133, K213, K214). The field's
-/// padding is on the physical sides of `direction`. A disabled row's icon is
+/// padding is on the physical sides of `direction`. A row's icon is
+/// `icon_size`, the icon theme's small size, a disabled row's
 /// greyed from `as_read`, the scheme before a background window's effects.
 #[allow(
     clippy::too_many_arguments,
     reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
-              effects"
+              effects, and an icon's size from the icon theme"
 )]
 fn combo_box(
     c: &SchemeColors,
@@ -14737,6 +14966,7 @@ fn combo_box(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    icon_size: f32,
     direction: Direction,
     window_active: bool,
     motion: KdeMotion,
@@ -14926,6 +15156,15 @@ fn combo_box(
         ])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
+        // `combo_box.item` at rest: kde-more.md K132: only the pointer's row, the current one, has a
+        // look; K1282 (measured): another row's ground is the panel's #f4f5f5 / #1c1f22; the margin
+        // none, K862 (measured): the highlight covers the whole row
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Margin(Edges::ZERO),
+        ])
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -14960,6 +15199,9 @@ fn combo_box(
         )
         .build();
     let item_icon = RuleBuilder::new(IconStyle::default())
+        // `combo_box.item_icon` size: kde-more.md K1282 (measured): a theme's icon 16 x 16, the
+        // icon theme's small size
+        .base([IconProp::Size(icon_size)])
         // `combo_box.item_icon` DISABLED: kde-more.md K993, K1282 (measured, probes Q44 and Q79,
         // light and dark, 1 and 2): a disabled row draws a theme icon's Disabled pixmap, the
         // pointer on it or not, K224's look: #7f242424 for #232629, #8c8d8d over the row's #f4f5f5,
@@ -15131,6 +15373,9 @@ fn segmented_control(
             line(c.popover_border),
             PartProp::Corners(Corners::uniform(r)),
             PartProp::Padding(Edges::all(SEGMENT_PADDING)),
+            // `segmented_control.segment` margin: none: kde-more.md K18: the segments in a row with
+            // nothing round them; K19: their overlap is `segmented_control.segment_gap`
+            PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([None, Some(SEGMENT_MIN_HEIGHT)]),
             shadows(&SEGMENT_SHADOW),
             PartProp::Focus(None),
@@ -15240,6 +15485,10 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
                 CARD_PADDING_VERTICAL,
                 CARD_PADDING_HORIZONTAL,
             )),
+            // `card.container` focus: kde-more.md K1295 (measured, a `Kirigami.Card` with
+            // `showClickFeedback`, light and dark): none: Tab and a click pass it by, and given the
+            // focus by the application not one pixel changes
+            PartProp::Focus(None),
         ])
         // kde-more.md K13 in front ([`CARD_SHADOW`]), then K14: the card's fill darker by 1.1 at
         // 0.6, a rectangle of the card's size and radius 1 px lower, behind the card
@@ -15292,6 +15541,8 @@ fn expander(
             corners(layout),
             // `expander.border.shadow_enabled`: platform-facts.md (§2.27): no shadow
             PartProp::Shadows(None),
+            // `expander.container` fill: none: kde.md U90: the arrow and the title only
+            PartProp::Fill(Paint::None),
         ])
         .build();
     // `hover_background`: platform-facts.md (§2.27), no fill under the pointer or pressed:
@@ -15304,6 +15555,8 @@ fn expander(
         .max(typography.body.line_height + 2.0 * EXPANDER_HEADER_PADDING_VERTICAL);
     let header = RuleBuilder::new(PartStyle::default())
         .base([
+            // `expander.header` fill: none: kde.md D23, U90: the arrow and the title only
+            PartProp::Fill(Paint::None),
             PartProp::MinSize([None, Some(header_height)]),
             PartProp::Padding(physical_edges(
                 Edges::new(
@@ -15432,8 +15685,9 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
     )
 }
 
-/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in Qt's dark red
-/// ([`CALENDAR_HOLIDAY`]), none where the context asks for high contrast (`high_contrast`); the
+/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in `holiday`, Qt's dark
+/// red ([`CALENDAR_HOLIDAY`]) or a palette's `error`, none where the context asks for high
+/// contrast without a palette; the
 /// month and the year in the general font's whole point size one point larger
 /// ([`CALENDAR_TITLE_EXTRA_PT`]), in WindowText at the font's weight, laid as every text style at
 /// its text line in `face`, the general font's; a row the general font's ascent and descent
@@ -15447,7 +15701,7 @@ fn calendar(
     layout: &LayoutMetrics,
     face: &Face,
     units: FontUnits,
-    high_contrast: bool,
+    holiday: Option<Color>,
     motion: KdeMotion,
 ) -> CalendarWidget {
     let body = &typography.body;
@@ -15474,7 +15728,7 @@ fn calendar(
     let cell_min_height = ((ascent + descent) / 64.0 + CALENDAR_CELL_EXTRA_HEIGHT).round() as f32;
     let mut calendar = CalendarWidget::new(
         WidgetOrigin::Native,
-        (!high_contrast).then_some(CALENDAR_HOLIDAY),
+        holiday,
         title,
         Some(cell_min_height),
         Some(CALENDAR_CELL_EXTRA_WIDTH),
@@ -15655,7 +15909,8 @@ fn rich_text(
     // (measured, probe Q37, a Markdown table of two columns and a header row, light and dark):
     // `QTextTable` border 1, cellPadding 4, cellSpacing 0, collapsed; the bottom and right outer
     // lines #808080, no top or left outer line; the lines between rows and columns #c0c0c0; the
-    // same fixed greys in dark; the header cells bold
+    // same fixed greys in dark; the header cells bold; K1299 (measured, light and dark): in the
+    // palette's Text, as the body, with no ground of their own
     rich_text.table.apply(&PartProp::Stroke(Stroke::sides(
         StrokeSide::default(),
         StrokeSide {
@@ -15687,9 +15942,12 @@ fn rich_text(
     ] {
         rich_text.table_cell.apply(&prop);
     }
-    rich_text
-        .table_header
-        .apply(&TextProp::Weight(RICH_TEXT_TABLE_HEADER_WEIGHT));
+    for prop in [
+        TextProp::Color(c.view_foreground),
+        TextProp::Weight(RICH_TEXT_TABLE_HEADER_WEIGHT),
+    ] {
+        rich_text.table_header.apply(&prop);
+    }
     // `rich_text.link`: kde-more.md K837 (measured, probe Q37, scales 1 and 2, light and dark): a
     // link in the palette's Link (#2980b9 light), not underlined, no line drawn
     for prop in [
@@ -15882,6 +16140,9 @@ fn message(
     );
     message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
     message.icon_centred_up_to = Some(MESSAGE_ICON_CENTRED_UP_TO);
+    // `message.label_align`: kde-more.md K331 (measured): in a box 400 wide the text "Text" starts
+    // 8 after the icon
+    message.label_align = Some(TitleAlign::Start);
     message
 }
 
@@ -15979,10 +16240,13 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
 /// of its kind, padding 3 and 7 inside the line; the smallest readable font, bold, WindowText moved
 /// 0.17 towards the fill (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami
 /// v6.33.0), centred by `bold_face`, the bold face of the UI font the caption is drawn in (K188).
+/// Under a palette a text so moved that is not readable on the fill gives way to another
+/// ([`Palette::text_on`]).
 /// Not in the model: corners 5 for a badge of more lines, and a badge never narrower than high.
 fn badge(
     c: &SchemeColors,
     as_read: &SchemeColors,
+    palette: Option<&Palette>,
     typography: &Typography,
     layout: &LayoutMetrics,
     bold_face: &Face,
@@ -16044,7 +16308,9 @@ fn badge(
             ) {
                 Some(color) => builder.rule(
                     RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-                    [TextProp::Color(color)],
+                    [TextProp::Color(palette.map_or(color, |p| {
+                        p.text_on(status_fill(c, kind), color)
+                    }))],
                 ),
                 None => builder,
             };
@@ -16197,6 +16463,8 @@ fn breadcrumb(
     )
 }
 
+#[cfg(test)]
+mod part_tests;
 #[cfg(all(test, feature = "serde"))]
 mod snapshots;
 #[cfg(test)]

@@ -2829,15 +2829,20 @@ mod tests {
 
     /// Probes Q8 and Q10 (K522, K523, K541 to K543): the double-click distance is Qt's 5 px on
     /// KDE where `QT_DBL_CLICK_DIST` states none, which none of the kdeglobals and `kcminputrc`
-    /// keys tried changes; no other bundled preset states one.
+    /// keys tried changes; `windows-11`'s is half of SM_CXDOUBLECLK (windows.md E131); no other
+    /// bundled preset states one.
     #[test]
-    fn only_kde_breeze_states_the_double_click_distance() {
+    fn only_kde_breeze_and_windows_state_the_double_click_distance() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 assert_eq!(
                     t.timings.double_click_distance_px,
-                    (*preset == Preset::KdeBreeze).then_some(5.0),
+                    match preset {
+                        Preset::KdeBreeze => Some(5.0),
+                        Preset::Windows11 => Some(2.0),
+                        _ => None,
+                    },
                     "{preset:?}"
                 );
             }

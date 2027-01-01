@@ -17,6 +17,9 @@
 //! - `breezerc`: Breeze's animations and busy progress bars (`[Style]`).
 //! - `kdedefaults/breezerc`: the defaults beneath the user's `breezerc`,
 //!   read under it as kdeglobals' are.
+//! - `kcminputrc`: the pointer's theme and size (`[Mouse]`).
+//! - `kdedefaults/kcminputrc`: the defaults beneath the user's `kcminputrc`,
+//!   a global theme's pointer among them, read under it as kdeglobals' are.
 //! - `org.freedesktop.appearance accent-color`: the portal's accent colour,
 //!   with the `portal` feature, which lays it over the kdeglobals theme's
 //!   accent, selection and focus-ring colours where the portal gives one:
@@ -283,6 +286,34 @@ fn read_kcmfonts_in(
 /// `kcmfontsrc`, which Plasma never writes (docs/platform-facts.md §1.3.7;
 /// CHANGELOG 0.7.1).
 const KCMFONTS: &str = "kcmfonts";
+
+/// `kcminputrc`, where Plasma keeps the pointer's theme and size, as KConfig
+/// reads it, cascaded as [`read_kwinrc`] cascades `kwinrc`; `None` when none
+/// of the files can be read. A global theme's pointer is in
+/// `kdedefaults/kcminputrc`, the user's own in `kcminputrc` (kde-more.md
+/// K1291).
+pub(crate) fn read_kcminputrc() -> Option<configparser::ini::Ini> {
+    read_kcminputrc_in(
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().as_deref(),
+    )
+}
+
+/// [`read_kcminputrc`] over the config dirs `config_dirs` and the user's
+/// config directory `config_home`.
+fn read_kcminputrc_in(
+    config_dirs: Option<&str>,
+    config_home: Option<&std::path::Path>,
+) -> Option<configparser::ini::Ini> {
+    read_kconfig_files(&kconfig_files_pure(
+        KCMINPUTRC,
+        config_dirs,
+        config_home.map(|dir| dir.join(KCMINPUTRC)),
+    ))
+}
+
+/// The name of the file [`read_kcminputrc`] reads.
+const KCMINPUTRC: &str = "kcminputrc";
 
 /// The KConfig files `files` layered in order, later files overriding
 /// earlier keys ([`read_kconfig`]). A file that cannot be read is skipped,
@@ -590,6 +621,33 @@ mod tests {
         std::fs::write(etc.join("kcmfonts"), "[General]\nforceFontDPI=168\n").unwrap();
         std::fs::remove_file(home.join("kcmfonts")).unwrap();
         assert_eq!(forced(dirs).as_deref(), Some("168"));
+    }
+
+    /// kde-more.md K1291: a global theme's pointer, written into
+    /// `kdedefaults/kcminputrc`, is read where the config dirs name that
+    /// folder, as Plasma's session does, and the user's own `kcminputrc` lies
+    /// over it, key by key.
+    #[test]
+    fn the_pointer_s_file_is_kcminputrc() {
+        let home = temp_config_dir("kcminputrc");
+        let defaults = home.join("kdedefaults");
+        let dirs = defaults.to_str().unwrap();
+        let read = |key: &str| {
+            read_kcminputrc_in(Some(dirs), Some(&home)).and_then(|ini| ini.get("Mouse", key))
+        };
+        assert_eq!(read("cursorTheme"), None);
+        std::fs::write(
+            defaults.join("kcminputrc"),
+            "[Mouse]\ncursorTheme=breeze_cursors\n",
+        )
+        .unwrap();
+        assert_eq!(read("cursorTheme").as_deref(), Some("breeze_cursors"));
+        assert_eq!(read("cursorSize"), None);
+        std::fs::write(home.join("kcminputrc"), "[Mouse]\ncursorSize=36\n").unwrap();
+        assert_eq!(read("cursorTheme").as_deref(), Some("breeze_cursors"));
+        assert_eq!(read("cursorSize").as_deref(), Some("36"));
+        std::fs::write(home.join("kcminputrc"), "[Mouse]\ncursorTheme=Bibata\n").unwrap();
+        assert_eq!(read("cursorTheme").as_deref(), Some("Bibata"));
     }
 
     /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's

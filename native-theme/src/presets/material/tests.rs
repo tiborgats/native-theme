@@ -696,10 +696,10 @@ fn a_palette_states_its_roles() -> TestResult {
             assert_eq!(status.fill, fill, "{scheme:?}");
             assert_eq!(status.origin, RoleOrigin::Custom);
         }
-        assert_eq!(colors.info.foreground, p.accent_fg);
+        assert_eq!(colors.info.foreground, p.text_on(p.info, p.accent_fg));
         assert_eq!(
             colors.error.foreground,
-            seed_role("on_error", p.accent, scheme)?
+            p.text_on(p.error, seed_role("on_error", p.accent, scheme)?)
         );
         assert_eq!(colors.focus_ring, seed_role("secondary", p.accent, scheme)?);
         assert_eq!(

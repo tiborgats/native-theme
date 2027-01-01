@@ -953,12 +953,19 @@ const MARK_SHAPES: [&str; 4] = [
 /// characters
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
-/// (`Timing::CubicBezier`, in its square of one by one), a share of a
+/// (`Timing::CubicBezier`, in its square of one by one), a spring's numbers
+/// (`Timing::Spring`), the levels of DirectWrite's correction
+/// (`TextCoverage::DirectWrite`, thousandths and hundredths), a share of a
 /// colour's alpha or of its brightest channel, a width in advances of the
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
 /// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 23] = [
+const UNITLESS: [&str; 28] = [
+    "mass",
+    "stiffness",
+    "damping",
+    "gamma_level",
+    "contrast_level",
     "inactive_content_opacity",
     "button_row_most",
     "entrance_scale",
@@ -1869,18 +1876,18 @@ mod tests {
             NOT_STATED
         );
         // a side of a field the theme leaves unstated is not stated; a path past it, no home
-        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        let adwaita_json = theme_json(&adwaita)?;
-        assert_eq!(adwaita.combo_box.row_padding, None);
+        let windows = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+        let windows_json = theme_json(&windows)?;
+        assert_eq!(windows.combo_box.row_padding, None);
         assert_eq!(
-            text(&adwaita, &adwaita_json, "combo_box.row_padding.bottom")?,
+            text(&windows, &windows_json, "combo_box.row_padding.bottom")?,
             NOT_STATED
         );
         assert!(
             home_value(
                 "combo_box.row_padding.bottom.x",
-                &adwaita,
-                &adwaita_json,
+                &windows,
+                &windows_json,
                 &as_stated
             )
             .is_err()

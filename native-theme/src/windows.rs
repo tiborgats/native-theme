@@ -52,7 +52,7 @@
 //! - `GetCaretBlinkTime` and `SM_CARETBLINKINGENABLED`: the caret's blink.
 //!   Windows announces a change of the time to nobody (row W-100).
 //! - `UISettings.MouseHoverTime`, `UISettings.DoubleClickTime`, `SM_CXDRAG`,
-//!   `SM_CXBORDER`, `SM_CXSMICON` and `SM_CXICON`.
+//!   `SM_CXDOUBLECLK`, `SM_CXBORDER`, `SM_CXSMICON` and `SM_CXICON`.
 //! - `HKCU\Software\Microsoft\Windows\DWM` `ColorPrevalence`: the accent on
 //!   title bars.
 //! - `HKCU\Control Panel\Desktop` `MenuShowDelay`: a submenu's delay.
@@ -64,8 +64,8 @@ use ::windows::UI::ViewManagement::{UIColorType, UISettings};
 use ::windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
 #[cfg(all(target_os = "windows", feature = "windows"))]
 use ::windows::Win32::UI::WindowsAndMessaging::{
-    GetCaretBlinkTime, SM_CARETBLINKINGENABLED, SM_CXBORDER, SM_CXDRAG, SM_CXICON, SM_CXSMICON,
-    SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    GetCaretBlinkTime, SM_CARETBLINKINGENABLED, SM_CXBORDER, SM_CXDOUBLECLK, SM_CXDRAG, SM_CXICON,
+    SM_CXSMICON, SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
     USER_DEFAULT_SCREEN_DPI,
 };
 
@@ -129,6 +129,10 @@ pub(crate) struct UnwatchedWindowsSettings {
     pub(crate) double_click_time: Result<u32, String>,
     /// `SM_CXDRAG`, in logical pixels; 0 where the call fails.
     pub(crate) drag_distance: f32,
+    /// `SM_CXDOUBLECLK`, the width of the rectangle round the first click in
+    /// which the second makes a double click, in logical pixels; 0 where the
+    /// call fails.
+    pub(crate) double_click_width: f32,
     /// `SM_CXBORDER`, in logical pixels; 0 where the call fails.
     pub(crate) border_width: f32,
     /// `SM_CXSMICON` and `SM_CXICON`, in logical pixels; 0 where the call
@@ -374,6 +378,7 @@ fn read_unwatched(settings: Result<&UISettings, String>) -> UnwatchedWindowsSett
         double_click_time: settings
             .and_then(|settings| settings.DoubleClickTime().map_err(|e| e.to_string())),
         drag_distance: logical_system_metric(SM_CXDRAG),
+        double_click_width: logical_system_metric(SM_CXDOUBLECLK),
         border_width: logical_system_metric(SM_CXBORDER),
         icon_sizes: read_icon_sizes(),
         accent_on_title_bars: read_registry(DWM_KEY, |key| key.get_u32("ColorPrevalence")),
@@ -995,6 +1000,7 @@ mod tests {
         let read = read_unwatched(Err("not needed".to_owned()));
         assert_eq!(read.border_width, at_96(SM_CXBORDER));
         assert_eq!(read.drag_distance, at_96(SM_CXDRAG));
+        assert_eq!(read.double_click_width, at_96(SM_CXDOUBLECLK));
         assert_eq!(read.icon_sizes, (at_96(SM_CXSMICON), at_96(SM_CXICON)));
     }
 
@@ -1022,6 +1028,7 @@ mod tests {
             "{unwatched:?}"
         );
         assert!(unwatched.drag_distance > 0.0);
+        assert!(unwatched.double_click_width > 0.0);
         assert!(unwatched.border_width > 0.0);
         let (small, large) = unwatched.icon_sizes;
         assert!(small > 0.0 && large > 0.0);

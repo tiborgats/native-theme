@@ -12,14 +12,15 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Adwaita).resolve(&ctx))
 }
 
-/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none), and the
+/// The tool bar states that it is square (GN-91.4), and the
 /// status bar states that it draws no line (the GNOME black-box row GN-52: no line or separator,
 /// light and dark), so that no toolkit's own line is drawn in its place.
 #[test]
-fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
+fn the_tool_bar_is_square_and_the_status_bar_has_no_line() {
     for theme in both_schemes() {
         let tool = theme.toolbar.bar(WidgetState::NONE);
-        assert!(!tool.stated.contains(crate::style::PartStated::CORNERS));
+        assert!(tool.stated.contains(crate::style::PartStated::CORNERS));
+        assert_eq!(tool.corners, Corners::NONE);
         let status = &theme.status_bar.bar;
         assert!(status.stated.contains(crate::style::PartStated::STROKE));
         assert_eq!(status.stroke, Stroke::None);
@@ -572,7 +573,10 @@ fn a_suggested_and_a_destructive_button_state_their_text_in_each_state() {
 /// `toggle_group__disabled`, `toolbar__btn_disabled` and `linkbutton__disabled`): the stated
 /// colour is the one drawn, 0.3 of the text, which the widget's own fade does not touch again,
 /// and a link's 0.3 of the faded text. Checked, a button keeps the text's colour and the one
-/// fade; a tool bar's button, having no fade, states the faded colour.
+/// fade; a tool bar's button, having no fade, states the faded colour. An icon states the same
+/// share as its opacity over the text's colour, so that a picture in its own colours is dimmed
+/// too; with the share in the colour alone the icon's opacity fails, and with both it is fainter
+/// than the label.
 #[test]
 fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
     let off = WidgetState::DISABLED;
@@ -589,19 +593,30 @@ fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
                     "{contrast:?}: {share} of {text:?}"
                 );
             };
+            let icon_at = |icon: IconStyle, share: f32| {
+                use crate::style::IconStated;
+                assert!(
+                    icon.stated
+                        .contains(IconStated::COLOR | IconStated::OPACITY),
+                    "{contrast:?}: {icon:?}"
+                );
+                assert_eq!(icon.opacity, share, "{contrast:?}");
+                assert_eq!(icon.color, text, "{contrast:?}");
+                at(icon.color.mul_alpha(icon.opacity), share);
+            };
             assert_eq!(theme.button.disabled_opacity, Some(fade));
             assert_eq!(theme.segmented_control.disabled_opacity, Some(fade));
             let flat = ButtonQuery::flat();
             at(theme.button.label(flat.state(off)).color, 0.3);
-            at(theme.button.icon(flat.state(off)).color, 0.3);
+            icon_at(theme.button.icon(flat.state(off)), 0.3);
             at(theme.button.label(flat.state(checked)).color, 1.0);
             let toggle = |state| theme.segmented_control.label(state).color;
             at(toggle(off), 0.3);
             at(toggle(off | WidgetState::SELECTED), 0.3);
             at(theme.toolbar.button_label(off).color, 0.3);
-            at(theme.toolbar.button_icon(off).color, 0.3);
+            icon_at(theme.toolbar.button_icon(off), 0.3);
             at(theme.toolbar.button_label(checked).color, fade);
-            at(theme.toolbar.button_icon(checked).color, fade);
+            icon_at(theme.toolbar.button_icon(checked), fade);
             at(theme.link.label(off).color, 0.3 * fade);
         }
     }
@@ -1453,8 +1468,23 @@ fn a_palette_states_its_roles() {
             (colors.info, p.info, c.accent_foreground),
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
-            assert_eq!(status.foreground, foreground, "{scheme:?}");
+            assert_eq!(status.foreground, p.text_on(fill, foreground), "{scheme:?}");
+            assert_eq!(
+                status.standalone,
+                Some(standalone(fill, scheme)),
+                "{scheme:?}"
+            );
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
+        }
+        assert_eq!(colors.view.foreground_muted, Some(p.foreground_muted));
+        // A disabled icon keeps its text's colour and fades by its opacity.
+        for icon in [
+            theme
+                .button
+                .icon(ButtonQuery::flat().state(WidgetState::DISABLED)),
+            theme.toolbar.button_icon(WidgetState::DISABLED),
+        ] {
+            assert_eq!(icon.color, p.foreground, "{scheme:?}");
         }
         assert!(!theme.states(RequiredValue::ShadowColor), "{scheme:?}");
         assert_eq!(theme.name.as_ref(), "distinct");
@@ -1602,6 +1632,14 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
                     .to_srgb8()
             ),
             "{scheme:?} pressed toggle"
+        );
+        assert_eq!(
+            solid(&theme.segmented_control.segment(WidgetState::SELECTED).fill),
+            Some(match scheme {
+                Scheme::Light => p.view_bg,
+                Scheme::Dark => p.foreground.mul_alpha(DARK.segment_selected.a),
+            }),
+            "{scheme:?} selected toggle"
         );
         assert_eq!(
             theme.input.placeholder(none).color,
