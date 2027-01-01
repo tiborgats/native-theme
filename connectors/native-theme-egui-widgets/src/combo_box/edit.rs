@@ -236,8 +236,10 @@ impl ComboBox {
         if typed && *text != taken {
             win_ui::complete(&ctx, id, &items, text);
         }
-        if typed && let Some(row) = items.iter().position(|item| item.text == *text) {
-            chosen = Some(row);
+        if typed {
+            let row = items.iter().position(|item| item.text == *text);
+            // a typed text that is no row's leaves none chosen in the open list (E123)
+            chosen = row.or(chosen.filter(|_| !was_open));
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {

@@ -575,10 +575,15 @@ pub(super) fn follow(ctx: &egui::Context, id: Id, text: &str) -> bool {
 }
 
 /// Whether the last of `events` that changes a field's text is a typed character, which alone
-/// completes it (windows.md E58, E123): an undo, a redo and a paste do not.
+/// completes it (windows.md E58, E123): an undo, a redo, a paste and what takes text out do not.
 pub(super) fn types(events: &[Event]) -> bool {
     let changes = |event: &&Event| match event {
-        Event::Text(_) | Event::Paste(_) => true,
+        Event::Text(_) | Event::Paste(_) | Event::Cut => true,
+        Event::Key {
+            key: Key::Backspace | Key::Delete,
+            pressed: true,
+            ..
+        } => true,
         Event::Key {
             key: Key::Z | Key::Y,
             pressed: true,
@@ -598,21 +603,22 @@ pub(super) fn reverted(ctx: &egui::Context, id: Id, text: &str) -> Option<String
     taken(ctx, |key, held| key == Key::Escape && held.is_none()).then_some(back)
 }
 
-/// Completes `text`, typed in this pass at the end of the field `id`, with the first enabled row
-/// of `items` that begins with it, the added part selected (E58).
+/// Completes `text`, in which a character was typed in this pass at any place of the field `id`,
+/// with the first row of `items` that begins with all of it, a disabled one too: the row's own
+/// letters stand there, selected from the cursor to the end (E58, E123).
 pub(super) fn complete(ctx: &egui::Context, id: Id, items: &[Item], text: &mut String) {
     let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) else {
         return;
     };
-    let typed = CCursor::end_of_str(text);
-    let at_end = state.cursor.char_range().is_some_and(|range| {
-        range.primary.index == typed.index && range.secondary.index == typed.index
-    });
-    if text.is_empty() || !at_end {
+    let Some(typed) = state.cursor.char_range().map(|range| range.primary) else {
+        return;
+    };
+    if text.trim().is_empty() {
         return;
     }
-    let begins = beginning(items, &folded(text));
-    let Some(item) = begins.first().and_then(|row| items.get(*row)) else {
+    let letters = folded(text);
+    let begins = |item: &&Item| folded(&item.text).starts_with(&letters);
+    let Some(item) = items.iter().find(begins) else {
         return;
     };
     text.clone_from(&item.text);

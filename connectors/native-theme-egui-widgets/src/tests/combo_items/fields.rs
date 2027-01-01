@@ -237,6 +237,64 @@ fn an_undo_and_a_paste_complete_nothing() {
     }
 }
 
+/// A letter and a key that takes text out in one pass complete nothing (E123). Were the deletions
+/// not counted, "B" would become "Banana".
+#[test]
+fn a_deletion_completes_nothing() {
+    let press = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    let (none, shift) = (Modifiers::NONE, Modifiers::SHIFT);
+    for deletion in [
+        vec![press(Key::Backspace, none)],
+        vec![press(Key::ArrowLeft, none), press(Key::Delete, none)],
+        vec![press(Key::ArrowLeft, shift), egui::Event::Cut],
+    ] {
+        let mut field = combo(WIN_UI, true).focused();
+        field.press_with(Key::A, Modifiers::COMMAND);
+        let case = format!("{deletion:?}");
+        let mut events = vec![egui::Event::Text("Bl".to_owned())];
+        events.extend(deletion);
+        field.frame(egui::RawInput { events, ..idle() });
+        assert_eq!(field.text, "B", "{case}");
+    }
+}
+
+/// A letter typed anywhere in the text completes all of it, from the cursor on selected, with a
+/// disabled row's text too; in the open list one that begins no row leaves none chosen, and Down
+/// then goes to the first (E123). Were the end alone asked, "Blue" would stay; were the chosen row
+/// kept, Down would write "Blueberry".
+#[test]
+fn a_letter_completes_from_the_cursor() {
+    let mut field = combo(WIN_UI, true).focused();
+    field.press_with(Key::A, Modifiers::COMMAND);
+    field.frame(egui::RawInput {
+        events: vec![egui::Event::Paste("lue".to_owned())],
+        ..idle()
+    });
+    field.press(Key::Home);
+    field.letter("B");
+    assert_eq!(field.text, "Blueberry");
+    field.letter("x");
+    assert_eq!(field.text, "Bx", "from the cursor on");
+
+    let mut field = combo(WIN_UI, true).focused();
+    field.rows[3] = Item::from("Cherry").enabled(false);
+    type_over(&mut field, "c");
+    assert_eq!(field.text, "Cherry", "a disabled row");
+
+    let mut field = combo(WIN_UI, true).focused();
+    field.press(Key::F4);
+    rest(&mut field);
+    type_over(&mut field, "xyz");
+    field.press(Key::ArrowDown);
+    assert_eq!(field.text, "Apple", "from no row");
+}
+
 /// A text taken that is no row's leaves no row chosen: a notch then chooses the first one, and the
 /// row chosen before, taken again, is told as a change. Were the last row still chosen, a notch
 /// would find no row after it and leave "foo".

@@ -656,8 +656,10 @@ egui_extras' own `TableBuilder::striped`.
   list the keys write the row into the text, which F4, Tab and Enter keep; Escape
   brings back the field's value, not what was typed and not taken before the list
   opened, and an empty text is not taken, the value coming back (E121). Ctrl with Enter or Space on the chosen row clears the choice of a
-  drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo and a
-  paste complete nothing, and a text taken that is no row's leaves no row chosen. Not
+  drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo, a
+  paste and a deletion complete nothing, a letter completes the text wherever the
+  cursor is, with a disabled row's too (E123), and a text taken that is no row's
+  leaves no row chosen. Not
   done: letters with an accent as those without (the width and the
   case of letters are not counted, as in WinUI). Chosen here: a page is the
   rows whole in view, and Home and End in an editable one's open list are the text's.
