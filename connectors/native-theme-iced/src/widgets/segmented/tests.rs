@@ -675,14 +675,23 @@ fn a_separator_below_a_pixel_is_not_covered() -> TestResult {
     Ok(())
 }
 
-/// Today's track draws its shadow with the spread of the theme's first
-/// outer layer of `segmented_control.track`, which iced's `Shadow` does
-/// not hold: under every preset, light and dark (none states a spread
-/// other than 0 today), and under adwaita given an inner layer and an
-/// outer one of spread 3, which it draws with 3; with no outer layer it
-/// draws no shadow.
+/// Today's track of `r`, enabled, as the control draws it.
+fn track_of(r: &ResolvedTheme) -> Mapped<Look> {
+    let track = r.segmented_control.track(WidgetState::NONE);
+    Ok(track_look(
+        &crate::styles::segmented_control(r, false)?(&iced_core::Theme::Light),
+        Parts::of(r)?.track_shadows(false),
+        &Form::of(&track),
+    ))
+}
+
+/// Today's track draws every shadow layer of `segmented_control.track` as
+/// stated, of which iced's `Shadow` holds the first outer one without its
+/// spread: under every preset, light and dark, and under adwaita given an
+/// inner layer and an outer one of spread 3; with no layer it draws no
+/// shadow.
 #[test]
-fn todays_track_keeps_its_shadows_spread() -> TestResult {
+fn todays_track_keeps_its_shadow_layers() -> TestResult {
     use native_theme::{PartPatch, SegmentedControlRule, ShadowLayer, ThemePatch};
     let layer = |inset| ShadowLayer {
         offset_x: 1.0,
@@ -707,20 +716,11 @@ fn todays_track_keeps_its_shadows_spread() -> TestResult {
         }
     }
     for (name, r) in &themes {
-        let style = crate::styles::segmented_control(r, false)?(&iced_core::Theme::Light);
-        let spread = track_spread(r);
-        let drawn = track_look(&style, spread).shadows();
-        match (spread, style.shadow.color.a > 0.0) {
-            (Some(spread), true) => {
-                let got = drawn.first().map(|layer| layer.spread);
-                assert_eq!(got, Some(spread), "{name}");
-            }
-            _ => assert!(drawn.is_empty(), "{name}: {drawn:?}"),
-        }
+        let stated = r.segmented_control.track(WidgetState::NONE).shadows;
+        let stated = stated.unwrap_or_else(|| Arc::from([]));
+        assert_eq!(track_of(r)?.shadows(), stated, "{name}");
     }
-    let style = crate::styles::segmented_control(&patched, false)?(&iced_core::Theme::Light);
-    let drawn = track_look(&style, track_spread(&patched)).shadows();
-    assert_eq!(drawn.first().map(|layer| layer.spread), Some(3.0));
+    assert_eq!(*track_of(&patched)?.shadows(), [layer(true), layer(false)]);
     Ok(())
 }
 
@@ -741,7 +741,7 @@ fn todays_tracks_fill_and_line_are_iceds_one_quad() -> TestResult {
             }
             seen += 1;
             let mut recorder = Recorder::default();
-            paint_part(&mut recorder, edge, &track_look(&style, track_spread(&r)));
+            paint_part(&mut recorder, edge, &track_of(&r)?);
             let one = (recorder.0.iter())
                 .filter(|(quad, fill)| {
                     quad.bounds == edge

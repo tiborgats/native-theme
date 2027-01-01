@@ -7,7 +7,7 @@ use super::*;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// `preset`, light, with `menu` laid over its menu.
-fn with_menu(preset: Preset, menu: MenuRule<()>) -> ResolvedTheme {
+fn with_menu(preset: Preset, menu: MenuRule) -> ResolvedTheme {
     Theme::preset(preset)
         .with_patch(ThemePatch::new().menu(menu))
         .resolve(&ThemeContext::light())

@@ -108,6 +108,23 @@ impl Look {
         }
     }
 
+    /// This look, a style function's answer whose border holds no line, with
+    /// the line, the curve of the corners and the shadows of `part`, the
+    /// look of the part it is drawn for.
+    pub(crate) fn with_edge_of(self, part: &Self) -> Self {
+        let lined = part.line.is_some() || part.sides.is_some();
+        Self {
+            line: part.line.clone(),
+            sides: part.sides.clone(),
+            inset: part.inset,
+            continuous: part.continuous,
+            shadows: Arc::clone(&part.shadows),
+            given: self.given && !lined,
+            ..self
+        }
+        .held()
+    }
+
     /// The line as stated: each side's own where the line iced's border
     /// draws is its stand-in.
     pub(super) fn whole_line(&self) -> Option<&Lines> {
