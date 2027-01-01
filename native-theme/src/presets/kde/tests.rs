@@ -2655,8 +2655,10 @@ fn only_the_single_line_field_states_its_text_s_box() {
         if *preset != Preset::KdeBreeze {
             let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
             assert_eq!(theme.input.text_box_height, None, "{preset:?}");
-            let placeholder = theme.input.placeholder(WidgetState::NONE);
-            assert_eq!(placeholder.centre_baseline, None, "{preset:?}");
+            let baseline = theme.input.placeholder(WidgetState::NONE).centre_baseline;
+            // windows-rows.md W-122
+            let windows = *preset == Preset::Windows11;
+            assert_eq!(baseline.is_some(), windows, "{preset:?}");
             assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
         }
     }

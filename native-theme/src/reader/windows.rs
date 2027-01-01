@@ -133,6 +133,10 @@ fn read_diagnostics(settings: &WindowsSettings) -> impl Iterator<Item = Diagnost
             unwatched.double_click_time.as_ref().err(),
         ),
         failed("SM_CXDRAG", metric(unwatched.drag_distance).is_none()),
+        failed(
+            "SM_CXDOUBLECLK",
+            metric(unwatched.double_click_width).is_none(),
+        ),
         failed("SM_CXBORDER", metric(unwatched.border_width).is_none()),
         failed("SM_CXSMICON", metric(small).is_none()),
         failed("SM_CXICON", metric(large).is_none()),
@@ -202,7 +206,9 @@ pub(crate) fn context_from_settings(
 /// `windows::LOGICAL_DPI`). The font is the family alone: the size and the
 /// weight are the preset's. The caret times are `windows::caret_blink`'s. A
 /// tooltip waits two hover times, and one where another was just shown, as
-/// WinUI's does (V10 of the 0.8.3 facts' `windows.md`).
+/// WinUI's does (V10 of the 0.8.3 facts' `windows.md`). A double click's
+/// second press lies in a rectangle round the first, `SM_CXDOUBLECLK` wide,
+/// so at most half of it away (their E131).
 /// `color_schemes` holds [`color_schemes`]' entries.
 pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverrides {
     let unwatched = &settings.unwatched;
@@ -233,6 +239,7 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
         double_click_ms: unwatched.double_click_time.as_ref().ok().copied(),
         menu_hover_open_ms: menu_show_delay(&unwatched.menu_show_delay).ok().flatten(),
         drag_threshold_px: metric(unwatched.drag_distance),
+        double_click_distance_px: metric(unwatched.double_click_width).map(|width| width / 2.0),
         border_width_px: metric(unwatched.border_width),
         ..caret_blink(unwatched.caret_blinking, unwatched.caret_blink_time)
     }

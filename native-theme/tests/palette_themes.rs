@@ -6,7 +6,10 @@
 
 use std::path::PathBuf;
 
-use native_theme::{Color, Palette, Preset, ResolvedTheme, Scheme, Theme, ThemeContext};
+use native_theme::{
+    Color, ListQuery, Paint, Palette, Preset, ResolvedTheme, Scheme, Stroke, Theme, ThemeContext,
+    WidgetState,
+};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -86,6 +89,89 @@ fn a_status_text_is_readable_on_every_palette_s_colour() -> TestResult {
                     assert_eq!(text, own, "{over}");
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+/// The colour of a fill of one colour.
+fn solid(fill: &Paint) -> Option<Color> {
+    match fill {
+        Paint::Solid(color) => Some(*color),
+        _ => None,
+    }
+}
+
+/// On Windows a palette's `surface_bg` is the ground of the flyouts, which
+/// have to stand apart from the window's: by their ground or their line.
+#[test]
+fn a_windows_flyout_stands_apart_from_every_palette_s_window() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        let window = palette.window_bg;
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(palette)
+            .resolve(&ctx);
+        for (part, panel) in [
+            ("menu", theme.menu.panel(WidgetState::NONE)),
+            ("drop-down list", theme.combo_box.list(WidgetState::NONE)),
+            ("popover", theme.popover.panel.clone()),
+        ] {
+            let ground = solid(&panel.fill).ok_or("a flyout without a ground")?;
+            let line = match panel.stroke {
+                Stroke::Uniform { width, color, .. } if width > 0.0 => Some(color),
+                _ => None,
+            };
+            assert!(
+                ground != window || line.is_some_and(|line| line != window),
+                "{name}: the {part}'s ground {ground:?} and line {line:?} on {window:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// On Windows the layers of a row's states keep WinUI's order on every
+/// palette: pressed is fainter than hovered, selected as strong as hovered,
+/// and each is another colour than the ground.
+#[test]
+fn a_windows_row_s_states_stay_apart_on_every_palette() -> TestResult {
+    let states = [
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    ];
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(palette.clone())
+            .resolve(&ctx);
+        for (part, ground, fills) in [
+            (
+                "list row",
+                palette.view_bg,
+                states.map(|state| theme.list.highlight(ListQuery::new(state)).fill),
+            ),
+            (
+                "drop-down row",
+                palette.surface_bg,
+                states.map(|state| theme.combo_box.item(state).fill),
+            ),
+            (
+                "side bar item",
+                palette.sidebar_bg,
+                states.map(|state| theme.sidebar.item(state).fill),
+            ),
+        ] {
+            let [hover, pressed, selected] = fills.map(|fill| {
+                solid(&fill).map(|fill| fill.composite_over(ground).contrast_ratio(ground))
+            });
+            let over = format!("{name}: {part}: {hover:?} {pressed:?} {selected:?}");
+            assert!(pressed > Some(1.0), "{over}");
+            assert!(hover > pressed, "{over}");
+            assert_eq!(hover, selected, "{over}");
         }
     }
     Ok(())

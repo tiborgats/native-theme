@@ -206,6 +206,7 @@ question = "a toggle that is on, pressed, in the dark scheme: white on white at 
 presets = ["windows-11"]
 pairs = ["{button.label,toolbar.button_label}"]
 colours = ["#ffffffb3 on #3183ca", "#00000080 on #43a2d2"]
+at = ["pressed"]
 row = 'windows.md X11; windows-rows.md W-25'
 reason = "pressed, the accent's fill at 0.8 (AccentFillColorTertiary) under TextOnAccentFillColorSecondary, WinUI's own pair for a primary button and for one that is on"
 
@@ -213,6 +214,7 @@ reason = "pressed, the accent's fill at 0.8 (AccentFillColorTertiary) under Text
 presets = ["windows-11"]
 pairs = ["calendar.day_label"]
 colours = ["#ffffff on #3385cd"]
+at = ["pressed"]
 row = 'windows-rows.md W-27; windows.md E130'
 reason = "today, pressed: the accent's fill at 0.8 under TextOnAccentFillColorPrimary"
 
@@ -220,6 +222,7 @@ reason = "today, pressed: the accent's fill at 0.8 under TextOnAccentFillColorPr
 presets = ["windows-11"]
 pairs = ["calendar.day_label"]
 colours = ["#00000072 on #f9f9f9"]
+at = ["pressed"]
 row = 'windows.md E130'
 reason = "another month's day, pressed: TextFillColorTertiary"
 
@@ -227,14 +230,39 @@ reason = "another month's day, pressed: TextFillColorTertiary"
 presets = ["windows-11"]
 pairs = ["breadcrumb.item_label"]
 colours = ["#00000072 on #f3f3f3"]
+at = ["pressed"]
 row = 'windows-rows.md W-21; windows-rows.md W-3'
 reason = "an item, pressed: TextFillColorTertiary #72000000"
 
-[[open]]
+[[reason]]
 presets = ["windows-11"]
 pairs = ["tab.label"]
 colours = ["#00000072 on #fbfbfb"]
-question = "a tab's label, pressed, in TextFillColorTertiary #72000000. No row of the fact files gives a pressed tab's label: platform-facts.md states it at rest and hovered (TextFillColorSecondary). Give it a row"
+at = ["pressed"]
+row = 'windows.md E140'
+reason = "a tab, pressed: TextFillColorTertiary #72000000 on LayerOnMicaBaseAltFillColorDefault, WinUI's own pair"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["combo_box.placeholder"]
+colours = ["#00000072 on #f5f5f5"]
+at = ["pressed"]
+row = 'windows.md E137'
+reason = "a field with nothing chosen, pressed: ComboBoxPlaceHolderForegroundPressed, TextFillColorTertiary #72000000"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["progress_bar.label"]
+colours = ["unstated"]
+row = 'windows.md E135'
+reason = "WinUI's ProgressBar draws no text, so no colour of one is known"
+
+[[reason]]
+presets = ["windows-11"]
+pairs = ["tag.label"]
+colours = ["unstated"]
+row = 'windows.md E96'
+reason = "WinUI has no tag, and the preset states nothing of one"
 
 # ---------------------------------------------------------------------------
 # macOS. A later version's preset joins an entry once its own rows say the same.
@@ -435,18 +463,6 @@ pairs = [
   "breadcrumb.item_label",
   "combo_box.placeholder",
   "input.helper_text",
-  "tag.label",
-  "text_area.helper_text",
-]
-colours = ["unstated"]
-question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
-
-[[open]]
-presets = ["windows-11"]
-pairs = [
-  "combo_box.placeholder",
-  "input.helper_text",
-  "progress_bar.label",
   "tag.label",
   "text_area.helper_text",
 ]
