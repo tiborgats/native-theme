@@ -35365,6 +35365,10 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
             };
             let what = kind.name();
             let line = note_of(&info.config, "edge");
+            assert!(
+                kind != GroupBoxKind::Outline || claim_as(&info, "fill").is_none(),
+                "{name}: the Outline box's info claims the card's fill, which would draw it as the others: {info:?}"
+            );
             match stroke_width_of(&container) {
                 Some(width) if width > 0.0 => {
                     branches.0 = true;
@@ -35386,15 +35390,23 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
                         None,
                         "{name}: the {what} box's info claims an edge a 0 wide stroke does not draw: {info:?}"
                     );
-                    assert!(
-                        line.is_some_and(|text| text
-                            .starts_with("none: card.container(NONE)'s stroke is 0 wide")),
-                        "{name}: the {what} box's edge line does not say no edge is drawn: {line:?}"
-                    );
                     if kind == GroupBoxKind::Outline {
+                        assert_eq!(
+                            claim_as(&info, "border"),
+                            Some(("border", t.border)),
+                            "{name}: the Outline box's info does not claim its own border, so nothing tells it from the others: {info:?}"
+                        );
                         assert!(
-                            line.is_some_and(|text| text.contains("border_1 gives way")),
-                            "{name}: the Outline box's edge line does not say its own border_1 gives way to the 0 width: {line:?}"
+                            line.is_some_and(
+                                |text| text.starts_with("the Outline variant's own border_1")
+                            ),
+                            "{name}: the Outline box's edge line does not say it keeps its own border: {line:?}"
+                        );
+                    } else {
+                        assert!(
+                            line.is_some_and(|text| text
+                                .starts_with("none: card.container(NONE)'s stroke is 0 wide")),
+                            "{name}: the {what} box's edge line does not say no edge is drawn: {line:?}"
                         );
                     }
                 }

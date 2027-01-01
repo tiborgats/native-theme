@@ -206,6 +206,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
     let Some(width) = stroke_width_of(&container) else {
         return unstated_card_edge(info, t, kind);
     };
+    if outline && !card_lined(r) {
+        return info
+            .color(claim(
+                "border",
+                "border",
+                t.border,
+                "gpui-component/group_box.rs:146",
+            ))
+            .config("edge", "the Outline variant's own border_1 in border: card.container(NONE)'s stroke is 0 wide, which the showcase leaves out of geometry::group_box_content's refinement here, as an Outline box without a line is none (group_box.rs, GroupBox)");
+    }
     info.colors(edge_claim(
         "edge",
         "card.container(NONE).stroke.color",
@@ -213,11 +223,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         Some(width),
         "native-theme-gpui/mapping/builders.rs:790",
     ))
-    .config("edge", match (width > 0.0, outline) {
-        (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
-        (false, true) => "none: card.container(NONE)'s stroke is 0 wide, and geometry::group_box_content sets that width on the content, which the GroupBox refines last, so the Outline box's own border_1 gives way to it (group_box.rs, GroupBox)".to_string(),
-        (false, false) => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)".to_string(),
+    .config("edge", match width > 0.0 {
+        true => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
+        false => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)".to_string(),
     })
+}
+
+/// Whether `r`'s card draws a line, which an Outline `GroupBox` then takes:
+/// `card.container(NONE)`'s stroke, wider than 0.
+pub(crate) fn card_lined(r: &NtTheme) -> bool {
+    stroke_width_of(&r.card.container(WidgetState::NONE)).is_some_and(|width| width > 0.0)
 }
 
 /// [`card_edge`] where the theme states no `card.container(NONE)`
@@ -318,6 +333,7 @@ pub fn group_box(
     // (fill, edge) per variant (group_box.rs:143-147), under the card's
     // fill and edge where the builder refined the content.
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(r)) => card_edge(info, t, r, kind),
         (_, Some(r)) => card_edge(
             info.colors(stated_claim(
                 "fill",
@@ -359,9 +375,13 @@ pub fn group_box(
             ),
     };
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(_)) => info.config(
+            "fill",
+            "none: an Outline box paints no background of its own, and the showcase leaves card.container(NONE)'s fill and shadow out of geometry::group_box_content's refinement here, so that the box is told from the others by its line (group_box.rs, GroupBox)",
+        ),
         (_, Some(_)) => info.config(
             "fill",
-            "card.container(NONE).fill, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal or Outline box, which paints no background of its own",
+            "card.container(NONE).fill, on the Normal and the Fill variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal box, which paints no background of its own",
         ),
         (GroupBoxKind::Normal, None) => info.not_themeable(
             "fill",

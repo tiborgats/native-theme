@@ -356,7 +356,10 @@ impl Showcase {
                                 "feedback-circle-73",
                                 CircleKind::Value,
                             ))
-                            .child(demo::label(ui, cx, "feedback-circle-73-label", "73%")),
+                            .child(
+                                demo::label(ui, cx, "feedback-circle-73-label", "73%")
+                                    .self_center(),
+                            ),
                     )
                     .child(
                         with_gap(h_flex(), widget_gap)
@@ -367,7 +370,10 @@ impl Showcase {
                                 "feedback-circle-100",
                                 CircleKind::ValueLarge,
                             ))
-                            .child(demo::label(ui, cx, "feedback-circle-100-label", "100%")),
+                            .child(
+                                demo::label(ui, cx, "feedback-circle-100-label", "100%")
+                                    .self_center(),
+                            ),
                     )
                     .child(demo::progress_circle(
                         ui,
@@ -375,12 +381,10 @@ impl Showcase {
                         FEEDBACK_CIRCLE_LOADING,
                         CircleKind::Indeterminate,
                     ))
-                    .child(demo::caption(
-                        ui,
-                        cx,
-                        "feedback-circle-loading-label",
-                        "indeterminate",
-                    )),
+                    .child(
+                        demo::caption(ui, cx, "feedback-circle-loading-label", "indeterminate")
+                            .self_center(),
+                    ),
             )
             .child(demo::heading(
                 ui,
@@ -395,7 +399,7 @@ impl Showcase {
                         with_gap(h_flex(), widget_gap)
                             .items_center()
                             .child(demo::spinner(ui, cx, id, kind, &spinner_icons))
-                            .child(demo::label(ui, cx, label_id, kind.name()))
+                            .child(demo::label(ui, cx, label_id, kind.name()).self_center())
                     })),
             )
             .child(demo::heading(

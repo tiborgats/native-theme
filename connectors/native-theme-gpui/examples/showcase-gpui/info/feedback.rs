@@ -517,7 +517,7 @@ pub fn progress_circle(
                 "a change of value sweeps the arc over the theme's duration_normal and easing_move (progress/progress_circle.rs, ProgressCircle::render); this one's value never changes, so it stands still"
             }),
         CircleKind::Indeterminate if styled => info
-            .not_themeable("size", "drawn at 75% of spinner.diameter, because a ProgressCircle scales a Size::Size by 0.75 where a Spinner takes it whole (progress/progress_circle.rs, ProgressCircle)"),
+            .config("size", "spinner.diameter, whole, given as the circle's style: a ProgressCircle given it as a Size::Size draws 0.75 of it, where a Spinner takes it whole, and refines itself with its style last (progress/progress_circle.rs, ProgressCircle)"),
         CircleKind::Indeterminate => info.not_themeable("size", determinate_size),
     };
     let info = match kind {
@@ -695,7 +695,7 @@ pub fn empty(
 ) -> WidgetInfo {
     let media_frame = match (icon.shown(), large) {
         (true, Some(_)) => {
-            "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia). Nothing sizes it to the icon inside, so the icon outgrows the frame wherever 2rem is less than icons.sizes.large"
+            "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia). Nothing sizes it to the icon inside, so the showcase gives it icons.sizes.large as its least width and height, and the frame grows with an icon larger than 2rem"
         }
         (true, None) => {
             "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia)"
@@ -881,7 +881,7 @@ pub fn badge(
         Some(count) => info
             .variant("count")
             .color(claim("fill", "red", t.red, "gpui-component/badge.rs:91"))
-            .not_themeable("text", "white() on the default fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white; a fill Badge::color sets gets black or white, whichever contrasts more with it (gpui-component/badge.rs, content_color)")
+            .not_themeable("text", "black or white, whichever contrasts more with the fill, as the fill is given through Badge::color, though it is the default one: on that default upstream letters white, whatever the colour (gpui-component/badge.rs, content_color)")
             .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
             .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),

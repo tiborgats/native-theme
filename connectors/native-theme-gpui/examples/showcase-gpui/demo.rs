@@ -9902,6 +9902,11 @@ pub(crate) fn progress_circle(
             "spinner_size",
             &mut circle_info,
         ) {
+            // The circle draws a `Size::Size` at 0.75 of it and refines
+            // itself with its style last (progress/progress_circle.rs,
+            // `RenderOnce for ProgressCircle`), so the style gives it the
+            // whole diameter.
+            Some(Size::Size(diameter)) => gpui::Styled::size(circle.loading(true), diameter),
             Some(size) => circle.loading(true).with_size(size),
             None => circle.loading(true),
         },
@@ -10110,6 +10115,8 @@ pub(crate) fn empty(
         "icon_size_large",
     );
     let drawn = icon.glyph_at(large.value());
+    // The frame's least side: the icon's, where that is a size in pixels.
+    let least = size_px(large.value().copied()).filter(|_| icon.shown());
     let mut empty_info =
         info::feedback::empty(cx.theme(), title, description, icon, large.value().copied());
     if icon.shown() {
@@ -10121,6 +10128,9 @@ pub(crate) fn empty(
                 .media(
                     EmptyMedia::new()
                         .with_variant(EmptyMediaVariant::Icon)
+                        // Upstream's frame is 2 rem, less than the icon
+                        // where the text is small.
+                        .when_some(least, |media, side| media.min_w(side).min_h(side))
                         // An empty state's icon is the large one; `EmptyMedia`
                         // takes it as a plain child, so the size survives.
                         .children(drawn),
@@ -10355,7 +10365,10 @@ pub(crate) fn badge(
         label,
     );
     let badge = match count {
-        Some(count) => Badge::new().count(count),
+        // The fill it has by default, named, so that the Badge letters its
+        // count in black or white, whichever reads better on it; on its own
+        // default it letters white (badge.rs, `Badge::content_color`).
+        Some(count) => Badge::new().count(count).color(cx.theme().red),
         None => Badge::new().dot(),
     };
     badge
@@ -11746,6 +11759,24 @@ pub(crate) fn group_box(
             padded(content_style, sides, Some(margin), Some(margin))
         }
         _ => content_style,
+    };
+    // The Outline variant is its line: the card's fill, its shadow and a
+    // line 0 wide would draw it as the others, under adwaita.
+    let content_style = if kind == GroupBoxKind::Outline {
+        let lined = native.is_some_and(info::layout::card_lined);
+        StyleRefinement {
+            background: None,
+            box_shadow: None,
+            border_widths: if lined {
+                content_style.border_widths.clone()
+            } else {
+                Default::default()
+            },
+            border_color: content_style.border_color.filter(|_| lined),
+            ..content_style
+        }
+    } else {
+        content_style
     };
     GroupBox::new()
         .with_variant(kind.variant())
