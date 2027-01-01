@@ -29,6 +29,13 @@ pub(crate) fn open_over(ui: &egui::Ui) -> bool {
     any_open(ui.ctx()) && !ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
 }
 
+/// Forgets under `key`, where a press `began`, one whose release the button was not laid for.
+fn begin_press(ctx: &egui::Context, key: egui::Id, began: bool) {
+    if began {
+        ctx.data_mut(|d| d.remove::<bool>(key));
+    }
+}
+
 /// Opens the popup `popup` of the button egui laid as `last` in the pass the left button goes
 /// down on it, and keeps it open at that button's release, a click, at which egui turns it over;
 /// asked before the button is laid. Where a press closed it the click opens nothing.
@@ -38,6 +45,7 @@ pub(crate) fn open_at_press(ctx: &egui::Context, popup: egui::Id, last: &egui::R
     let clicked = last.clicked_by(egui::PointerButton::Primary);
     let (pressed, released) =
         ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
+    begin_press(ctx, key, pressed && !released);
     if !open && pressed && !clicked && last.is_pointer_button_down_on() {
         egui::Popup::open_id(ctx, popup);
         ctx.data_mut(|d| d.insert_temp(key, true));
@@ -61,6 +69,7 @@ pub(crate) fn close_at_press(ctx: &egui::Context, popup: egui::Id, last: &egui::
     let open = egui::Popup::is_id_open(ctx, popup);
     let (pressed, released) =
         ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
+    begin_press(ctx, key, pressed && !released);
     let clicked = last.clicked_by(egui::PointerButton::Primary);
     if open && pressed && !clicked && last.is_pointer_button_down_on() {
         egui::Popup::close_id(ctx, popup);

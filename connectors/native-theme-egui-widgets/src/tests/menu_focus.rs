@@ -393,6 +393,48 @@ fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
     Ok(())
 }
 
+/// A press that opened a popup whose button is not laid in the pass of its release is forgotten by
+/// the next press. Were it kept, the click on the button of a popup opened since would leave that
+/// one open.
+#[test]
+fn a_press_whose_release_its_button_missed_is_forgotten() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let shown = |input: egui::RawInput, laid: bool| {
+        let mut button = None;
+        let _ = pass(&ctx, input, |ui| {
+            if !laid {
+                return;
+            }
+            if let Some(last) = ui.ctx().read_response(ui.next_auto_id()) {
+                let popup = egui::Popup::default_response_id(&last);
+                crate::popups::open_at_press(ui.ctx(), popup, &last);
+            }
+            let response = ui.button("More");
+            let _ = egui::Popup::menu(&response).show(|ui| ui.label("menu"));
+            button = Some(response);
+        });
+        button
+    };
+    let button = shown(idle(), true).ok_or("no button")?;
+    let popup = egui::Popup::default_response_id(&button);
+    let at = button.rect.center();
+    let _ = shown(moved(at), true);
+    let _ = shown(pointer(at, true), true);
+    assert!(egui::Popup::is_id_open(&ctx, popup), "the press");
+    let _ = shown(pointer(at, false), false);
+    egui::Popup::close_id(&ctx, popup);
+    let _ = shown(idle(), true);
+    assert!(!egui::Popup::is_id_open(&ctx, popup), "closed");
+    egui::Popup::open_id(&ctx, popup);
+    let _ = shown(idle(), true);
+    assert!(egui::Popup::is_id_open(&ctx, popup), "opened otherwise");
+    for input in [pointer(at, true), pointer(at, false), idle()] {
+        let _ = shown(input, true);
+    }
+    assert!(!egui::Popup::is_id_open(&ctx, popup), "the click");
+    Ok(())
+}
+
 /// GN-89.20: GTK's button opens its menu at the release, a press on it closes the open menu, and
 /// that press's release opens it no more; the next click opens it again. Under the other models the
 /// menu stays until the release. Were the click left to egui, it would open the menu anew.
