@@ -21323,7 +21323,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     // whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
     // `layout`); the toggler [`toggler_size`] tall, its thumb inset by
     // `native_theme_iced::styles::toggler`'s padding ratio.
-    let (labelled, _) = labelled_switch(
+    let labelled = labelled_switch(
         next,
         state.toggler_enabled,
         Some(Message::TogglerToggled(!state.toggler_enabled)),
@@ -21335,7 +21335,8 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 Fill,
             )
         },
-    );
+    )
+    .0;
     let switch = hoverable(UnlistedKey::Switch, labelled);
     let label_style = next.switch.label(WidgetState::NONE);
     let (label_size, label_line) = stated_text_box(&label_style, typography);
@@ -24589,16 +24590,8 @@ impl ThemeSketch {
     }
 }
 
-/// The geometry of the [`ThemeSketch`] painted last, and that sketch.
-///
-/// Seen in iced 0.14.0 on OpenGL: painted live (`canvas::Frame::into_geometry`)
-/// the sketch was missing from the window under the wgpu renderer and there
-/// under the tiny-skia one, while the clock of `iced_aw`'s time picker, which
-/// is cached, was there under wgpu. So the sketch is painted through a
-/// [`canvas::Cache`], as iced's `qr_code` is. Why the live one was missing is
-/// not known: iced_wgpu 0.14.0 prepares, clips and draws both alike
-/// (`src/triangle.rs`), and the clock stood in an overlay, not on a scrolled
-/// page. The cached sketch has not been seen under wgpu yet.
+/// The geometry of the [`ThemeSketch`] painted last, and that sketch: kept
+/// between frames, as iced's `qr_code` keeps its own.
 #[derive(Default)]
 struct PaintedSketch {
     cache: canvas::Cache,
@@ -24625,6 +24618,43 @@ impl<Message> canvas::Program<Message> for ThemeSketch {
                 .cache
                 .draw(renderer, bounds.size(), |frame| self.paint(frame)),
         ]
+    }
+}
+
+/// Nothing to see, drawn last of the page's geometry and clipped to no less
+/// than its layer, so that the Canvas above the QR code is shown on OpenGL.
+///
+/// iced_wgpu draws the meshes of a layer in one multisampled pass, each
+/// clipped by the scissor (iced_wgpu 0.14.0 `src/triangle.rs`, `render`), and
+/// on OpenGL wgpu copies the pass to what the window shows with the last
+/// mesh's scissor still on (wgpu-hal 27.0.4 `src/gles/queue.rs`,
+/// `ResolveAttachment`), which cuts the copy too: of several drawings in a
+/// layer the last alone is shown.
+struct WholeLayer;
+
+impl<Message> canvas::Program<Message> for WholeLayer {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        _bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        const FAR: f32 = 100_000.0;
+        let everywhere = iced::Rectangle::new(
+            iced::Point::new(-FAR, -FAR),
+            iced::Size::new(2.0 * FAR, 2.0 * FAR),
+        );
+        let mut frame = canvas::Frame::with_bounds(renderer, everywhere);
+        frame.fill_rectangle(
+            iced::Point::ORIGIN,
+            iced::Size::new(1.0, 1.0),
+            Color::TRANSPARENT,
+        );
+        vec![frame.into_geometry()]
     }
 }
 
@@ -24977,7 +25007,10 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
         column![
             title("QRCode"),
             text("Its two-colour Style is the platform's foreground on its background:").body(next),
-            probe(probes::GRAPHICS_QR_CODE, Length::Shrink, qr_demo),
+            row![
+                probe(probes::GRAPHICS_QR_CODE, Length::Shrink, qr_demo),
+                canvas(WholeLayer).width(1).height(1),
+            ],
         ]
         .spacing(gap.widget)
         .into(),
@@ -46569,6 +46602,9 @@ mod tests {
     #[test]
     fn the_extra_menus_are_the_themes_menus() -> Result<(), String> {
         let mut state = extra_state("kde-breeze", AppColorMode::Light);
+        // The menus are whole in their first frame.
+        state.accessibility.reduce_motion = true;
+        rescaled(&mut state, "kde-breeze", false);
         let theirs = themes(&state);
         let [fill_hex, label_hex, panel_hex] = ["#13579b", "#9b1357", "#579b13"];
         let [fill, label, panel_fill] = [fill_hex, label_hex, panel_hex].map(spliced_colour);
@@ -47339,10 +47375,14 @@ mod tests {
     /// `ICED_TEST_BACKEND` names.
     #[test]
     fn the_graphics_page_shows_its_canvas() {
-        let mut faults = Vec::new();
-        for (preset, dark) in every_preset_in_both_modes() {
+        let page = |preset, dark| {
             let mut state = basic_installed(preset, dark);
             state.active_tab = Tab::Graphics;
+            state
+        };
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let state = page(preset, dark);
             let mut renderer = match merged_layers::software() {
                 Ok(renderer) => renderer,
                 Err(error) => panic!("{error}"),
@@ -47356,6 +47396,8 @@ mod tests {
                     found => faults.push(format!("{preset} dark={dark}: {found:?}")),
                 }
             }
+            // The QR code's geometry, which the state keeps, is one renderer's.
+            let state = page(preset, dark);
             let sketch = ThemeSketch::from_next(state.shown());
             if sketch.dot_diameter.is_none() {
                 continue;
@@ -50252,6 +50294,8 @@ mod tests {
     ) -> (State, image::RgbaImage, ElementRects, f32) {
         let mut state = loaded(preset, false);
         state.accessibility.text_scaling_factor = factor;
+        // The menu is whole in its first frame.
+        state.accessibility.reduce_motion = true;
         rescaled(&mut state, preset, false);
         state.held_menu = MENU_TITLES.iter().position(|title| *title == "Theme");
         edit(&mut state);
