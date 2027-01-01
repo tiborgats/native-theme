@@ -5949,6 +5949,8 @@ fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
             cx.simulate_keystrokes(key);
             redraw(cx);
         }
+        // The ring comes over 200 ms (gnome.md E28).
+        overlay::later(cx, 250);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
         // The draw order: by the quads' `order`, as `scene_quads` is not in
