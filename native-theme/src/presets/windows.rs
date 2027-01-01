@@ -216,8 +216,8 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    TitleAlign,
+    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
+    LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
@@ -229,8 +229,8 @@ use crate::presets::helpers::{
     Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
-    ButtonVariant, Contrast, Direction, MotionPreference, Orientation, Scheme, ThemeContext,
-    WidgetState,
+    ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
+    Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
 use crate::required::Unstated;
@@ -257,7 +257,8 @@ use crate::widgets::{
     StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
 use crate::widgets::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, SidebarInteraction,
+    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
+    SidebarInteraction,
 };
 use crate::window::WindowChrome;
 
@@ -1617,9 +1618,13 @@ const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
 // glyph at the item's padding (windows.md W-4)
 const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Mark;
 const MENU_CHECK_COLUMN: [f32; 2] = [MENU_ITEM_PADDING_HORIZONTAL, 28.0];
-// the mark itself, the glyph E73E at 12 as a menu draws it (fits.md M6); its stroke, 0.85, and its
-// colour have no field and are the check box's (docs/value-findings.toml, Windows X5)
+// the mark itself, the glyph E73E at 12 as a menu draws it (fits.md M6)
+const MENU_CHECK_MARK_SIZE: f32 = 12.0;
+const MENU_CHECK_MARK_STROKE_WIDTH: f32 = 0.85;
 const MENU_CHECK_MARK_LINE: [[f32; 2]; 3] = [[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]];
+// the submenu's chevron, the glyph E974 at 12, turned to point down (fits.md M18)
+const MENU_ARROW_MARK_STROKE_WIDTH: f32 = 0.87;
+const MENU_ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]];
 // the menu leaves by its opacity alone (windows.md E74)
 const MENU_EXIT: Transition = Transition {
     duration_ms: 83,
@@ -1673,6 +1678,8 @@ const TAB_CORNER_RADIUS: f32 = 8.0;
 // `tab.border.line_width`: platform-facts.md (§2.11): 1, OverlayCornerRadius 8 on the top corners,
 // no shadow
 const TAB_BORDER_WIDTH: f32 = 1.0;
+// the selected tab's box reaches 1 over its neighbours at each side (windows.md E5, W-68, W-89)
+const TAB_SELECTED_MARGIN: f32 = -1.0;
 // `tab.border.padding.top`, `tab.border.padding.bottom`: 0.7.2 windows-11.toml (uncited)
 const TAB_PADDING_VERTICAL: f32 = 3.0;
 // `tab.border.padding.left`, `tab.border.padding.right`: platform-facts.md (§2.11): WinUI3
@@ -1830,6 +1837,11 @@ const COMBO_BOX_PADDING_LEFT: f32 = 12.0;
 // inside the same 32, the items 1 px apart (windows.md R7, W-53)
 const SEGMENT_HEIGHT: f32 = 32.0;
 const SEGMENT_GAP: f32 = 1.0;
+// PART_Hover's margins, 1,3,1,3, and 3 at the group's outer ends, inside the item's line of 1
+// (windows.md E16; W-14, W-53), for a left-to-right layout
+const SEGMENT_HOVER_MARGIN: Edges = Edges::new(4.0, 2.0, 4.0, 2.0);
+const SEGMENT_HOVER_MARGIN_FIRST: Edges = Edges::new(4.0, 2.0, 4.0, 4.0);
+const SEGMENT_HOVER_MARGIN_LAST: Edges = Edges::new(4.0, 4.0, 4.0, 2.0);
 // PART_Pill, 4 x 3 at the scales 4 and, pressed, 2, inside the item's line of 1 (windows.md E116,
 // W-14)
 const SEGMENT_PILL_WIDTH: f32 = 16.0;
@@ -1905,6 +1917,10 @@ const BREADCRUMB_ITEM_PADDING: Edges = Edges::symmetric(3.0, 1.0);
 const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 
 // a day 40 by 40 with 1 round it; the month's text 14 SemiBold (windows.md W-27)
+const CALENDAR_DAY_SIZE: f32 = 40.0;
+// a chosen today's second line: 1 wide, 1 inside the day's own line of 1 (EnsureInnerBorder of
+// CalendarViewBaseItemChrome at winui3/release/1.5-stable)
+const CALENDAR_TODAY_LINE_INSET: f32 = 1.5;
 const CALENDAR_CELL_HEIGHT: f32 = 42.0;
 const CALENDAR_DAY_MARGIN: Edges = Edges::all(1.0);
 const CALENDAR_TITLE_WEIGHT: u16 = 600;
@@ -2270,7 +2286,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             direction,
             motion,
         ),
-        segmented_control: segmented_control(c, &hc, &typography, &layout),
+        segmented_control: segmented_control(c, &hc, &typography, &layout, direction),
         card: card(c, &hc, &colors, inputs.palette),
         expander: expander(c, &hc, &colors, &typography, &layout, direction),
         group_box: group_box(&typography),
@@ -2653,10 +2669,9 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
 }
 
 /// The marks: the check box's check, its mixed bar and the arrow of a
-/// drop-down field and an expander. A menu's check is another glyph, which
-/// the menu states ([`MENU_CHECK_MARK_LINE`]); a submenu's arrow is another
-/// too, and a menu draws this one, known to be wrong there
-/// (docs/value-findings.toml, Windows X5).
+/// drop-down field and an expander. A menu's check and a submenu's arrow are
+/// other glyphs, which the menu states ([`MENU_CHECK_MARK_LINE`],
+/// [`MENU_ARROW_MARK_LINE`]).
 fn marks() -> Marks {
     Marks {
         check: Some(mark_line(CHECK_MARK_LINE)),
@@ -4278,13 +4293,17 @@ fn scrollbar(
             [fill(c.strong_fill_disabled)],
         )
         .build();
-    ScrollbarWidget::new(
+    let mut scrollbar = ScrollbarWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
         min_thumb_length,
         overlay,
-    )
+    );
+    // `scrollbar.reveal`: windows.md E93; windows-rows.md W-55, W-99 (measured): a move of the
+    // pointer in the view and a scroll each show the bar
+    scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
+    scrollbar
 }
 
 /// The tooltip: the tooltip's colours in the flyout's outline (windows.md X3)
@@ -4836,6 +4855,8 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
         None,
     );
     spinner.room = Some(SPINNER_ROOM);
+    // `spinner.stroke_scales`: windows.md E72: the line's width scales with the side
+    spinner.stroke_scales = Some(true);
     spinner.period_ms = Some(SPINNER_PERIOD_MS);
     spinner.arc_motion = Some(SPINNER_ARC_MOTION);
     spinner
@@ -4949,6 +4970,7 @@ fn menu(
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(MENU_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(MENU_ARROW_MARK_STROKE_WIDTH)),
             IconProp::Color(hc.button_text.unwrap_or(c.window_foreground_muted)),
         ])
         .rules(
@@ -4990,6 +5012,26 @@ fn menu(
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
     menu.check_shape = Some(mark_line(MENU_CHECK_MARK_LINE));
+    // `menu.check`: windows-rows.md W-121 (measured): in the secondary text, the chevron's brush;
+    // hovered under high contrast and disabled, where it was not read, in the item's text
+    menu.check = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(MENU_CHECK_MARK_SIZE),
+            IconProp::StrokeWidth(Some(MENU_CHECK_MARK_STROKE_WIDTH)),
+            IconProp::Color(hc.button_text.unwrap_or(c.window_foreground_muted)),
+        ])
+        .rules(
+            hc.highlight_text
+                .into_iter()
+                .flat_map(|_| [on(WidgetState::HOVER), on(WidgetState::PRESSED)]),
+            hc.highlight_text.map(IconProp::Color),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.disabled_text)],
+        )
+        .build();
+    menu.submenu_arrow_shape = Some(mark_line(MENU_ARROW_MARK_LINE));
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
@@ -5196,6 +5238,9 @@ fn tab(
                     line,
                     StrokeAlign::Inside,
                 )),
+                // windows.md E5; windows-rows.md W-89 (measured): TabContainer's margin is -1 at
+                // both sides, the line beside the tab's box
+                PartProp::Margin(Edges::symmetric(0.0, TAB_SELECTED_MARGIN)),
             ],
         )
         .build();
@@ -6134,7 +6179,13 @@ fn segmented_control(
     hc: &HighContrast,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
 ) -> SegmentedControlWidget {
+    let hover_layer = |position| {
+        RuleSelector::on(WidgetState::NONE)
+            .except(WidgetState::SELECTED)
+            .position(position)
+    };
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(hc.button_face.unwrap_or(c.control_alt_fill)),
@@ -6160,6 +6211,26 @@ fn segmented_control(
             )),
             corners(layout.corner_radius),
         ])
+        // PART_Hover, which the pointer fills, inside an item that is not selected (windows.md
+        // E16; windows-rows.md W-14, W-53, measured: 55 x 24 at 2, 4 in 59 x 32).
+        .rule(
+            hover_layer(GroupPosition::First),
+            [PartProp::Margin(physical_edges(
+                SEGMENT_HOVER_MARGIN_FIRST,
+                direction,
+            ))],
+        )
+        .rule(
+            hover_layer(GroupPosition::Middle),
+            [PartProp::Margin(SEGMENT_HOVER_MARGIN)],
+        )
+        .rule(
+            hover_layer(GroupPosition::Last),
+            [PartProp::Margin(physical_edges(
+                SEGMENT_HOVER_MARGIN_LAST,
+                direction,
+            ))],
+        )
         // Hovered and pressed, no outline, as at rest: the item's BorderBrush is
         // SegmentedItemBorderBrush = ControlFillColorTransparent (SegmentedItem.xaml:384,
         // :138-139 / :21-22 at Windows Community Toolkit v8.2.251219; Common_themeresources_any.xaml
@@ -6606,7 +6677,170 @@ fn calendar(
     ] {
         calendar.popup.apply(&prop);
     }
+    // on a page the same box in the small corners (windows-rows.md W-27)
+    for prop in [
+        fill(c.input_active_fill),
+        stroke(
+            layout.border_width,
+            hc.button_text.unwrap_or(c.elevation_stroke),
+        ),
+        corners(layout.corner_radius),
+    ] {
+        calendar.container.apply(&prop);
+    }
+    calendar.day = calendar_day(c, hc, layout);
+    calendar.day_label = calendar_day_label(c, hc, typography);
     calendar
+}
+
+/// A day's box (CalendarViewBaseItemChrome at winui3/release/1.5-stable, the
+/// brushes of CalendarView_themeresources_21h1.xaml at microsoft-ui-xaml
+/// 2.7.2; windows-rows.md W-27): a circle, filled and outlined alike under the
+/// pointer; the chosen day outlined in the accent; today filled with it and
+/// without an outline, chosen or not, a chosen today with a second line inside
+/// its edge in the text's colour.
+fn calendar_day(
+    c: &SchemeColors,
+    hc: &HighContrast,
+    layout: &LayoutMetrics,
+) -> RuleSet<PartStyle, PartProp, Option<CalendarDay>> {
+    let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let today = Some(CalendarDay::Today);
+    let outline = |color: Color| outside_stroke(layout.border_width, color);
+    let secondary = hc
+        .highlight
+        .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY));
+    let tertiary = hc
+        .highlight
+        .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY));
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::pill()),
+            PartProp::MinSize([Some(CALENDAR_DAY_SIZE); 2]),
+            PartProp::MaxSize([Some(CALENDAR_DAY_SIZE); 2]),
+        ])
+        // CalendarViewOutOfScopeBackground is transparent outside high contrast
+        .rules(
+            hc.button_face
+                .map(|_| on(WidgetState::NONE).matcher(Some(CalendarDay::OtherMonth))),
+            hc.button_face.map(fill),
+        )
+        .rule(
+            on(WidgetState::HOVER),
+            [
+                fill(hc.window.unwrap_or(c.subtle_fill)),
+                outline(hc.highlight.unwrap_or(c.subtle_fill)),
+            ],
+        )
+        .rule(
+            on(WidgetState::PRESSED),
+            [
+                fill(hc.window.unwrap_or(c.subtle_fill_pressed)),
+                outline(hc.highlight.unwrap_or(c.subtle_fill_pressed)),
+            ],
+        )
+        .rule(on(WidgetState::SELECTED), [outline(c.accent_fill)])
+        .rule(
+            on(WidgetState::SELECTED | WidgetState::HOVER),
+            [outline(secondary)],
+        )
+        .rule(
+            on(WidgetState::SELECTED | WidgetState::PRESSED),
+            [outline(hc.highlight.unwrap_or(c.subtle_fill_pressed))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+            [outline(hc.gray_text.unwrap_or(c.accent_fill_disabled))],
+        )
+        .rule(
+            on(WidgetState::NONE).matcher(today),
+            [fill(c.accent_fill), PartProp::Stroke(Stroke::None)],
+        )
+        .rule(
+            on(WidgetState::HOVER).matcher(today),
+            [fill(secondary), PartProp::Stroke(Stroke::None)],
+        )
+        .rule(
+            on(WidgetState::PRESSED).matcher(today),
+            [fill(tertiary), PartProp::Stroke(Stroke::None)],
+        )
+        .rule(
+            on(WidgetState::SELECTED).matcher(today),
+            [
+                stroke(
+                    layout.border_width,
+                    hc.highlight_text.unwrap_or(c.accent_foreground),
+                ),
+                PartProp::StrokeInset(CALENDAR_TODAY_LINE_INSET),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED).matcher(today),
+            [
+                fill(hc.highlight.unwrap_or(c.accent_fill_disabled)),
+                outline(hc.gray_text.unwrap_or(c.accent_fill_disabled)),
+            ],
+        )
+        .build()
+}
+
+/// A day's number, its brushes from the same file ([`calendar_day`]). The
+/// chosen day's under a press is AccentTextFillColorTertiary, the accent's
+/// fill.
+fn calendar_day_label(
+    c: &SchemeColors,
+    hc: &HighContrast,
+    typography: &Typography,
+) -> RuleSet<TextStyle, TextProp, Option<CalendarDay>> {
+    let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let text = hc.button_text.unwrap_or(c.window_foreground);
+    let other = Some(CalendarDay::OtherMonth);
+    RuleBuilder::new(label(&typography.body, Some(text)))
+        .rule(
+            on(WidgetState::PRESSED),
+            [TextProp::Color(
+                hc.highlight.unwrap_or(c.window_foreground_muted),
+            )],
+        )
+        .rule(
+            on(WidgetState::NONE).matcher(other),
+            [TextProp::Color(
+                hc.hotlight.unwrap_or(c.window_foreground_muted),
+            )],
+        )
+        .rule(
+            on(WidgetState::HOVER).matcher(other),
+            [TextProp::Color(hc.hotlight.unwrap_or(c.window_foreground))],
+        )
+        .rule(
+            on(WidgetState::PRESSED).matcher(other),
+            [TextProp::Color(hc.highlight.unwrap_or(c.text_tertiary))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.disabled_text)],
+        )
+        .rule(
+            on(WidgetState::SELECTED),
+            [TextProp::Color(hc.highlight.unwrap_or(c.link))],
+        )
+        .rule(
+            on(WidgetState::SELECTED | WidgetState::PRESSED),
+            [TextProp::Color(c.accent_fill)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+            [TextProp::Color(c.link_disabled)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(Some(CalendarDay::Today)),
+            [TextProp::Color(
+                hc.highlight_text.unwrap_or(c.accent_foreground),
+            )],
+        )
+        .build()
 }
 
 /// The group box (the Toolkit's HeaderedContentControl; windows.md E86): a

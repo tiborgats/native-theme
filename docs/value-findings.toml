@@ -33287,14 +33287,6 @@ source = "E25: SubtleFillColorTertiary"
 row = "Windows E27"
 reason = "the clear button of a text box is the input's, and no part of the model states one"
 
-[[not_taken]]
-row = "Windows E30"
-reason = "the buttons of a dialog are as wide as their content (85, 89 and 80 measured), 8 apart: the share the model can state, equal widths up to the natural one, is not WinUI's"
-
-[[not_taken]]
-row = "Windows E12"
-reason = "the looks of today and of a selected day have no part in the model: the calendar draws the list's highlight"
-
 # measured/windows-rows.md and windows.md, *Measured in December 2026*
 
 [[not_taken]]
@@ -53463,16 +53455,6 @@ value = 1.0
 source = "W-118: inside the line of the row"
 test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
 
-# known wrong: the two glyphs of a menu
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the stroke and the colour of a menu item's check: the model has no field for either, so a menu draws its check with checkbox.checkmark's, 1.23 wide in the text colour on the accent, white in light; WinUI draws it 0.85 wide (fits.md M6) in the secondary text brush, #9e000000 light and #c5ffffff dark (W-121)"
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), fitted to two captures (fits.md M18). menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
-
 # the corners of the focus ring round a whole control
 
 [[entry]]
@@ -53538,16 +53520,8 @@ test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_r
 # what the model has no field for
 
 [[not_taken]]
-row = "Windows E5"
-reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
-
-[[not_taken]]
-row = "Windows E16"
-reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
-
-[[not_taken]]
 row = "Windows E93"
-reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
+reason = "partly: how long a scroll by the program shows a hidden bar, 0.52 s, has no field: a connector scrolls by the user's input; what shows the bar is the entry Windows E93"
 
 # a menu's own check
 
@@ -55446,3 +55420,401 @@ scheme = "dark"
 at = "window.inactive_content_opacity"
 value = 0.5
 source = "GN-5, GN-66 (limits R13): the header bar's whole content at a half"
+
+# 0.8.4, unit A1, part 3: Windows' values of the fields the model lacked
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 12.0
+source = "fits.md M6: the glyph E73E at 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 12.0
+source = "fits.md M6: the glyph E73E at 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 0.85
+source = "fits.md M6: 0.85 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 0.85
+source = "fits.md M6: 0.85 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).color"
+value = "#0000009e"
+source = "W-121: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).color"
+value = "#ffffffc5"
+source = "W-121: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow_shape"
+value = { lines = [[[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]]], round = true }
+source = "fits.md M18: the glyph E974 at 12, turned to point down"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow_shape"
+value = { lines = [[[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]]], round = true }
+source = "fits.md M18: the glyph E974 at 12, turned to point down"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(NONE).stroke_width"
+value = 0.87
+source = "fits.md M18: 0.87 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(NONE).stroke_width"
+value = 0.87
+source = "fits.md M18: 0.87 wide"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).margin.left"
+value = -1.0
+source = "W-68, W-89: the line 1 px outside the box at each side"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).margin.left"
+value = -1.0
+source = "W-68, W-89: the line 1 px outside the box at each side"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).margin.right"
+value = -1.0
+source = "W-68, W-89"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).margin.right"
+value = -1.0
+source = "W-68, W-89"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=Middle).margin.top"
+value = 4.0
+source = "W-53: the hover layer 55 x 24 at 2, 4"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=Middle).margin.top"
+value = 4.0
+source = "W-53: the hover layer 55 x 24 at 2, 4"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=Middle).margin.left"
+value = 2.0
+source = "W-53: 2 from the item at its sides"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=Middle).margin.left"
+value = 2.0
+source = "W-53: 2 from the item at its sides"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=First).margin.left"
+value = 4.0
+source = "W-53: 4 at the group's ends"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=First).margin.left"
+value = 4.0
+source = "W-53: 4 at the group's ends"
+
+[[entry]]
+row = "Windows E93"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "W-55, W-99: a pointer move in the view and a scroll"
+
+[[entry]]
+row = "Windows E93"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "W-55, W-99: a pointer move in the view and a scroll"
+
+[[entry]]
+row = "Windows E72"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.stroke_scales"
+value = true
+source = "E72: the line is 1.5/16 of the side wide"
+
+[[entry]]
+row = "Windows E72"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.stroke_scales"
+value = true
+source = "E72: the line is 1.5/16 of the side wide"
+
+[[entry]]
+row = "Windows E30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 2 } }
+source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
+
+[[entry]]
+row = "Windows E30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 2 } }
+source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(NONE).min_size[0]"
+value = 40.0
+source = "W-27: a day 40 x 40"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[0]"
+value = 40.0
+source = "W-27: a day 40 x 40"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(NONE; variant=Today).fill"
+value = "#0067c0"
+source = "W-27: today in the accent fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(NONE; variant=Today).fill"
+value = "#4cc2ff"
+source = "W-27: today in the accent fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#ffffff"
+source = "W-27: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#000000"
+source = "W-27: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED).stroke.color"
+value = "#0067c0"
+source = "W-27: an accent outline"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED).stroke.color"
+value = "#4cc2ff"
+source = "W-27: an accent outline"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED).fill"
+value = "none"
+source = "W-27: no fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED).fill"
+value = "none"
+source = "W-27: no fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(SELECTED).color"
+value = "#003e92"
+source = "W-27: AccentTextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(SELECTED).color"
+value = "#99ebff"
+source = "W-27: AccentTextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#0000009e"
+source = "W-27: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffffc5"
+source = "W-27: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(HOVER).fill"
+value = "#00000009"
+source = "W-27: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(HOVER).fill"
+value = "#ffffff0f"
+source = "W-27: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.container.corners"
+value = 4.0
+source = "W-27: the panel, corner 4"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.container.corners"
+value = 4.0
+source = "W-27: the panel, corner 4"
