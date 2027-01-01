@@ -70,7 +70,8 @@
 # first show draws no transition).
 # -Plan rw7 (Rw7.cs: what was still open on 1 January 2027, and the parts of
 # RW7 that need no showcase) builds the host with Windows App SDK 2.7.2, the
-# release the facts are read at, and runs set L-RW7 with every case of Rw7.cs;
+# release the facts are read at, and runs set L-RW7 with every case of Rw7.cs
+# and Rw7Motion.cs;
 # then scale.ps1 raises the resolution and runs the case glyphs once at 200 %
 # and at the display's largest scale where that is larger, into scale/.
 param(
@@ -381,7 +382,7 @@ $rw3Sets = @(
 )
 # Not named L: a failed case must not keep the scale step from running.
 $rw7Args = @('--expect-theme', 'light')
-foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'dialog_keys', 'ring_return', 'context_press', 'wheel_lines', 'title_bar_maximized') { $rw7Args += @('--rw-case', $case) }
+foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'dialog_keys', 'ring_return', 'context_press', 'wheel_lines', 'title_bar_maximized', 'calendar_keys', 'theme_times', 'motions') { $rw7Args += @('--rw-case', $case) }
 $rw7Sets = @(
     @{ Name = 'L-RW7'; Writes = $lightKeys; Args = $rw7Args }
 )

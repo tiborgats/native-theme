@@ -41,6 +41,16 @@
 //                    and with DWMWA_USE_IMMERSIVE_DARK_MODE set to 1, active
 //                    and inactive: its box, a row through its middle, and a
 //                    column from its top to 24 below it, left of the middle
+//   calendar_keys    a CalendarDatePicker with a date and the keyboard's focus,
+//                    Enter, then Space, held for 1.5 s with the system's
+//                    repeats and let go: after each press whether the calendar
+//                    is open, the date and the focused element
+//   theme_times      (Rw7Motion.cs) the system's visual style asked for the
+//                    times of the animations WinUI takes from it: start,
+//                    duration, initial and final values, the curve's points
+//   motions          (Rw7Motion.cs) a ProgressBar's value, a Flyout, a
+//                    CalendarDatePicker's calendar and a ToolTip frame by
+//                    frame, from before the change: time, place, opacity
 // At a display scale above 100 % the host's window is enlarged to the work
 // area first (W-105: 800 x 600 device px hold 387 x 264 at 200 %).
 using System.Globalization;
@@ -80,6 +90,9 @@ public partial class App
         await Rw7Case("context_press", ContextPressCase);
         await Rw7Case("wheel_lines", WheelLinesCase);
         await Rw7Case("title_bar_maximized", TitleBarMaximizedCase);
+        await Rw7Case("calendar_keys", CalendarKeysCase);
+        await Rw7Case("theme_times", ThemeTimesCase);
+        await Rw7Case("motions", MotionsCase);
     }
 
     private async Task TitleBarMaximizedCase()
@@ -707,6 +720,133 @@ public partial class App
         }
     }
 
+    // ── a key held on a CalendarDatePicker ──────────────────────────────────
+
+    private async Task CalendarKeysCase()
+    {
+        foreach ((string key, byte vk) in new[] { ("enter", NativeRw7.VK_RETURN), ("space", NativeProbe.VK_SPACE) })
+        {
+            Toml.Section section = Probe("rw", "calendar_keys_" + key);
+            if (!NativeRw7.GetKeyRepeat(out uint delayStep, out uint speed))
+            {
+                section.Str("error", "the keyboard's repeat was not read (SPI_GETKEYBOARDDELAY, SPI_GETKEYBOARDSPEED)");
+                errors.Add("calendar_keys: the keyboard's repeat was not read");
+                return;
+            }
+            // Delay 0 to 3: 250 ms to 1 s; speed 0 to 31: 2.5 to 30 repeats a
+            // second (SystemParametersInfo's documentation, both about).
+            double wait = 250.0 * (delayStep + 1);
+            double interval = 1000 / (2.5 + speed * 27.5 / 31);
+            section.Int("keyboard_delay", delayStep);
+            section.Int("keyboard_speed", speed);
+            section.Num("first_repeat_after_ms", wait);
+            section.Num("repeat_interval_ms", interval);
+
+            Button before = new() { Content = "Before" };
+            CalendarDatePicker picker = new()
+            {
+                Width = 200,
+                Date = new DateTimeOffset(new DateTime(2027, 1, 13, 12, 0, 0, DateTimeKind.Local)),
+            };
+            StackPanel column = new() { Spacing = 16, HorizontalAlignment = HorizontalAlignment.Left };
+            column.Children.Add(before);
+            column.Children.Add(picker);
+            Grid host = ProbeHost(column, 40);
+            System.Diagnostics.Stopwatch clock = new();
+            List<string> events = new();
+            void Event(string text) => events.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {text}");
+            static string Day(DateTimeOffset? date) => date is DateTimeOffset day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "none";
+            // The calendar lies in a popup, whose keys do not come to the
+            // picker: each has a handler of its own.
+            void Keys(UIElement element, string where)
+            {
+                element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => Event($"KeyDown {e.Key} at the {where}, a repeat {e.KeyStatus.WasKeyDown}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+                element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => Event($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+            }
+            bool calendarFound = false;
+            Keys(picker, "picker");
+            picker.DateChanged += (_, e) => Event($"DateChanged {Day(e.OldDate)} -> {Day(e.NewDate)}");
+            picker.Closed += (_, _) => Event("Closed");
+            picker.Opened += (_, _) =>
+            {
+                Event("Opened");
+                CalendarView? calendar = OpenPopups().Select(popup => popup.Child).OfType<UIElement>()
+                    .SelectMany(child => Descendants(child)).OfType<CalendarView>().FirstOrDefault();
+                if (calendar is not null && !calendarFound)
+                {
+                    calendarFound = true;
+                    Keys(calendar, "calendar");
+                }
+            };
+            string State()
+            {
+                string focused = FocusManager.GetFocusedElement(root!.XamlRoot) is CalendarViewDayItem day ? $"CalendarViewDayItem {Day(day.Date)}" : FocusedText();
+                return $"open {picker.IsCalendarOpen}; date {Day(picker.Date)}; focused {focused}";
+            }
+            bool down = false;
+            try
+            {
+                MovePointer(0, 0);
+                await Task.Delay(SettleMilliseconds);
+                section.Bool("focused", picker.Focus(FocusState.Keyboard));
+                await Task.Delay(400);
+                section.Bool("host_is_foreground", NativeRw.GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window));
+                int presses = 0;
+                string? last = null;
+                List<string> rows = new() { "start: " + State() };
+                down = true;
+                clock.Start();
+                // Off the UI thread, so that the repeats keep their time.
+                Task held = Task.Run(() =>
+                {
+                    double next = 0;
+                    while (clock.Elapsed.TotalMilliseconds < 1500)
+                    {
+                        if (clock.Elapsed.TotalMilliseconds >= next)
+                        {
+                            NativeRw7.Key(vk, true);
+                            next = Interlocked.Increment(ref presses) == 1 ? wait : next + interval;
+                        }
+                        Thread.Sleep(1);
+                    }
+                });
+                while (!held.IsCompleted)
+                {
+                    string now = $"press {Volatile.Read(ref presses).ToString(CultureInfo.InvariantCulture)}: {State()}";
+                    if (now != last)
+                    {
+                        rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms {now}");
+                        last = now;
+                    }
+                    await Task.Delay(5);
+                }
+                await held;
+                rows.Add($"{clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms before the release: {State()}");
+                Event("released");
+                NativeRw7.Key(vk, false);
+                down = false;
+                await Task.Delay(1000);
+                rows.Add($"released: {State()}");
+                Signed(section, "presses", presses);
+                section.Bool("calendar_handler", calendarFound);
+                section.StrArray("steps", rows);
+                section.StrArray("events", events);
+                WindowShot(section, "calendar_keys_" + key);
+            }
+            finally
+            {
+                if (down)
+                {
+                    NativeRw7.Key(vk, false);
+                }
+                picker.IsCalendarOpen = false;
+                await WaitFor(() => OpenPopups().Count == 0, EventTimeoutMilliseconds);
+                root!.Children.Remove(host);
+                await Task.Delay(500);
+            }
+        }
+    }
+
     // ── RW7 ──────────────────────────────────────────────────────────────
 
     private async Task RingReturnCase()
@@ -1028,6 +1168,8 @@ internal static class NativeRw7
     private const uint MOUSEEVENTF_LEFTUP = 0x4;
     private const uint MOUSEEVENTF_RIGHTDOWN = 0x8;
     private const uint MOUSEEVENTF_RIGHTUP = 0x10;
+    private const uint SPI_GETKEYBOARDSPEED = 0x000A;
+    private const uint SPI_GETKEYBOARDDELAY = 0x0016;
     private const uint SPI_GETWHEELSCROLLLINES = 0x0068;
     private const uint SPI_SETWHEELSCROLLLINES = 0x0069;
     private const uint SPIF_UPDATEINIFILE = 0x1;
@@ -1080,6 +1222,12 @@ internal static class NativeRw7
 
     public static void Button(bool right, bool down) =>
         mouse_event(right ? (down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP) : (down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP), 0, 0, 0, UIntPtr.Zero);
+
+    public static bool GetKeyRepeat(out uint delay, out uint speed)
+    {
+        bool delayRead = SystemParametersInfoGet(SPI_GETKEYBOARDDELAY, 0, out delay, 0);
+        return SystemParametersInfoGet(SPI_GETKEYBOARDSPEED, 0, out speed, 0) && delayRead;
+    }
 
     public static bool GetWheelLines(out uint lines) =>
         SystemParametersInfoGet(SPI_GETWHEELSCROLLLINES, 0, out lines, 0);
