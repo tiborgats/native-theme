@@ -177,7 +177,7 @@ pub(crate) fn frame_drawer(os: &str) -> &'static str {
 pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/install.rs
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -1,12 +1,19 @@
+@@ -1,12 +1,20 @@
  use gpui::App;
 -use native_theme::Theme;
 +use native_theme::{Scheme, Theme};
@@ -189,7 +189,8 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 -    let resolved = theme.resolve_current();
 -    println!("{} {}px", resolved.typography.body.family, resolved.typography.body.size_px);
 -    apply(&resolved, cx)?;
-+    let os = theme.context().clone();
++    let mut os = theme.context().clone();
++    os.display_backend = native_theme_gpui::display_backend(cx);
 +    let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
 +    let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
 +    let (other, shown) = if os.scheme == Scheme::Dark {
@@ -225,7 +226,10 @@ see the [project README](https://github.com/tiborgats/native-theme) for the
 full list.
 
 ```rust
-apply(&Theme::from_system_or_default().resolve_current(), cx)?;
+let theme = Theme::from_system_or_default();
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 ```
 
 > A preset is never mixed with another platform's: a Linux desktop gets a
