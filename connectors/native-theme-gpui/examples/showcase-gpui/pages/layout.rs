@@ -9,7 +9,7 @@ use gpui_component::{IconName, h_flex, v_flex};
 use crate::app::Showcase;
 use crate::demo::{
     self, ButtonKind, ButtonState, DemoButton, DemoCollapsible, GroupBoxKind, SeparatorKind,
-    SidebarSample, SpacingBox, StepperKind,
+    SidebarSample, SpacingBox, StepperKind, dock_kit, layout_kit,
 };
 use crate::pages::{CAROUSEL_SIDE_ROOM, page_root};
 use crate::support::{
@@ -211,6 +211,91 @@ impl Showcase {
         Vec::new()
     }
 
+    /// The TabBar whose tabs the user puts in another order, under its
+    /// heading.
+    fn reorder_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let show = cx.listener(|this, ix: &usize, _w, cx| {
+            this.layout_kit.show_tab(*ix);
+            cx.notify();
+        });
+        let reorder = cx.listener(|this, places: &(usize, usize), _w, cx| {
+            this.layout_kit.move_tab(*places);
+            cx.notify();
+        });
+        vec![
+            demo::heading(
+                &self.info_ui,
+                cx,
+                "layout-heading-reorder-tabs",
+                "TabBar, its tabs dragged into another order",
+            )
+            .into_any_element(),
+            layout_kit::reorder_tab_row(&self.info_ui, cx, &self.layout_kit, show, reorder)
+                .into_any_element(),
+        ]
+    }
+
+    /// The DockArea, under its heading and the controls of its tab variant,
+    /// its close buttons and its bottom dock.
+    fn dock_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let pick_variant = cx.listener(|this, ix: &usize, _w, cx| {
+            this.dock_kit.set_variant(*ix, cx);
+            cx.notify();
+        });
+        let toggle_spans = cx.listener(|this, spans: &bool, _w, cx| {
+            this.dock_kit.set_spans_sides(*spans, cx);
+            cx.notify();
+        });
+        let toggle_close = cx.listener(|this, visible: &bool, _w, cx| {
+            this.dock_kit.set_close_buttons(*visible, cx);
+            cx.notify();
+        });
+        let ui = &self.info_ui;
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let variants = dock_kit::VARIANTS.map(|(label, _)| label);
+        vec![
+            demo::heading(
+                ui,
+                cx,
+                "layout-heading-dock",
+                "DockArea (tab variant, close and overflow buttons, bottom dock beneath the sides)",
+            )
+            .into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_center()
+                .child(demo::radio_group(
+                    ui,
+                    cx,
+                    "layout-dock-variant",
+                    &variants,
+                    Some(self.dock_kit.variant()),
+                    pick_variant,
+                ))
+                .child(demo::switch(
+                    ui,
+                    cx,
+                    "layout-dock-bottom-spans",
+                    "Bottom dock beneath the sides",
+                    self.dock_kit.spans_sides(),
+                    Some(toggle_spans),
+                    None,
+                ))
+                .child(demo::switch(
+                    ui,
+                    cx,
+                    "layout-dock-close-buttons",
+                    "Close buttons",
+                    self.dock_kit.close_buttons(),
+                    Some(toggle_close),
+                    None,
+                ))
+                .child(dock_kit::restore_button(ui, cx, &self.dock_kit))
+                .into_any_element(),
+            dock_kit::dock_area(ui, cx, &self.dock_kit).into_any_element(),
+        ]
+    }
+
     // -----------------------------------------------------------------------
     // Page: Layout
     // -----------------------------------------------------------------------
@@ -221,6 +306,8 @@ impl Showcase {
     ) -> impl IntoElement + InteractiveElement {
         let native_sidebar = self.native_sidebar_sample(cx);
         let disabled = self.disabled_samples(window, cx);
+        let reorder = self.reorder_sample(cx);
+        let dock = self.dock_sample(cx);
         let ui = &self.info_ui;
         let collapsible_open = self.collapsible_open;
         // The four layout metrics of the installed 0.8.0 theme. `None` where
@@ -677,5 +764,7 @@ impl Showcase {
                 &self.grid_layout_state,
                 px(480.0),
             ))
+            .children(reorder)
+            .children(dock)
     }
 }

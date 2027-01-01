@@ -154,6 +154,11 @@ use crate::{
     STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod data_kit;
+pub(crate) mod dock_kit;
+pub(crate) mod inputs_kit;
+pub(crate) mod layout_kit;
+
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
 /// chosen, the chosen set's as an SVG otherwise, and `None` where that set
 /// has none, or one in colours of its own, which an `Icon` would draw as a
@@ -9146,7 +9151,8 @@ pub(crate) fn tree(
     let rows = ui.clone();
     let focus = state.focus_handle(cx);
     let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
-        tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
+        let id = format!("data-tree-row-{ix}");
+        tree_row(&rows, cx, id, entry.item().label.clone(), selected)
     });
     framed_rows(
         cx,
@@ -9161,9 +9167,29 @@ pub(crate) fn tree(
     .debug_selector(|| TREE_DEMO.into())
 }
 
-/// Row `ix` of the Tree, reading `label`, `selected` or not: a `ListItem`
-/// refined by `geometry::list_item` and laid out as a List's row is
-/// (`list_row_item`, `row_label`).
+/// The Tree's row `id`, reading `label`, `selected` or not (`kit_row`).
+///
+/// The Tree marks a row right-clicked only after its closure built it
+/// (tree.rs, `RenderOnce for Tree`), and gives the closure no way to learn
+/// it, so unlike a List row's this label and outline cannot leave out a
+/// right-clicked row, which does not hover.
+fn tree_row(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: String,
+    label: SharedString,
+    selected: bool,
+) -> ListItem {
+    let styled = applies(cx, native_theme_gpui::geometry::list_item);
+    let row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let state = ListRowState::of(selected, false);
+    kit_row(ui, cx, id, row_info, label, state)
+}
+
+/// The row `id` of gpui-component's own Tree or List, holding `label`,
+/// marked `state`, which reports `row_info`: a `ListItem` refined by
+/// `geometry::list_item` and laid out as a List's row is (`list_row_item`,
+/// `row_label`).
 ///
 /// `Tree::new` takes a closure that returns the `ListItem` itself and wraps
 /// it in a box of its own (tree.rs:42-45, 98-104), so nothing can be put
@@ -9173,16 +9199,19 @@ pub(crate) fn tree(
 /// item's box, and reaching out by the highlight's margin ([`RowBox`])
 /// the row's rectangle. It takes no pointer from the row: an ordinary hitbox blocks
 /// nothing under it.
-fn tree_row(
+fn kit_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    ix: usize,
-    label: SharedString,
-    selected: bool,
+    id: String,
+    mut row_info: WidgetInfo,
+    label: impl IntoElement,
+    state: ListRowState,
 ) -> ListItem {
-    let id = format!("data-tree-row-{ix}");
-    let styled = applies(cx, native_theme_gpui::geometry::list_item);
-    let mut row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let selected = matches!(
+        state,
+        ListRowState::Selected | ListRowState::SelectedRightClicked
+    );
+    let hovers = state == ListRowState::Idle;
     // As a List row's: a selected row's text in
     // `list.item_label(SELECTED).color`, a hovered one's in
     // `list.item_label(HOVER).color`.
@@ -9196,12 +9225,8 @@ fn tree_row(
     } else {
         None
     };
-    // The Tree marks a row right-clicked only after this closure built it
-    // (tree.rs, `RenderOnce for Tree`), and gives the closure no way to
-    // learn it, so unlike a List row's this label and outline cannot leave
-    // out a right-clicked row, which does not hover.
-    let hover_text = list_hover_text(cx, selected, &mut row_info);
-    let edge = list_hover_edge(cx, !selected, &mut row_info);
+    let hover_text = list_hover_text(cx, !hovers, &mut row_info);
+    let edge = list_hover_edge(cx, hovers, &mut row_info);
     let row_box = value(cx, |r| RowBox::of(r, selected));
     let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
     let [mt, mr, mb, ml] = row_box.as_ref().map_or([None; 4], |b| b.margin);
@@ -10504,6 +10529,54 @@ pub(crate) fn notification_button(
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
+/// A Default Button reading `label`, refined by `geometry::button` (the
+/// theme-drawn Standard Button under a native theme), whose click pushes an
+/// Info `Notification` titled "Info" reading `message` that the user cannot
+/// dismiss: `Notification::closable(false)` draws no close button and
+/// ignores a middle click, and its autohide takes it away (notification.rs,
+/// `Notification::closable`). gpui-component's own notification in every
+/// build, as the connector's `widgets::show_toast` has no such variant. It
+/// reports through the Button, as [`notification_button`] does.
+pub(crate) fn unclosable_notification_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    message: &'static str,
+) -> Stateful<Div> {
+    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let notification = gpui_component::notification::Notification::info(message)
+            .title(Severity::Info.name())
+            .autohide(true)
+            .closable(false);
+        window.push_notification(notification, cx);
+    };
+    let mut button_info = info::feedback::unclosable_notification(cx.theme(), label, message);
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some() {
+        return widgets::Button::new(id)
+            .label(label)
+            .on_click(push)
+            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
+            .debug_selector(move || id.into());
+    }
+    let button = labelled(
+        ui,
+        cx,
+        native_info(
+            Button::new(id),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut button_info,
+        ),
+        id,
+        label,
+    )
+    .on_click(push);
+    InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
+}
+
 /// Under a native theme, the theme-drawn Standard Button reading `label`
 /// that reports through what it opens, its label recorded where an element
 /// of the list; `None` without one.
@@ -10634,6 +10707,8 @@ pub(crate) enum LabelKind {
     /// With the given secondary text after it.
     Secondary(&'static str),
     Masked,
+    /// One that joins the window's text selection (`Label::selectable`).
+    Selectable,
 }
 
 impl LabelKind {
@@ -10642,6 +10717,7 @@ impl LabelKind {
             Self::Plain => "plain",
             Self::Secondary(_) => "with secondary",
             Self::Masked => "masked",
+            Self::Selectable => "selectable",
         }
     }
 }
@@ -10659,6 +10735,7 @@ pub(crate) fn gallery_label(
         LabelKind::Plain => label,
         LabelKind::Secondary(secondary) => label.secondary(secondary),
         LabelKind::Masked => label.masked(true),
+        LabelKind::Selectable => label.selectable(true),
     };
     label
         .info(

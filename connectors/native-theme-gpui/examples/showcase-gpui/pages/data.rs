@@ -4,7 +4,7 @@ use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, pr
 use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination};
+use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, data_kit};
 use crate::pages::page_root;
 use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
 use crate::{
@@ -252,6 +252,34 @@ impl Showcase {
                 on_check_row,
                 on_choose_check_row,
             ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-cell-table",
+                "DataTable, a range of cells (drag over them; Ctrl+C copies), the last column fills",
+            ))
+            .child(data_kit::cell_table(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-rows-table",
+                "DataTable, several rows (Ctrl+click, Shift+click)",
+            ))
+            .child(data_kit::rows_table(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-pick-list",
+                "List, several rows, each as tall as its text",
+            ))
+            .child(data_kit::pick_list(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-pick-tree",
+                "Tree, several rows",
+            ))
+            .child(data_kit::pick_tree(ui, cx, &self.data_kit))
             .child(demo::heading(
                 ui,
                 cx,

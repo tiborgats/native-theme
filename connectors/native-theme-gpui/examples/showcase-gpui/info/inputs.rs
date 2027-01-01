@@ -3542,6 +3542,7 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
         .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))
         .not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through (time/calendar.rs, Calendar)")
         .not_themeable("month navigation", "ChevronLeft and ChevronRight built inline with no setter (time/calendar.rs, Calendar)")
+        .instance("month and year", "the month before the year, or the year first in gpui-component's Japanese, Korean and Chinese locales: it takes the order from its own locale, and the application sets the locale, not the order (gpui-component/time/calendar.rs, year_first)")
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
 }
 

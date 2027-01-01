@@ -2117,7 +2117,7 @@ impl native_theme_gpui::widgets::ListSelection for SelectListDelegate {
 
 /// Move the item at `from` to `to`, the items between shifting over by one;
 /// nothing where either index is past `items`.
-fn move_item<T>(items: &mut [T], from: usize, to: usize) {
+pub(crate) fn move_item<T>(items: &mut [T], from: usize, to: usize) {
     if from < to {
         if let Some(span) = items.get_mut(from..=to) {
             span.rotate_left(1);

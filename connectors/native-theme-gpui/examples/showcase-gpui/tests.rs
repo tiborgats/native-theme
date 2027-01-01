@@ -46,25 +46,26 @@ use crate::{
     CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD,
     CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT,
     DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
-    FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL,
-    FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
-    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_SPEECH_BUTTON, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL,
-    INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
-    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
-    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
-    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
-    LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
-    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
-    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
-    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
-    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
-    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
-    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
-    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
-    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
-    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
+    FEEDBACK_NOTIFY_UNCLOSABLE, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY,
+    INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_SPEECH_BUTTON, INPUTS_TEXTAREA,
+    INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE,
+    INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT,
+    LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS,
+    LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
+    LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
+    LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR,
+    LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT,
+    OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES,
+    OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
+    OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD,
+    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT,
+    PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
+    PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
+    PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
+    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
+    TYPOGRAPHY_LABEL_SELECTABLE, WINDOW_SIZE, WINDOW_TITLE,
 };
 use crate::{CHARTS_CANDLESTICK_LINES, CHARTS_RADIAL_BAR_CHART, CHARTS_SCATTER_CHART};
 use native_theme::icons::IconSetChoice;
@@ -13181,6 +13182,160 @@ fn a_tree_row_reports_itself(cx: &mut TestAppContext) {
     );
 }
 
+/// A drag over the Data page's table of selectable cells selects the range
+/// it covers, each cell of it filled in `table_active`, the colour the
+/// table's info claims, and Ctrl+C puts its text on the clipboard: a tab
+/// between the cells, a line for each row. Without
+/// `TableState::cell_selectable` the drag selects no cell, without
+/// `multiple` one alone, and without `TableDelegate::cell_text` nothing is
+/// copied.
+#[gpui::test]
+fn a_drag_over_the_tables_cells_selects_and_copies_their_range(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::CELL_TABLE;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let claimed =
+        settle_on(&mut cx, &showcase, CELL_TABLE).and_then(|info| claim_of(&info, "table_active"));
+    let active = read(&mut cx, &showcase, |_, cx| Theme::global(cx).table_active);
+    assert_eq!(claimed, Some(active), "the table's info");
+
+    let [from, to] = ["data-cell-table-cell-1-0", "data-cell-table-cell-2-2"]
+        .map(|cell| bounds_of(&mut cx, cell).center());
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(20.), px(0.)), Some(MouseButton::Left), none);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), none);
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    // Off the table, whose row under the pointer is filled too.
+    cx.simulate_mouse_move(point(px(1.), px(1.)), None, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let cells = read(&mut cx, &showcase, |this, cx| {
+        this.data_kit.cells().read(cx).selected_cells()
+    });
+    assert_eq!(cells, Some((1..3, 0..3)), "the cells the drag covers");
+    let filled = quads_filled_in(&mut cx, CELL_TABLE, active);
+    assert_eq!(filled.len(), 6, "a fill for each selected cell: {filled:?}");
+
+    let copy = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+    press(&mut cx, copy);
+    assert_eq!(
+        cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("list\tcontainer\tFOCUSED\nlist\thighlight\tSELECTED"),
+        "{copy} did not copy the selected cells"
+    );
+}
+
+/// The last column of the Data page's table of selectable cells is as wide
+/// as the others leave: it ends at the table's edge, where a column of its
+/// least width would leave the rest of the row empty. Without
+/// `TableDelegate::fill_column` it is that narrow.
+#[gpui::test]
+fn the_tables_last_column_fills_what_the_others_leave(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::{CELL_TABLE, FILL_MIN_WIDTH};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let table = bounds_of(&mut cx, CELL_TABLE);
+    let third = bounds_of(&mut cx, "data-cell-table-cell-0-2");
+    let last = bounds_of(&mut cx, "data-cell-table-cell-0-3");
+    // A cell's padding, twice: the one column's end and the next one's start.
+    let padding = last.left() - third.right();
+    assert!(
+        table.right() - last.right() <= padding + px(1.),
+        "the last column ends at {:?}, the table at {:?}",
+        last.right(),
+        table.right()
+    );
+    assert!(
+        last.size.width > FILL_MIN_WIDTH,
+        "the page leaves the last column no room to fill: {last:?}"
+    );
+}
+
+/// The Data page's table of several rows, its List and its Tree each start
+/// with two rows selected, and a click with Ctrl (Cmd on macOS) on a third
+/// adds it. Without `multiple(true)` one row alone is selected, and the
+/// click leaves one.
+#[gpui::test]
+fn a_secondary_click_adds_a_row_to_the_table_the_list_and_the_tree(cx: &mut TestAppContext) {
+    type Selected = fn(&Showcase, &App) -> Vec<usize>;
+    let samples: [(&'static str, Selected, [usize; 2], [usize; 3]); 3] = [
+        (
+            "data-rows-table-cell-0-1",
+            |this, cx| this.data_kit.rows().read(cx).selected_rows(cx),
+            [1, 3],
+            [0, 1, 3],
+        ),
+        (
+            "data-pick-list-row-0",
+            |this, cx| {
+                let list = this.data_kit.list().read(cx);
+                list.selected_indices(cx)
+                    .into_iter()
+                    .map(|ix| ix.row)
+                    .collect()
+            },
+            [1, 2],
+            [0, 1, 2],
+        ),
+        (
+            "data-pick-tree-row-2",
+            |this, cx| this.data_kit.tree().read(cx).selected_indices(),
+            [1, 3],
+            [1, 2, 3],
+        ),
+    ];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let secondary = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    for (row, selected, before, after) in samples {
+        assert_eq!(read(&mut cx, &showcase, selected), before, "{row}: before");
+        let at = bounds_of(&mut cx, row).center();
+        cx.simulate_click(at, secondary);
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(read(&mut cx, &showcase, selected), after, "{row}: after");
+    }
+}
+
+/// The rows of the Data page's List of several rows are each as tall as
+/// their text: a row of a title and a detail is taller than one of a title,
+/// and one whose detail wraps is taller still, none over the next. Without
+/// `ListDelegate::variable_item_height` the List lays them out at the first
+/// one's height, and without `data_kit::own_height` each is cut to the
+/// height the theme gives a row.
+#[gpui::test]
+fn the_rows_of_the_pick_list_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let rows = [
+        "data-pick-list-row-0",
+        "data-pick-list-row-1",
+        "data-pick-list-row-2",
+    ]
+    .map(|row| bounds_of(&mut cx, row));
+    for pair in rows.windows(2) {
+        if let [row, next] = pair {
+            assert!(
+                next.size.height > row.size.height,
+                "a row of more text is not taller: {rows:?}"
+            );
+            assert!(
+                next.top() >= row.bottom() - px(0.5),
+                "a row lies over the next: {rows:?}"
+            );
+        }
+    }
+}
+
 /// A List row and a Tree row under the pointer letter their label in
 /// `list.item_label(HOVER).color` (M9-008), and in
 /// `list.item_label(NONE)`'s colour at rest. The label is plain text, so it
@@ -13834,6 +13989,66 @@ fn the_live_region_draws_its_count_in_the_text_colour(base: &mut TestAppContext)
     app.run_until_parked();
 }
 
+/// The Feedback page's unclosable Notification stays where a middle click
+/// takes a closable one away: `Notification::closable(false)` ignores it
+/// (gpui-component/notification.rs, `Render for Notification`). Without that
+/// call the first click takes it away too.
+#[gpui::test]
+fn the_unclosable_notification_stays_on_a_middle_click(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Feedback);
+    let count = |cx: &mut VisualTestContext| cx.update(|window, cx| window.notifications(cx).len());
+    let popover = read(&mut cx, &showcase, |_, cx| Theme::global(cx).popover);
+    let before = quads_filled(&mut cx, popover);
+    let middle_click = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.run_until_parked();
+            draw(cx);
+        }
+        let card = quads_filled(cx, popover)
+            .into_iter()
+            .find(|quad| !before.contains(quad));
+        assert!(card.is_some(), "no notification was drawn");
+        let Some(card) = card else { return };
+        let scale = cx.update(|window, _| window.scale_factor());
+        let at = card.center().map(|side| px(side.0 / scale));
+        cx.simulate_mouse_down(at, MouseButton::Middle, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Middle, Modifiers::default());
+        for _ in 0..3 {
+            cx.executor().advance_clock(Duration::from_millis(300));
+            cx.run_until_parked();
+            draw(cx);
+        }
+    };
+
+    click(&mut cx, FEEDBACK_NOTIFY_UNCLOSABLE);
+    assert_eq!(count(&mut cx), 1, "the button pushed no notification");
+    middle_click(&mut cx);
+    assert_eq!(count(&mut cx), 1, "a middle click took it away");
+
+    cx.update(|window, cx| {
+        window.clear_notifications(cx);
+        window.push_notification(
+            gpui_component::notification::Notification::info("Closable").autohide(false),
+            cx,
+        );
+    });
+    for _ in 0..3 {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+        draw(&mut cx);
+    }
+    assert_eq!(count(&mut cx), 1, "precondition: one closable notification");
+    middle_click(&mut cx);
+    assert_eq!(
+        count(&mut cx),
+        0,
+        "a middle click leaves a closable notification, so this test proves nothing"
+    );
+}
+
 /// A plain Label and a Label with secondary text show different infos (showcase-app spec
 /// §4.3.2): only the second paints part of its text in muted_foreground
 /// (label.rs:196), and only its info says so.
@@ -13864,6 +14079,36 @@ fn a_plain_label_and_a_secondary_one_show_different_infos(cx: &mut TestAppContex
         ),
         (Some(false), Some(true)),
         "only the secondary Label paints muted_foreground"
+    );
+}
+
+/// A drag across the Typography page's selectable Label paints the theme's
+/// `selection` behind its text, the colour its info claims. Without
+/// `Label::selectable(true)` the drag paints nothing there.
+#[gpui::test]
+fn a_drag_across_the_selectable_label_selects_its_text(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settle_on(&mut cx, &showcase, TYPOGRAPHY_LABEL_SELECTABLE)
+        .and_then(|info| claim_of(&info, "selection"));
+    let selection = read(&mut cx, &showcase, |_, cx| Theme::global(cx).selection);
+    assert_eq!(claimed, Some(selection), "the Label's info");
+
+    let label = bounds_of(&mut cx, TYPOGRAPHY_LABEL_SELECTABLE);
+    let selected = |cx: &mut VisualTestContext| {
+        let label = cx.update(|window, _| label.scale(window.scale_factor()));
+        quads_filled(cx, selection)
+            .into_iter()
+            .filter(|quad| quad.intersects(&label))
+            .count()
+    };
+    assert_eq!(selected(&mut cx), 0, "nothing is selected before the drag");
+    let y = label.center().y;
+    drag_handle(&mut cx, label.left() + px(1.), y, label.size.width - px(2.));
+    draw(&mut cx);
+    assert!(
+        selected(&mut cx) > 0,
+        "the drag across {label:?} painted no selection {selection:?}"
     );
 }
 
@@ -14549,6 +14794,148 @@ fn the_layout_page_draws_the_folder_tab_bar(cx: &mut TestAppContext) {
             .get(LAYOUT_FOLDER_TAB_DISABLED)
             .copied(),
         "the Folder TabBar's info does not name the disabled tab: {info:?}"
+    );
+}
+
+/// A tab of the Layout page's reorderable TabBar dragged to the far half of
+/// another takes its place: while it is dragged its ghost follows the
+/// pointer and a line in `drag_border` stands in the bar, and the tab shown
+/// stays shown in its new place. Without `TabBar::on_reorder` the drag
+/// starts nothing, and with the selection kept by index another tab would
+/// show.
+#[gpui::test]
+fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
+    use crate::demo::layout_kit::{REORDER_TAB_LABELS, REORDER_TABS};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let tabs = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.layout_kit.tabs());
+    assert_eq!(tabs(&mut cx), (REORDER_TAB_LABELS, "Home"), "at the start");
+    let line = read(&mut cx, &showcase, |_, cx| Theme::global(cx).drag_border);
+    let drawn = quads_filled_in(&mut cx, REORDER_TABS, line).len();
+
+    let from = bounds_of(&mut cx, "layout-reorder-tabs-tab-0").center();
+    let onto = bounds_of(&mut cx, "layout-reorder-tabs-tab-2");
+    let to = point(onto.right() - px(4.), onto.center().y);
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    for at in [from + point(px(10.), px(0.)), onto.center(), to] {
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), none);
+        cx.run_until_parked();
+        draw(&mut cx);
+    }
+    assert!(
+        cx.debug_bounds("tab-bar-drag-preview").is_some(),
+        "no ghost follows the pointer"
+    );
+    assert_eq!(
+        quads_filled_in(&mut cx, REORDER_TABS, line).len(),
+        drawn + 1,
+        "no line marks where the tab drops"
+    );
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(
+        tabs(&mut cx),
+        (["Notes", "Mail", "Home", "Calendar"], "Home"),
+        "after the drop"
+    );
+}
+
+/// A middle click on a tab of the Layout page's DockArea closes its panel
+/// and no other, and the button above the area opens it again. The third tab
+/// is the centre's: no other tab bar of the area has three. Without
+/// `closable` on the sample's panel the click closes nothing, and without
+/// the button's handler the panel stays closed.
+#[gpui::test]
+fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{CENTRE_PANELS, DOCK_RESTORE};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let centre =
+        |cx: &mut VisualTestContext| read(cx, &showcase, |this, cx| this.dock_kit.centre_names(cx));
+    assert_eq!(centre(&mut cx), CENTRE_PANELS, "at the start");
+    let third = bounds_of(&mut cx, "dock-tab-2").center();
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(third, MouseButton::Middle, none);
+    cx.simulate_mouse_up(third, MouseButton::Middle, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let [first, second, closed, left @ ..] = CENTRE_PANELS;
+    let mut open_still = vec![first, second];
+    open_still.extend(left);
+    assert_eq!(
+        centre(&mut cx),
+        open_still,
+        "{closed} is not the one panel closed"
+    );
+    click(&mut cx, DOCK_RESTORE);
+    assert_eq!(centre(&mut cx), CENTRE_PANELS, "after {DOCK_RESTORE}");
+}
+
+/// The two switches above the Layout page's DockArea reach the area: one
+/// takes its bottom dock from beneath the side docks, the other takes the
+/// close buttons off its tabs. A switch that only kept its own state would
+/// leave both as they were.
+#[gpui::test]
+fn the_dock_areas_switches_reach_the_area(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let spans = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| this.dock_kit.area_spans_sides(cx))
+    };
+    assert!(spans(&mut cx), "the bottom dock at the start");
+    click(&mut cx, "layout-dock-bottom-spans");
+    assert!(!spans(&mut cx), "the bottom dock after its switch");
+
+    assert!(
+        cx.debug_bounds("dock-tab-close-button").is_some(),
+        "no tab shows a close button at the start"
+    );
+    click(&mut cx, "layout-dock-close-buttons");
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds("dock-tab-close-button").is_none(),
+        "a tab shows a close button after its switch"
+    );
+}
+
+/// The variant chosen above the Layout page's DockArea is the one its tab
+/// bars are drawn in, and the one its info names: an Underline tab is taller
+/// than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// `DockSkin::set_tab_variant` the bar keeps the height of the first.
+#[gpui::test]
+fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{DOCK, VARIANTS};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let mut seen = Vec::new();
+    for wanted in ["Tab", "Underline"] {
+        let ix = VARIANTS.iter().position(|(label, _)| *label == wanted);
+        assert!(ix.is_some(), "no variant {wanted}");
+        let Some(ix) = ix else { return };
+        cx.update(|_, cx| {
+            showcase.update(cx, |this, cx| {
+                this.dock_kit.set_variant(ix, cx);
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        let info = settle_on(&mut cx, &showcase, DOCK);
+        assert_eq!(
+            info.and_then(|info| info.variant),
+            Some(format!("{wanted} tabs")),
+            "the DockArea's info"
+        );
+        seen.push(bounds_of(&mut cx, "dock-tab-2").size.height);
+    }
+    assert!(
+        seen.first() < seen.last(),
+        "the tabs are as tall in both variants: {seen:?}"
     );
 }
 
@@ -17473,6 +17860,46 @@ fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
         (centre - want).abs() <= 1.,
         "the icon's centre is {centre} device px down, the first line's {want}: {icon:?} in {frame:?}"
     );
+}
+
+/// The rows of the Inputs page's Select and Combobox with
+/// `variable_item_height(true)` are each as tall as their text: the open
+/// list's first choice is one line, the second a title and a detail, the
+/// third a detail that wraps, each higher than the one before it and none
+/// over the next. Without the call every row has the first one's height, so
+/// the third is cut to one line and lies over what follows.
+#[gpui::test]
+fn the_tall_rows_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
+    use crate::demo::inputs_kit::{TALL_COMBOBOX, TALL_SELECT};
+    const CHOICES: [&str; 3] = ["tall-choice-0", "tall-choice-1", "tall-choice-2"];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Inputs);
+    for sample in [TALL_SELECT, TALL_COMBOBOX] {
+        assert!(
+            CHOICES
+                .into_iter()
+                .all(|row| cx.debug_bounds(row).is_none()),
+            "a list is open before {sample} is pressed"
+        );
+        click(&mut cx, sample);
+        draw(&mut cx);
+        draw(&mut cx);
+        let rows = CHOICES.map(|row| bounds_of(&mut cx, row));
+        for pair in rows.windows(2) {
+            if let [row, next] = pair {
+                assert!(
+                    next.size.height > row.size.height,
+                    "{sample}: a row of more text is not taller: {rows:?}"
+                );
+                assert!(
+                    next.top() >= row.bottom(),
+                    "{sample}: a row lies over the next: {rows:?}"
+                );
+            }
+        }
+        press(&mut cx, "escape");
+    }
 }
 
 /// The Inputs page's searchable Select draws the part of a row that matches
@@ -35860,8 +36287,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/`, `demo.rs` and the `demo_` files beside it, whose
-/// builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs`, the `demo_` files beside it and
+/// `demo/`, whose builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -35881,7 +36308,10 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let read: Vec<_> = sources
         .iter()
         .filter(|(path, _)| {
-            path.starts_with("pages/") || path == "demo.rs" || path.starts_with("demo_")
+            ["pages/", "demo/", "demo_"]
+                .iter()
+                .any(|start| path.starts_with(start))
+                || path == "demo.rs"
         })
         .collect();
     assert!(

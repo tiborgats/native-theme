@@ -632,6 +632,9 @@ pub(crate) struct Showcase {
     /// The Inputs page's spell-checked Input (`demo::SampleSpellChecker`).
     pub(crate) spelling_input_state: Entity<InputState>,
     pub(crate) calendar_state: Entity<gpui_component::calendar::CalendarState>,
+    /// The Inputs page's Select and Combobox with rows of their own heights
+    /// and its DatePicker of another time zone.
+    pub(crate) inputs_kit: demo::inputs_kit::InputsKit,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
     pub(crate) checkbox_c: bool,
@@ -652,6 +655,10 @@ pub(crate) struct Showcase {
     pub(crate) step: usize,
     /// The selected tab of the Folder TabBar, written by its `on_click`.
     pub(crate) folder_tab: usize,
+    /// The Layout page's TabBar whose tabs the user puts in another order.
+    pub(crate) layout_kit: demo::layout_kit::LayoutKit,
+    /// The Layout page's DockArea and the settings its controls change.
+    pub(crate) dock_kit: demo::dock_kit::DockKit,
     /// The Layout page's GridLayout: GRID_LAYOUT_ITEMS's areas, which a drag or a
     /// resize changes.
     pub(crate) grid_layout_state: Entity<GridLayoutState>,
@@ -674,6 +681,9 @@ pub(crate) struct Showcase {
     pub(crate) table_state: Entity<SampleTableState>,
     pub(crate) list_state: Entity<ListState<SampleListDelegate>>,
     pub(crate) tree_state: Entity<TreeState>,
+    /// The Data page's tables, List and Tree of several selected cells and
+    /// rows.
+    pub(crate) data_kit: demo::data_kit::DataKit,
     /// The page the `Pagination` is on, written by its `on_click`.
     pub(crate) page: usize,
     /// The chat thread the `MessageScroller` renders. The data stays with the
@@ -1994,6 +2004,7 @@ impl Showcase {
 
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
+        let inputs_kit = demo::inputs_kit::InputsKit::new(window, cx);
 
         // What the inspector shows. Created before the Data page's states:
         // their delegates build rows that report themselves to it.
@@ -2139,6 +2150,9 @@ impl Showcase {
                 TreeItem::new("readme", "README.md"),
             ])
         });
+
+        let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+        let dock_kit = demo::dock_kit::DockKit::new(window, cx);
 
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
         let grid_layout_state = cx.new(|cx| {
@@ -2323,6 +2337,7 @@ impl Showcase {
             list_input_suggestions,
             spelling_input_state,
             calendar_state,
+            inputs_kit,
             checkbox_a: true,
             checkbox_b: false,
             checkbox_c: false,
@@ -2336,6 +2351,8 @@ impl Showcase {
             carousel_state,
             step: 1,
             folder_tab: 0,
+            layout_kit: demo::layout_kit::LayoutKit::new(),
+            dock_kit,
             grid_layout_state,
             settings_state,
             editor_state,
@@ -2344,6 +2361,7 @@ impl Showcase {
             table_state,
             list_state,
             tree_state,
+            data_kit,
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,

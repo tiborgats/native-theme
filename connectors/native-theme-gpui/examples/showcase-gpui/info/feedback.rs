@@ -1116,6 +1116,34 @@ pub(super) fn tooltip_colours(t: &Theme, text: bool) -> Vec<ColorClaim> {
 /// it. The Button's `geometry::button` line is recorded where
 /// `demo::notification_button` applies it.
 pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -> WidgetInfo {
+    let own = super::own_icons(&format!(
+        "its kind's icon, {} (notification.rs, NotificationType::icon), and Close on the close button it shows under the pointer (notification.rs, Notification)",
+        severity.upstream_icon()
+    ));
+    notification_of(t, severity, label, message, own)
+}
+
+/// The Info `Notification` without a close button a Default Button reading
+/// `label` pushes (`demo::unclosable_notification_button`), which reports
+/// through the Button as [`notification`]'s does.
+pub fn unclosable_notification(t: &Theme, label: &str, message: &str) -> WidgetInfo {
+    let own = super::own_icons(&format!(
+        "its kind's icon, {} (notification.rs, NotificationType::icon); the Close icon goes with the close button it does not draw",
+        Severity::Info.upstream_icon()
+    ));
+    notification_of(t, Severity::Info, label, message, own)
+        .instance("not closable", "Notification::closable(false): no close button under the pointer, and a middle click on it does nothing; a click on it dismisses it only where the application gives it an on_click (gpui-component/notification.rs, Notification::closable). It goes by its autohide, and the application can take it away itself")
+}
+
+/// What [`notification`] and [`unclosable_notification`] share, with what
+/// `own` says of its icons.
+fn notification_of(
+    t: &Theme,
+    severity: Severity,
+    label: &str,
+    message: &str,
+    own: String,
+) -> WidgetInfo {
     let icon = match severity {
         Severity::Info => claim("icon", "info", t.info, "gpui-component/notification.rs:49"),
         Severity::Success => claim(
@@ -1137,10 +1165,6 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "gpui-component/notification.rs:52",
         ),
     };
-    let own = super::own_icons(&format!(
-        "its kind's icon, {} (notification.rs, NotificationType::icon), and Close on the close button it shows under the pointer (notification.rs, Notification)",
-        severity.upstream_icon()
-    ));
     WidgetInfo::new("Notification")
         .variant(severity.name())
         .not_themeable("own icons", own)
