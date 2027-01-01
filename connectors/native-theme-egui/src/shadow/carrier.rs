@@ -363,6 +363,36 @@ impl Carriers {
             .filter(|members| members.len() > 1)
             .collect()
     }
+
+    /// The carrier [`Self::carry`] owes `part` for `start`, the shadow cast or the part's
+    /// transparent carrier: `start`, its blur one more for each entry made before the part's own
+    /// that has the carrier reached and draws otherwise. `surface`: of a part that a style and a
+    /// surface's frame both carry, the frame's.
+    #[cfg(test)]
+    pub(crate) fn raised(&self, part: Part, surface: bool, start: egui::Shadow) -> egui::Shadow {
+        let none = transparent(part, self.theme);
+        let mut carries = self.given.iter().filter(|((p, _), given, _)| {
+            *p == part && (*given == start || (*given == egui::Shadow::NONE && none == start))
+        });
+        let own = if surface {
+            carries.next_back()
+        } else {
+            carries.next()
+        };
+        let at =
+            own.and_then(|(_, _, carrier)| self.entries.iter().position(|(c, _)| c == carrier));
+        let Some((before, [(_, entry), ..])) = at.map(|at| self.entries.split_at(at)) else {
+            return start;
+        };
+        let mut raised = start;
+        for blur in start.blur..=u8::MAX {
+            raised.blur = blur;
+            if !before.iter().any(|(c, e)| *c == raised && !e.alike(entry)) {
+                break;
+            }
+        }
+        raised
+    }
 }
 
 /// A part's corners as [`super::shadow_shape`] takes them, from the box egui painted: top left,

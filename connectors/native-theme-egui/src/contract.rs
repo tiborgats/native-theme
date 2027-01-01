@@ -978,16 +978,24 @@ fn shadow_of(
 /// The carrier a frame or style of `c`'s atlas holds where §6.14 casts `shadow` for `part` (the
 /// 0.8.3 spec, E10): `shadow` itself, and where it casts none, the part's transparent carrier in
 /// the compiled theme's number, the active window's 0 for light and 1 for dark
-/// (`shadow::carrier`, `atlas::Builder::build`).
-fn carried(c: &Combination, part: crate::shadow::carrier::Part, shadow: Shadow) -> Shadow {
-    if shadow != Shadow::NONE {
-        return shadow;
-    }
+/// (`shadow::carrier`, `atlas::Builder::build`); its blur raised where an earlier part of the
+/// theme has the same carrier and draws otherwise (`Carriers::raised`). `surface`: a surface's
+/// frame, else a style.
+fn carried(
+    c: &Combination,
+    (part, surface): (crate::shadow::carrier::Part, bool),
+    shadow: Shadow,
+) -> Shadow {
     let number = match c.scheme {
         Theme::Light => 0,
         Theme::Dark => 1,
     };
-    crate::shadow::carrier::transparent(part, number)
+    let start = if shadow == Shadow::NONE {
+        crate::shadow::carrier::transparent(part, number)
+    } else {
+        shadow
+    };
+    c.styles().carriers.raised(part, surface, start)
 }
 
 /// What a hovered or pressed entry holds of a property the theme states nothing for there (0.8.0
@@ -1881,7 +1889,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     drop_layer(&frame),
                     shadowed(&frame),
                 );
-                carried(c, Part::Window, shadow)
+                carried(c, (Part::Window, false), shadow)
             } else {
                 let menu = r.menu.panel(S::NONE);
                 let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
@@ -1893,7 +1901,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     (None, Part::Menu)
                 };
                 let shadow = shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled);
-                carried(c, part, shadow)
+                carried(c, (part, false), shadow)
             };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
@@ -1913,7 +1921,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(part),
                 shadowed(part),
             );
-            let shadow = carried(c, carrier, shadow);
+            let shadow = carried(c, (carrier, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // the window surface's frame: `Frame::window`'s, the base style's window shadow
@@ -1928,7 +1936,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(&frame),
                 shadowed(&frame),
             );
-            let shadow = carried(c, Part::Window, shadow);
+            let shadow = carried(c, (Part::Window, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
@@ -1955,7 +1963,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 Some(layer) => shadow_of(own, own.color, Some(layer), true),
                 None => own,
             };
-            let shadow = carried(c, crate::shadow::carrier::Part::of_surface(surface), shadow);
+            let part = crate::shadow::carrier::Part::of_surface(surface);
+            let shadow = carried(c, (part, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
@@ -2588,7 +2597,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None
             } else {
                 let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
-                let shadow = carried(c, crate::shadow::carrier::Part::ComboBoxList, shadow);
+                let part = crate::shadow::carrier::Part::ComboBoxList;
+                let shadow = carried(c, (part, false), shadow);
                 Some(
                     shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
                         .ok_or("a shadow field")?,
@@ -3293,7 +3303,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
             // (the 0.8.3 spec, E10)
             let mut preset = crate::style::egui_preset(*surface, base);
             let part = crate::shadow::carrier::Part::of_surface(*surface);
-            preset.shadow = carried(c, part, preset.shadow);
+            preset.shadow = carried(c, (part, true), preset.shadow);
             check(
                 format!("surface {}", surface.key()),
                 &at(None, "normal", Some(surface.key())),
