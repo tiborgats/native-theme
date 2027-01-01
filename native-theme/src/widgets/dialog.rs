@@ -238,6 +238,14 @@ pub struct DialogWidget {
     /// How the dialog leaves: its entrance run backwards over this
     /// transition; `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the scrim behind the dialog comes
+    /// ([`ColorRoles::scrim`](crate::ColorRoles::scrim)), from nothing to
+    /// whole, begun with the entrance; `None` where no source states it: with
+    /// the panel's opacity
+    /// ([`entrance_fade_transition`](Self::entrance_fade_transition), else
+    /// [`entrance_transition`](Self::entrance_transition)). It goes over
+    /// [`exit_transition`](Self::exit_transition) either way.
+    pub scrim_transition: Option<Transition>,
     /// The least distance between the panel and the window's edge, in
     /// logical pixels; `None` where no source states it.
     pub window_margin: Option<f32>,
@@ -284,6 +292,12 @@ pub struct DialogWidget {
     /// draws both, under the header and above the footer, while the content
     /// scrolls, as [`DialogAreaLinePlacement::HeaderAndFooter`] does.
     pub area_line_placement: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's [`area_line`](Self::area_line) its colour
+    /// runs out into nothing, in logical pixels: a shade over the content, as
+    /// wide as the line, from the line's own colour at the line to none this
+    /// far above it, drawn whenever that line is. Read only where `area_line`
+    /// is stated; `None` where no source states it: the line alone.
+    pub area_line_shade: Option<f32>,
     /// Whether a dialog that can be dismissed has a close button in its
     /// title; `None` where no source states it (what the toolkit's own
     /// dialog does).
@@ -309,11 +323,16 @@ pub struct DialogWidget {
     /// rejecting one lowest and the others between them in the application's
     /// order; `None` where no source states it (no count makes a column,
     /// [`button_row_stacks`](Self::button_row_stacks) alone says).
-    pub button_row_most: Option<u32>,
+    pub button_row_max: Option<u32>,
     /// The space between two buttons of such a column, in logical pixels,
     /// one the row's width made too; `None` where no source states it
     /// ([`button_gap`](Self::button_gap)).
     pub button_stack_gap: Option<f32>,
+    /// The space before the button of the cancel role in such a column of
+    /// three or more, in logical pixels, in place of
+    /// [`button_stack_gap`](Self::button_stack_gap); `None` where no source
+    /// states it (that gap there too).
+    pub button_stack_cancel_gap: Option<f32>,
     /// Where the title, the body text and the icon stand along the dialog;
     /// `None` where no source states it (the toolkit's own).
     pub text_align: Option<DialogTextAlign>,
@@ -379,6 +398,7 @@ impl DialogWidget {
             entrance_transition: None,
             entrance_fade_transition: None,
             exit_transition: None,
+            scrim_transition: None,
             window_margin: None,
             width_from_content: None,
             placement: None,
@@ -388,13 +408,15 @@ impl DialogWidget {
             header_footer_from_outer_edge: None,
             area_line: None,
             area_line_placement: None,
+            area_line_shade: None,
             close_button: None,
             title_placement: None,
             title_close_gap: None,
             button_row_stacks: None,
             button_row_shares: None,
-            button_row_most: None,
+            button_row_max: None,
             button_stack_gap: None,
+            button_stack_cancel_gap: None,
             text_align: None,
             interaction: None,
             panel,

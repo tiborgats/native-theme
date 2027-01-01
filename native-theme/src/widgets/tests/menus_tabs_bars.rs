@@ -306,10 +306,10 @@ fn the_unstated_widgets_state_nothing() {
 /// 280 in 1390); macos.md's least width without a greatest one; a fixed width.
 #[test]
 fn a_sidebar_s_width_follows_the_window() {
-    let width = |of_window, least, greatest| SidebarWidth::Fraction {
+    let width = |of_window, min, max| SidebarWidth::Fraction {
         of_window,
-        least,
-        greatest,
+        min,
+        max,
     };
     for (width, window, expected) in [
         (width(0.25, 180.0, Some(280.0)), 400.0, 180.0),

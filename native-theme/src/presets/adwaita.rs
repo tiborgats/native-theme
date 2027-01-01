@@ -212,17 +212,17 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
-    PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTravel, FocusTrigger, FontSize, FontStyle,
+    IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
 };
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
-    RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
-    TooltipDismissal,
+    ArcMotion, ArcTurns, ButtonInteraction, CaretTyping, ComboBoxInteraction, IndeterminateMotion,
+    InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlacement,
+    ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    ToolbarButtonFocus, TooltipDismissal,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -232,8 +232,9 @@ use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SeparatorWidget, SidebarWidget, SliderInteraction, SliderWidget, SpinnerWidget, SplitterWidget,
+    StatusBarWidget, SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget,
+    TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
 
@@ -849,6 +850,13 @@ const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
 // `focus_ring.timeout_ms`: gnome-rows.md GN-32, GN-84.13 (measured on buttons): about 3 s, 2.9 to
 // 3.7 s after the key on a clock of whole seconds
 const FOCUS_RING_TIMEOUT_MS: u32 = 3000;
+
+/// How far outside its place the focus ring begins: its line comes in from
+/// nothing.
+// `focus_ring.travel`: gnome-rows.md GN-84.13 (measured): at the share 0.156 of its colour the
+// ring's outer edge is 3.376 out, 4 × (1 − 0.156), and its line 0.31 wide, 2 × 0.156, so the inner
+// edge comes the line's 2 further
+const FOCUS_RING_TRAVEL: FocusTravel = FocusTravel::new(4.0, 4.0 + FOCUS_RING_WIDTH);
 
 /// The alpha of `currentColor` in the layer over a hovered checked or mixed
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
@@ -1517,6 +1525,18 @@ const SCROLLBAR_TRANSITION: Transition = Transition {
     timing: Timing::Linear,
 };
 
+/// How an overlay scroll bar's opacity comes and goes.
+// `scrollbar.reveal_transition`, `scrollbar.hide_transition`: gnome-rows.md GN-84.19, fitted to all
+// its kept frames (runs 51931111166 and 51932562319, twelve showings and twelve hidings): 1000 ms
+// on a cubic ease-out (1/3, 1, 2/3, 1), no frame off it by more than 0.0038, one step of its 8
+// bits; C200 is off by 0.022, a straight line by 0.082. The 870 ms of the row are where that curve
+// rounds to the whole. No delay, 0: the start is fitted to the frames and not measured apart
+const SCROLLBAR_COMES_AND_GOES: Transition = Transition {
+    duration_ms: 1000,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+};
+
 /// The width the groove's fill is painted in.
 // `scrollbar.track_painted_width`: gnome.md 2.19; gnome-rows.md GN-84.19 (measured): the trough
 // under the pointer 8 wide
@@ -1602,7 +1622,7 @@ const INPUT_PADDING_HORIZONTAL: f32 = 9.0;
 const INPUT_PADDING_VERTICAL: f32 = 0.0;
 
 /// The width of each of a number field's two step buttons.
-// `input.step_column`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
+// `input.step_buttons`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
 const STEP_BUTTON_WIDTH: f32 = 33.0;
 
 /// The line at the start of a number field's step button.
@@ -1682,7 +1702,7 @@ const SEPARATOR_MARGIN: f32 = 0.0;
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 3100;
 
 /// The length of a busy bar's block, as a part of the groove's.
-// `progress_bar.busy_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
+// `progress_bar.indeterminate_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
 const PROGRESS_BAR_BUSY_LENGTH: f32 = 0.2;
 
 /// The progress bar's outline width.
@@ -2094,6 +2114,10 @@ const DIALOG_TITLE_CLOSE_GAP: f32 = 6.0;
 // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): 1
 const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
 
+/// How far above that line its shade runs out.
+// `dialog.area_line_shade`: gnome-rows.md GN-92.11 (measured): 4
+const DIALOG_AREA_LINE_SHADE: f32 = 4.0;
+
 /// The part of its size a dialog enters from and leaves to.
 // `dialog.entrance_scale`: fits.md T1, T2 (fitted to gnome-rows.md GN-84.4's frames): 0.8
 const DIALOG_ENTRANCE_SCALE: f32 = 0.8;
@@ -2222,7 +2246,7 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
 
 /// The width of an editable combo box's arrow, a button beside its entry.
-// `combo_box.edit_arrow_area` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
+// `combo_box.edit_arrow_button` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
 const COMBO_BOX_EDIT_ARROW_WIDTH: f32 = 36.0;
 
 /// The combo box's outline width.
@@ -2756,6 +2780,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
+            menu_linger_ms: None,
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),
@@ -2865,7 +2890,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         input: text_field(c, &colors, &typography, &layout, motion),
         text_area: InputWidget {
             // `text_area.caret_typing`: gnome-rows.md GN-86.7 (measured)
-            caret_typing: Some(CaretTyping::RestartsAtPress),
+            caret_typing: Some(CaretTyping::RestartsAtKey),
             ..input(c, &colors, &typography, text_area_field(c), 0.0)
         },
         link: link(c, &colors, &typography),
@@ -3435,6 +3460,7 @@ fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndica
     ring.transition = Some(transition(STATE_TRANSITION, motion));
     // `focus_ring.exit_transition`: gnome-rows.md GN-84.13, GN-92.16 (measured): the reverse
     ring.exit_transition = ring.transition;
+    ring.travel = Some(FOCUS_RING_TRAVEL);
     ring
 }
 
@@ -3825,6 +3851,9 @@ fn button(
     // `button.interaction`: gnome-rows.md GN-89.25, GN-89.26 (measured): GTK's buttons, check
     // boxes, switches and toggles
     button.interaction = Some(ButtonInteraction::GtkButton);
+    // `button.takes_tab`: gnome-rows.md GN-84.13, GN-92.6 (measured): Tab gives the focus to a button
+    // and to a slider
+    button.takes_tab = Some(true);
     button
 }
 
@@ -4476,6 +4505,9 @@ fn scrollbar(
     // `scrollbar.reveal`: gnome-rows.md GN-84.19 (measured): a wheel notch and a motion into the
     // list each show the bar
     scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
+    let comes_and_goes = Some(transition(SCROLLBAR_COMES_AND_GOES, motion));
+    scrollbar.reveal_transition = comes_and_goes;
+    scrollbar.hide_transition = comes_and_goes;
     scrollbar
 }
 
@@ -4686,8 +4718,8 @@ fn window(
     // (measured): the header bar's whole content at 0.5
     window.inactive_content_opacity = Some(BACKDROP_OPACITY);
     window.fullscreen_title_bar = Some(true);
-    // `window.title_place`: gnome-rows.md GN-20 (measured): the title centred
-    window.title_place = Some(TitleAlign::Center);
+    // `window.title_align`: gnome-rows.md GN-20 (measured): the title centred
+    window.title_align = Some(TitleAlign::Center);
     window
 }
 
@@ -4764,14 +4796,16 @@ fn text_field(
         input_field(c, roles, layout, motion),
         INPUT_MIN_HEIGHT - 2.0 * INPUT_PADDING_VERTICAL,
     );
-    // `input.step_buttons`, `input.step_column`, `input.step_button`, `input.step_arrow`,
-    // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured):
-    // two 33 x 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a
-    // fill of fg 10 %, icons 16 in the text's colour; a notch steps by 1. At a bound that one
-    // button is at 0.3, its line and its icon; in a disabled field both are, and the field's own
-    // opacity comes over them.
-    field.step_buttons = Some(StepButtons::Row);
-    field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
+    // `input.step_buttons`, `input.step_button`, `input.step_arrow`, `input.wheel_steps`: gnome.md
+    // E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured): two 33 x 34 buttons at the
+    // field's end, a line of fg 10 % at the start of each, hovered a fill of fg 10 %, icons 16 in
+    // the text's colour; a notch steps by 1. At a bound that one button is at 0.3, its line and its
+    // icon; in a disabled field both are, and the field's own opacity comes over them.
+    field.step_buttons = Some(StepButtons::Row {
+        inset: 0.0,
+        button_width: STEP_BUTTON_WIDTH,
+        button_height: INPUT_MIN_HEIGHT,
+    });
     // Under high contrast the lines at fg 50 % (gnome.md E29; the sheet's `spin__*`, measured).
     let line = layer_of(c.window_foreground, c.contrast.step_line);
     field.step_button = RuleBuilder::new(PartStyle::default())
@@ -5037,6 +5071,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
     );
     // `slider.tick_length_above_only`: gnome-rows.md GN-83.12 (measured): above as below
     slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH);
+    // `slider.interaction`: gnome-rows.md GN-92.6, GN-93.1 to GN-93.3 (measured): GTK's scale
+    slider.interaction = Some(SliderInteraction::GtkScale);
     slider
 }
 
@@ -5086,7 +5122,7 @@ fn progress_bar(
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
-    bar.busy_motion = Some(BusyMotion::Slide {
+    bar.indeterminate_motion = Some(IndeterminateMotion::Slide {
         length: PROGRESS_BAR_BUSY_LENGTH,
     });
     // `progress_bar.indeterminate_ignores_motion`: gnome.md E74; gnome-rows.md GN-84.17 (measured)
@@ -5168,11 +5204,11 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     // 16, 32 and 64
     spinner.stroke_scales = Some(true);
     spinner.ring_color = Some(ring);
-    let [least, greatest] = SPINNER_ARC;
+    let [min_degrees, max_degrees] = SPINNER_ARC;
     let [grow_ms, shrink_ms, rest_ms] = SPINNER_ARC_TIMES_MS;
     spinner.arc_motion = Some(ArcMotion::new(
-        least,
-        greatest,
+        min_degrees,
+        max_degrees,
         grow_ms,
         shrink_ms,
         rest_ms,
@@ -5308,6 +5344,9 @@ fn menu(
     menu.submenu_offset = Some([-MENU_PANEL_PADDING, 0.0]);
     // `menu.interaction`: gnome.md E35 (measured): GTK's popover menu
     menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
+    // `menu.page_scroll`: gnome-rows.md GN-89.15 (measured): Page Down scrolls a menu of 60 items by
+    // 715, 0.9 of its view of 794
+    menu.page_scroll = Some(0.9);
     menu
 }
 
@@ -5791,7 +5830,7 @@ fn toolbar(
     toolbar.text_button_as_push_button = Some(true);
     // `toolbar.button_focus`: measured/gnome.md 4c; gnome-rows.md GN-83.18 (measured): a header
     // bar's buttons are stops of Tab, and a click focuses them too
-    toolbar.button_focus = Some(ButtonFocus::TabAndClick);
+    toolbar.button_focus = Some(ToolbarButtonFocus::TabAndClick);
     toolbar
 }
 
@@ -5956,11 +5995,11 @@ fn sidebar(
     );
     sidebar.icon_inset = Some(sides.left);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
-    let [least, greatest] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
+    let [min, max] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: SIDEBAR_WIDTH_FRACTION,
-        least,
-        greatest: Some(greatest),
+        min,
+        max: Some(max),
     });
     // `sidebar.interaction`: gnome.md E35 (measured): GTK's list box
     sidebar.interaction = Some(SidebarInteraction::GtkListBox);
@@ -6114,7 +6153,7 @@ fn switch(
             ],
         )
         .build();
-    SwitchWidget::new(
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -6128,7 +6167,38 @@ fn switch(
         state_glyphs,
         // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `switch.on_mark`: gnome-rows.md GN-83.24, GN-84.22 (measured): a line 2 x 12 with round ends,
+    // 12 from the track's start, in the text's colour on the off track
+    switch.on_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(2.0), Some(12.0)]),
+            corners(1.0),
+            PartProp::Margin(Edges::new(0.0, 0.0, 0.0, 12.0)),
+            fill(c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            // `switch.on_mark` on: gnome-rows.md GN-83.24, GN-84.22 (measured): white on the accent
+            [fill(roles.accent.foreground)],
+        )
+        .build();
+    // `switch.off_mark`: gnome-rows.md GN-83.24, GN-84.22 (measured): a ring 10 x 10 of a line 2
+    // wide, 8 from the track's end, in the text's colour on the off track
+    switch.off_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(10.0); 2]),
+            corners(5.0),
+            PartProp::Margin(Edges::new(0.0, 8.0, 0.0, 0.0)),
+            stroke(2.0, c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            // `switch.off_mark` on: gnome-rows.md GN-83.24, GN-84.22 (measured): white on the accent
+            [stroke(2.0, roles.accent.foreground)],
+        )
+        .build();
+    switch
 }
 
 /// The switch's label, `AdwSwitchRow`'s title: the row's text,
@@ -6248,7 +6318,7 @@ fn dialog(
     ] {
         dialog.button.apply(&prop);
     }
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.header_padding = Some(physical_edges(
@@ -6274,8 +6344,9 @@ fn dialog(
     dialog.header_footer_from_outer_edge = Some(true);
     // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): on the last row above the buttons'
     // area, as wide as the dialog, while text lies below; never under the title, which scrolls
-    // away with the text. The shade over the line, 4 high, has no field
+    // away with the text
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.dialog_area_line));
+    dialog.area_line_shade = Some(DIALOG_AREA_LINE_SHADE);
     dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
     dialog
 }
@@ -6409,13 +6480,13 @@ fn combo_box(
         .build();
     combo_box.item_label =
         RuleBuilder::new(self::label(&typography.body, Some(c.window_foreground))).build();
-    // `combo_box.item_check`, `combo_box.item_check_place`: gnome-rows.md GN-83.6 (measured): the
-    // chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the text's
-    // colour
+    // `combo_box.item_check`, `combo_box.item_check_placement`: gnome-rows.md GN-83.6 (measured):
+    // the chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the
+    // text's colour
     combo_box.item_check = RuleBuilder::new(check_icon())
         .base([IconProp::Color(c.window_foreground)])
         .build();
-    combo_box.item_check_place = Some(RowCheckPlace::Trailing);
+    combo_box.item_check_placement = Some(RowCheckPlacement::Trailing);
     combo_box.row_padding = Some(COMBO_BOX_ROW_PADDING);
     combo_box.chevron_shape = Some(arrow_mark(&BUTTON_ARROW_MARK_LINE));
     // `combo_box.placeholder`: gnome-rows.md GN-92.14 (measured): GTK has no placeholder; the one
@@ -6434,9 +6505,9 @@ fn combo_box(
     // keyboard shows it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
     combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
-    // `combo_box.edit_arrow_area`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
-    // the entry, square where the two meet, with a button's corners at its end. At rest both have
-    // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
+    // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button
+    // beside the entry, square where the two meet, with a button's corners at its end. At rest both
+    // have one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
     // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
     // this part, so each is the layer that makes the button's fill over it.
     let text = c.window_foreground;
@@ -6447,16 +6518,40 @@ fn combo_box(
             (button - field) / (1.0 - field),
         ))
     };
-    // `combo_box.edit_arrow_area` corners: gnome-rows.md GN-92.28 (measured): a button's 9
+    // `combo_box.edit_arrow_button` corners: gnome-rows.md GN-92.28 (measured): a button's 9
     let round = layout.corner_radius;
     let (left, right) = match direction {
         Direction::Ltr => (0.0, round),
         Direction::Rtl => (round, 0.0),
     };
-    combo_box.edit_arrow_area = RuleBuilder::new(PartStyle::default())
+    // `combo_box.edit_arrow_button` stroke: gnome-rows.md GN-94.1, GN-93.6 (measured): the entry and
+    // the arrow share one column, in which each one's fill, and under high contrast each one's
+    // line, lies on the other's: over the field's fill, #000006 at 0.08 and white at 0.1, under high
+    // contrast at 0.67 and 0.775. The arrow's fill of its state lies under it too
+    let lines = c.contrast.control_line.into_iter().flat_map(|one| [one; 2]);
+    let through: f32 = lines
+        .chain([BUTTON_ALPHA])
+        .map(|alpha| 1.0 - text.a * alpha)
+        .product();
+    let join = StrokeSide {
+        width: CONTROL_LINE_WIDTH,
+        paint: Paint::Solid(layer_of(text.with_alpha(1.0), 1.0 - through)),
+    };
+    let none = StrokeSide::default;
+    let (at_left, at_right) = match direction {
+        Direction::Ltr => (join, none()),
+        Direction::Rtl => (none(), join),
+    };
+    combo_box.edit_arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
-            PartProp::Stroke(Stroke::None),
+            PartProp::Stroke(Stroke::sides(
+                none(),
+                at_right,
+                none(),
+                at_left,
+                StrokeAlign::Inside,
+            )),
             PartProp::Corners(Corners {
                 radius: CornerRadius::PerCorner {
                     top_left: left,
@@ -6469,7 +6564,7 @@ fn combo_box(
             PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
             PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
-            // `combo_box.edit_arrow_area` transition: gnome-rows.md GN-30, GN-73, GN-92.16
+            // `combo_box.edit_arrow_button` transition: gnome-rows.md GN-30, GN-73, GN-92.16
             // (measured on a push button): a raised button
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])

@@ -202,10 +202,11 @@
 //! presets state none, and the transitions they state; under no motion, and
 //! under Reduce Motion, the dialog's entrance is `DialogEntranceStyle::None`,
 //! and under Reduce Motion the popover comes and goes at its full size. The
-//! direction mirrors the five per-side values the presets state on one side
-//! alone: the pop-up button's padding on the side away from its arrow (the
+//! direction mirrors the six per-side values the presets state on one side
+//! alone: the room at a toolbar's trailing end, the pop-up button's padding
+//! on the side away from its arrow (the
 //! left from left to right, the right from right to left), the margin from
-//! its accent square to its trailing edge ([`arrow_area`]), the margin of
+//! its accent square to its trailing edge ([`arrow_button`]), the margin of
 //! the title bar's buttons towards the end that holds them, the scroll
 //! handle's distance from its view's edge and the lines at the sides of its
 //! groove ([`scrollbar`]); every other
@@ -254,11 +255,13 @@ use std::sync::Arc;
 use crate::IconSet;
 use crate::color::Color;
 use crate::fonts::{is_macos_system_mono_family, is_macos_system_ui_family};
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
-    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign, TitlePlacement,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -285,22 +288,24 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTravel, FocusTrigger, FontSize, FontStyle,
     IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, BusyMotion, ButtonFocus, CalendarWidget, ComboBoxInteraction,
-    GroupBoxWidget, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction, GroupBoxWidget,
+    IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
     RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
+    ToolbarButtonFocus,
 };
+use crate::widgets::{ButtonInteraction, SliderInteraction};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlace, ScrollbarReveal, ScrollbarWidget,
-    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget,
-    SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
-    WidgetOrigin,
+    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlacement, ScrollbarReveal,
+    ScrollbarWidget, SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget,
+    SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
+    TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
@@ -419,6 +424,9 @@ struct SchemeColors {
     list_header_foreground: Color,
     /// The line under the table's header.
     list_header_line: Color,
+    /// The header's row above that line, where the line has two rows of two
+    /// colours; the line is then the lower one alone.
+    list_header_line_above: Option<Color>,
     /// The line between two of the header's sections.
     list_header_separator: Color,
     /// The legacy-style scroller's knob at rest.
@@ -556,8 +564,8 @@ struct SchemeColors {
     /// not stated.
     toolbar_button_edge: Option<FieldEdge>,
     /// The line of a toolbar button that is not checked where the user has
-    /// the shapes of toolbar buttons shown; `None` where the setting changes
-    /// nothing.
+    /// the shapes of toolbar buttons shown, and of one with a title without
+    /// the setting too; `None` where the setting changes nothing.
     toolbar_button_shape: Option<Color>,
     /// A toolbar button's label disabled.
     toolbar_label_disabled: Color,
@@ -1244,6 +1252,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #e5e5e5 both (measured, macos.md E18,
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0xe5e5_e5ff),
     // `window.title.color` in a window that is not key: #979797, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -1751,6 +1760,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #353535 and #3f3f3f (measured, macos.md
     // E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3535_35ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0x3f3f_3fff),
     // `window.title.color` in a window that is not key: #7e7e7e, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2236,6 +2246,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #e5e5e5 both (measured, macos.md E18,
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0xe5e5_e5ff),
     // `window.title.color` in a window that is not key: #a3a3a3, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2704,6 +2715,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // with it off (measured, measured/macos-rows.md MAC-58.52); `list.header_separator.fill`:
     // #3f3f3f, read with it off alone (measured, macos.md E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3838_38ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0x3f3f_3fff),
     // `window.title.color` in a window that is not key: #808080, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2904,6 +2916,10 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // `window.title_bar.stroke`, its lower side: with Reduce Transparency on (measured,
     // measured/macos-rows.md MAC-58.27)
     title_bar_line: srgb8(0x2e2e_2eff),
+    // `list.header` stroke, and its shadow for the row above: two rows, #383838 and #2e2e2e below
+    // it, Reduce Transparency on (measured, measured/macos-rows.md MAC-58.52)
+    list_header_line: srgb8(0x2e2e_2eff),
+    list_header_line_above: Some(srgb8(0x3838_38ff)),
     // `input.field.fill`: #171717f9, Reduce Transparency on (measured, measured/macos-rows.md
     // MAC-58.42), disabled the same (measured, measured/macos-rows.md MAC-57.2)
     input_background: srgb8(0x1717_17f9),
@@ -3029,6 +3045,20 @@ struct CheckSize {
     radio_dot: f32,
 }
 
+/// The bar AppKit draws in an on switch where the user's setting
+/// differentiates without colour, as it was read on the regular size.
+#[derive(Clone, Copy)]
+struct SwitchBar {
+    size: [f32; 2],
+    corner_radius: f32,
+    /// Its distance from the track's start.
+    left: f32,
+    /// Its colour in both schemes.
+    color: u32,
+    /// Whether a disabled switch shows it.
+    when_disabled: bool,
+}
+
 /// One preset's constants that do not change with the scheme: its metrics,
 /// fonts and flags, each as the preset's TOML states it (the light and the
 /// dark variant state the same value); `None` where that preset's TOML
@@ -3056,6 +3086,11 @@ struct Generation {
     corner_radius: f32,
     /// The plain window's corners.
     corner_radius_lg: f32,
+    /// The curve of the corners fitted both as circles and as the continuous
+    /// curve: the push button's and the pop-up button's, the check box's, the
+    /// plain window's, the menu's, the alert's with its buttons' and the
+    /// popover's ([`fitted_corners`]). Every other part's are circles.
+    fitted_curve: CornerCurve,
     border_width: f32,
     border_opacity: f32,
     shadow_enabled: bool,
@@ -3169,7 +3204,7 @@ struct Generation {
     /// the bar.
     title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
-    title_place: TitleAlign,
+    title_align: TitleAlign,
     /// A caption button's diameter.
     caption_button_diameter: f32,
     /// The space between two caption buttons, and before and above the first.
@@ -3188,6 +3223,8 @@ struct Generation {
     /// The indeterminate bar's sliding segment, as a part of the bar; `None`
     /// where the fill grows from one end and shrinks into the other.
     progress_bar_slide: Option<f32>,
+    /// How long the indeterminate bar's fill rests at each end.
+    progress_bar_rest_ms: u32,
     progress_bar_padding_vertical: f32,
     progress_bar_padding_horizontal: f32,
     progress_bar_shadow_enabled: bool,
@@ -3212,6 +3249,8 @@ struct Generation {
     menu_separator_inset: f32,
     /// A submenu's opening after the pointer comes onto its item.
     menu_hover_open_ms: u32,
+    /// A menu's stay after a click on one of its items.
+    menu_linger_ms: u32,
     tab_min_height: f32,
     tab_padding_vertical: f32,
     tab_padding_horizontal: f32,
@@ -3231,6 +3270,8 @@ struct Generation {
     toolbar_item_gap: Option<f32>,
     toolbar_padding_vertical: Option<f32>,
     toolbar_padding_horizontal: Option<f32>,
+    /// The room from the last button to the window's trailing edge.
+    toolbar_padding_end: f32,
     switch_track_width: f32,
     switch_track_height: f32,
     switch_track_radius: f32,
@@ -3239,6 +3280,8 @@ struct Generation {
     /// each other control size where both were read; the large one is the
     /// regular one where it is missing.
     switch_sizes: &'static [(ControlSize, [f32; 2], f32)],
+    /// The bar that tells an on switch without colour.
+    switch_on_mark: SwitchBar,
     /// The way of the switch's knob from one side to the other.
     switch_thumb_transition: Transition,
     /// The switch's track on its way to off and to on.
@@ -3259,6 +3302,15 @@ struct Generation {
     dialog_button_order: DialogButtonOrder,
     /// Where an alert's icon and texts stand.
     dialog_text_align: DialogTextAlign,
+    /// The space before an alert's Cancel in a column of buttons; `None`: the
+    /// others' gap.
+    dialog_button_stack_cancel_gap: Option<f32>,
+    /// A box's title on top of its frame: its distance from the frame's side
+    /// and from the title's line down to the frame; `None` where not read.
+    group_box_title: Option<[f32; 2]>,
+    /// How long the dimming behind a sheet takes to come, linear and without
+    /// a delay.
+    dialog_scrim_ms: u32,
     alert_title_size_pt: f32,
     alert_title_weight: u16,
     /// The alert's informative text.
@@ -3338,6 +3390,10 @@ const MONTEREY: Generation = Generation {
     // `defaults.border.corner_radius_lg`: the plain window's corners, 10 (measured, macos.md 48,
     // measured/macos-rows.md F2W-6.1)
     corner_radius_lg: 10.0,
+    // `button.body.corners`, `checkbox.indicator.corners`, `window.frame.corners`,
+    // `dialog.button.corners`: circles (measured, macos.md 1, 44, 48, measured/macos-rows.md
+    // MAC-43.2, MAC-60.49)
+    fitted_curve: CornerCurve::Circular,
     // `defaults.border.line_width`: one pixel (measured, macos.md 41)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3579,8 +3635,8 @@ const MONTEREY: Generation = Generation {
     // `window.title_bar.stroke`: the line is the first row below the 28 (measured,
     // measured/macos-rows.md F2W-4.4, MAC-60.12)
     title_bar_line_align: StrokeAlign::Outside,
-    // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
-    title_place: TitleAlign::Center,
+    // `window.title_align`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
+    title_align: TitleAlign::Center,
     // `window.caption_button` min_size, margin: circles 12 across and 20 apart, the first 8 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.1)
@@ -3603,10 +3659,12 @@ const MONTEREY: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 2670 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
-    // `progress_bar.busy_motion`: a segment about 40 of the bar's 150 long goes to and fro
-    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1); there it shortens to 6 at each
-    // end, which the model does not say
+    // `progress_bar.indeterminate_motion`: a segment about 40 of the bar's 150 long goes to and fro
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: Some(40.0 / 150.0),
+    // `progress_bar.indeterminate_rest_ms`: 175 (measured, measured/macos-rows.md MAC-49.1): 6
+    // long at each end for about 150 to 200 ms, here the middle
+    progress_bar_rest_ms: 175,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -3651,6 +3709,9 @@ const MONTEREY: Generation = Generation {
     // `timings.menu_hover_open_ms`: 213, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 213,
+    // `timings.menu_linger_ms`: 118 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 118,
     // `tab.min_height`: 22 (measured, macos.md 83)
     tab_min_height: 22.0,
     // `tab.tab.corners`: 5, the selected segment's, the two drawn alike (measured,
@@ -3685,9 +3746,11 @@ const MONTEREY: Generation = Generation {
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
     // the bar centres its items in its stated height (macos.md 86)
     toolbar_padding_vertical: Some(0.0),
-    // `toolbar.border.padding.left`, `toolbar.border.padding.right`: platform-facts.md (§2.13):
-    // NSToolbar 8 (measured); 0
+    // `toolbar.border.padding.left`: platform-facts.md (§2.13): NSToolbar 8 (measured); 0
     toolbar_padding_horizontal: Some(8.0),
+    // `toolbar.bar.padding.right`: the last button's body ends 12 before the window does (measured,
+    // measured/macos-rows.md MAC-60.60)
+    toolbar_padding_end: 12.0,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 38 x 22 (probe)
     switch_track_width: 38.0,
     // `switch.track_height`: NSSwitch intrinsicContentSize 38 x 22 (probe; macos.md 87)
@@ -3703,6 +3766,16 @@ const MONTEREY: Generation = Generation {
         (ControlSize::Mini, [26.0, 15.0], 13.0),
         (ControlSize::Small, [32.0, 18.0], 16.0),
     ],
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2 (measured): 1 x 6 at x 12 of the switch's
+    // frame of 42, which reaches 2 beyond the track of 38 at each side, so 10 from the track's
+    // start; none on a disabled switch
+    switch_on_mark: SwitchBar {
+        size: [1.0, 6.0],
+        corner_radius: 0.0,
+        left: 10.0,
+        color: 0xffff_ffff,
+        when_disabled: false,
+    },
     // `switch.thumb.transition`, without a delay (measured, measured/macos-rows.md MAC-60.39)
     switch_thumb_transition: Transition {
         duration_ms: 311,
@@ -3740,6 +3813,14 @@ const MONTEREY: Generation = Generation {
     // `dialog.text_align`: centred in every alert (measured, macos.md E13,
     // measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::Center,
+    // `dialog.button_stack_cancel_gap`: 16 (measured, measured/macos-rows.md F2D-2.4)
+    dialog_button_stack_cancel_gap: Some(16.0),
+    // `group_box.title_padding`: derived from the ink's place (measured/macos-rows.md MAC-CTL-13.1):
+    // 13 from the body's left edge, and the title's line, 14 high, from the box's top, 278, to the
+    // body, 292, so 0 between the two
+    group_box_title: Some([13.0, 0.0]),
+    // `dialog.scrim_transition`: linear in 241 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 241,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
     alert_title_size_pt: 13.0,
     // `dialog.title_font.weight`: 700 (measured, macos.md 93, measured/macos-rows.md F2D-3.1)
@@ -3770,7 +3851,7 @@ const MONTEREY: Generation = Generation {
     ],
     combo_chevron_round: false,
     combo_chevron_stroke: 1.48,
-    // `combo_box.arrow_area`: the accent square, 16 with corners of 4, in the other control sizes
+    // `combo_box.arrow_button`: the accent square, 16 with corners of 4, in the other control sizes
     // 9, 12 and 24 with corners of 2, 3 and 5; the chevron's stroke there 1 and 1.1, the large
     // one's chevron not the regular one's shape (measured, macos.md 112,
     // measured/macos-rows.md MAC-RDS-1.3)
@@ -3863,11 +3944,18 @@ const TAHOE: Generation = Generation {
     // `defaults.mono_font.weight`: weight trait 0, regular (the same read; macos.md 52)
     mono_weight: 400,
     // `defaults.border.corner_radius`: platform-facts.md (§2.1.6): 6, the push button's and
-    // pop-up's (WebKit's vector drawing; macos.md 44)
+    // pop-up's (WebKit's vector drawing; macos.md 44; fits.md C2)
     corner_radius: 6.0,
     // `defaults.border.corner_radius_lg`: the plain window's corners, 16 (fitted to the capture,
     // fits.md C4)
     corner_radius_lg: 16.0,
+    // `button.body.corners`, `combo_box.field.corners`, `checkbox.indicator.corners`,
+    // `window.frame.corners`, `menu.panel.corners`, `dialog.panel.corners`,
+    // `popover.panel.corners`: the continuous curve, which fits each of them better than a circle
+    // (fits.md C1, C2, C4, C5, C6, C7). macOS 27's are the same shapes: the window's contour line
+    // by line (measured/macos-rows.md MAC-58.24), the others' within their fits (there, "What
+    // stayed the same")
+    fitted_curve: CornerCurve::Continuous,
     // `defaults.border.line_width`: one pixel (measured, macos.md 42)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3961,7 +4049,7 @@ const TAHOE: Generation = Generation {
     checked_shadow_unfitted: false,
     // `checkbox.indicator_width`: platform-facts.md (§2.5): imageRectForBounds 16 x 16 (probe)
     checkbox_indicator_width: 16.0,
-    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2)
+    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2, fits.md C2)
     checkbox_corner_radius: 5.5,
     // `checkbox.label_gap`: platform-facts.md (§2.5): the title rect starts 6 after the image rect
     // (probe)
@@ -4099,9 +4187,9 @@ const TAHOE: Generation = Generation {
     // `window.title_bar.stroke`: the line is the bar's last row (measured,
     // measured/macos-rows.md MAC-58.26, MAC-60.12)
     title_bar_line_align: StrokeAlign::Inside,
-    // `window.title_place`: after the three buttons (measured, macos.md E14,
+    // `window.title_align`: after the three buttons (measured, macos.md E14,
     // measured/macos-rows.md F2W-3.2)
-    title_place: TitleAlign::Start,
+    title_align: TitleAlign::Start,
     // `window.caption_button` min_size, margin: circles 14 across and 23 apart, the first 9 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.2)
@@ -4126,9 +4214,12 @@ const TAHOE: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 1900 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 1900,
-    // `progress_bar.busy_motion`: the fill grows from one end and shrinks into the other (measured,
-    // macos.md E50, measured/macos-rows.md MAC-49.1)
+    // `progress_bar.indeterminate_motion`: the fill grows from one end and shrinks into the other
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: None,
+    // `progress_bar.indeterminate_rest_ms`: 122 (measured, measured/macos-rows.md MAC-49.1): a dot
+    // of 4 at each end for about 95 to 150 ms, here the middle
+    progress_bar_rest_ms: 122,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -4153,7 +4244,8 @@ const TAHOE: Generation = Generation {
     menu_icon_text_gap: 4.0,
     // `menu.icon_size`: 14 (measured, macos.md E22, measured/macos-rows.md MAC-46.1)
     menu_icon_size: 14.0,
-    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3)
+    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3;
+    // fits.md C6)
     menu_corner_radius: 12.0,
     // `menu.item.corners`: 7 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-3.1)
     menu_item_radius: 7.0,
@@ -4174,6 +4266,9 @@ const TAHOE: Generation = Generation {
     // `timings.menu_hover_open_ms`: 221, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 221,
+    // `timings.menu_linger_ms`: 116 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 116,
     // `tab.min_height`: 24 (measured, macos.md 83)
     tab_min_height: 24.0,
     // `tab.tab.corners`: 6, the selected segment's, the two drawn alike (measured,
@@ -4208,6 +4303,8 @@ const TAHOE: Generation = Generation {
     toolbar_item_gap: Some(16.0),
     toolbar_padding_vertical: None,
     toolbar_padding_horizontal: None,
+    // `toolbar.bar.padding.right`: 8, on macOS 27 too (measured, measured/macos-rows.md MAC-60.60)
+    toolbar_padding_end: 8.0,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 54 x 24 (probe)
     switch_track_width: 54.0,
     // `switch.track_height`: NSSwitch intrinsicContentSize 54 x 24 (probe; macos.md 87)
@@ -4221,6 +4318,15 @@ const TAHOE: Generation = Generation {
     // `switch.track` in the other control sizes: 36 x 16, 44 x 20 and 64 x 28 (macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.9), not stated, as their knobs were not read
     switch_sizes: &[],
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2, MAC-56.3 (measured): 2 x 8 with soft ends,
+    // at x 11 of the switch's frame, which is the track; on a disabled switch too
+    switch_on_mark: SwitchBar {
+        size: [2.0, 8.0],
+        corner_radius: 1.0,
+        left: 11.0,
+        color: 0xfcfc_fcff,
+        when_disabled: true,
+    },
     // `switch.thumb.transition`: a spring without a delay that passes its rest and is set on it in
     // one frame, 278 to 294 ms after it began (measured, measured/macos-rows.md MAC-60.40)
     switch_thumb_transition: Transition {
@@ -4247,9 +4353,11 @@ const TAHOE: Generation = Generation {
             timing: DEFAULT_CURVE,
         },
     ],
-    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8)
+    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8;
+    // fits.md C5)
     dialog_corner_radius: 26.0,
-    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9)
+    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9;
+    // fits.md C7)
     popover_corner_radius: 21.0,
     // `popover.arrow.min_size`: base 24 along one edge and 25 along the other, depth 10 (measured,
     // measured/macos.md A30, measured/macos-rows.md MAC-18.10)
@@ -4265,6 +4373,15 @@ const TAHOE: Generation = Generation {
     // `dialog.text_align`: leading with an informative text, centred with the message alone
     // (measured, macos.md E13, measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::StartWithBody,
+    // `dialog.button_stack_cancel_gap`: Cancel 6 after the others, as they are among themselves
+    // (measured, measured/macos-rows.md F2D-2.4)
+    dialog_button_stack_cancel_gap: None,
+    // `group_box.title_padding`: derived from the ink's place (measured/macos-rows.md MAC-CTL-13.2):
+    // 11 from the body's left edge; the ink 4 lower than macOS 15's (MAC-CTL-13.1) and the body 2,
+    // so the title's line reaches 2 over the body, -2
+    group_box_title: Some([11.0, -2.0]),
+    // `dialog.scrim_transition`: linear in 271 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 271,
     // `dialog.title_font` size and weight: 13 at 700 (measured, macos.md 93, measured/macos-rows.md
     // F2D-3.1)
     alert_title_size_pt: 13.0,
@@ -4350,8 +4467,8 @@ const GOLDEN_GATE: Generation = Generation {
     light_increased: contrast::GOLDEN_GATE_LIGHT,
     dark_increased: contrast::GOLDEN_GATE_DARK,
     accents: accents::golden_gate,
-    // `list.header` stroke: two rows, in light both #e5e5e5, in dark #383838 and #2e2e2e, of which
-    // the line has the first (measured, measured/macos-rows.md MAC-58.52)
+    // `list.header` stroke: two rows, in light both #e5e5e5 (measured, measured/macos-rows.md
+    // MAC-58.52); in dark each has its colour, `SchemeColors::list_header_line_above`
     list_header_line_width: 2.0,
     // `list.selects_at_press`, `sidebar.selects_at_press`: a held row is drawn as at rest and is
     // selected after the click (measured, measured/macos-rows.md MAC-57.22)
@@ -4366,9 +4483,17 @@ const GOLDEN_GATE: Generation = Generation {
     // and every label 12 further in (measured, measured/macos-rows.md MAC-58.20); the mark is
     // macOS 26's (MAC-58.49), so its square begins 3 before the ink, at 5
     menu_check_column: [5.0, 12.0],
-    // `dialog.text_align`: centred with the message alone and with a short informative text
-    // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
-    dialog_text_align: DialogTextAlign::Center,
+    // `dialog.text_align`: centred with the message alone and with an informative text of one
+    // line, leading with one of 12 and with an accessory field or the suppression box (measured,
+    // measured/macos-rows.md MAC-58.8); what lies between 1 and 12 was not read
+    dialog_text_align: DialogTextAlign::StartWithContent { body_lines: 12 },
+    // `group_box.title_padding`: no platform source: the title of macOS 27's box was not read
+    group_box_title: None,
+    // `dialog.scrim_transition`: linear in 251 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 251,
+    // `timings.menu_linger_ms`: 125 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 125,
     // `tab.tab.padding`, left and right: 14, as three tabs are 172 wide where macOS 26's, each
     // padded 12, are 160 (measured, measured/macos-rows.md MAC-57.8)
     tab_padding_horizontal: 14.0,
@@ -4500,6 +4625,13 @@ const RING_COMES: Transition = Transition {
     timing: Timing::CubicBezier(0.42, 0.0, 1.0, 1.0),
 };
 
+/// How far outside its place the focus ring begins as it comes: a broad wash
+/// that shrinks onto the control, its inner edge at the control throughout.
+// `focus_ring.travel`: measured/macos-rows.md MAC-60.41, MAC-16.2 (measured), worked out: the outer
+// edge lies 15.2 (1 − alpha)^2.69 out, and 10.7 (1 − alpha) is the straight way nearest to it at the
+// two states the system draws before the last, alpha 0.11 and 0.55; the inner edge stays at the bezel
+const RING_TRAVEL: FocusTravel = FocusTravel::new(10.7, 0.0);
+
 /// A menu and the pop-up button's list as they close, Reduce Motion on or off
 /// (measured, measured/macos-rows.md MAC-60.32).
 const MENU_CLOSES: Transition = Transition {
@@ -4614,6 +4746,11 @@ const LIST_PADDING_VERTICAL: f32 = 4.0;
 /// (measured, measured/macos-rows.md MAC-60.8).
 const LIST_HEADER_FONT_PT: f32 = 11.0;
 
+/// One of the two rows of the line under a table's header, where the two have
+/// a colour each: 1 high (measured, measured/macos-rows.md MAC-58.52,
+/// MAC-57.31).
+const LIST_HEADER_LINE_ROW: f32 = 1.0;
+
 /// The line between two sections of a table's header: 1 wide, 16 high, 6
 /// below the header's top (macos.md E18; MAC-CTL-11.1).
 const LIST_HEADER_LINE_WIDTH: f32 = 1.0;
@@ -4715,6 +4852,11 @@ const TAG_RADIUS: f32 = 4.0;
 /// 16 (derived, measured/macos.md A17; MAC-CTL-7.1).
 const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 const BREADCRUMB_HEIGHT: f32 = 22.0;
+
+/// The size of a box's title, where it stands on top of the frame.
+// `group_box.title.size`: derived: the line of 14 that an 11 pt font has (measured/macos-rows.md
+// MAC-60.6) is what lies between the box's top and its body (MAC-CTL-13.1)
+const GROUP_BOX_TITLE_SIZE_PT: f32 = 11.0;
 
 /// The room a titled box leaves round its content.
 const GROUP_BOX_PADDING: f32 = 5.0;
@@ -4884,7 +5026,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     let mut menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
     menu.exit_transition = Some(transition(MENU_CLOSES, motion));
     let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);
-    combo_box.arrow_area = arrow_area(g, &paints, ctx.direction);
+    combo_box.arrow_button = arrow_button(g, &paints, ctx.direction);
     // Under Reduce Motion a sheet comes and goes in one frame (measured, macos.md E49,
     // measured/macos-rows.md MAC-28.1, RUNA-2.3) and a popover no longer zooms from its arrow
     // (MAC-60.34). The menu's closing and the switch run on (MAC-60.32, MAC-60.39, MAC-60.40).
@@ -4922,6 +5064,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             drag_threshold_px: Some(DRAG_THRESHOLD),
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
             menu_hover_open_ms: Some(g.menu_hover_open_ms),
+            menu_linger_ms: Some(g.menu_linger_ms),
             key_repeat_delay_ms: Some(KEY_REPEAT_DELAY_MS),
             // A press held for 10 s still clicks at its release (measured, macos.md E16,
             // measured/macos-rows.md F2I-6.1).
@@ -4944,7 +5087,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         elevations: Arc::from([]),
         marks: marks(g),
         unstated,
-        button: button(c, g, &paints, &colors, &typography, &layout),
+        button: button(c, g, &paints, &colors, &typography, &layout, system),
         checkbox: checkbox(c, g, &paints, &colors, &typography, &layout, motion),
         radio: radio(c, g, &paints, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(
@@ -4995,7 +5138,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu_bar: menu_bar(c),
         tab: tab(c, g, &paints, &colors, &typography),
         sidebar: sidebar(c, g, &colors, &typography),
-        toolbar: toolbar(c, g, &paints, &typography, system),
+        toolbar: toolbar(c, g, &paints, &typography, system, ctx.direction),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography, popover_scale, popover_motion),
         switch: switch(
@@ -5011,7 +5154,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout, motion),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography),
-        group_box: group_box(c, g, &colors),
+        group_box: group_box(c, g, &colors, &typography, units),
         // AppKit has no message bar and no badge of its own (macos.md E32, E33).
         message: MessageWidget::unstated(WidgetOrigin::Native),
         tag: tag(c, &typography),
@@ -5155,6 +5298,7 @@ fn lay_border_over(c: &mut SchemeColors, border: Color) {
     }
     c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(border));
     c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(border));
+    c.toolbar_button_shape = c.toolbar_button_shape.map(|_| border);
 }
 
 /// Gives the line outside the menu, the popover and the alert its black under
@@ -5176,8 +5320,8 @@ fn lay_outer_lines_over(c: &mut SchemeColors) {
 /// Gives a toolbar button that is not checked the line it has while the user
 /// has the shapes of toolbar buttons shown, where the setting brings one
 /// ([`SchemeColors::toolbar_button_shape`]): the outline a button with a title
-/// has without the setting too, which no field tells from a button with an
-/// icon alone (measured/macos-rows.md MAC-54.2).
+/// has without the setting too, `toolbar.text_button_stroke`
+/// (measured/macos-rows.md MAC-54.2).
 fn show_button_shapes(c: &mut SchemeColors) {
     if let Some(color) = c.toolbar_button_shape {
         c.toolbar_button_edge = Some(FieldEdge::all(color));
@@ -5832,7 +5976,7 @@ fn typography(
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)
-        mnemonic_underline: Some(MnemonicUnderline::Off),
+        mnemonic_underline: Some(MnemonicUnderline::NoMnemonics),
         font_dpi: units.dpi,
         font_whole_pixels: None,
         text_metrics: None,
@@ -5900,6 +6044,15 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
     PartProp::Corners(Corners::uniform(layout.corner_radius))
 }
 
+/// Corners of `radius` in the curve fitted to the part's own
+/// ([`Generation::fitted_curve`]).
+fn fitted_corners(g: &Generation, radius: f32) -> PartProp {
+    PartProp::Corners(Corners {
+        radius: CornerRadius::Uniform(radius),
+        curve: g.fitted_curve,
+    })
+}
+
 /// No shadow where the TOML states `shadow_enabled = false`; nothing where
 /// it states `true`, as 0.7.2 gives a shadow no geometry (spec §5, notes to
 /// the table).
@@ -5948,12 +6101,13 @@ fn control_ring(g: &Generation, roles: &ColorRoles, motion: Motion) -> FocusIndi
     timed(ring, motion)
 }
 
-/// `ring` as AppKit brings it and takes it away: over [`RING_COMES`], and
-/// gone in one frame, Reduce Motion on or off (measured,
+/// `ring` as AppKit brings it and takes it away: over [`RING_COMES`] from
+/// [`RING_TRAVEL`] outside, and gone in one frame, Reduce Motion on or off (measured,
 /// measured/macos-rows.md MAC-16.1, MAC-16.3, RUNA-3.1, RUNA-3.4, MAC-60.41).
 fn timed(mut ring: FocusIndicator, motion: Motion) -> FocusIndicator {
     ring.transition = Some(transition(RING_COMES, motion));
     ring.exit_transition = Some(AT_ONCE);
+    ring.travel = Some(RING_TRAVEL);
     ring
 }
 
@@ -6003,6 +6157,7 @@ fn button(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    system: Option<&SystemOverrides>,
 ) -> ButtonWidget {
     let variant = |variant: ButtonVariant, state: WidgetState| {
         RuleSelector::on(state).matcher(ButtonMatcher {
@@ -6055,7 +6210,7 @@ fn button(
         fill(c.button_background),
         stroke.clone(),
         // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::Padding(Edges::new(
             g.button_padding_top,
             g.button_padding_horizontal,
@@ -6094,7 +6249,7 @@ fn button(
             body.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([Some(g.button_min_width), Some(height)])]),
             )
@@ -6262,7 +6417,7 @@ fn button(
             c.button_checked_disabled_foreground.map(TextProp::Color),
         )
         .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -6270,7 +6425,19 @@ fn button(
         g.button_icon_text_gap,
         // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.interaction`, `button.takes_tab`: no press gives the focus, and Tab gives it with Full
+    // Keyboard Access on alone (measured, measured/macos-rows.md F2F-1.1, F2F-1.2, F2F-2.1)
+    button.interaction = Some(ButtonInteraction::NsButton);
+    button.takes_tab = Some(full_keyboard_access(system));
+    button
+}
+
+/// Whether the system has Full Keyboard Access on: Tab then goes to every
+/// control, else to text fields and lists alone (measured,
+/// measured/macos-rows.md F2F-1.1, F2F-1.2). Not read, it counts as off.
+fn full_keyboard_access(system: Option<&SystemOverrides>) -> bool {
+    system.and_then(|s| s.full_keyboard_access) == Some(true)
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
@@ -6460,7 +6627,7 @@ fn checkbox(
         disabled: c.checkbox_disabled_border,
     };
     let indicator = indicator(c, g, paints, layout, edges).base([
-        PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
+        fitted_corners(g, g.checkbox_corner_radius),
         // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
         part_ring(g, roles, motion),
     ]);
@@ -6471,7 +6638,7 @@ fn checkbox(
         .fold(indicator, |rules, (size, radius)| {
             rules.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
-                [PartProp::Corners(Corners::uniform(radius))],
+                [fitted_corners(g, radius)],
             )
         })
         .build();
@@ -6714,12 +6881,24 @@ fn list(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
+    let header_line_width = match c.list_header_line_above {
+        Some(_) => LIST_HEADER_LINE_ROW,
+        None => g.list_header_line_width,
+    };
     let header = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.list_header_background),
-            bottom_line(g.list_header_line_width, c.list_header_line),
+            bottom_line(header_line_width, c.list_header_line),
             PartProp::MinSize([None, Some(g.list_header_height)]),
         ])
+        .base(c.list_header_line_above.map(|color| {
+            PartProp::Shadows(Some(Arc::from([ShadowLayer {
+                offset_y: -LIST_HEADER_LINE_ROW,
+                color,
+                inset: true,
+                ..ShadowLayer::default()
+            }])))
+        }))
         .build();
     // `list.header_label`, size: 11, where the rows' labels are 13 (measured,
     // measured/macos-rows.md MAC-60.8)
@@ -6766,6 +6945,9 @@ fn list(
     // until it is asked (measured, measured/macos.md A12, measured/macos-rows.md MAC-34.2)
     list.grid_shown = Some(false);
     list.alternate_rows = Some(false);
+    // `list.striped_highlight_fills_row`: with stripes and the grid's lines the selected row is
+    // square from the table's own edge (measured, measured/macos-rows.md MAC-60.58)
+    list.striped_highlight_fills_row = Some(true);
     // `list.interaction`, `list.takes_focus_at_press`: NSTableView's keys and presses; a click
     // makes the table the first responder and selects the row (measured,
     // measured/macos-rows.md F2I-3.1, F2F-2.3)
@@ -7050,7 +7232,7 @@ fn window(
         fill(c.background),
         shadows(Some(shadow)),
         // `window.border.corner_radius`: platform-facts.md (§2.2, §2.1.6)
-        PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
+        fitted_corners(g, layout.corner_radius_lg),
     ]
     .into_iter()
     .chain(rim.stroke())
@@ -7142,7 +7324,7 @@ fn window(
         caption_button.build(),
         RuleBuilder::new(IconStyle::default()).build(),
     );
-    window.title_place = Some(g.title_place);
+    window.title_align = Some(g.title_align);
     window
 }
 
@@ -7464,7 +7646,7 @@ fn slider(
             [PartProp::MinSize([None, Some(SLIDER_TICK_WIDTH)])],
         )
         .build();
-    SliderWidget::new(
+    let mut slider = SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
@@ -7473,7 +7655,11 @@ fn slider(
         g.slider_tick_length,
         // `slider.disabled_opacity`: platform-facts.md (§2.9, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `slider.interaction`: NSSlider's keys, and no focus by a press (measured,
+    // measured/macos-rows.md F2I-9.1, MAC-48.2, F2F-2.1)
+    slider.interaction = Some(SliderInteraction::NsSlider);
+    slider
 }
 
 /// The progress bar: a groove of an exact height in its measured fill, with
@@ -7522,12 +7708,13 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
         progress,
         Some(g.progress_bar_period_ms),
     );
-    bar.busy_motion = Some(
+    bar.indeterminate_motion = Some(
         g.progress_bar_slide
-            .map_or(BusyMotion::GrowShrink, |length| BusyMotion::Slide {
-                length,
+            .map_or(IndeterminateMotion::GrowShrink, |length| {
+                IndeterminateMotion::Slide { length }
             }),
     );
+    bar.indeterminate_rest_ms = Some(g.progress_bar_rest_ms);
     bar.indeterminate_ignores_motion = Some(true);
     bar
 }
@@ -7624,7 +7811,7 @@ fn menu(
         .base([
             fill(c.menu_background),
             shadows(Some(c.menu_shadow)),
-            PartProp::Corners(Corners::uniform(g.menu_corner_radius)),
+            fitted_corners(g, g.menu_corner_radius),
             PartProp::Padding(Edges::symmetric(MENU_PANEL_PADDING, 0.0)),
         ])
         .base(c.menu_rim.stroke())
@@ -8022,8 +8209,8 @@ fn sidebar(
     // greatest width (measured, measured/macos-rows.md MAC-RDS-5.3)
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: 0.15,
-        least: 140.0,
-        greatest: None,
+        min: 140.0,
+        max: None,
     });
     // `sidebar.interaction`: the source list's keys and presses (measured,
     // measured/macos-rows.md F2I-3.1)
@@ -8061,7 +8248,12 @@ fn toolbar(
     paints: &AccentPaints,
     typography: &Typography,
     system: Option<&SystemOverrides>,
+    direction: Direction,
 ) -> ToolbarWidget {
+    let trailing = match direction {
+        Direction::Ltr => EdgeFlags::RIGHT,
+        Direction::Rtl => EdgeFlags::LEFT,
+    };
     let bar = RuleBuilder::new(PartStyle::default())
         // `toolbar.bar` stroke and corners unstated: platform-facts.md (§2.13) `border.color`,
         // `border.line_width`, `border.corner_radius` ❓: the bar's lower edge is the title bar's
@@ -8073,7 +8265,10 @@ fn toolbar(
             g.toolbar_padding_vertical,
             g.toolbar_padding_horizontal,
         ))
-        .base([PartProp::MinSize([None, Some(TOOLBAR_BAR_HEIGHT)])])
+        .base([
+            PartProp::PaddingSides(Edges::all(g.toolbar_padding_end), trailing),
+            PartProp::MinSize([None, Some(TOOLBAR_BAR_HEIGHT)]),
+        ])
         .build();
     let checked = |state: WidgetState| RuleSelector::on(WidgetState::CHECKED | state);
     // The icon at rest and hovered its measured colours (M2.FS4c13), pressed where the generation
@@ -8159,6 +8354,17 @@ fn toolbar(
     let rest_fill = c
         .toolbar_button_rest
         .map_or(PartProp::Fill(Paint::None), fill);
+    // `toolbar.text_button_stroke`: 1 wide inside, #dfdfdf and #414141 (measured,
+    // measured/macos-rows.md MAC-54.2)
+    let titled = c
+        .toolbar_button_shape
+        .map(|line| Stroke::uniform(1.0, line));
+    // `toolbar.button(HOVER)`, `(PRESSED)` stroke: the whole body filled, a title or none
+    // (measured, measured/macos-rows.md MAC-17.2): no line of the titled button's there
+    let filled = titled
+        .as_ref()
+        .filter(|_| c.toolbar_button_edge.is_none())
+        .map(|_| PartProp::Stroke(Stroke::None));
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(g.toolbar_button_corners),
@@ -8172,11 +8378,11 @@ fn toolbar(
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.toolbar_button_hover)],
+            std::iter::once(fill(c.toolbar_button_hover)).chain(filled.clone()),
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [fill(c.toolbar_button_pressed)],
+            std::iter::once(fill(c.toolbar_button_pressed)).chain(filled),
         )
         .rule(
             checked(WidgetState::NONE),
@@ -8208,13 +8414,13 @@ fn toolbar(
         g.toolbar_item_gap,
     );
     toolbar.image_button_width = g.toolbar_image_button_width;
+    toolbar.text_button_stroke = titled;
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
-    let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
-    toolbar.button_focus = Some(if full_keyboard_access {
-        ButtonFocus::Tab
+    toolbar.button_focus = Some(if full_keyboard_access(system) {
+        ToolbarButtonFocus::Tab
     } else {
-        ButtonFocus::Never
+        ToolbarButtonFocus::Never
     });
     toolbar
 }
@@ -8257,7 +8463,7 @@ fn popover(
         // `popover.background_color`: platform-facts.md (§2.16)
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
-        PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
+        fitted_corners(g, g.popover_corner_radius),
         // `popover.panel.padding`: none, the content fills the panel (measured,
         // measured/macos-rows.md MAC-60.18)
         PartProp::Padding(Edges::all(0.0)),
@@ -8480,7 +8686,9 @@ fn switch(
             WidgetState::CHECKED | WidgetState::DISABLED,
         ],
     );
-    SwitchWidget::new(
+    let bar = g.switch_on_mark;
+    let shown = RuleSelector::on(WidgetState::CHECKED);
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -8493,7 +8701,25 @@ fn switch(
         Some(state_glyphs),
         // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2, MAC-56.3 (measured). The ring of the switch
+    // that is off is not stated: the width of its line was not read (MAC-53.3).
+    switch.on_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize(bar.size.map(Some)),
+            PartProp::Corners(Corners::uniform(bar.corner_radius)),
+            PartProp::Margin(Edges::new(0.0, 0.0, 0.0, bar.left)),
+        ])
+        .rule(
+            if bar.when_disabled {
+                shown
+            } else {
+                shown.except(WidgetState::DISABLED)
+            },
+            [fill(srgb8(bar.color))],
+        )
+        .build();
+    switch
 }
 
 /// The alert: its panel in the dialog's background where a palette states
@@ -8521,7 +8747,7 @@ fn dialog(
         // `dialog.background_color`: platform-facts.md (§2.22)
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
         shadows(Some(c.dialog_shadow.unwrap_or(c.window_shadow))),
-        PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
+        fitted_corners(g, g.dialog_corner_radius),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         // none below: the footer's own padding is the whole room from the last text to the buttons
         PartProp::Padding(Edges::new(
@@ -8567,13 +8793,22 @@ fn dialog(
     dialog.entrance_transition = Some(transition(DIALOG_COMES, motion));
     dialog.entrance_fade_transition = Some(transition(DIALOG_FADES_IN, motion));
     dialog.exit_transition = Some(transition(DIALOG_GOES, motion));
+    dialog.scrim_transition = Some(transition(
+        Transition {
+            duration_ms: g.dialog_scrim_ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+        motion,
+    ));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
-    dialog.button_row_most = Some(DIALOG_BUTTONS_IN_A_ROW);
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
+    dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
+    dialog.button_stack_cancel_gap = g.dialog_button_stack_cancel_gap;
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
-    // large push button, on 26 a capsule (MAC-RDS-2.1)
+    // large push button, on 26 a capsule (MAC-RDS-2.1) in that button's curve (fits.md C2)
     for (_, height, radius) in g
         .button_sizes
         .into_iter()
@@ -8583,9 +8818,7 @@ fn dialog(
             .button
             .apply(&PartProp::MinSize([None, Some(height)]));
         if let Some(radius) = g.dialog_button_radius.or(radius) {
-            dialog
-                .button
-                .apply(&PartProp::Corners(Corners::uniform(radius)));
+            dialog.button.apply(&fitted_corners(g, radius));
         }
     }
     dialog.text_align = Some(g.dialog_text_align);
@@ -8645,7 +8878,7 @@ fn combo_box(
         fill(c.combo_background),
         stroke.clone(),
         // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::PaddingSides(
             physical_edges(
                 Edges::new(
@@ -8671,7 +8904,7 @@ fn combo_box(
             field.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([None, Some(height)])]),
             )
@@ -8710,7 +8943,7 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    // On the accent square ([`arrow_area`]) as the check mark ([`on_accent`]); without one in
+    // On the accent square ([`arrow_button`]) as the check mark ([`on_accent`]); without one in
     // the label's colour: over the button's fill it gives the #000000db and #ffffffdb read under
     // every accent (fits-accents.md, 2.2; macos-run-e-accents.toml, `popup_arrow_cell`). Disabled,
     // in the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1; macOS 26:
@@ -8762,7 +8995,7 @@ fn combo_box(
     // (MENUS-5.2)
     combo.item_check = menu.check.clone();
     let [inset, room] = g.menu_check_column;
-    combo.item_check_place = Some(RowCheckPlace::Leading { inset, room });
+    combo.item_check_placement = Some(RowCheckPlacement::Leading { inset, room });
     // A row's icon is a menu item's, as the list is a menu.
     combo.item_icon = menu.icon.clone();
     combo.item_icon_text_gap = Some(g.menu_icon_text_gap);
@@ -8781,7 +9014,7 @@ fn combo_box(
 /// ([`AccentPaints::arrow_square`]), where the generation draws one, at the
 /// trailing end, in each control size; disabled, none (measured, macos.md
 /// 112, measured/macos-rows.md MAC-CTL-3.1).
-fn arrow_area(
+fn arrow_button(
     g: &Generation,
     paints: &AccentPaints,
     direction: Direction,
@@ -9044,11 +9277,31 @@ fn box_frame(
 }
 
 /// The titled box: the box's frame (measured, macos.md 109;
-/// measured/macos-rows.md MAC-CTL-13.1). Its title stands above the frame, 13
-/// in from its leading side, which the model's distances, inside the frame's
-/// line, do not say: none is stated, nor the title's font, read as ink alone.
-fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWidget {
-    GroupBoxWidget::new(
+/// measured/macos-rows.md MAC-CTL-13.1). Its title stands on top of the frame
+/// at its leading side ([`Generation::group_box_title`]). Of the title's font
+/// the size alone is stated, by its line's height: it was read as ink alone.
+fn group_box(
+    c: &SchemeColors,
+    g: &Generation,
+    roles: &ColorRoles,
+    typography: &Typography,
+    units: FontUnits,
+) -> GroupBoxWidget {
+    let mut title = TextStyle::default();
+    if g.group_box_title.is_some() {
+        let sized = resized(
+            label(&typography.body, None),
+            Some(FontSize::Pt(GROUP_BOX_TITLE_SIZE_PT)),
+            typography.body.weight,
+            units,
+        );
+        title.size_px = sized.size_px;
+        title.defined_size = sized.defined_size;
+        title.centre_baseline = sized.centre_baseline;
+        title.line_gap = sized.line_gap;
+        title.stated = TextStated::SIZE_PX;
+    }
+    let mut group_box = GroupBoxWidget::new(
         WidgetOrigin::Native,
         // `group_box.container.padding`: 5, `NSBox.contentViewMargins` "By default, these are both
         // 5.0" (documented, macos.md 96)
@@ -9056,12 +9309,20 @@ fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWi
             .base([PartProp::Padding(Edges::all(GROUP_BOX_PADDING))])
             .build(),
         // `group_box.title.color`: labelColor (measured, measured/macos-rows.md MAC-60.23)
-        RuleBuilder::new(TextStyle::default())
+        RuleBuilder::new(title)
             .base(roles.window.foreground.map(TextProp::Color))
             .build(),
-        None,
-        None,
-    )
+        // `group_box.title_align`: on the left (measured, measured/macos-rows.md MAC-CTL-13.1,
+        // MAC-CTL-13.2)
+        g.group_box_title.map(|_| TitleAlign::Start),
+        // the same distance at the other side, where the title begins from right to left
+        g.group_box_title
+            .map(|[side, below]| Edges::new(0.0, side, below, side)),
+    );
+    // `group_box.title_placement`: the body begins under the title (measured,
+    // measured/macos-rows.md MAC-CTL-13.1, MAC-CTL-13.2)
+    group_box.title_placement = g.group_box_title.map(|_| TitlePlacement::Above);
+    group_box
 }
 
 /// The token of a token field (measured, measured/macos.md A17;

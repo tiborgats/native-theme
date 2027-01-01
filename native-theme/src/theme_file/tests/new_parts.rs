@@ -14,11 +14,12 @@ use crate::patch::{
     SplitterRule, TabRule, TimingsPatch, ToolbarPatch, TooltipPatch, WindowPatch,
 };
 use crate::query::CalendarDay;
-use crate::style::{PartStyle, TextStated};
+use crate::style::{FocusTravel, PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, CaretTyping, ProgressLabelLayout,
-    ResolvedTheme, RowCheckPlace, ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons,
+    ArcMotion, ArcTurns, CaretTyping, IndeterminateMotion, IndeterminateSegment,
+    ProgressLabelLayout, ResolvedTheme, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
+    SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 
 /// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
@@ -107,15 +108,17 @@ macro_rules! parts_are_read_back {
     )*};
 }
 
+mod later_fields;
+
 parts_are_read_back! {
     /// `slider.thumb_dot`.
     a_slider_s_thumb_dot_is_read_back: slider.thumb_dot, SliderRule;
     /// `slider.container`.
     a_slider_s_container_is_read_back: slider.container, SliderRule;
-    /// `combo_box.arrow_area`.
-    a_combo_box_s_arrow_area_is_read_back: combo_box.arrow_area, ComboBoxRule;
-    /// `combo_box.edit_arrow_area`.
-    an_editable_combo_box_s_arrow_area_is_read_back: combo_box.edit_arrow_area, ComboBoxRule;
+    /// `combo_box.arrow_button`.
+    a_combo_box_s_arrow_button_is_read_back: combo_box.arrow_button, ComboBoxRule;
+    /// `combo_box.edit_arrow_button`.
+    an_editable_combo_box_s_arrow_button_is_read_back: combo_box.edit_arrow_button, ComboBoxRule;
     /// `combo_box.selection_indicator`.
     a_combo_box_s_selection_indicator_is_read_back: combo_box.selection_indicator, ComboBoxRule;
     /// `splitter.grip`.
@@ -320,16 +323,16 @@ fn a_dialog_s_button_is_read_back() -> TestResult {
 fn the_new_numbers_out_of_range_are_refused() -> TestResult {
     for (file, path) in [
         (
-            "[widgets.dialog]\nbutton_row_shares = { equal = { least = 0 } }\n",
-            "widgets.dialog.button_row_shares.equal.least",
+            "[widgets.dialog]\nbutton_row_shares = { equal = { min_shares =0 } }\n",
+            "widgets.dialog.button_row_shares.equal.min_shares",
         ),
         (
-            "[widgets.dialog]\nbutton_row_most = 0\n",
-            "widgets.dialog.button_row_most",
+            "[widgets.dialog]\nbutton_row_max = 0\n",
+            "widgets.dialog.button_row_max",
         ),
         (
-            "[widgets.combo_box]\nitem_check_place = { leading = { inset = -1.0, room = 2.0 } }\n",
-            "widgets.combo_box.item_check_place.leading.inset",
+            "[widgets.combo_box]\nitem_check_placement = { leading = { inset = -1.0, room = 2.0 } }\n",
+            "widgets.combo_box.item_check_placement.leading.inset",
         ),
         (
             "[window]\ninactive_content_opacity = 1.5\n",
@@ -475,6 +478,7 @@ fn container_ring() -> FocusIndicator {
         delay_ms: 0,
         timing: Timing::Linear,
     });
+    ring.travel = Some(FocusTravel::new(4.0, 6.0));
     ring
 }
 
@@ -483,7 +487,8 @@ const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
      corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
      timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } }, \
-     exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" } }\n";
+     exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }, \
+     travel = { outer = 4.0, inner = 6.0 } }\n";
 
 /// A ring on a check box's and a radio button's container, its offset at the sides and its
 /// time-out: stated by the state rule alone, and only on the container.
@@ -553,6 +558,7 @@ fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
     assert!(!written.contains("timeout_ms"), "{written}");
     assert!(!written.contains("offset_sides"), "{written}");
     assert!(!written.contains("transition"), "{written}");
+    assert!(!written.contains("travel"), "{written}");
     assert_eq!(ThemePatch::from_toml(&written)?, patch);
     Ok(())
 }
@@ -586,7 +592,23 @@ fn an_indicator_s_new_fields_are_checked() -> TestResult {
         )))?,
         "widgets.radio.rules[0].container.focus.exit_transition.timing"
     );
-    for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
+    for (travel, edge) in [
+        ("{ outer = inf, inner = 0.0 }", "outer"),
+        ("{ outer = 4.0, inner = -1.0 }", "inner"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&focus(&format!(
+                ", travel = {travel}"
+            ))))?,
+            format!("widgets.radio.rules[0].container.focus.travel.{edge}")
+        );
+    }
+    for refused in [
+        ", timeout_ms = -1",
+        ", timeout_ms = 2.5",
+        ", timeout = 3",
+        ", travel = { outer = 4.0 }",
+    ] {
         assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
     }
     let theme = Theme::preset(Preset::Ios13)
@@ -809,11 +831,11 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `MnemonicUnderline::Off`; the delay alone states no mode.
-    mnemonics_switched_off_are_read_back:
-    typography.mnemonic_underline = MnemonicUnderline::Off;
-    ThemePatch::new().mnemonic_underline(MnemonicUnderline::Off);
-    "[typography]\nmnemonic_underline = \"off\"\n";
+    /// `MnemonicUnderline::NoMnemonics`; the delay alone states no mode.
+    a_theme_without_mnemonics_is_read_back:
+    typography.mnemonic_underline = MnemonicUnderline::NoMnemonics;
+    ThemePatch::new().mnemonic_underline(MnemonicUnderline::NoMnemonics);
+    "[typography]\nmnemonic_underline = \"no_mnemonics\"\n";
     "[typography]\nmnemonic_delay_ms = 300\n"
 }
 
@@ -827,54 +849,59 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `window.title_place`; a group box's title states none.
+    /// `window.title_align`; a group box's title states none.
     the_window_title_s_place_is_read_back:
-    window.title_place = TitleAlign::Center;
-    ThemePatch::new().window(WindowPatch::new().title_place(TitleAlign::Center));
-    "[window]\ntitle_place = \"center\"\n";
+    window.title_align = TitleAlign::Center;
+    ThemePatch::new().window(WindowPatch::new().title_align(TitleAlign::Center));
+    "[window]\ntitle_align = \"center\"\n";
     "[widgets.group_box]\ntitle_align = \"start\"\n"
 }
 
 a_field_is_read_back! {
     /// `toolbar.button_focus`; the room beside a label states none.
     a_toolbar_button_s_focus_is_read_back:
-    toolbar.button_focus = ButtonFocus::TabAndClick;
+    toolbar.button_focus = ToolbarButtonFocus::TabAndClick;
     ThemePatch::new().widget_rules(
-        WidgetPatchMap::new().toolbar(ToolbarPatch::new().button_focus(ButtonFocus::TabAndClick)),
+        WidgetPatchMap::new().toolbar(ToolbarPatch::new().button_focus(ToolbarButtonFocus::TabAndClick)),
     );
     "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n";
     "[widgets.toolbar]\nbutton_label_spaces = 3.0\n"
 }
 
 a_field_is_read_back! {
-    /// `input.step_buttons`; the column's numbers state none.
+    /// `input.step_buttons` in a row; the text's box alone states none.
     a_number_field_s_step_buttons_are_read_back:
-    input.step_buttons = StepButtons::Row;
-    ThemePatch::new().widget_rules(
-        WidgetPatchMap::new().input(InputPatch::new().step_buttons(StepButtons::Row)),
-    );
-    "[widgets.input]\nstep_buttons = \"row\"\n";
-    "[widgets.input]\nstep_column = [0.0, 33.0, 34.0]\n"
+    input.step_buttons = StepButtons::Row { inset: 0.0, button_width: 33.0, button_height: 34.0 };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        InputPatch::new().step_buttons(StepButtons::Row {
+            inset: 0.0,
+            button_width: 33.0,
+            button_height: 34.0,
+        }),
+    ));
+    "[widgets.input]\nstep_buttons = { row = { inset = 0.0, button_width = 33.0, \
+     button_height = 34.0 } }\n";
+    "[widgets.input]\ntext_box_height = 21.0\n"
 }
 
 a_field_is_read_back! {
     /// `dialog.button_row_shares` in equal shares; the stacking alone states none.
     a_dialog_s_equal_shares_are_read_back:
-    dialog.button_row_shares = DialogButtonShares::Equal { least: 2 };
+    dialog.button_row_shares = DialogButtonShares::Equal { min_shares: 2 };
     ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
-        DialogPatch::new().button_row_shares(DialogButtonShares::Equal { least: 2 }),
+        DialogPatch::new().button_row_shares(DialogButtonShares::Equal { min_shares: 2 }),
     ));
-    "[widgets.dialog]\nbutton_row_shares = { equal = { least = 2 } }\n";
+    "[widgets.dialog]\nbutton_row_shares = { equal = { min_shares =2 } }\n";
     "[widgets.dialog]\nbutton_row_stacks = true\n"
 }
 
 a_field_is_read_back! {
-    /// `dialog.button_row_most`; the stacking alone states none.
+    /// `dialog.button_row_max`; the stacking alone states none.
     a_dialog_s_most_buttons_in_a_row_are_read_back:
-    dialog.button_row_most = 2;
+    dialog.button_row_max = 2;
     ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_most(2)));
-    "[widgets.dialog]\nbutton_row_most = 2\n";
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_max(2)));
+    "[widgets.dialog]\nbutton_row_max = 2\n";
     "[widgets.dialog]\nbutton_row_stacks = true\n"
 }
 
@@ -901,26 +928,26 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `combo_box.item_check_place` in a column; the menu's column states none.
+    /// `combo_box.item_check_placement` in a column; the menu's column states none.
     a_row_s_check_column_is_read_back:
-    combo_box.item_check_place = RowCheckPlace::Leading { inset: 10.0, room: 14.0 };
+    combo_box.item_check_placement = RowCheckPlacement::Leading { inset: 10.0, room: 14.0 };
     ThemePatch::new().widget_rules(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new()
-            .item_check_place(RowCheckPlace::Leading { inset: 10.0, room: 14.0 }),
+            .item_check_placement(RowCheckPlacement::Leading { inset: 10.0, room: 14.0 }),
     ));
-    "[widgets.combo_box]\nitem_check_place = { leading = { inset = 10.0, room = 14.0 } }\n";
+    "[widgets.combo_box]\nitem_check_placement = { leading = { inset = 10.0, room = 14.0 } }\n";
     "[widgets.menu]\ncheck_column = [10.0, 14.0]\n"
 }
 
 a_field_is_read_back! {
-    /// `combo_box.item_check_place` at the row's end; the row limit states none.
+    /// `combo_box.item_check_placement` at the row's end; the row limit states none.
     a_row_s_trailing_check_is_read_back:
-    combo_box.item_check_place = RowCheckPlace::Trailing;
+    combo_box.item_check_placement = RowCheckPlacement::Trailing;
     ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
-            .combo_box(ComboBoxPatch::new().item_check_place(RowCheckPlace::Trailing)),
+            .combo_box(ComboBoxPatch::new().item_check_placement(RowCheckPlacement::Trailing)),
     );
-    "[widgets.combo_box]\nitem_check_place = \"trailing\"\n";
+    "[widgets.combo_box]\nitem_check_placement = \"trailing\"\n";
     "[widgets.combo_box]\nmax_rows = 5\n"
 }
 
@@ -940,7 +967,7 @@ a_field_is_read_back! {
     window.inactive_content_opacity = 0.5;
     ThemePatch::new().window(WindowPatch::new().inactive_content_opacity(0.5));
     "[window]\ninactive_content_opacity = 0.5\n";
-    "[window]\ntitle_place = \"center\"\n"
+    "[window]\ntitle_align = \"center\"\n"
 }
 
 a_field_is_read_back! {
@@ -992,12 +1019,12 @@ fn a_spinner_s_stroke_follows_its_diameter_where_stated() {
 a_field_is_read_back! {
     /// `text_area.caret_typing`; the line field's states none.
     a_text_area_s_caret_typing_is_read_back:
-    text_area.caret_typing = CaretTyping::RestartsAtPress;
+    text_area.caret_typing = CaretTyping::RestartsAtKey;
     ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
-            .text_area(InputPatch::new().caret_typing(CaretTyping::RestartsAtPress)),
+            .text_area(InputPatch::new().caret_typing(CaretTyping::RestartsAtKey)),
     );
-    "[widgets.text_area]\ncaret_typing = \"restarts_at_press\"\n";
+    "[widgets.text_area]\ncaret_typing = \"restarts_at_key\"\n";
     "[widgets.input]\ncaret_typing = \"unaffected\"\n"
 }
 
@@ -1017,20 +1044,20 @@ a_field_is_read_back! {
 fn a_sidebar_s_width_is_read_back() -> TestResult {
     let base = Theme::preset(Preset::Ios13).resolve_current();
     assert_eq!(base.sidebar.width, None);
-    let fraction = |greatest| SidebarWidth::Fraction {
+    let fraction = |max| SidebarWidth::Fraction {
         of_window: 0.25,
-        least: 180.0,
-        greatest,
+        min: 180.0,
+        max,
     };
     for (width, file) in [
         (SidebarWidth::Fixed(320.0), "{ fixed = 320.0 }"),
         (
             fraction(Some(280.0)),
-            "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }",
+            "{ fraction = { of_window = 0.25, min = 180.0, max = 280.0 } }",
         ),
         (
             fraction(None),
-            "{ fraction = { of_window = 0.25, least = 180.0 } }",
+            "{ fraction = { of_window = 0.25, min = 180.0 } }",
         ),
     ] {
         let sidebar = SidebarPatch::new().width(width);
@@ -1069,8 +1096,8 @@ a_field_is_read_back! {
         SpinnerPatch::new()
             .arc_motion(ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle)),
     ));
-    "[widgets.spinner]\narc_motion = { least = 0.0, greatest = 180.0, grow_ms = 1000, \
-     shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
+    "[widgets.spinner]\narc_motion = { min_degrees = 0.0, max_degrees = 180.0, \
+     grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
     "[widgets.spinner]\nperiod_ms = 667\n"
 }
 
@@ -1123,30 +1150,33 @@ fn a_spinner_s_spokes_are_read_back() -> TestResult {
 #[test]
 fn a_busy_bar_s_motion_is_read_back() -> TestResult {
     let base = Theme::preset(Preset::Ios13).resolve_current();
-    assert_eq!(base.progress_bar.busy_motion, None);
+    assert_eq!(base.progress_bar.indeterminate_motion, None);
     let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
     for (motion, file) in [
         (
-            BusyMotion::Slide { length: 0.25 },
-            "busy_motion = { slide = { length = 0.25 } }",
+            IndeterminateMotion::Slide { length: 0.25 },
+            "indeterminate_motion = { slide = { length = 0.25 } }",
         ),
-        (BusyMotion::GrowShrink, "busy_motion = \"grow_shrink\""),
         (
-            BusyMotion::Segments(Arc::from([
-                BusySegment::new(0.5, -0.5, 1.25, 0, 1500, curve),
-                BusySegment::new(0.25, -1.0, 1.0, 750, 2000, Timing::Linear),
+            IndeterminateMotion::GrowShrink,
+            "indeterminate_motion = \"grow_shrink\"",
+        ),
+        (
+            IndeterminateMotion::Segments(Arc::from([
+                IndeterminateSegment::new(0.5, -0.5, 1.25, 0, 1500, curve),
+                IndeterminateSegment::new(0.25, -1.0, 1.0, 750, 2000, Timing::Linear),
             ])),
-            "busy_motion = { segments = [\
+            "indeterminate_motion = { segments = [\
              { length = 0.5, from = -0.5, to = 1.25, start_ms = 0, end_ms = 1500, \
              timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, \
              { length = 0.25, from = -1.0, to = 1.0, start_ms = 750, end_ms = 2000, \
              timing = \"linear\" }] }",
         ),
     ] {
-        let bar = ProgressBarPatch::new().busy_motion(motion.clone());
+        let bar = ProgressBarPatch::new().indeterminate_motion(motion.clone());
         let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().progress_bar(bar));
         let theme = read_back(&patch, &format!("[widgets.progress_bar]\n{file}\n"))?;
-        assert_eq!(theme.progress_bar.busy_motion, Some(motion));
+        assert_eq!(theme.progress_bar.indeterminate_motion, Some(motion));
     }
     Ok(())
 }
@@ -1155,10 +1185,10 @@ fn a_busy_bar_s_motion_is_read_back() -> TestResult {
 /// segment that ends with the cycle accepted.
 #[test]
 fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
-    let arc = |least: &str, greatest: &str, times: &str| {
+    let arc = |min: &str, max: &str, times: &str| {
         format!(
-            "[widgets.spinner]\narc_motion = {{ least = {least}, greatest = {greatest}, {times}, \
-             turns = \"trailing_end\" }}"
+            "[widgets.spinner]\narc_motion = {{ min_degrees = {min}, max_degrees = {max}, \
+             {times}, turns = \"trailing_end\" }}"
         )
     };
     let spokes = |length: &str, width: &str, opacities: &str| {
@@ -1167,7 +1197,7 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
              opacities = {opacities} }}"
         )
     };
-    let bar = |motion: &str| format!("[widgets.progress_bar]\nbusy_motion = {motion}");
+    let bar = |motion: &str| format!("[widgets.progress_bar]\nindeterminate_motion = {motion}");
     let segment = |length: &str, from: &str, start: u32, end: u32, timing: &str| {
         bar(&format!(
             "{{ segments = [{{ length = {length}, from = {from}, to = 1.0, start_ms = {start}, \
@@ -1189,9 +1219,9 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
             "spinner.period_ms",
             "[widgets.spinner]\nperiod_ms = inf".to_owned(),
         ),
-        ("spinner.arc_motion.least", arc("-1.0", "9.0", times)),
-        ("spinner.arc_motion.greatest", arc("0.0", "361.0", times)),
-        ("spinner.arc_motion.greatest", arc("9.0", "8.0", times)),
+        ("spinner.arc_motion.min_degrees", arc("-1.0", "9.0", times)),
+        ("spinner.arc_motion.max_degrees", arc("0.0", "361.0", times)),
+        ("spinner.arc_motion.max_degrees", arc("9.0", "8.0", times)),
         (
             "spinner.arc_motion",
             arc("0.0", "9.0", "grow_ms = 0, shrink_ms = 0, rest_ms = 0"),
@@ -1205,35 +1235,35 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
             spokes("0.5", "0.1", "[1.0, 1.1]"),
         ),
         (
-            "progress_bar.busy_motion.slide.length",
+            "progress_bar.indeterminate_motion.slide.length",
             bar("{ slide = { length = 0.0 } }"),
         ),
         (
-            "progress_bar.busy_motion.slide.length",
+            "progress_bar.indeterminate_motion.slide.length",
             bar("{ slide = { length = 1.5 } }"),
         ),
         (
-            "progress_bar.busy_motion.segments",
+            "progress_bar.indeterminate_motion.segments",
             bar("{ segments = [] }"),
         ),
         (
-            "progress_bar.busy_motion.segments[0].length",
+            "progress_bar.indeterminate_motion.segments[0].length",
             segment("0.0", "0.0", 0, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].from",
+            "progress_bar.indeterminate_motion.segments[0].from",
             segment("0.5", "inf", 0, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].end_ms",
+            "progress_bar.indeterminate_motion.segments[0].end_ms",
             segment("0.5", "0.0", 9, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].timing",
+            "progress_bar.indeterminate_motion.segments[0].timing",
             segment("0.5", "0.0", 0, 9, "{ steps = 0 }"),
         ),
         (
-            "progress_bar.busy_motion.segments[0].end_ms",
+            "progress_bar.indeterminate_motion.segments[0].end_ms",
             cycle(segment("0.5", "0.0", 0, 2001, "\"linear\"")),
         ),
     ] {
@@ -1252,7 +1282,7 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
 /// the bar states no motion; at the cycle's end it keeps it, as it does under no period.
 #[test]
 fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
-    let segments = "[widgets.progress_bar]\nbusy_motion = { segments = [{ length = 0.5, from = \
+    let segments = "[widgets.progress_bar]\nindeterminate_motion = { segments = [{ length = 0.5, from = \
                     0.0, to = 1.0, start_ms = 0, end_ms = 1500, timing = \"linear\" }] }";
     let period = |ms: u32| format!("[widgets.progress_bar]\nindeterminate_period_ms = {ms}");
     let kept = |files: &[&str]| -> Result<bool, Box<dyn std::error::Error>> {
@@ -1260,14 +1290,18 @@ fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
         for file in files {
             theme = theme.with_patch(ThemePatch::from_toml(file)?);
         }
-        Ok(theme.resolve_current().progress_bar.busy_motion.is_some())
+        Ok(theme
+            .resolve_current()
+            .progress_bar
+            .indeterminate_motion
+            .is_some())
     };
     assert!(kept(&[segments])?);
     for (ms, stays) in [(1500, true), (2000, true), (1499, false), (0, false)] {
         assert_eq!(kept(&[segments, &period(ms)])?, stays, "{ms} after");
         assert_eq!(kept(&[&period(ms), segments])?, stays, "{ms} before");
     }
-    let slide = "[widgets.progress_bar]\nbusy_motion = { slide = { length = 0.5 } }";
+    let slide = "[widgets.progress_bar]\nindeterminate_motion = { slide = { length = 0.5 } }";
     assert!(kept(&[slide, &period(100)])?);
     Ok(())
 }
@@ -1284,7 +1318,7 @@ fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
     };
     let segment = |timing: &str| {
         format!(
-            "[widgets.progress_bar]\nbusy_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
+            "[widgets.progress_bar]\nindeterminate_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
              to = 1.0, start_ms = 0, end_ms = 9, timing = {timing} }}] }}"
         )
     };
@@ -1309,7 +1343,7 @@ fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
         );
         assert_eq!(
             invalid(ThemePatch::from_toml(&segment(&refused)))?,
-            "widgets.progress_bar.busy_motion.segments[0].timing",
+            "widgets.progress_bar.indeterminate_motion.segments[0].timing",
             "{refused}"
         );
     }

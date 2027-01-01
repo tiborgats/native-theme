@@ -260,8 +260,8 @@ impl IconRole {
 
     /// The role whose icon this role takes in an icon set that has no icon
     /// of its own read for it: a message role the dialog role of its kind
-    /// (no icon of its own read for a message yet outside freedesktop,
-    /// backlog 4148), every other role itself.
+    /// (no icon of its own read for a message yet outside freedesktop and
+    /// Segoe, backlog 4148), every other role itself.
     const fn in_other_sets(self) -> IconRole {
         match self {
             Self::MessageInfo => Self::DialogInfo,
@@ -712,10 +712,40 @@ impl IconProvider for IconRole {
 pub fn icon_name(role: IconRole, set: IconSet) -> Option<&'static str> {
     match set {
         IconSet::SfSymbols => sf_symbols_name(role.in_other_sets()),
-        IconSet::SegoeFluent => segoe_name(role.in_other_sets()),
+        IconSet::SegoeFluent => segoe_name(role),
         IconSet::Freedesktop => freedesktop_name(role),
         IconSet::Material => material_name(role.in_other_sets()),
         IconSet::Lucide => lucide_name(role.in_other_sets()),
+        _ => None,
+    }
+}
+
+/// The name in `set` of the picture that lies on an inline message's icon,
+/// where the platform draws that icon of two: in the Segoe set the symbol of
+/// `kind` that WinUI's `InfoBar` lays on its disc, which
+/// [`icon_name`] gives for the kind's
+/// [`IconRole::for_message`] (windows.md E140; the glyphs in
+/// InfoBar_themeresources.xaml at microsoft-ui-xaml 2.7.2); `None` in every
+/// other set, whose icon is one picture. Loaded by name as any icon is, and
+/// drawn as [`MessageWidget::symbol`](crate::MessageWidget::symbol) says.
+///
+/// ```
+/// use native_theme::StatusKind;
+/// use native_theme::icons::{IconSet, message_symbol_name};
+///
+/// let symbol = message_symbol_name(StatusKind::Error, IconSet::SegoeFluent);
+/// assert_eq!(symbol, Some("0xF13D"));
+/// assert_eq!(message_symbol_name(StatusKind::Error, IconSet::Freedesktop), None);
+/// ```
+#[must_use]
+pub fn message_symbol_name(kind: StatusKind, set: IconSet) -> Option<&'static str> {
+    match set {
+        IconSet::SegoeFluent => Some(match kind {
+            StatusKind::Error => "0xF13D",
+            StatusKind::Warning => "0xF13C",
+            StatusKind::Success => "0xF13E",
+            StatusKind::Information => "0xF13F",
+        }),
         _ => None,
     }
 }
@@ -851,6 +881,13 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
         IconRole::Notification => "Ringer",
         IconRole::Help => "SIID_HELP",
         IconRole::Lock => "SIID_LOCK",
+
+        // Message: InfoBar's disc, InfoBarIconBackgroundGlyph (InfoBar_themeresources.xaml at
+        // microsoft-ui-xaml 2.7.2), on which `message_symbol_name`'s picture lies
+        IconRole::MessageInfo
+        | IconRole::MessageWarning
+        | IconRole::MessageError
+        | IconRole::MessageSuccess => "0xF136",
 
         _ => return None,
     })
@@ -1178,9 +1215,40 @@ mod tests {
         );
     }
 
+    /// Windows' InfoBar draws its icon of two glyphs of Segoe Fluent Icons, one
+    /// disc for every kind and a symbol of the kind on it (windows.md E140); no
+    /// other set has a second picture, and an alert keeps the system's icon.
+    #[test]
+    fn an_info_bar_s_icon_is_a_disc_and_a_symbol() {
+        for (kind, symbol) in [
+            (StatusKind::Information, "0xF13F"),
+            (StatusKind::Error, "0xF13D"),
+            (StatusKind::Warning, "0xF13C"),
+            (StatusKind::Success, "0xF13E"),
+        ] {
+            let disc = icon_name(IconRole::for_message(kind), IconSet::SegoeFluent);
+            assert_eq!(disc, Some("0xF136"), "{kind:?}");
+            for set in [
+                IconSet::SfSymbols,
+                IconSet::SegoeFluent,
+                IconSet::Freedesktop,
+                IconSet::Material,
+                IconSet::Lucide,
+            ] {
+                let want = (set == IconSet::SegoeFluent).then_some(symbol);
+                assert_eq!(message_symbol_name(kind, set), want, "{kind:?} {set:?}");
+            }
+        }
+        assert_eq!(
+            icon_name(IconRole::DialogError, IconSet::SegoeFluent),
+            Some("SIID_ERROR")
+        );
+    }
+
     /// KDE spec §2.7: a message's icon is its kind's message role; from a
     /// freedesktop theme Kirigami's emblem, then the dialog role's name of
-    /// that kind; in every other set the dialog role's icon of that kind.
+    /// that kind; in every other set but Segoe the dialog role's icon of that
+    /// kind.
     #[test]
     fn a_message_role_is_kirigami_s_emblem_or_the_dialog_role_s_icon() {
         let roles = [
@@ -1216,12 +1284,7 @@ mod tests {
                 freedesktop_names(message),
                 Some(&[emblem, icon_name(dialog, IconSet::Freedesktop).unwrap()][..])
             );
-            for set in [
-                IconSet::SfSymbols,
-                IconSet::SegoeFluent,
-                IconSet::Material,
-                IconSet::Lucide,
-            ] {
+            for set in [IconSet::SfSymbols, IconSet::Material, IconSet::Lucide] {
                 assert_eq!(icon_name(message, set), icon_name(dialog, set), "{set:?}");
             }
             assert_eq!(
