@@ -51311,7 +51311,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "window.frame(normal).stroke"
-value = { width = 1.0, color = "#ffffff12", align = "inside" }
+value = { width = 1.0, color = "#ffffff12" }
 source = "gnome.md 3.13: outline 1px solid RGB(255 255 255 / 7%) inside (_window.scss:6-10, _colors.scss:303); measured/gnome-rows.md GN-64"
 
 [[entry]]
@@ -51320,7 +51320,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "window.frame(normal).stroke"
-value = { width = 1.0, color = "#ffffff12", align = "inside" }
+value = { width = 1.0, color = "#ffffff12" }
 source = "gnome.md 3.13: outline 1px solid RGB(255 255 255 / 7%) inside (_window.scss:6-10, _colors.scss:303); measured/gnome-rows.md GN-64"
 
 [[entry]]
@@ -51347,7 +51347,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "dialog.panel.stroke"
-value = { width = 1.0, color = "#ffffff12", align = "inside" }
+value = { width = 1.0, color = "#ffffff12" }
 source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
 
 [[entry]]
@@ -51356,7 +51356,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "dialog.panel.stroke"
-value = { width = 1.0, color = "#ffffff12", align = "inside" }
+value = { width = 1.0, color = "#ffffff12" }
 source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
 
 [[entry]]
