@@ -266,8 +266,8 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
-    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
-    GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget,
+    IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
@@ -1676,8 +1676,8 @@ const PROGRESS_BAR_IGNORES_MOTION: bool = true;
 // 1500 ms, 0.6 of it from -0.9 to 0.996 in 750 to 2000 ms, each on (0.4, 0, 0.6, 1)
 // (windows.md E69)
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 2000;
-const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
-    BusySegment {
+const PROGRESS_BAR_INDETERMINATE_SEGMENTS: [IndeterminateSegment; 2] = [
+    IndeterminateSegment {
         length: 0.4,
         from: -0.4,
         to: 1.2,
@@ -1685,7 +1685,7 @@ const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
         end_ms: 1500,
         timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
     },
-    BusySegment {
+    IndeterminateSegment {
         length: 0.6,
         from: -0.9,
         to: 0.996,
@@ -5401,7 +5401,9 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BAR_IGNORES_MOTION);
     bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
-    bar.busy_motion = Some(BusyMotion::Segments(Arc::from(PROGRESS_BAR_BUSY_SEGMENTS)));
+    bar.indeterminate_motion = Some(IndeterminateMotion::Segments(Arc::from(
+        PROGRESS_BAR_INDETERMINATE_SEGMENTS,
+    )));
     bar
 }
 

@@ -47,7 +47,7 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    ArcMotion, BusyMotion, ButtonFocus, RowCheckPlace, ScrollbarReveal, SidebarWidth,
+    ArcMotion, ButtonFocus, IndeterminateMotion, RowCheckPlace, ScrollbarReveal, SidebarWidth,
     SpinnerSpokes, StepButtons,
 };
 use super::widgets::{
@@ -1381,7 +1381,7 @@ widget_patch! {
             label_end_inset: f32 => size,
             label_layout: ProgressLabelLayout => none,
             short_fill: ProgressShortFill => none,
-            busy_motion: BusyMotion => busy_motion,
+            indeterminate_motion: IndeterminateMotion => indeterminate_motion,
         }
     }
 }
@@ -2048,9 +2048,11 @@ impl WidgetPatchMap {
         }
         for_each_widget!(check_each);
         let bar = &self.progress_bar;
-        if let (Some(motion), Some(period_ms)) = (&bar.busy_motion, bar.indeterminate_period_ms) {
-            check::busy_cycle(
-                &format!("{path}.progress_bar.busy_motion"),
+        if let (Some(motion), Some(period_ms)) =
+            (&bar.indeterminate_motion, bar.indeterminate_period_ms)
+        {
+            check::indeterminate_cycle(
+                &format!("{path}.progress_bar.indeterminate_motion"),
                 motion,
                 period_ms,
             )?;
@@ -2155,7 +2157,7 @@ impl Finite for ProgressStripes {
     }
 }
 
-impl Finite for BusyMotion {
+impl Finite for IndeterminateMotion {
     fn all_finite(&self) -> bool {
         match self {
             Self::Slide { length } => length.is_finite(),
@@ -3080,7 +3082,7 @@ impl ResolvedTheme {
     ///    keeps them, and so does a row's or the highlight's fill in a rule
     ///    that requires a state
     ///    [`ListWidget::selected_edge_fill`] gives `None` for. A busy progress
-    ///    bar's `busy_motion` is taken away, unstated, where one of its
+    ///    bar's `indeterminate_motion` is taken away, unstated, where one of its
     ///    segments ends after the `indeterminate_period_ms` the bar has after
     ///    the patch: [`ThemePatch::validate`] refuses such a pair where one
     ///    patch states both, and sees no other
@@ -3171,14 +3173,17 @@ fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
 }
 
 /// `bar`, which a patch has been applied to, its
-/// [`busy_motion`](ProgressBarWidget::busy_motion) taken away where one of its
-/// segments ends after the cycle it now has: the period and the segments may
-/// come from two patches, or from the preset and a patch, each valid alone.
+/// [`indeterminate_motion`](ProgressBarWidget::indeterminate_motion) taken
+/// away where one of its segments ends after the cycle it now has: the period
+/// and the segments may come from two patches, or from the preset and a patch,
+/// each valid alone.
 fn follow_cycle(bar: &mut ProgressBarWidget) {
-    if let (Some(motion), Some(period_ms)) = (&bar.busy_motion, bar.indeterminate_period_ms)
-        && check::busy_cycle("progress_bar.busy_motion", motion, period_ms).is_err()
+    if let (Some(motion), Some(period_ms)) =
+        (&bar.indeterminate_motion, bar.indeterminate_period_ms)
+        && check::indeterminate_cycle("progress_bar.indeterminate_motion", motion, period_ms)
+            .is_err()
     {
-        bar.busy_motion = None;
+        bar.indeterminate_motion = None;
     }
 }
 
@@ -3682,11 +3687,11 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        ArcMotion, BevelFrame, BusyMotion, Color, ColorSwatch, CornerRadius, Corners,
-        DialogButtonRole, DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
-        MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, RowCheckPlace,
-        SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons, Stroke,
-        TextDecoration, Timing, Transform, Transition,
+        ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole,
+        DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
+        IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
+        RowCheckPlace, SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons,
+        Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -4173,11 +4178,16 @@ pub(crate) mod check {
     /// A busy bar's motion: a sliding segment above 0 and at most the bar
     /// long; of several segments at least one, each length above zero, each
     /// place a finite number, each start before its end.
-    pub(super) fn busy_motion(path: &str, value: &BusyMotion) -> Result<(), Error> {
+    pub(super) fn indeterminate_motion(
+        path: &str,
+        value: &IndeterminateMotion,
+    ) -> Result<(), Error> {
         match value {
-            BusyMotion::Slide { length } => share(&format!("{path}.slide.length"), length, 1.0),
-            BusyMotion::GrowShrink => Ok(()),
-            BusyMotion::Segments(segments) => {
+            IndeterminateMotion::Slide { length } => {
+                share(&format!("{path}.slide.length"), length, 1.0)
+            }
+            IndeterminateMotion::GrowShrink => Ok(()),
+            IndeterminateMotion::Segments(segments) => {
                 let path = format!("{path}.segments");
                 if segments.is_empty() {
                     return Err(invalid(&path, "no segment"));
@@ -4201,8 +4211,12 @@ pub(crate) mod check {
 
     /// Each segment of a busy bar's motion over within the cycle of
     /// `period_ms`.
-    pub(super) fn busy_cycle(path: &str, value: &BusyMotion, period_ms: u32) -> Result<(), Error> {
-        let BusyMotion::Segments(segments) = value else {
+    pub(super) fn indeterminate_cycle(
+        path: &str,
+        value: &IndeterminateMotion,
+        period_ms: u32,
+    ) -> Result<(), Error> {
+        let IndeterminateMotion::Segments(segments) = value else {
             return Ok(());
         };
         match segments

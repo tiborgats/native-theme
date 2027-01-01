@@ -1011,7 +1011,7 @@ const UNITLESS: [&str; 28] = [
 /// (`StepButtons::Column`); none for a mark's numbers (`MarkShape`, in a square of
 /// one by one), for a spinner's spokes and a busy bar's segments, parts of
 /// the spinner's diameter and of the bar's width (`SpinnerSpokes`,
-/// `BusyMotion`), for a side bar's part of the window and for the names in
+/// `IndeterminateMotion`), for a side bar's part of the window and for the names in
 /// `UNITLESS`. An error for any other
 /// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
@@ -2079,9 +2079,12 @@ mod tests {
             ("spinner.arc_motion.grow_ms", Some("ms")),
             ("spinner.spokes.length", None),
             ("spinner.spokes.opacities.0", None),
-            ("progress_bar.busy_motion.slide.length", None),
-            ("progress_bar.busy_motion.segments.0.from", None),
-            ("progress_bar.busy_motion.segments.0.end_ms", Some("ms")),
+            ("progress_bar.indeterminate_motion.slide.length", None),
+            ("progress_bar.indeterminate_motion.segments.0.from", None),
+            (
+                "progress_bar.indeterminate_motion.segments.0.end_ms",
+                Some("ms"),
+            ),
         ] {
             let segments: Vec<&str> = path.split('.').collect();
             assert_eq!(unit_of(&segments), Ok(unit), "{path}");

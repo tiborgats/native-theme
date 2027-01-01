@@ -81,9 +81,9 @@ pub enum ProgressLabelLayout {
     GtkProgressBar,
 }
 
-/// One segment of a busy bar's fill ([`BusyMotion::Segments`]): it moves one
-/// way, once in each cycle, and is out of sight before its start and after
-/// its end.
+/// One segment of a busy bar's fill ([`IndeterminateMotion::Segments`]): it
+/// moves one way, once in each cycle, and is out of sight before its start
+/// and after its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -91,12 +91,12 @@ pub enum ProgressLabelLayout {
     derive(serde::Serialize, serde::Deserialize),
     serde(deny_unknown_fields)
 )]
-pub struct BusySegment {
+pub struct IndeterminateSegment {
     /// Its length, as a part of the bar's, above zero.
     pub length: f32,
     /// Where its edge nearer the bar's start stands at first, as a part of
-    /// the bar's length from that start ([`BusyMotion`]); below 0 or above 1,
-    /// outside the bar.
+    /// the bar's length from that start ([`IndeterminateMotion`]); below 0 or
+    /// above 1, outside the bar.
     pub from: f32,
     /// Where that edge stands at last, as [`from`](Self::from).
     pub to: f32,
@@ -110,7 +110,7 @@ pub struct BusySegment {
     pub timing: Timing,
 }
 
-impl BusySegment {
+impl IndeterminateSegment {
     /// A segment `length` long that goes `from` one place `to` another
     /// between `start_ms` and `end_ms` along `timing`.
     #[must_use]
@@ -133,10 +133,10 @@ impl BusySegment {
     }
 }
 
-/// How the fill of a busy bar moves ([`ProgressBarWidget::busy_motion`]),
-/// again and again in cycles of
+/// How the fill of a busy bar moves
+/// ([`ProgressBarWidget::indeterminate_motion`]), again and again in cycles of
 /// [`ProgressBarWidget::indeterminate_period_ms`].
-/// [`ProgressBarWidget::busy_spans`] gives what is drawn at a moment.
+/// [`ProgressBarWidget::indeterminate_spans`] gives what is drawn at a moment.
 ///
 /// Its places run along the bar from its start, the end the fill of a value
 /// grows from: the leading edge in the reading direction, as
@@ -152,7 +152,7 @@ impl BusySegment {
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case", deny_unknown_fields)
 )]
-pub enum BusyMotion {
+pub enum IndeterminateMotion {
     /// One segment goes from the bar's start to its other end in the first
     /// half of the cycle and back in the second, at an even speed: GTK's
     /// pulsing block (gnome-black-box.md GN-84.17), and macOS 15's, which
@@ -171,7 +171,7 @@ pub enum BusyMotion {
     /// (windows.md E69). The groove is drawn only where
     /// [`ProgressBarWidget::track`] states a fill for a query with
     /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
-    Segments(Arc<[BusySegment]>),
+    Segments(Arc<[IndeterminateSegment]>),
 }
 
 /// How a progress bar draws a fill no longer than its groove is thick
@@ -251,7 +251,7 @@ pub struct ProgressBarWidget {
     /// states it: the stripes' motion where
     /// [`indeterminate_stripes`](Self::indeterminate_stripes) are stated, the
     /// toolkit's own elsewhere.
-    pub busy_motion: Option<BusyMotion>,
+    pub indeterminate_motion: Option<IndeterminateMotion>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
     pub(crate) label: TextRules,
@@ -287,7 +287,7 @@ impl ProgressBarWidget {
             label_end_inset: None,
             label_layout: None,
             short_fill: None,
-            busy_motion: None,
+            indeterminate_motion: None,
             track,
             fill,
             label: unstated_text(),
@@ -307,30 +307,30 @@ impl ProgressBarWidget {
     }
 
     /// What a busy bar draws of its fill `elapsed` after it started, by
-    /// [`busy_motion`](Self::busy_motion): the near and the far edge of each
-    /// piece, as parts of the bar's length from its start ([`BusyMotion`]:
-    /// from right to left the connector mirrors them), cut to the bar,
-    /// `0.0..=1.0`, in the segments' order; a piece out of sight is left out,
-    /// so the list may be empty. `None` where the theme states no
-    /// `busy_motion` or no
+    /// [`indeterminate_motion`](Self::indeterminate_motion): the near and the
+    /// far edge of each piece, as parts of the bar's length from its start
+    /// ([`IndeterminateMotion`]: from right to left the connector mirrors
+    /// them), cut to the bar, `0.0..=1.0`, in the segments' order; a piece out
+    /// of sight is left out, so the list may be empty. `None` where the theme
+    /// states no `indeterminate_motion` or no
     /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), or one of
     /// no length, or where the curve of any segment draws none, at every
     /// moment of the cycle alike (a Bézier that is no function of time, a
     /// spring without mass, no steps).
     #[must_use]
-    pub fn busy_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
-        let motion = self.busy_motion.as_ref()?;
+    pub fn indeterminate_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
+        let motion = self.indeterminate_motion.as_ref()?;
         let period = f64::from(self.indeterminate_period_ms?);
         let at = within_cycle(elapsed, period)?;
         let part = at / period;
         let mut spans = Vec::new();
         match motion {
-            BusyMotion::Slide { length } => {
+            IndeterminateMotion::Slide { length } => {
                 let length = f64::from(*length);
                 let left = (1.0 - length) * (1.0 - (2.0 * part - 1.0).abs());
                 spans.push([left, left + length]);
             }
-            BusyMotion::GrowShrink => {
+            IndeterminateMotion::GrowShrink => {
                 let leg = part * 4.0;
                 let gone = leg.fract();
                 spans.push(match leg {
@@ -340,7 +340,7 @@ impl ProgressBarWidget {
                     _ => [0.0, 1.0 - gone],
                 });
             }
-            BusyMotion::Segments(segments) => {
+            IndeterminateMotion::Segments(segments) => {
                 if segments
                     .iter()
                     .any(|segment| segment.timing.eased(0.0, 0.0).is_none())

@@ -2720,11 +2720,12 @@ fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
 #[test]
 fn the_busy_bar_moves_as_its_generation_s() {
     for (preset, theme) in every_theme() {
-        let motion = theme.progress_bar.busy_motion;
+        let motion = theme.progress_bar.indeterminate_motion;
         if preset != Preset::MacosMonterey {
-            assert_eq!(motion, Some(BusyMotion::GrowShrink));
+            assert_eq!(motion, Some(IndeterminateMotion::GrowShrink));
         } else {
-            let slides = matches!(motion, Some(BusyMotion::Slide { length }) if length < 0.5);
+            let slides =
+                matches!(motion, Some(IndeterminateMotion::Slide { length }) if length < 0.5);
             assert!(slides, "{motion:?}");
         }
     }

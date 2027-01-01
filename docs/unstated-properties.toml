@@ -21,7 +21,7 @@ properties = [
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
   "{combo_box.arrow_button,combo_box.chevron_shape,expander.arrow_button}",
-  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.busy_motion}",
+  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.indeterminate_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,splitter.grab_width}",
 ]
@@ -130,7 +130,7 @@ reason = "KDE's icon engine lays the scheme's colours into Breeze's icon files"
 presets = ["adwaita", "windows-11", "macos-*"]
 properties = ["progress_bar.indeterminate_reversed"]
 row = "kde-more.md K56; gnome.md E62; windows.md E69; macos.md E50"
-reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.busy_motion states"
+reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.indeterminate_motion states"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]

@@ -17,8 +17,9 @@ use crate::query::CalendarDay;
 use crate::style::{PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, CaretTyping, ProgressLabelLayout,
-    ResolvedTheme, RowCheckPlace, ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons,
+    ArcMotion, ArcTurns, ButtonFocus, CaretTyping, IndeterminateMotion, IndeterminateSegment,
+    ProgressLabelLayout, ResolvedTheme, RowCheckPlace, ScrollbarReveal, SidebarWidth,
+    SpinnerSpokes, StepButtons,
 };
 
 /// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
@@ -1128,30 +1129,33 @@ fn a_spinner_s_spokes_are_read_back() -> TestResult {
 #[test]
 fn a_busy_bar_s_motion_is_read_back() -> TestResult {
     let base = Theme::preset(Preset::Ios13).resolve_current();
-    assert_eq!(base.progress_bar.busy_motion, None);
+    assert_eq!(base.progress_bar.indeterminate_motion, None);
     let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
     for (motion, file) in [
         (
-            BusyMotion::Slide { length: 0.25 },
-            "busy_motion = { slide = { length = 0.25 } }",
+            IndeterminateMotion::Slide { length: 0.25 },
+            "indeterminate_motion = { slide = { length = 0.25 } }",
         ),
-        (BusyMotion::GrowShrink, "busy_motion = \"grow_shrink\""),
         (
-            BusyMotion::Segments(Arc::from([
-                BusySegment::new(0.5, -0.5, 1.25, 0, 1500, curve),
-                BusySegment::new(0.25, -1.0, 1.0, 750, 2000, Timing::Linear),
+            IndeterminateMotion::GrowShrink,
+            "indeterminate_motion = \"grow_shrink\"",
+        ),
+        (
+            IndeterminateMotion::Segments(Arc::from([
+                IndeterminateSegment::new(0.5, -0.5, 1.25, 0, 1500, curve),
+                IndeterminateSegment::new(0.25, -1.0, 1.0, 750, 2000, Timing::Linear),
             ])),
-            "busy_motion = { segments = [\
+            "indeterminate_motion = { segments = [\
              { length = 0.5, from = -0.5, to = 1.25, start_ms = 0, end_ms = 1500, \
              timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, \
              { length = 0.25, from = -1.0, to = 1.0, start_ms = 750, end_ms = 2000, \
              timing = \"linear\" }] }",
         ),
     ] {
-        let bar = ProgressBarPatch::new().busy_motion(motion.clone());
+        let bar = ProgressBarPatch::new().indeterminate_motion(motion.clone());
         let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().progress_bar(bar));
         let theme = read_back(&patch, &format!("[widgets.progress_bar]\n{file}\n"))?;
-        assert_eq!(theme.progress_bar.busy_motion, Some(motion));
+        assert_eq!(theme.progress_bar.indeterminate_motion, Some(motion));
     }
     Ok(())
 }
@@ -1172,7 +1176,7 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
              opacities = {opacities} }}"
         )
     };
-    let bar = |motion: &str| format!("[widgets.progress_bar]\nbusy_motion = {motion}");
+    let bar = |motion: &str| format!("[widgets.progress_bar]\nindeterminate_motion = {motion}");
     let segment = |length: &str, from: &str, start: u32, end: u32, timing: &str| {
         bar(&format!(
             "{{ segments = [{{ length = {length}, from = {from}, to = 1.0, start_ms = {start}, \
@@ -1210,35 +1214,35 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
             spokes("0.5", "0.1", "[1.0, 1.1]"),
         ),
         (
-            "progress_bar.busy_motion.slide.length",
+            "progress_bar.indeterminate_motion.slide.length",
             bar("{ slide = { length = 0.0 } }"),
         ),
         (
-            "progress_bar.busy_motion.slide.length",
+            "progress_bar.indeterminate_motion.slide.length",
             bar("{ slide = { length = 1.5 } }"),
         ),
         (
-            "progress_bar.busy_motion.segments",
+            "progress_bar.indeterminate_motion.segments",
             bar("{ segments = [] }"),
         ),
         (
-            "progress_bar.busy_motion.segments[0].length",
+            "progress_bar.indeterminate_motion.segments[0].length",
             segment("0.0", "0.0", 0, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].from",
+            "progress_bar.indeterminate_motion.segments[0].from",
             segment("0.5", "inf", 0, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].end_ms",
+            "progress_bar.indeterminate_motion.segments[0].end_ms",
             segment("0.5", "0.0", 9, 9, "\"linear\""),
         ),
         (
-            "progress_bar.busy_motion.segments[0].timing",
+            "progress_bar.indeterminate_motion.segments[0].timing",
             segment("0.5", "0.0", 0, 9, "{ steps = 0 }"),
         ),
         (
-            "progress_bar.busy_motion.segments[0].end_ms",
+            "progress_bar.indeterminate_motion.segments[0].end_ms",
             cycle(segment("0.5", "0.0", 0, 2001, "\"linear\"")),
         ),
     ] {
@@ -1257,7 +1261,7 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
 /// the bar states no motion; at the cycle's end it keeps it, as it does under no period.
 #[test]
 fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
-    let segments = "[widgets.progress_bar]\nbusy_motion = { segments = [{ length = 0.5, from = \
+    let segments = "[widgets.progress_bar]\nindeterminate_motion = { segments = [{ length = 0.5, from = \
                     0.0, to = 1.0, start_ms = 0, end_ms = 1500, timing = \"linear\" }] }";
     let period = |ms: u32| format!("[widgets.progress_bar]\nindeterminate_period_ms = {ms}");
     let kept = |files: &[&str]| -> Result<bool, Box<dyn std::error::Error>> {
@@ -1265,14 +1269,18 @@ fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
         for file in files {
             theme = theme.with_patch(ThemePatch::from_toml(file)?);
         }
-        Ok(theme.resolve_current().progress_bar.busy_motion.is_some())
+        Ok(theme
+            .resolve_current()
+            .progress_bar
+            .indeterminate_motion
+            .is_some())
     };
     assert!(kept(&[segments])?);
     for (ms, stays) in [(1500, true), (2000, true), (1499, false), (0, false)] {
         assert_eq!(kept(&[segments, &period(ms)])?, stays, "{ms} after");
         assert_eq!(kept(&[&period(ms), segments])?, stays, "{ms} before");
     }
-    let slide = "[widgets.progress_bar]\nbusy_motion = { slide = { length = 0.5 } }";
+    let slide = "[widgets.progress_bar]\nindeterminate_motion = { slide = { length = 0.5 } }";
     assert!(kept(&[slide, &period(100)])?);
     Ok(())
 }
@@ -1289,7 +1297,7 @@ fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
     };
     let segment = |timing: &str| {
         format!(
-            "[widgets.progress_bar]\nbusy_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
+            "[widgets.progress_bar]\nindeterminate_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
              to = 1.0, start_ms = 0, end_ms = 9, timing = {timing} }}] }}"
         )
     };
@@ -1314,7 +1322,7 @@ fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
         );
         assert_eq!(
             invalid(ThemePatch::from_toml(&segment(&refused)))?,
-            "widgets.progress_bar.busy_motion.segments[0].timing",
+            "widgets.progress_bar.indeterminate_motion.segments[0].timing",
             "{refused}"
         );
     }

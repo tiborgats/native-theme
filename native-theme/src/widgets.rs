@@ -98,8 +98,8 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    BusyMotion, BusySegment, ProgressBarParts, ProgressBarWidget, ProgressLabelLayout,
-    ProgressShortFill, ProgressStripes,
+    IndeterminateMotion, IndeterminateSegment, ProgressBarParts, ProgressBarWidget,
+    ProgressLabelLayout, ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};

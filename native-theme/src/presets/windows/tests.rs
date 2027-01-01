@@ -2003,10 +2003,10 @@ fn busy_bars_and_spinners_move_as_winui_s() {
         assert_eq!(bar.indeterminate_period_ms, Some(2000));
         let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
         assert_eq!(
-            bar.busy_motion,
-            Some(BusyMotion::Segments(Arc::from([
-                BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
-                BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+            bar.indeterminate_motion,
+            Some(IndeterminateMotion::Segments(Arc::from([
+                IndeterminateSegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+                IndeterminateSegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
             ])))
         );
         let spinner = &theme.spinner;

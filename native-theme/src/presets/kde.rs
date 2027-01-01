@@ -4071,19 +4071,19 @@ const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
 const BUSY_FRAME_MS: u32 = 16;
 
 /// The period a busy bar's stripes are seen to move in, and whether against
-/// the reading direction ([`busy_motion`]): `breezerc`'s
+/// the reading direction ([`stripes_motion`]): `breezerc`'s
 /// `[Style] ProgressBarBusyStepDuration` where the reader read it (K490:
 /// 400, 800 and 1600 ms measured; below 0 250 ms, as the reader reads it,
 /// K515), else [`PROGRESS_BUSY_PERIOD_MS`], seen at [`BUSY_FRAME_MS`]
-/// ([`seen_busy_motion`]); 0, the stripes standing still, where its
+/// ([`seen_stripes_motion`]); 0, the stripes standing still, where its
 /// `ProgressBarAnimated` is false (K492), with a factor too (K517).
 /// Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes it
 /// (K494, K495), in Qt Quick's busy bar either (K531).
-fn busy_motion(system: Option<&SystemOverrides>) -> (u32, bool) {
+fn stripes_motion(system: Option<&SystemOverrides>) -> (u32, bool) {
     if system.and_then(|s| s.kde_progress_bar_animated) == Some(false) {
         return (0, false);
     }
-    seen_busy_motion(
+    seen_stripes_motion(
         system
             .and_then(|s| s.kde_progress_bar_busy_step_ms)
             .unwrap_or(PROGRESS_BUSY_PERIOD_MS),
@@ -4100,7 +4100,7 @@ fn busy_motion(system: Option<&SystemOverrides>) -> (u32, bool) {
 /// the move a frame is folded: 1, 2, 4, 8 and 16 ms stand still, 5 ms is
 /// seen as 80 ms, 15 as 240, 17 as 272 backwards, 30 as 34 backwards (half a
 /// pair a frame, a flicker). 0 stands them still.
-fn seen_busy_motion(step_ms: u32) -> (u32, bool) {
+fn seen_stripes_motion(step_ms: u32) -> (u32, bool) {
     let frame = u64::from(BUSY_FRAME_MS);
     let step = u64::from(step_ms);
     let Some(ahead) = frame.checked_rem(step) else {
@@ -8263,7 +8263,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
-        progress_bar: progress_bar(c, &typography, busy_motion(system)),
+        progress_bar: progress_bar(c, &typography, stripes_motion(system)),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c, motion),
@@ -12858,7 +12858,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
 /// inset by half a pixel (`Helper::renderProgressBarGroove`,
 /// breezehelper.cpp at breeze v6.8.4).
 /// Busy, Breeze's stripes are seen to move one pair in `busy_period_ms`,
-/// against the reading direction where `busy_reversed` ([`busy_motion`]).
+/// against the reading direction where `busy_reversed` ([`stripes_motion`]).
 fn progress_bar(
     c: &SchemeColors,
     typography: &Typography,
@@ -12957,7 +12957,7 @@ fn progress_bar(
     bar.indeterminate_stripes = Some(stripes);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BUSY_IGNORES_MOTION);
     // kde-more.md K56: in the reading direction; K532 (measured): backwards where a frame's move
-    // is past half a pair ([`seen_busy_motion`])
+    // is past half a pair ([`seen_stripes_motion`])
     bar.indeterminate_reversed = Some(busy_reversed);
     // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
     // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)

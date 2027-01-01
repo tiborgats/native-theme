@@ -219,8 +219,8 @@ use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
 };
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
+    ArcMotion, ArcTurns, ButtonFocus, ButtonInteraction, CaretTyping, ComboBoxInteraction,
+    IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
     RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
     TooltipDismissal,
 };
@@ -1682,7 +1682,7 @@ const SEPARATOR_MARGIN: f32 = 0.0;
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 3100;
 
 /// The length of a busy bar's block, as a part of the groove's.
-// `progress_bar.busy_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
+// `progress_bar.indeterminate_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
 const PROGRESS_BAR_BUSY_LENGTH: f32 = 0.2;
 
 /// The progress bar's outline width.
@@ -5088,7 +5088,7 @@ fn progress_bar(
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
-    bar.busy_motion = Some(BusyMotion::Slide {
+    bar.indeterminate_motion = Some(IndeterminateMotion::Slide {
         length: PROGRESS_BAR_BUSY_LENGTH,
     });
     // `progress_bar.indeterminate_ignores_motion`: gnome.md E74; gnome-rows.md GN-84.17 (measured)
@@ -6436,9 +6436,9 @@ fn combo_box(
     // keyboard shows it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
     combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
-    // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
-    // the entry, square where the two meet, with a button's corners at its end. At rest both have
-    // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
+    // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button
+    // beside the entry, square where the two meet, with a button's corners at its end. At rest both
+    // have one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
     // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
     // this part, so each is the layer that makes the button's fill over it.
     let text = c.window_foreground;

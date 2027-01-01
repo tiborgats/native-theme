@@ -290,9 +290,10 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, BusyMotion, ButtonFocus, CalendarWidget, ComboBoxInteraction,
-    GroupBoxWidget, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
-    RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
+    BadgeWidget, BreadcrumbWidget, ButtonFocus, CalendarWidget, ComboBoxInteraction,
+    GroupBoxWidget, IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction,
+    MessageWidget, RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes,
+    TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -3603,7 +3604,7 @@ const MONTEREY: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 2670 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
-    // `progress_bar.busy_motion`: a segment about 40 of the bar's 150 long goes to and fro
+    // `progress_bar.indeterminate_motion`: a segment about 40 of the bar's 150 long goes to and fro
     // (measured, macos.md E50, measured/macos-rows.md MAC-49.1); there it shortens to 6 at each
     // end, which the model does not say
     progress_bar_slide: Some(40.0 / 150.0),
@@ -4126,8 +4127,8 @@ const TAHOE: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 1900 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 1900,
-    // `progress_bar.busy_motion`: the fill grows from one end and shrinks into the other (measured,
-    // macos.md E50, measured/macos-rows.md MAC-49.1)
+    // `progress_bar.indeterminate_motion`: the fill grows from one end and shrinks into the other
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: None,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
@@ -7522,10 +7523,10 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
         progress,
         Some(g.progress_bar_period_ms),
     );
-    bar.busy_motion = Some(
+    bar.indeterminate_motion = Some(
         g.progress_bar_slide
-            .map_or(BusyMotion::GrowShrink, |length| BusyMotion::Slide {
-                length,
+            .map_or(IndeterminateMotion::GrowShrink, |length| {
+                IndeterminateMotion::Slide { length }
             }),
     );
     bar.indeterminate_ignores_motion = Some(true);

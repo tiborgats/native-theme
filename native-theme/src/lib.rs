@@ -375,8 +375,8 @@ pub use typography::{
     TextCoverage, TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, RowCheckPlace, ScrollbarReveal,
-    SidebarWidth, SpinnerSpokes, StepButtons,
+    ArcMotion, ArcTurns, ButtonFocus, IndeterminateMotion, IndeterminateSegment, RowCheckPlace,
+    ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,
