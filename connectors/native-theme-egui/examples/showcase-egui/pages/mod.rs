@@ -15,7 +15,6 @@ pub(crate) mod theme_map;
 
 use crate::app::{App, Page};
 use crate::demo::{self, Registry};
-use native_theme_egui::ThemeAtlas;
 
 /// The date the date picker starts from: a datum, evaluated at compile time, so a date
 /// `Date::constant` rejected would fail the build, never the run.
@@ -201,13 +200,12 @@ fn demo_colour() -> egui::Color32 {
 /// showcase's section titles: the theme's section-heading role, in the text colour
 /// (`demo::heading_text`), not `ui.strong`, whose colour is the active-state text colour
 /// (`egui/src/style.rs:1147-1149`); a `Label` in the base style, recorded like any other. Every
-/// heading but a page's first is `layout.section_gap` below the section before it, where the
-/// theme states that gap: the theme's space between sections (parity item 11). A Basic group's
-/// heading is the first of its group's own `Ui`, and `basic::show` puts the gap between the
-/// groups.
+/// heading but a page's first is a section gap below the section before it ([`demo::section_gap`]:
+/// the theme's `layout.section_gap`, else the showcase's own, which Widget Info says; parity item
+/// 11). A Basic group's heading is the first of its group's own `Ui`, and `basic::show` puts the
+/// gap between the groups.
 pub(crate) fn caption(reg: &mut Registry, ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let section_gap = atlas.as_ref().and_then(|atlas| atlas.layout().section_gap);
+    let section_gap = demo::value(ui, demo::section_gap);
     let first = ui.min_rect().height() <= 0.0;
     if let Some(gap) = section_gap.filter(|_| !first) {
         // The layout puts `item_spacing` between the section above and the heading already.
@@ -216,10 +214,14 @@ pub(crate) fn caption(reg: &mut Registry, ui: &mut egui::Ui, text: &str) -> egui
             ui.add_space(space);
         }
     }
-    demo::base(reg, ui, "heading", |ui| {
+    let heading = demo::base(reg, ui, "heading", |ui| {
         let heading = demo::heading_text(ui, text);
         ui.label(heading)
-    })
+    });
+    if let Some(note) = demo::section_gap_note(ui) {
+        reg.note_last("the gap between sections", &note);
+    }
+    heading
 }
 
 /// The least size of a `Button` a page builds: `button.body(NONE).min_size[0]` of the installed

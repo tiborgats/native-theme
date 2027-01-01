@@ -15,7 +15,7 @@ use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::line_field::LineField;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
-use native_theme_showcase_support::{cli, rows, status};
+use native_theme_showcase_support::{TOOLBAR_GAP, TOOLBAR_PADDING, cli, rows, status};
 
 use crate::{
     LEFT_PANEL_WIDTH,
@@ -163,17 +163,6 @@ const NO_MINIMUM: f32 = 0.0;
 #[cfg(not(all(target_os = "macos", not(test))))]
 pub(crate) const MENU_BAR_PADDING: f32 = 8.0;
 
-/// The toolbar's padding on a side the theme leaves unstated twice over, neither
-/// `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it (unstated-sizes spec §3.1):
-/// the gpui showcase's `TOOLBAR_PADDING` (`showcase-gpui/demo.rs`), the showcases' own choice,
-/// which the toolbar's Widget Info names.
-pub(crate) const TOOLBAR_PADDING: f32 = 8.0;
-
-/// The gap between the toolbar's items where the theme leaves it unstated twice over, neither
-/// `toolbar.item_gap` nor `layout.widget_gap` stating it: the gpui showcase's `TOOLBAR_GAP`
-/// (`showcase-gpui/demo.rs`), the showcases' own choice, which the toolbar's Widget Info names.
-pub(crate) const TOOLBAR_GAP: f32 = 4.0;
-
 /// The gap between the theme settings' rows, and between each row's label and its control,
 /// where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the gpui showcase's
 /// `THEME_SETTINGS_GAP` (`showcase-gpui/demo.rs`), the showcases' own choice, which the settings'
@@ -316,7 +305,7 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
             ),
             None => format!(
                 "not stated by the theme on {sides}, nor layout.container_margin: \
-                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the gpui showcase's own constant \
+                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the showcase's own constant \
                  (unstated-sizes spec §3.1)"
             ),
         };
@@ -329,7 +318,7 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
             "the gap between items",
             &format!(
                 "not stated by the theme (toolbar.item_gap, layout.widget_gap): TOOLBAR_GAP, \
-                 {TOOLBAR_GAP}px, the gpui showcase's own constant"
+                 {TOOLBAR_GAP}px, the showcase's own constant"
             ),
         );
     }

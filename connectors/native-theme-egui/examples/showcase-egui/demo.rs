@@ -2430,15 +2430,41 @@ pub(crate) fn rows_focused(ui: &egui::Ui, holds: bool) -> bool {
     holds || !stated && ui.input(|i| i.focused) && ui.memory(egui::Memory::focused).is_none()
 }
 
-/// One of the four layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
-/// `container_margin`, `window_margin` or `section_gap`), as `build` reads it from the theme's
-/// layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
+/// One of the layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
+/// `container_margin` or `window_margin`; [`section_gap`] is the fourth), as `build` reads it from
+/// the theme's layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
 /// gpui showcase's `support::metric`.
 pub(crate) fn metric(
     ui: &egui::Ui,
     build: fn(&native_theme::LayoutMetrics) -> Option<f32>,
 ) -> Option<f32> {
     value(ui, |r| build(&r.layout)).flatten()
+}
+
+/// The space between two sections of a page under the 0.8.0 theme `r`: `layout.section_gap`, and
+/// where the theme states none (macos-tahoe) one line of its body text, the three showcases' own
+/// (`native_theme_showcase_support::section_gap`).
+pub(crate) fn section_gap(r: &native_theme::ResolvedTheme) -> f32 {
+    let body = &r.typography.body;
+    native_theme_showcase_support::section_gap(
+        r.layout.section_gap,
+        line_box(r, body, body.size_px),
+    )
+}
+
+/// What Widget Info says of a section's heading where the installed 0.8.0 theme states no
+/// `layout.section_gap`; `None` where it states one, and without a theme.
+pub(crate) fn section_gap_note(ui: &egui::Ui) -> Option<String> {
+    value(ui, |r| {
+        r.layout.section_gap.is_none().then(|| {
+            format!(
+                "not stated by the theme (layout.section_gap): {}px, a line of the body's text, \
+                 the showcase's own",
+                section_gap(r)
+            )
+        })
+    })
+    .flatten()
 }
 
 /// `add`, a flat button the showcase lays itself in a `Role::Button` scope (the tab row's page
