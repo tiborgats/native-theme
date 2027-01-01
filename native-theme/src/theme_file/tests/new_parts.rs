@@ -796,6 +796,31 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
     Ok(())
 }
 
+/// The segments and the cycle they must end in may come from two patches, each valid alone: where
+/// the last segment ends after the cycle the bar has in the end, whichever of the two came last,
+/// the bar states no motion; at the cycle's end it keeps it, as it does under no period.
+#[test]
+fn segments_that_outlast_another_patch_s_cycle_are_taken_away() -> TestResult {
+    let segments = "[widgets.progress_bar]\nbusy_motion = { segments = [{ length = 0.5, from = \
+                    0.0, to = 1.0, start_ms = 0, end_ms = 1500, timing = \"linear\" }] }";
+    let period = |ms: u32| format!("[widgets.progress_bar]\nindeterminate_period_ms = {ms}");
+    let kept = |files: &[&str]| -> Result<bool, Box<dyn std::error::Error>> {
+        let mut theme = Theme::preset(Preset::Ios13);
+        for file in files {
+            theme = theme.with_patch(ThemePatch::from_toml(file)?);
+        }
+        Ok(theme.resolve_current().progress_bar.busy_motion.is_some())
+    };
+    assert!(kept(&[segments])?);
+    for (ms, stays) in [(1500, true), (2000, true), (1499, false), (0, false)] {
+        assert_eq!(kept(&[segments, &period(ms)])?, stays, "{ms} after");
+        assert_eq!(kept(&[&period(ms), segments])?, stays, "{ms} before");
+    }
+    let slide = "[widgets.progress_bar]\nbusy_motion = { slide = { length = 0.5 } }";
+    assert!(kept(&[slide, &period(100)])?);
+    Ok(())
+}
+
 /// A curve no point of which can be drawn is refused wherever a transition or a segment states it:
 /// a Bézier whose `x1` or `x2` lies outside 0 to 1, a spring without mass or stiffness or with a
 /// negative damping. Their edges, an overshooting Bézier and an undamped spring are read.

@@ -2986,7 +2986,11 @@ impl ResolvedTheme {
     ///    fills of its own; a rule that names a variant other than a table
     ///    keeps them, and so does a row's or the highlight's fill in a rule
     ///    that requires a state
-    ///    [`ListWidget::selected_edge_fill`] gives `None` for
+    ///    [`ListWidget::selected_edge_fill`] gives `None` for. A busy progress
+    ///    bar's `busy_motion` is taken away, unstated, where one of its
+    ///    segments ends after the `indeterminate_period_ms` the bar has after
+    ///    the patch: [`ThemePatch::validate`] refuses such a pair where one
+    ///    patch states both, and sees no other
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -3024,6 +3028,7 @@ impl ResolvedTheme {
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
         follow_edge_fills(&mut self.list, &patch.widget_rules.list);
+        follow_cycle(&mut self.progress_bar);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -3069,6 +3074,18 @@ fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
     });
     if reaches && !stated {
         list.selected_edge_fills = None;
+    }
+}
+
+/// `bar`, which a patch has been applied to, its
+/// [`busy_motion`](ProgressBarWidget::busy_motion) taken away where one of its
+/// segments ends after the cycle it now has: the period and the segments may
+/// come from two patches, or from the preset and a patch, each valid alone.
+fn follow_cycle(bar: &mut ProgressBarWidget) {
+    if let (Some(motion), Some(period_ms)) = (&bar.busy_motion, bar.indeterminate_period_ms)
+        && check::busy_cycle("progress_bar.busy_motion", motion, period_ms).is_err()
+    {
+        bar.busy_motion = None;
     }
 }
 
