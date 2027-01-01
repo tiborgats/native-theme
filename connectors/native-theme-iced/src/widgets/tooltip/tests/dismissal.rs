@@ -406,7 +406,7 @@ fn winui_s_outer_control_s_tooltip_follows_a_press_on_the_inner() -> TestResult 
         }
         for ms in [1_000, 1_100, 2_000] {
             clock.at(ms, on(0));
-            assert_eq!(tops(&mut clock), [], "{what}: at rest, {ms} ms");
+            assert!(tops(&mut clock).is_empty(), "{what}: at rest, {ms} ms");
         }
         moved_to(&mut clock, aside());
         clock.at(2_100, aside());

@@ -509,7 +509,7 @@ fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestRe
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the list opens as iced's own
+/// Under no `combo_box.interaction` (material-3) the list opens as iced's own
 /// `ComboBox`'s does, when the field takes the focus, and Escape takes the
 /// field's focus and closes it; kde-breeze's (`QComboBox`) opens on typing
 /// or the column, not on the focus.
@@ -520,7 +520,7 @@ fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
     });
     for (r, opens) in [
         (
-            native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light()),
+            native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light()),
             true,
         ),
         (kde(), false),
@@ -541,7 +541,7 @@ fn the_list_opens_on_the_focus_where_no_interaction_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the list shows while the
+/// Under no `combo_box.interaction` (material-3) the list shows while the
 /// field holds the focus, as iced's own `ComboBox`'s does: a press on the
 /// field's text, one on the arrow's column and the window's loss of the
 /// focus and its return leave the field focused and the list open; a press
@@ -552,11 +552,11 @@ fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> Te
     let window_event = |event: window::Event, window: &mut Window<'_>| {
         let _ = send(window, Event::Window(event), mouse::Cursor::Unavailable);
     };
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let material = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
-    let ours = combo_box(&adwaita, &all, "", &typed, &picked)?;
-    let look = drop_down_look(&adwaita)?;
+    let ours = combo_box(&material, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&material)?;
     let mut window = Window::new(framed(ours, None), SIZE)?;
     let at = field(&window).ok_or("no field")?;
     window.focus(ID);
@@ -593,12 +593,15 @@ fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> Te
         Some(1),
         "the window's focus back: the row kept"
     );
-    window.rebuild(framed(combo_box(&adwaita, &[], "", &typed, &picked)?, None));
+    window.rebuild(framed(
+        combo_box(&material, &[], "", &typed, &picked)?,
+        None,
+    ));
     assert!(list(&mut window).is_none(), "no options: no list shown");
     window_event(window::Event::Focused, &mut window);
     assert!(!is_open(&window), "no options: the list closed");
     window.rebuild(framed(
-        combo_box(&adwaita, &all, "", &typed, &picked)?,
+        combo_box(&material, &all, "", &typed, &picked)?,
         None,
     ));
     window_event(window::Event::Focused, &mut window);

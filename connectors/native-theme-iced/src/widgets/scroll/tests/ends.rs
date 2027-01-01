@@ -6,11 +6,12 @@ use native_theme::{Edges, PartPatch, ScrollbarRule, Stroke};
 use super::*;
 
 /// kde-breeze with a red groove with no line, `margin` from the bar's ends
-/// where one is stated.
+/// where one is stated, without its padding of 3 there (kde-more.md K300).
 fn theme(margin: Option<Edges>) -> ResolvedTheme {
     let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
     let mut track = PartPatch::new()
         .fill(Paint::Solid(red))
+        .padding(Edges::ZERO)
         .stroke(Stroke::None);
     if let Some(margin) = margin {
         track = track.margin(margin);

@@ -267,12 +267,6 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         why: "a link button is its text, and no box of it is drawn that would cast a shadow \
              (src/widgets/button.rs, `button_look`)",
     },
-    UnreadHomes {
-        homes: &["combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).*"],
-        kind: "not read",
-        why: "`widgets::ComboBox` draws its arrow at rest, with the pointer on its column and \
-             disabled (src/widgets/combo_box.rs, `arrow_state`)",
-    },
     // `iced_aw`'s calendar.
     UnreadHomes {
         homes: &[
@@ -1846,6 +1840,16 @@ impl Reading {
         x.accessor(
             "crate::widgets::ComboBox (arrow's box)",
             drop_down.as_ref().map(|look| look.edit_area.clone()),
+        );
+        x.accessor(
+            "crate::widgets::ComboBox (arrow's own part)",
+            drop_down
+                .as_ref()
+                .map(|look| (look.edit_end.clone(), look.edit_end_off.clone())),
+        );
+        x.accessor(
+            "crate::widgets::ComboBox (arrow's ring)",
+            crate::mapping::edit_arrow_ring(r, 0.0),
         );
         x.accessor(
             "crate::widgets::DropDown, ComboBox (list panel)",

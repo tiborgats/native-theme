@@ -779,7 +779,10 @@ fn adwaita_fills_the_arrows_part() -> TestResult {
         let pressed = fill(&mut window, on_arrow);
         assert!(send(&mut window, up, on));
         assert!(is_open(&window));
-        assert!(rest != hovered && hovered != pressed && rest != pressed);
+        assert!(
+            rest != hovered && hovered != pressed && rest != pressed,
+            "{rest:?}, {hovered:?}, {pressed:?}"
+        );
         assert_eq!(fill(&mut window, on_arrow), pressed, "open, on it");
         assert_eq!(fill(&mut window, away), pressed, "open, off it");
     }

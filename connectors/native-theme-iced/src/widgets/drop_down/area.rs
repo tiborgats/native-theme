@@ -204,7 +204,7 @@ mod tests {
     }
 
     fn theme(part: PartPatch) -> ResolvedTheme {
-        Theme::preset(Preset::Adwaita)
+        Theme::preset(Preset::Material3)
             .with_patch(ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(part)))
             .resolve(&ThemeContext::light())
     }
@@ -284,7 +284,7 @@ mod tests {
     /// arrow's column; neither draws one where the theme states none.
     #[test]
     fn both_combo_boxes_draw_the_box() -> TestResult {
-        let silent = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let silent = Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
         let stated = theme(boxed([Some(20.0); 2], Edges::ZERO));
         let all = vec!["One".to_owned(), "Two".to_owned()];
         for (r, width) in [(&stated, 20), (&silent, 0)] {

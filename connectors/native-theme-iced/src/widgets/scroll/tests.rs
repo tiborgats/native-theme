@@ -128,12 +128,12 @@ fn scroll_to_then_a_frame_sends_on_scroll() -> TestResult {
     .on_scroll(|_| ());
     let mut window = Window::new(ours.into(), WINDOW)?;
     let _ = redraw(&mut window, mouse::Cursor::Unavailable);
-    // The handle 200 × 200 / 1000 = 40 long at the top of the groove,
-    // 179 to 200 across; held 20 down it and moved 100 lower: 100 of its
-    // 160 of travel, 500 of the 800 to scroll.
+    // The handle 194 × 200 / 1000 = 38.8 long, 3 from the top of the groove
+    // (kde-more.md K300), 179 to 200 across; held 20 down it and moved 100
+    // lower: 100 of its 155.2 of travel, 515 of the 800 to scroll.
     assert_eq!(press(&mut window, 190.0, 20.0), 0);
     assert_eq!(move_to(&mut window, 190.0, 120.0), 0);
-    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 500.0)));
+    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 515.0)));
     assert_eq!(redraw(&mut window, at(190.0, 120.0)), 1);
     assert_eq!(redraw(&mut window, at(190.0, 120.0)), 0);
     Ok(())
@@ -177,10 +177,11 @@ fn a_move_across_a_held_handle_keeps_the_offset() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze's handle (U38 to U40): its share of the 200 px groove, the
-/// view a quarter, a half and nine tenths of the content, and at least 20
-/// (`scrollbar.min_thumb_length`) for content 100 times the view; at the
-/// first offset at the groove's start, at the last at its end; 8 wide, 7
+/// kde-breeze's handle (U38 to U40): its share of the 200 px groove but 3
+/// at either end (kde-more.md K300), the view a quarter, a half and nine
+/// tenths of the content, and at least 20 (`scrollbar.min_thumb_length`)
+/// for content 100 times the view; at the first offset at the start of
+/// those 194, at the last at their end; 8 wide, 7
 /// in from the groove's left edge of 21 (the line 1, then (21 − 1 − 8) / 2).
 #[test]
 fn the_handle_is_its_share() -> TestResult {
@@ -194,13 +195,13 @@ fn the_handle_is_its_share() -> TestResult {
     let area = Rectangle::new(Point::ORIGIN, Size::new(221.0, 200.0));
     let view = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
     for (content, length) in [
-        (800.0, 50.0),
-        (400.0, 100.0),
-        (2000.0 / 9.0, 180.0),
+        (800.0, 48.5),
+        (400.0, 97.0),
+        (2000.0 / 9.0, 174.6),
         (20_000.0, 20.0),
     ] {
         let size = Size::new(200.0, content);
-        for (offset, start) in [(0.0, 0.0), (content - 200.0, 200.0 - length)] {
+        for (offset, start) in [(0.0, 3.0), (content - 200.0, 197.0 - length)] {
             let widths = ours.look.at_rest();
             let bars = ours.bars(area, view, size, Vector::new(0.0, offset), widths);
             let bar = bars.vertical.ok_or("no vertical bar")?;
@@ -245,9 +246,10 @@ fn a_drag_reaches_both_ends() -> TestResult {
         Some(Vector::new(0.0, 0.0)),
         "released"
     );
-    // On the groove at 150: the handle's middle there, 130 of 160.
+    // On the groove at 150: the middle of the handle, 38.8 long, there, its
+    // start 127.6 of 155.2 on its way.
     let _ = press(&mut window, 190.0, 150.0);
-    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 650.0)));
+    assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 658.0)));
     let _ = move_to(&mut window, 190.0, 100.0);
     assert_eq!(offset(&mut window, ID), Some(Vector::new(0.0, 400.0)));
     Ok(())

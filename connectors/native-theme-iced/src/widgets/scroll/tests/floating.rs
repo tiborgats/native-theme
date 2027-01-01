@@ -83,11 +83,12 @@ fn a_margin_is_the_one_at_the_areas_edge() -> TestResult {
 
 /// A press 1 from the area's edge, beside the handle as it is drawn, holds
 /// it where it is, and a move then drags it: 40 of its 160 of travel, 200 of
-/// the 800 to scroll. Without the code the press moves the handle's middle
-/// there.
+/// the 800 to scroll; of 142 under adwaita, whose groove ends 9 inside the
+/// bar (gnome-rows.md GN-92.30), 225. Without the code the press moves the
+/// handle's middle there.
 #[test]
 fn a_press_at_the_very_edge_holds_a_floating_handle() -> TestResult {
-    for preset in [Preset::Adwaita, Preset::Windows11] {
+    for (preset, want) in [(Preset::Adwaita, 225.0), (Preset::Windows11, 200.0)] {
         let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         assert!(r.scrollbar.overlay_mode, "{preset:?}");
         r.scrollbar.reveal = None;
@@ -100,7 +101,7 @@ fn a_press_at_the_very_edge_holds_a_floating_handle() -> TestResult {
         assert_eq!(held, Some(Vector::ZERO), "{preset:?}: no jump");
         let _ = move_to(&mut window, 199.0, 50.0);
         let moved = offset(&mut window, ID);
-        assert_eq!(moved, Some(Vector::new(0.0, 200.0)), "{preset:?}");
+        assert_eq!(moved, Some(Vector::new(0.0, want)), "{preset:?}");
     }
     Ok(())
 }
