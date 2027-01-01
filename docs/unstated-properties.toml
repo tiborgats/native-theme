@@ -1833,3 +1833,9 @@ presets = ["macos-*"]
 properties = ["menu.page_scroll"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names what a page key does to a menu"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["timings.menu_linger_ms"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "a stay after a click was read for macOS alone: no row of this platform names it"

@@ -1126,7 +1126,7 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu, of a number field's arrows, of a view's row reveal, of a
+    /// menu and a submenu, of a number field's arrows, of a view's row reveal, of a
     /// long press and of a tab bar's slide, and the rule a drag starts by.
     pub struct TimingsPatch {
         /// `drag_rule`.
@@ -1137,6 +1137,8 @@ sparse! {
         tooltip_reshow_delay_ms: opt u32,
         /// `tooltip_linger_ms`.
         tooltip_linger_ms: opt u32,
+        /// `menu_linger_ms`.
+        menu_linger_ms: opt u32,
         /// `tooltip_hide_per_char`.
         tooltip_hide_per_char: opt TooltipCharTime,
         /// `menu_hover_close_ms`.
@@ -1164,6 +1166,7 @@ impl TimingsPatch {
             self.tooltip_reshow_delay_ms,
         );
         set_some(&mut timings.tooltip_linger_ms, self.tooltip_linger_ms);
+        set_some(&mut timings.menu_linger_ms, self.menu_linger_ms);
         set_some(
             &mut timings.tooltip_hide_per_char,
             self.tooltip_hide_per_char,

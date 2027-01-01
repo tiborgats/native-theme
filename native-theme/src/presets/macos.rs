@@ -3235,6 +3235,8 @@ struct Generation {
     menu_separator_inset: f32,
     /// A submenu's opening after the pointer comes onto its item.
     menu_hover_open_ms: u32,
+    /// A menu's stay after a click on one of its items.
+    menu_linger_ms: u32,
     tab_min_height: f32,
     tab_padding_vertical: f32,
     tab_padding_horizontal: f32,
@@ -3680,6 +3682,9 @@ const MONTEREY: Generation = Generation {
     // `timings.menu_hover_open_ms`: 213, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 213,
+    // `timings.menu_linger_ms`: 118 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 118,
     // `tab.min_height`: 22 (measured, macos.md 83)
     tab_min_height: 22.0,
     // `tab.tab.corners`: 5, the selected segment's, the two drawn alike (measured,
@@ -4221,6 +4226,9 @@ const TAHOE: Generation = Generation {
     // `timings.menu_hover_open_ms`: 221, the earliest of the openings read (measured, macos.md
     // E16, measured/macos-rows.md MENUS-6.1)
     menu_hover_open_ms: 221,
+    // `timings.menu_linger_ms`: 116 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 116,
     // `tab.min_height`: 24 (measured, macos.md 83)
     tab_min_height: 24.0,
     // `tab.tab.corners`: 6, the selected segment's, the two drawn alike (measured,
@@ -4427,6 +4435,9 @@ const GOLDEN_GATE: Generation = Generation {
     // `dialog.text_align`: centred with the message alone and with a short informative text
     // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
     dialog_text_align: DialogTextAlign::Center,
+    // `timings.menu_linger_ms`: 125 after the button goes up (measured, measured/macos-rows.md
+    // MAC-60.32)
+    menu_linger_ms: 125,
     // `tab.tab.padding`, left and right: 14, as three tabs are 172 wide where macOS 26's, each
     // padded 12, are 160 (measured, measured/macos-rows.md MAC-57.8)
     tab_padding_horizontal: 14.0,
@@ -4987,6 +4998,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             drag_threshold_px: Some(DRAG_THRESHOLD),
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
             menu_hover_open_ms: Some(g.menu_hover_open_ms),
+            menu_linger_ms: Some(g.menu_linger_ms),
             key_repeat_delay_ms: Some(KEY_REPEAT_DELAY_MS),
             // A press held for 10 s still clicks at its release (measured, macos.md E16,
             // measured/macos-rows.md F2I-6.1).

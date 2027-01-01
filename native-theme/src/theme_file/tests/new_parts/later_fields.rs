@@ -61,6 +61,15 @@ a_field_is_read_back! {
     "[widgets.menu]\nscroll_step_ms = 50\n"
 }
 
+a_field_is_read_back! {
+    /// `timings.menu_linger_ms`; a tooltip's stay alone states none.
+    a_menu_s_stay_is_read_back:
+    timings.menu_linger_ms = 118;
+    ThemePatch::new().timings(TimingsPatch::new().menu_linger_ms(118));
+    "[timings]\nmenu_linger_ms = 118\n";
+    "[timings]\ntooltip_linger_ms = 118\n"
+}
+
 /// The numbers a theme file is refused for, each by its path.
 #[test]
 fn numbers_out_of_their_range_are_refused() -> TestResult {

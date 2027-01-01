@@ -330,6 +330,12 @@ pub struct UiTimings {
     /// How long a tooltip stays after the pointer has left its control, in
     /// milliseconds.
     pub tooltip_linger_ms: Option<u32>,
+    /// How long an open menu, and the list of a drop-down that is no text
+    /// field, stays after a click ran one of its items, in milliseconds: then
+    /// it goes by its exit transition. The item runs at the button's release,
+    /// not after the wait. Any other closing, and an open submenu, goes
+    /// without it. `None` where no source states it: at once.
+    pub menu_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels,
@@ -702,6 +708,7 @@ mod tests {
             tooltip_reshow_delay_ms,
             tooltip_hide_per_char,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             drag_threshold_px,
             drag_rule,
@@ -727,6 +734,7 @@ mod tests {
             tooltip_reshow_ms,
             tooltip_reshow_delay_ms,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,

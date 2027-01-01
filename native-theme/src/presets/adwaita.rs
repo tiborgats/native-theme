@@ -2764,6 +2764,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
+            menu_linger_ms: None,
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),

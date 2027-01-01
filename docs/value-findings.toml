@@ -93459,3 +93459,57 @@ scheme = "dark"
 at = "menu.page_scroll"
 value = 0.9
 source = "gnome-rows.md GN-89.15, worked out: Page Down 715 of the view of 794 = 0.9"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 118
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 118
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 116
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 116
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 125
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 125
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"

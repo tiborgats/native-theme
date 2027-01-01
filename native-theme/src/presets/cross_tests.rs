@@ -167,6 +167,26 @@ fn a_cut_menus_steps_are_stated() {
     }
 }
 
+/// `pick`'s value of each macOS preset in both schemes, and none in every other preset.
+fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
+    want: [T; 3],
+    pick: impl Fn(&ResolvedTheme) -> Option<T>,
+) {
+    for (preset, theme) in every_theme() {
+        let want = MACOS
+            .iter()
+            .zip(want)
+            .find_map(|(macos, want)| (*macos == preset).then_some(want));
+        assert_eq!(pick(&theme), want, "{preset:?}");
+    }
+}
+
+/// A macOS menu stays a moment after a click on one of its items (macos-rows.md MAC-60.32).
+#[test]
+fn macos_menus_linger() {
+    stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
+}
+
 /// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),
 /// as it does the tool bar's buttons; off and not read are the same. Without the system's answer
 /// laid over it every button stayed a Tab stop.
