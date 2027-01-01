@@ -173,7 +173,7 @@ fn separates_decimals(c: char) -> bool {
 /// decimal separator: a long text pasted into the field is not tried as a number at each of its
 /// lengths.
 fn number_part(text: &str, decimal: char) -> &str {
-    let end = text.find(|c| c != decimal && separates(c));
+    let end = text.find(|c: char| c != decimal && separates(c));
     end.and_then(|end| text.get(..end)).unwrap_or(text)
 }
 
