@@ -105,6 +105,64 @@ fn escape_brings_back_the_value_of_a_win_ui_field() {
     assert_eq!(field.text, "Cherry", "typed");
 }
 
+/// Escape in the open list of WinUI's field brings back the value, not what was typed and not
+/// taken before the list opened (E121): the one it took the focus with, and a text Enter took. The
+/// text is selected, so that the next letter takes its place. Were the text of the opening brought
+/// back, "xyz" would be; were the cursor put behind the value, the letter would stand there.
+#[test]
+fn escape_in_the_open_list_brings_back_the_value() {
+    for taken in [None, Some("foo")] {
+        let mut field = combo(WIN_UI, true).focused();
+        if let Some(taken) = taken {
+            type_over(&mut field, taken);
+            field.press(Key::Enter);
+        }
+        let want = taken.unwrap_or("Banana");
+        type_over(&mut field, "xyz");
+        field.press(Key::F4);
+        rest(&mut field);
+        assert!(field.is_open() && field.text == "xyz", "{want}");
+        field.press(Key::Escape);
+        assert_eq!((field.text.as_str(), field.is_open()), (want, false));
+        field.letter("x");
+        assert_eq!(field.text, "x", "{want}: a letter");
+    }
+}
+
+/// An empty text and one of spaces are not taken, by Enter or as the focus leaves: the value
+/// comes back (E121); an empty one the application gave is the value. Were they taken, the field
+/// would stay empty.
+#[test]
+fn an_empty_text_is_not_taken() {
+    for typed in ["", "  "] {
+        for by_enter in [true, false] {
+            let mut field = combo(WIN_UI, true).focused();
+            type_over(&mut field, "x");
+            field.press(Key::Backspace);
+            if !typed.is_empty() {
+                field.letter(typed);
+            }
+            assert_eq!(field.text, typed);
+            if by_enter {
+                field.press(Key::Enter);
+            } else {
+                field.ctx.memory_mut(|m| m.surrender_focus(field.id));
+                field.frame(idle());
+            }
+            assert_eq!(field.text, "Banana", "{typed:?}, Enter: {by_enter}");
+        }
+    }
+    for focused in [true, false] {
+        let mut field = combo(WIN_UI, true);
+        if focused {
+            field = field.focused();
+        }
+        field.text.clear();
+        rest(&mut field);
+        assert_eq!(field.text, "", "the application's, focused: {focused}");
+    }
+}
+
 /// Only what is typed is completed: an undo brings back the text before it and a paste stays as
 /// it is, in the pass of a typed letter too. Were any change of the text completed, "Bl" would
 /// become "Blueberry".

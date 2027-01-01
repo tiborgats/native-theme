@@ -6,6 +6,7 @@ use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
 
 use super::items::{Done, Item, Move, place_of};
 use super::pop_up::{key_events, show_row, taken, whole_rows};
+use crate::field::{cursor_at_end, select_text};
 use crate::{keyboard, popups, spin_box};
 
 /// How many milliseconds after a letter the next one still belongs to its word (E57): a second.
@@ -442,7 +443,7 @@ pub(super) struct Edit {
     /// The row whose text the field takes.
     pub(super) row: Option<usize>,
     pub(super) closed: bool,
-    /// The field takes back the text the list opened with.
+    /// The field takes back its value ([`back`]).
     pub(super) back: bool,
     /// The focus goes on to the next control, by egui.
     pub(super) leaves: bool,
@@ -451,8 +452,8 @@ pub(super) struct Edit {
 /// What the keys of this pass do to the open list `popup` of an editable drop-down of `items`
 /// whose field holds `text`, its row `chosen`: Up and Down, with Alt too, and the page keys write
 /// the row they go to into the text; F4, Tab and Enter close with it, and an Enter on a text that
-/// is no row's goes on to the field; Escape closes and brings back the text of the opening (E59,
-/// E104). The function keys do nothing, and every other key is the field's.
+/// is no row's goes on to the field; Escape closes and brings back the field's value ([`back`],
+/// E121). The function keys do nothing, and every other key is the field's.
 pub(super) fn field_open(
     ctx: &egui::Context,
     popup: Id,
@@ -511,21 +512,44 @@ pub(super) fn field_open(
     edit
 }
 
-/// Where a text taken back at Escape is kept: for a field's id the one it had as it took the
-/// focus, or as Enter, a closing list, the wheel or the application gave it one (E58); for a
-/// list's the one it opened with.
+/// Where the value of a field is kept, the text Escape brings back, its list open or closed: the
+/// one it had as it took the focus, or as Enter, a closing list, the wheel or the application
+/// gave it one (E58, E121).
 fn back_key(id: Id) -> Id {
     id.with("native_theme_egui_widgets::combo_box::win_ui::back")
 }
 
-/// The text kept for `id` ([`keep_back`]).
+/// The value kept for the field `id` ([`keep_back`]).
 pub(super) fn back(ctx: &egui::Context, id: Id) -> Option<String> {
     ctx.data(|d| d.get_temp(back_key(id)))
 }
 
-/// Keeps `text` as the one `id` takes back ([`back`]).
-pub(super) fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
+/// Keeps `text` as the value of the field `id` ([`back`]).
+fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
     ctx.data_mut(|d| d.insert_temp(back_key(id), text.to_owned()));
+}
+
+/// Takes `text` as the value of the field `id`; one that is empty or of spaces is not taken, and
+/// the value's comes back in its place (E121).
+pub(super) fn take_text(ctx: &egui::Context, id: Id, text: &mut String) {
+    let blank = text.trim().is_empty();
+    match back(ctx, id).filter(|_| blank) {
+        Some(value) => *text = value,
+        None => keep_back(ctx, id, text),
+    }
+}
+
+/// Puts `new` in place of the `text` of the field `id`, all of it selected where it is another
+/// one than the one there, the case of the letters not counted; else the cursor stands behind it
+/// (E121).
+pub(super) fn write(ctx: &egui::Context, id: Id, text: &mut String, new: &str) {
+    let another = text.to_lowercase() != new.to_lowercase();
+    new.clone_into(text);
+    if another {
+        select_text(ctx, id, text);
+    } else {
+        cursor_at_end(ctx, id, text);
+    }
 }
 
 fn left_key(id: Id) -> Id {

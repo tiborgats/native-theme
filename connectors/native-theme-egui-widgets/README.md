@@ -653,8 +653,9 @@ egui_extras' own `TableBuilder::striped`.
   Alt+Up, Alt+Down and Tab close and choose none, a letter chooses at once, and
   Escape brings back the row the list opened with. An editable one opens by Down, Up
   and F4, completes what is typed with the first row that begins so, and in its open
-  list the keys write the row into the text, which F4, Tab and Enter keep and Escape
-  takes back. Ctrl with Enter or Space on the chosen row clears the choice of a
+  list the keys write the row into the text, which F4, Tab and Enter keep; Escape
+  brings back the field's value, not what was typed and not taken before the list
+  opened, and an empty text is not taken, the value coming back (E121). Ctrl with Enter or Space on the chosen row clears the choice of a
   drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo and a
   paste complete nothing, and a text taken that is no row's leaves no row chosen. Not
   done: letters with an accent as those without (the width and the
