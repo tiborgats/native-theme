@@ -78,7 +78,7 @@ fn shown(
     (out, widths)
 }
 
-const MENUS: [&[Entry]; 6] = [
+const MENUS: [&[Entry]; 8] = [
     &[
         ("Open", Some("Ctrl+O"), Kind::Plain),
         ("Wrap lines", None, Kind::Checked),
@@ -106,13 +106,26 @@ const MENUS: [&[Entry]; 6] = [
         ("Word wrap", None, Kind::Checked),
         ("Paste", Some("Ctrl+V"), Kind::Icon),
     ],
+    // as the third, the shortcut narrower than what the item's trailing padding, 27, is wider
+    // than an item's room without one, 14
+    &[
+        ("Mute", Some("M"), Kind::Plain),
+        ("Show the page's whole source", None, Kind::Plain),
+    ],
+    // and a submenu's row the widest, beside the narrowest letter
+    &[
+        ("Italic", Some("I"), Kind::Plain),
+        ("Show the page's whole source", None, Kind::Submenu),
+    ],
 ];
 
 /// kde-more.md K897, K899, K900: kde-breeze's menu is 8 wide, its frame, and its widest item, its
 /// label's natural width and 30, 16 more with a shortcut, 22 more where any item has an icon and
 /// 22 where any is checkable, and its widest shortcut, a submenu's arrow adding nothing and a
 /// disabled item counting as another; from right to left too, and every row that wide less the
-/// frame. Without the rule a menu is as wide as its widest row.
+/// frame. Without the rule a menu is as wide as its widest row, and with the item's trailing
+/// padding at the end of a row without a shortcut beside one of a letter, 13 less that letter too
+/// wide.
 #[test]
 fn a_menu_is_as_wide_as_kdes() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);

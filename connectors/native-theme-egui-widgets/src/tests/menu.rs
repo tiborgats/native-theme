@@ -3098,7 +3098,7 @@ fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
 
 /// A menu none of whose items has a shortcut ends its widest item's text
 /// `menu.trailing_padding_without_shortcuts` before its edge (K897, K899: 14), the item's trailing
-/// padding where the theme states none (K874: 27), and that padding where an item has one.
+/// padding where the theme states none (K874: 27), and an item with a shortcut that padding.
 #[test]
 fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
     let kde = NtTheme::preset(Preset::KdeBreeze);

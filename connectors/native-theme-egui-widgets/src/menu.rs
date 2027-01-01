@@ -1763,11 +1763,15 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         }
     }
     // a menu none of whose items has a shortcut ends its items in
-    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it; the
-    // item's trailing padding where unstated
+    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it, and by
+    // the rule of `menu.width_columns` so does an item without one beside another's shortcut
+    // (K897, K899); the item's trailing padding where unstated
     if let Some(room) = menu
         .trailing_padding_without_shortcuts
-        .filter(|_| !menu_has_shortcut(ui, shortcut.is_some()))
+        .filter(|_| {
+            !menu_has_shortcut(ui, shortcut.is_some())
+                || (menu.width_columns.is_some() && shortcut.is_none())
+        })
         .and_then(scope::length)
     {
         if rtl {
