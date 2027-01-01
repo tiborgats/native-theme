@@ -3819,7 +3819,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         lay_accent_text(&mut scheme_colors, text_on_accent(accent));
         scheme_colors.selection_foreground = text_on_accent(scheme_colors.selection_background);
     }
+    // Under a palette the title stands on the palette's title bar, in the palette's text.
     let title_bar_foreground = os
+        .filter(|_| inputs.palette.is_none())
         .and_then(|os| os.surfaces.as_ref())
         .and_then(|s| s.title_bar)
         .and_then(|s| s.foreground);
@@ -5506,7 +5508,8 @@ fn tooltip(
 /// `inactive_title_bar_text_color` is `title_bar_font.color` where
 /// unstated): the UI font at the title bar's weight (0.7.2:
 /// `window.title_bar_font` is `defaults.font` where unstated) in the
-/// system's title bar text, else the window's, with the system's title-bar
+/// system's title bar text where no palette states the text, else the
+/// window's, with the system's title-bar
 /// font laid over it, and in a window that is not key in its own colour
 /// where no palette states the text. A maximized or full-screen window has
 /// no data of its own and takes the normal window's styles. The close, the

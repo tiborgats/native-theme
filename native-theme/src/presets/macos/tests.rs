@@ -1445,6 +1445,45 @@ fn the_title_bar_holds_its_buttons_and_its_title() {
     }
 }
 
+/// The system's title colour letters the key window's title, but not on a
+/// palette's title bar: there the title takes the palette's text, in the key
+/// window and in another. The macOS reader always reads that colour, so under
+/// every palette the title kept it, the Mac's own on the palette's fill.
+#[test]
+fn the_system_s_title_colour_gives_way_to_a_palette() {
+    let read = hex(0x123456);
+    let state = WindowState::default();
+    for (preset, scheme) in every_scheme() {
+        let colors = OsColors {
+            surfaces: Some(crate::reader::OsSurfaceOverrides {
+                title_bar: Some(SurfaceColors::new(None, Some(read), None, None, None)),
+                ..crate::reader::OsSurfaceOverrides::default()
+            }),
+            ..OsColors::default()
+        };
+        let system = SystemOverrides {
+            color_schemes: vec![((scheme, Contrast::Normal), colors)],
+            ..SystemOverrides::default()
+        };
+        let theme = Theme::preset(preset).with_system_overrides(system);
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let title = theme.resolve(&ctx).window.title(state).color;
+        assert_eq!(title, read, "{preset:?} {scheme:?}");
+        let p = distinct_palette(scheme);
+        let recoloured = theme.with_palette(p.clone());
+        for active in [true, false] {
+            let window = recoloured
+                .resolve(&ctx.clone().with_window_active(active))
+                .window;
+            assert_eq!(
+                window.title(state).color,
+                p.foreground,
+                "{preset:?} {scheme:?} active {active}"
+            );
+        }
+    }
+}
+
 /// Right to left moves the pop-up button's padding from its left to its
 /// right side, and, as the title bar follows the whole context's direction,
 /// the margin of its buttons likewise; it changes nothing else.
