@@ -51,6 +51,7 @@ mod paint_margin;
 mod pane_drag;
 mod pane_grab;
 mod pane_grip;
+mod part_rings;
 mod popover;
 mod progress_bar;
 #[cfg(feature = "markdown")]

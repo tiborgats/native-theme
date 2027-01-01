@@ -361,8 +361,9 @@ fn the_ring_shows_round_the_handle_for_a_focus_by_key() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
     let look = slider_look(&r, Orientation::Horizontal)?;
-    assert!(look.ring_on_handle, "kde-breeze states the handle's focus");
-    let ring = look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let [whole, handle] = look.rings;
+    assert_eq!(whole, (None, None), "kde-breeze states the handle's focus");
+    let ring = handle.1.ok_or("no ring at FOCUS_VISIBLE")?;
     let shots = |by_key: bool| -> Result<[Option<[u8; 3]>; 2], Box<dyn std::error::Error>> {
         let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
         let b = bounds(&window).ok_or("no slider")?;

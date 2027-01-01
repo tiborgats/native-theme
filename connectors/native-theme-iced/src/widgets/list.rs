@@ -8,6 +8,7 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
+use super::part_rings::{RowRing, view_rings};
 use super::row::{Dim, Fitted, RowLook, part_opacity, pointed, selection_bar};
 use super::rows::rule::Rule;
 use super::rows::{
@@ -17,7 +18,7 @@ use super::rows::{
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
 use super::selection::Selection;
 use crate::paint::Look;
-use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
+use crate::{Mapped, RingHomes, Unmapped};
 
 /// A row's padding on a side `list.row(NONE)` leaves unstated: iced has no
 /// list, and this is what `iced_aw` gives the rows of its `SelectionList`
@@ -207,7 +208,13 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .map(|(flags, home)| focus_frame(&l.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
     let row = l.row(WidgetState::NONE);
-    let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
+    // The rows have a current one where the theme states the view's keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::LIST_ROW, "list.row");
+        RowRing::of(r, |flags| l.row(flags), homes, Padding::ZERO)?
+    } else {
+        None
+    };
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(RowsLook {
         frame,
@@ -224,10 +231,13 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         gap: 0.0,
         header: None,
         header_dim: Dim::default(),
-        ring: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-        ),
+        ring: view_rings(
+            r,
+            |flags| l.container(flags),
+            (RingHomes::LIST, radius),
+            row_ring.as_ref(),
+        )?,
+        row_ring,
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
         qt,
@@ -246,8 +256,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// focus in an active window and `HOVER` while the pointer is over it (a
 /// KDE list's line turns the accent colour with the focus, its hover colour
 /// under the pointer); its ring is `list.container(FOCUSED)`'s where the
-/// theme states one, else the theme's `focus_ring` (none on KDE, whose item
-/// views draw none). The rows lie inside the frame's line and
+/// theme states one (none on KDE, whose item views draw none). Where the
+/// theme states a focus for `list.row` and the list's keys
+/// (`list.interaction`), that ring goes round the current row, by its own
+/// offset, for a row a key reached where the ring is a key's alone. Where
+/// it states neither, the theme's `focus_ring` goes round the frame. The
+/// rows lie inside the frame's line and
 /// `list.container`'s padding, in the crate's scroll area
 /// ([`super::scroll()`]), whose bars are drawn as a view's without the focus
 /// while the list lacks it.

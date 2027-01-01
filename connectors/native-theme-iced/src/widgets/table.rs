@@ -24,6 +24,7 @@ use native_theme::{
 use super::drop_down::{Reveal, moved, text_size};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
+use super::part_rings::{Rings, RowRing, view_rings, view_stays};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
     off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
@@ -48,11 +49,11 @@ use super::selection::{
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, MIXED, frame_parts};
-use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
 use crate::scale::{device_scale, span};
-use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
+use crate::{Mapped, RingHomes, Unmapped, fill_of, text_color_of};
 
 /// The padding of a cell and of a header on a side the theme leaves
 /// unstated: iced's own table's (`Table::new`, iced_widget 0.14.2
@@ -589,7 +590,10 @@ pub(crate) struct TableLook {
     pub(crate) align: Option<TitleAlign>,
     /// The ring round the frame for a focus a pointer gave and one a key
     /// gave.
-    pub(crate) ring: (Option<RingLook>, Option<RingLook>),
+    pub(crate) ring: Rings,
+    /// The ring round the current cell's row, where the theme states the
+    /// focus of a row.
+    pub(crate) row_ring: Option<RowRing>,
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
     /// Whether the header lays its lines and its sections as
@@ -855,8 +859,13 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         Some(_) => return Err(Unmapped("list.grid_width")),
         None => r.separator.thickness,
     };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &l.container(q(flags)), RingHomes::LIST, radius);
+    // The rows have a current one where the theme states the table's keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::LIST_ROW, "list.row");
+        RowRing::of(r, |flags| l.row(q(flags)), homes, Padding::ZERO)?
+    } else {
+        None
+    };
     Ok(TableLook {
         frame,
         inset,
@@ -920,10 +929,13 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         own_arrow_up: l.ascending_arrow_up.unwrap_or(true),
         arrow_gap: l.sort_arrow_gap.or(r.layout.widget_gap).unwrap_or_default(),
         align: l.header_align,
-        ring: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-        ),
+        ring: view_rings(
+            r,
+            |flags| l.container(q(flags)),
+            (RingHomes::LIST, radius),
+            row_ring.as_ref(),
+        )?,
+        row_ring,
         rtl: r.context.direction == Direction::Rtl,
         qt_lines: matches!(
             l.header_line_placement,
@@ -2779,7 +2791,8 @@ where
             return;
         };
         let before = state.focus;
-        state.focus.see(event, &[rings_stay(self.look.ring)], shell);
+        let stays = view_stays(self.look.ring, self.look.row_ring.as_ref());
+        state.focus.see(event, &stays, shell);
         state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
@@ -3259,6 +3272,10 @@ where
         {
             shell.publish(message);
         }
+        if self.look.row_ring.is_some() {
+            let by_press = pressed_cell.or(self.shared.right_cell.get()).is_some();
+            RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
+        }
         let focus = state.focus;
         self.shared.focused.set(focus.field && focus.window);
         let shown = (hovered, state.pressed);
@@ -3302,7 +3319,7 @@ where
             shell.request_redraw();
         }
         state.over = over;
-        (state.focus).come_and_go(event, &[rings_stay(self.look.ring)], shell);
+        (state.focus).come_and_go(event, &stays, shell);
         let taken = !was_captured && shell.is_event_captured();
         if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.end_by(ending);
@@ -3653,6 +3670,26 @@ where
             });
         }
         paint_ring(renderer, &state.focus, look.ring, bounds, *viewport);
+        if let Some(ring) = &look.row_ring
+            && let Some(whole) = view_of(layout)
+            && let Some(view) = whole.intersection(viewport)
+            && let Some((row, _)) = self.current(state)
+            && let Some(node) = body(layout).and_then(|rows| rows.children().nth(row))
+        {
+            let Vector { x, y } = self.shared.scrolled.get();
+            let cells = moved(node.bounds(), Vector::new(-x, -y));
+            // The row goes on past its last column to the view's side.
+            let row = if look.rows_across {
+                cells.union(&Rectangle {
+                    y: cells.y,
+                    height: cells.height,
+                    ..whole
+                })
+            } else {
+                cells
+            };
+            ring.paint(renderer, &state.focus, (row, view));
+        }
     }
 
     fn mouse_interaction(

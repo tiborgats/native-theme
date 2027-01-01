@@ -13,6 +13,7 @@ use native_theme::{
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
+use super::part_rings::{RowRing, view_rings};
 use super::row::{Dim, RowLook, part_opacity, pointed, selection_bar};
 use super::rows::rule::Rule;
 use super::rows::{
@@ -20,7 +21,7 @@ use super::rows::{
     focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
-use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
+use crate::{Mapped, RingHomes, text_color_of};
 
 #[cfg(test)]
 use super::rows::content;
@@ -191,8 +192,14 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             None => s.item_label(state),
         }
     };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
+    // The items have a current one where the theme states the side bar's
+    // keys.
+    let row_ring = if qt || rule.is_some() {
+        let homes = (RingHomes::SIDEBAR_ITEM, "sidebar.item");
+        RowRing::of(r, |flags| s.item(flags), homes, margin)?
+    } else {
+        None
+    };
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(SideBarLook {
         view: RowsLook {
@@ -207,7 +214,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
                 bottom: margin.bottom + padding.bottom,
                 left: margin.left + padding.left,
             },
-            min_height: None,
+            min_height: item.min_size[1].map(|least| margin.top + least + margin.bottom),
             icon_x: s.icon_inset.map(|inset| margin.left + inset),
             icon_size: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
             icon_gap: s.icon_text_gap.unwrap_or_default(),
@@ -219,10 +226,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
                 always,
                 |state| [s.container(state & off)],
             ),
-            ring: (
-                ring(WidgetState::FOCUSED)?,
-                ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
-            ),
+            ring: view_rings(
+                r,
+                |flags| s.container(flags),
+                (RingHomes::SIDEBAR, radius),
+                row_ring.as_ref(),
+            )?,
+            row_ring,
             rtl,
             keys: Keys::SideBar,
             qt,
@@ -258,7 +268,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// (else at the padding), `sidebar.item_icon`'s size where stated (else
 /// the svg's own), the label `sidebar.icon_text_gap` after it; the row as
 /// high as the higher of its label and icon, plus `sidebar.icon_room` for
-/// a row with an icon, its padding and margin; rows `sidebar.item_gap`
+/// a row with an icon, its padding and margin, and at least
+/// `sidebar.item(NONE).min_size[1]` inside its margin where stated; rows `sidebar.item_gap`
 /// apart; all mirrored from right to left. The rows start at the panel's
 /// inside, its line and its padding where stated; rows past its end
 /// scroll in the crate's scroll area ([`super::scroll()`]) inside the
@@ -299,8 +310,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// list's, with Control as without (K469: 5 rows of 26 in a view 161
 /// high), on every press, repeats too, and scroll it into view. The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
-/// states one, else the theme's `focus_ring` (none on KDE, whose item views
-/// draw none).
+/// states one (none on KDE, whose item views draw none). Where the theme
+/// states a focus for `sidebar.item` and the side bar's keys
+/// (`sidebar.interaction`), that ring goes round the current item inside
+/// its margin, by its own offset, for an item a key reached where the ring
+/// is a key's alone. Where it states neither, the theme's `focus_ring` goes
+/// round the panel.
 ///
 /// The current row, the one the keys act on, is the chosen one. While the
 /// side bar holds the focus it is asked `sidebar.item_focus` with its row's
