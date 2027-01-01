@@ -18,7 +18,7 @@ use native_theme_egui::{
 use crate::fade::OwnParts;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, part_rings, reads, scope, small_parts, text};
+use crate::{keys, layers, motion, part_rings, reads, scope, small_parts, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -49,6 +49,13 @@ const QT_RAIL_REPEAT_INTERVAL: f64 = 0.05;
 /// `QApplication` class), the only setting K919 measured (one notch, three single steps); egui
 /// reads no such setting.
 const WHEEL_SINGLE_STEPS: f64 = 3.0;
+
+/// The step of a WinUI `Slider` where the application sets none ([`Slider::single_step`]): its
+/// `SmallChange`, 1 (windows.md E145).
+pub const WIN_UI_SMALL_CHANGE: f64 = 1.0;
+
+/// The share of its range one Left or Right moves an `NSSlider` by (macos-rows.md F2I-9.1).
+const APP_KIT_KEY_SHARE: f64 = 0.05;
 
 /// egui's knob radius is the slider's height over this (`SliderGeometry::handle_radius`,
 /// `egui-0.37.0/src/widgets/slider_core.rs`).
@@ -258,10 +265,19 @@ impl Ticks {
 /// pointer. Qt has no such range (a
 /// `QSlider`'s minimum lies below its maximum), so no measurement reaches it.
 ///
-/// Elsewhere interaction is egui's on a linear range: a drag sets the value from the pointer;
-/// while focused, the arrow keys along the rail move the knob one point per press and do not
-/// move focus. AccessKit's `Increment` and `Decrement` act as in egui (under `QSlider` one single
-/// step each), `SetValue` as in egui. The value is kept inside the range.
+/// Where it states `WinUiSlider` (windows-11, windows.md E145), Right and Up move the focused
+/// slider one single step up and Left and Down one down (from right to left Left up and Right
+/// down), Home goes to the least value and End to the greatest; a left press gives the focus, moves
+/// the knob to the pointer and drags it on, no other button does anything. Where it states
+/// `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2), Right and Left move it by 5 % of its range,
+/// Page Up goes to the greatest value and Page Down to the least.
+///
+/// Elsewhere, and in what those leave unsaid, interaction is egui's on a linear range: a drag sets
+/// the value from the pointer, giving no focus; while focused, the arrow keys along the rail move
+/// the knob one point per press and do not move focus, which is what a `GtkScale`'s Right does too
+/// (gnome-rows.md GN-92.6). AccessKit's `Increment` and `Decrement` act as in egui (under `QSlider`
+/// and `WinUiSlider` one single step each), `SetValue` as in egui. The value is kept inside the
+/// range. Where the theme states `button.takes_tab` `false` Tab goes past the slider.
 ///
 /// Where the theme's `context.direction` is `Rtl` a horizontal slider is mirrored: the lowest
 /// value and the trailing fill begin at the right, the label is at the left, and the left arrow
@@ -305,8 +321,9 @@ impl<'a> Slider<'a> {
 
     /// The value one arrow key moves by, and a third of one wheel notch, where the theme runs
     /// the slider as Qt's `QSlider`, as `QAbstractSlider::singleStep`; without the call, or with
-    /// a step that is not finite and above 0, Qt's documented default, [`QT_SINGLE_STEP`].
-    /// Under no such rule egui's own steps stand.
+    /// a step that is not finite and above 0, Qt's documented default, [`QT_SINGLE_STEP`]; and the
+    /// value one arrow key moves by where it runs it as WinUI's `Slider`, as its `SmallChange`,
+    /// [`WIN_UI_SMALL_CHANGE`] without the call. Under no such rule egui's own steps stand.
     pub fn single_step(mut self, step: f64) -> Self {
         self.single_step = Some(step);
         self
@@ -1206,17 +1223,19 @@ fn paged(value: f64, up: Option<bool>, steps: QtSteps, range: &RangeInclusive<f6
     }
 }
 
-/// `value` after this pass's keys on a `QSlider` with the focus (K918), and its AccessKit
-/// increments and decrements, one single step each: Right and Up one single step up, Left and
-/// Down one down (from right to left Left up and Right down), Page Up and Page Down one page
-/// step, Home the least value, End the greatest, in the order pressed, each at its press; while
+/// `value` after this pass's keys on a `QSlider` with the focus (K918), or WinUI's `Slider`
+/// (windows.md E145), and its AccessKit
+/// increments and decrements, one `single` step each: Right and Up one single step up, Left and
+/// Down one down (from right to left Left up and Right down), Page Up and Page Down one `page`
+/// step, none of it WinUI's, which leaves them alone, Home the least value, End the greatest, in
+/// the order pressed, each at its press; while
 /// focused the arrows move no focus.
-fn qt_keys(
+fn step_keys(
     ui: &egui::Ui,
     response: &egui::Response,
     track: &Track,
     value: f64,
-    steps: QtSteps,
+    (single, page): (f64, Option<f64>),
 ) -> f64 {
     use egui::Key;
     let (lo, hi) = sorted(&track.range);
@@ -1245,15 +1264,15 @@ fn qt_keys(
                 .collect()
         });
         for key in keys {
-            value = match key {
-                Key::ArrowUp => value + steps.single,
-                Key::ArrowDown => value - steps.single,
-                k if k == up => value + steps.single,
-                k if k == down => value - steps.single,
-                Key::PageUp => value + steps.page,
-                Key::PageDown => value - steps.page,
-                Key::Home => lo,
-                Key::End => hi,
+            value = match (key, page) {
+                (Key::ArrowUp, _) => value + single,
+                (Key::ArrowDown, _) => value - single,
+                (k, _) if k == up => value + single,
+                (k, _) if k == down => value - single,
+                (Key::PageUp, Some(page)) => value + page,
+                (Key::PageDown, Some(page)) => value - page,
+                (Key::Home, _) => lo,
+                (Key::End, _) => hi,
                 _ => continue,
             };
             value = clamp_to(value, &track.range);
@@ -1266,10 +1285,79 @@ fn qt_keys(
         )
     });
     for _ in 0..increment {
-        value = clamp_to(value + steps.single, &track.range);
+        value = clamp_to(value + single, &track.range);
     }
     for _ in 0..decrement {
-        value = clamp_to(value - steps.single, &track.range);
+        value = clamp_to(value - single, &track.range);
+    }
+    value
+}
+
+/// `value` after this pass's pointer on a WinUI `Slider` (windows.md E145): a left press on it
+/// gives the focus and puts the knob under the pointer, which drags it until its release.
+fn win_ui_pointer(ui: &egui::Ui, response: &egui::Response, track: &Track, value: f64) -> f64 {
+    let (pressed, held) = ui.input(|i| {
+        let pointer = &i.pointer;
+        (
+            pointer.primary_pressed(),
+            pointer.primary_down() || pointer.primary_released(),
+        )
+    });
+    if pressed && response.is_pointer_button_down_on() {
+        response.request_focus();
+    }
+    response
+        .interact_pointer_pos()
+        .map(|pointer| track.axis.along_of(pointer))
+        .filter(|x| held && x.is_finite())
+        .map_or(value, |x| track.value_of(x))
+}
+
+/// `value` after this pass's keys measured of a focused `NSSlider`, which are used: Right and Left
+/// [`APP_KIT_KEY_SHARE`] of its range up and down (from right to left Left up and Right down),
+/// whatever modifier is held (macos-rows.md F2I-9.1), Page Up the greatest value and Page Down the
+/// least (MAC-48.2); then after the keys and the AccessKit requests egui's own slider answers.
+/// Right and Left move no focus, on an upright slider either.
+fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: f64) -> f64 {
+    use egui::Key;
+    let (lo, hi) = sorted(&track.range);
+    let focused = response.has_focus();
+    let mut value = value;
+    if focused {
+        let step = APP_KIT_KEY_SHARE * (hi - lo);
+        let (up, down) = if rtl(ui) {
+            (Key::ArrowLeft, Key::ArrowRight)
+        } else {
+            (Key::ArrowRight, Key::ArrowLeft)
+        };
+        ui.ctx().input_mut(|i| {
+            i.events.retain(|event| {
+                let egui::Event::Key {
+                    key, pressed: true, ..
+                } = event
+                else {
+                    return true;
+                };
+                let moved = match *key {
+                    k if k == up => value + step,
+                    k if k == down => value - step,
+                    Key::PageUp => hi,
+                    Key::PageDown => lo,
+                    _ => return true,
+                };
+                value = clamp_to(moved, &track.range);
+                false
+            });
+        });
+    }
+    let value = track.stepped(ui, response, value).unwrap_or(value);
+    if focused {
+        let filter = egui::EventFilter {
+            horizontal_arrows: true,
+            vertical_arrows: track.axis == Axis::Vertical,
+            ..Default::default()
+        };
+        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
     }
     value
 }
@@ -1513,7 +1601,7 @@ impl egui::Widget for Slider<'_> {
             single_step,
             page_step,
         } = self;
-        let qt = qt_steps(ui, single_step, page_step);
+        let model = Model::of(ui, single_step, page_step);
         // Faded as one where disabled here, or under a disabled calling `Ui` whose fade it
         // takes back.
         let under = crate::fade::outer_fade(ui);
@@ -1549,7 +1637,7 @@ impl egui::Widget for Slider<'_> {
                 ticks: &ticks,
                 marks,
                 axis,
-                qt,
+                model,
                 ring,
             };
             labelled(ui, (label, None), parts.height(ui), |ui, text| {
@@ -1567,9 +1655,8 @@ struct SliderParts<'p> {
     ticks: &'p Ticks,
     marks: Option<(TickSide, TickGeometry)>,
     axis: Axis,
-    /// The steps the slider runs in as Qt's `QSlider`; `None` where the theme states no such
-    /// rule, egui's own then standing.
-    qt: Option<QtSteps>,
+    /// Whose keys and presses the slider has.
+    model: Model,
     /// The corners of a focus ring round the whole slider: the calling `Ui`'s, as the slider's
     /// scope holds the rail's.
     ring: egui::CornerRadius,
@@ -1582,20 +1669,46 @@ struct QtSteps {
     page: f64,
 }
 
-/// The steps a slider runs in where the theme installed in `ui` states `slider.interaction`
-/// `QSlider`: the application's, else Qt's documented defaults ([`QT_SINGLE_STEP`],
-/// [`QT_PAGE_STEP`]); `None` under no such rule.
-fn qt_steps(ui: &egui::Ui, single: Option<f64>, page: Option<f64>) -> Option<QtSteps> {
-    let qt = ThemeAtlas::from_ctx(ui.ctx()).is_some_and(|atlas| {
-        atlas
-            .resolved(ui.ctx())
-            .is_some_and(|r| r.slider.interaction == Some(SliderInteraction::QSlider))
-    });
-    let usable = |step: Option<f64>| step.filter(|s| s.is_finite() && *s > 0.0);
-    qt.then(|| QtSteps {
-        single: usable(single).unwrap_or(QT_SINGLE_STEP),
-        page: usable(page).unwrap_or(QT_PAGE_STEP),
-    })
+/// Whose keys and presses a slider has (`slider.interaction`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Model {
+    /// Qt's `QSlider`, in these steps.
+    Qt(QtSteps),
+    /// WinUI's `Slider`, in this single step.
+    WinUi(f64),
+    /// AppKit's `NSSlider`, egui's own in what was not measured.
+    AppKit,
+    /// egui's own, where the theme states no rule, and under `GtkScale`, of which no more was
+    /// measured than egui's does.
+    Own,
+}
+
+impl Model {
+    /// The model the theme installed in `ui` states, in the application's steps, else the
+    /// toolkit's documented defaults ([`QT_SINGLE_STEP`], [`QT_PAGE_STEP`],
+    /// [`WIN_UI_SMALL_CHANGE`]).
+    fn of(ui: &egui::Ui, single: Option<f64>, page: Option<f64>) -> Self {
+        let stated = ThemeAtlas::from_ctx(ui.ctx())
+            .and_then(|atlas| atlas.resolved(ui.ctx())?.slider.interaction);
+        let usable = |step: Option<f64>| step.filter(|s| s.is_finite() && *s > 0.0);
+        match stated {
+            Some(SliderInteraction::QSlider) => Self::Qt(QtSteps {
+                single: usable(single).unwrap_or(QT_SINGLE_STEP),
+                page: usable(page).unwrap_or(QT_PAGE_STEP),
+            }),
+            Some(SliderInteraction::WinUiSlider) => {
+                Self::WinUi(usable(single).unwrap_or(WIN_UI_SMALL_CHANGE))
+            }
+            Some(SliderInteraction::NsSlider) => Self::AppKit,
+            _ => Self::Own,
+        }
+    }
+}
+
+/// Whether Tab goes past the sliders of the theme installed in `ui` (`button.takes_tab`).
+fn passed_by(ui: &egui::Ui) -> bool {
+    ThemeAtlas::from_ctx(ui.ctx())
+        .is_some_and(|atlas| atlas.resolved(ui.ctx()).is_some_and(keys::passed_by))
 }
 
 impl SliderParts<'_> {
@@ -1652,29 +1765,41 @@ fn slider_ui(
     let old = *value;
     *value = clamp_to(*value, range);
     let sizes = Sizes::of(ui, p.g, p.marks, p.axis);
-    let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::drag());
+    let sense = if passed_by(ui) {
+        egui::Sense::DRAG
+    } else {
+        egui::Sense::drag()
+    };
+    let mut response = ui.allocate_response(sizes.size(p.g.width), sense);
     let rect = response.rect;
     let knob_radius = 0.5 * sizes.thumb;
     let track = Track::new(rect, &sizes, range, rtl(ui));
 
-    match p.qt {
-        Some(steps) => {
+    match p.model {
+        Model::Qt(steps) => {
             let across = p.axis.across(sizes.rail(rect)).center();
             let knob = Grip {
                 centre: p.axis.pos(track.position_of(*value), across),
                 radius: knob_radius,
             };
             *value = qt_pointer(ui, &response, &track, knob, *value, steps);
-            *value = qt_keys(ui, &response, &track, *value, steps);
+            let by = (steps.single, Some(steps.page));
+            *value = step_keys(ui, &response, &track, *value, by);
             *value = qt_wheel(ui, &response, &track, *value, steps);
         }
-        None => {
+        Model::WinUi(step) => {
+            *value = win_ui_pointer(ui, &response, &track, *value);
+            *value = step_keys(ui, &response, &track, *value, (step, None));
+        }
+        Model::AppKit | Model::Own => {
             if let Some(pointer) = response.interact_pointer_pos()
                 && p.axis.along_of(pointer).is_finite()
             {
                 *value = track.value_of(p.axis.along_of(pointer));
             }
-            if let Some(stepped) = track.stepped(ui, &response, *value) {
+            if p.model == Model::AppKit {
+                *value = app_kit_keys(ui, &response, &track, *value);
+            } else if let Some(stepped) = track.stepped(ui, &response, *value) {
                 *value = stepped;
             }
         }
@@ -1706,12 +1831,13 @@ fn slider_ui(
     if ui.is_rect_visible(rect) {
         // under `QSlider` the knob is pressed only while a press holds it (K920, K921), not
         // while the rail or a right press holds the slider, which egui counts as a drag
-        let pressed = match p.qt {
-            Some(_) => matches!(
+        let pressed = match p.model {
+            Model::Qt(_) => matches!(
                 ui.data(|d| d.get_temp::<Held>(response.id.with("qt-held"))),
                 Some(Held::Knob(_))
             ),
-            None => response.dragged(),
+            Model::WinUi(_) => response.dragged_by(egui::PointerButton::Primary),
+            Model::AppKit | Model::Own => response.dragged(),
         };
         let colours = rail_colours(ui, p.sl, p.fade, (response.hovered(), pressed));
         let lines = rail_lines(ui, p.sl, p.fade);
@@ -1730,9 +1856,9 @@ fn slider_ui(
             radius: knob_radius,
         };
         let on_knob = pressed
-            || response.hover_pos().is_some_and(|at| match p.qt {
-                Some(_) => grip.holds(at),
-                None => at.distance(centre) <= knob_radius,
+            || response.hover_pos().is_some_and(|at| match p.model {
+                Model::Qt(_) => grip.holds(at),
+                _ => at.distance(centre) <= knob_radius,
             });
         let knob = Knob {
             id: response.id,
@@ -2199,7 +2325,8 @@ enum Handle {
 ///   other does not hand the pointer over to it; where they stand together, the side of the
 ///   pointer decides. The knobs never cross and stay [`Self::min_separation`] apart, never
 ///   outside the range.
-/// * Each knob is a focus stop of its own, so Tab and a screen reader reach both: while one
+/// * Each knob is a focus stop of its own, so Tab, where the theme does not have it go past
+///   (`button.takes_tab`), and a screen reader reach both: while one
 ///   is focused, the arrow keys along the rail move it one point per press; AccessKit's
 ///   `Increment`, `Decrement` and `SetValue` act on each knob's node, a `Slider` named after
 ///   the label and "low" or "high", as egui's own.
@@ -2337,8 +2464,8 @@ impl egui::Widget for RangeSlider<'_> {
                 ticks: &ticks,
                 marks,
                 axis,
-                // Qt has no slider of two knobs: no `QSlider` rule reaches it
-                qt: None,
+                // Qt, WinUI and AppKit have no slider of two knobs: no rule reaches it
+                model: Model::Own,
             };
             labelled(ui, (label, ink), parts.height(ui), |ui, text| {
                 let ends = Ends {
@@ -2455,16 +2582,13 @@ fn range_ui(
             egui::Vec2::splat(sizes.thumb),
         )
     };
-    let low_response = ui.interact(
-        knob_rect(*ends.low),
-        response.id.with("low"),
-        egui::Sense::focusable_noninteractive(),
-    );
-    let high_response = ui.interact(
-        knob_rect(*ends.high),
-        response.id.with("high"),
-        egui::Sense::focusable_noninteractive(),
-    );
+    let sense = if passed_by(ui) {
+        egui::Sense::hover()
+    } else {
+        egui::Sense::focusable_noninteractive()
+    };
+    let low_response = ui.interact(knob_rect(*ends.low), response.id.with("low"), sense);
+    let high_response = ui.interact(knob_rect(*ends.high), response.id.with("high"), sense);
     for (handle, handle_response) in [(Handle::Low, &low_response), (Handle::High, &high_response)]
     {
         if let Some(stepped) = track.stepped(ui, handle_response, ends.get(handle)) {

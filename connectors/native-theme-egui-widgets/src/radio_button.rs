@@ -83,7 +83,9 @@ impl RadioButton {
     /// states `button.interaction` `GtkButton` (gnome-rows.md GN-89.26), Right and Down on a
     /// focused button of a group then go to the next enabled one in the order they are laid, Left
     /// and Up to the one before, which takes the focus and is chosen: its `Response::clicked()`
-    /// says so, as for a click. From right to left Right goes to the one before. Under any other
+    /// says so, as for a click. From right to left Right goes to the one before. Where it states
+    /// `WinUiButton` the same, with Ctrl held the focus moving alone, and Tab stops once in the
+    /// group, at the chosen button. Under any other
     /// theme, and with no group named, the arrows move the focus alone, as egui moves it.
     pub fn group(mut self, group: egui::Id) -> Self {
         self.group = Some(group);
@@ -193,10 +195,11 @@ impl Look {
 /// `id`, and its parts recorded. Where the theme `r` states how its indicator is painted or how
 /// it changes ([`indicator::stated`]), the circle and the dot are painted here, at `state`,
 /// `ground` the colour under the radio button and the parts of a disabled one that take no fade
-/// over it; else they are egui's. In the `room` its container states, where it states one.
+/// over it; else they are egui's. In the `room` its container states, where it states one. Tab goes
+/// past it where `past`.
 fn add_circle(
     ui: &mut egui::Ui,
-    id: egui::Id,
+    (id, past): (egui::Id, bool),
     (checked, text, label, room): (bool, egui::WidgetText, egui::Vec2, Option<Room>),
     (r, state, ground): (
         &NtResolvedTheme,
@@ -216,8 +219,10 @@ fn add_circle(
     };
     let add = |ui: &mut egui::Ui, text: egui::WidgetText| {
         let add = |ui: &mut egui::Ui| match room {
-            Some(room) => add_label(ui, room, checked, text, &own),
-            None => ui.add(egui::RadioButton::new(checked, text)),
+            Some(room) => add_label(ui, (room, past), checked, text, &own),
+            None => keys::passing_by(ui, past, id, |ui| {
+                ui.add(egui::RadioButton::new(checked, text))
+            }),
         };
         text::settled_round(ui, Some(&words), |own| own, add)
     };
@@ -334,10 +339,10 @@ fn paint_circle(ui: &egui::Ui, place: egui::Rect, own: &egui::style::WidgetVisua
 
 /// The label `text` of a radio button, `checked` or not, after its circle's place in `room`, in
 /// the look `own` of egui's, as egui's `RadioButton` lays them
-/// (`egui/src/widgets/radio_button.rs`).
+/// (`egui/src/widgets/radio_button.rs`); one Tab goes past where `past`.
 fn add_label(
     ui: &mut egui::Ui,
-    room: Room,
+    (room, past): (Room, bool),
     checked: bool,
     text: egui::WidgetText,
     own: &egui::style::WidgetVisuals,
@@ -353,6 +358,7 @@ fn add_label(
         ),
         ..Default::default()
     };
+    let layout = (layout, keys::sense(past));
     let response = room.add(ui, text.into_atoms(), ui.spacing().icon_width, layout);
     let enabled = ui.is_enabled();
     response.widget_info(|| {
@@ -437,7 +443,10 @@ impl egui::Widget for RadioButton {
                 ) {
                     ui.memory_mut(|m| m.request_focus(id));
                 }
-                let gone_to = group.is_some_and(|group| group::walk(ui, id, group, r));
+                let walked = group
+                    .map(|group| group::walk(ui, id, (group, checked), r))
+                    .unwrap_or_default();
+                let past = walked.past || keys::passed_by(r);
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if checked {
@@ -478,7 +487,7 @@ impl egui::Widget for RadioButton {
                 let room = Room::of(r, &r.radio.container(WidgetState::NONE), &words);
                 let shown = (checked, text, label, room);
                 let first = text::next_shape(ui);
-                let mut response = add_circle(ui, id, shown, (r, state, ground));
+                let mut response = add_circle(ui, (id, past), shown, (r, state, ground));
                 // the focus line under the label's box, in the row's middle
                 let text = radio_parts(ui, &response, (checked, room), (label, 0.0)).get("label");
                 if let Some(text) = text.filter(egui::Rect::is_positive) {
@@ -502,7 +511,7 @@ impl egui::Widget for RadioButton {
                 keys::focus_at_press(&response, r);
                 let _ = keys::click_let_go(&mut response, r, false);
                 let by_letter = effect == Some(MnemonicEffect::CheckAndFocus) && response.enabled();
-                if by_letter || gone_to {
+                if by_letter || walked.chosen {
                     // checked as a click checks it: the application reads `clicked` (K618)
                     use egui::response::Flags;
                     response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);

@@ -1,0 +1,178 @@
+//! A slider under `slider.interaction` `WinUiSlider` (windows.md E145), `NsSlider` (macos-rows.md
+//! F2I-9.1, MAC-48.2) and `GtkScale` (gnome-rows.md GN-92.6).
+
+use super::*;
+use native_theme_egui::native_theme::Direction;
+
+/// A slider of 0 to 200 at 100.
+struct Rig {
+    ctx: egui::Context,
+    value: f64,
+    build: fn(Slider<'_>) -> Slider<'_>,
+}
+
+impl Rig {
+    fn new(preset: Preset, rule: &str, direction: Direction) -> Self {
+        let patch = format!(
+            "[widgets.button]\ntakes_tab = true\n[widgets.slider]\ninteraction = \"{rule}\"\n"
+        );
+        let atlas = atlas_of(&patched_theme(preset, &patch), |c| {
+            c.with_direction(direction)
+        });
+        Self {
+            ctx: installed_atlas(&atlas),
+            value: 100.0,
+            build: |slider| slider,
+        }
+    }
+
+    fn run(&mut self, input: egui::RawInput) -> egui::Response {
+        let build = self.build;
+        let value = &mut self.value;
+        response(&self.ctx, input, |ui| {
+            ui.add(build(Slider::new(value, 0.0..=200.0)))
+        })
+        .1
+    }
+
+    fn focused(mut self) -> Self {
+        let id = self.run(idle()).id;
+        self.ctx.memory_mut(|m| m.request_focus(id));
+        self.run(idle());
+        self
+    }
+
+    fn key(&mut self, key: egui::Key) -> f64 {
+        self.run(pressed(key));
+        self.value
+    }
+}
+
+/// Left and Down one step down, Right and Up one up, Left and Right turned from right to left,
+/// Home the least and End the greatest, the page keys nothing; a step WinUI's 1 or the
+/// application's. Were the keys egui's, Right would move the knob by a point and Home by nothing.
+#[test]
+fn win_uis_keys_move_by_its_small_change() {
+    use egui::Key;
+    let (ltr, rtl) = (Direction::Ltr, Direction::Rtl);
+    let mut rig = Rig::new(Preset::Windows11, "win_ui_slider", ltr).focused();
+    for (key, want) in [
+        (Key::ArrowRight, 101.0),
+        (Key::ArrowUp, 102.0),
+        (Key::ArrowLeft, 101.0),
+        (Key::ArrowDown, 100.0),
+        (Key::PageUp, 100.0),
+        (Key::PageDown, 100.0),
+        (Key::Home, 0.0),
+        (Key::End, 200.0),
+    ] {
+        assert_eq!(rig.key(key), want, "{key:?}");
+    }
+    let mut mirrored = Rig::new(Preset::Windows11, "win_ui_slider", rtl).focused();
+    assert_eq!(mirrored.key(Key::ArrowLeft), 101.0);
+    assert_eq!(mirrored.key(Key::ArrowRight), 100.0);
+    assert_eq!(mirrored.key(Key::ArrowUp), 101.0);
+    let mut own = Rig::new(Preset::Windows11, "win_ui_slider", ltr);
+    own.build = |slider| slider.single_step(5.0);
+    assert_eq!(own.focused().key(Key::ArrowRight), 105.0);
+}
+
+/// A left press on WinUI's slider gives it the focus, with no ring, and moves the knob to the
+/// pointer, which drags it on; a right press and the wheel do nothing. Were the press egui's, the
+/// slider would have no focus, and a right press would move it.
+#[test]
+fn win_uis_press_takes_the_knob_and_the_focus() {
+    let mut rig = Rig::new(Preset::Windows11, "win_ui_slider", Direction::Ltr);
+    let laid = rig.run(idle());
+    let at = |share: f32| {
+        let along = egui::lerp(laid.rect.x_range(), share);
+        egui::pos2(along, laid.rect.center().y)
+    };
+    let press = |pos, button, pressed| egui::RawInput {
+        events: vec![egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        ..idle()
+    };
+    let right = egui::PointerButton::Secondary;
+    rig.run(moved(at(0.75)));
+    for down in [true, false] {
+        rig.run(press(at(0.75), right, down));
+        assert_eq!(rig.value, 100.0, "the right button, down {down}");
+    }
+    rig.run(egui::RawInput {
+        events: vec![egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        ..idle()
+    });
+    assert_eq!(rig.value, 100.0, "the wheel");
+    assert_eq!(rig.ctx.memory(|m| m.focused()), None);
+    rig.run(press(at(0.75), egui::PointerButton::Primary, true));
+    assert!(rig.value > 140.0, "{}", rig.value);
+    assert!(rig.ctx.memory(|m| m.has_focus(laid.id)));
+    assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
+    rig.run(moved(at(0.25)));
+    assert!(rig.value < 60.0, "{}", rig.value);
+}
+
+/// Right and Left move an `NSSlider` by 5 % of its range, with Option too, Page Up goes to the
+/// greatest value and Page Down to the least, and a press gives no focus. Were the keys egui's,
+/// Right would move the knob by a point and the page keys do nothing.
+#[test]
+fn app_kits_keys_move_by_a_twentieth() {
+    use egui::Key;
+    let mut rig = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr).focused();
+    for (key, want) in [
+        (Key::ArrowRight, 110.0),
+        (Key::ArrowLeft, 100.0),
+        (Key::PageUp, 200.0),
+        (Key::ArrowRight, 200.0),
+        (Key::PageDown, 0.0),
+    ] {
+        assert!((rig.key(key) - want).abs() < 1e-9, "{key:?}: {}", rig.value);
+    }
+    let mut option = pressed(Key::ArrowRight);
+    for event in &mut option.events {
+        if let egui::Event::Key { modifiers, .. } = event {
+            *modifiers = egui::Modifiers::ALT;
+        }
+    }
+    rig.run(option);
+    assert!((rig.value - 10.0).abs() < 1e-9, "Option: {}", rig.value);
+    let mut pressed = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
+    let laid = pressed.run(idle());
+    pressed.run(moved(laid.rect.center()));
+    pressed.run(pointer(laid.rect.center(), true));
+    assert_eq!(pressed.ctx.memory(|m| m.focused()), None);
+}
+
+/// A focused `NSSlider` standing upright keeps the focus at Right, which moves it. Were egui's
+/// filter of an upright slider left alone, Right would move the focus away.
+#[test]
+fn an_upright_app_kit_slider_keeps_the_focus_at_right() {
+    let mut rig = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
+    rig.build = |slider| slider.vertical();
+    let mut rig = rig.focused();
+    let id = rig.run(idle()).id;
+    let value = rig.key(egui::Key::ArrowRight);
+    assert!((value - 110.0).abs() < 1e-9, "{value}");
+    assert!(rig.ctx.memory(|m| m.has_focus(id)));
+}
+
+/// Right raises the value of GTK's scale, whose other keys were not measured: egui's own slider,
+/// as where the theme states no rule.
+#[test]
+fn a_gtk_scale_is_eguis_own() {
+    let mut scale = Rig::new(Preset::Adwaita, "gtk_scale", Direction::Ltr).focused();
+    let moved = scale.key(egui::Key::ArrowRight);
+    assert!(moved > 100.0, "{moved}");
+    assert_eq!(scale.key(egui::Key::PageUp), moved);
+}

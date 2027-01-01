@@ -97,7 +97,9 @@ pub enum ButtonKind {
 /// egui's own where those rules do not reach the face.
 ///
 /// A disabled button opens the role's `Disabled` scope and is faded by egui, the crate's default
-/// (see *Disabled* in the crate's documentation). A disabled tool button that is on, where the
+/// (see *Disabled* in the crate's documentation). Tab goes past a button, and its keys are then
+/// nobody's, where the theme states `button.takes_tab` `false` and, of a bar's, no
+/// `toolbar.button_focus`. A disabled tool button that is on, where the
 /// theme states no fill for `CHECKED` and no opacity dims it (material-3), has the disabled
 /// button's own fill, none where unstated, not egui's selected button's, which would show it as
 /// enabled.
@@ -565,7 +567,7 @@ impl egui::Widget for Button<'_> {
         let enter = if kind != ButtonKind::Tool && dialog::takes_enter(ui) {
             keys::Enter::Clicks
         } else {
-            keys::Enter::Passes
+            keys::Enter::Presses
         };
         let on = selected == Some(true);
         let role = match kind {
@@ -577,7 +579,10 @@ impl egui::Widget for Button<'_> {
             .toolbar
             .button_focus
             .filter(|_| kind == ButtonKind::Tool && !tab_stop);
-        let skips_tab = focus == Some(ToolbarButtonFocus::Never);
+        let skips_tab = match focus {
+            Some(focus) => focus == ToolbarButtonFocus::Never,
+            None => keys::passed_by(r),
+        };
         // a bar's button of a text and no image drawn as a push button where the theme says so
         // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
         // margin and least size, still the bar's in its keys, focus and place in the bar

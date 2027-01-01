@@ -80,7 +80,9 @@ mod lines;
 /// * the row is a `RadioGroup` for AccessKit and each segment a `RadioButton` and a focus stop,
 ///   which Space chooses on its release; Enter does nothing to it and passes on. Where the theme
 ///   states `button.interaction` `GtkButton` both choose it at their press, once while held, and a
-///   press of the pointer gives it the focus (gnome-rows.md GN-89.25). The control's
+///   press of the pointer gives it the focus (gnome-rows.md GN-89.25); where `WinUiButton` both
+///   choose it on their release, and the pointer's press gives the focus too (windows.md E144). Where
+///   `button.takes_tab` is `false` Tab goes past the segments. The control's
 ///   `Response` holds them all, marked changed when a click moved the selection.
 /// * it has no `.enabled(..)`: under `ui.add_enabled(false, ..)` the track, the dividers, the
 ///   segments and the labels are drawn as the theme states them for `DISABLED` (and
@@ -1111,7 +1113,7 @@ fn row(
             // the theme's keys, and its look of the state: pressed while a pointer or Space
             // holds the segment, not while it only has the focus (egui's `active` entry)
             let id = ui.next_auto_id();
-            keys::add(ui, id, keys::Enter::Passes, |ui, press| {
+            keys::add(ui, id, keys::Enter::Presses, |ui, press| {
                 let last = ui.ctx().read_response(id);
                 let kept = ui.visuals().widgets.clone();
                 keys::lay(
@@ -1131,6 +1133,7 @@ fn row(
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
                 let mut look = None;
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
+                    button = button.sense(keys::sense(keys::passed_by(r)));
                     let part = |state: WidgetState| r.segmented_control.segment(state);
                     let fill = |state: WidgetState| {
                         let pressed = state.contains(WidgetState::PRESSED).then(|| part(state));

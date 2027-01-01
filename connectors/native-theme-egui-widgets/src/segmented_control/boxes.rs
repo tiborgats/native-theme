@@ -329,8 +329,9 @@ pub(super) fn show(
         for (i, rect) in rects.iter().enumerate() {
             let rect = rect.translate(origin);
             let id = ui.unique_id().with(("segment", i));
-            let (mut response, held) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
-                (ui.interact(rect, id, egui::Sense::click()), press.held)
+            let sense = keys::sense(keys::passed_by(r));
+            let (mut response, held) = keys::add(ui, id, keys::Enter::Presses, |ui, press| {
+                (ui.interact(rect, id, sense), press.held)
             });
             keys::focus_at_press(&response, r);
             let _ = keys::click_let_go(&mut response, r, false);

@@ -17,18 +17,29 @@
 //! Where it states `GtkButton` (adwaita, gnome-rows.md GN-89.25, GN-89.26), Space and Enter click
 //! the focused widget at their press, as egui does, a repeat of a held key clicks nothing, a
 //! press of the pointer gives the focus ([`focus_at_press`]), and its release over the widget
-//! clicks it wherever the pointer went between ([`click_let_go`]). Where it states none, and with
-//! no atlas, a widget's keys are egui's own.
+//! clicks it wherever the pointer went between ([`click_let_go`]).
+//! Where it states `WinUiButton` (windows-11, windows.md E144), Space holds the focused widget from
+//! its press and clicks it at its release, Enter the same on a button and a segment
+//! ([`Enter::Presses`]) and nothing on the others, another key between the two dropping the press;
+//! a press of the pointer gives the focus and its release over the widget clicks it, as GTK's.
+//! Where it states `NsButton` (macOS; F2F-2.1), whose keys were not measured, they are egui's, and
+//! a press gives no focus, as egui gives none. Where it states none, and with no atlas, a widget's
+//! keys are egui's own. Whether Tab reaches the widget is `button.takes_tab`'s ([`sense`],
+//! [`passing_by`]).
 
 use native_theme_egui::native_theme::{ButtonInteraction, ResolvedTheme};
 use native_theme_egui::{ThemeAtlas, egui};
 
-/// What Space did to a widget in this pass.
+mod passed_by;
+
+pub(crate) use passed_by::{passed_by, passing_by, sense};
+
+/// What Space, or an Enter that presses as Space does, did to a widget in this pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Press {
-    /// Space holds the widget down: it is drawn pressed.
+    /// The key holds the widget down: it is drawn pressed.
     pub(crate) held: bool,
-    /// Space was released on the widget, or Enter pressed on one it clicks: its action runs, as
+    /// The key was released on the widget, or Enter pressed on one it clicks: its action runs, as
     /// a click.
     pub(crate) fired: bool,
 }
@@ -38,10 +49,31 @@ pub(crate) struct Press {
 pub(crate) enum Enter {
     /// Nothing, and it passes on.
     Passes,
-    /// Its press clicks the widget and is used, an auto-repeat of it as the first press: in
-    /// Qt's dialog each repeat of an Enter held into it goes to the focused control, which it
-    /// presses (kde-more.md K966).
+    /// Under WinUI's buttons what Space does (a push and a toggle button, E144); under Qt's
+    /// nothing, and it passes on.
+    Presses,
+    /// Under Qt's buttons its press clicks the widget and is used, an auto-repeat of it as the
+    /// first press: in Qt's dialog each repeat of an Enter held into it goes to the focused
+    /// control, which it presses (kde-more.md K966). Under WinUI's as [`Self::Presses`].
     Clicks,
+}
+
+/// Whose keys hold a button-like widget down from a key's press to its release.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    Qt,
+    WinUi,
+}
+
+impl Holds {
+    /// The keys that hold a widget Enter does `enter` to.
+    fn keys(self, enter: Enter) -> &'static [egui::Key] {
+        if self == Self::WinUi && enter != Enter::Passes {
+            &[egui::Key::Space, egui::Key::Enter]
+        } else {
+            &[egui::Key::Space]
+        }
+    }
 }
 
 /// The widget that let Enter pass on, in which pass of which viewport.
@@ -159,8 +191,8 @@ fn take_enter_with(ctx: &egui::Context, with: impl Fn(&egui::Modifiers) -> bool)
 
 /// Adds widget `id`, the next widget `add` adds to `ui`, with this pass's keys read as the
 /// module says. While `id` is disabled or has no focus its keys are egui's and a press held
-/// before is dropped. Space's presses are taken out of the input (the widget used them);
-/// Enter's that `enter` does not use are put back after `add`, where they stood.
+/// before is dropped. The presses of the keys that hold it are taken out of the input (the widget
+/// used them); Enter's that `enter` does not use are put back after `add`, where they stood.
 pub(crate) fn add<R>(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -169,8 +201,9 @@ pub(crate) fn add<R>(
 ) -> R {
     let held_id = id.with("native_theme_space_held");
     let ctx = ui.ctx().clone();
-    match interaction(&ctx) {
-        Some(ButtonInteraction::QAbstractButton) => {}
+    let holds = match interaction(&ctx) {
+        Some(ButtonInteraction::QAbstractButton) => Holds::Qt,
+        Some(ButtonInteraction::WinUiButton) => Holds::WinUi,
         Some(ButtonInteraction::GtkButton) if ctx.memory(|m| m.has_focus(id)) => {
             ctx.data_mut(|d| d.remove::<bool>(held_id));
             // a repeat of the held key is no further press
@@ -179,23 +212,25 @@ pub(crate) fn add<R>(
             put_back(&ctx, kept);
             return out;
         }
-        // egui's own keys where the theme states no `button.interaction`
+        // egui's own keys where the theme states no `button.interaction`, or one whose keys were
+        // not measured
         _ => {
             ctx.data_mut(|d| d.remove::<bool>(held_id));
             return add(ui, Press::default());
         }
-    }
+    };
+    let keys = holds.keys(enter);
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
         // Escape cancels the press and the widget keeps the focus, which egui took away at the
-        // pass's start, the key used (K1059)
+        // pass's start, the key used (K1059; under WinUI's buttons it is another key)
         ctx.memory_mut(|m| m.request_focus(id));
         ctx.input_mut(|i| i.events.retain(|e| !is_escape(e)));
         ctx.data_mut(|d| d.remove::<bool>(held_id));
         return add(ui, Press::default());
     }
-    if was_held && window_left(&ctx) {
-        // the window lost the focus, or Space's release went elsewhere: the press is cancelled
+    if was_held && window_left(&ctx, keys) {
+        // the window lost the focus, or the key's release went elsewhere: the press is cancelled
         // (K1060)
         ctx.data_mut(|d| d.remove::<bool>(held_id));
         was_held = false;
@@ -207,7 +242,7 @@ pub(crate) fn add<R>(
         return add(ui, Press::default());
     }
     let passed = Passed::now(&ctx);
-    let (press, kept) = ctx.input_mut(|i| take(&mut i.events, was_held, enter));
+    let (press, kept) = ctx.input_mut(|i| take(&mut i.events, was_held, (holds, enter)));
     ctx.data_mut(|d| {
         d.insert_temp(Passed::key(), passed);
         if press.held {
@@ -239,10 +274,11 @@ pub(crate) fn add<R>(
 }
 
 /// Gives the widget of `response` the focus at a press of the primary button on it where the
-/// theme states GTK's buttons, as all of them but the switch take it (GN-89.25); egui gives a
-/// widget none at a press. Asked as the widget is laid.
+/// theme states GTK's buttons, as all of them but the switch take it (GN-89.25), or WinUI's (E144),
+/// whose ring does not show then, the theme stating it for a focus that followed a key; egui gives
+/// a widget none at a press. Asked as the widget is laid.
 pub(crate) fn focus_at_press(response: &egui::Response, r: &ResolvedTheme) {
-    if r.button.interaction != Some(ButtonInteraction::GtkButton) || !response.enabled() {
+    if !acts_at_release(r) || !response.enabled() {
         return;
     }
     let on_it =
@@ -250,6 +286,54 @@ pub(crate) fn focus_at_press(response: &egui::Response, r: &ResolvedTheme) {
     if on_it && response.ctx.input(|i| i.pointer.primary_pressed()) {
         response.request_focus();
     }
+}
+
+/// Whether `r` states the buttons of GTK or WinUI, which a press gives the focus and the release
+/// over them clicks wherever the pointer went between.
+fn acts_at_release(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.button.interaction,
+        Some(ButtonInteraction::GtkButton | ButtonInteraction::WinUiButton)
+    )
+}
+
+/// What this pass's keypad keys make of the focused check box `id` of two states where the theme
+/// states WinUI's buttons: `+` checks it and `-` unchecks it, at the press, used (E144). egui tells
+/// the keypad's `+` by its place on the keyboard (egui-winit 0.38.1 `src/lib.rs`,
+/// `key_from_key_code`: `NumpadAdd` alone is `Key::Plus`), and the keypad's `-` from the other one
+/// not at all, so either unchecks. `None` where none was pressed.
+pub(crate) fn sign(ctx: &egui::Context, id: egui::Id, r: &ResolvedTheme) -> Option<bool> {
+    if r.button.interaction != Some(ButtonInteraction::WinUiButton)
+        || !ctx.memory(|m| m.has_focus(id))
+    {
+        return None;
+    }
+    let mut sign = None;
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let egui::Event::Key {
+                key,
+                physical_key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            let checks = match key {
+                egui::Key::Plus if *physical_key == Some(egui::Key::Plus) => true,
+                egui::Key::Minus => false,
+                _ => return true,
+            };
+            if modifiers.any() {
+                return true;
+            }
+            sign = Some(checks);
+            false
+        });
+    });
+    sign
 }
 
 /// The control a button of the pointer went down on, followed until it is let go ([`let_go`]).
@@ -281,7 +365,8 @@ pub(crate) struct LetGo {
 /// enabled control of `response`, however long it was held and wherever the pointer went between;
 /// egui's own click is short and in its place. None where the press moved something else, as a
 /// window egui moves by its content, and none at a touch, whose drag scrolls. Asked once in each
-/// pass that lays the control, under GTK's models alone (GN-89.9, GN-89.20, GN-89.25).
+/// pass that lays the control, under GTK's models (GN-89.9, GN-89.20, GN-89.25) and WinUI's
+/// buttons (E144).
 pub(crate) fn let_go(response: &egui::Response, buttons: Buttons) -> Option<LetGo> {
     let ctx = &response.ctx;
     let most = ctx.options(|o| o.input_options.max_click_dist);
@@ -329,12 +414,12 @@ pub(crate) fn let_go(response: &egui::Response, buttons: Buttons) -> Option<LetG
     })
 }
 
-/// Clicks the control of `response` where the theme states GTK's buttons and the primary button
-/// is let go over it after a press on it that egui counts no click of ([`let_go`]; GN-89.25);
-/// whether it did. A control that `slides` with the pointer, as GTK's switch, is not clicked by a
-/// press that went to its side.
+/// Clicks the control of `response` where the theme states GTK's buttons or WinUI's and the
+/// primary button is let go over it after a press on it that egui counts no click of ([`let_go`];
+/// GN-89.25, E144); whether it did. A control that `slides` with the pointer, as a switch, is not
+/// clicked by a press that went to its side.
 pub(crate) fn click_let_go(response: &mut egui::Response, r: &ResolvedTheme, slides: bool) -> bool {
-    if r.button.interaction != Some(ButtonInteraction::GtkButton) {
+    if !acts_at_release(r) {
         return false;
     }
     let over = let_go(response, Buttons::Primary)
@@ -373,23 +458,23 @@ fn escaped(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.events.iter().any(is_escape)) && ctx.memory(|m| m.focused().is_none())
 }
 
-/// Whether the window lost the keyboard's focus in this pass, or Space is no longer down while
-/// this pass holds no release of it: the release went to another window.
-fn window_left(ctx: &egui::Context) -> bool {
+/// Whether the window lost the keyboard's focus in this pass, or none of `keys` is down any more
+/// while this pass holds no release of one: the release went to another window.
+fn window_left(ctx: &egui::Context, keys: &[egui::Key]) -> bool {
     ctx.input(|i| {
         let released = i.events.iter().any(|e| {
             matches!(
                 e,
                 egui::Event::Key {
-                    key: egui::Key::Space,
+                    key,
                     pressed: false,
                     ..
-                }
+                } if keys.contains(key)
             )
         });
         !i.focused
             || i.events.contains(&egui::Event::WindowFocused(false))
-            || (!released && !i.keys_down.contains(&egui::Key::Space))
+            || (!released && !keys.iter().any(|key| i.keys_down.contains(key)))
     })
 }
 
@@ -499,35 +584,39 @@ pub(crate) fn lay(
     widgets.active = drawn;
 }
 
-/// One pass's `events` for a focused widget that Space held (`held`) or not, in order: a press
-/// of Space that is not a repeat holds it, its release while held fires it. Removes Space's
-/// presses, repeats included; takes Enter's presses out with the place each stood at among
-/// the events kept, but for one that clicks (`enter`), which is gone and fires it.
+/// One pass's `events` for a focused widget that a key held (`held`) or not, in order: a press
+/// of a key that holds it ([`Holds::keys`]) and is no repeat holds it, its release while held
+/// fires it. Removes those keys' presses, repeats included; takes Enter's other presses out with
+/// the place each stood at among the events kept, but for one that clicks under Qt's buttons
+/// (`enter`), which is gone and fires it. Under WinUI's another key's press lets it go without
+/// firing (E144).
 fn take(
     events: &mut Vec<egui::Event>,
     held: bool,
-    enter: Enter,
+    (holds, enter): (Holds, Enter),
 ) -> (Press, Vec<(usize, egui::Event)>) {
+    let keys = holds.keys(enter);
+    let win_ui = holds == Holds::WinUi;
     let mut press = Press { held, fired: false };
     let mut kept = Vec::new();
     let mut out = Vec::with_capacity(events.len());
     for event in std::mem::take(events) {
         match &event {
             egui::Event::Key {
-                key: egui::Key::Space,
+                key,
                 pressed: true,
                 repeat,
                 ..
-            } => {
+            } if keys.contains(key) => {
                 if !*repeat {
                     press.held = true;
                 }
             }
             egui::Event::Key {
-                key: egui::Key::Space,
+                key,
                 pressed: false,
                 ..
-            } if press.held => {
+            } if press.held && keys.contains(key) => {
                 press.held = false;
                 press.fired = true;
                 out.push(event);
@@ -541,7 +630,14 @@ fn take(
                 key: egui::Key::Enter,
                 pressed: true,
                 ..
-            } => kept.push((out.len(), event)),
+            } => {
+                press.held &= !win_ui;
+                kept.push((out.len(), event));
+            }
+            egui::Event::Key { pressed: true, .. } => {
+                press.held &= !win_ui;
+                out.push(event);
+            }
             _ => out.push(event),
         }
     }

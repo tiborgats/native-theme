@@ -3,15 +3,17 @@
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{
-    ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, WidgetState,
+    ArrowSide as NtArrowSide, ButtonInteraction, Direction, IconStated, PartStated,
+    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
 use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_color_of};
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::{fade, focus_line, layers, look, marks, part_boxes, reads, scope, small_parts, text};
+use crate::{
+    fade, focus_line, keys, layers, look, marks, part_boxes, reads, scope, small_parts, text,
+};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -118,6 +120,9 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Focus line:** where `expander.header` states its focus as a line under the title
 ///   (`FocusKind::Underline`), it lies under the body, cut to the expander's box: a closed
 ///   expander shows none of a line below its header.
+/// * **Keys:** egui's, but for WinUI's under `button.interaction` `WinUiButton`, where Space and
+///   Enter toggle it on their release; Tab goes past the header where `button.takes_tab` is
+///   `false`.
 /// * **Disabled:** frame, header, title and arrow are asked with `DISABLED`; a title no rule for
 ///   it colours and no opacity dims is in `colors.disabled_text`
 ///   (`native_theme_egui::disabled_label`).
@@ -838,7 +843,24 @@ fn header(
             .max(galley.size().y + top + bottom),
     };
     let (_, rect) = ui.allocate_space(egui::vec2(width, height));
-    let mut response = ui.interact(rect, id, egui::Sense::click());
+    let sense = keys::sense(keys::passed_by(r));
+    // WinUI's header is a toggle button, with its model's keys (windows.md E144); the others'
+    // headers, of which `button.interaction` does not speak, keep egui's
+    let toggles = r.button.interaction == Some(ButtonInteraction::WinUiButton);
+    let mut response = if toggles {
+        let (mut response, held) = keys::add(ui, id, keys::Enter::Presses, |ui, press| {
+            (ui.interact(rect, id, sense), press.held)
+        });
+        keys::focus_at_press(&response, r);
+        let _ = keys::click_let_go(&mut response, r, false);
+        if held {
+            let down = egui::response::Flags::IS_POINTER_BUTTON_DOWN_ON;
+            response.flags.set(down, true);
+        }
+        response
+    } else {
+        ui.interact(rect, id, sense)
+    };
     // egui's own rule (`egui/src/containers/collapsing_header.rs:542-550`): a given `open`
     // wins over a click.
     let toggle = match open {
@@ -898,7 +920,19 @@ fn header(
     if !ui.is_rect_visible(rect) {
         return (response, parts, least);
     }
-    let visuals = ui.style().interact(&response);
+    let visuals = if toggles && ui.is_enabled() {
+        // a press leaves the focus on it, which egui draws as the press
+        let widgets = &ui.visuals().widgets;
+        if response.is_pointer_button_down_on() {
+            &widgets.active
+        } else if response.hovered() {
+            &widgets.hovered
+        } else {
+            &widgets.inactive
+        }
+    } else {
+        ui.style().interact(&response)
+    };
     // the header's outer layers in its state, under it (the 0.8.3 spec, E10)
     let part = r.expander.header(header_state(ui, r, &response));
     let drawn = layers::Drawn::filled(rect, visuals.corner_radius, visuals.weak_bg_fill);

@@ -109,6 +109,7 @@ mod rows;
 mod segments;
 mod sidebar;
 mod sidebar_models;
+mod slider_models;
 mod slider_qt;
 mod small_parts;
 mod spin_box;
@@ -3382,7 +3383,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
-/// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), the share of its range a key moves AppKit's slider by
+/// (`slider::APP_KIT_KEY_SHARE`), a menu scroller's step interval
 /// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's large step
 /// (`spin_box::LARGE`), its ten steps and how GTK's held ones grow (`spin_box::steps`), the reach
 /// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the
@@ -3392,7 +3394,7 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 37] = [
+const NAMED_LITERALS: [(&str, &str, &str); 38] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -3409,6 +3411,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 37] = [
     ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
+    ("slider.rs", "APP_KIT_KEY_SHARE: f64", "0.05"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
     ("small_parts.rs", "SIDES: usize", "4"),

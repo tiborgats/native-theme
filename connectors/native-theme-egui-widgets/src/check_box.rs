@@ -203,6 +203,15 @@ impl egui::Widget for CheckBox<'_> {
                     if toggled || effect == Some(MnemonicEffect::Focus) {
                         ui.memory_mut(|m| m.request_focus(id));
                     }
+                    // the keypad's signs, on one of two states alone
+                    let signed = if ui.is_enabled() && !indeterminate {
+                        keys::sign(ui.ctx(), id, r).filter(|on| on != &*checked)
+                    } else {
+                        None
+                    };
+                    if let Some(on) = signed {
+                        *checked = on;
+                    }
                     let last = ui.ctx().read_response(id);
                     let mut held = WidgetState::PRESSED;
                     if indeterminate {
@@ -232,7 +241,7 @@ impl egui::Widget for CheckBox<'_> {
                         *checked = !*checked;
                         ui.ctx().request_repaint();
                     }
-                    if toggled || let_go {
+                    if toggled || let_go || signed.is_some() {
                         response.mark_changed();
                     }
                     if let Some(marked) = &marked {
@@ -410,12 +419,15 @@ fn add_box(
     } else if mark.is_some() {
         indicator::hide_mark(ui, label);
     }
+    let past = keys::passed_by(painted.r);
     let response = text::settled(ui, Some(&words), |ui| {
         let Some(room) = room else {
-            return ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+            return keys::passing_by(ui, past, id, |ui| {
+                ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
+            });
         };
         let name = atoms.text().map(String::from).unwrap_or_default();
-        let layout = style.atom_layout.clone();
+        let layout = (style.atom_layout.clone(), keys::sense(past));
         let mut response = room.add(ui, atoms, style.checkbox_size, layout);
         if response.clicked() {
             *checked = !*checked;

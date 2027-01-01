@@ -3,8 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, SlideFill, StyleQuery,
-    TextStated, WidgetState,
+    ButtonInteraction, Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme,
+    SlideFill, StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_shape};
 
@@ -23,7 +23,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 /// shows the track colours as a button's fill and no thumb.
 ///
 /// Built as egui's own `Checkbox` is (`egui-0.37.0/src/widgets/checkbox.rs`, `Checkbox::ui`):
-/// a `WidgetAtom` of the track and the label, sensing `Sense::click()`; a click flips the value
+/// a `WidgetAtom` of the track and the label, sensing `Sense::click()`, but for a theme Tab goes
+/// past the switch under (`button.takes_tab` `false`); a click flips the value
 /// and marks the response changed.
 ///
 /// * The track is `switch.track(NONE)`'s minimum size, rounded by its corners (a pill: half
@@ -642,15 +643,20 @@ fn switch_ui(
     }
 
     let id = ui.next_auto_id();
+    let sense = keys::sense(resolved.is_some_and(keys::passed_by));
     let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
         let prepared = egui::WidgetAtom::new(atoms)
             .gap(if stretched { 0.0 } else { gap })
-            .sense(egui::Sense::click())
+            .sense(sense)
             .min_size(min_size)
             .allocate(ui);
         (prepared, press)
     });
     if let Some(r) = resolved {
+        // a press gives GTK's switch no focus (GN-89.25)
+        if r.button.interaction == Some(ButtonInteraction::WinUiButton) {
+            keys::focus_at_press(&prepared.response, r);
+        }
         let _ = keys::click_let_go(&mut prepared.response, r, true);
     }
     if prepared.response.clicked() {
@@ -678,7 +684,10 @@ fn switch_ui(
         });
 
     let hovered = enabled && prepared.response.hovered();
-    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
+    // Space draws WinUI's switch not pressed (windows.md E144)
+    let held = press.held
+        && resolved.is_none_or(|r| r.button.interaction != Some(ButtonInteraction::WinUiButton));
+    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || held);
     let focused = enabled && prepared.response.has_focus();
     let by_key = focused && focus_by_key(ui.ctx(), prepared.response.id);
     let lines = match (enabled, hovered, by_key) {

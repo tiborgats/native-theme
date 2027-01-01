@@ -8661,6 +8661,12 @@ sub_tag   = "egui-limited"
 upstream  = "native-theme-egui: mapping::expander_icon, which reads whose buttons the platform's are, and native-theme-egui-widgets' keys::Enter and RadioGroup; egui's Button answers by its one rule"
 
 [[groups]]
+homes     = ["button.takes_tab"]
+verdict   = "unmappable"
+sub_tag   = "widgets-crate"
+upstream  = "native-theme-egui-widgets: keys::passed_by: the sense of Button, Switch, SegmentedControl, Expander, Slider and RangeSlider, and keys::passing_by round egui's Checkbox, RadioButton and ComboBox, whose sense egui sets; egui's own widgets added by the application take the Tab"
+
+[[groups]]
 homes     = [
   "toolbar.button(*).*",
   "toolbar.button_label(*).*",
