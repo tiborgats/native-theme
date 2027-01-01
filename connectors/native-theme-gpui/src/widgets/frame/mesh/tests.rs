@@ -84,23 +84,29 @@ fn whole(
 /// what the box computed whole draws, within two merges' tolerance: KDE's
 /// menu and card at 1, 1.25 and 2 off the device grid, under no fill, a
 /// fill of alpha 0.5 and an opaque one, with round corners, with quarter
-/// ellipses of their own per corner and with continuous corners; each
-/// through the nine-slice.
+/// ellipses of their own per corner and with continuous corners; and a line
+/// drawn as a layer of no blur round continuous corners at the top alone,
+/// whose curve a least box with room for those two alone cut short, 80 steps
+/// of 255 off; each through the nine-slice.
 #[test]
 fn a_nine_slice_draws_what_the_whole_box_draws() {
     let tolerance = 2.0 * MERGE + 1e-6;
     for scale in [1.0, 1.25, 2.0] {
         let elliptic = [[3.5, 4.0], [5.0, 2.0], [4.0, 3.5], [2.0, 5.0]]
             .map(|radius: [f64; 2]| radius.map(|r| r * scale));
-        for ((name, layers), radii, continuous) in
-            kde_layers(scale).into_iter().flat_map(|layers| {
+        let round = [16.0 * scale; 2];
+        let lined = ("lined", vec![black(scale, (0.0, 0.0, 0.0, 1.0, 0.93))]);
+        let cases = kde_layers(scale)
+            .into_iter()
+            .flat_map(|layers| {
                 [
                     (layers.clone(), [[5.0 * scale; 2]; 4], false),
                     (layers.clone(), elliptic, false),
-                    (layers, [[16.0 * scale; 2]; 4], true),
+                    (layers, [round; 4], true),
                 ]
             })
-        {
+            .chain([(lined, [round, round, [0.0; 2], [0.0; 2]], true)]);
+        for ((name, layers), radii, continuous) in cases {
             let part = DeviceBox {
                 left: 3.3,
                 top: 5.7,

@@ -787,22 +787,24 @@ fn on_grid(v: f64) -> f64 {
 /// reach. `None` where a number is not finite.
 fn cut_lines(phases: [f64; 4], part: &DeviceBox, layers: &[MeshLayer]) -> Option<[i32; 4]> {
     let [pl, pt, pr, pb] = phases;
-    // A continuous corner reaches as far as a box with the room gives it.
-    let reaches = if part.continuous {
-        f64::from(curve::REACH)
+    // A continuous corner reaches as far as a box with the room gives it,
+    // and is cut at the middle of the side, so the least box gives every
+    // side room for two of the largest.
+    let (radii, reaches) = if part.continuous {
+        let largest = part.radii.as_flattened().iter().copied();
+        let largest = largest.fold(0.0, f64::max);
+        ([[largest; 2]; 4], f64::from(curve::REACH))
     } else {
-        1.0
+        (part.radii, 1.0)
     };
-    let [tl, tr, br, bl] = part.radii.map(|r| r.map(|r| r * reaches));
+    let [tl, tr, br, bl] = radii.map(|r| r.map(|r| r * reaches));
     let mut left = pl + tl[0].max(bl[0]);
     let mut top = pt + tl[1].max(tr[1]);
     let mut right = pr - tr[0].max(br[0]);
     let mut bottom = pb - br[1].max(bl[1]);
     for layer in layers {
         let growth = layer.growth;
-        let [gtl, gtr, gbr, gbl] = part
-            .radii
-            .map(|r| r.map(|r| grown_radius(r, growth) * reaches));
+        let [gtl, gtr, gbr, gbl] = radii.map(|r| r.map(|r| grown_radius(r, growth) * reaches));
         let reach = layer.reach();
         left = left.max(pl - growth + layer.dx + gtl[0].max(gbl[0]) + reach);
         top = top.max(pt - growth + layer.dy + gtl[1].max(gtr[1]) + reach);
