@@ -316,10 +316,16 @@ reaches is then shown a frame later where the passes run out.
   `tooltip_reshow_ms` of the last one's showing, or of its closing where
   `tooltip_reshow_from` is `closed`, after its short delay, closing after `tooltip_hide_ms`,
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
-  on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
-  (kde-breeze, K98) at a change of focus or of the active window too.
-  A key, Shift alone too, then cancels a tooltip that still waits, until the
-  pointer moves (K1284), and leaves an open one.
+  as `tooltip.dismissal` says: `q_tool_tip` (kde-breeze, K98) on a click, the
+  wheel, and a change of focus or of the active window, where a key, Shift
+  alone too, cancels a tooltip that still waits, until the pointer moves
+  (K1284), and leaves an open one; `gtk_tooltip` (adwaita, GN-92.19 to
+  GN-92.21) on a click, a key or the wheel, the pointer's next movement on the
+  widget starting its wait anew; `win_ui_tool_tip` (windows-11, W-125, W-126)
+  on the primary button's press, Ctrl alone at its release, the widget's
+  losing the focus and its moving, until the pointer has left it; stated none,
+  on a click or the wheel. After a click egui itself shows no tooltip before
+  the pointer has moved a tenth of a second or more later.
   `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
