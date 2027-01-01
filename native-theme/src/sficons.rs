@@ -104,8 +104,9 @@ fn rasterize(cg_image: &CGImage, width: u32, height: u32) -> Option<Vec<u8>> {
 /// take that colour, its alpha times their own; without it they are left as
 /// drawn.
 ///
-/// Returns `None` if the symbol name doesn't exist on this macOS version,
-/// or if `size` is 0 or its `size² × 4` bytes exceed the decode bound
+/// Returns `None` below macOS 11, which has no SF Symbols
+/// ([`is_supported`](crate::macos::is_supported)), if the symbol name doesn't
+/// exist on this macOS version, or if `size` is 0 or its `size² × 4` bytes exceed the decode bound
 /// ([`raster_size_in_bound`](crate::icons::raster_size_in_bound)), or if
 /// the image AppKit draws for it does, counted in pixels (twice the points
 /// on a 2× display).
@@ -121,6 +122,9 @@ pub(crate) fn load_sf_icon_by_name(
     size: Option<u32>,
     fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
+    if !crate::macos::is_supported(crate::macos::os_version()) {
+        return None;
+    }
     let size = size.unwrap_or(DEFAULT_ICON_SIZE);
     if !crate::icons::raster_size_in_bound(size) {
         return None;

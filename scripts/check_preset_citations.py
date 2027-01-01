@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
-"""Read every 0.8.0 builder's citations, and count them by kind.
+"""Read every builder's citations, count them by kind, and hold a corrected
+preset's values against the rows they cite.
 
 A builder's value cites its source in a `//` comment above it, a
 docs/platform-facts.md row by its section, `platform-facts.md (§2.3)`. A line
-number drifts with every edit above it, so the rule refuses one; this script
-compares no citation with the facts file's rows: it reads each citation and
-its kind, and fails on a builder it cannot read.
+number drifts with every edit above it, so the rule refuses one. In the
+builder of a corrected preset ("Corrected presets" below) every row a comment
+names exists, and the value beside a citation stands in the sources it names.
 
 Run from the repository root:
 
     python3 scripts/check_preset_citations.py
     python3 scripts/check_preset_citations.py --self-test
+    python3 scripts/check_preset_citations.py --without-row adwaita.rs
 
 It prints, on stderr, the counts of every builder: its citations, and how
-many of them cite platform-facts.md, `(uncited)` and another source. Exit 0
-when it reads every builder, 2 on an input it cannot read: a file that is
-not UTF-8, a facts file with no Chapter 2 rows, or a builder citation the
-rule refuses.
+many of them cite platform-facts.md, `(uncited)` and another source; for a
+corrected one also how its values stand. Exit 0 when every builder meets the
+rules, 2 on a fault, each on its own line: a file that is not UTF-8, a facts
+file with no Chapter 2 rows, or a builder citation the rule refuses.
+`--without-row` lists what no source this check reads holds in a corrected
+builder, for a person to look up; none of it is a fault, and each kind is
+counted:
+
+- `without row`: a value whose citation names neither a row nor a reading of
+  the OS probe (an upstream file alone, as a rule) and holds it in its words;
+- `words`: a value the citation's words hold and the row it names does not
+  (worked out from it, or written wrong);
+- `uncited`: a constant, or a field with a comment, whose literal no citation
+  and no row stands above.
 
 Rule
 ----
@@ -58,10 +70,10 @@ not in the form above, or a TOML that does not exist is refused too.
 
 Corrected presets
 -----------------
-A builder in CORRECTED (below) is one whose preset a release of 0.8.3 to
-0.8.5 corrected (docs/archive/todo_v0.8.3_kde-spec.md §5, item 6). Its preset joins
-the list with the commit that ends the last `(uncited)` in it, since this
-check runs in every gate. In such a builder:
+The builders of the presets a release of 0.8.3 to 0.8.5 corrected
+(docs/archive/todo_v0.8.3_kde-spec.md §5, item 6) are those `CORRECTED` in
+scripts/fact_rows.py names, each with its platform in scripts/cited_values.py.
+In such a builder:
 
 - `(uncited)` is refused, in any comment;
 - a citation whose source is `no platform source` needs its reason after it
@@ -78,7 +90,19 @@ check runs in every gate. In such a builder:
   (`corners(layout`, `outline(layout`) has a citation in the comment
   directly above it, or directly above the line that opens the list or call
   it stands in (the nearest line above it, inside the function, that is
-  indented less).
+  indented less);
+- a row of the fact files that any comment names exists (`gnome.md E29`,
+  `gnome-rows.md GN-47`, `W-45`);
+- the value beside a citation stands in the sources the citation names or in
+  its own words, as scripts/cited_values.py reads them: a value no source
+  states is worked out in the citation's words from what a source does. Of
+  several citations above one colour, one whose source names no colour takes
+  what the others hold.
+  A comment that names a row and has no citation is one without a key, where a
+  constant or a field stands below it. The value is the whole of it, to its
+  last bracket, and the constants, or the fields and the list's elements, that
+  follow it without an empty line or a comment; what a citation or a row
+  inside it stands above is that one's. The unit tests are not read.
 """
 
 from __future__ import annotations
@@ -86,29 +110,28 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # `-I` leaves it out
+
+import cited_values as values  # noqa: E402
+import fact_rows as rows  # noqa: E402
+from fact_rows import InputError  # noqa: E402
 
 # The 0.7.2 preset TOMLs a builder's `0.7.2 <file> (uncited)` names, read at
 # the release tag: 0.8.0 removed them.
 PRESETS_TAG = "v0.7.2"
 PRESETS = "native-theme/src/presets"
 BUILDERS = Path("native-theme/src/presets")
-FACTS = Path("docs/platform-facts.md")
-
-# The corrected presets' builders, by file name (see "Corrected presets"
-# above): kde.rs (kde-breeze) since the commit that ended its last
-# `(uncited)`.
-CORRECTED: frozenset[str] = frozenset({"kde.rs"})
+DOCS = Path("docs")
+FACTS = DOCS / "platform-facts.md"
+EVIDENCE = DOCS / "evidence" / "os-probe"
 
 ROW = re.compile(r"\|\s*`([a-z0-9_.]+)`\s*\|")
 CHAPTER = re.compile(r"##\s+Chapter\s+(\d+)\b")
 OTHER_H2 = re.compile(r"##\s")
 SECTION = re.compile(r"#{3,4}\s+(\d+\.\d+(?:\.\d+)?)\s")
-
-
-class InputError(Exception):
-    """A preset or facts file the rule cannot read."""
 
 
 class Facts:
@@ -134,13 +157,6 @@ class Facts:
                 self.rows += 1
         if not self.rows:
             raise InputError(f"{FACTS}: no Chapter 2 rows")
-
-
-def read_text(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as err:
-        raise InputError(f"{path}: not UTF-8 ({err})") from err
 
 
 RS_COMMENT = re.compile(r"^\s*//(?![/!])\s?(.*)$")
@@ -262,26 +278,97 @@ def value_lines(lines: list[str], after: int) -> str:
     return "\n".join(out)
 
 
-def check_corrected(name: str, text: str) -> None:
-    """The rules a corrected preset's builder meets beyond every builder's
-    ("Corrected presets" above)."""
+STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+CONSTANT = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const|static)\s+(?!fn\b)\w+\s*:")
+FIELD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?[a-z_]\w*\s*:(?!:)")
+CLOSES = re.compile(r"^\s*[)\]}]")
+UNIT_TESTS = "#[cfg(test)]"
+
+
+def bare_code(line: str) -> str:
+    """A line without its comment and what its strings hold."""
+    return TRAILING_COMMENT.sub("", STRING.sub('""', line)).rstrip()
+
+
+def one_value(lines: list[str], index: int, judged: set[int]) -> tuple[list[str], int]:
+    """The code of the value that starts at line `index` (from 0), to its last
+    bracket, and the line after it. What stands inside it below a comment
+    ending on a line of `judged` (from 1) is left out."""
+    out: list[str] = []
+    depth = 0
+    while index < len(lines):
+        if RS_ANY_COMMENT.match(lines[index]):
+            while index < len(lines) and RS_ANY_COMMENT.match(lines[index]):
+                index += 1
+            if out and index in judged:
+                _, _, index = values_below(lines, index, judged)
+            continue
+        code = bare_code(lines[index])
+        if depth == 0 and (CLOSES.match(code) or (out and not code.strip())):
+            break
+        index += 1
+        if not code.strip():
+            continue
+        out.append(code)
+        depth += sum(map(code.count, "([{")) - sum(map(code.count, ")]}"))
+        if depth <= 0 and VALUE_END.search(code):
+            break
+    return out, index
+
+
+def values_below(lines: list[str], after: int, judged: set[int]) -> tuple[str, set[int], int]:
+    """The code the comment ending on line `after` (from 1) stands for, the
+    lines (from 1) its values start on, and the line after them: the value below it, and the
+    constants, or the fields and elements, that follow it without an empty
+    line or a comment. Of a function, nothing."""
+    index = after
+    while index < len(lines) and not lines[index].strip():
+        index += 1
+    if index >= len(lines) or FN_START.match(lines[index]):
+        return "", set(), index
+    constant = CONSTANT.match(lines[index]) is not None
+    starts = {index + 1}
+    out, index = one_value(lines, index, judged)
+    while index < len(lines) and out:
+        line = lines[index]
+        if not line.strip() or RS_ANY_COMMENT.match(line) or CLOSES.match(line):
+            break
+        if (CONSTANT.match(line) is not None) != constant or not (constant or out[-1].endswith(",")):
+            break
+        starts.add(index + 1)
+        more, index = one_value(lines, index, judged)
+        out += more
+    return "\n".join(out), starts, index
+
+
+def corrected_faults(name: str, text: str, sources) -> tuple[list[str], Counter]:
+    """What breaks the rules a corrected preset's builder meets beyond every
+    builder's ("Corrected presets" above), and how its values stand."""
+    faults: list[str] = []
     lines = text.splitlines()
     for run in comment_runs(lines, RS_ANY_COMMENT):
         for number, line in run:
             if "(uncited)" in line:
-                raise InputError(f"{name}:{number}: `(uncited)` in a corrected preset")
-    cited_runs = {run_end for _, _, _, run_end in citations(text)}
-    for number, _, source, run_end in citations(text):
+                faults.append(f"{name}:{number}: `(uncited)` in a corrected preset")
+        words = " ".join(line for _, line in run)
+        named = sources.rows.references(words)
+        for document, row in named:
+            if sources.rows.text(document, row) is None:
+                faults.append(f"{name}:{run[0][0]}: {document} has no row {row}")
+        for row in sources.rows.bare(words):
+            if row not in {row for _, row in named} and sources.rows.anywhere(row) is None:
+                faults.append(f"{name}:{run[0][0]}: no fact file has a row {row}")
+    cited = citations(text)
+    cited_runs = {run_end for _, _, _, run_end in cited}
+    for number, _, source, run_end in cited:
         m = NO_SOURCE.match(source)
         if not m:
             continue
         reason = REASON_LEAD.sub("", m.group("reason")).strip()
         if not reason:
-            raise InputError(f"{name}:{number}: `no platform source` without its reason")
-        if C2_RULE.search(reason):
-            continue
-        if not NONE_VALUE.search(value_lines(lines, run_end)):
-            raise InputError(
+            faults.append(f"{name}:{number}: `no platform source` without its reason")
+        elif not C2_RULE.search(reason) and not NONE_VALUE.search(value_lines(lines, run_end)):
+            faults.append(
                 f"{name}:{number}: `no platform source` beside a value that is stated, not "
                 "unstated or none, and not made by a rule of C2"
             )
@@ -291,10 +378,82 @@ def check_corrected(name: str, text: str) -> None:
             if RS_ANY_COMMENT.match(line) or not SHARED_DEFAULT.search(line):
                 continue
             if not cited_above(lines, index, start, cited_runs):
-                raise InputError(
+                faults.append(
                     f"{name}:{index + 1}: a shared default without a citation where it is used: "
                     f"{line.strip()}"
                 )
+    counts: Counter = Counter()
+    for number, keys, held, missing in value_standings(name, text, sources):
+        counts[held] += 1
+        if held == "not held":
+            faults.append(
+                f"{name}:{number}: {keys}: {', '.join(missing)} stands neither in what the "
+                "comment above names nor in its words"
+            )
+    return faults, counts
+
+
+def value_standings(name: str, text: str, sources) -> list[tuple[int, str, str, list[str]]]:
+    """How the values below each citation, and below each comment that names a
+    row without one, stand: the comment's line, its keys or the code it stands
+    above, `row` (a source holds them all), `words` (its own words hold one,
+    with a source), `without row` (they do, and no source this check reads is
+    named), `no literal`, `not held` or `uncited` (nothing is cited), and the
+    literals it is about. Where several citations stand above one value, each
+    the use another key makes of it, one that names no colour at all
+    (`QPalette::Highlight`) takes the colour the others hold, as `words`."""
+    lines = text.splitlines()
+    if UNIT_TESTS in lines:
+        lines = lines[: lines.index(UNIT_TESTS)]
+    out: list[tuple[int, str, str, list[str]]] = []
+    cited = citations("\n".join(lines))
+    keyed = {run_end for _, _, _, run_end in cited}
+    cited = [c for c in cited if "(uncited)" not in c[2] and not NO_SOURCE.match(c[2])]
+    runs = [(run[0][0], run[-1][0], " ".join(line for _, line in run)) for run in comment_runs(lines, RS_ANY_COMMENT)]
+    below: dict[int, str] = {}
+    for start, end, words in runs:
+        if end < len(lines) and end not in keyed and (CONSTANT.match(lines[end]) or FIELD.match(lines[end])):
+            below[end] = words
+            if sources.names_row(words):
+                cited.append((start, "", words, end))
+    judged = {end for _, _, _, end in cited} | keyed
+    above: dict[int, str] = defaultdict(str)
+    for _, keys, source, end in cited:
+        above[end] += f" {sources.text(name, keys, source)} {source}"
+    seen: set[int] = set()
+    for number, keys, source, end in cited:
+        code, starts, _ = values_below(lines, end, judged)
+        seen |= starts
+        found = sources.literals(code)
+        held_by = sources.text(name, keys, source)
+        standing = {value: sources.standing(held_by, source, value) for value in found}
+        if sources.names_no_colour(f"{held_by} {source}"):
+            standing |= {
+                value: "words"
+                for value, where in standing.items()
+                if where is None and sources.holds_colour(above[end], value)
+            }
+        missing = [value for value in found if standing[value] is None]
+        loose = [value for value in found if standing[value] == "words"]
+        if missing:
+            held = "not held"
+        elif not found:
+            held = "no literal"
+        elif not loose:
+            held = "row"
+        else:
+            held = "words" if held_by else "without row"
+        what = keys or lines[end].strip()
+        out.append((number, what, held, [sources.written(value) for value in missing or loose]))
+    every = {end for _, end, _ in runs}
+    for index, line in enumerate(lines):
+        if index + 1 in seen or index in keyed or not (CONSTANT.match(line) or index in below):
+            continue
+        code, _ = one_value(lines, index, every)
+        found = sources.literals("\n".join(code))
+        if found:
+            out.append((index + 1, line.strip(), "uncited", [sources.written(value) for value in found]))
+    return sorted(out, key=lambda row: row[0])
 
 
 def checked_functions(lines: list[str]) -> list[tuple[int, int]]:
@@ -361,15 +520,15 @@ def check_builder_facts(name: str, text: str, facts: Facts) -> None:
                     raise InputError(f"{where}: platform-facts.md has no section §{section}")
 
 
-def check_builder(
-    name: str, text: str, facts: Facts, presets: frozenset[str], corrected: bool = False
-) -> Counter:
-    """One builder's citations, counted by kind; a corrected preset's builder
-    checked by the rules of corrected presets too."""
+def check_builder(name: str, text: str, facts: Facts, presets: frozenset[str], sources=None) -> Counter:
+    """One builder's citations, counted by kind; a corrected preset's builder,
+    which has its `sources`, checked by the rules of corrected presets too."""
     check_builder_facts(name, text, facts)
-    if corrected:
-        check_corrected(name, text)
     counts: Counter = Counter()
+    if sources is not None:
+        faults, counts = corrected_faults(name, text, sources)
+        if faults:
+            raise InputError("\n".join(faults))
     for number, source in builder_citations(name, text):
         where = f"{name}:{number}"
         counts["citations"] += 1
@@ -396,14 +555,32 @@ def count_builder_citations(
     facts: Facts,
     presets: frozenset[str],
     corrected: frozenset[str] = frozenset(),
+    sources=None,
 ) -> dict[str, Counter]:
     unknown = sorted(corrected - builders.keys())
     if unknown:
         raise InputError(f"CORRECTED names no builder: {', '.join(unknown)}")
-    return {
-        name: check_builder(name, text, facts, presets, name in corrected)
-        for name, text in builders.items()
-    }
+    out: dict[str, Counter] = {}
+    faults: list[str] = []
+    for name, text in builders.items():
+        try:
+            out[name] = check_builder(name, text, facts, presets, sources if name in corrected else None)
+        except InputError as err:
+            faults.append(str(err))
+    if faults:
+        raise InputError("\n".join(faults))
+    return out
+
+
+def load_sources(corrected: frozenset[str], facts: str):
+    """What a corrected builder's citations are held against."""
+    homeless = sorted(corrected - values.PLATFORM.keys())
+    if homeless:
+        raise InputError(f"cited_values.py: PLATFORM names no platform for {', '.join(homeless)}")
+    try:
+        return values.Sources(rows.load(DOCS), values.PlatformFacts(facts), values.probe_readings(EVIDENCE))
+    except values.ProbeError as err:
+        raise InputError(str(err)) from err
 
 
 def load_preset_names(tag: str, root: str) -> frozenset[str]:
@@ -431,7 +608,7 @@ def load_preset_names(tag: str, root: str) -> frozenset[str]:
 
 
 def load_builders(root: Path) -> dict[str, str]:
-    out = {path.name: read_text(path) for path in sorted(root.glob("*.rs")) if path.name != "mod.rs"}
+    out = {path.name: rows.read(path) for path in sorted(root.glob("*.rs")) if path.name != "mod.rs"}
     if not out:
         raise InputError(f"{root}: no builders")
     return out
@@ -512,6 +689,90 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
 """
 
 
+SELF_TEST_ROWS = """# Rows
+| row | value |
+| E1 | 12 px, bold, at 15 % |
+| E2 | #3daee9 at alpha 0.2, over 34 |
+| E4 | #3daee9, no line; 4 |
+| E5 | 500 ms, then 50 ms |
+**E5's tables**: in ms
+| scale | wait |
+| 0.9 | 77 |
+### GN-4: a heading's rows
+| thing | 8 |
+"""
+
+SELF_TEST_VALUES = """## Chapter 2: Cross-Platform Property Mapping
+#### 2.1.3 Colors
+| Property | macOS | KDE |
+|---|---|---|
+| `accent_color` | #ff0000 | 61,174,233 |
+### 2.3 Button
+| Property | macOS | KDE |
+|---|---|---|
+| `background_color` | 5 | ← `defaults.accent_color` |
+| `min_height` | 20 | 28 |
+| `radius` | 20 | 3 |
+"""
+
+SELF_TEST_HELD = """// `a`: x.md E1
+const A: f32 = 12.0;
+// `a`: x.md E1
+const A: u16 = 700;
+// `a`: x.md E1
+const A: f32 = 0.15;
+// `a`: x.md E1, E2 and E4
+const A: [f32; 3] = [12.0, 34.0, 0.0];
+// `a`: x.md E4
+const A: Color = srgb8(0x3dae_e9ff);
+// `a`: x.md E2
+const A: Color = srgb8(0x3dae_e933);
+// `a`: x.md E1, twice
+const A: f32 = 2.0 * 12.0;
+// `a`: GN-4
+const A: f32 = 8.0;
+// `button.background_color`: platform-facts.md (§2.3)
+const A: Color = srgb8(0x3dae_e9ff);
+// `button.min_height`: platform-facts.md (§2.3)
+const A: f32 = 28.0;
+// `a`: platform-facts.md (§2.3) `radius`
+const A: f32 = 3.0;
+// `a`: accentColor, probe
+const A: Color = srgb8(0x0a84_ffff);
+// `a`: x.md E1 and the line of 1: 13
+const A: f32 = 13.0;
+// `a`: max-width 55px (upstream.scss)
+const A: f32 = 55.0;
+// `a`: the palette's highlight (GN-4)
+// `b`: x.md E4
+const A: Color = srgb8(0x3dae_e9ff);
+// `a`: x.md E1
+const A: f32 = B;
+/// The waits (x.md E5).
+const A: u32 = 500;
+const B: u32 = 50;
+
+const C: Part = Part {
+    // x.md E1
+    size: 12.0,
+    weight: 700,
+    // `b`: x.md E5's table
+    sizes: [
+        77.0,
+        // `c`: x.md E4
+        4.0,
+        0.0,
+    ],
+};
+// the text at 16 % (_colors.scss)
+const D: Color = srgb8(0x00ff_0029);
+const E: f32 = 6.0;
+// prose
+#[cfg(test)]
+const F: f32 = 6.0;
+"""
+
+
 def self_test() -> int:
     failures = []
     Facts(SELF_TEST_FACTS)
@@ -544,8 +805,21 @@ def self_test() -> int:
         except InputError:
             pass
     corrected = frozenset({"p.rs"})
+    sources = values.Sources(
+        rows.FactRows({"x.md": SELF_TEST_ROWS}),
+        values.PlatformFacts(SELF_TEST_VALUES),
+        {"os-probe-p-1": {"accentColor": " #0a84ffff "}},
+        {"p.rs": ("KDE", ("os-probe-p",))},
+    )
     try:
-        count_builder_citations({"p.rs": SELF_TEST_CORRECTED}, facts, presets, corrected)
+        got = count_builder_citations({"p.rs": SELF_TEST_HELD}, facts, presets, corrected, sources)["p.rs"]
+        want = {"row": 17, "words": 2, "without row": 1, "no literal": 1, "uncited": 2}
+        if {kind: got[kind] for kind in want} != want:
+            failures.append(f"how values stand: got {dict(got)}, want {want}")
+    except InputError as err:
+        failures.append(f"a corrected builder whose sources hold its values: refused ({err})")
+    try:
+        count_builder_citations({"p.rs": SELF_TEST_CORRECTED}, facts, presets, corrected, sources)
     except InputError as err:
         failures.append(f"a corrected builder that meets the rules: refused ({err})")
     if no_platform_source_values(SELF_TEST_CORRECTED) != 3:
@@ -589,9 +863,32 @@ def self_test() -> int:
             "a corrected builder with `no platform source` naming C20",
             "// `a`: no platform source: made by a rule of the rationale's C20\nconst A: f32 = 4.0;\n",
         ),
+        ("a row that does not exist", "// `a`: x.md E3: 4\nconst A: f32 = 4.0;\n"),
+        ("a row that does not exist, in a doc comment", "/// See x.md E3.\nconst A: f32 = 4.0;\n"),
+        ("a hyphened row no fact file has", "// `a`: GN-9 (measured): 4\nconst A: f32 = 4.0;\n"),
+        ("a number the row does not hold", "// `a`: x.md E1\nconst A: f32 = 7.0;\n"),
+        ("a number only another row holds", "// `a`: x.md E1\nconst A: f32 = 34.0;\n"),
+        ("a colour the row does not hold", "// `a`: x.md E1\nconst A: Color = srgb8(0x1122_33ff);\n"),
+        ("a colour at another alpha", "// `a`: x.md E2\nconst A: Color = srgb8(0x3dae_e980);\n"),
+        ("the cell of another platform", "// `button.background_color`: platform-facts.md (§2.3)\nconst A: f32 = 5.0;\n"),
+        ("the cell of another property", "// `button.radius`: platform-facts.md (§2.3)\nconst A: f32 = 28.0;\n"),
+        ("a probe's reading of another name", "// `a`: linkColor, probe\nconst A: Color = srgb8(0x0a84_ffff);\n"),
+        ("an opaque colour the row gives an alpha", "// `a`: x.md E2\nconst A: Color = srgb8(0x3dae_e9ff);\n"),
+        (
+            "an opaque colour the words give an alpha",
+            "// `a`: x.md E4: #3daee9 at 50 %\nconst A: Color = srgb8(0x3dae_e9ff);\n",
+        ),
+        ("a zero where the row has a number", "// `a`: x.md E2\nconst A: f32 = 0.0;\n"),
+        ("a constant whose comment names a row without a key", "// the height (x.md E1)\nconst A: f32 = 99.0;\n"),
+        ("the same in a doc comment", "/// The height (x.md E1).\nconst A: f32 = 99.0;\n"),
+        ("a field whose comment names a row without a key", "    // the height (x.md E1)\n    height: 99.0,\n"),
+        ("a second constant below one comment", "// x.md E5\nconst A: u32 = 500;\nconst B: u32 = 51;\n"),
+        ("a second field below one comment", "    // x.md E1\n    size: 12.0,\n    weight: 400,\n"),
+        ("a later element of a list", "// `a`: x.md E5\nconst A: [u32; 2] = [\n    500,\n    51,\n];\n"),
+        ("a second value of a list", "// `a`: x.md E1\nconst A: [f32; 2] = [12.0, 13.0];\n"),
     ):
         try:
-            count_builder_citations({"p.rs": builder}, facts, presets, corrected)
+            count_builder_citations({"p.rs": builder}, facts, presets, corrected, sources)
             failures.append(f"{label}: accepted")
         except InputError:
             pass
@@ -609,25 +906,44 @@ def self_test() -> int:
 def main(argv: list[str]) -> int:
     if argv[1:] == ["--self-test"]:
         return self_test()
-    if argv[1:]:
+    listed = argv[2] if len(argv) == 3 and argv[1] == "--without-row" else None
+    if argv[1:] and listed is None:
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        facts = Facts(read_text(FACTS))
+        facts = rows.read(FACTS)
+        presets = rows.CORRECTED
+        corrected = frozenset(presets.values())
+        sources = load_sources(corrected, facts)
+        builders = load_builders(BUILDERS)
+        if listed is not None:
+            if listed not in corrected:
+                raise InputError(f"{listed}: no corrected preset's builder")
+            for number, keys, held, literals in value_standings(listed, builders[listed], sources):
+                if held in ("without row", "words", "uncited"):
+                    print(f"{listed}:{number}: {held}: {keys}: {', '.join(literals)}")
+            return 0
         builder_counts = count_builder_citations(
-            load_builders(BUILDERS), facts, load_preset_names(PRESETS_TAG, PRESETS), CORRECTED
+            builders, Facts(facts), load_preset_names(PRESETS_TAG, PRESETS), corrected, sources
         )
     except (OSError, InputError) as err:
-        print(f"error: {err}", file=sys.stderr)
+        for line in str(err).splitlines():
+            print(f"error: {line}", file=sys.stderr)
         return 2
     for name, c in builder_counts.items():
         print(
             f"{BUILDERS / name}: {c['citations']} citations, {c['facts']} platform-facts.md, "
-            f"{c['uncited']} uncited, {c['other']} other"
-            + (", corrected" if name in CORRECTED else ""),
+            f"{c['uncited']} uncited, {c['other']} other",
             file=sys.stderr,
         )
-    print(f"corrected presets: {', '.join(sorted(CORRECTED)) or 'none yet'}", file=sys.stderr)
+        if name in corrected:
+            print(
+                f"  corrected: {c['row']} values held by a source, {c['words']} worked out from one in "
+                f"the citation's words, {c['without row']} without a row, {c['no literal']} without a literal, "
+                f"{c['uncited']} literals uncited",
+                file=sys.stderr,
+            )
+    print(f"corrected presets: {', '.join(presets)}", file=sys.stderr)
     return 0
 
 

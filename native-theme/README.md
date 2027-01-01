@@ -76,8 +76,9 @@ No feature flags are required to build bundled presets or palettes; enable
   `Theme::from_system_or_default()`, or `Theme::from_toml(…)` (feature `toml`).
 - **`ThemeContext`** — the rendering context a theme is resolved for: colour
   scheme (light/dark), contrast level, motion preference, reduced transparency,
-  bold text, button shapes, differentiate without colour, window activity, text
-  scale, reading direction, and the display's scale. Build one with
+  whether the application blurs what lies behind its panels, bold text, button
+  shapes, differentiate without colour, window activity, text scale, reading
+  direction, and the display's scale. Build one with
   `ThemeContext::light()`, `::dark()`, and `.with_*` methods; a theme read
   from the OS carries the system's context via `Theme::context()`.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
@@ -129,14 +130,14 @@ value.
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
-| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
+| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options, full keyboard access, font smoothing | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
 | Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
 automatic switch of global themes on, the other global theme's scheme with the
-user's accent laid in; macOS: both normal
-appearances; Windows: the active scheme under high contrast and, with the accent
+user's accent laid in; macOS: both
+appearances, at the contrast level the system is in; Windows: the active scheme under high contrast and, with the accent
 on title bars switched on, the title bar's in both schemes at normal contrast;
 portal: none); other contexts use the preset's colours. On other Linux desktops,
 `from_system()` returns `adwaita` with the detected scheme and motion
@@ -159,6 +160,13 @@ On Linux, tell the theme what draws the window where your toolkit knows it:
 `Wayland`) is the context to resolve. X11's font size holds the system's text
 scale already, so a window on X11, through Xwayland in a Wayland session too,
 must not apply it again. Without the call the session's type decides.
+
+The macOS presets state the opaque look of the menu, the popover, the dialog and
+the title bar, the one macOS gives them under Reduce Transparency. An application
+that blurs what lies behind them itself resolves
+`theme.context().clone().with_backdrop_blur(true)` and gets their translucent
+look, unless the user has Reduce Transparency on. Without such a blur that look
+is wrong: the content behind a menu would be read through it.
 
 ## Common recipes
 
@@ -280,10 +288,11 @@ fn main() -> native_theme::Result<()> {
 
 Keep `_subscription` alive; dropping it stops the watcher.
 
-Windows reports some settings to no watcher: the animation switch, the caret's
-blink time, the double-click time and a few more. `UnwatchedSettings` holds
-them (on the other platforms it holds nothing). Read it before the first theme,
-keep it, and read it again each time one of your windows is activated:
+Two systems report some settings to no watcher: Windows the animation switch, the
+caret's blink time, the double-click time and a few more, and macOS full keyboard
+access, font smoothing and the shapes of toolbar buttons. `UnwatchedSettings`
+holds them (on the other platforms it holds nothing). Read it before the first
+theme, keep it, and read it again each time one of your windows is activated:
 
 ```rust,no_run
 use native_theme::{Theme, watch::UnwatchedSettings};
@@ -391,6 +400,8 @@ The `macos` reader and SF Symbols loader require **macOS 11 or later**
 ([`performAsCurrentDrawingAppearance(_:)`](https://developer.apple.com/documentation/appkit/nsappearance/performascurrentdrawingappearance(_:))
 and
 [`NSImage(systemSymbolName:accessibilityDescription:)`](https://developer.apple.com/documentation/appkit/nsimage/init(systemsymbolname:accessibilitydescription:))).
+On an older version the reader gives `Error::PlatformUnsupported` and the loader
+no icon.
 
 **MSRV:** Rust 1.88.0.
 

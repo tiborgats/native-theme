@@ -532,6 +532,18 @@ jobs:
       # publish.yml's gate.
       - run: python3 -I scripts/check_known_errors.py --form
       - run: python3 -I scripts/check_known_errors.py --self-test
+      # A property one corrected preset leaves out and another states is named
+      # in docs/unstated-properties.toml, with its reason or as an open
+      # question; the questions fail where the known errors do.
+      - run: python3 -I scripts/check_unstated_properties.py --form
+      - run: python3 -I scripts/check_unstated_properties.py --self-test
+      # A text of a corrected preset below WCAG AA's 4.5 is named in
+      # docs/contrast.toml, as the platform's own colours or as an open
+      # question; the questions fail where the known errors do.
+      # The bundled palettes over those presets have no snapshot: the job's last
+      # steps write and read them.
+      - run: python3 -I scripts/check_contrast.py --form
+      - run: python3 -I scripts/check_contrast.py --self-test
       # The parsing of Cargo's rust-version refusal the msrv job's first
       # check relies on, on canned outputs; it runs no cargo.
       - run: bash scripts/check_msrv_floor.sh --self-test
@@ -543,6 +555,18 @@ jobs:
       - run: python3 -I scripts/check_api_compat.py --self-test
       - run: python3 scripts/check_panic_patterns.py --self-test
       - run: bash scripts/step_cache.sh --self-test
+      # The one gate of the palettes' contrast, which no other check runs: the
+      # test palette_themes writes the theme of each bundled palette over each
+      # preset, and the script reads them. It needs the build the steps above
+      # do without.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: The contrast of the bundled palettes over the presets
+        run: |
+          cargo test -p native-theme --features serde --test palette_themes
+          python3 -I scripts/check_contrast.py --palettes "$NATIVE_THEME_PALETTE_THEMES" --form
+        env:
+          NATIVE_THEME_PALETTE_THEMES: ${{ runner.temp }}/palette-themes
 
   doc:
     name: Documentation

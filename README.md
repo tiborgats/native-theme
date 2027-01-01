@@ -85,9 +85,9 @@ diagnostic that the desktop's settings are not read) and other Linux desktops;
   light/dark pair) and accent colour, sparse [`ThemePatch`] overrides, and
   post-resolve transforms.
 - **`ThemeContext`** — the resolve-time environment: scheme (light/dark),
-  contrast, motion, reduced transparency, text scale, reading direction
-  (LTR/RTL), active/inactive window, the display's scale, and accessibility
-  flags.
+  contrast, motion, reduced transparency, the application's own blur behind its
+  panels, text scale, reading direction (LTR/RTL), active/inactive window, the
+  display's scale, and accessibility flags.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` or
   `theme.resolve_current()`. Provides semantic colour roles, typography, icons,
   layout metrics, timings, motion tokens, focus ring, caret, elevations, the

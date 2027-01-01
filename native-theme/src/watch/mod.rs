@@ -44,7 +44,8 @@
 //! # Settings no event reports
 //!
 //! Some settings the reader reads change without an event, on Windows the
-//! animation switch and the caret's blink time among them.
+//! animation switch and the caret's blink time among them, on macOS full
+//! keyboard access and font smoothing.
 //! [`UnwatchedSettings`] holds them: an application compares it at each
 //! activation of a window of its own, and reads the theme again where it
 //! differs.

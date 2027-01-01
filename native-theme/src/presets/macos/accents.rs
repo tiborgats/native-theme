@@ -8,8 +8,10 @@ use std::sync::Arc;
 
 use super::srgb8;
 use crate::color::Color;
+use crate::geometry::Stroke;
 use crate::paint::{BlendMode, GradientStop, Paint, PaintLayer};
-use crate::query::Scheme;
+use crate::query::{Contrast, Scheme};
+use crate::rules::PartProp;
 
 /// The fills of one generation's accented parts under one accent.
 pub(super) struct AccentPaints {
@@ -44,6 +46,19 @@ pub(super) struct AccentPaints {
     pub(super) toolbar: Option<[Paint; 2]>,
     /// The highlighted row of a menu.
     pub(super) menu_row: Color,
+    /// The line of what holds the accent, 1 wide inside it; `None` where it
+    /// has none.
+    pub(super) edge: Option<Color>,
+}
+
+impl AccentPaints {
+    /// The line of what holds the accent, or none.
+    pub(super) fn contrast_stroke(&self) -> PartProp {
+        PartProp::Stroke(
+            self.edge
+                .map_or(Stroke::None, |edge| Stroke::uniform(1.0, edge)),
+        )
+    }
 }
 
 /// The accents of System Settings as AppKit reports them
@@ -138,7 +153,8 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
 /// (`keyboardFocusIndicatorColor`; fits-accents.md, 2.1).
 const FOCUS_RING_ALPHA: u8 = 0x7f;
 
-/// The weight of the colour macOS 26 mixes into the accent for a part that is
+/// The weight of the colour macOS 26 mixes, at normal contrast
+/// ([`OnLook`]), into the accent for a part that is
 /// on (a toggle, a box, a circle, a segment, a slider's filled part): 0.025,
 /// in sRGB, black in light and white in dark (fits-accents.md, 2.2; for the
 /// toggle `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
@@ -159,28 +175,99 @@ const CHECKED_DISABLED_ALPHA: f32 = 0.44;
 /// accent: b3 read in light and b4 in dark (macos-rows.md MAC-57.23).
 const CHECKED_DISABLED_ALPHA_27: f32 = 0.70;
 
-/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`.
+/// What macOS 26 makes of the accent for a part that is on, at one contrast
+/// level: the weights of the black (light) or white (dark) mixed into it.
+#[derive(Clone, Copy)]
+struct OnLook {
+    /// A toggle, a box, a circle and a segment.
+    checked: f32,
+    /// A slider's filled part: what is mixed in, and its weight.
+    slider: (Color, f32),
+    disabled: f32,
+    /// The disabled part's alpha, and macOS 27's.
+    disabled_alphas: [f32; 2],
+    /// What each channel of the checked fill, of 0 to 255, moves by for the
+    /// part's line; `None` where it has none.
+    edge: Option<f32>,
+}
+
+impl OnLook {
+    /// The look at `contrast` in `scheme`. Increase Contrast's are fitted to
+    /// the one accent read there, the default's #0040dd / #1774da, each
+    /// within 1 of 255 in every channel: the checked fill #003bca / #297fdd
+    /// with its line #000024 / #cfffff, the slider's #0039c6 / #287bd7
+    /// (measured/macos-rows.md MAC-CTC-3.5, MAC-57.27), the disabled toggle's
+    /// #0036bd7a / #3586df78, macOS 27's #0036bebe / #3585debc, which over
+    /// the window is the disabled switch's too, but for macOS 27's in light
+    /// ([`golden_gate`]; MAC-57.28, MAC-58.50). What
+    /// was not read there, the pressed fills and the switch that is on, keeps
+    /// its weight.
+    fn new(scheme: Scheme, contrast: Contrast) -> Self {
+        let alpha = |byte: u8| f32::from(byte) / f32::from(u8::MAX);
+        match (contrast, scheme) {
+            (Contrast::Normal, scheme) => Self {
+                checked: CHECKED_MIX,
+                slider: (mixed_in(scheme), CHECKED_MIX),
+                disabled: CHECKED_DISABLED_MIX,
+                disabled_alphas: [CHECKED_DISABLED_ALPHA, CHECKED_DISABLED_ALPHA_27],
+                edge: None,
+            },
+            (_, Scheme::Light) => Self {
+                checked: 0.084,
+                slider: (Color::BLACK, 0.105),
+                disabled: 0.145,
+                disabled_alphas: [alpha(0x7a), alpha(0xbe)],
+                edge: Some(-166.0),
+            },
+            (_, Scheme::Dark) => Self {
+                checked: 0.079,
+                slider: (srgb8(0xbcbc_bcff), 0.103),
+                disabled: 0.13,
+                disabled_alphas: [alpha(0x78), alpha(0xbc)],
+                edge: Some(166.0),
+            },
+        }
+    }
+}
+
+/// What macOS 26 and 27 mix into the accent: black in light, white in dark.
+fn mixed_in(scheme: Scheme) -> Color {
+    match scheme {
+        Scheme::Light => Color::BLACK,
+        Scheme::Dark => Color::WHITE,
+    }
+}
+
+/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`, held
+/// within sRGB, or within the accent's own channel where that lies outside it.
 fn line(accent: Color, slope: f32, offset: f32) -> Color {
     let channel = |v: f32| {
-        ((v * 255.0).round() * slope + offset)
+        let level = (v * 255.0).round();
+        (level * slope + offset)
             .round()
-            .clamp(0.0, 255.0)
+            .clamp(level.min(0.0), level.max(255.0))
             / 255.0
     };
     Color::rgb(channel(accent.r), channel(accent.g), channel(accent.b))
 }
 
 /// `selectedContentBackgroundColor` of `accent`, the selection's fill, on
-/// every generation (fits-accents.md, 2.1).
-pub(super) fn selection(accent: Color, scheme: Scheme) -> Color {
-    match scheme {
-        Scheme::Light => line(accent, 0.941, -15.0),
-        Scheme::Dark => line(accent, 0.900, -20.7),
+/// every generation (fits-accents.md, 2.1); under Increase Contrast the
+/// accent itself (os-probe run 40348854007, `increase-contrast-on/probe.toml`,
+/// `controlAccentColor` and `selectedContentBackgroundColor` #0040dd /
+/// #1774da both).
+pub(super) fn selection(accent: Color, scheme: Scheme, contrast: Contrast) -> Color {
+    match (contrast, scheme) {
+        (Contrast::Normal, Scheme::Light) => line(accent, 0.941, -15.0),
+        (Contrast::Normal, Scheme::Dark) => line(accent, 0.900, -20.7),
+        _ => accent.with_alpha(1.0),
     }
 }
 
 /// `selectedTextBackgroundColor` of `accent`, the pale ground of selected
-/// text, on every generation (fits-accents.md, 2.1).
+/// text, on every generation (fits-accents.md, 2.1), and under Increase
+/// Contrast, where the fit gives the #b3c6f5 / #466280 read of its accent
+/// (the same `probe.toml`).
 pub(super) fn text_selection(accent: Color, scheme: Scheme) -> Color {
     match scheme {
         Scheme::Light => accent.with_alpha(1.0).mix_srgb(Color::WHITE, 0.702),
@@ -190,34 +277,44 @@ pub(super) fn text_selection(accent: Color, scheme: Scheme) -> Color {
 
 /// `keyboardFocusIndicatorColor` of `accent`, on every generation
 /// (fits-accents.md, 2.1 and 6): in light a line but for graphite, for which
-/// AppKit reports an opaque grey.
-pub(super) fn focus_ring(accent: Color, scheme: Scheme) -> Color {
-    let ring = match scheme {
-        Scheme::Light if accent.to_srgb8() == srgb8(ACCENTS_LIGHT[0]).to_srgb8() => {
+/// AppKit reports an opaque grey. Under Increase Contrast it is opaque, a
+/// line through the channels of the one accent read there, the default's:
+/// #0022af / #469af5 of #0040dd / #1774da (os-probe run 40348854007,
+/// `increase-contrast-on/probe.toml`).
+pub(super) fn focus_ring(accent: Color, scheme: Scheme, contrast: Contrast) -> Color {
+    let ring = match (contrast, scheme) {
+        (Contrast::Normal, Scheme::Light)
+            if accent.to_srgb8() == srgb8(ACCENTS_LIGHT[0]).to_srgb8() =>
+        {
             return srgb8(0x9999_9eff);
         }
-        Scheme::Light => line(accent, 1.062, -26.5),
-        Scheme::Dark => line(accent, 1.178, 27.7),
+        (Contrast::Normal, Scheme::Light) => line(accent, 1.062, -26.5),
+        (Contrast::Normal, Scheme::Dark) => line(accent, 1.178, 27.7),
+        (_, Scheme::Light) => return line(accent, 0.898, -23.5),
+        (_, Scheme::Dark) => return line(accent, 0.897, 49.8),
     };
     ring.with_alpha(f32::from(FOCUS_RING_ALPHA) / f32::from(u8::MAX))
 }
 
 /// macOS 26 (fits-accents.md, 2.2 and 3.1).
-pub(super) fn tahoe(accent: Color, scheme: Scheme) -> AccentPaints {
-    let (with, menu_rows) = match scheme {
-        Scheme::Light => (Color::BLACK, &MENU_ROW_TAHOE_LIGHT),
-        Scheme::Dark => (Color::WHITE, &MENU_ROW_TAHOE_DARK),
+pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
+    let with = mixed_in(scheme);
+    let menu_rows = match scheme {
+        Scheme::Light => &MENU_ROW_TAHOE_LIGHT,
+        Scheme::Dark => &MENU_ROW_TAHOE_DARK,
     };
+    let on = OnLook::new(scheme, contrast);
     let mix = |t: f32| Paint::Solid(accent.mix_srgb(with, t));
     let towards = |with: u32, t: f32| accent.mix_srgb(srgb8(with), t);
     let solid = Paint::Solid(accent);
-    let check = mix(CHECKED_MIX);
+    let checked = accent.mix_srgb(with, on.checked);
+    let check = Paint::Solid(checked);
     let check_pressed = mix(CHECKED_PRESSED_MIX);
-    let disabled = Paint::Solid(
-        accent
-            .mix_srgb(with, CHECKED_DISABLED_MIX)
-            .with_alpha(CHECKED_DISABLED_ALPHA),
-    );
+    let (slider_with, slider_mix) = on.slider;
+    let [disabled_alpha, _] = on.disabled_alphas;
+    let disabled = accent
+        .mix_srgb(with, on.disabled)
+        .with_alpha(disabled_alpha);
     let [
         button_pressed,
         switch,
@@ -240,6 +337,11 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme) -> AccentPaints {
             line(accent, 1.0, 35.0),
         ],
     };
+    let switch_disabled = match contrast {
+        Contrast::Normal => switch_disabled.with_alpha(f32::from(0x72_u8) / 255.0),
+        _ => disabled,
+    };
+    let disabled = Paint::Solid(disabled);
     AccentPaints {
         button: solid.clone(),
         button_pressed: Paint::Solid(button_pressed),
@@ -250,26 +352,31 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme) -> AccentPaints {
         check: check.clone(),
         check_pressed: check_pressed.clone(),
         check_disabled: Some(disabled),
-        segment: Some(check.clone()),
+        segment: Some(check),
         segment_pressed: Some(check_pressed.clone()),
         switch: Paint::Solid(switch),
         switch_pressed: Paint::Solid(switch_pressed),
-        switch_disabled: Paint::Solid(switch_disabled.with_alpha(f32::from(0x72_u8) / 255.0)),
-        slider: check,
+        switch_disabled: Paint::Solid(switch_disabled),
+        slider: Paint::Solid(accent.mix_srgb(slider_with, slider_mix)),
         slider_pressed: Some(check_pressed),
         progress: solid.clone(),
         toolbar: Some([solid, Paint::Solid(toolbar_pressed)]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
+        edge: on.edge.map(|offset| line(checked, 1.0, offset)),
     }
 }
 
 /// macOS 27: macOS 26's but for the disabled parts, the checked toolbar
-/// button pressed and the menu's highlighted row (fits-accents.md, 2.2).
-pub(super) fn golden_gate(accent: Color, scheme: Scheme) -> AccentPaints {
-    let with = match scheme {
-        Scheme::Light => Color::BLACK,
-        Scheme::Dark => Color::WHITE,
-    };
+/// button pressed and the menu's highlighted row (fits-accents.md, 2.2), and
+/// for the line of Increase Contrast, which it has not (macos-rows.md
+/// MAC-57.27).
+pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
+    let with = mixed_in(scheme);
+    let on = OnLook::new(scheme, contrast);
+    let [_, disabled_alpha] = on.disabled_alphas;
+    let disabled = accent
+        .mix_srgb(with, on.disabled)
+        .with_alpha(disabled_alpha);
     let (switch_disabled, toolbar_pressed) = match scheme {
         Scheme::Light => (
             accent.mix_srgb(with, 0.051).with_alpha(180.0 / 255.0),
@@ -282,25 +389,32 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme) -> AccentPaints {
             line(accent, 1.0, 20.0),
         ),
     };
+    // Under Increase Contrast over the window #4169cb, which the switched on button's mix misses by
+    // 3 levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
+    // (derived, macos-rows.md MAC-58.50; the button's, MAC-57.28).
+    let switch_disabled = match (contrast, scheme) {
+        (Contrast::Normal, _) => switch_disabled,
+        (_, Scheme::Light) => accent.mix_srgb(with, 0.16).with_alpha(disabled_alpha),
+        (_, Scheme::Dark) => disabled,
+    };
     AccentPaints {
         // macOS 26's mix at another alpha: #0075f5b3 and #0b80ffb4 on the default accent (measured,
         // macos-rows.md MAC-57.23)
-        toggle_disabled: Paint::Solid(
-            accent
-                .mix_srgb(with, CHECKED_DISABLED_MIX)
-                .with_alpha(CHECKED_DISABLED_ALPHA_27),
-        ),
+        toggle_disabled: Paint::Solid(disabled),
         // no accent (macos-rows.md MAC-56.2, MAC-57.38)
         check_disabled: None,
         switch_disabled: Paint::Solid(switch_disabled),
         toolbar: Some([Paint::Solid(accent), Paint::Solid(toolbar_pressed)]),
         menu_row: accent,
-        ..tahoe(accent, scheme)
+        edge: None,
+        ..tahoe(accent, scheme, contrast)
     }
 }
 
-/// macOS 12 to 15, read on 15 (fits-accents.md, 3).
-pub(super) fn monterey(accent: Color, scheme: Scheme) -> AccentPaints {
+/// macOS 12 to 15, read on 15 (fits-accents.md, 3), at normal contrast: what
+/// it paints from the darker accent of Increase Contrast was not read, and no
+/// table holds that accent.
+pub(super) fn monterey(accent: Color, scheme: Scheme, _: Contrast) -> AccentPaints {
     // The disabled toggle holds no accent: white at 0xe5 and at half alpha (os-probe run
     // 41006842699, the captures MAC-50.9 names, `regular-toggle_on` disabled, read 2027-01-01).
     let (tables, toggle_disabled) = match scheme {
@@ -352,6 +466,7 @@ pub(super) fn monterey(accent: Color, scheme: Scheme) -> AccentPaints {
         progress: filled,
         toolbar: None,
         menu_row: one(tables.menu_row),
+        edge: None,
     }
 }
 
