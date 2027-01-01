@@ -13333,7 +13333,7 @@ pub(crate) const SANKEY_LINKS: [(usize, usize, f64); 4] =
 
 /// The height of every chart on the Charts page but the PieChart: the
 /// showcase's own, as the model states no chart size.
-const CHART_HEIGHT: Pixels = px(220.);
+pub(crate) const CHART_HEIGHT: Pixels = px(220.);
 
 /// The PieChart's square box: the showcase's own, as the model states no
 /// chart size.

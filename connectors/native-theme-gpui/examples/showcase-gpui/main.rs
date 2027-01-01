@@ -42,7 +42,8 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info; `info/` what each widget reports; `inspector.rs` the
+//! its info, `demo_charts.rs` beside them the helpers of three more charts;
+//! `info/` what each widget reports; `inspector.rs` the
 //! inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform
@@ -60,6 +61,7 @@ extern crate gpui_kit as gpui;
 mod app;
 mod chrome;
 mod demo;
+mod demo_charts;
 mod elements;
 #[cfg(feature = "widgets")]
 mod frames;
@@ -671,14 +673,17 @@ pub(crate) const OVERLAYS_SHEET_BOTTOM: &str = "overlays-sheet-bottom";
 pub(crate) const OVERLAYS_SHEET_RIGHT_TITLE: &str = "overlays-sheet-right-title";
 pub(crate) const OVERLAYS_SHEET_BOTTOM_TITLE: &str = "overlays-sheet-bottom-title";
 
-/// The ids and debug selectors of the Charts page's seven charts, which
+/// The ids and debug selectors of the Charts page's ten charts, which
 /// `every_chart_shows_its_own_info` hovers.
 pub(crate) const CHARTS_BAR_CHART: &str = "charts-bar-chart";
 pub(crate) const CHARTS_LINE_CHART: &str = "charts-line-chart";
 pub(crate) const CHARTS_AREA_CHART: &str = "charts-area-chart";
 pub(crate) const CHARTS_PIE_CHART: &str = "charts-pie-chart";
 pub(crate) const CHARTS_CANDLESTICK_CHART: &str = "charts-candlestick-chart";
+pub(crate) const CHARTS_CANDLESTICK_LINES: &str = "charts-candlestick-lines";
 pub(crate) const CHARTS_RADAR_CHART: &str = "charts-radar-chart";
+pub(crate) const CHARTS_RADIAL_BAR_CHART: &str = "charts-radial-bar-chart";
+pub(crate) const CHARTS_SCATTER_CHART: &str = "charts-scatter-chart";
 pub(crate) const CHARTS_SANKEY_CHART: &str = "charts-sankey-chart";
 
 // ---------------------------------------------------------------------------

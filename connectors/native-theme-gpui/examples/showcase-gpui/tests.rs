@@ -66,6 +66,7 @@ use crate::{
     STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
     TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
+use crate::{CHARTS_CANDLESTICK_LINES, CHARTS_RADIAL_BAR_CHART, CHARTS_SCATTER_CHART};
 use native_theme::icons::IconSetChoice;
 
 /// The painted scene, read as the widget tests read it.
@@ -15194,7 +15195,7 @@ fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext
     );
 }
 
-/// The Charts page's seven charts each show their own info (showcase-app spec §4.3.2):
+/// The Charts page's ten charts each show their own info (showcase-app spec §4.3.2):
 /// each paints its own series and names its own upstream lines.
 #[gpui::test]
 fn every_chart_shows_its_own_info(cx: &mut TestAppContext) {
@@ -15209,7 +15210,13 @@ fn every_chart_shows_its_own_info(cx: &mut TestAppContext) {
             (CHARTS_AREA_CHART, "AreaChart"),
             (CHARTS_PIE_CHART, "PieChart · donut"),
             (CHARTS_CANDLESTICK_CHART, "CandlestickChart"),
+            (
+                CHARTS_CANDLESTICK_LINES,
+                "CandlestickChart · price lines and y axis",
+            ),
             (CHARTS_RADAR_CHART, "RadarChart"),
+            (CHARTS_RADIAL_BAR_CHART, "RadialBarChart"),
+            (CHARTS_SCATTER_CHART, "ScatterChart"),
             (CHARTS_SANKEY_CHART, "SankeyChart"),
         ],
     );
@@ -15468,6 +15475,166 @@ fn the_sankey_charts_nodes_are_the_chart_palette(cx: &mut TestAppContext) {
         assert!(
             fills.contains(&Some(colour)),
             "no node is {colour:?}: {fills:?}"
+        );
+    }
+}
+
+/// The ScatterChart draws one `HOVER_DOT_SIDE` dot for each point of each
+/// series, the first series' in `chart_2` and the second's in `chart_4`, the
+/// colours its Info claims; over a point both series' dots at that x are
+/// drawn 2px larger, edged in `background`, over halos of their colours at
+/// 20%. A chart without its second series, or one the showcase coloured
+/// itself, turns this red.
+#[gpui::test]
+fn the_scatter_charts_dots_are_its_claimed_colours(cx: &mut TestAppContext) {
+    /// The quads of the scene, `side` wide and high, inside `selector`.
+    fn squares(
+        cx: &mut VisualTestContext,
+        selector: &'static str,
+        side: f32,
+    ) -> (Vec<gpui::Quad>, f32) {
+        let bounds = bounds_of(cx, selector);
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let bounds = bounds.scale(scale);
+            let quads = scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    bounds.contains(&q.bounds.center())
+                        && (q.bounds.size.width.0 - side * scale).abs() < 0.5
+                        && (q.bounds.size.height.0 - side * scale).abs() < 0.5
+                })
+                .collect();
+            (quads, scale)
+        })
+    }
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Charts);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let (first, second, background) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.chart_2, t.chart_4, t.background)
+    });
+    let (dots, scale) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_DOT_SIDE);
+    let filled = |colour: gpui::Hsla| {
+        dots.iter()
+            .filter(|q| q.background.as_solid() == Some(colour))
+            .count()
+    };
+    let points = crate::demo_charts::SCATTER_POINTS.len();
+    assert_eq!(
+        (filled(first), filled(second), dots.len()),
+        (points, points, 2 * points),
+        "the dots at rest are not one of chart_2 and one of chart_4 for each point"
+    );
+
+    let over = dots
+        .iter()
+        .find(|q| q.background.as_solid() == Some(second))
+        .map(|q| q.bounds.center());
+    assert!(over.is_some(), "the second series has no dot");
+    let Some(over) = over else { return };
+    hover(&mut cx, point(px(over.x.0 / scale), px(over.y.0 / scale)));
+    draw(&mut cx);
+    let (marks, _) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_DOT_SIDE + 2.);
+    let fills: Vec<_> = marks
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .filter(|fill| !fill.is_transparent())
+        .collect();
+    assert!(
+        fills.len() == 2 && fills.contains(&first) && fills.contains(&second),
+        "the hovered x is not marked with one dot of each series: {fills:?}"
+    );
+    assert!(
+        marks
+            .iter()
+            .filter(|q| q.border_widths.top.0 > 0.)
+            .all(|q| q.border_color == background)
+            && marks.iter().any(|q| q.border_widths.top.0 > 0.),
+        "the hovered dots are not edged in background"
+    );
+    let (halos, _) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_HALO_SIDE);
+    let halos: Vec<_> = halos
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .collect();
+    assert!(
+        halos.contains(&first.opacity(0.2)) && halos.contains(&second.opacity(0.2)),
+        "the halos are not the series' colours at 20%: {halos:?}"
+    );
+}
+
+/// The RadialBarChart's bars and their tracks, and the CandlestickChart's
+/// two price lines, are painted in the colours their Infos claim: a bar in
+/// each of `chart_1` to `chart_3` over the same at 20%, a line in `chart_1`
+/// and one in `chart_2`. All are paths, which only GPUI Fast lets a test
+/// read; a chart built without its `color` or its `line` calls turns this
+/// red.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_radial_bars_and_the_price_lines_are_their_claimed_colours(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Charts);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let palette = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        [t.chart_1, t.chart_2, t.chart_3]
+    });
+    let mut painted = |selector: &'static str| -> Vec<Option<gpui::Hsla>> {
+        let bounds = bounds_of(&mut cx, selector);
+        cx.update(|window, _| {
+            let bounds = bounds.scale(window.scale_factor());
+            scene_paths(window)
+                .into_iter()
+                .filter(|(path, _)| bounds.contains(&path.center()))
+                .map(|(_, colour)| colour)
+                .collect()
+        })
+    };
+    let bars = painted(CHARTS_RADIAL_BAR_CHART);
+    for colour in palette {
+        assert!(
+            bars.contains(&Some(colour)) && bars.contains(&Some(colour.opacity(0.2))),
+            "no bar is {colour:?} over a track of it at 20%: {bars:?}"
+        );
+    }
+    let lines = painted(CHARTS_CANDLESTICK_LINES);
+    let [average, midpoint, _] = palette;
+    assert!(
+        lines.contains(&Some(average)) && lines.contains(&Some(midpoint)),
+        "the price lines are not chart_1 and chart_2: {lines:?}"
+    );
+}
+
+/// The price lines' sample is `SAMPLE_OHLC`'s own numbers: no average until
+/// three closes lie behind a day, then their mean, and the middle of each
+/// day's high and low. An average that started a day early or late, or took
+/// another price, turns this red.
+#[test]
+fn the_price_lines_are_the_samples_averages() {
+    let days = crate::demo_charts::priced_days();
+    let close_to = |got: Option<f64>, want: Option<f64>| match (got, want) {
+        (Some(got), Some(want)) => (got - want).abs() < 1e-9,
+        (None, None) => true,
+        _ => false,
+    };
+    let want = [
+        (None, 105.),
+        (None, 112.5),
+        (Some(111.), 109.),
+        (Some(335. / 3.), 117.5),
+        (Some(347. / 3.), 115.),
+    ];
+    assert_eq!(days.len(), want.len());
+    for (day, (average, midpoint)) in days.iter().zip(want) {
+        assert!(
+            close_to(day.average, average) && close_to(Some(day.midpoint()), Some(midpoint)),
+            "{day:?} has another average or midpoint than {average:?} and {midpoint}"
         );
     }
 }
@@ -34891,8 +35058,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/` and `demo.rs`, whose builders lay out much of
-/// the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs` and the `demo_` files beside it, whose
+/// builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -34911,7 +35078,9 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()
-        .filter(|(path, _)| path.starts_with("pages/") || path == "demo.rs")
+        .filter(|(path, _)| {
+            path.starts_with("pages/") || path == "demo.rs" || path.starts_with("demo_")
+        })
         .collect();
     assert!(
         read.len() >= 12,

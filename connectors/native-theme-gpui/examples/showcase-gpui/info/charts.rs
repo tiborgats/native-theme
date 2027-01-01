@@ -11,6 +11,9 @@ use crate::demo::{
     RADAR_DIMENSIONS, RADAR_FILL_OPACITY, RADAR_MAX_VALUE, RADAR_SERIES, SAMPLE_MONTHS,
     SAMPLE_MONTHS_AREA, SAMPLE_OHLC, SANKEY_LINKS, SANKEY_NODES,
 };
+use crate::demo_charts::{
+    PRICE_LINES, RADIAL_BARS, RADIAL_MAX_VALUE, SCATTER_POINTS, SCATTER_SERIES, priced_days,
+};
 
 /// `months` as the text of a "data" note: each month with its value.
 fn months(months: &[(&str, f64)]) -> String {
@@ -531,4 +534,207 @@ pub fn sankey_chart(t: &Theme) -> WidgetInfo {
         "hover emphasis",
         "no guide: the links away from the hovered node fade by HOVER_DIM, 0.7, of their opacity -- a literal (chart/sankey_chart.rs, HOVER_DIM)",
     )
+}
+
+/// The Charts page's RadialBarChart, its bars in `chart_1`, `chart_2` and
+/// `chart_3` from the innermost out, in `RADIAL_BARS`' order.
+pub fn radial_bar_chart(t: &Theme) -> WidgetInfo {
+    let bars: Vec<String> = RADIAL_BARS
+        .iter()
+        .map(|(label, value)| format!("{label} {value}"))
+        .collect();
+    // The track is the bar's own colour at TRACK_OPACITY
+    // (gpui-component/chart/radial_bar_chart.rs:371).
+    let info = WidgetInfo::new("RadialBarChart")
+        .color(claim("first bar", "chart_1", t.chart_1, "showcase"))
+        .color(claim("second bar", "chart_2", t.chart_2, "showcase"))
+        .color(claim("third bar", "chart_3", t.chart_3, "showcase"))
+        .color(claim(
+            "first bar's track, faded",
+            "chart_1",
+            t.chart_1.opacity(0.2),
+            "showcase",
+        ))
+        .color(claim(
+            "second bar's track, faded",
+            "chart_2",
+            t.chart_2.opacity(0.2),
+            "showcase",
+        ))
+        .color(claim(
+            "third bar's track, faded",
+            "chart_3",
+            t.chart_3.opacity(0.2),
+            "showcase",
+        ))
+        .not_themeable(
+            "colour source",
+            "this demo picks each bar's colour through RadialBarChart::color; without it every bar is chart_2 (chart/radial_bar_chart.rs, RadialBarChart::bar_color), so chart_1 and chart_3 reach a pixel only because an application asks for them. Each bar's track is its own colour at 20%, a literal (chart/radial_bar_chart.rs, TRACK_OPACITY)",
+        );
+    let info = series_colours(info)
+        .instance(
+            "bars",
+            format!(
+                "{}, from the innermost out, and painted with the colours in that order",
+                bars.join(", ")
+            ),
+        )
+        .instance(
+            "full circle",
+            format!(
+                "{RADIAL_MAX_VALUE}, through RadialBarChart::max_value; without it the largest value (chart/radial_bar_chart.rs, RadialBarChart::resolve_max_value). A bar starts at 12 o'clock and runs clockwise"
+            ),
+        )
+        .instance(
+            "radii",
+            "the defaults: the outer 40% of the chart's height and the inner 30% of the outer (chart/radial_bar_chart.rs, RadialBarChart::radii), the bars a fifth of their pitch apart (chart/radial_bar_chart.rs, BAR_GAP)",
+        )
+        .instance(
+            "labels",
+            "none: a RadialBarChart draws no text, and names a bar in its tooltip alone, through RadialBarChart::tooltip_name (chart/radial_bar_chart.rs, RadialBarChart::tooltip_name)",
+        );
+    hover(info, t, Guide::None).not_themeable(
+        "hover emphasis",
+        "no guide: the bars away from the hovered one fade by HOVER_DIM, 0.45, of their opacity and the tracks stay -- a literal (chart/radial_bar_chart.rs, HOVER_DIM)",
+    )
+}
+
+/// The Charts page's ScatterChart: two series in the colours the chart
+/// takes from the theme itself, `chart_2` and `chart_4`.
+pub fn scatter_chart(t: &Theme) -> WidgetInfo {
+    let [first, second] = SCATTER_SERIES;
+    let points: Vec<String> = SCATTER_POINTS
+        .iter()
+        .map(|(x, a, b)| format!("{x}: {a} / {b}"))
+        .collect();
+    let info = WidgetInfo::new("ScatterChart")
+        .color(claim(
+            "first series' dots",
+            "chart_2",
+            t.chart_2,
+            "gpui-component/chart/scatter_chart.rs:324",
+        ))
+        .color(claim(
+            "second series' dots",
+            "chart_4",
+            t.chart_4,
+            "gpui-component/chart/scatter_chart.rs:325",
+        ))
+        .color(claim(
+            "x axis labels",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/chart/scatter_chart.rs:401",
+        ))
+        .color(claim(
+            "y axis labels",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/chart/mod.rs:601",
+        ))
+        .color(claim(
+            "axis line",
+            "border",
+            t.border,
+            "gpui-component/chart/scatter_chart.rs:396",
+        ))
+        .color(claim(
+            "grid",
+            "chart_grid",
+            t.chart_grid,
+            "gpui-component/chart/mod.rs:554",
+        ))
+        .color(claim(
+            "hovered dots' 1px edge",
+            "background",
+            t.background,
+            "gpui-component/chart/scatter_chart.rs:509",
+        ))
+        // The halo is the dot's fill, the series colour, at 20%
+        // (gpui-component/plot/tooltip.rs:265).
+        .color(claim(
+            "first series' hover halo, faded",
+            "chart_2",
+            t.chart_2.opacity(0.2),
+            "gpui-component/chart/scatter_chart.rs:324",
+        ))
+        .color(claim(
+            "second series' hover halo, faded",
+            "chart_4",
+            t.chart_4.opacity(0.2),
+            "gpui-component/chart/scatter_chart.rs:325",
+        ))
+        .not_themeable(
+            "colour source",
+            "the chart's own choice, which this demo leaves: the n-th series is the n-th of chart_2, chart_4, chart_1, chart_5 and chart_3 (chart/scatter_chart.rs, ScatterChart::series_fill); ScatterChart::fill replaces it",
+        );
+    let info = series_colours(plot_axes(info))
+        .not_themeable(
+            "grid",
+            "both ways, a line at each tick, dashed, 4px on and 2px off: a literal (chart/mod.rs, PointAxes::paint_grid)",
+        )
+        .not_themeable(
+            "dot size",
+            "8px across, a literal (chart/mod.rs, HOVER_DOT_SIZE)",
+        )
+        .instance(
+            "data",
+            format!("{}, as x: {first} / {second}", points.join(", ")),
+        )
+        .instance(
+            "series",
+            format!("two, {first} and {second}; each ScatterChart::y adds another (chart/scatter_chart.rs, ScatterChart::y)"),
+        )
+        .instance(
+            "axes",
+            "each from zero to a round number past its largest value (chart/scatter_chart.rs, axis_domain), at 5 ticks (chart/scatter_chart.rs, TICK_COUNT); the y axis's labels on, through ScatterChart::y_axis (chart/scatter_chart.rs, ScatterChart::y_axis)",
+        );
+    hover(info, t, Guide::Dashed).not_themeable(
+        "hover emphasis",
+        "a point takes the hover within 10px, half the halo's width (chart/scatter_chart.rs, ScatterChart::tooltip_state); the guide runs both ways through it, and each series marks the hovered x with a dot 2px larger than the one at rest, edged 1px in background, over a halo of its colour at 20% (chart/mod.rs, HOVER_HALO_SIZE; plot/tooltip.rs, Dot)",
+    )
+}
+
+/// The Charts page's CandlestickChart with the `PRICE_LINES` over its
+/// candles, in `chart_1` and `chart_2`, and its y axis labelled.
+pub fn candlestick_chart_with_lines(t: &Theme) -> WidgetInfo {
+    let [average, midpoint] = PRICE_LINES;
+    let lines: Vec<String> = priced_days()
+        .iter()
+        .map(|day| {
+            let average = day
+                .average
+                .map_or_else(|| "none".to_string(), |average| format!("{average:.1}"));
+            format!("{} {average} / {:.1}", day.day, day.midpoint())
+        })
+        .collect();
+    candlestick_chart(t)
+        .variant("price lines and y axis")
+        .color(claim("first price line", "chart_1", t.chart_1, "showcase"))
+        .color(claim("second price line", "chart_2", t.chart_2, "showcase"))
+        .color(claim(
+            "y axis labels",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/chart/mod.rs:601",
+        ))
+        .not_themeable(
+            "price line width",
+            "2px, a literal (chart/candlestick_chart.rs, CandlestickChart::paint)",
+        )
+        .not_themeable(
+            "price line colours",
+            "the application's: CandlestickChart::line takes one with each line and has no default; this demo passes chart_1 and chart_2, which the model does not state (chart/candlestick_chart.rs, CandlestickChart::line)",
+        )
+        .instance(
+            "price lines",
+            format!(
+                "{average} / {midpoint}: {}. A line leaves a gap where it has no price, and its prices extend the scale and stand in the tooltip (chart/candlestick_chart.rs, CandlestickChart::line)",
+                lines.join(", ")
+            ),
+        )
+        .instance(
+            "y axis",
+            "on, through CandlestickChart::y_axis, its 5 labels in a gutter left of the plot, the defaults of y_tick_count and y_axis_label_placement (chart/candlestick_chart.rs, CandlestickChart::y_axis_label_placement)",
+        )
 }
