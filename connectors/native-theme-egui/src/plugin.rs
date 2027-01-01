@@ -1700,11 +1700,21 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 .map_or_else(|| window_active(ctx), |&(_, _, _, focused)| focused);
             let theme = ctx.theme();
             let looks = [active, !active].map(|state| &atlas.scheme_in(theme, state).frame_looks);
-            let on = crate::Pixels {
-                pixels_per_point: output.pixels_per_point,
-                ..crate::Pixels::of(ctx)
-            };
-            crate::style::frame_looks::FrameLooks::redraw(&looks, &mut output.shapes, on);
+            if let Some(&(viewport, ..)) = self.passes.last()
+                && looks.iter().any(|table| !table.is_empty())
+            {
+                let on = crate::Pixels {
+                    pixels_per_point: output.pixels_per_point,
+                    ..crate::Pixels::of(ctx)
+                };
+                let fields = crate::style::frame_looks::field_rects(ctx, viewport);
+                crate::style::frame_looks::FrameLooks::redraw(
+                    &looks,
+                    &mut output.shapes,
+                    &fields,
+                    on,
+                );
+            }
         }
         let qt_raster = atlas.as_ref().is_some_and(|atlas| {
             atlas

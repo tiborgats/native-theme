@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use native_theme::{PartStated, PartStyle, RasterRule, ResolvedTheme, WidgetState};
 
-use super::frame_looks::FrameLooks;
+use super::frame_looks::{FrameLooks, Look};
 use super::push_note;
 use crate::accessors::{OwnBorder, field_corners, field_fill, field_line};
 use crate::atlas::Note;
@@ -99,20 +99,14 @@ impl Drawn {
 }
 
 /// A part as one field's state asks it: in an enabled cell, and in a disabled one (`None` where
-/// a disabled widget cannot be in that state: pressed or focused).
+/// egui draws no disabled widget in that state: a disabled one is at rest, `WidgetState::Inactive`,
+/// in egui 0.38.1's `src/widget_style/mod.rs`).
 type Asked = [Option<(WidgetState, PartStyle)>; 2];
 
-/// `at`'s part in `state`, enabled and disabled: disabled, the part asked `DISABLED`, with
-/// `HOVER` where `state` holds it (`WidgetState::DISABLED`: a disabled control is asked so).
+/// `at`'s part in `state`, and disabled, for the resting state, the part asked `DISABLED`.
 fn asked(at: &dyn Fn(WidgetState) -> PartStyle, state: WidgetState) -> Asked {
-    let off = if state.intersects(WidgetState::PRESSED | WidgetState::FOCUSED) {
-        None
-    } else if state.contains(WidgetState::HOVER) {
-        let s = WidgetState::DISABLED | WidgetState::HOVER;
-        Some((s, at(s)))
-    } else {
-        Some((WidgetState::DISABLED, at(WidgetState::DISABLED)))
-    };
+    let off =
+        (state == WidgetState::NONE).then(|| (WidgetState::DISABLED, at(WidgetState::DISABLED)));
     [Some((state, at(state))), off]
 }
 
@@ -128,20 +122,26 @@ struct Kind {
 
 impl Kind {
     /// The kind of `part` in `role`'s cells, drawn by `drawn`, each field asked of `at` in its
-    /// state.
+    /// state; disabled, only the field egui draws a disabled widget from, as a disabled cell
+    /// holds the enabled look in the others (`style::variants`, `disabled_cell`).
     fn new(
         (part, role, drawn): (&'static str, Option<Role>, Drawn),
         at: &dyn Fn(WidgetState) -> PartStyle,
         fields: &[(Field, WidgetState)],
     ) -> Self {
+        let of_disabled = match drawn {
+            Drawn::Button | Drawn::TextEdit => Field::Inactive,
+            Drawn::Group => Field::Noninteractive,
+        };
+        let asked_in = |&(field, state): &(Field, WidgetState)| {
+            let [on, off] = asked(at, state);
+            (field, [on, off.filter(|_| field == of_disabled)])
+        };
         Self {
             part,
             role,
             drawn,
-            fields: fields
-                .iter()
-                .map(|&(field, state)| (field, asked(at, state)))
-                .collect(),
+            fields: fields.iter().map(asked_in).collect(),
         }
     }
 }
@@ -166,6 +166,15 @@ const FIELD_STATES: [WidgetState; 5] = [
     WidgetState::DISABLED,
 ];
 
+/// `at`'s part in each of [`FIELD_STATES`]. A field that takes no input, whose frame is drawn in
+/// the disabled state, holds the resting look in an enabled cell.
+fn field_states(at: &dyn Fn(WidgetState) -> PartStyle) -> Vec<(WidgetState, Asked)> {
+    FIELD_STATES
+        .iter()
+        .map(|&state| (state, asked(at, state.difference(WidgetState::DISABLED))))
+        .collect()
+}
+
 impl FieldFrame {
     /// The frame `input_frame` draws round `input.field`, where it draws one.
     fn input(r: &ResolvedTheme) -> Option<Self> {
@@ -183,7 +192,7 @@ impl FieldFrame {
             part: "input.field",
             focus,
             own: None,
-            states: FIELD_STATES.map(|s| (s, asked(&at, s))).to_vec(),
+            states: field_states(&at),
         })
     }
 
@@ -217,7 +226,7 @@ impl FieldFrame {
                 // `text_area_frame` notes a fill egui cannot take
                 fill: crate::mapping::text_area_fill(r, &mut Vec::new()),
             }),
-            states: FIELD_STATES.map(|s| (s, asked(&at, s))).to_vec(),
+            states: field_states(&at),
         })
     }
 }
@@ -395,9 +404,7 @@ fn disabled(variant: RoleVariant) -> bool {
 }
 
 /// Whether `part` states that it draws no line in the state it was asked in: a line a cell holds
-/// there is then not that part's frame (kde-breeze's hovered disabled combo row draws nothing,
-/// kde-more.md K219, while the disabled list cell keeps the enabled hover's line; egui draws no
-/// disabled widget hovered).
+/// there is then not that part's frame.
 fn states_no_line(part: &PartStyle) -> bool {
     part.stated.contains(PartStated::STROKE) && matches!(part.stroke, native_theme::Stroke::None)
 }
@@ -413,6 +420,8 @@ struct Drawing<'a> {
     variant: RoleVariant,
     #[cfg(test)]
     field: Option<Field>,
+    /// Whether a `TextEdit` draws it.
+    text_field: bool,
     asked: &'a (WidgetState, PartStyle),
     stroke: egui::Stroke,
     radius: egui::CornerRadius,
@@ -446,6 +455,7 @@ fn drawings<'a>(
                     variant,
                     #[cfg(test)]
                     field: Some(*field),
+                    text_field: kind.drawn == Drawn::TextEdit,
                     asked,
                     stroke,
                     radius,
@@ -474,6 +484,7 @@ fn drawings<'a>(
                     variant,
                     #[cfg(test)]
                     field: None,
+                    text_field: true,
                     asked,
                     stroke,
                     radius: field_corners(widgets, frame.own.as_ref(), *drawn),
@@ -523,8 +534,9 @@ pub(crate) fn named(
 
 /// The table of one scheme's frames whose parts state of their boxes what egui's rectangle
 /// cannot hold ([`crate::states_more`]), which the install plugin draws in their place
-/// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with. Two
-/// frames alike in those whose parts state other boxes name neither, egui's own stays, and a
+/// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with, and
+/// by whether a text field's, which the plugin tells by its widget's rectangle. Two frames alike
+/// in those whose parts state other boxes name neither, egui's own stays, and a
 /// [`Note::FramePathShared`] says so.
 pub(crate) fn frame_looks(
     cells: &[[Arc<egui::Style>; 4]; 27],
@@ -543,6 +555,7 @@ pub(crate) fn frame_looks(
         }
         let other = drawings.iter().find(|other| {
             (other.stroke, other.radius, other.fill) == (one.stroke, one.radius, one.fill)
+                && other.text_field == one.text_field
                 && !crate::part_box::same_box(&other.asked.1, &one.asked.1)
         });
         if let Some(other) = other {
@@ -554,7 +567,13 @@ pub(crate) fn frame_looks(
             );
             continue;
         }
-        table.add(one.stroke, one.radius, one.fill, part);
+        table.add(Look {
+            stroke: one.stroke,
+            radius: one.radius,
+            fill: one.fill,
+            text_field: one.text_field,
+            part,
+        });
     }
     table
 }
