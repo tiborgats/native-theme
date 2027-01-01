@@ -41,7 +41,8 @@
 //! placeholder, and the text of the eight surfaces (§7: one text colour); `foreground_muted` is
 //! `secondaryLabelColor`, so the path control's items; `border` is
 //! `separatorColor`, so every outline drawn in the
-//! default border, the text field's line and the separator; `link` is `linkColor`; `caret` is
+//! default border, the text field's line (not where Increase Contrast draws a
+//! stronger one) and the separator; `link` is `linkColor`; `caret` is
 //! `textInsertionPointColor`; `error`, `warning`, `success` and `info` are
 //! the status fills; `accent` is written as given as an explicit accent is
 //! (below), and `accent_fg` is the text on it; `selection_bg` and

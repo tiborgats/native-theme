@@ -81,7 +81,7 @@ const fn dark(normal: SchemeColors) -> SchemeColors {
         // `controlTextColor` (probe-ic, `darkAqua`); light's is the normal level's
         button_foreground: srgb8(0xffff_ffff),
         combo_foreground: srgb8(0xffff_ffff),
-        // #313131 over #202020
+        // #313131 over #1b1b1b
         list_alternate: srgb8(0xffff_ff19),
         list_header_line: srgb8(0x8282_82ff),
         list_header_separator: srgb8(0x6060_60ff),
@@ -156,7 +156,7 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
         checkbox_disabled: srgb8(0xffff_ff26),
         scrollbar_thumb_legacy: srgb8(0xffff_ffbe),
         scrollbar_thumb_legacy_active: srgb8(0xffff_ffbe),
-        // #404040 over #1e1e1e
+        // #404040 over the text view's #202020
         scrollbar_track_legacy: srgb8(0xffff_ff25),
         ..dark(normal)
     }
