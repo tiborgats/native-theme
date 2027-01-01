@@ -131,7 +131,8 @@ pub(crate) fn message_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div
 /// A `BubbleGroup` of two bubbles of one sender, the last with
 /// `BubbleReactions` on its lower edge. The reactions stand out of the
 /// bubble by a fixed 1.25 rem (bubble.rs, `RenderOnce for
-/// BubbleReactions`), so the group keeps that room below itself.
+/// BubbleReactions`), so the group keeps that room below itself; that and
+/// the space between the reactions are the showcase's own.
 pub(crate) fn bubble_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div> {
     let last = BUBBLES.len().saturating_sub(1);
     BubbleGroup::new()
