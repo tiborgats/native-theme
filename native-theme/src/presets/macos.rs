@@ -5002,7 +5002,22 @@ fn button(
         })
     };
     let primary = |state: WidgetState| variant(ButtonVariant::Primary, state);
-    let destructive = || variant(ButtonVariant::Destructive, WidgetState::NONE);
+    // Hovered, the two as at rest, as every push button is (below), stated after the rule at rest
+    // (spec §2, `from_state`); a pressed destructive button was not read.
+    let primary_at_rest = || {
+        [
+            primary(WidgetState::NONE),
+            primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+        ]
+    };
+    let destructive_at_rest = || {
+        [
+            variant(ButtonVariant::Destructive, WidgetState::NONE),
+            variant(ButtonVariant::Destructive, WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::PRESSED),
+        ]
+    };
     let flat = |state: WidgetState| variant(ButtonVariant::Flat, state);
     // No stroke, its shadow alone: on macOS 15 the bezel's first pixel is its fill (measured,
     // macos.md 43), on macOS 26 too (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at
@@ -5103,13 +5118,15 @@ fn button(
                 .except(WidgetState::DISABLED),
             [painted(&paints.toggle_pressed)],
         )
-        .rule(primary(WidgetState::NONE), [painted(&paints.button)])
+        .rules(primary_at_rest(), [painted(&paints.button)])
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [painted(&paints.button_pressed)],
         )
         .rules(
-            c.button_destructive.map(|_| destructive()),
+            c.button_destructive
+                .into_iter()
+                .flat_map(|_| destructive_at_rest()),
             c.button_destructive.map(fill),
         )
         .rule(
@@ -5185,23 +5202,20 @@ fn button(
                 .map(|(_, pressed, _)| TextProp::Color(pressed)),
         )
         .rules(
-            [
-                RuleSelector::on(WidgetState::CHECKED),
-                primary(WidgetState::NONE),
-            ],
+            std::iter::once(RuleSelector::on(WidgetState::CHECKED)).chain(primary_at_rest()),
             [TextProp::Color(on_accent(c, roles))],
         )
         .rules(
-            c.on_accent_pressed.into_iter().flat_map(|_| {
-                [
-                    RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
-                    primary(WidgetState::PRESSED),
-                ]
-            }),
-            c.on_accent_pressed.map(TextProp::Color),
+            [
+                RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+                primary(WidgetState::PRESSED),
+            ],
+            [TextProp::Color(
+                c.on_accent_pressed.unwrap_or(on_accent(c, roles)),
+            )],
         )
-        .rule(
-            destructive(),
+        .rules(
+            destructive_at_rest(),
             [TextProp::Color(c.button_destructive_foreground)],
         )
         .rule(
@@ -5854,7 +5868,9 @@ fn window(
         Direction::Ltr => EdgeFlags::LEFT,
         Direction::Rtl => EdgeFlags::RIGHT,
     };
-    let caption_button = RuleBuilder::new(PartStyle::default()).base([
+    // The disc of the buttons the title bar has, no base of every kind's: a window icon is none of
+    // them.
+    let disc = [
         PartProp::MinSize([Some(g.caption_button_diameter); 2]),
         PartProp::MaxSize([Some(g.caption_button_diameter); 2]),
         PartProp::Corners(Corners::pill()),
@@ -5862,7 +5878,7 @@ fn window(
             physical_edges(Edges::new(gap, 0.0, 0.0, gap), direction),
             EdgeFlags::TOP | leading,
         ),
-    ]);
+    ];
     let [close, minimize, zoom] = if ctx.window_active {
         c.caption_buttons
     } else {
@@ -5875,14 +5891,18 @@ fn window(
         (CaptionButtonKind::Restore, zoom),
     ]
     .into_iter()
-    .fold(caption_button, |rules, (kind, (color, edge))| {
-        rules.rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-            [fill(color)]
-                .into_iter()
-                .chain(edge.map(|edge| outline(layout, edge))),
-        )
-    });
+    .fold(
+        RuleBuilder::new(PartStyle::default()),
+        |rules, (kind, (color, edge))| {
+            rules.rule(
+                RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                disc.iter()
+                    .cloned()
+                    .chain([fill(color)])
+                    .chain(edge.map(|edge| outline(layout, edge))),
+            )
+        },
+    );
     let mut window = WindowChrome::new(
         WidgetOrigin::Native,
         Some(CaptionLayout::new(
@@ -6916,8 +6936,10 @@ fn switch(
         .switch_sizes
         .iter()
         .fold(thumb, |thumb, &(size, _, diameter)| {
-            thumb.rule(
-                RuleSelector::on(WidgetState::NONE).size(size),
+            // On too: the size's rule stands after the on thumb's.
+            thumb.rules(
+                [WidgetState::NONE, WidgetState::CHECKED]
+                    .map(|state| RuleSelector::on(state).size(size)),
                 [
                     PartProp::MinSize([Some(diameter); 2]),
                     PartProp::MaxSize([Some(diameter); 2]),

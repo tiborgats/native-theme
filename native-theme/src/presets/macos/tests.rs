@@ -417,6 +417,110 @@ fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
     }
 }
 
+/// The default button's look is stated for its states too, hovered as at
+/// rest, as hover draws nothing on a push button, and so is the hovered
+/// destructive button's; a pressed destructive button was not read, so what
+/// its preset states of it at rest is not stated for the press.
+#[test]
+fn the_accented_buttons_looks_are_stated_for_their_states() {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let parts = |query: ButtonQuery, state| theme.button.parts(query.state(state));
+            let rest = parts(ButtonQuery::primary(), WidgetState::NONE);
+            assert!(!rest.body.from_state.contains(PartStated::FILL));
+            for state in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::HOVER | WidgetState::PRESSED,
+            ] {
+                let button = parts(ButtonQuery::primary(), state);
+                let at = format!("{preset:?} {:?} {state:?}", ctx.scheme);
+                let look = PartStated::FILL | PartStated::STROKE;
+                assert!(button.body.from_state.contains(look), "{at}");
+                assert!(button.label.from_state.contains(TextStated::COLOR), "{at}");
+                if state == WidgetState::HOVER {
+                    assert_eq!(button.body.fill, rest.body.fill, "{at}");
+                    assert_eq!(button.label.color, rest.label.color, "{at}");
+                }
+            }
+            let hovered = parts(ButtonQuery::destructive(), WidgetState::HOVER);
+            let pressed = parts(ButtonQuery::destructive(), WidgetState::PRESSED);
+            assert!(hovered.body.from_state.contains(PartStated::FILL));
+            assert!(hovered.label.from_state.contains(TextStated::COLOR));
+            assert!(!pressed.label.from_state.contains(TextStated::COLOR));
+            // macOS 15's has the push button's bezel, whose pressed fill was read.
+            assert_eq!(
+                pressed.body.from_state.contains(PartStated::FILL),
+                preset == Preset::MacosMonterey,
+                "{preset:?}"
+            );
+        }
+    }
+}
+
+/// The on thumb's size is stated for the on switch in every control size, and
+/// is the off one's.
+#[test]
+fn the_on_thumb_s_size_is_stated_in_every_control_size() {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::light());
+        for size in [
+            ControlSize::Mini,
+            ControlSize::Small,
+            ControlSize::Regular,
+            ControlSize::Large,
+        ] {
+            let thumb = |state| {
+                let query: StyleQuery = StyleQuery::new(state).size(size);
+                theme.switch.thumb(query)
+            };
+            let on = thumb(WidgetState::CHECKED);
+            assert!(
+                on.from_state
+                    .contains(PartStated::MIN_SIZE | PartStated::MAX_SIZE),
+                "{preset:?} {size:?}"
+            );
+            assert_eq!(on.min_size, thumb(WidgetState::NONE).min_size);
+        }
+    }
+}
+
+/// The title bar has its three buttons, the third's restored too, and no
+/// window icon: nothing is stated of one.
+#[test]
+fn no_window_icon_is_stated() {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for active in [true, false] {
+            let ctx = ThemeContext::light().with_window_active(active);
+            let window = Theme::preset(preset).resolve(&ctx).window;
+            let icon = CaptionButtonKind::WindowIcon;
+            assert_eq!(
+                window.caption_button(icon, WidgetState::NONE),
+                PartStyle::default(),
+                "{preset:?}"
+            );
+            assert_eq!(
+                window.caption_icon(icon, WidgetState::NONE),
+                IconStyle::default(),
+                "{preset:?}"
+            );
+        }
+    }
+}
+
 /// The borderless button draws neither a fill nor an outline at rest,
 /// hovered, pressed or disabled, each stated for its state.
 #[test]
