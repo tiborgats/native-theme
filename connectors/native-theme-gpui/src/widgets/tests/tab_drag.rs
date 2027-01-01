@@ -495,6 +495,28 @@ fn under_qtabbar_a_press_makes_the_tab_current_on_every_bar(cx: &mut TestAppCont
     assert_eq!(*tabs.clicks.borrow(), vec![1, 0], "one click a press");
 }
 
+/// A press and a release on the tab already selected: under `QTabBar`'s
+/// rules, on a movable bar or not, no click is handed, as the docs of
+/// `TabBar::on_click` say; under a theme that states none, one is.
+#[gpui::test]
+fn a_click_on_the_selected_tab_is_handed_where_the_release_chooses(cx: &mut TestAppContext) {
+    for (preset, movable, clicks) in [
+        (Preset::KdeBreeze, false, vec![]),
+        (Preset::KdeBreeze, true, vec![]),
+        (Preset::Material3, false, vec![0]),
+    ] {
+        let tabs = Tabs {
+            movable,
+            ..Tabs::new(true)
+        };
+        let cx = drag_window(cx, preset, &tabs);
+        let first = bounds(cx, "drag0").center();
+        press(cx, first);
+        release(cx, first);
+        assert_eq!(*tabs.clicks.borrow(), clicks, "{preset:?}, {movable}");
+    }
+}
+
 /// A theme that states no `QTabBar` interaction keeps the click: the tab
 /// becomes current at the release on it, and not where the pointer left it
 /// before.

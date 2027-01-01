@@ -1190,7 +1190,8 @@ impl TabBar {
     /// bar `to` may be any index, `from` itself among them.
     ///
     /// A left press on a tab makes it current at the press, through
-    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175). Once the
+    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175), which a press
+    /// on the tab already selected does not call. Once the
     /// pointer has moved more than `timings.drag_threshold_px` from the
     /// press, as the Manhattan length (gpui's own 2 px where the theme
     /// states none), the tab follows the pointer across, drawn over the
@@ -1340,7 +1341,8 @@ impl TabBar {
     /// With the mouse that is at the release, on the tab pressed; under
     /// `tab.interaction` `QTabBar` (kde-breeze), on every bar that is not
     /// disabled, at the left press, before the release, wherever the pointer
-    /// goes until then (kde-more.md K976).
+    /// goes until then (kde-more.md K976). There a press on the tab already
+    /// selected calls nothing; under every other rule a click on it does.
     #[must_use]
     pub fn on_click(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
