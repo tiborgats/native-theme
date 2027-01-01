@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 407, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 415, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1059,
+        1067,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -534,7 +534,7 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [29, 3, 51, 19],
         [8, 76, 53, 61],
-        [15, 140, 46, 84],
+        [15, 148, 46, 84],
         [3, 81, 47, 60],
         [5, 21, 27, 64],
         [0, 87, 39, 40],
@@ -1572,7 +1572,10 @@ const HOMES: &[&str] = &[
 /// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
 /// radius (`slider.track(NONE).corners`), scoped; and a table's grid width and its header's
 /// line width (K818), scoped, egui_extras' own where unstated; and the six of a check box's
-/// and a radio button's row (K824), scoped. Each row has no `leaf` and notes why.
+/// and a radio button's row (K824), scoped; and the eight widths of a check box's mark by state
+/// (backlog 6081), the checked box's and the hovered and pressed ones in its cells, the mixed
+/// box's laid by `mixed_checkbox`, which no bundled preset states. Each row has no `leaf` and
+/// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1657,11 +1660,19 @@ const MODEL_ONLY: &[&str] = &[
     "tab.tab(PRESSED).stroke.width",
     "toolbar.button(HOVER).stroke.width",
     "toolbar.button(PRESSED).stroke.width",
+    "checkbox.checkmark(CHECKED).stroke_width",
     "checkbox.checkmark(HOVER).color",
+    "checkbox.checkmark(HOVER).stroke_width",
+    "checkbox.checkmark(HOVER|CHECKED).stroke_width",
     "checkbox.checkmark(HOVER|INDETERMINATE).color",
+    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
     "checkbox.checkmark(INDETERMINATE).color",
+    "checkbox.checkmark(INDETERMINATE).stroke_width",
     "checkbox.checkmark(PRESSED).color",
+    "checkbox.checkmark(PRESSED).stroke_width",
+    "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
     "checkbox.checkmark(PRESSED|INDETERMINATE).color",
+    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
     "checkbox.indicator(CHECKED).stroke.width",
     "checkbox.indicator(HOVER|INDETERMINATE).fill",
     "checkbox.indicator(HOVER|INDETERMINATE).stroke.color",

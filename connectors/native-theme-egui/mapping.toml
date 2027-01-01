@@ -2457,10 +2457,36 @@ sinks   = [
   { path = "visuals.widgets.open.fg_stroke.color", scope = "checkbox" },
 ]
 
+["checkbox.checkmark(CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has one width of the mark, checkbox.check_mark_stroke_width; the checked box's mark where a rule states a width for CHECKED (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.noninteractive.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.inactive.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.open.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for CHECKED; else the unchecked box's width stays" },
+]
+
 ["checkbox.checkmark(HOVER).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" }]
+
+["checkbox.checkmark(HOVER).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the hovered box's mark where a rule states a width for HOVER (mapping::build::state_mark_width, style::variants::mark_widths); with none, egui's own (0.8.0 spec §10, rule 0)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox", when = "a rule states the width for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["checkbox.checkmark(HOVER|CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked box's hovered mark (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for HOVER, alone or with CHECKED (the two queries, mapping::build::checkmark_widths): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
 
 ["checkbox.checkmark(NONE).stroke_width"]
 leaf    = "checkbox.check_mark_stroke_width"
@@ -2475,6 +2501,22 @@ sinks   = [
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" }]
+
+["checkbox.checkmark(PRESSED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the pressed box's mark where a rule states a width for PRESSED (mapping::build::state_mark_width, style::variants::mark_widths); with none, egui's own (0.8.0 spec §10, rule 0)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox", when = "a rule states the width for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["checkbox.checkmark(PRESSED|CHECKED).stroke_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked box's pressed mark (mapping::build::checkmark_widths, style::variants::mark_widths)"
+probe   = 3.0
+sinks   = [
+  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the width for PRESSED, alone or with CHECKED (the two queries, mapping::build::checkmark_widths): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
 
 ["checkbox.container(NONE).min_size[1]"]
 verdict = "scoped"
@@ -2904,15 +2946,33 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's dash at rest, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
+["checkbox.checkmark(INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the mixed box's dash at rest, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
+
 ["checkbox.checkmark(HOVER|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
+["checkbox.checkmark(HOVER|INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
+
 ["checkbox.checkmark(PRESSED|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+
+["checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the width of the pressed mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.width (mapping::build::checkmark_widths, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_marks_stated_width_is_read_per_state)"
+probe     = 3.0
 
 ["link.container(HOVER).fill"]
 leaf    = "link.hover_background"
