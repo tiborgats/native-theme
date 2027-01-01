@@ -6052,6 +6052,47 @@ fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
     Ok(())
 }
 
+/// A key a context menu takes ends the pointer's waits: moved again long
+/// after, the pointer off an open submenu's row waits the whole 300 ms
+/// before the submenu closes, and on a submenu's row the whole 150 before
+/// it opens. Kept over the key, both were over at the first redraw.
+#[test]
+fn a_key_ends_the_pointers_waits_in_a_context_menu() -> TestResult {
+    let r = kde();
+    let unmarked = || letter("x", iced_core::keyboard::Modifiers::empty());
+    for leaving in [true, false] {
+        let (mut window, [recent, copy]) = context_with_submenus(&r)?;
+        let start = iced_core::time::Instant::now();
+        let go = |window: &mut Window<'_>, point: Point| {
+            let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+            let _ = send(window, moved, at(point));
+        };
+        let on = recent.center();
+        go(&mut window, on);
+        assert_eq!(context_frame(&mut window, start, 0, on), 1);
+        let (point, frames) = if leaving {
+            let off = copy.center();
+            assert_eq!(context_frame(&mut window, start, 150, on), 2, "opened");
+            go(&mut window, off);
+            assert_eq!(context_frame(&mut window, start, 160, off), 2, "left");
+            (off, [(5000, 2), (5290, 2), (5300, 1)])
+        } else {
+            (on, [(5000, 1), (5140, 1), (5150, 2)])
+        };
+        let (taken, told) = send_told(&mut window, unmarked(), at(point));
+        assert!(taken && told == 0, "a letter no row marks");
+        go(&mut window, point);
+        for (after, menus) in frames {
+            assert_eq!(
+                context_frame(&mut window, start, after, point),
+                menus,
+                "leaving {leaving}, at {after} ms"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The context menu of `entries` opened at `place` and drawn, and the
 /// middle of its second row.
 fn context_drawn(

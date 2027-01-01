@@ -6364,6 +6364,9 @@ where
             shell.request_redraw();
         }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            // The pointer, leading again, waits anew.
+            self.wait.resting = None;
+            self.wait.left = None;
             return;
         }
         // A press outside the menu closes it. Where the theme states KDE's
