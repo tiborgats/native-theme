@@ -1,0 +1,386 @@
+//! egui's own `Slider` and `RangeSlider` in a slider's scope, each part as the theme states it
+//! where egui paints two of them from one slot of its style: the resting handle is filled from
+//! the rail's `inactive.bg_fill` and outlined in `fg_stroke`, which letters the number beside it;
+//! the box of that number takes the rail's corners and the expansion that gives the handle its
+//! diameter, and its selected text the rail's filled part's colour. Each is laid over what egui
+//! painted, once the scope's contents are added.
+
+use egui::epaint::{RectShape, StrokeKind, WHITE_UV};
+use egui::layers::ShapeIdx;
+use egui::style::WidgetVisuals;
+use egui::widget_style::WidgetState as Entry;
+use egui::{Color32, Rect, Sense, Shape, Stroke, Ui, Vec2, WidgetRect};
+use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState as S};
+
+use crate::{fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
+
+/// How far two lengths egui computed apart may lie and still be one, in points.
+const SAME: f32 = 0.01;
+
+/// The sliders a slider's scope holds, from before its contents are added
+/// ([`OwnSliders::begin`]) to after ([`OwnSliders::finish`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OwnSliders {
+    first: ShapeIdx,
+}
+
+/// One slider's rail, as egui laid it.
+struct Rail {
+    widget: WidgetRect,
+    vertical: bool,
+    /// How far what egui painted of it is moved down, to the middle of the number beside it.
+    down: Option<f32>,
+    /// The widgets egui lays over a `RangeSlider`'s two handles; empty for a `Slider`, whose one
+    /// handle is the slider's.
+    handles: Vec<WidgetRect>,
+}
+
+impl OwnSliders {
+    pub(crate) fn begin(ui: &Ui) -> Self {
+        let layer = ui.layer_id();
+        Self {
+            first: ui.ctx().graphics_mut(|g| g.entry(layer).next_idx()),
+        }
+    }
+
+    /// Lays the parts of the sliders `ui`'s contents added, the widgets on its layer from the
+    /// `laid`th on, over egui's as `r` states them, `base` the style a push button is drawn in
+    /// outside the scope, `disabled` whether the scope is the disabled slider's.
+    pub(crate) fn finish(
+        self,
+        ui: &Ui,
+        laid: usize,
+        r: &ResolvedTheme,
+        base: &egui::Style,
+        disabled: bool,
+    ) {
+        let (ctx, layer) = (ui.ctx(), ui.layer_id());
+        let widgets: Vec<WidgetRect> = ctx.viewport(|v| {
+            let all = v.this_pass.widgets.get_layer(layer);
+            all.skip(laid).copied().collect()
+        });
+        let rails = rails(ui, &widgets);
+        let boxes: Vec<(WidgetRect, Entry)> = widgets
+            .iter()
+            .filter(|w| is_number(w))
+            .filter_map(|w| Some((*w, ctx.read_response(w.id)?.widget_state())))
+            .collect();
+        if rails.is_empty() && boxes.is_empty() {
+            return;
+        }
+        let whole = ui.opacity();
+        let paint = Paint {
+            ui,
+            r,
+            base,
+            disabled,
+            shown: [whole, whole * ui.visuals().disabled_alpha()],
+        };
+        let painted: Vec<(usize, Shape)> = ctx.graphics(|g| {
+            let all = g.get(layer).map(|list| list.all_entries());
+            all.into_iter()
+                .flatten()
+                .enumerate()
+                .skip(self.first.0)
+                .map(|(at, clipped)| (at, clipped.shape.clone()))
+                .collect()
+        });
+        // outside the accessor: a widget's response is read from the context too
+        for (at, mut shape) in painted {
+            let laid_over = rails.iter().any(|rail| paint.rail(&mut shape, rail))
+                || boxes
+                    .iter()
+                    .any(|(w, entry)| paint.number(&mut shape, w, *entry));
+            if laid_over {
+                ctx.graphics_mut(|g| {
+                    g.entry(layer)
+                        .mutate_shape(ShapeIdx(at), |clipped| clipped.shape = shape);
+                });
+            }
+        }
+        for rail in &rails {
+            let Some(down) = rail.down else {
+                continue;
+            };
+            let lowered = rail.widget.rect.translate(Vec2::new(0.0, down));
+            // the pointer finds the handle where it is drawn, and the focus ring goes round it
+            if rail.widget.enabled {
+                let both = rail.widget.rect.union(lowered);
+                let _ = ui.interact(both, rail.widget.id, Sense::drag());
+            }
+            let corners = base.visuals.widgets.active.corner_radius;
+            crate::register_focus_shape(ctx, rail.widget.id, lowered, corners);
+        }
+    }
+}
+
+/// Whether `w` is the box of a number: a `DragValue` senses clicks and drags, its text field too.
+fn is_number(w: &WidgetRect) -> bool {
+    w.sense.senses_click() && w.sense.senses_drag()
+}
+
+/// Whether `w` is a slider's: egui's `Slider` and `RangeSlider` sense drags alone.
+fn is_rail(w: &WidgetRect) -> bool {
+    w.sense.senses_drag() && !w.sense.senses_click()
+}
+
+/// The sliders among `widgets`, in the order they were laid.
+fn rails(ui: &Ui, widgets: &[WidgetRect]) -> Vec<Rail> {
+    let mut rails = Vec::new();
+    let mut rest = widgets.iter();
+    while let Some(widget) = rest.next() {
+        if !is_rail(widget) {
+            continue;
+        }
+        let after = || rest.clone().take_while(|w| !is_rail(w));
+        let ids = [widget.id.with("low"), widget.id.with("high")];
+        let handles = after().filter(|w| ids.contains(&w.id)).copied().collect();
+        let vertical = widget.rect.height() > widget.rect.width();
+        // the number laid next in the rail's row, which egui lays from the rail's top on at its
+        // own height
+        let beside = after().find(|w| is_number(w)).filter(|number| {
+            let (number, rail) = (number.rect, widget.rect);
+            let apart = number.left() >= rail.right() || number.right() <= rail.left();
+            !vertical && apart && number.y_range().intersects(rail.y_range())
+        });
+        let ppp = ui.pixels_per_point();
+        let down = beside
+            .map(|number| number.rect.center().y - widget.rect.center().y)
+            .map(|down| (down * ppp).round() / ppp)
+            .filter(|down| down.is_finite() && *down != 0.0);
+        rails.push(Rail {
+            widget: *widget,
+            vertical,
+            down,
+            handles,
+        });
+    }
+    rails
+}
+
+/// `color` as egui's painter stores it at the opacity `shown`.
+fn faded(color: Color32, shown: f32) -> Color32 {
+    if shown < 1.0 {
+        color.gamma_multiply(shown)
+    } else {
+        color
+    }
+}
+
+/// What the scope's parts are painted from.
+struct Paint<'a> {
+    ui: &'a Ui,
+    r: &'a ResolvedTheme,
+    base: &'a egui::Style,
+    disabled: bool,
+    /// The opacities a widget in the scope may be painted at: the scope's, and a disabled
+    /// widget's in it.
+    shown: [f32; 2],
+}
+
+impl Paint<'_> {
+    /// The entry a handle filled in `fill` and outlined in `stroke` was painted in, `reach` what it
+    /// reaches past egui's own radius, and its opacity; of two alike the one of the state egui
+    /// draws rather than the other.
+    fn entry(&self, fill: Color32, stroke: Stroke, reach: f32) -> Option<(Entry, f32)> {
+        let widgets = &self.ui.visuals().widgets;
+        let painted = |entry: &WidgetVisuals, shown: f32| {
+            (entry.expansion - reach).abs() < SAME
+                && faded(entry.bg_fill, shown) == fill
+                && entry.fg_stroke.width == stroke.width
+                && faded(entry.fg_stroke.color, shown) == stroke.color
+        };
+        [
+            Entry::Active,
+            Entry::Hovered,
+            Entry::Inactive,
+            Entry::Noninteractive,
+        ]
+        .into_iter()
+        .find_map(|entry| {
+            let shown = self.shown.into_iter();
+            let mut shown = shown.filter(|shown| painted(widgets.state(entry), *shown));
+            shown.next().map(|shown| (entry, shown))
+        })
+    }
+
+    /// The state of the handle of `rail` at `center`, painted in `entry`.
+    fn state(&self, rail: &Rail, center: egui::Pos2, entry: Entry) -> S {
+        if self.disabled {
+            return S::DISABLED;
+        }
+        let ctx = self.ui.ctx();
+        let Some(whole) = ctx
+            .read_response(rail.widget.id)
+            .filter(|whole| whole.enabled())
+        else {
+            return S::NONE;
+        };
+        let far = |w: &WidgetRect| w.rect.center().distance(center);
+        let nearest = rail.handles.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        let id = nearest.map_or(rail.widget.id, |w| w.id);
+        let focused = ctx.input(|i| i.focused) && ctx.memory(|m| m.has_focus(id));
+        let held = whole.is_pointer_button_down_on() && entry == Entry::Active;
+        // one handle of two is hovered where egui painted it so
+        let hovered = whole.hovered() && (rail.handles.is_empty() || entry == Entry::Hovered);
+        let mut state = S::NONE;
+        if held {
+            state |= S::PRESSED | S::HOVER;
+        } else if hovered {
+            state |= S::HOVER;
+        }
+        if focused {
+            state |= S::FOCUSED;
+            if crate::focus_by_key(ctx, id) {
+                state |= S::FOCUS_VISIBLE;
+            }
+        }
+        state
+    }
+
+    /// The handle's fill and outline in `state` at the whole opacity, `own` the entry of it: as
+    /// the theme states them for the state; a hovered or pressed fill no rule states for the
+    /// state egui's own (0.8.0 spec §10, rule 0), which the scope's entry holds.
+    fn thumb(&self, state: S, vertical: bool, own: &WidgetVisuals) -> (Color32, Stroke) {
+        let orientation = if vertical {
+            Orientation::Vertical
+        } else {
+            Orientation::Horizontal
+        };
+        let query = StyleQuery::new(state).orientation(orientation);
+        let part = self.r.slider.thumb(query);
+        let unstated =
+            state.intersects(S::HOVER | S::PRESSED) && !part.from_state.contains(PartStated::FILL);
+        let fill = fill_of(&part, "slider.thumb(NONE).fill")
+            .ok()
+            .flatten()
+            .filter(|_| !unstated)
+            .unwrap_or(own.bg_fill);
+        let stroke = match (stroke_width_of(&part), stroke_color_of(&part)) {
+            (Some(width), Some(color)) if width.is_finite() && width > 0.0 => {
+                Stroke::new(width, stroke_color_over(&part, color, Some(fill)))
+            }
+            (Some(_), _) => Stroke::NONE,
+            (None, _) => own.fg_stroke,
+        };
+        (fill, stroke)
+    }
+
+    /// Lays the part of `rail` that `shape` is over it: the handle in the theme's fill and
+    /// outline at the diameter it has, and each part where [`Rail::down`] puts it. Whether
+    /// `shape` is one of the rail's.
+    fn rail(&self, shape: &mut Shape, rail: &Rail) -> bool {
+        let place = rail.widget.rect;
+        let across = |rect: Rect| {
+            if rail.vertical {
+                rect.width()
+            } else {
+                rect.height()
+            }
+        };
+        // egui's handle (egui 0.38.1 `src/widgets/slider_core.rs`, `handle_radius`)
+        let radius = across(place) / 2.5;
+        let look = |entry: Entry, center: egui::Pos2, shown: f32| {
+            let own = self.ui.visuals().widgets.state(entry);
+            let (fill, stroke) = self.thumb(self.state(rail, center, entry), rail.vertical, own);
+            let line = Stroke::new(stroke.width, faded(stroke.color, shown));
+            (faded(fill, shown), line)
+        };
+        match shape {
+            Shape::Circle(circle) if place.expand(SAME).contains(circle.center) => {
+                let reach = circle.radius - radius;
+                let Some((entry, shown)) = self.entry(circle.fill, circle.stroke, reach) else {
+                    return false;
+                };
+                let (fill, stroke) = look(entry, circle.center, shown);
+                // epaint strokes a circle outside its radius
+                circle.radius = (circle.radius + circle.stroke.width - stroke.width).max(0.0);
+                (circle.fill, circle.stroke) = (fill, stroke);
+            }
+            Shape::Rect(rect) if place.expand(SAME).contains(rect.rect.center()) => {
+                let reach = across(rect.rect) / 2.0 - radius;
+                if let Some((entry, shown)) = self.entry(rect.fill, rect.stroke, reach) {
+                    let (fill, stroke) = look(entry, rect.rect.center(), shown);
+                    // the scope's expansion leaves room for a line round the handle, which a
+                    // rectangle has inside it
+                    rect.rect = rect.rect.expand(rect.stroke.width);
+                    (rect.fill, rect.stroke) = (fill, stroke);
+                } else if !self.is_groove(rect, rail) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+        if let Some(down) = rail.down {
+            shape.translate(Vec2::new(0.0, down));
+        }
+        true
+    }
+
+    /// Whether `rect` is `rail`'s groove or its filled part, which lies in it.
+    fn is_groove(&self, rect: &RectShape, rail: &Rail) -> bool {
+        let half = (self.ui.spacing().slider_rail_height / 2.0).max(0.0);
+        let place = rail.widget.rect;
+        let (groove, thick) = if rail.vertical {
+            let x = place.center().x;
+            let columns = egui::Rangef::new(x - half, x + half);
+            (
+                Rect::from_x_y_ranges(columns, place.y_range()),
+                rect.rect.width(),
+            )
+        } else {
+            let y = place.center().y;
+            let rows = egui::Rangef::new(y - half, y + half);
+            (
+                Rect::from_x_y_ranges(place.x_range(), rows),
+                rect.rect.height(),
+            )
+        };
+        rect.stroke.is_empty()
+            && (thick - 2.0 * half).abs() < SAME
+            && groove.expand(SAME).contains_rect(rect.rect)
+    }
+
+    /// Lays what egui painted of the box of a number at `number`, in the entry `entry`, as the
+    /// theme's push button: its frame where a button's is, with a button's corners, and the
+    /// selection of the text typed in it in the text selection's fill. Whether `shape` changed.
+    fn number(&self, shape: &mut Shape, number: &WidgetRect, entry: Entry) -> bool {
+        let style = self.ui.style();
+        let own = style.visuals.widgets.state(entry);
+        let button = self.base.visuals.widgets.state(entry);
+        match shape {
+            Shape::Rect(rect) if rect.stroke_kind == StrokeKind::Inside => {
+                let painted = number.rect.expand(own.expansion.round());
+                let near = |a: egui::Pos2, b: egui::Pos2| (a - b).abs().max_elem() < SAME;
+                if !(near(rect.rect.min, painted.min) && near(rect.rect.max, painted.max)) {
+                    return false;
+                }
+                rect.rect = number.rect.expand(button.expansion.round());
+                if rect.corner_radius == own.corner_radius {
+                    rect.corner_radius = button.corner_radius;
+                }
+                true
+            }
+            Shape::Text(text) if number.rect.contains(text.visual_bounding_rect().center()) => {
+                let selected = style.visuals.selection.bg_fill;
+                let text_selection = self.base.visuals.selection.bg_fill;
+                let holds = |v: &egui::epaint::Vertex| v.uv == WHITE_UV && v.color == selected;
+                let lit = |row: &egui::epaint::text::PlacedRow| {
+                    row.visuals.mesh.vertices.iter().any(holds)
+                };
+                if !text.galley.rows.iter().any(lit) {
+                    return false;
+                }
+                let galley = std::sync::Arc::make_mut(&mut text.galley);
+                for placed in galley.rows.iter_mut().filter(|row| lit(row)) {
+                    let row = std::sync::Arc::make_mut(&mut placed.row);
+                    for vertex in row.visuals.mesh.vertices.iter_mut().filter(|v| holds(v)) {
+                        vertex.color = text_selection;
+                    }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+}

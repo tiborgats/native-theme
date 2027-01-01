@@ -407,7 +407,8 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
-`default_button`, `flat_button`, `mixed_checkbox`, `mixed_checkbox_state`,
+`default_button`, `flat_button`, `drop_zone`, `mixed_checkbox`,
+`mixed_checkbox_state`,
 `toolbar_button_checked`,
 `icon_size`, `tooltip_show_delay`, `selection_inactive_*`, `info_*`,
 `warning_text_color`, `disabled_text_color`, `disabled_label`, and part converters (`fill_of`,
@@ -1066,10 +1067,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   egui's own `button.body(NONE).min_size[0]` by `Button::min_size` where it
   shows a text, not an icon alone; `native-theme-egui-widgets`' `Button` takes
   it itself.
-- **Widgets:** egui's `Slider` strokes its handle in the text colour, so the
-  knob's outline is drawn by `native-theme-egui-widgets`' `Slider`, which with
-  its `Switch` and `SegmentedControl` covers what egui's own widgets cannot
-  show.
+- **Widgets:** egui's `Slider` paints its handle in the rail's fill and the
+  text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill and
+  outline over it once its contents are added, and puts the rail in the middle
+  of the number beside it; `native_set_style(Role::Slider, ..)` has no such end
+  and leaves egui's. What egui has no widget for, or paints otherwise,
+  `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
+- **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
+  arc at the end of its filled part, which in a thin bar is a dot; give it a
+  `corner_radius`, with which egui draws none, or take
+  `native-theme-egui-widgets`' `ProgressBar`.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
   row is filled and lettered as the list states (`combo_box.item(HOVER)`,

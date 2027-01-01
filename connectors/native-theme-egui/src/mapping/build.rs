@@ -8,8 +8,8 @@
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
-    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
-    ToolsAreaPlacement, WidgetState, WindowState,
+    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TabQuery, TabWidget, TextStated,
+    TextStyle, Timing, ToolsAreaPlacement, WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -30,7 +30,8 @@ use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
 use crate::style::states::{Edge, StateLine};
 use crate::style::variants::{
-    CheckedBox, Disabled, FlatButton, MarkedBox, MixedBox, PrimaryDisabled, VariantSource,
+    CheckedBox, Disabled, DisabledTabs, DropZone, FlatButton, MarkedBox, MixedBox, PrimaryDisabled,
+    VariantSource,
 };
 use crate::style::{Sources, push_note};
 
@@ -155,6 +156,30 @@ pub(crate) fn state_line(
     part.from_state
         .contains(PartStated::STROKE)
         .then(|| line_of(part, home, notes))
+}
+
+/// The pressed border of a box, drawn with the pointer over it: the one a rule states for
+/// `PRESSED` or for `HOVER` of the box at `own`, a query of both flags ([`line_of`]), by the two
+/// queries ([`stated_for`]): the flag alone, or `own` asking it; `None` where no rule states
+/// either.
+fn pressed_line(
+    indicator: impl Fn(StyleQuery) -> PartStyle,
+    own: WidgetState,
+    home: &'static str,
+    notes: &mut Vec<Note>,
+) -> Option<StateLine> {
+    let query = StyleQuery::new(own);
+    [WidgetState::PRESSED, WidgetState::HOVER]
+        .iter()
+        .any(|flag| {
+            let asked = indicator(query.asking(*flag));
+            stated_for(
+                &indicator(StyleQuery::new(*flag)),
+                &asked,
+                PartStated::STROKE,
+            )
+        })
+        .then(|| line_of(&indicator(query), home, notes))
 }
 
 /// A part's border as a state's: its colour as [`line()`] reads it, transparent for a stroke
@@ -641,10 +666,14 @@ fn button_states(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ButtonStates {
 /// rule states it for the state (a rule that names no variant is the flat button's too, 0.8.0
 /// spec §3, `VariantMatcher`): the fill and the label of `HOVER` and `PRESSED`, the hovered border, and
 /// the `PRESSED` one, a keyboard focus being the install plugin's ring, as [`button_states`] reads
-/// the push button's.
+/// the push button's. A flat button stated with no outline at rest has none in a state no rule
+/// states one for.
 pub(crate) fn flat_button(r: &ResolvedTheme, notes: &mut Vec<Note>) -> FlatButton {
     let b = &r.button;
     let flat = ButtonQuery::flat();
+    let rest = b.body(flat);
+    let none = (rest.stated.contains(PartStated::STROKE) && matches!(rest.stroke, Stroke::None))
+        .then(|| line_of(&rest, "button.body(NONE; variant=Flat).stroke.width", notes));
     let at = |state: WidgetState| flat.with_state(state);
     let (hover, pressed) = (
         b.body(at(WidgetState::HOVER)),
@@ -664,14 +693,42 @@ pub(crate) fn flat_button(r: &ResolvedTheme, notes: &mut Vec<Note>) -> FlatButto
                 &hover,
                 "button.body(HOVER; variant=Flat).stroke.width",
                 notes,
-            ),
+            )
+            .or(none),
             state_line(
                 &pressed,
                 "button.body(PRESSED; variant=Flat).stroke.width",
                 notes,
-            ),
+            )
+            .or(none),
         ],
-        align: edge(&b.body(flat)).1,
+        align: edge(&rest).1,
+    }
+}
+
+/// The reads of a drop zone ([`crate::drop_zone`]): the list's surface, `list.container`, and
+/// under what may be dropped the fill a rule states for a row under it, `list.row(DROP_TARGET)`,
+/// else the surface's, in `list.drop_indicator`'s line. A line the theme states none of is `None`.
+pub(crate) fn drop_zone(r: &ResolvedTheme, notes: &mut Vec<Note>) -> DropZone {
+    use WidgetState as S;
+    let (surface, line) = (r.list.container(S::NONE), r.list.drop_indicator(S::NONE));
+    let fill = fill_at(&surface, "list.container(NONE).fill", notes);
+    let target = state_fill_at(
+        &r.list.row(S::DROP_TARGET),
+        "list.row(DROP_TARGET).fill",
+        notes,
+    );
+    let mut stated = |part: &PartStyle, home: &'static str| {
+        part.stated
+            .contains(PartStated::STROKE)
+            .then(|| (line_of(part, home, notes), edge(part).1))
+    };
+    DropZone {
+        fill: [fill, target.or(fill)],
+        line: [
+            stated(&surface, "list.container(NONE).stroke.width"),
+            stated(&line, "list.drop_indicator(NONE).stroke.width"),
+        ],
     }
 }
 
@@ -781,6 +838,21 @@ fn outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) ->
 /// The selected tab's outline: [`outline`] of the tab as a tab bar draws it ([`drawn_tab`]).
 fn tab_outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) -> Outline {
     outline(&drawn_tab(part), paths, notes)
+}
+
+/// The selected tab's outline in `state`, `HOVER`, `PRESSED` or `DISABLED`, where the theme states a tab's
+/// outline for it by the two queries ([`stated_for`]): the one outline egui's scope holds for a
+/// state is the selected tab's, as at rest ([`tab_outline`]), so a tab bar's selected tab keeps
+/// its line where a tab not selected is stated with none.
+fn selected_tab_line(
+    tb: &TabWidget,
+    state: WidgetState,
+    home: &'static str,
+    notes: &mut Vec<Note>,
+) -> Option<StateLine> {
+    let own = tb.tab(TabQuery::new(state | WidgetState::SELECTED).asking(state));
+    stated_for(&tb.tab(state), &own, PartStated::STROKE)
+        .then(|| line_of(&drawn_tab(&own), home, notes))
 }
 
 /// A tab open to its page (`TabWidget`; kde-more.md K249) as a tab bar draws it and egui's scope
@@ -1441,8 +1513,9 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "checkbox.indicator(HOVER).stroke.width",
                     notes,
                 ),
-                state_line(
-                    &k.indicator(S::PRESSED),
+                pressed_line(
+                    |q| k.indicator(q),
+                    S::PRESSED | S::HOVER,
                     "checkbox.indicator(PRESSED).stroke.width",
                     notes,
                 ),
@@ -1543,8 +1616,13 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ),
             selected_line: crate::convert::part_line_widths(&tb.tab(S::SELECTED)),
             state_border: [
-                state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
-                state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),
+                selected_tab_line(tb, S::HOVER, "tab.tab(HOVER|SELECTED).stroke.width", notes),
+                selected_tab_line(
+                    tb,
+                    S::PRESSED,
+                    "tab.tab(PRESSED|SELECTED).stroke.width",
+                    notes,
+                ),
             ],
             // the selected tab's fill as the theme states it for that query, the tab's own where
             // no rule states one for `SELECTED`: egui paints a selected tab in `selection.bg_fill`
@@ -1956,7 +2034,12 @@ fn radio_cell(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckboxCell {
         },
         state_border: [
             state_line(&hover, "radio.indicator(HOVER).stroke.width", notes),
-            state_line(&press, "radio.indicator(PRESSED).stroke.width", notes),
+            pressed_line(
+                |q| k.indicator(q),
+                S::PRESSED | S::HOVER,
+                "radio.indicator(PRESSED).stroke.width",
+                notes,
+            ),
         ],
         mark_width: [None; 3],
         label: text(&k.label(S::NONE), "radio.label(NONE).size_px"),
@@ -1993,6 +2076,42 @@ fn disabled(
         outline: outline.color,
         align,
         border: None,
+    }
+}
+
+/// A disabled tab bar's tabs and strip: the tab not selected as [`disabled`] reads it, with the
+/// selected tab's outline, which the scope holds for both ([`selected_tab_line`]); the selected
+/// tab's fill and label, each where the theme states it for `DISABLED` by the two queries
+/// ([`stated_for`]).
+fn disabled_tabs(tb: &TabWidget, notes: &mut Vec<Note>) -> DisabledTabs {
+    use WidgetState as S;
+    let off_on = TabQuery::new(S::DISABLED | S::SELECTED).asking(S::DISABLED);
+    let (tab, tab_on) = (tb.tab(S::DISABLED), tb.tab(off_on));
+    let (label, label_on) = (tb.label(S::DISABLED), tb.label(off_on));
+    DisabledTabs {
+        tab: Disabled {
+            border: selected_tab_line(
+                tb,
+                S::DISABLED,
+                "tab.tab(DISABLED|SELECTED).stroke.width",
+                notes,
+            )
+            .map(|line| (line, edge(&drawn_tab(&tab_on)).1)),
+            ..disabled(
+                &label,
+                &tab,
+                "tab.tab(DISABLED).fill",
+                &drawn_tab(&tb.tab(S::SELECTED)),
+                notes,
+            )
+        },
+        selected_fill: stated_for(&tab, &tab_on, PartStated::FILL)
+            .then(|| fill(&tab_on, "tab.tab(DISABLED|SELECTED).fill", notes))
+            .flatten(),
+        selected_text: text_stated_for(&label, &label_on, TextStated::COLOR)
+            .then(|| text_color(&label_on))
+            .flatten(),
+        bar: state_fill(&tb.bar(S::DISABLED), "tab.bar(DISABLED).fill", notes),
     }
 }
 
@@ -2045,7 +2164,8 @@ fn checkmark_widths(
 /// pressed, each of fill and outline the combined state's where the theme states it
 /// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
 /// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
-/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
+/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]). The
+/// pressed outline is the box's pressed with the pointer over it ([`pressed_line`]).
 /// `indicator` is the box at a query: the check box's, or the radio's circle.
 fn marked_box(
     indicator: &dyn Fn(StyleQuery) -> PartStyle,
@@ -2082,7 +2202,7 @@ fn marked_box(
         ],
         state_border: [
             stated_line(S::HOVER, hover_width, notes),
-            stated_line(S::PRESSED, press_width, notes),
+            pressed_line(indicator, S::PRESSED | S::HOVER | flag, press_width, notes),
         ],
         mark_width,
     }
@@ -2273,13 +2393,20 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
             ),
             text: state_text_color(&b.label(primary_disabled)),
         },
-        combo_box: disabled(
-            &cb.label(S::DISABLED),
-            &cb.field(S::DISABLED),
-            "combo_box.field(DISABLED).fill",
-            &cb.field(S::NONE),
-            notes,
-        ),
+        combo_box: Disabled {
+            border: state_edge(
+                &cb.field(S::DISABLED),
+                "combo_box.field(DISABLED).stroke.width",
+                notes,
+            ),
+            ..disabled(
+                &cb.label(S::DISABLED),
+                &cb.field(S::DISABLED),
+                "combo_box.field(DISABLED).fill",
+                &cb.field(S::NONE),
+                notes,
+            )
+        },
         checkbox: Disabled {
             border: state_edge(
                 &k.indicator(S::DISABLED),
@@ -2394,6 +2521,7 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
             }
         },
         toolbar_label: state_text_color(&r.toolbar.button_label(S::DISABLED)),
+        tab: disabled_tabs(&r.tab, notes),
     }
 }
 

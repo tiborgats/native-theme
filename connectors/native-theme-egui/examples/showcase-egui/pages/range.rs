@@ -60,8 +60,7 @@ pub(crate) fn show(
                         .accessible_name("Slider (disabled)")
                 },
             );
-            // The companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2): its knob in
-            // `slider.thumb(NONE).fill`, where egui's resting knob takes the rail's colour.
+            // The companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2).
             demo::widget(
                 reg,
                 ui,
@@ -117,9 +116,8 @@ pub(crate) fn show(
     });
 
     // egui's range slider, in the slider's scope: the rail in `widgets.inactive`'s fill and
-    // radius, the fill between the handles in `selection.bg_fill`, and each handle in its own
-    // state's `bg_fill`, `fg_stroke` and `expansion`, painted as the slider paints its one
-    // (`egui-0.37.0/src/widgets/slider_core.rs`, `paint_rail`, `paint_fill`, `paint_handle`).
+    // radius, the fill between the handles in `selection.bg_fill`, and each handle in
+    // `slider.thumb`'s fill and outline of its own state, which the scope lays over egui's.
     caption(reg, ui, "RangeSlider (Role::Slider)");
     demo::scoped(reg, ui, Role::Slider, normal, "RangeSlider", |ui| {
         ui.add(
@@ -128,13 +126,11 @@ pub(crate) fn show(
         )
     });
     reg.note_last(
-        "the resting handles",
-        "in the rail's colour, slider.track(NONE).fill: egui paints a handle in its state's \
-         fill, and the resting state's is the rail's (egui 0.37.0 src/widgets/slider_core.rs, \
-         paint_rail and paint_handle); a hovered handle takes slider.thumb(HOVER).fill and a \
-         focused or dragged one slider.thumb(PRESSED).fill (src/widgets/range_slider.rs), each \
-         one the theme leaves unstated egui's own where egui's own changes from rest in that \
-         state, else slider.thumb(NONE).fill where stated (style::derived::slider_thumb_colours)",
+        "the handles",
+        "each in slider.thumb's fill and outline of its own state, which native_scope lays over \
+         what egui painted: egui fills the resting handle in the rail's colour and strokes it in \
+         the text's (egui 0.38.1 src/widgets/slider_core.rs, paint_handle); a hovered or dragged \
+         handle's fill the theme leaves unstated is egui's own",
     );
 
     // The companion crate's range slider (the 0.8.3 spec's E6): each knob in

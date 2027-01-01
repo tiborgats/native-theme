@@ -78,6 +78,7 @@
 
 mod accessors;
 mod atlas;
+mod caret_typing;
 #[cfg(test)]
 mod compat;
 #[cfg(test)]
@@ -99,6 +100,7 @@ mod known_notes;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
+mod own_slider;
 pub mod pixels;
 mod plugin;
 mod popups;

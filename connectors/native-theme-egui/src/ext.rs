@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use crate::atlas::carry_name_keys;
+use crate::caret_typing::TypedCaret;
+use crate::own_slider::OwnSliders;
 use crate::plugin::{ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
 use crate::scroll::ScrollBars;
@@ -69,6 +71,15 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// install plugin's `on_begin_pass`: an application that runs its passes with
     /// `Context::begin_pass` rather than `Context::run_ui` gets none, and there its field lets
     /// the focus go at Escape as egui's does.
+    ///
+    /// Two roles' scopes lay over what egui painted in them what its style has no slot for, once
+    /// the contents are added. In `Role::Input` the caret of the focused field answers the keys
+    /// as the theme states it, a field of one line `input.caret_typing`, a text area
+    /// `text_area.caret_typing`, where egui starts its blink again at a change alone. In
+    /// `Role::Slider` egui's `Slider` and `RangeSlider` have `slider.thumb`'s fill and outline,
+    /// which egui takes from the rail's and the text's, their rail in the middle of the number
+    /// beside it, and that number's box a push button's corners and size. A scope's style set by
+    /// [`NativeThemeUiExt::native_set_style`] alone has neither: it has no end to lay them at.
     ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from
@@ -201,21 +212,34 @@ impl NativeThemeUiExt for egui::Ui {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
+            let r = atlas.resolved(child.ctx());
+            let field = r.filter(|_| role == Role::Input);
             // Qt's rule for a field of one line and for a text area, each where the theme
             // states it (K264)
             let qt = Some(native_theme::InputInteraction::QLineEdit);
-            let keeps = atlas
-                .resolved(child.ctx())
-                .filter(|_| role == Role::Input)
-                .map_or([false; 2], |r| {
-                    [r.input.interaction == qt, r.text_area.interaction == qt]
-                });
-            let first = keeps
-                .contains(&true)
-                .then(|| crate::plugin::widgets_laid(child));
+            let keeps = field.map_or([false; 2], |r| {
+                [r.input.interaction == qt, r.text_area.interaction == qt]
+            });
+            let caret = field.and_then(|r| TypedCaret::begin(child, r));
+            let slider = r
+                .filter(|_| role == Role::Slider)
+                .map(|r| (r, OwnSliders::begin(child)));
+            let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
-            if let Some(first) = first {
+            if keeps.contains(&true) {
                 crate::plugin::mark_focused_field(child, first, keeps);
+            }
+            if let Some(caret) = caret
+                && let Some((id, area)) = crate::plugin::focused_field(child, first)
+            {
+                caret.finish(child, id, area);
+            }
+            if let Some((r, sliders)) = slider {
+                let disabled = matches!(
+                    variant,
+                    RoleVariant::Disabled | RoleVariant::SelectedDisabled
+                );
+                sliders.finish(child, first, r, &styles.base, disabled);
             }
             inner
         })

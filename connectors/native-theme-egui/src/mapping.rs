@@ -2175,6 +2175,35 @@ pub fn flat_button(
     notes
 }
 
+/// Lay the drop zone of `r` over `visuals`, the visuals of the scope
+/// `Ui::dnd_drop_zone` is called in with a frame of no fill and no line of its
+/// own: egui then paints the zone in its `inactive` entry, whose `bg_fill` is
+/// the scroll handle's in every scope of the atlas, and in `active` under what
+/// may be dropped there. The zone is the theme's list surface,
+/// `list.container(NONE)`, and under what may be dropped it takes the fill a
+/// rule states for a row under it, `list.row(DROP_TARGET)`, and
+/// `list.drop_indicator`'s line; what the theme states none of is egui's own
+/// in `scheme`. Call it in a scope of the zone alone: a button, a check box or
+/// a scroll bar in that scope would be painted from the same entries, so the
+/// zone's contents take the style outside it back (`Ui::set_style`). Returns
+/// the notes on values written otherwise than stated, as the atlas's.
+#[must_use = "the notes report values written otherwise than stated"]
+pub fn drop_zone(
+    r: &ResolvedTheme,
+    scheme: egui::Theme,
+    visuals: &mut egui::Visuals,
+) -> Vec<crate::Note> {
+    let own = egui::Theme::default_style(scheme);
+    let mut notes = Vec::new();
+    crate::style::variants::drop_zone_cell(
+        &mut visuals.widgets,
+        &build::drop_zone(r, &mut notes),
+        &own.visuals.widgets,
+        &mut notes,
+    );
+    notes
+}
+
 /// The icon size for a context, in logical pixels (`icons.sizes.small`,
 /// `.toolbar`, `.panel`, `.dialog`, `.large`), for
 /// `Image::fit_to_exact_size(Vec2::splat(..))` (`egui/src/widgets/image.rs:177`).

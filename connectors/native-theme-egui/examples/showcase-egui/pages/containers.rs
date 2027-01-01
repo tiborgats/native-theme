@@ -9,7 +9,9 @@ use egui::emath::TSTransform;
 use native_theme::icons::{IconRole, IconSet};
 use native_theme::{IconStated, WidgetState};
 use native_theme_egui::expander_icon;
-use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface};
+use native_theme_egui::{
+    NativeThemeUiExt as _, PanelSide, Role, RoleVariant, ScrollBars, Surface, ThemeAtlas,
+};
 use native_theme_egui_widgets::group_box::group_box;
 use native_theme_egui_widgets::sidebar::{Sidebar, SidebarItem};
 
@@ -528,16 +530,27 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     ui.horizontal_top(|ui| {
         for (column, items) in state.dnd_columns.iter().enumerate() {
             demo::contained(reg, ui, "ui.dnd_drop_zone", |ui, reg| {
-                let (zone, payload) =
-                    ui.dnd_drop_zone::<&'static str, ()>(egui::Frame::default(), |ui| {
-                        ui.set_min_size(ui.spacing().interact_size);
-                        for item in items {
-                            let id = egui::Id::unique(("containers/dnd", *item));
-                            demo::base(reg, ui, "ui.dnd_drag_source", |ui| {
-                                ui.dnd_drag_source(id, *item, |ui| ui.label(*item)).response
-                            });
+                let around = ui.style().clone();
+                let (zone, payload) = ui
+                    .scope(|ui| {
+                        if let Some(r) = ThemeAtlas::from_ctx(ui.ctx())
+                            .and_then(|a| a.resolved(ui.ctx()).cloned())
+                        {
+                            let scheme = ui.ctx().theme();
+                            let _ = native_theme_egui::drop_zone(&r, scheme, ui.visuals_mut());
                         }
-                    });
+                        ui.dnd_drop_zone::<&'static str, ()>(egui::Frame::default(), |ui| {
+                            ui.set_style(around);
+                            ui.set_min_size(ui.spacing().interact_size);
+                            for item in items {
+                                let id = egui::Id::unique(("containers/dnd", *item));
+                                demo::base(reg, ui, "ui.dnd_drag_source", |ui| {
+                                    ui.dnd_drag_source(id, *item, |ui| ui.label(*item)).response
+                                });
+                            }
+                        })
+                    })
+                    .inner;
                 if let Some(item) = payload {
                     dropped = Some((column, *item));
                 }

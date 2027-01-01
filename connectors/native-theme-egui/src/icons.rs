@@ -886,7 +886,8 @@ fn values_of<'t>(text: &'t str, name: &'t str) -> impl Iterator<Item = &'t str> 
     })
 }
 
-/// The red, green and blue of a colour written as `#rgb`, `#rrggbb`, `black` or `white`.
+/// The red, green and blue of a colour written as `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
+/// `black` or `white`.
 fn rgb_of(value: &str) -> Option<[u8; 3]> {
     if value.eq_ignore_ascii_case("black") {
         return Some([0, 0, 0]);
@@ -901,8 +902,8 @@ fn rgb_of(value: &str) -> Option<[u8; 3]> {
         Some(if len == 1 { v.saturating_mul(17) } else { v })
     };
     match digits.len() {
-        3 => Some([channel(0, 1)?, channel(1, 1)?, channel(2, 1)?]),
-        6 => Some([channel(0, 2)?, channel(2, 2)?, channel(4, 2)?]),
+        3 | 4 => Some([channel(0, 1)?, channel(1, 1)?, channel(2, 1)?]),
+        6 | 8 => Some([channel(0, 2)?, channel(2, 2)?, channel(4, 2)?]),
         _ => None,
     }
 }

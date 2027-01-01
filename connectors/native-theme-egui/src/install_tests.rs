@@ -15,6 +15,7 @@ use native_theme::{
 
 mod escape;
 mod frames;
+mod own_widgets;
 mod tabs;
 mod text;
 

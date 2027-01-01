@@ -80,6 +80,15 @@ pub(crate) struct PrimaryDisabled {
     pub text: Option<Rgba>,
 }
 
+/// A disabled tab bar's look: a tab not selected with the one outline the scope holds, the
+/// selected tab's; the selected tab's fill and label; and the bar's own fill.
+pub(crate) struct DisabledTabs {
+    pub tab: Disabled,
+    pub selected_fill: Option<Rgba>,
+    pub selected_text: Option<Rgba>,
+    pub bar: Option<Rgba>,
+}
+
 /// Every variant cell's reads.
 pub(crate) struct VariantSource {
     pub button: Disabled,
@@ -101,6 +110,7 @@ pub(crate) struct VariantSource {
     pub toolbar: Capsule,
     /// The disabled tool button's label, where a rule states it for the state.
     pub toolbar_label: Option<Rgba>,
+    pub tab: DisabledTabs,
 }
 
 impl VariantSource {
@@ -158,6 +168,36 @@ fn stated_outline(
             align,
         }
         .over(fill);
+    }
+}
+
+/// A drop zone's fill and outline at rest and under what may be dropped, each `None` where the
+/// theme states none.
+pub(crate) struct DropZone {
+    pub fill: [Read<Rgba>; 2],
+    pub line: [Option<(StateLine, LineAlign)>; 2],
+}
+
+/// `zone` over the entries egui's `Ui::dnd_drop_zone` fills and outlines in, `inactive` and, under
+/// what may be dropped, `active` (egui 0.38.1 `src/ui.rs`), what the theme states none of `own`'s,
+/// egui's: a scope's `inactive.bg_fill` is a scroll handle's (§5.5).
+pub(crate) fn drop_zone_cell(
+    w: &mut egui::style::Widgets,
+    zone: &DropZone,
+    own: &egui::style::Widgets,
+    notes: &mut Vec<Note>,
+) {
+    let [rest, target] = zone.fill;
+    let [rest_line, target_line] = zone.line;
+    for (entry, own, fill, line) in [
+        (&mut w.inactive, &own.inactive, rest, rest_line),
+        (&mut w.active, &own.active, target, target_line),
+    ] {
+        entry.bg_fill = noted(fill, notes).unwrap_or(own.bg_fill);
+        entry.bg_stroke = own.bg_stroke;
+        if let Some(line) = line {
+            stated_outline(entry, line, Some(FillField::Bg), notes);
+        }
     }
 }
 
@@ -497,7 +537,24 @@ pub(crate) fn selected_disabled_cell(
     Some(style)
 }
 
-/// The `Disabled` cell of `role`, or `None` where the role writes none of §6.3's fifteen leaves.
+/// A disabled box egui draws as its `Button`, filled from `weak_bg_fill`, outlined from
+/// `bg_stroke` and lettered in `fg_stroke` (egui 0.37.0 `src/theme/default_style.rs`,
+/// `StyleProvider<ButtonStyle>`), with the plain labels beside it: its fill, with the resting
+/// outline drawn over it, the outline a rule states for the disabled state where one does, else
+/// the resting one, which egui dims by `disabled_alpha` alone (0.8.0 spec §10, rule 0), and its
+/// label.
+fn disabled_button(w: &mut egui::style::Widgets, d: &Disabled, notes: &mut Vec<Note>) {
+    if let Some((fill, _)) = d.fill {
+        w.inactive.weak_bg_fill = to_color32(fill);
+        outline_over(&mut w.inactive, d.outline, d.align, FillField::Weak);
+    }
+    if let Some(border) = d.border {
+        stated_outline(&mut w.inactive, border, Some(FillField::Weak), notes);
+    }
+    labels(w, d.text);
+}
+
+/// The `Disabled` cell of `role`, or `None` where the role has no disabled look of its own.
 pub(crate) fn disabled_cell(
     role: Role,
     normal: &egui::Style,
@@ -511,24 +568,9 @@ pub(crate) fn disabled_cell(
         // a selected one from `selection.*` regardless of state (`:150-155`), so the primary
         // button in a disabled scope takes the disabled pair too (§6.2) — where the platform
         // states a disabled fill. With none, it dims by opacity alone (docs/platform-facts.md
-        // §2.1.6), and the primary button keeps its own pair. The button outlines from
-        // `bg_stroke` (egui 0.37.0 `src/theme/default_style.rs:70`): the outline a rule states for the disabled state where one does,
-        // else the resting one, which egui dims by `disabled_alpha` alone (0.8.0 spec §10, rule 0).
+        // §2.1.6), and the primary button keeps its own pair.
         Role::Button => {
-            let d = &src.button;
-            if let Some((fill, _)) = d.fill {
-                v.widgets.inactive.weak_bg_fill = to_color32(fill);
-                outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
-            }
-            if let Some(border) = d.border {
-                stated_outline(
-                    &mut v.widgets.inactive,
-                    border,
-                    Some(FillField::Weak),
-                    notes,
-                );
-            }
-            labels(&mut v.widgets, d.text);
+            disabled_button(&mut v.widgets, &src.button, notes);
             if let Some(fill) = src.primary.fill {
                 v.selection.bg_fill = to_color32(fill);
                 if let Some(text) = src.primary.text {
@@ -537,13 +579,20 @@ pub(crate) fn disabled_cell(
             }
         }
         // `button_frame` fills the trigger from `weak_bg_fill` (`egui/src/containers/combo_box.rs:460`).
-        Role::ComboBox => {
-            let d = &src.combo_box;
-            if let Some((fill, _)) = d.fill {
-                v.widgets.inactive.weak_bg_fill = to_color32(fill);
-                outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
+        Role::ComboBox => disabled_button(&mut v.widgets, &src.combo_box, notes),
+        // A tab is a `Button`, the selected one filled and lettered from `selection.*` whatever
+        // its state (§6.2); the strip under them is the scope's `panel_fill`.
+        Role::Tab => {
+            disabled_button(&mut v.widgets, &src.tab.tab, notes);
+            if let Some(fill) = src.tab.selected_fill {
+                v.selection.bg_fill = to_color32(fill);
             }
-            labels(&mut v.widgets, d.text);
+            if let Some(text) = src.tab.selected_text {
+                v.selection.stroke.color = to_color32(text);
+            }
+            if let Some(bar) = src.tab.bar {
+                v.panel_fill = to_color32(bar);
+            }
         }
         // The box fills from `bg_fill` (`egui/src/widget_style.rs:182`); the label reads
         // `override_text_color` (`:133-136`) and the mark strokes `inactive.fg_stroke` (`:188`).
@@ -591,8 +640,10 @@ pub(crate) fn disabled_cell(
             labels(&mut v.widgets, d.text);
         }
         // The rail is always `inactive.bg_fill` (`egui/src/widgets/slider.rs:775`) and the
-        // trailing fill `selection.bg_fill` (`:802`).
+        // trailing fill `selection.bg_fill` (`:802`). The box of the slider's number is a
+        // `Button`, the theme's push button as at rest, and the slider's own label a plain one.
         Role::Slider => {
+            disabled_button(&mut v.widgets, &src.button, notes);
             if let Some((track, path)) = src.slider_track {
                 let track = to_color32(track);
                 note_transparent_fill(track, path, notes);
@@ -730,8 +781,8 @@ mod tests {
     }
 
     /// §6.2, §6.3: only Checkbox and Radio have a `Selected` cell of their own; only the nine
-    /// roles §6.3 lists, the radio and the toolbar, whose disabled tool button has a capsule of its own, have a
-    /// `Disabled` cell of their own, an `Arc` of its own whatever the theme states for the
+    /// roles §6.3 lists, the radio, the toolbar, whose disabled tool button has a capsule of its
+    /// own, and the tab have a `Disabled` cell of their own, an `Arc` of its own whatever the theme states for the
     /// disabled state. Every other slot is the `Normal` `Arc`.
     #[test]
     fn cells_without_variant_data_share_the_normal_arc() -> TestResult {
@@ -742,7 +793,7 @@ mod tests {
     }
 
     fn cells_share_the_normal_arc(s: &SchemeStyles) {
-        const DISABLED: [Role; 11] = [
+        const DISABLED: [Role; 12] = [
             Role::Button,
             Role::ComboBox,
             Role::Checkbox,
@@ -754,6 +805,7 @@ mod tests {
             Role::List,
             Role::Link,
             Role::Toolbar,
+            Role::Tab,
         ];
         for role in Role::all() {
             let normal = s.cell(*role, RoleVariant::Normal);

@@ -614,14 +614,13 @@ egui_extras' own `TableBuilder::striped`.
   text, which a Kirigami dialog keeps out of the Tab order (K990), is
   `links::text_link`, laid as one widget among the text's labels (egui lays
   no link inside a label's own text).
-- The caret of a text field the crate does not draw, an `egui::TextEdit` the
-  application adds itself, is egui's own under a held key: egui 0.38 restarts
-  the blink at each press that edits or moves the cursor, from
-  `TextEditState::last_interaction_time`, which is `pub(crate)`, so for such a
-  field the crate can neither hold the caret on until a key's release
-  (`CaretTyping::SolidUntilRelease`) nor give a held key its own phase (K806,
-  K954, K955). `line_field::LineField` and `spin_box::SpinBox` keep the caret
-  by their own clock there.
+- The caret of an `egui::TextEdit` the application adds itself outside the
+  connector's scopes is egui's own under a held key: egui 0.38 restarts the
+  blink at each press that edits or moves the cursor alone. In a
+  `native_scope(Role::Input, ..)` it answers the keys as the theme states it
+  (`input.caret_typing`; `text_area.caret_typing` for a field framed by
+  `text_area_frame`; K806, K954, K955), as `line_field::LineField`'s and
+  `spin_box::SpinBox`'s do.
 - egui has one key, `Key::Enter`, for Return and the keypad's Enter, so in a
   dialog under `DialogInteraction::QDialog` the keypad's Enter goes by Return's
   rule: from a control that is no field Shift+ and Alt+keypad Enter press

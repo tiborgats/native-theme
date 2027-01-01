@@ -320,18 +320,24 @@ fn is_text_area(ctx: &Context, id: Id) -> bool {
 /// (`input.interaction`) and for a text area (`text_area.interaction`): a field whose frame
 /// [`crate::text_area_frame`] gave in this pass is a text area.
 pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keeps: [bool; 2]) {
-    let ctx = ui.ctx();
-    let Some(id) = ctx.memory(|m| m.focused()) else {
+    let Some((id, is_area)) = focused_field(ui, first) else {
         return;
     };
-    if egui::TextEdit::load_state(ctx, id).is_none() {
-        return;
-    }
     let [line, area] = keeps;
-    let ruled = if is_text_area(ctx, id) { area } else { line };
-    if !ruled {
-        return;
+    let ruled = if is_area { area } else { line };
+    if ruled {
+        let ctx = ui.ctx();
+        let key = field_key_of(ctx.viewport_id());
+        ctx.data_mut(|d| d.insert_temp(key, id));
     }
+}
+
+/// The focused widget where it is a text field (a `TextEdit`) that `ui`'s contents added, and
+/// whether it is a text area ([`mark_text_area`]), as [`mark_focused_field`] takes them.
+pub(crate) fn focused_field(ui: &egui::Ui, first: usize) -> Option<(Id, bool)> {
+    let ctx = ui.ctx();
+    let id = ctx.memory(|m| m.focused())?;
+    egui::TextEdit::load_state(ctx, id)?;
     // the field as this pass registered it, read without `Context::read_response`, which lets
     // go of a focus that a press elsewhere in the pass asks off: one of the widgets the contents
     // added on the scope's layer, by its place in the layer's order, so a field in a scroll area
@@ -344,10 +350,7 @@ pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize, keeps: [bool; 2]) 
             .order(id)
             .is_some_and(|(on, at)| on == layer && (first..added).contains(&at))
     });
-    if inside {
-        let key = field_key_of(ctx.viewport_id());
-        ctx.data_mut(|d| d.insert_temp(key, id));
-    }
+    inside.then(|| (id, is_text_area(ctx, id)))
 }
 
 /// How many widgets this pass has registered on `ui`'s layer so far.

@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 407, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 425, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1059,
+        1077,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -752,6 +752,12 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
             && variant == RoleVariant::Normal
             && (path == "visuals.widgets.hovered.fg_stroke.color"
                 || path == "visuals.widgets.active.fg_stroke.color"))
+        // the slider's number is a button whose text has no line spacing, whatever the theme
+        // states of the body's (`style::roles::slider`)
+        || (role == Role::Slider && path == "spacing.extra_text_line_spacing")
+        // the field's least height is at least its line and padding, which its row, its line and
+        // its padding move together (`style::roles::field_height`)
+        || (role == Role::Input && path == "spacing.interact_size.y")
 }
 
 /// The homes the table of homes (`native-theme/tests/next_homes.toml`, removed at the 0.8.0
@@ -1572,7 +1578,11 @@ const HOMES: &[&str] = &[
 /// `rich_text.code_label.color`), direct, the base style's `visuals.code`; and the slider rail's
 /// radius (`slider.track(NONE).corners`), scoped; and a table's grid width and its header's
 /// line width (K818), scoped, egui_extras' own where unstated; and the six of a check box's
-/// and a radio button's row (K824), scoped. Each row has no `leaf` and notes why.
+/// and a radio button's row (K824), scoped; and the eighteen 0.8.4 reads for egui's own widgets
+/// (its plan's unit E2), scoped: the resting flat button's outline stated as none, the disabled
+/// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
+/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`). Each row has no `leaf`
+/// and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1583,6 +1593,8 @@ const MODEL_ONLY: &[&str] = &[
     "button.body(HOVER; variant=Flat).fill",
     "button.body(HOVER; variant=Flat).stroke.color",
     "button.body(HOVER; variant=Flat).stroke.width",
+    "button.body(NONE; variant=Flat).stroke.color",
+    "button.body(NONE; variant=Flat).stroke.width",
     "button.body(PRESSED).stroke.width",
     "button.body(PRESSED; variant=Flat).fill",
     "button.body(PRESSED; variant=Flat).stroke.color",
@@ -1599,12 +1611,17 @@ const MODEL_ONLY: &[&str] = &[
     "checkbox.indicator(PRESSED|CHECKED).stroke.color",
     "checkbox.indicator(PRESSED|CHECKED).stroke.width",
     "checkbox.label(DISABLED|CHECKED).color",
+    "combo_box.field(DISABLED).stroke.color",
+    "combo_box.field(DISABLED).stroke.width",
     "combo_box.field(PRESSED).fill",
     "combo_box.field(PRESSED).stroke.color",
     "expander.header(PRESSED).fill",
     "input.field(DISABLED).stroke.color",
     "input.field(DISABLED).stroke.width",
     "input.field(PRESSED).stroke.color",
+    "list.drop_indicator(NONE).stroke.color",
+    "list.drop_indicator(NONE).stroke.width",
+    "list.row(DROP_TARGET).fill",
     "menu.item(HOVER).stroke.width",
     "menu.shortcut(NONE).color",
     "scrollbar.thumb(NONE).corners",
@@ -1650,11 +1667,22 @@ const MODEL_ONLY: &[&str] = &[
     "segmented_control.segment(PRESSED).stroke.color",
     "slider.thumb(PRESSED).fill",
     "switch.track(PRESSED).fill",
+    "tab.bar(DISABLED).fill",
+    "tab.label(DISABLED).color",
+    "tab.label(DISABLED|SELECTED).color",
+    "tab.tab(DISABLED).fill",
+    "tab.tab(DISABLED|SELECTED).fill",
+    "tab.tab(DISABLED|SELECTED).stroke.color",
+    "tab.tab(DISABLED|SELECTED).stroke.width",
     "tab.tab(HOVER).stroke.color",
     "tab.tab(HOVER).stroke.width",
+    "tab.tab(HOVER|SELECTED).stroke.color",
+    "tab.tab(HOVER|SELECTED).stroke.width",
     "tab.tab(PRESSED).fill",
     "tab.tab(PRESSED).stroke.color",
     "tab.tab(PRESSED).stroke.width",
+    "tab.tab(PRESSED|SELECTED).stroke.color",
+    "tab.tab(PRESSED|SELECTED).stroke.width",
     "toolbar.button(HOVER).stroke.width",
     "toolbar.button(PRESSED).stroke.width",
     "checkbox.checkmark(HOVER).color",

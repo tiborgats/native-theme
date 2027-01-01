@@ -688,7 +688,29 @@ fn input_role(
     s.spacing.button_padding = padding_of(&i.padding, &i.outline, own, notes);
     slot_size(s, TextStyle::Body, i.size, own, cx, notes);
     field_line(s, i.line, cx, notes);
+    field_height(s, cx);
     set_opacity(s, i.disabled_opacity, own, notes);
+}
+
+/// The field's vertical room. Its padding above and below the text is at least half of what its
+/// line leaves of the least height (`interact_size.y`), floored to the whole points egui pads by:
+/// egui lays a field's text at the top of its box (`TextEditStyle`, `align2`, egui 0.38.1
+/// `src/theme/default_style.rs`), where a theme that states a small padding or none (adwaita)
+/// and a least height has it in the middle. And the least height is at least the field's, its line
+/// and its padding: a `DragValue` at rest is a button whose text has no line spacing, and would be
+/// less high than the field it turns into at a click. Nothing where no row is measured.
+fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
+    let Some(row) = cx.defs.and_then(|defs| {
+        let font = s.text_styles.get(&TextStyle::Body)?;
+        FontFamilies::row_height(cx.families, defs, font)
+    }) else {
+        return;
+    };
+    let line = row + s.spacing.extra_text_line_spacing;
+    let room = clamp_length(((s.spacing.interact_size.y - line) / 2.0).floor());
+    s.spacing.button_padding.y = s.spacing.button_padding.y.max(room);
+    let height = (line + 2.0 * s.spacing.button_padding.y.round()).ceil();
+    s.spacing.interact_size.y = s.spacing.interact_size.y.max(clamp_length(height));
 }
 
 /// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
@@ -937,6 +959,9 @@ fn slider(
         w.active.corner_radius = own.active.corner_radius;
         w.open.corner_radius = own.open.corner_radius;
     }
+    // the line spacing of the body is a field's too, and the box of the slider's number, a button
+    // at rest, whose text has none, would grow by it at a click and move what lies under it
+    s.spacing.extra_text_line_spacing = 0.0;
     set_opacity(s, sl.disabled_opacity, own, notes);
 }
 

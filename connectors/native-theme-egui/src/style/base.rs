@@ -537,6 +537,11 @@ pub(crate) fn base_style_from(
         v.window_corner_radius = radius(path, own.visuals.window_corner_radius, r, notes);
     }
 
+    // a `DragValue` letters its unit in the button's own font, the Body, and its number in this
+    // style, egui's `TextStyle::Button`, which a field's scope leaves at the push button's size
+    // (egui 0.38.1 `src/widgets/drag_value.rs`): both in one
+    s.drag_value_text_style = TextStyle::Body;
+
     // spacing
     let sp = &mut s.spacing;
     let osp = &own.spacing;
