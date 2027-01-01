@@ -1412,19 +1412,22 @@ impl Styled for TabBar {
     }
 }
 
-/// What `tab.tab` states of an unselected tab's fill and of how it changes:
-/// the fill and the fades alone, and no fill on a selected tab.
+/// What `tab.tab` states of an unselected tab's fill at its `position` in
+/// the bar and of how it changes: the fill, its corners and the fades alone,
+/// and no fill on a selected tab.
 fn idle_fill(
     r: &native_theme::ResolvedTheme,
     state: native_theme::WidgetState,
+    position: native_theme::GroupPosition,
 ) -> native_theme::PartStyle {
-    use native_theme::{PartStated, PartStyle, WidgetState};
-    let tab = r.tab.tab(state);
+    use native_theme::{PartStated, PartStyle, TabQuery, WidgetState};
+    let tab = r.tab.tab(TabQuery::new(state).position(position));
     let mut part = PartStyle::default();
     let mut kept = PartStated::TRANSITION | PartStated::FADES;
     if !state.contains(WidgetState::SELECTED) {
-        kept |= PartStated::FILL;
+        kept |= PartStated::FILL | PartStated::CORNERS;
         part.fill = tab.fill;
+        part.corners = tab.corners;
     }
     part.transition = tab.transition;
     part.fades = tab.fades;
@@ -1771,22 +1774,22 @@ impl RenderOnce for TabBar {
         // fade between them (K57, K198), as an unselected tab draws no line;
         // the hovered fill lies over the bar, as Breeze paints it. A selected
         // tab has none, and keeps the fade's progress. A disabled bar's tabs
-        // do not fade.
-        let parts = |at| {
-            let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s));
+        // do not fade. Read for each tab's place in the bar, as the corners
+        // at a row's two ends may be others than between them
+        // (docs/platform-facts.md §2.11, `border.corner_radius`, KDE).
+        let parts = |at, position| {
+            let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s, position));
             if disabled {
                 super::FrameParts::inert(at, focus_stays_on_selected(r), part)
             } else {
                 super::FrameParts::of(at, part)
             }
         };
-        let (idle_parts, chosen_parts) = (parts(state), parts(chosen));
-        let fading = |at| {
-            super::frame::Fading::of(r, at, idle_fill)
+        let fading = |at, position| {
+            super::frame::Fading::of(r, at, move |r, s| idle_fill(r, s, position))
                 .filter(|_| !disabled)
                 .map(|fading| fading.among(&fills))
         };
-        let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
         let pages =
             !disabled && r.tab.interaction == Some(native_theme::TabInteraction::GtkNotebook);
@@ -2040,6 +2043,11 @@ impl RenderOnce for TabBar {
                     .centred
                     .map(|(line, baseline)| held.max(line) / 2.0 + baseline);
                 let edge_of = TabEdge::default();
+                let (own_parts, own_fading) = {
+                    let position = crate::segment_position(ix, total);
+                    let at = if is_selected { chosen } else { state };
+                    (parts(at, position), fading(at, position))
+                };
                 BaseTab::new(number)
                     .relative()
                     .selected(is_selected)
@@ -2133,11 +2141,11 @@ impl RenderOnce for TabBar {
                                 }
                             };
                             tab.text_color(look.active_text)
-                                .when(chosen_fading.is_some(), |tab| {
-                                    tab.children(fill(&chosen_parts, &chosen_fading).ok())
+                                .when(own_fading.is_some(), |tab| {
+                                    tab.children(fill(&own_parts, &own_fading).ok())
                                 })
                         } else {
-                            match fill(&idle_parts, &idle_fading) {
+                            match fill(&own_parts, &own_fading) {
                                 Ok(fill) => tab
                                     .relative()
                                     .child(fill)
