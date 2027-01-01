@@ -6185,52 +6185,68 @@ sinks   = [
 ["scrollbar.thumb(NONE; orientation=Vertical).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far the handle stands from the view's edge, and as far as its groove has room for, drawn by `native_scroll` and `ScrollBars`, and of a bar beside the content written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin; unstated, in the middle of the groove, or of what the groove's lines leave of it"
-tested_by = "T18(i)"
+sinks     = [
+  { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
+]
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Vertical).margin.left"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content and the distance is from its right edge"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one margin for both, the vertical bar's"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Vertical).margin.top"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far below the upper end of its length, which the view's share and scrollbar.min_thumb_length count it in, the handle is drawn, by `native_scroll` and `ScrollBars`; a press there is on the handle; unstated, at its end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the handle's lower end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Horizontal).margin.left"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the left end of the horizontal bar's handle"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(NONE; orientation=Horizontal).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.top, at the right end of the horizontal bar's handle"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far the handle of a bar laid over the content stands from the view's edge with the pointer on it, drawn by `native_scroll` and `ScrollBars` on its way there as the bar widens, and written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin"
-tested_by = "T18(i)"
+sinks     = [
+  { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
+]
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.thumb(HOVER_WITHIN).fill"]
 verdict   = "derived"
@@ -6381,41 +6397,49 @@ sinks   = [
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far below the view's upper end the painted groove begins, its handle running within it, drawn by `native_scroll` and `ScrollBars`; unstated, at the view's end, as egui's; `native_scroll` has egui run the handle there too (ScrollArea::scroll_bar_rect), under `ScrollBars` egui runs it along the whole view"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Vertical).margin.bottom"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, at the view's lower end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Horizontal).margin.left"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's left end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Horizontal).margin.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's right end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Vertical).padding.top"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how far below the groove's upper end the handle's way begins, drawn by `native_scroll` and `ScrollBars` and in `native_scroll` run by egui there; a press in it is one on the bar; unstated, at the groove's end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Vertical).padding.bottom"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, at the groove's lower end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Horizontal).padding.left"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's left end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Horizontal).padding.right"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).padding.top, of the horizontal bar at the groove's right end"
 tested_by = "T18(i)"
+probe     = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 
 ["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]
 verdict   = "derived"

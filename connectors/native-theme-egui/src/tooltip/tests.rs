@@ -476,7 +476,8 @@ fn a_tooltip_closed_with_its_page_closed_then() -> TestResult {
         scene(&ctx, (first + 0.01, true), vec![away], |_| {});
         scene(&ctx, (first + 0.02, true), vec![], |_| {});
         let moved = first + gap;
-        let (w, _) = pass_drawn(&ctx, moved, None, false, None, again);
+        // egui's velocity counts the last 0.1 s: a pass within it would hold the wait back
+        let (w, _) = pass_drawn(&ctx, moved - 0.2, None, false, None, again);
         assert_eq!(w.shown, [false; 2], "{gap}, {again}: none comes back");
         let _ = pass_drawn(&ctx, moved, Some(w.b.center()), false, None, again);
         let mut second = None;

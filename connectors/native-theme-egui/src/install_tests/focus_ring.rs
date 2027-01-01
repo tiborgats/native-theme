@@ -299,6 +299,13 @@ fn a_text_area_has_its_own_ring() -> TestResult {
         watch(&probe, &[first.layer_id]);
         let focused = pass_ui(&ctx, tab_press(), &mut show);
         assert!(focused.has_focus(), "Tab focuses the field");
+        // macos-tahoe's own ring has come
+        let later = egui::RawInput {
+            time: Some(10.0),
+            ..Default::default()
+        };
+        let focused = pass_ui(&ctx, later, &mut show);
+        assert!(focused.has_focus(), "and it keeps the focus");
         let seen = seen(&probe);
         let magenta = egui::Color32::from_rgb(255, 0, 255);
         for width in [4.0, 5.0] {

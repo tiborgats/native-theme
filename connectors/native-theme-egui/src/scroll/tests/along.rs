@@ -24,8 +24,6 @@ const ROOM: &str = "[[widgets.scrollbar.rules]]\norientation = \"vertical\"\n\
 struct Frame {
     shapes: Vec<egui::epaint::ClippedShape>,
     offset: egui::Vec2,
-    /// Whether a bar was pressed.
-    pressed: bool,
     /// Whether it asks for the next pass.
     repaint: bool,
 }
@@ -44,21 +42,19 @@ fn frame(
         focused: true,
         ..Default::default()
     };
-    let (mut offset, mut pressed) = (egui::Vec2::ZERO, false);
+    let mut offset = egui::Vec2::ZERO;
     let mut out = ctx.run_ui(input, |ui| {
         ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
             let shown = ui.native_scroll(area.clone(), true, |ui| {
                 ui.allocate_space(content);
             });
             offset = shown.state.unclamped_offset();
-            pressed = bar_pressed(ui, shown.id);
         });
     });
     out.textures_delta.clear();
     Frame {
         shapes: out.shapes,
         offset,
-        pressed,
         repaint: out
             .viewport_output
             .values()
@@ -258,18 +254,18 @@ fn the_grooves_own_room_takes_the_press() {
             got
         };
         // 3 of margin and 12 of room above, 10 and 5 below
-        for at in [8.0, 190.0] {
+        for (at, start) in [(8.0, 0.0), (190.0, 2000.0)] {
             let at = on(false, at);
             for n in 0..10 {
-                pass(100.0 * f64::from(n), to(at));
+                pass(start + 100.0 * f64::from(n), to(at));
             }
-            let (_, pressed) = pass(1000.0, button(at, true));
+            let (_, pressed) = pass(start + 1000.0, button(at, true));
             assert!(pressed, "{preset:?}, {at:?}: on the bar");
-            let (offset, _) = pass(1010.0, vec![]);
+            let (offset, _) = pass(start + 1010.0, vec![]);
             assert_eq!(offset, egui::Vec2::ZERO, "{preset:?}, {at:?}");
-            pass(1020.0, button(at, false));
+            pass(start + 1020.0, button(at, false));
             assert!(!under.get(), "{preset:?}, {at:?}: the content's");
-            pass(1030.0, to(AWAY));
+            pass(start + 1030.0, to(AWAY));
         }
     }
 }

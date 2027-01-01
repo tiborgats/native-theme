@@ -339,10 +339,11 @@ fn a_handle_has_its_stated_layers_round_it() {
     ] {
         let (r, mut view) = view_of(preset, false);
         let states = [S::NONE, S::HOVER | S::HOVER_WITHIN];
-        for ((state, pos), stated) in states
+        for (((state, pos), stated), start) in states
             .into_iter()
             .zip([VIEW.center(), on_bar(false, 10.0)])
             .zip(want)
+            .zip([0.0, 2000.0])
         {
             let at = format!("{preset:?}, {state:?}");
             let part = r
@@ -351,9 +352,9 @@ fn a_handle_has_its_stated_layers_round_it() {
             let layers = part.shadows.as_deref().unwrap_or_default();
             assert_eq!(layers.len(), usize::from(stated), "{at}: the theme's");
             for n in 0..10 {
-                view.pass(100.0 * f64::from(n), to(pos));
+                view.pass(start + 100.0 * f64::from(n), to(pos));
             }
-            let shapes = view.pass(1000.0, vec![]);
+            let shapes = view.pass(start + 1000.0, vec![]);
             let handle = shapes.windows(2).find_map(|pair| {
                 let over = matches!(pair[0].shape, Shape::Rect(_));
                 match &pair[1].shape {

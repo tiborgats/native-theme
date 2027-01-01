@@ -319,10 +319,15 @@ fn macos_knobs_cast_their_stated_shadows() -> TestResult {
                 let knob = circles(&out).last().copied().ok_or("no knob")?;
                 let size = egui::Vec2::splat(2.0 * knob.radius);
                 let knob = egui::Rect::from_center_size(knob.center, size);
+                // a track filled with a gradient is a mesh too, its middle beside the knob's
                 let cast = flat(&out.shapes)
                     .into_iter()
                     .filter(|shape| match shape {
-                        egui::Shape::Mesh(mesh) => mesh.calc_bounds().contains_rect(knob),
+                        egui::Shape::Mesh(mesh) => {
+                            let bounds = mesh.calc_bounds();
+                            let beside = bounds.center().x - knob.center().x;
+                            bounds.contains_rect(knob) && beside.abs() <= 1.0
+                        }
                         _ => false,
                     })
                     .count();

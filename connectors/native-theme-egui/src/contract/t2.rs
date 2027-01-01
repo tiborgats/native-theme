@@ -781,16 +781,17 @@ fn entry_of(home: &str) -> &str {
 /// What [`guarded`] makes of a neighbour `h` of `home` that moved under the splice, `unstated`
 /// where the splice stated `home`'s entry whole or `h` was unstated before, `in_rows` where a row
 /// holds `h`: `Some(true)` a row's home that moves with it (a component of `home`'s entry, or
-/// any row's home of the window chrome, which T2 splices whole); `Some(false)` a home of the
-/// chrome no row holds (the tools area's line, which egui does not draw), which moves with the
-/// chrome and declares nothing; `None` a move of its own, which fails the splice: a home outside
-/// the chrome no row holds included, also where the chrome was spliced.
+/// any row's home of the window chrome, which T2 splices whole); `Some(false)` a home no row
+/// holds that moves with it and declares nothing: one of the chrome (the tools area's line, which
+/// egui does not draw) or a component of `home`'s entry (a scroll bar's margin across it, as a
+/// patch states all four sides); `None` a move of its own, which fails the splice: any other home
+/// no row holds included, also where the chrome was spliced.
 fn neighbour_moved(home: &str, h: &str, unstated: bool, in_rows: bool) -> Option<bool> {
     let window = home.starts_with("window.");
-    let together = window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
-    if together && in_rows {
+    let component = unstated && entry_of(h) == entry_of(home) && entry_of(h) != h;
+    if in_rows && (window || component) {
         Some(true)
-    } else if window && h.starts_with("window.") {
+    } else if component || (window && h.starts_with("window.")) {
         Some(false)
     } else {
         None
@@ -826,6 +827,10 @@ fn a_window_splice_lets_only_the_chromes_homes_move() {
         neighbour_moved(stroke, "menu.item(NONE).stroke.width", true, true),
         Some(true)
     );
+    let margin = "scrollbar.track(NONE; orientation=Vertical).margin";
+    let (top, left) = (format!("{margin}.top"), format!("{margin}.left"));
+    assert_eq!(neighbour_moved(&top, &left, true, false), Some(false));
+    assert_eq!(neighbour_moved(&top, &left, false, false), None);
     assert_eq!(
         neighbour_moved(stroke, "button.body(NONE).fill", true, true),
         None

@@ -1057,7 +1057,15 @@ fn every_presets_corner_has_its_table() {
                 r.window.frame(WindowState::default()),
             ];
             for part in parts {
-                let radius = f64::from(crate::radius_of(&part).unwrap_or_default());
+                // the corner as drawn fits its box ([`Shape::fitted`]), a pill's too, and the box
+                // is no larger than the part's greatest size
+                let radius = part
+                    .max_size
+                    .into_iter()
+                    .flatten()
+                    .map(|side| 0.5 * side)
+                    .fold(crate::radius_of(&part).unwrap_or_default(), f32::min);
+                let radius = f64::from(radius);
                 for layer in part.shadows.as_deref().unwrap_or_default() {
                     for ppp in [1.0, 1.25, 1.5, 2.0, 3.0, 4.0] {
                         let sigma = 0.5 * f64::from(layer.blur) * ppp;
