@@ -5147,7 +5147,8 @@ fn menu(
         .base([
             corners(MENU_ITEM_CORNER_RADIUS),
             // `menu.item` stroke, margin: gnome-rows.md GN-47 (measured): none, each item beside the
-            // next
+            // next; no fill at rest, where the pointer's is gone (GN-92.1)
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([None, Some(MENU_ROW_HEIGHT)]),

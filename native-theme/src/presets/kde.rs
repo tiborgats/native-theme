@@ -13160,8 +13160,9 @@ fn menu(
             // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
             // v6.8.4; kde-more.md K41, K89: an item 29 high)
             PartProp::Margin(Edges::ZERO),
-            // `menu.item` stroke at rest: kde-more.md K1290 (measured): every edge and corner pixel of
-            // a resting row is the panel's own colour
+            // `menu.item` fill and stroke at rest: kde-more.md K1290 (measured): every edge and corner
+            // pixel of a resting row, and its ground, is the panel's own colour
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
         ])
         .rule(
@@ -13815,6 +13816,8 @@ fn tab(
         )
         .build();
     let indicator = RuleBuilder::new(PartStyle::default())
+        // kde-more.md K57: the new tab at once, no sliding indicator
+        .base([PartProp::Transition(Some(NO_TRANSITION))])
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             // `tab.active_indicator_color`: platform-facts.md (§2.11), `QPalette::Highlight`
@@ -15163,12 +15166,14 @@ fn combo_box(
     let item = RuleBuilder::new(PartStyle::default())
         // `combo_box.item` at rest: kde-more.md K132: only the pointer's row, the current one, has a
         // look; K1282 (measured): another row's ground is the panel's #f4f5f5 / #1c1f22; the margin
-        // none, K862 (measured): the highlight covers the whole row
+        // none, K862 (measured): the highlight covers the whole row; it changes at once, a list
+        // row's (K51, K143)
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
             PartProp::Margin(Edges::ZERO),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rules(
             [

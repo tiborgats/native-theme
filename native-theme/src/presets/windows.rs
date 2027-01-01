@@ -5068,13 +5068,15 @@ fn input(
         .base([TextProp::Color(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
-        // It is drawn in the box's own font, so on the text's baseline (windows-rows.md W-122).
+        // It is drawn in the box's own font, so on the text's baseline and with nothing between two
+        // lines (windows-rows.md W-122).
         .base(
             typography
                 .body
                 .centre_baseline
                 .map(TextProp::CentreBaseline),
         )
+        .base(typography.body.line_gap.map(TextProp::LineGap))
         .build();
     let mut input = InputWidget::new(
         WidgetOrigin::Native,

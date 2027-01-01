@@ -577,6 +577,24 @@ row = 'gnome.md E116'
 reason = "a status colour for a text alone: libadwaita darkens the palette's colour to a lightness of 0.5 in light whatever the ground is; the windows of these palettes are darker than its own"
 
 [[reason]]
+presets = [
+  "adwaita+catppuccin-frappe", "adwaita+catppuccin-latte", "adwaita+catppuccin-macchiato",
+  "adwaita+gruvbox-dark", "adwaita+gruvbox-light", "adwaita+nord", "adwaita+one-dark",
+  "adwaita+one-light", "adwaita+solarized-dark", "adwaita+solarized-light",
+  "adwaita+tokyo-night-day",
+]
+pairs = ["list.header_label"]
+colours = [
+  "#3760bfb3 on #c8cfe1", "#3c3836b3 on #dfd5b1", "#424243b3 on #dfdfdf", "#4c4f69 on #bec0cb",
+  "#4c4f69b3 on #d7d9e0", "#657b83 on #cfd1c6", "#657b83b3 on #e6e4d5", "#839496b3 on #143b44",
+  "#9da5b4b3 on #393e47", "#c6d0f5b3 on #464b60", "#cad3f5b3 on #3d4156", "#ebdbb2b3 on #45433d",
+  "#eceff4b3 on #4a505b",
+]
+at = ["hover", "pressed"]
+row = 'gnome-rows.md GN-92.5'
+reason = "a column's title, hovered and pressed: 70 % of the palette's text on 15 % of it, and the whole of it on 30 %, as GTK draws them"
+
+[[reason]]
 presets = ["kde-breeze+gruvbox-dark", "kde-breeze+gruvbox-light", "kde-breeze+solarized-light"]
 pairs = ["button.label", "combo_box.label"]
 colours = ["#3c3836 on #a79a81", "#657b83 on #d3d3c5", "#ebdbb2 on #6f665b", "#ebdbb2 on #7f7566"]
@@ -701,6 +719,21 @@ question = "a destructive button, pressed: the preset keeps the red on the press
 
 [[reason]]
 presets = [
+  "macos-golden-gate+solarized-dark", "macos-golden-gate+solarized-light",
+  "macos-golden-gate+tokyo-night-day", "macos-tahoe+solarized-dark", "macos-tahoe+solarized-light",
+  "macos-tahoe+tokyo-night-day",
+]
+pairs = ["button.label"]
+colours = [
+  "#002b36 on #2b8ed3", "#e1e2e7 on #286ecd", "#e1e2e7 on #2d7ae3", "#fdf6e3 on #217ab9",
+  "#fdf6e3 on #2588cd",
+]
+at = ["checked"]
+row = 'fits-accents.md 2.2; macos-rows.md MAC-50.3; macos-rows.md MAC-56.2'
+reason = "a button that is on: the accent's text on the accent as AppKit draws it there, lighter than the accent itself, on which it has 3.11 to 4.08 in these palettes"
+
+[[reason]]
+presets = [
   "macos-golden-gate+catppuccin-frappe", "macos-golden-gate+catppuccin-macchiato",
   "macos-golden-gate+catppuccin-mocha", "macos-golden-gate+dracula",
   "macos-golden-gate+gruvbox-dark", "macos-golden-gate+nord", "macos-golden-gate+one-dark",
@@ -721,21 +754,6 @@ colours = [
 at = ["destructive"]
 row = 'macos-rows.md MAC-27.1; macos-rows.md MAC-58.11'
 reason = "a destructive button: the palette's error on the window tinted with a quarter of it, as macOS tints its bezel; without a palette it has 2.29 and 2.53 in light and 3.14 in dark"
-
-[[reason]]
-presets = [
-  "macos-golden-gate+solarized-dark", "macos-golden-gate+solarized-light",
-  "macos-golden-gate+tokyo-night-day", "macos-tahoe+solarized-dark", "macos-tahoe+solarized-light",
-  "macos-tahoe+tokyo-night-day",
-]
-pairs = ["button.label"]
-colours = [
-  "#002b36 on #2b8ed3", "#e1e2e7 on #286ecd", "#e1e2e7 on #2d7ae3", "#fdf6e3 on #217ab9",
-  "#fdf6e3 on #2588cd",
-]
-at = ["checked"]
-row = 'fits-accents.md 2.2; macos-rows.md MAC-50.3; macos-rows.md MAC-56.2'
-reason = "a button that is on: the accent's text on the accent as AppKit draws it there, lighter than the accent itself, on which it has 3.11 to 4.08 in these palettes"
 
 [[reason]]
 presets = [
@@ -785,7 +803,7 @@ presets = [
 ]
 pairs = ["segmented_control.label"]
 colours = [
-  "#3760bf on #c5cde0", "#4c4f69 on #b0b4c2", "#4c4f69 on #b4b7c4", "#657b83 on #d0d0c3",
+  "#3760bf on #c5cde1", "#4c4f69 on #b0b4c2", "#4c4f69 on #b4b7c4", "#657b83 on #d0d0c3",
   "#657b83 on #d4d3c5", "#657b83 on #e4e0cf", "#839496 on #234b55", "#ebdbb2 on #6e655a",
   "#ebdbb2 on #71695d",
 ]
@@ -801,7 +819,7 @@ presets = [
 ]
 pairs = ["tab.label"]
 colours = [
-  "#3760bf on #c5cde0", "#4c4f69 on #b0b4c2", "#657b83 on #d0d0c3", "#657b83 on #e4e0cf",
+  "#3760bf on #c5cde1", "#4c4f69 on #b0b4c2", "#657b83 on #d0d0c3", "#657b83 on #e4e0cf",
   "#839496 on #234b55", "#ebdbb2 on #71695d",
 ]
 at = ["pressed"]
