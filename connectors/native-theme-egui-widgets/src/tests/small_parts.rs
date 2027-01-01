@@ -19,6 +19,16 @@ const MARKED: egui::Color32 = egui::Color32::from_rgb(255, 0, 254);
 fn third<R>(
     patch: &str,
     direction: Direction,
+    add: impl FnMut(&mut egui::Ui) -> R,
+) -> Result<(egui::Context, egui::FullOutput, R), String> {
+    third_given(patch, direction, at, add)
+}
+
+/// [`third`] of passes of the `input` given for each one's time.
+fn third_given<R>(
+    patch: &str,
+    direction: Direction,
+    input: impl Fn(f64) -> egui::RawInput,
     mut add: impl FnMut(&mut egui::Ui) -> R,
 ) -> Result<(egui::Context, egui::FullOutput, R), String> {
     let theme = patched_theme(Preset::MacosTahoe, patch);
@@ -26,7 +36,7 @@ fn third<R>(
     let mut shown = None;
     for i in 0..3 {
         let mut got = None;
-        let out = pass(&ctx, at(f64::from(i)), |ui| {
+        let out = pass(&ctx, input(f64::from(i)), |ui| {
             ui.set_max_width(300.0);
             got = Some(add(ui));
         });
@@ -659,6 +669,195 @@ fn a_small_part_is_as_wide_wherever_it_stands() -> Result<(), String> {
         });
         if !wrong.is_empty() {
             return Err(format!("{width} at {scale}, want {pixels}: {wrong:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// The bar of a selected row of a list and of a table lies before its text, at the left from left
+/// to right and at the right from right to left. Without the direction it was at the left in both.
+#[cfg(feature = "tables")]
+#[test]
+fn a_rows_bar_lies_on_the_side_the_text_starts() -> Result<(), String> {
+    fn list(ui: &mut egui::Ui) -> egui::Rect {
+        let mut text = egui::Rect::NOTHING;
+        let list = crate::list::List::new(ui).selected(&[0]);
+        let _ = list.show(1, |ui, _| text = ui.label("Row").rect);
+        text
+    }
+    fn table(ui: &mut egui::Ui) -> egui::Rect {
+        let mut text = egui::Rect::NOTHING;
+        crate::table::Table::new(ui).show(|builder, look| {
+            let column = egui_extras::Column::exact(140.0);
+            let table = builder
+                .column(column)
+                .header(look.header_height(), |mut row| {
+                    let _ = look.title(&mut row, "Name", None);
+                });
+            table.body(|mut body| {
+                let rows = look.body(&mut body);
+                body.row(look.row_height(), |row| {
+                    rows.row(row, true, |row| {
+                        row.col(|ui| text = ui.label("Row").rect);
+                    });
+                });
+            });
+        });
+        text
+    }
+    let patch = "[[widgets.list.rules]]\nstates = [\"selected\"]\n\
+                 selection_indicator.fill = \"#ff00fe\"\n\
+                 selection_indicator.min_size = [3.0, 16.0]\n";
+    type View = fn(&mut egui::Ui) -> egui::Rect;
+    for (view, add) in [("list", list as View), ("table", table as View)] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let (_, out, text) = third(patch, direction, add)?;
+            let bars = marked(&out);
+            let [bar] = bars.as_slice() else {
+                return Err(format!("{view}, {direction:?}: {bars:?}"));
+            };
+            assert_eq!(
+                bar.center().x < text.center().x,
+                direction == Direction::Ltr,
+                "{view}, {direction:?}: {bar:?} by {text:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The bar of a selected row at 1.25 and 1.5 is a whole number of device pixels wide, from a
+/// whole one, 4 and 5 for a width of 3, and stays in its row. At its exact place its two edges
+/// were half covered.
+#[test]
+fn a_rows_bar_is_whole_pixels_at_a_fractional_scale() -> Result<(), String> {
+    for (widget, add) in [
+        ("combo_box", combo_row as Add),
+        ("sidebar", side_row as Add),
+    ] {
+        let patch = format!(
+            "[[widgets.{widget}.rules]]\nstates = [\"selected\"]\n\
+             selection_indicator.fill = \"#ff00fe\"\n\
+             selection_indicator.min_size = [3.0, 16.0]\n"
+        );
+        for (scale, pixels) in [(1.25_f32, 4.0_f32), (1.5, 5.0)] {
+            let input = |time| on_x11(at(time), (scale, egui::Pos2::ZERO));
+            let (_, out, row) = third_given(&patch, Direction::Ltr, input, |ui| add(ui, true))?;
+            let bars = marked(&out);
+            let [bar] = bars.as_slice() else {
+                return Err(format!("{widget} at {scale}: {bars:?}"));
+            };
+            let (left, wide) = (bar.left() * scale, bar.width() * scale);
+            assert!((wide - pixels).abs() < 1e-3, "{widget} at {scale}: {wide}");
+            assert!((left - left.round()).abs() < 1e-3, "{widget}: from {left}");
+            let pixel = 1.0 / scale;
+            assert!(row.expand(pixel).contains_rect(*bar), "{bar:?} in {row:?}");
+            assert!((bar.center().y - row.center().y).abs() <= pixel, "{bar:?}");
+        }
+    }
+    Ok(())
+}
+
+/// From right to left the box round an expander's leading arrow stands at the header's right edge
+/// by its right margin, the title before it, and the line between two tabs laid from the right
+/// stands where they meet.
+#[test]
+fn a_box_and_a_tabs_line_are_mirrored() -> Result<(), String> {
+    let patch = "[widgets.expander]\narrow_side = \"leading\"\narrow_gap = 5.0\n\
+                 [[widgets.expander.rules]]\nstates = []\narrow_button.fill = \"#ff00fe\"\n\
+                 arrow_button.min_size = [24.0, 20.0]\n\
+                 arrow_button.margin = { top = 0.0, right = 7.0, bottom = 0.0, left = 0.0 }\n";
+    let add = |ui: &mut egui::Ui| {
+        let expander = Expander::new("Details");
+        expander.show(ui, |_| ()).header_response
+    };
+    let (_, out, response) = third(patch, Direction::Rtl, add)?;
+    let parts = Parts::of(&response).ok_or("no parts")?;
+    let part = |name: &str| parts.get(name).ok_or(format!("no {name}"));
+    let (header, button) = (part("header")?, part("arrow_button")?);
+    assert_eq!(marked(&out).len(), 1);
+    assert!(near(button.right(), header.right() - 7.0), "{button:?}");
+    let title = part("title")?;
+    assert!(near(title.right(), button.left() - 5.0), "{title:?}");
+
+    let patch = "[[widgets.tab.rules]]\nstates = []\nseparator.fill = \"#ff00fe\"\n\
+                 separator.min_size = [1.0, 10.0]\n";
+    let add = |ui: &mut egui::Ui| {
+        let from_right = egui::Layout::right_to_left(egui::Align::Center);
+        let row = |ui: &mut egui::Ui| {
+            let tabs = ["One", "Two"].map(|label| ui.add(egui::Button::new(label)));
+            tab::separators(ui, tabs.iter().map(|tab| (tab, false)));
+            tabs.map(|tab| tab.rect)
+        };
+        ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+            ui.horizontal(|ui| ui.with_layout(from_right, row).inner)
+                .inner
+        })
+        .inner
+    };
+    let (_, out, [first, second]) = third(patch, Direction::Rtl, add)?;
+    assert!(
+        second.right() <= first.left() + 0.51,
+        "{first:?} {second:?}"
+    );
+    let lines = marked(&out);
+    let [line] = lines.as_slice() else {
+        return Err(format!("{lines:?}"));
+    };
+    assert!(
+        line.left() >= second.right() - 0.51 && line.right() <= first.left() + 1.51,
+        "{line:?} between {second:?} and {first:?}"
+    );
+    Ok(())
+}
+
+/// A rule for a hovered, a pressed or a disabled segment hides the lines at that segment: both of
+/// its own, the third staying, and every one of a disabled control. Asked at rest alone the three
+/// were always drawn.
+#[test]
+fn a_segments_separator_hides_beside_a_hovered_a_pressed_and_a_disabled_one() -> Result<(), String>
+{
+    for (state, held, enabled, left) in [
+        ("hover", false, true, 1),
+        ("pressed", false, true, 3),
+        ("pressed", true, true, 1),
+        ("disabled", false, false, 0),
+        ("disabled", false, true, 3),
+    ] {
+        let patch = format!(
+            "[widgets.segmented_control]\ndisabled_opacity = 1.0\nseparator_width = 1.0\n\
+             [[widgets.segmented_control.rules]]\nstates = []\n\
+             separator.fill = \"#ff00fe\"\nseparator.min_size = [\"none\", 12.0]\n\
+             [[widgets.segmented_control.rules]]\nstates = [\"{state}\"]\n\
+             separator.fill = \"none\"\n"
+        );
+        let ctx = installed(&patched_theme(Preset::MacosTahoe, &patch));
+        let shown = |input: egui::RawInput| {
+            response(&ctx, input, |ui| {
+                let control = SegmentedControl::new(&mut 0, ["A", "B", "C", "D"]);
+                ui.add_enabled(enabled, control)
+            })
+        };
+        let _ = shown(at(0.0));
+        let (_, control) = shown(at(1.0));
+        let parts = Parts::of(&control).ok_or("no parts")?;
+        let third = parts.get("segment_2").ok_or("no segment")?;
+        let mut over = at(2.0);
+        over.events = vec![egui::Event::PointerMoved(third.center())];
+        let _ = shown(over);
+        if held {
+            let mut press = at(3.0);
+            press.events = pointer(third.center(), true).events;
+            let _ = shown(press);
+        }
+        let (out, _) = shown(at(4.0));
+        let lines = marked(&out);
+        assert_eq!(lines.len(), left, "{state}, held {held}: {lines:?}");
+        if let [line] = lines.as_slice() {
+            assert!(
+                line.center().x < third.left() - 2.0,
+                "{line:?} by {third:?}"
+            );
         }
     }
     Ok(())
