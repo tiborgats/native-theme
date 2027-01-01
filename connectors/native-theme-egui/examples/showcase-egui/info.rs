@@ -5,6 +5,7 @@
 use crate::app::OldAtlas;
 use native_theme::{Color, ResolvedTheme, WidgetState};
 use native_theme_egui_widgets::button::ButtonKind;
+use native_theme_showcase_support::homes::names;
 use native_theme_showcase_support::info::ListedInfo;
 use native_theme_showcase_support::values::{StatedFont, home_value};
 use native_theme_showcase_support::{
@@ -59,6 +60,8 @@ pub(crate) struct Row {
     pub only_on: Vec<String>,
     /// The row's `not_on`: the presets it does not hold on.
     pub not_on: Vec<String>,
+    /// The row's `also`: the homes of the same property its sinks carry with its own.
+    pub also: Vec<String>,
     pub verdict: Verdict,
     pub sinks: Vec<Sink>,
     pub tested_by: Option<String>,
@@ -88,9 +91,9 @@ impl Row {
         }
     }
 
-    /// Whether the row is `home`'s, on any preset.
+    /// Whether the row is `home`'s, its own or one beside it (`also`), on any preset.
     fn holds(&self, home: &str) -> bool {
-        self.home == home
+        self.home == home || self.also.iter().any(|also| also == home)
     }
 
     /// Whether the row is `home`'s or a field's of it, a text style's (`button.label(NONE).size_px`
@@ -216,10 +219,31 @@ fn clause_tests<'a>(source: &'a str, prefix: &str, doc: &str) -> Vec<&'a str> {
     names
 }
 
+/// The homes no row holds, many of one route together (`mapping.toml`'s `[[groups]]`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Group {
+    /// The homes, each a name or a pattern (`native_theme_showcase_support::homes::names`).
+    pub patterns: Vec<String>,
+    /// What becomes of them, read as a row is; its `home` is the group's first pattern.
+    pub row: Row,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Manifest {
     pub rows: Vec<Row>,
+    pub groups: Vec<Group>,
     pub unwritten: Vec<(String, String)>,
+}
+
+/// The strings of a list, none where `value` is no list.
+fn strings(value: Option<&toml::Value>) -> Vec<String> {
+    value
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_string)
+        .collect()
 }
 
 impl Manifest {
@@ -227,8 +251,25 @@ impl Manifest {
     pub(crate) fn parse(text: &str) -> Result<Manifest, String> {
         let table: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
         let mut rows = Vec::new();
+        let mut groups = Vec::new();
         let mut unwritten = Vec::new();
         for (key, value) in table {
+            if key == "groups" {
+                for group in value.as_array().into_iter().flatten() {
+                    let Some(entry) = group.as_table() else {
+                        return Err(format!("{key}: not a table"));
+                    };
+                    let patterns = strings(entry.get("homes"));
+                    let Some(first) = patterns.first().cloned() else {
+                        return Err(format!("{key}: a group names no homes"));
+                    };
+                    groups.push(Group {
+                        row: Self::row(first, entry)?,
+                        patterns,
+                    });
+                }
+                continue;
+            }
             let Some(entry) = value.as_table() else {
                 return Err(format!("{key}: not a table"));
             };
@@ -241,93 +282,7 @@ impl Manifest {
                 }
                 continue;
             }
-            let verdict = match entry.get("verdict").and_then(toml::Value::as_str) {
-                Some("direct") => Verdict::Direct,
-                Some("scoped") => Verdict::Scoped,
-                Some("derived") => Verdict::Derived,
-                Some("unmappable") => Verdict::Unmappable,
-                other => return Err(format!("{key}: verdict {other:?}")),
-            };
-            let string = |name: &str| {
-                entry
-                    .get(name)
-                    .and_then(toml::Value::as_str)
-                    .map(str::to_string)
-            };
-            let strings = |value: Option<&toml::Value>| -> Vec<String> {
-                value
-                    .and_then(toml::Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(toml::Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            };
-            let sinks = entry
-                .get("sinks")
-                .and_then(toml::Value::as_array)
-                .map(|sinks| {
-                    sinks
-                        .iter()
-                        .filter_map(toml::Value::as_table)
-                        .map(|s| {
-                            let field = |name: &str| {
-                                s.get(name)
-                                    .and_then(toml::Value::as_str)
-                                    .map(str::to_string)
-                            };
-                            Sink {
-                                path: field("path").unwrap_or_default(),
-                                scope: field("scope"),
-                                variant: field("variant"),
-                                surface: field("surface"),
-                                when: field("when"),
-                            }
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let exceptions = entry
-                .get("exceptions")
-                .and_then(toml::Value::as_array)
-                .map(|list| {
-                    list.iter()
-                        .filter_map(toml::Value::as_array)
-                        .map(|pair| {
-                            (
-                                pair.first()
-                                    .and_then(toml::Value::as_str)
-                                    .unwrap_or_default()
-                                    .to_string(),
-                                pair.get(1)
-                                    .and_then(toml::Value::as_str)
-                                    .unwrap_or_default()
-                                    .to_string(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let tested_by = string("tested_by");
-            let leaves = match entry.get("leaf") {
-                Some(toml::Value::String(one)) => vec![one.clone()],
-                many => strings(many),
-            };
-            rows.push(Row {
-                home: key,
-                leaves,
-                leaf_homes: Vec::new(),
-                only_on: strings(entry.get("only_on")),
-                not_on: strings(entry.get("not_on")),
-                verdict,
-                sinks,
-                checked_by: tested_by.as_deref().map(checked_by),
-                tested_by,
-                sub_tag: string("sub_tag"),
-                upstream: string("upstream"),
-                exceptions,
-                note: string("note"),
-            });
+            rows.push(Self::row(key, entry)?);
         }
         rows.sort_by(|a, b| a.home.cmp(&b.home));
         let leaf_homes: Vec<Vec<String>> = rows
@@ -342,7 +297,112 @@ impl Manifest {
         for (row, homes) in rows.iter_mut().zip(leaf_homes) {
             row.leaf_homes = homes;
         }
-        Ok(Manifest { rows, unwritten })
+        Ok(Manifest {
+            rows,
+            groups,
+            unwritten,
+        })
+    }
+
+    /// The row of `home`, as `entry` states it.
+    fn row(home: String, entry: &toml::Table) -> Result<Row, String> {
+        let verdict = match entry.get("verdict").and_then(toml::Value::as_str) {
+            Some("direct") => Verdict::Direct,
+            Some("scoped") => Verdict::Scoped,
+            Some("derived") => Verdict::Derived,
+            Some("unmappable") => Verdict::Unmappable,
+            other => return Err(format!("{home}: verdict {other:?}")),
+        };
+        let string = |name: &str| {
+            entry
+                .get(name)
+                .and_then(toml::Value::as_str)
+                .map(str::to_string)
+        };
+        let sinks = entry
+            .get("sinks")
+            .and_then(toml::Value::as_array)
+            .map(|sinks| {
+                sinks
+                    .iter()
+                    .filter_map(toml::Value::as_table)
+                    .map(|s| {
+                        let field = |name: &str| {
+                            s.get(name)
+                                .and_then(toml::Value::as_str)
+                                .map(str::to_string)
+                        };
+                        Sink {
+                            path: field("path").unwrap_or_default(),
+                            scope: field("scope"),
+                            variant: field("variant"),
+                            surface: field("surface"),
+                            when: field("when"),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let exceptions = entry
+            .get("exceptions")
+            .and_then(toml::Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(toml::Value::as_array)
+                    .map(|pair| {
+                        (
+                            pair.first()
+                                .and_then(toml::Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            pair.get(1)
+                                .and_then(toml::Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tested_by = string("tested_by");
+        let leaves = match entry.get("leaf") {
+            Some(toml::Value::String(one)) => vec![one.clone()],
+            many => strings(many),
+        };
+        Ok(Row {
+            home,
+            leaves,
+            leaf_homes: Vec::new(),
+            only_on: strings(entry.get("only_on")),
+            not_on: strings(entry.get("not_on")),
+            also: strings(entry.get("also")),
+            verdict,
+            sinks,
+            checked_by: tested_by.as_deref().map(checked_by),
+            tested_by,
+            sub_tag: string("sub_tag"),
+            upstream: string("upstream"),
+            exceptions,
+            note: string("note"),
+        })
+    }
+
+    /// What holds `home` where neither it nor a field of it has a row of its own: the row of the
+    /// entry it is a field of (`dialog.header_padding` of its `.top`), else the first group one
+    /// of whose patterns names it, or the size of the text style it is.
+    fn held_elsewhere(&self, home: &str) -> Option<&Row> {
+        let entry = self.rows.iter().find(|row| {
+            home.strip_prefix(&row.home)
+                .is_some_and(|rest| rest.starts_with(['.', '[']))
+        });
+        let size = format!("{home}.size_px");
+        let group = |home: &str| {
+            self.groups
+                .iter()
+                .find(|group| group.patterns.iter().any(|p| names(p, home)))
+                .map(|group| &group.row)
+        };
+        entry.or_else(|| group(home)).or_else(|| group(&size))
     }
 
     fn base_rows(&self) -> impl Iterator<Item = &Row> {
@@ -519,6 +579,9 @@ enum Route {
     PerCall(String),
     /// The companion crate paints it.
     Widgets(String),
+    /// The connector applies it through a call of its own, no `Style` field: which, and what egui
+    /// has instead.
+    Connector(String),
     /// Not reachable: why.
     Lost(String),
 }
@@ -551,6 +614,9 @@ impl Route {
             if let Some(widget) = upstream.strip_prefix("native-theme-egui-widgets: ") {
                 let widget = widget.split(';').next().unwrap_or(widget);
                 return Route::Widgets(widget.to_string());
+            }
+            if let Some(call) = upstream.strip_prefix("native-theme-egui: ") {
+                return Route::Connector(call.to_string());
             }
             let why = if let Some(rest) = upstream.strip_prefix("none: ") {
                 rest.to_string()
@@ -632,6 +698,7 @@ impl Route {
             Route::Sink(sink) => format!("egui: {sink}"),
             Route::PerCall(check) => format!("egui: per call, no Style field; {check}"),
             Route::Widgets(widget) => format!("egui: native-theme-egui-widgets {widget} paints it"),
+            Route::Connector(call) => format!("egui: no Style field; native-theme-egui's {call}"),
             Route::Lost(why) => format!("not reachable: {why}"),
         }
     }
@@ -642,6 +709,7 @@ impl Route {
             Route::Sink(sink) => sink.clone(),
             Route::PerCall(_) => "per call".to_string(),
             Route::Widgets(_) => "native-theme-egui-widgets".to_string(),
+            Route::Connector(_) => "native-theme-egui".to_string(),
             Route::Lost(_) => "not reachable".to_string(),
         }
     }
@@ -649,7 +717,8 @@ impl Route {
 
 /// The line under a row: how egui applies `home` to an instance drawn with `seams`, from the
 /// `mapping.toml` row of the home; a text style named
-/// whole by its size's route, then the fields whose route differs; the icon homes, which no
+/// whole by its size's route, then the fields whose route differs; a home no row is for by what
+/// holds it else ([`Manifest::held_elsewhere`]); the icon homes, which no
 /// `Style` field carries, by the showcase's loader.
 pub(crate) fn how_line(manifest: &Manifest, home: &str, seams: &[Seam]) -> String {
     how_line_with(manifest, home, seams, &[])
@@ -685,7 +754,10 @@ fn how_line_with(
         .into_iter()
         .filter_map(part);
     let Some((_, main, main_short)) = parts.next() else {
-        return "not reachable: no mapping.toml row holds it".to_string();
+        return manifest.held_elsewhere(home).map_or_else(
+            || "not reachable: no mapping.toml row holds it".to_string(),
+            |row| Route::of(row, home, seams).line(),
+        );
     };
     let mut rest: Vec<(String, Vec<&str>)> = Vec::new();
     for (name, _, short) in parts {

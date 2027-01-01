@@ -24,6 +24,7 @@ use crate::style_diff::{
 };
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
+mod homes;
 mod t2;
 mod t4;
 
