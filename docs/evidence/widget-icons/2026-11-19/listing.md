@@ -2,6 +2,10 @@
 
 Written by the gpui showcase's ignored test `widget_icons_listing` (the 0.7.2 widget icons specification, Part C).
 
+The rows are the run's: what the connector's tables asked for at the commit below. The names they have
+changed since (Dash, Minus, Ellipsis, EllipsisVertical, WindowMaximize, WindowRestore) are in the
+[README](README.md).
+
 - **Commit**: `c89dfe855537c234f740ea8ad09821818957bc88`, the working tree's tracked files clean.
 - **Build**: the profile `cargo test` builds the showcase's tests in (debug assertions on).
 - **Machine**, as the library and `std` report it: OS `linux`; desktop `Kde` (`detect_linux_desktop`); system icon theme `breeze-dark` (`system_icon_theme`).
