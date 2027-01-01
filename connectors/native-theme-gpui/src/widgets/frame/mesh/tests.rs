@@ -67,11 +67,12 @@ fn whole(
     under: Option<f64>,
 ) -> HashMap<(i32, i32), [f32; 4]> {
     let region = region(part, layers, EVERYWHERE).expect("a region");
-    let field = Field::of(part, layers, under, region).expect("within the bound");
+    let field = Field::of(part, layers, region).expect("within the bound");
     let mut out = HashMap::new();
     for y in field.y0..field.y1 {
         for x in field.x0..field.x1 {
-            let colour = field.at(x, y);
+            let (colour, cover) = field.at(x, y);
+            let colour = colour.map(|channel| channel * kept(cover, under));
             if colour[3] > 0.0 {
                 out.insert((x, y), colour);
             }
@@ -115,8 +116,8 @@ fn a_nine_slice_draws_what_the_whole_box_draws() {
                 radii,
                 continuous,
             };
+            let before = built();
             for under in [None, Some(0.5), Some(1.0)] {
-                let before = built();
                 let laid = mesh(&part, &layers, under, EVERYWHERE).expect("built");
                 assert_eq!(built(), before + 1, "{name} at {scale}: one mesh");
                 let snapped = DeviceBox {
@@ -152,11 +153,12 @@ fn a_nine_slice_draws_what_the_whole_box_draws() {
 }
 
 /// A box resized, or moved by whole device pixels, takes the mesh it took:
-/// KDE's card from 300 to 340 wide and 40 places along a row build one; a
-/// fill whose alpha differs by a fade's noise, under a step of 255, builds
-/// none more (the G5 G6 review's fixes, item 7).
+/// KDE's card from 300 to 340 wide and 40 places along a row build one; and
+/// so does one that fades, each alpha of its fill from nothing to the whole
+/// laid over the same mesh. Keyed by that alpha, each frame of a fade
+/// computed a mesh of its own.
 #[test]
-fn a_resize_and_a_move_by_whole_pixels_build_one_mesh() {
+fn a_resize_a_move_by_whole_pixels_and_a_fade_build_one_mesh() {
     let [_, (_, layers)] = kde_layers(1.0);
     let at = |x: f64, width: f64| device_box(x + 0.25, 10.5, width, 150.0, 5.0);
     let before = built();
@@ -167,7 +169,18 @@ fn a_resize_and_a_move_by_whole_pixels_build_one_mesh() {
         mesh(&at(f64::from(x), 300.0), &layers, Some(0.5), EVERYWHERE).expect("built");
     }
     mesh(&at(0.0, 300.0), &layers, Some(0.5 + 1e-6), EVERYWHERE).expect("built");
-    assert_eq!(built() - before, 1, "one mesh for every size and place");
+    // The alpha on the row the card's foot, at 160.5, crosses.
+    let foot = |under: f64| {
+        let patches = mesh(&at(0.0, 300.0), &layers, Some(under), EVERYWHERE).ok()?;
+        let on = |p: &&Patch| (p.x0..p.x1).contains(&150) && (p.y0..p.y1).contains(&160);
+        patches.iter().find(on).map(|patch| patch.color[3])
+    };
+    let laid: Vec<Option<f32>> = (0..=20).map(|step| foot(f64::from(step) / 20.0)).collect();
+    assert!(
+        laid.iter().all(Option::is_some) && laid.windows(2).all(|pair| pair[0] < pair[1]),
+        "the more lies over the edge, the more shadow is under it: {laid:?}"
+    );
+    assert_eq!(built() - before, 1, "one for every size, place and fade");
 }
 
 /// A box with rounded corners, in device pixels.
@@ -236,6 +249,7 @@ fn slices_of(bytes: usize) -> Slices {
         x1: 1,
         y1: 1,
         color: [0.0; 4],
+        cover: 0.0,
     };
     Slices::Whole(vec![patch; bytes / size_of::<Patch>()])
 }
@@ -375,6 +389,7 @@ fn the_strips_runs_count_in_the_budget() {
         from: 0,
         to: 1,
         color: [0.0, 0.0, 0.0, 0.5],
+        cover: 0.0,
     };
     let strips = [vec![run; 3], vec![run; 2], vec![run], Vec::new()];
     let held = (6 * size_of::<Run>()) as f64;

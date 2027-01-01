@@ -378,7 +378,10 @@ fn card(
     let gap = look.text.line_gap;
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
-        .casting(&look.panel, shadows::toast(opacity))
+        // Its ink by the cube of the opacity, on top of the toast's own fade
+        // (`notification.rs`, `Render for Notification`).
+        .casting(&look.panel, shadows::toast())
+        .inked_by(opacity.powi(3))
         .faded_by(opacity)
         .flex()
         .flex_row_dir(cx)

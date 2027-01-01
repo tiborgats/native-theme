@@ -11,15 +11,16 @@ use super::{Look, RoundBox, paint_mesh};
 
 impl Look {
     /// Paints [`PartFrame::casting`](super::PartFrame)'s `shadows` of the
-    /// look on `bounds`, faded as [`Look::paint`] fades it, and by the cube
-    /// of `shown` too: gpui's own, which lie under the whole box, where an
-    /// opaque box covers them, in an element that does not fade it, and
-    /// elsewhere as the theme's are painted, outside the box alone. So none
-    /// shows through a part seen through, and those round a continuous
-    /// corner follow it.
+    /// look, at the share `ink` of theirs, on `bounds`, faded as
+    /// [`Look::paint`] fades it, and by the cube of `shown` too: gpui's own,
+    /// which lie under the whole box, where an opaque box covers them, in an
+    /// element that does not fade it, and elsewhere as the theme's are
+    /// painted, outside the box alone. So none shows through a part seen
+    /// through, and those round a continuous corner follow it.
     pub(super) fn cast(
         &self,
         shadows: &[BoxShadow],
+        ink: f32,
         bounds: Bounds<Pixels>,
         shown: Option<f32>,
         window: &mut Window,
@@ -27,8 +28,8 @@ impl Look {
         #[cfg(test)]
         record_cast(bounds, shadows);
         let (fade, faint) = match shown {
-            Some(shown) => ((self.opacity * shown).clamp(0.0, 1.0), shown.powi(3)),
-            None => (self.opacity, 1.0),
+            Some(shown) => ((self.opacity * shown).clamp(0.0, 1.0), ink * shown.powi(3)),
+            None => (self.opacity, ink),
         };
         let under = self.under(fade, window.scale_factor());
         let filled = self

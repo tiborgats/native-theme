@@ -201,6 +201,8 @@ pub struct PartFrame {
     around: f32,
     /// [`PartFrame::casting`]'s.
     cast: Vec<BoxShadow>,
+    /// [`PartFrame::inked_by`]'s.
+    ink: f32,
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
@@ -452,6 +454,13 @@ impl PartFrame {
     #[must_use]
     pub(super) fn faded_by(mut self, around: f32) -> Self {
         self.around = around.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Casts [`casting`](Self::casting)'s shadows at `share` of their ink.
+    #[must_use]
+    pub(super) fn inked_by(mut self, share: f32) -> Self {
+        self.ink = share.clamp(0.0, 1.0);
         self
     }
 
@@ -800,6 +809,7 @@ impl PartFrame {
             share: None,
             around: 1.0,
             cast: Vec::new(),
+            ink: 1.0,
             content,
             hitbox: None,
             pressed: None,
@@ -1093,7 +1103,7 @@ impl Element for PartFrame {
             look.around = self.around;
         }
         if let Some(look) = looks.first().filter(|_| !self.cast.is_empty()) {
-            look.cast(&self.cast, bounds, laid.shown, window);
+            look.cast(&self.cast, self.ink, bounds, laid.shown, window);
         }
         for mut look in looks {
             if let Some(top) = &top {
