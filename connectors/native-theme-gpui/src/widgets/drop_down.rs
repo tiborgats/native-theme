@@ -34,17 +34,22 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
+use super::frame::{
+    Fade, FramePointer, Motion, Place, Spot, Tint, line_room, pointer_area, under_pointer,
+};
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::list_select::{in_view, page_row};
 use super::popup::{Inert, QtPlaced};
 use super::{
-    FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
-    ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity, item_picture_opacity,
-    keys, shadows,
+    ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
+    RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity,
+    item_picture_opacity, keys, length, list_row, shadows,
 };
 use crate::{Mapped, Unmapped};
+
+mod check;
+mod icon;
 
 /// The value a delegate's item holds.
 type Value<D> = <<D as SearchableListDelegate>::Item as SearchableListItem>::Value;
@@ -55,6 +60,9 @@ type ChangeHandler<D> = Rc<dyn Fn(&[Value<D>], &mut Window, &mut App)>;
 /// Asks the application instead of choosing an item's row, or tells that it
 /// is chosen as any: a [`ColorField`]'s custom row.
 type TakesRow<D> = Rc<dyn Fn(&<D as SearchableListDelegate>::Item, &mut Window, &mut App) -> bool>;
+
+/// The leading icon of an item's row ([`DropDown::row_icon`]).
+type RowIconOf<D> = Rc<dyn Fn(&<D as SearchableListDelegate>::Item) -> Option<ButtonIcon>>;
 
 /// The group a trigger names itself by, whose hover its label and arrow
 /// follow.
@@ -90,6 +98,9 @@ pub struct DropDownLook {
     /// `marks.arrow` at the chevron's size and stroke, where all three are
     /// stated.
     arrow: Option<(MarkShape, f32, f32)>,
+    /// `combo_box.chevron_shape` likewise, which the trigger draws as it
+    /// stands in place of `marks.arrow`.
+    chevron_shape: Option<(MarkShape, f32, f32)>,
     /// The chevron's size where stated, for component's chevron.
     chevron_size: Option<f32>,
     /// `combo_box.arrow_area_width`.
@@ -115,15 +126,17 @@ impl DropDownLook {
     ///
     /// [`Unmapped`], naming the home, where the label
     /// leaves its colour unstated at `state`, or its family, size, weight or
-    /// slant unstated at rest, or where `combo_box.field` states in one of
-    /// its three looks what a [`PartFrame`] cannot draw. [`DropDown`] draws
+    /// slant unstated at rest, or where `combo_box.field` or
+    /// `combo_box.arrow_area` states in one of its three looks what a
+    /// [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        Self::dimmed(r, state, Dim::default())
+        Self::dimmed(r, state, Dim::default()).map(|(look, _)| look)
     }
 
-    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
-    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
+    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`, and the box
+    /// behind its chevron ([`arrow_area`]).
+    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<(Self, Option<Spot>)> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
         let on = |s| on_field(r, s, dim);
@@ -143,11 +156,9 @@ impl DropDownLook {
             .then_some(chevron.stroke_width)
             .flatten()
             .filter(|w| w.is_finite() && *w > 0.0);
-        let arrow = match (r.marks.arrow.clone(), size, stroke) {
-            (Some(mark), Some(size), Some(stroke)) => Some((mark, size, stroke)),
-            _ => None,
-        };
-        Ok(Self {
+        let drawn = |shape: &Option<MarkShape>| Some((shape.clone()?, size?, stroke?));
+        let area = arrow_area(r, state, dim)?;
+        let look = Self {
             field,
             label,
             hover_label,
@@ -157,7 +168,8 @@ impl DropDownLook {
             .or_else(|| crate::text_color_of(&on(state).text(state, |s| r.input.placeholder(s)))),
             chevron: chevron_colour,
             hover_chevron,
-            arrow,
+            arrow: drawn(&r.marks.arrow),
+            chevron_shape: drawn(&r.combo_box.chevron_shape),
             chevron_size: size,
             column: r
                 .combo_box
@@ -172,8 +184,55 @@ impl DropDownLook {
                 r.typography.line_height_multiplier,
                 "combo_box.label",
             )?,
-        })
+        };
+        Ok((look, area))
     }
+}
+
+/// `combo_box.arrow_area`, the box behind the chevron of a combo box at
+/// `state`, dimmed by `dim`; `None` where the theme states neither a size, a
+/// fill nor a line for it.
+fn arrow_area(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<Spot>> {
+    let part = |s| dim.part(s, |s| r.combo_box.arrow_area(s));
+    let parts = if state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(state, false, part)
+    } else {
+        FrameParts::of(state, part)
+    };
+    Spot::boxed(&parts, "combo_box.arrow_area", Place::Middle)
+}
+
+/// `arrow`, the chevron's column, with `area` behind the chevron, which then
+/// stands in its middle; `free`, where the theme states no width for the
+/// column, as wide as the box and its margin.
+fn on_area<E: Styled + ParentElement>(arrow: E, area: Spot, free: bool) -> E {
+    let [top, right, bottom, left] = area.room();
+    let [width, _] = area.size();
+    let arrow = if free {
+        arrow.min_w(px(left + width + right))
+    } else {
+        arrow
+    };
+    arrow
+        .pt(px(top))
+        .pr(px(right))
+        .pb(px(bottom))
+        .pl(px(left))
+        .self_stretch()
+        .child(area.over())
+}
+
+/// The bar at the start of a row of the open list at `state`,
+/// `combo_box.selection_indicator`; `None` where the theme states no fill
+/// for it.
+fn row_bar(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Spot>> {
+    let part = |s| Dim::of(r).part(s, |s| r.combo_box.selection_indicator(s));
+    let parts = if state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(state, r.list.interaction.is_some(), part)
+    } else {
+        FrameParts::pointed(state, part)
+    };
+    Spot::of(&parts, "combo_box.selection_indicator", Place::Start)
 }
 
 /// `dim` for what stands on `combo_box.field` at `state`, over the window's
@@ -252,40 +311,128 @@ fn swatch_of(r: &ResolvedTheme, colours: bool) -> Option<ColorSwatch> {
     r.combo_box.swatch.filter(|_| colours)
 }
 
-/// A row's text style at `state`: `combo_box.item_label` where the theme
-/// states anything on it, else `list.item_label` (the core's chain), with
-/// its home; `list.item_label` in a list of `colours` whose swatch is
-/// stated.
+/// A row's text style at `state`, with its home: `combo_box.item_label`, for
+/// a row drawn from `combo_box.item` also where it states nothing, its text
+/// then gpui-component's own ([`component_colour`]; kde-more.md K862: a
+/// drop-down's row is no list view's); `list.item_label` where the theme
+/// states neither, as the row is then the list's ([`ListRow`]), and in a list
+/// of `colours` whose swatch is stated.
 fn row_text(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
     let own = r.combo_box.item_label(state);
-    if own.stated.is_empty() || swatch_of(r, colours).is_some() {
+    let lists = own.stated.is_empty() && !item_stated(r);
+    if lists || swatch_of(r, colours).is_some() {
         (r.list.item_label(ListQuery::new(state)), "list.item_label")
     } else {
         (own, "combo_box.item_label")
     }
 }
 
-/// [`row_text`] as a row is lettered in it, before an opacity dims it
-/// ([`Dim::label`]), on the fill it lies on: `list.highlight` in a list of
-/// `colours` whose swatch is stated, else `combo_box.item`.
-fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
-    let (_, home) = row_text(r, state, colours);
+/// The colour gpui-component letters a row of its `Select`'s list in at
+/// `state` (`searchable_list/item.rs`, `SearchableListItemElement`), for a
+/// row whose text the theme states no colour for.
+fn component_colour(state: WidgetState, cx: &App) -> Hsla {
+    let t = cx.theme();
+    if state.contains(WidgetState::DISABLED) {
+        t.muted_foreground
+    } else if state.contains(WidgetState::SELECTED) {
+        t.accent_foreground
+    } else {
+        t.foreground
+    }
+}
+
+/// The homes of a row's text looks that `r` leaves to gpui-component where
+/// it states `combo_box.item`, whose rows a [`DropDown`] and an
+/// [`EditableDropDown`] letter in `combo_box.item_label` alone (kde-more.md
+/// K862): its colour at rest and on the current row
+/// (`combo_box.item_label(NONE).color`, `(SELECTED).color`), then the one
+/// gpui-component's `Select` letters its rows in, and its font, then the
+/// inherited one. Empty where `r` states no `combo_box.item`, whose rows are
+/// the list's, and under every preset.
+#[must_use]
+pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    if !item_stated(r) {
+        return Vec::new();
+    }
+    let label = |state| r.combo_box.item_label(state);
+    let colours = [
+        (WidgetState::NONE, "combo_box.item_label(NONE).color"),
+        (
+            WidgetState::SELECTED,
+            "combo_box.item_label(SELECTED).color",
+        ),
+    ]
+    .into_iter()
+    .filter(|&(state, _)| crate::text_color_of(&label(state)).is_none())
+    .map(|(_, home)| Unmapped(home));
+    let font = crate::label_font_unmapped(&label(WidgetState::NONE), "combo_box.item_label");
+    colours.chain(font).collect()
+}
+
+/// What dims a row's text and icon at `state`, on the fill they lie on:
+/// `list.highlight` in a list of `colours` whose swatch is stated, else
+/// `combo_box.item`.
+fn row_dim(r: &ResolvedTheme, state: WidgetState, colours: bool) -> Dim {
     let item = |s| match swatch_of(r, colours) {
         Some(_) => r.list.highlight(ListQuery::new(s)),
         None => r.combo_box.item(s),
     };
     let panel = super::dim::ground_of(r, [panel_part(r).0]);
-    let dim = Dim::of(r).on(state, panel, item);
+    Dim::of(r).on(state, panel, item)
+}
+
+/// [`row_text`] as a row is lettered in it, before an opacity dims it
+/// ([`Dim::label`]).
+fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle, &'static str) {
+    let (_, home) = row_text(r, state, colours);
+    let dim = row_dim(r, state, colours);
     (dim.label(state, |s| row_text(r, s, colours).0), home)
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its
-/// text's line and [`row_padding`] above and below; `None` where either is
-/// unstated.
+/// text's line and its room above and below it ([`item_room`]); `None` where
+/// the line is unstated. Not the list's first row's, nor one's with an icon
+/// ([`rows_height`]).
 fn row_height(r: &ResolvedTheme, swatch: bool) -> Option<f32> {
-    let padding = row_padding(r, swatch)?;
     let (text, home) = row_text(r, WidgetState::NONE, swatch);
-    Some(text_line(r, &text, home)? + padding.top + padding.bottom)
+    Some(text_line(r, &text, home)? + room_across(r, swatch, false))
+}
+
+/// What [`item_room`] leaves above and below a row's text.
+fn room_across(r: &ResolvedTheme, swatch: bool, first: bool) -> f32 {
+    let [margin, padding] = item_room(r, swatch, first);
+    let [[above, _, below, _], [top, _, bottom, _]] = [margin, padding];
+    above + below + top + bottom
+}
+
+/// The height of the first `count` of `rows`, at least one: each
+/// [`row_height`], the list's first with its own room and one with an
+/// icon as high as [`icon::content_height`] makes it; a list of fewer rows
+/// counts a plain row for each that is missing. `rem` is the window's.
+/// `None` where [`row_height`] is.
+fn rows_height<D: SearchableListDelegate>(
+    r: &ResolvedTheme,
+    rows: &Rows<D>,
+    count: u32,
+    rem: Pixels,
+    cx: &App,
+) -> Option<f32> {
+    let plain = row_height(r, rows.swatch)?;
+    let (text, home) = row_text(r, WidgetState::NONE, rows.swatch);
+    let line = text_line(r, &text, home)?;
+    let count = count.max(1);
+    let mut sum = plain * count as f32;
+    let shown = usize::try_from(count).ok()?;
+    for (at, ix) in rows.indices(cx).take(shown).enumerate() {
+        let content = match rows.icon_of(ix) {
+            Some(_) if swatch_of(r, rows.swatch).is_none() => {
+                f32::from(icon::content_height(r, px(line), rem))
+            }
+            _ => line,
+        };
+        sum += content + room_across(r, rows.swatch, at == 0) - plain;
+    }
+    Some(sum)
 }
 
 /// The height of `text`'s line: its stated line, else its size at the
@@ -298,10 +445,12 @@ fn text_line(r: &ResolvedTheme, text: &TextStyle, home: &'static str) -> Option<
     )
 }
 
-/// A row's padding: `combo_box.row_padding`, or a colour's row (`swatch`)
-/// `combo_box.swatch.row_inset` on every side where stated (a colour's row
-/// is the line high and twice the inset, kde-more.md K213, K315).
-fn row_padding(r: &ResolvedTheme, swatch: bool) -> Option<Edges> {
+/// A row's padding: `combo_box.row_padding`, the list's `first` row's
+/// `combo_box.first_row_padding` where stated (kde-more.md K982), or a
+/// colour's row (`swatch`) `combo_box.swatch.row_inset` on every side where
+/// stated (a colour's row is the line high and twice the inset, kde-more.md
+/// K213, K315).
+fn row_padding(r: &ResolvedTheme, swatch: bool, first: bool) -> Option<Edges> {
     match swatch_of(r, swatch) {
         Some(s) => Some(Edges::new(
             s.row_inset,
@@ -309,8 +458,27 @@ fn row_padding(r: &ResolvedTheme, swatch: bool) -> Option<Edges> {
             s.row_inset,
             s.row_inset,
         )),
-        None => r.combo_box.row_padding,
+        None => r
+            .combo_box
+            .first_row_padding
+            .filter(|_| first)
+            .or(r.combo_box.row_padding),
     }
+}
+
+/// How far inside its row the box of a row drawn from `combo_box.item`
+/// stands, and its text inside that box, each top, right, bottom, left: with
+/// a [`row_padding`] that padding and no margin, which it has none of; else
+/// the item's own margin and padding, as a menu's item's, 0 where unstated.
+fn item_room(r: &ResolvedTheme, swatch: bool, first: bool) -> [[f32; 4]; 2] {
+    if let Some(p) = row_padding(r, swatch, first) {
+        return [[0.0; 4], [p.top, p.right, p.bottom, p.left]];
+    }
+    let item = r.combo_box.item(WidgetState::NONE);
+    [
+        list_row::margin_of(&item),
+        crate::padding_of(&item).map(Option::unwrap_or_default),
+    ]
 }
 
 /// The open list's panel: `combo_box.list` where the theme states anything
@@ -446,6 +614,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             multiple: false,
             highlight: false,
             swatch: false,
+            icon: None,
             unlit: false,
             searched: false,
             pointed: None,
@@ -1926,6 +2095,8 @@ struct Rows<D: SearchableListDelegate> {
     highlight: bool,
     /// Rows of colours ([`ColorField`]).
     swatch: bool,
+    /// A row's leading icon ([`DropDown::row_icon`]).
+    icon: Option<RowIconOf<D>>,
     /// Whether the current row is not drawn as such: in GNOME's list until a
     /// key or the pointer is on a row (gnome-rows.md GN-83.6), and once the
     /// pointer has left the list (GN-28), where Enter still chooses it.
@@ -1963,6 +2134,21 @@ impl<D: SearchableListDelegate> Rows<D> {
                 .map(|section| IndexPath::default().section(section))
         })
     }
+
+    /// The rows from the list's top to its foot.
+    fn indices(&self, cx: &App) -> impl Iterator<Item = IndexPath> {
+        let delegate = &self.delegate;
+        (0..delegate.sections_count(cx)).flat_map(move |section| {
+            (0..delegate.items_count(section))
+                .map(move |row| IndexPath::default().section(section).row(row))
+        })
+    }
+
+    /// The leading icon of the row at `ix`.
+    fn icon_of(&self, ix: IndexPath) -> Option<ButtonIcon> {
+        let icon = self.icon.as_ref()?;
+        icon(self.delegate.item(ix)?)
+    }
 }
 
 impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
@@ -1989,6 +2175,15 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
 
     fn items_count(&self, section: usize, _: &App) -> usize {
         self.delegate.items_count(section)
+    }
+
+    /// Whether the rows may differ in height: where they have icons, and
+    /// where the theme states the first one's padding apart.
+    fn variable_item_height(&self, cx: &App) -> bool {
+        self.icon.is_some()
+            || ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+                row_padding(r, self.swatch, true) != row_padding(r, self.swatch, false)
+            })
     }
 
     fn render_item(
@@ -2042,6 +2237,8 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             multiple: self.multiple,
             disabled: !enabled,
             swatch: self.swatch,
+            first: self.indices(cx).next() == Some(ix),
+            icon: self.icon_of(ix),
             unlit: self.unlit,
             pointed: winui && self.pointed == Some(ix),
             content,
@@ -2105,6 +2302,10 @@ struct DropRow {
     disabled: bool,
     /// A colour's row, its content the colour's box.
     swatch: bool,
+    /// The list's first row.
+    first: bool,
+    /// The icon before the content.
+    icon: Option<ButtonIcon>,
     /// Whether it is drawn as any other row while it is the current one
     /// ([`Rows`]).
     unlit: bool,
@@ -2159,10 +2360,23 @@ fn check_mark(r: Option<&ResolvedTheme>, checked: bool) -> AnyElement {
         .into_any_element()
 }
 
+/// `label` after the row's `icon`, in the direction of the text; alone where
+/// there is none.
+fn beside(icon: Option<AnyElement>, label: Div, cx: &App) -> Div {
+    let Some(icon) = icon else {
+        return label;
+    };
+    let row = div().flex().min_w_0().items_center();
+    gpui_base::LogicalStyledExt::flex_row_dir(row, cx)
+        .child(icon)
+        .child(label)
+}
+
 impl DropRow {
     /// A row of a [`ColorField`] whose theme `r` states the `swatch`, an
     /// item view's row: `list.highlight` at the row's state, `HOVER` the
-    /// pointer's row, laid `highlight_margin` inside it, the content over it
+    /// pointer's row, laid `highlight_margin` inside it, a combo box's bar
+    /// (`combo_box.selection_indicator`) at its start, the content over it
     /// in `list.item_label`'s font and colour. A disabled row is never the
     /// current one, and a held button changes nothing on it (kde-more.md
     /// K213, K214); where the theme states no `list.interaction` it does not
@@ -2187,9 +2401,13 @@ impl DropRow {
         };
         let pointer = FramePointer::through_keys();
         let margin = swatch.highlight_margin;
-        let Ok(frame) =
+        let frame =
             PartFrame::answering((self.id.clone(), "highlight"), &highlight, "list.highlight")
-        else {
+                .and_then(|frame| {
+                    let bar = row_bar(r, state)?;
+                    Ok(frame.children(bar.map(|bar| bar.sharing(&pointer).over())))
+                });
+        let Ok(frame) = frame else {
             return ListRow::new(self.id)
                 .selected(self.selected && !self.disabled)
                 .disabled(self.disabled)
@@ -2248,8 +2466,36 @@ impl DropRow {
         {
             return self.coloured(r, swatch, window);
         }
+        let state = {
+            let on = |set: bool, bit: WidgetState| if set { bit } else { WidgetState::NONE };
+            on(self.selected, WidgetState::SELECTED) | on(self.disabled, WidgetState::DISABLED)
+        };
         let Some(r) = r.filter(|r| item_stated(r)) else {
-            let check = check_mark(r, self.checked);
+            let placed = r.and_then(|r| r.combo_box.item_check_place);
+            // An icon the theme states for the drop-down, and one beside a
+            // mark it places, is the content's; else it is the list row's
+            // own.
+            let (own, lists) = match r.filter(|r| placed.is_some() || icon::stated(r)) {
+                Some(r) => {
+                    let label = |s| r.list.item_label(ListQuery::new(s));
+                    let highlight = |s| r.list.highlight(ListQuery::new(s));
+                    let panel = super::dim::ground_of(r, [panel_part(r).0]);
+                    let dim = Dim::of(r).on(state, panel, highlight);
+                    let text = crate::text_color_of(&dim.label(state, label));
+                    let line = text_line(r, &label(WidgetState::NONE), "list.item_label");
+                    let place = icon::Place {
+                        state,
+                        dim,
+                        label,
+                        opacity: item_opacity(r, state, label),
+                        text: text.unwrap_or_else(|| window.text_style().color),
+                        line: line.map_or_else(|| window.line_height(), px),
+                    };
+                    let own = self.icon.map(|i| icon::element(i, r, place, window, cx));
+                    (own, None)
+                }
+                None => (None, self.icon),
+            };
             let [_, right, _, left] = r.map_or([None; 4], |r| {
                 crate::padding_of(&r.list.row(WidgetState::NONE))
             });
@@ -2263,62 +2509,122 @@ impl DropRow {
                 !part.stated.contains(PartStated::CORNERS)
             });
             let radius = f32::from(cx.theme().radius) - LIST_INSET;
+            let content = beside(
+                own,
+                div()
+                    .min_w_0()
+                    .when(self.swatch, |c| c.flex_1())
+                    .truncate()
+                    .child(self.content),
+                cx,
+            );
+            let content = match r.zip(placed) {
+                Some((r, place)) => {
+                    let mark = self.checked.then(|| {
+                        let label = |s| r.list.item_label(ListQuery::new(s));
+                        let highlight = |s| r.list.highlight(ListQuery::new(s));
+                        let panel = super::dim::ground_of(r, [panel_part(r).0]);
+                        let dim = Dim::of(r).on(state, panel, highlight);
+                        check::mark(r, state, (dim, item_opacity(r, state, label)), label)
+                    });
+                    let padding = match row_padding(r, self.swatch, self.first) {
+                        Some(p) => [p.top, p.right, p.bottom, p.left],
+                        None => {
+                            let [top, _, bottom, _] =
+                                crate::padding_of(&r.list.row(WidgetState::NONE));
+                            let own = list_row::PADDING_Y.to_pixels(window.rem_size());
+                            let over = |v: Option<f32>, own: Pixels| v.unwrap_or(f32::from(own));
+                            // Inside the highlight's box, which its margin
+                            // insets from the row.
+                            let item = r.list.highlight(ListQuery::new(WidgetState::NONE));
+                            let [above, after, below, before] = list_row::margin_of(&item);
+                            [
+                                over(top, own) - above,
+                                over(right, side) - after,
+                                over(bottom, own) - below,
+                                over(left, side) - before,
+                            ]
+                        }
+                    };
+                    check::row(content, mark, place, padding, cx)
+                }
+                None => div()
+                    .flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .justify_between()
+                    .child(content)
+                    .child(check_mark(r, self.checked)),
+            };
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
+                .when_some(r, |row, r| {
+                    let state = match (self.disabled, self.selected) {
+                        (true, _) => WidgetState::DISABLED,
+                        (false, true) => WidgetState::SELECTED,
+                        (false, false) => WidgetState::NONE,
+                    };
+                    row.bar(row_bar(r, state))
+                })
                 .when(square, |row| row.rounded(px(radius.max(0.0))))
                 .when(left.is_none(), |row| row.pl(side))
                 .when(right.is_none(), |row| row.pr(side))
-                .when_some(r.and_then(|r| row_padding(r, self.swatch)), |row, p| {
-                    row.pt(px(p.top))
-                        .pr(px(p.right))
-                        .pb(px(p.bottom))
-                        .pl(px(p.left))
-                })
-                .child(
-                    div()
-                        .flex()
-                        .w_full()
-                        .min_w_0()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .when(self.swatch, |c| c.flex_1())
-                                .truncate()
-                                .child(self.content),
-                        )
-                        .child(check),
+                .when_some(
+                    r.and_then(|r| row_padding(r, self.swatch, self.first)),
+                    |row, p| {
+                        row.pt(px(p.top))
+                            .pr(px(p.right))
+                            .pb(px(p.bottom))
+                            .pl(px(p.left))
+                    },
                 )
+                .when_some(lists, |row, icon| row.icon(icon))
+                .child(content)
                 .into_any_element();
         };
         // WinUI 3's pointer lights a row beside the current one.
-        let selected = match (self.selected, self.pointed) {
-            (true, false) => WidgetState::SELECTED,
-            (true, true) => WidgetState::SELECTED | WidgetState::HOVER,
-            (false, true) => WidgetState::HOVER,
-            (false, false) => WidgetState::NONE,
-        };
-        let disabled = if self.disabled {
-            WidgetState::DISABLED
+        let state = if self.pointed {
+            state | WidgetState::HOVER
         } else {
-            WidgetState::NONE
+            state
         };
-        let state = selected | disabled;
-        let Ok(frame) = PartFrame::new(&r.combo_box.item(state), "combo_box.item") else {
+        let frame = PartFrame::new(&r.combo_box.item(state), "combo_box.item")
+            .and_then(|frame| Ok(frame.children(row_bar(r, state)?.map(Spot::over))));
+        let Ok(frame) = frame else {
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
+                .when_some(self.icon, |row, icon| row.icon(icon))
                 .child(self.content)
                 .into_any_element();
         };
         let (text, home) = row_label(r, state, self.swatch);
         let font = LabelFont::of(&text, r.typography.line_height_multiplier, home).ok();
-        let colour = crate::text_color_of(&text);
         // The check mark is lettered as the row's text and dims with it.
-        let opacity = item_opacity(r, state, |s| row_text(r, s, self.swatch).0);
-        let check = (self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt)).then(|| {
+        let label_at = |s| row_text(r, s, self.swatch).0;
+        let opacity = item_opacity(r, state, label_at);
+        // A text an opacity dims is dimmed by it alone.
+        let lettered = match opacity {
+            Some(_) => state.difference(WidgetState::DISABLED),
+            None => state,
+        };
+        let colour = crate::text_color_of(&text).unwrap_or_else(|| component_colour(lettered, cx));
+        let line = text_line(r, &label_at(WidgetState::NONE), home);
+        let place = icon::Place {
+            state,
+            dim: row_dim(r, state, self.swatch),
+            label: label_at,
+            opacity,
+            text: colour,
+            line: line.map_or_else(|| window.line_height(), px),
+        };
+        let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
+        let placed = r.combo_box.item_check_place;
+        let [margin, padding] = item_room(r, self.swatch, self.first);
+        let marked = self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt);
+        let check = (marked && placed.is_none()).then(|| {
             at_opacity(div(), opacity)
                 .flex_none()
                 .child(check_mark(Some(r), self.checked))
@@ -2327,32 +2633,47 @@ impl DropRow {
             Some(font) => at_opacity(font.text(), opacity),
             None => at_opacity(div(), opacity),
         };
+        let content = beside(
+            icon,
+            label
+                .min_w_0()
+                .when(self.swatch, |l| l.flex_1())
+                .truncate()
+                .child(self.content),
+            cx,
+        );
+        let content = match placed {
+            Some(place) => {
+                let dim = row_dim(r, state, self.swatch);
+                let mark = (self.checked).then(|| check::mark(r, state, (dim, opacity), label_at));
+                check::row(content, mark, place, padding, cx)
+            }
+            None => content,
+        };
+        let [top, right, bottom, left] = padding.map(px);
         let row = frame
             .w_full()
             .flex()
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
             .items_center()
             .justify_between()
-            .when_some(row_padding(r, self.swatch), |row, p| {
-                row.pt(px(p.top))
-                    .pr(px(p.right))
-                    .pb(px(p.bottom))
-                    .pl(px(p.left))
-            })
-            .when_some(colour, |row, c| row.text_color(c))
-            .child(
-                label
-                    .min_w_0()
-                    .when(self.swatch, |l| l.flex_1())
-                    .truncate()
-                    .child(self.content),
-            )
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
+            .text_color(colour)
+            .child(content)
             .children(check);
         let selector = self.id.to_string();
+        let [above, after, below, before] = margin.map(px);
         div()
             .id(self.id)
             .debug_selector(move || selector.clone())
             .w_full()
+            .pt(above)
+            .pr(after)
+            .pb(below)
+            .pl(before)
             .when_some(self.hover, |row, hover| {
                 row.on_mouse_move(move |event, window, cx| hover(event, window, cx))
             })
@@ -2440,11 +2761,16 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
     if wanted.is_empty() {
         return ranges;
     }
+    // Where the last range ends: a character of two lowercase ones may end
+    // one match and begin the next.
+    let mut past: usize = 0;
     let mut i: usize = 0;
     while let Some(window) = lowered.get(i..i.saturating_add(wanted.len())) {
         if window.iter().map(|(c, _, _)| *c).eq(wanted.iter().copied())
             && let (Some(first), Some(last)) = (window.first(), window.last())
+            && first.1 >= past
         {
+            past = last.2;
             ranges.push(first.1..last.2);
             i = i.saturating_add(wanted.len());
         } else {
@@ -2464,11 +2790,15 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   (K250, K254); the chosen title in `combo_box.label`'s font
 ///   and colour, under the pointer `combo_box.label(HOVER)`'s, or the
 ///   placeholder in `combo_box.placeholder`'s colour (K820), else
-///   `input.placeholder`'s; the arrow `marks.arrow` at
+///   `input.placeholder`'s; the arrow `combo_box.chevron_shape`, else
+///   `marks.arrow`, at
 ///   `combo_box.chevron`'s size and stroke in its colour, under the pointer
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
-///   chevron; the theme's ring while it has the focus; a disabled one's
+///   chevron; behind it, where the theme states its fill or line, the box
+///   `combo_box.arrow_area` at the field's state, in the middle of the
+///   field's height and of what its margin leaves of the column, the arrow
+///   in the box's middle; the theme's ring while it has the focus; a disabled one's
 ///   parts each dimmed once by `combo_box.disabled_opacity` where the theme
 ///   states no other look for them at DISABLED. Where the application gives it no
 ///   width and the theme states `combo_box.text_end_room`, as wide as the
@@ -2485,14 +2815,21 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   below), as wide as the trigger less the list's side margins; the list
 ///   inside it at the part's padding from the line's inner edge (component's
 ///   4 on a side it leaves unstated), at most
-///   `combo_box.max_rows` rows high before it scrolls (component's 20 rem
-///   where unstated), with the theme's scroll bar.
+///   `combo_box.max_rows` rows high and the whole panel at most
+///   `combo_box.list(NONE).max_size[1]` before it scrolls, the lower of the
+///   two (component's 20 rem where both are unstated), with the theme's
+///   scroll bar; a search field stands above the rows and is counted in
+///   neither.
 /// * **Rows:** `combo_box.item` and `combo_box.item_label` where the theme
 ///   states the item (K132: the pointer moves the current row, a single
 ///   choice shows no check), else the list's own [`ListRow`], as
 ///   `combo_box.item`'s contract says, with component's `Select`'s rows'
-///   padding on each side `list.row` leaves unstated; a
-///   chosen row of a multiple choice is marked by `marks.check`.
+///   padding on each side `list.row` leaves unstated; a bar at the selected
+///   row's start where `combo_box.selection_indicator` states its fill; a
+///   chosen row of a multiple choice is marked by `marks.check`. Where the
+///   theme states `combo_box.item_check_place` every chosen row, a single
+///   choice's too, has the mark there, as `combo_box.item_check` states it
+///   in the row's states; not a colour's row whose swatch is stated.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
@@ -2538,6 +2875,7 @@ pub struct DropDown<D: SearchableListDelegate> {
     /// ([`ColorField`]).
     swatch: Option<AnyElement>,
     takes: Option<TakesRow<D>>,
+    icon: Option<RowIconOf<D>>,
     observer: Option<PartBounds>,
 }
 
@@ -2559,6 +2897,7 @@ impl<D: SearchableListDelegate> DropDown<D> {
             id: None,
             swatch: None,
             takes: None,
+            icon: None,
             observer: None,
         }
     }
@@ -2620,6 +2959,17 @@ impl<D: SearchableListDelegate> DropDown<D> {
     #[must_use]
     pub fn highlight_matches(mut self, on: bool) -> Self {
         self.highlight = on;
+        self
+    }
+
+    /// The icon before an item's text in the open list, where `icon` gives
+    /// one: `combo_box.item_icon` at the row's state, for what that leaves
+    /// unstated `list.item_icon` and `list.icon_size`,
+    /// `combo_box.item_icon_text_gap` from the text, its row
+    /// `combo_box.item_icon_room` higher (kde-more.md K993, K1282).
+    #[must_use]
+    pub fn row_icon(mut self, icon: impl Fn(&D::Item) -> Option<ButtonIcon> + 'static) -> Self {
+        self.icon = Some(Rc::new(icon));
         self
     }
 
@@ -2787,6 +3137,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             id,
             swatch,
             takes,
+            icon,
             observer,
         } = self;
         let colours = swatch.is_some();
@@ -2797,7 +3148,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             s.searchable = searchable;
             s.disabled = disabled;
             s.on_change = on_change;
-            if disabled && s.open {
+            if (disabled || super::popup::leaving()) && s.open {
                 s.close(window, cx);
             }
             s.list.update(cx, |list, cx| {
@@ -2806,6 +3157,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 rows.multiple = multiple;
                 rows.highlight = highlight;
                 rows.swatch = colours;
+                rows.icon = icon;
             });
             s.watch(window, cx);
         });
@@ -2947,6 +3299,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     })
                 })
             });
+        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
         let trigger = dressed(
             trigger,
@@ -2956,6 +3309,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 open,
                 disabled,
                 seen,
+                ring,
                 focused,
                 titled: title.is_some(),
                 pictured: colours,
@@ -2976,8 +3330,17 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             }
             _ => bounds,
         };
-        let panel =
-            share.map(|share| panel(&state, &id, theme, search_placeholder, (field, share), cx));
+        let panel = share.map(|share| {
+            panel(
+                &state,
+                &id,
+                theme,
+                search_placeholder,
+                (field, share),
+                (window.rem_size(), window.scale_factor()),
+                cx,
+            )
+        });
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
         let width =
@@ -3072,8 +3435,9 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   the pointer on the column alone; its colour, where unstated,
 ///   `combo_box.chevron`'s, else the
 ///   toolkit's, as a [`DropDown`]'s (K160). `marks.arrow` at its size and stroke, each
-///   `combo_box.chevron`'s where unstated, else component's chevron. A
-///   press on the column opens or closes the list.
+///   `combo_box.chevron`'s where unstated, else component's chevron, on
+///   `combo_box.arrow_area`'s box as a [`DropDown`]'s, hovered with the
+///   arrow. A press on the column opens or closes the list.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
 ///   the row's title and gives the field the focus back.
 /// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
@@ -3098,6 +3462,7 @@ fn wheel_steps<D: SearchableListDelegate>(
 pub struct EditableDropDown<D: SearchableListDelegate> {
     state: Entity<DropDownState<D>>,
     input: Entity<InputState>,
+    icon: Option<RowIconOf<D>>,
     disabled: bool,
     on_change: Option<ChangeHandler<D>>,
     style: StyleRefinement,
@@ -3110,11 +3475,20 @@ impl<D: SearchableListDelegate> EditableDropDown<D> {
         Self {
             state: state.clone(),
             input: input.clone(),
+            icon: None,
             disabled: false,
             on_change: None,
             style: StyleRefinement::default(),
             id: None,
         }
+    }
+
+    /// The icon before an item's text in the open list, as
+    /// [`DropDown::row_icon`]'s; the field shows none.
+    #[must_use]
+    pub fn row_icon(mut self, icon: impl Fn(&D::Item) -> Option<ButtonIcon> + 'static) -> Self {
+        self.icon = Some(Rc::new(icon));
+        self
     }
 
     /// The field's id, which its parts' debug selectors start with (`{id}`,
@@ -3152,6 +3526,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let Self {
             state,
             input,
+            icon,
             disabled,
             on_change,
             style,
@@ -3177,7 +3552,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             if s.focus != handle {
                 s.focus = handle.clone();
             }
-            if disabled && s.open {
+            if (disabled || super::popup::leaving()) && s.open {
                 s.close(window, cx);
             }
             s.list.update(cx, |list, cx| {
@@ -3185,6 +3560,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 let rows = list.delegate_mut();
                 rows.multiple = false;
                 rows.highlight = false;
+                rows.icon = icon;
             });
             s.watch(window, cx);
         });
@@ -3379,7 +3755,8 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             },
             None => bounds,
         };
-        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share), cx));
+        let units = (window.rem_size(), window.scale_factor());
+        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share), units, cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
         // The field's placeholder is the line edit's, which the size hint
@@ -3485,6 +3862,18 @@ fn edit_arrow(
         return column
             .text_color(cx.theme().muted_foreground)
             .child(Icon::new(IconName::ChevronDown));
+    };
+    let column = match arrow_area(r, at, dim) {
+        Ok(Some(area)) => {
+            let free = r.combo_box.arrow_area_width.is_none();
+            let pointer = FramePointer::default();
+            on_area(
+                column.child(pointer_area(&pointer)),
+                area.sharing(&pointer),
+                free,
+            )
+        }
+        _ => column,
     };
     let on_field =
         move |r: &ResolvedTheme, s| dim.on(s, r.colors.window.background, |s| r.input.field(s));
@@ -3813,7 +4202,8 @@ fn keep_custom(
 /// `row_inset` round the box (kde-more.md K213, K315). Its rows are a list's:
 /// `list.highlight` at `highlight_margin` inside the row, under the box, a
 /// ring round it on the current row and, where a key moved that away, on
-/// the pointer's; at most `max_rows` of them show (K213). Unstated, the box
+/// the pointer's, at its start the bar `combo_box.selection_indicator` where
+/// stated; at most `max_rows` of them show (K213). Unstated, the box
 /// fills the label's room and the row's content room, with square corners,
 /// in a [`DropDown`]'s rows.
 ///
@@ -3987,6 +4377,7 @@ pub(super) struct Trigger {
     pub(super) disabled: bool,
     /// [`focus_seen`]'s answer.
     pub(super) seen: Option<bool>,
+    pub(super) ring: super::ring_fade::RingFade,
     pub(super) focused: bool,
     /// Its label is a value, not the placeholder.
     pub(super) titled: bool,
@@ -4054,7 +4445,7 @@ fn themed(
     });
     let disabled = at.contains(WidgetState::DISABLED);
     let dim = Dim::by(r, r.combo_box.disabled_opacity);
-    let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
+    let Ok((mut look, area)) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
     // The arrow turns on any focus, as Breeze's on `State_HasFocus` (K44),
@@ -4105,7 +4496,13 @@ fn themed(
             }
         }
     });
-    let glyph = match &look.arrow {
+    let pointer = FramePointer::default();
+    let area = area.map(|area| area.sharing(&pointer));
+    let frame = match area {
+        Some(_) if !disabled => frame.sharing(&pointer),
+        _ => frame,
+    };
+    let glyph = match look.chevron_shape.as_ref().or(look.arrow.as_ref()) {
         Some((mark, size, stroke)) => {
             Mark::in_text_colour(mark, px(*size), px(*stroke)).into_any_element()
         }
@@ -4135,6 +4532,12 @@ fn themed(
             })
         })
         .when_some(look.column, |a, w| a.w(px(w)).self_stretch())
+        // Centred in the field's whole height, past its padding and line.
+        .when_some(area, |a, area| {
+            let above = px(-(top + bands[0]));
+            let below = px(-(bottom + bands[2]));
+            on_area(a.mt(above).mb(below), area, look.column.is_none())
+        })
         .child(glyph);
     // Leading and trailing: the right is the trailing side, the left right
     // to left (`LayoutDirection::global`).
@@ -4186,7 +4589,7 @@ fn themed(
             RingHomes::COMBO_BOX,
         )
     });
-    let row = match ring {
+    let row = match is.ring.drawn(ring, window, cx) {
         Some(ring) => ring.draw(row, window),
         None => row,
     };
@@ -4242,13 +4645,15 @@ fn fallback(
 }
 
 /// The list of the drop-down over `state`, open or on its way out, placed by
-/// its trigger's bounds and drawn at a share of its opacity.
+/// its trigger's bounds and drawn at a share of its opacity, in a window of
+/// this rem and scale.
 fn panel<D: SearchableListDelegate>(
     state: &Entity<DropDownState<D>>,
     id: &ElementId,
     theme: Option<&ResolvedTheme>,
     search_placeholder: Option<SharedString>,
     (bounds, share): (Bounds<Pixels>, f32),
+    (rem, scale): (Pixels, f32),
     cx: &App,
 ) -> AnyElement {
     let s = state.read(cx);
@@ -4276,14 +4681,16 @@ fn panel<D: SearchableListDelegate>(
                 side(PartStated::MARGIN_BOTTOM, m.bottom),
                 side(PartStated::MARGIN_LEFT, m.left),
             ];
-            let bands = inside(part, home);
-            let padding = crate::padding_of(part).map(|side| side.unwrap_or(LIST_INSET));
-            let inset = [
-                bands[0] + padding[0],
-                bands[1] + padding[1],
-                bands[2] + padding[2],
-                bands[3] + padding[3],
-            ];
+            // The rows stand off the line, the whole device pixel it is drawn
+            // in where it is narrower, but where the theme states less than
+            // none of it (K131).
+            let side = |band: f32, padding: Option<f32>| match padding.unwrap_or(LIST_INSET) {
+                over if over < 0.0 => band + over,
+                padding => (band + padding).max(line_room(band, scale)),
+            };
+            let [bt, br, bb, bl] = inside(part, home);
+            let [pt, pr, pb, pl] = crate::padding_of(part);
+            let inset = [side(bt, pt), side(br, pr), side(bb, pb), side(bl, pl)];
             (margin, inset)
         }
         _ => ([0.0; 4], [LIST_INSET; 4]),
@@ -4297,9 +4704,20 @@ fn panel<D: SearchableListDelegate>(
         Some(colours) => Some(colours.max_rows),
         None => r.combo_box.max_rows.filter(|_| item_stated(r)),
     };
-    let max_h: gpui::Length = match theme.and_then(|r| Some((max_rows(r)?, row_height(r, swatch)?)))
-    {
-        Some((rows, height)) => px(rows.max(1) as f32 * height).into(),
+    let rows = list.read(cx).delegate();
+    let counted = theme.and_then(|r| rows_height(r, rows, max_rows(r)?, rem, cx));
+    // The panel's greatest height holds its padding and its line too.
+    let most = theme.and_then(|r| {
+        let most = length(r.combo_box.list(WidgetState::NONE).max_size[1]?)?;
+        let [above, _, under, _] = inset;
+        Some((f32::from(most) - above - under).max(0.0))
+    });
+    let height = match (counted, most) {
+        (Some(counted), Some(most)) => Some(counted.min(most)),
+        (counted, most) => counted.or(most),
+    };
+    let max_h: gpui::Length = match height {
+        Some(height) => px(height).into(),
         // component's greatest height (searchable_list/state.rs,
         // `menu_max_h`).
         None => gpui::rems(20.).into(),

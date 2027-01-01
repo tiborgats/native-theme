@@ -747,7 +747,10 @@ impl RowSelection {
 
     /// The rows were replaced: nothing is current nor selected, and no row
     /// is made current until a key or the focus coming back (kde-more.md
-    /// K273 (5)).
+    /// K273 (5)). The application calls it where it replaces a
+    /// [`SelectingList`]'s rows by as many others while the query's text
+    /// stays, as by a search's results that come after it was asked: the
+    /// List does not see that.
     pub fn replaced(&mut self) {
         self.rows_moved();
         self.count = None;
@@ -1765,7 +1768,9 @@ impl RenderOnce for SelectRow {
 /// Shift+F10 none (K1221). While a searchable List's query has the focus,
 /// which a press on a row gives it, only Up, Down, Page Up and Page Down are
 /// the rows'; after a press beside the rows, which gives the List itself the
-/// focus, every key is.
+/// focus, every key is. A changed text of the query, or count of rows, starts
+/// the selection over; as many other rows under the same text, a search's
+/// late results, the application tells ([`RowSelection::replaced`]).
 ///
 /// Where the theme states another toolkit's list, the same selection under
 /// its rules. `GtkListBox` (gnome-rows.md GN-89.1 to GN-89.10), a list of one
@@ -1799,13 +1804,13 @@ impl RenderOnce for SelectRow {
 /// `WinUiListView` (windows.md E36 to E44): Up, Down, Home, End and the page
 /// keys move and select, with Control move alone, with Shift where several
 /// rows are selected range from the anchor, with both beside what was
-/// selected, where one is as without Shift (E109); at an end the view alone scrolls and the key goes on; Space and
-/// Enter select the current row, Control with Space turns it over; Ctrl+A
-/// selects every row, and none where all are; a click chooses at its release
-/// and gives the focus then, the right button's the focus alone; the focus
-/// coming by Tab goes to the selected row, where none is to the row that had
-/// it last, else the first (E107), and given by code it stays on the row that
-/// had it last (E125).
+/// selected, where one is as without Shift (E109); at an end the view alone
+/// scrolls and the key goes on; Space and Enter select the current row,
+/// Control with Space turns it over; Ctrl+A selects every row, and none where
+/// all are; a click chooses at its release and gives the focus then, the
+/// right button's the focus alone; the focus coming by Tab goes to the
+/// selected row, where none is to the row that had it last, else the first
+/// (E107), and given by code it stays on the row that had it last (E125).
 ///
 /// Under another theme, `list` as it is, the List selecting as it does.
 pub struct SelectingList<D: ListSelection> {

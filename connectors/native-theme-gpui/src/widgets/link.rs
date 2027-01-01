@@ -240,6 +240,8 @@ impl RenderOnce for Link {
                 RingHomes::LINK,
             )
         });
+        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         // Enter follows a focused link in a dialog where the theme states
         // `button.interaction` (`QAbstractButton`), and in Kirigami's dialog
         // (`dialog.interaction` `KirigamiDialog`, kde-more.md K989).

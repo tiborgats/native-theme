@@ -9,6 +9,8 @@ use native_theme::{ResolvedTheme, ThemeContext};
 
 use super::*;
 
+mod group_box;
+
 /// What the controls of a stage did, by name.
 type Log = Rc<RefCell<Vec<&'static str>>>;
 
@@ -127,6 +129,42 @@ fn alt_and_a_controls_letter_acts_on_it(cx: &mut TestAppContext) {
     key(cx, "alt-r");
     assert!(shown.red.get(), "K618: Alt+R did not check Red");
     assert_eq!(*log.borrow(), vec!["Go"], "a letter clicked Go again");
+}
+
+/// A button in a popover that its click closes is clicked once by Alt and its
+/// letter: pressed again while the popover fades out over its 200 ms, the
+/// letter does nothing. Still offered there, the button would be clicked a
+/// second time.
+#[gpui::test]
+fn a_leaving_popovers_button_takes_no_letter(cx: &mut TestAppContext) {
+    const PANEL: &str = "native-popover-panel";
+    let (log, open) = (Log::default(), Rc::new(Cell::new(true)));
+    let (clicks, is_open) = (log.clone(), open.clone());
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let (clicks, closes) = (clicks.clone(), is_open.clone());
+        Popover::new("p")
+            .open(is_open.get())
+            .trigger_with(|_, _, _| div().w(px(80.)).h(px(30.)).into_any_element())
+            .content(move |_, _, _| {
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, window, _| {
+                        clicks.borrow_mut().push("Go");
+                        closes.set(false);
+                        window.refresh();
+                    })
+            })
+            .into_any_element()
+    });
+    overlay::settle(cx);
+    assert!(overlay::shown(cx, PANEL), "precondition: open");
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Go"], "open, the letter clicks");
+    overlay::later(cx, 50);
+    assert!(overlay::shown(cx, PANEL), "precondition: on its way out");
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Go"], "on its way out, clicked again");
 }
 
 /// Ruling 2 and K595: under a theme that states no mnemonic mode
@@ -851,7 +889,34 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
             cx.simulate_scale_factor_change(scale);
             redraw(cx);
-            let label = bounds(cx, selector);
+            let mut label = bounds(cx, selector);
+            // Where Qt starts the pen of the text a push button or a tab
+            // centres (K325): up to a pixel off the button's label's box,
+            // which gpui puts on a device pixel.
+            let centred = |cx: &mut VisualTestContext, within, text: &TextStyle, shown| {
+                let face = (&text.family, text.weight, text.style);
+                let advance = crate::widgets::bounding::advance(face, text.size_px, shown)
+                    .expect("Noto Sans measures the label");
+                let within = bounds(cx, within);
+                native_theme::fonts::qt_centred_pen_x(
+                    f32::from(within.left()),
+                    f32::from(within.size.width),
+                    advance,
+                )
+            };
+            let pen = match name {
+                "button" => {
+                    let text = kde().button.label(native_theme::ButtonQuery::default());
+                    label = label.dilate(px(1.));
+                    Some(centred(cx, "go", &text, "Go"))
+                }
+                "tab" => {
+                    let text = kde().tab.label(native_theme::WidgetState::NONE);
+                    Some(centred(cx, "alpha", &text, "Alpha"))
+                }
+                _ => None,
+            };
+            let pen = pen.unwrap_or(f32::from(label.left()));
             let (rows, after) = line_rows(cx, label);
             assert!(
                 after.is_empty(),
@@ -862,25 +927,6 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             };
             assert_eq!(a, 1.0, "{scale} {name}: the line not solid");
             assert_eq!(bottom - top, scale, "{scale} {name}: K669: the line's rows");
-            // A tab's text starts where Qt starts the pen of a text it
-            // centres across the tab (K325), its mark the first character.
-            let pen = if name == "tab" {
-                let text = kde().tab.label(native_theme::WidgetState::NONE);
-                let advance = crate::widgets::bounding::advance(
-                    (&text.family, text.weight, text.style),
-                    text.size_px,
-                    "Alpha",
-                )
-                .expect("Noto Sans measures Alpha");
-                let tab = bounds(cx, "alpha");
-                native_theme::fonts::qt_centred_pen_x(
-                    f32::from(tab.left()),
-                    f32::from(tab.size.width),
-                    advance,
-                )
-            } else {
-                f32::from(label.left())
-            };
             let edge = pen.floor() * scale;
             if from_left {
                 assert_eq!(l, edge, "{scale} {name}: K639: from the label's left edge");
@@ -1338,7 +1384,10 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
 /// A control `make` makes, at `scale`, under a text system that kerns `AV`
 /// by `kern`, with Alt held: the line quads painted only then under the
 /// label `label` (as wide again on each side as the kern), their content
-/// masks' right edges, the label's box and the box of `rect`.
+/// masks' right edges, the label's box and the box of `rect`. For the
+/// push button `go` the theme states no `typography.text_metrics`: its label
+/// would start where the system's own face, which the kern is not in, puts
+/// it.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -1355,7 +1404,11 @@ fn control_line(
         None,
         std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
     );
-    let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+    let mut r = kde();
+    if rect == "go" {
+        r.typography.text_metrics = None;
+    }
+    let (cx, _) = stage(&mut app, &r, move |_, _| make());
     cx.simulate_scale_factor_change(scale);
     redraw(cx);
     let text = bounds(cx, label);
@@ -1514,6 +1567,56 @@ fn a_check_boxs_split_label_is_clipped_to_its_rect(base: &mut TestAppContext) {
             assert!(
                 plain_masks.iter().all(|right| *right > end + 1.0),
                 "{scale} {name}: clipped though not drawn wider: {plain_masks:?}"
+            );
+        }
+    }
+}
+
+/// K615, K628, K638: a tab's label drawn in pieces is centred on the width
+/// drawn: under a text system that kerns `AV` by 3 px, which widens `A&V`
+/// by as much while its line shows, the line under the `V` lies half of it
+/// left of where it lies without the kern, and ends where the `V` does.
+/// Kept at its start, as a check box's, it would not move, and would be cut
+/// 3 px short. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_tabs_split_label_is_centred_on_the_width_drawn(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    let tab: fn() -> AnyElement = || {
+        TabBar::new("tabs")
+            .mnemonics()
+            .child(Tab::new("A&V").debug_selector(|| "av".into()))
+            .child(Tab::new("&Beta"))
+            .selected_index(1)
+            .into_any_element()
+    };
+    let column = |rows: &[Band], what: &str| -> [f32; 2] {
+        match rows {
+            [([l, _, r, _], _)] => [*l, *r],
+            _ => panic!("{what}: the line is not one quad: {rows:?}"),
+        }
+    };
+    for scale in [1.0_f32, 2.0] {
+        let names = ("av-label", "av");
+        let (plain, _, [_, tab0]) = control_line(base, scale, 0.0, names, tab);
+        let (kerned, _, [_, tab1]) = control_line(base, scale, KERN, names, tab);
+        assert_eq!(tab0, tab1, "{scale}: the tab is as wide, at its least");
+        let [plain_l, plain_r] = column(&plain, &format!("{scale}: plain"));
+        let [l, r] = column(&kerned, &format!("{scale}: kerned"));
+        for (edge, moved) in [("left", plain_l - l), ("right", plain_r - r)] {
+            // From the whole part of the pen: 1 or 2 logical pixels.
+            let moved = moved / scale;
+            assert!(
+                (moved - KERN / 2.0).abs() <= 0.5,
+                "{scale}: the line's {edge} moved {moved} left"
             );
         }
     }

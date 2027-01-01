@@ -43,7 +43,7 @@ type Draw = fn(bool, &mut Window, &mut App) -> AnyElement;
 
 /// How a part is painted, and so where its colour is read.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
+pub(super) enum Kind {
     /// A quad's fill or line.
     Quad,
     /// A glyph, a mark or an icon.
@@ -1120,7 +1120,12 @@ fn painted(cx: &mut VisualTestContext) -> Vec<(Kind, Hsla)> {
 }
 
 /// What `case` paints under `theme`, disabled where `off`.
-fn drawn(cx: &TestAppContext, theme: &ResolvedTheme, draw: Draw, off: bool) -> Vec<(Kind, Hsla)> {
+pub(super) fn drawn(
+    cx: &TestAppContext,
+    theme: &ResolvedTheme,
+    draw: impl Fn(bool, &mut Window, &mut App) -> AnyElement + 'static,
+    off: bool,
+) -> Vec<(Kind, Hsla)> {
     let mut app = lettered(cx);
     app.update(|cx| cx.set_reduce_motion(true));
     let cx = window_with_preset_resolved(
@@ -1148,7 +1153,7 @@ fn drawn(cx: &TestAppContext, theme: &ResolvedTheme, draw: Draw, off: bool) -> V
 }
 
 /// `a` and `b` are one colour to a step of 8 bits.
-fn same(a: Hsla, b: Hsla) -> bool {
+pub(super) fn same(a: Hsla, b: Hsla) -> bool {
     let (a, b) = (a.to_rgb(), b.to_rgb());
     [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
         .iter()

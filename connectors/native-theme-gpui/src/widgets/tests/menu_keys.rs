@@ -380,8 +380,10 @@ fn windowss_item_runs_at_the_keys_release(base: &mut TestAppContext) {
         activate_key(cx, "up");
         for (shortcut, bound) in [("secondary-s", false), ("secondary-d", true)] {
             if bound {
-                let binding = gpui::KeyBinding::new(shortcut, Saves, None);
                 cx.update(|_, cx| {
+                    let saves = Box::new(Saves);
+                    let binding =
+                        gpui::KeyBinding::load(shortcut, saves, None, false, None, cx).unwrap();
                     cx.bind_keys([binding]);
                     cx.on_action(|_: &Saves, _| {});
                 });

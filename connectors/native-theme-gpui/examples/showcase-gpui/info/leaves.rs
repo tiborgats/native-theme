@@ -710,17 +710,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.checkboxes.disabled.mark",
         &["checkbox.label(DISABLED|CHECKED).color"],
-        "not drawn: a disabled checked box's mark is checkbox.checkmark(DISABLED|CHECKED).color where a rule states it for DISABLED, else the checked mark faded by DISABLED_INDICATOR_ALPHA, never the label's colour (native-theme-gpui widgets/checkbox.rs, checked_disabled_mark)",
+        "not drawn: a disabled checked box's mark is checkbox.checkmark(DISABLED|CHECKED).color where a rule states it for DISABLED, else the checked mark dimmed once, never the label's colour (native-theme-gpui widgets/checkbox.rs, checked_disabled_mark)",
     ),
     (
         "basic.checkboxes.disabled",
         &["checkbox.label(DISABLED|CHECKED).color"],
-        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by 0.8.0 spec §2's two queries; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
+        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by 0.8.0 spec §2's two queries; else the enabled label dimmed once (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
     ),
     (
         "",
         &["checkbox.label(DISABLED).color"],
-        "gpui: checkbox.label(DISABLED).color (radio.label(DISABLED)), a disabled control's label where a rule states it for DISABLED; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of)",
+        "gpui: checkbox.label(DISABLED).color (radio.label(DISABLED)), a disabled control's label where a rule states it for DISABLED; else the enabled label dimmed once (CheckboxLook::of)",
     ),
     (
         "",
@@ -2143,7 +2143,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["scrollbar.overlay_mode"],
-        "gpui: Theme::scrollbar_mode, always shown where false (lib.rs, apply)",
+        "gpui: Theme::scrollbar_mode, always shown where false; where true the bar hides, and scrollbar.reveal says what shows it, timings.scrollbar_auto_hide_ms for how long (lib.rs, apply; widgets/scroll_bar/reveal.rs, Reveal)",
     ),
     (
         "",
@@ -2452,12 +2452,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["spinner.min_diameter"],
-        "gpui: spinner.min_diameter, the floor under the indicator's size, at every Size (SpinnerLook::of_size)",
+        "gpui: spinner.min_diameter, the floor under the indicator's size, at every Size, as spinner.max_diameter is the most of it where stated (SpinnerLook::of_size)",
     ),
     (
         "",
         &["spinner.stroke_width"],
-        "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator (SpinnerLook::of_size)",
+        "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator, grown with the arc where the theme states spinner.stroke_scales (SpinnerLook::of_size)",
     ),
     (
         "",
@@ -2560,7 +2560,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["switch.label(DISABLED|CHECKED).color"],
-        "gpui: switch.label(DISABLED|CHECKED).color, a disabled switch's label when on (SwitchLabelHome::DisabledChecked), where a rule for DISABLED states the colour, asked with DISABLED alone; else gpui-component's own muted_foreground, colors.window.foreground_muted (SwitchLook::of)",
+        "gpui: switch.label(DISABLED|CHECKED).color, a disabled switch's label when on (SwitchLabelHome::DisabledChecked), where a rule for DISABLED states the colour, asked with DISABLED alone; else the enabled label dimmed once (SwitchLook::of)",
     ),
     (
         "",
@@ -2570,7 +2570,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["switch.track(DISABLED|CHECKED).fill"],
-        "gpui: switch.track(DISABLED|CHECKED).fill, a disabled switch's track when on, where a rule states it for DISABLED; else gpui-component's own, the enabled track at half alpha (SwitchLook::of)",
+        "gpui: switch.track(DISABLED|CHECKED).fill, a disabled switch's track when on, where a rule states it for DISABLED; else the enabled track dimmed once (SwitchLook::of)",
     ),
     (
         "",
@@ -2845,22 +2845,22 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["text_area.field(NONE).padding.top"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own padding, 0 down",
     ),
     (
         "",
         &["text_area.field(NONE).padding.right"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own 4; a side below it is laid nearer the frame (native_theme_gpui::widgets::TextField::area)",
     ),
     (
         "",
         &["text_area.field(NONE).padding.bottom"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own padding, 0 down",
     ),
     (
         "",
         &["text_area.field(NONE).padding.left"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own 4; a side below it is laid nearer the frame (native_theme_gpui::widgets::TextField::area)",
     ),
     (
         "",

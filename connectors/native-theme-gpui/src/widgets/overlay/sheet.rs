@@ -384,6 +384,7 @@ impl SheetLayer {
                     &open.body,
                     padded(div(), sides.map(|v| px(*v))).children(sheet.body),
                 )
+                .on_panel(crate::fill_color(&part))
                 .size_full(),
             ),
         );

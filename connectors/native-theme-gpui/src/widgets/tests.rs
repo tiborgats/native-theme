@@ -24,18 +24,28 @@ use super::*;
 mod scene_read;
 use scene_read::{part_quads, scene_quads};
 
+mod area_edge;
+mod busy;
 mod button;
 mod caret;
+mod cast;
+mod cell_place;
 mod code_editor;
 mod container_ring;
+mod dialog_motion;
 mod diff_rem;
 mod drop_down;
+mod drop_rows;
+mod edge_fade;
 mod expander;
 mod fades;
 mod fill_ends;
 mod gnome_buttons;
+mod gradients;
+mod icon_alpha;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
+mod inactive_bar;
 mod input_token;
 mod interaction;
 mod item_rows;
@@ -46,37 +56,57 @@ mod list_keys;
 mod lists;
 mod lists_select;
 mod long_press;
+mod marks;
 mod mask_pixels;
 mod menu;
 mod menu_keys;
 mod menu_layers;
+#[cfg(feature = "gpui-fast")]
+mod message_place;
 mod mnemonic_line;
 mod mnemonics;
 mod number_field;
+mod off_place;
 mod overlay;
 mod pagination;
+mod painted_groove;
 
 mod date_field;
 mod dimmed;
 mod disabled;
 mod disabled_icons;
+mod disabled_looks;
 mod part_frame;
+mod part_shadows;
+mod popover_leaves;
+mod popover_sides;
+mod popovers;
 mod progress;
 mod radio_ring;
 mod ring_corners;
+mod ring_fade;
 mod ring_timeout;
 mod root_text;
 mod rounding;
+mod scroll_bar_width;
 mod scroll_bars;
+#[cfg(feature = "gpui-fast")]
+mod scroll_layers;
+mod scroll_reveal;
 mod second_homes;
 mod segmented;
 mod sidebar_keys;
+mod sidebar_width;
 mod silent;
 mod sliders;
 mod splitter;
+mod spots;
+mod stated_states;
 mod status;
+mod step_row;
 mod tab_corners;
 mod tab_drag;
+mod tab_flares;
 mod tab_indicator;
 mod tab_keys;
 mod tab_line;
@@ -85,8 +115,14 @@ mod tab_underline;
 mod tables;
 mod tables_mirror;
 mod tables_select;
+mod text_field_press;
 mod text_fields;
+#[cfg(feature = "gpui-fast")]
+mod text_fields_off;
+mod thin_lines;
+mod title_place;
 mod toggles;
+mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
 mod view_frames;
@@ -176,13 +212,11 @@ fn faded_by(disabled: bool, opacity: Option<f32>) -> f32 {
 /// Every colour and length a check box paints is read at its home in
 /// `checkbox` ([`CheckboxLook::radio`] names them): at rest, checked,
 /// and checked and disabled, where a fill, a stroke, a mark or a label a
-/// rule states for `DISABLED` replaces gpui-component's own treatment (the
-/// enabled indicator at `DISABLED_INDICATOR_ALPHA`, the window's muted
-/// text), and the control fades by `checkbox.disabled_opacity`
+/// rule states for `DISABLED` replaces gpui-component's own treatment
+/// (`KitDisabled`), and the control fades by `checkbox.disabled_opacity`
 /// (docs/platform-facts.md §2.1.6).
 #[test]
 fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
-    use super::checkbox::DISABLED_INDICATOR_ALPHA;
     use crate::{
         fill, hsla, radius, state_fill_of, state_stroke_color, stroke_color, stroke_width,
         text_color,
@@ -296,6 +330,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
         );
 
         let disabled = CheckboxLook::of(&r, true, true)?;
+        let kit = super::KitDisabled::of(&r, k.disabled_opacity);
         let ruled = |bit| ruled_for(indicator, WidgetState::DISABLED, WidgetState::CHECKED, bit);
         assert_eq!(
             disabled.fill,
@@ -305,7 +340,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
                     "checkbox.indicator(DISABLED|CHECKED).fill",
                 )?
             } else {
-                checked.fill.opacity(DISABLED_INDICATOR_ALPHA)
+                kit.part(checked.fill)
             },
             "{preset:?}"
         );
@@ -317,7 +352,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
                     "checkbox.indicator(DISABLED|CHECKED).stroke.color",
                 )?
             } else {
-                checked.border.opacity(DISABLED_INDICATOR_ALPHA)
+                kit.line(checked.fill, checked.border)
             },
             "{preset:?}"
         );
@@ -331,7 +366,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
             {
                 hsla(disabled_mark.color)
             } else {
-                checked.mark.opacity(DISABLED_INDICATOR_ALPHA)
+                kit.on_fill(checked.fill, checked.mark)
             },
             "{preset:?}"
         );
@@ -344,10 +379,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
             {
                 text_color(&disabled_label, "checkbox.label(DISABLED|CHECKED).color")?
             } else {
-                hsla(crate::stated(
-                    r.colors.window.foreground_muted,
-                    "colors.window.foreground_muted",
-                )?)
+                kit.part(checked.label)
             },
             "{preset:?}"
         );
@@ -506,24 +538,18 @@ fn switch_label_at(
         H::WindowForeground => {
             stated(r.colors.window.foreground, "colors.window.foreground").map(hsla)
         }
-        H::WindowForegroundMuted => stated(
-            r.colors.window.foreground_muted,
-            "colors.window.foreground_muted",
-        )
-        .map(hsla),
     }
 }
 
 /// Every colour and length a switch paints is read at its home in `switch`:
 /// the track's size and corners at rest, the track and the thumb at the
 /// switch's state, the hover where a rule states it, else the track at
-/// rest; disabled, the track a rule states for `DISABLED`, else the enabled
-/// one at `DISABLED_TRACK_ALPHA`, no hover, and the fade of
-/// `switch.disabled_opacity`; the thumb centred on the track, flush with
-/// its ends where it overhangs it.
+/// rest; disabled, the track a rule states for `DISABLED`, else
+/// gpui-component's own treatment of the enabled one (`KitDisabled`), no
+/// hover, and the fade of `switch.disabled_opacity`; the thumb centred on the
+/// track, flush with its ends where it overhangs it.
 #[test]
 fn a_switch_paints_switch_theme() -> crate::Mapped<()> {
-    use super::switch::DISABLED_TRACK_ALPHA;
     use crate::{fill, radius, state_fill_of};
     use native_theme::{PartStated, StyleQuery};
     for (preset, ctx) in presets() {
@@ -643,29 +669,39 @@ fn a_switch_paints_switch_theme() -> crate::Mapped<()> {
             };
             let state = shown | WidgetState::DISABLED;
             let disabled = SwitchLook::of(&r, checked, true)?;
+            let kit = super::KitDisabled::of(&r, s.disabled_opacity);
+            let ruled = |part: &dyn Fn(StyleQuery) -> native_theme::PartStyle| {
+                ruled_for(part, WidgetState::DISABLED, shown, PartStated::FILL)
+            };
+            let track_ruled = ruled(&|q| s.track(q));
             assert_eq!(
                 disabled.track,
-                if ruled_for(
-                    |q| s.track(q),
-                    WidgetState::DISABLED,
-                    shown,
-                    PartStated::FILL
-                ) {
+                if track_ruled {
                     fill(&s.track(state), "switch.track(DISABLED).fill")?
                 } else {
-                    enabled.track.opacity(DISABLED_TRACK_ALPHA)
+                    kit.part(enabled.track)
                 },
                 "{preset:?} checked {checked}"
             );
+            let thumb = fill(&s.thumb(state), "switch.thumb(DISABLED).fill")?;
             assert_eq!(
                 disabled.thumb_color,
-                fill(&s.thumb(state), "switch.thumb(DISABLED).fill")?,
+                if track_ruled || ruled(&|q| s.thumb(q)) {
+                    thumb
+                } else {
+                    kit.on_fill(enabled.track, thumb)
+                },
                 "{preset:?} checked {checked}"
             );
             assert_eq!(disabled.hover_track, None, "{preset:?} checked {checked}");
+            let stated = label(checked, true)?;
             assert_eq!(
                 disabled.label,
-                label(checked, true)?,
+                if SwitchLook::label_home(&r, checked, true)?.is_disabled() {
+                    stated
+                } else {
+                    kit.part(stated)
+                },
                 "{preset:?} checked {checked}"
             );
             assert_eq!(
@@ -1777,14 +1813,19 @@ fn selected_tab_carries_the_stated_indicator(
 /// `tab.active_outward_corner_radius` set on it to `radius` and `edit`
 /// applied: the preset states 4 (G3 T15), and the tests set the radius on
 /// the resolved theme, whose fields are public, to try it unstated and at
-/// other values too.
+/// other values too. Its selected tab is drawn on its place, whatever margin
+/// the preset states (`off_place` tries one).
 fn windows_11(
     radius: Option<f32>,
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> native_theme::ResolvedTheme {
-    use native_theme::{Preset, ThemeContext};
+    use native_theme::{Edges, PartPatch, Preset, TabRule, ThemeContext, ThemePatch};
     let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     r.tab.active_outward_corner_radius = radius;
+    let in_place = PartPatch::new().margin(Edges::ZERO);
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().states(WidgetState::SELECTED).tab(in_place)),
+    );
     edit(&mut r);
     r
 }
@@ -3074,12 +3115,13 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
     );
 }
 
-/// M6-26: the press focuses the half-hidden tab, and the focus moving to it
-/// scrolls the strip before the caller's handler runs: the handler sees the
-/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`]
-/// reveals it, and a reveal it asks for itself still replaces the bar's.
+/// M6-26: under kde-breeze's `tab.interaction` `QTabBar` the caller's
+/// handler runs at the press, before the focus the press gives the
+/// half-hidden tab scrolls the strip: the handler sees the strip where it
+/// was, and a reveal it asks for itself replaces the one
+/// [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`] sees.
 #[gpui::test]
-fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
+fn a_reveal_the_handler_asks_for_at_the_press_replaces_the_bars(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
     let seen = Rc::new(Cell::new(None));
     let (h, s) = (handle.clone(), seen.clone());
@@ -3105,8 +3147,8 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(
         seen.get(),
-        Some(bar.right() - tab.right()),
-        "the handler saw the tab revealed"
+        Some(px(0.)),
+        "the handler ran before the strip moved"
     );
     assert_eq!(handle.offset().x, px(0.), "the handler's reveal won");
 }
@@ -3182,6 +3224,18 @@ fn centre(b: Bounds<Pixels>) -> gpui::Point<Pixels> {
 
 fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// Gives the window its next frame; how many callbacks waited for it, the
+/// shadow meshes' own (`frame::paint_outer_shadows`), which asks for no
+/// frame, not counted.
+fn next_frame(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, cx| {
+        let meshes = crate::widgets::frame::frame_watched(window);
+        window
+            .simulate_next_frame(cx)
+            .saturating_sub(usize::from(meshes))
+    })
 }
 
 /// The frame drawn again with every element painted anew. GPUI Fast draws
@@ -3858,9 +3912,8 @@ fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
     assert_eq!((value.get(), calls.get()), (true, 1));
-    cx.update(|window, cx| assert!(window.focused(cx).is_none(), "a press moves no focus"));
+    cx.update(|window, cx| assert!(window.focused(cx).is_some(), "a press focuses it (K205)"));
     redraw(cx);
-    focus_next(cx);
     activate_key(cx, "enter");
     assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
@@ -8839,8 +8892,8 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 
 /// A disabled checked box's mark is read at its own home where a rule states
 /// it for `DISABLED` (material-3: surface, `_md-comp-checkbox.scss:50`;
-/// kde-breeze: the Disabled View text; macos-tahoe: the measured mark), not in
-/// the label's disabled colour, and a radio button's dot likewise; a theme
+/// kde-breeze: the Disabled View text; macos-tahoe and macos-golden-gate: the
+/// measured mark), not in the label's disabled colour, and a radio button's dot likewise; a theme
 /// that states none (macos-monterey dark, whose mark was not read) gets
 /// gpui-component's own disabled mark, the checked mark at half its opacity
 /// (0.8.0 spec §10, rule 0).
@@ -8849,7 +8902,12 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{IconStated, Preset, Theme as NtTheme, ThemeContext, WidgetState};
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        for preset in [Preset::Material3, Preset::KdeBreeze, Preset::MacosTahoe] {
+        for preset in [
+            Preset::Material3,
+            Preset::KdeBreeze,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             let r = NtTheme::preset(preset).resolve(&ctx);
             let stated = crate::hsla(r.checkbox.checkmark(disabled).color);
             let look = CheckboxLook::of(&r, true, true)?;
@@ -8869,7 +8927,8 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     );
     let enabled = CheckboxLook::of(&mac, true, false)?;
     let look = CheckboxLook::of(&mac, true, true)?;
-    assert_eq!(look.mark, enabled.mark.opacity(0.5));
+    let kit = super::KitDisabled::of(&mac, mac.checkbox.disabled_opacity);
+    assert_eq!(look.mark, kit.on_fill(enabled.fill, enabled.mark));
     assert_ne!(look.mark, enabled.mark);
     Ok(())
 }
@@ -8925,8 +8984,8 @@ fn a_checked_disabled_mark_is_read_only_where_stated() {
 /// A disabled check box and radio, checked or not, are edged in the stroke a
 /// rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the control's
 /// checked state, and where no rule does in gpui-component's own disabled
-/// border, the enabled one at half alpha (0.8.0 spec §10, rule 0; gpui-component
-/// 0.10.0 checkbox.rs:286-290, radio.rs:201-202): every preset, kde-breeze
+/// border (`KitDisabled`), or as enabled where the theme's opacity dims the
+/// control (0.8.0 spec §10, rule 0): every preset, kde-breeze
 /// stating Breeze's disabled frame checked or not (kde.md B14, 0.8.0 spec §2's
 /// two queries), and kde-breeze patched to
 /// state one for each control, a sentinel colour at the rest stroke's width,
@@ -8979,15 +9038,22 @@ fn a_disabled_indicator_takes_the_stroke_stated_for_the_disabled_state() -> crat
                     "indicator(DISABLED).stroke.color",
                 )?
             } else {
-                // Counted where halving shows: adwaita's checked box has no
-                // edge to halve.
+                let own_opacity = if radio {
+                    r.radio.disabled_opacity
+                } else {
+                    r.checkbox.disabled_opacity
+                };
+                let kit = super::KitDisabled::of(&r, own_opacity);
+                let expected = if checked {
+                    kit.line(look(&r, radio, true, false)?.fill, enabled)
+                } else {
+                    kit.part(enabled)
+                };
+                // Counted where there is an edge to draw.
                 if enabled.a > 0. {
                     own += 1;
                 }
-                gpui::Hsla {
-                    a: enabled.a * 0.5,
-                    ..enabled
-                }
+                expected
             };
             assert_eq!(
                 look(&r, radio, checked, true)?.border,
@@ -9071,10 +9137,9 @@ fn disabled_look_unstated(r: &mut native_theme::ResolvedTheme) {
 /// A disabled check box and radio, checked or not, are filled with the fill
 /// a rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the
 /// control's checked state, and where no rule does with gpui-component's
-/// own disabled fill (0.8.0 spec §10, rule 0): a checked box's and a radio's,
-/// checked or not, the enabled fill at half alpha, an unchecked box's its
-/// enabled fill (gpui-component 0.10.0 checkbox.rs:286-290, :359-362;
-/// radio.rs:193-200). Adwaita, its disabled fill unstated
+/// own disabled fill (0.8.0 spec §10, rule 0), the enabled fill at half
+/// alpha, or the enabled one where the theme's opacity dims the control, so
+/// that it is dimmed once. Adwaita, its disabled fill unstated
 /// ([`disabled_look_unstated`]); patched to state a sentinel fill for each
 /// control's `DISABLED`, that fill.
 #[test]
@@ -9107,18 +9172,21 @@ fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate:
     );
     for (radio, checked) in [(false, false), (false, true), (true, false), (true, true)] {
         let enabled = look(&r, radio, checked, false)?.fill;
-        let expected = if radio || checked {
+        assert_eq!(
+            look(&r, radio, checked, true)?.fill,
+            enabled,
+            "unpatched, dimmed by the theme's opacity, radio {radio}, checked {checked}"
+        );
+        let mut without = r.clone();
+        without.checkbox.disabled_opacity = None;
+        without.radio.disabled_opacity = None;
+        assert_eq!(
+            look(&without, radio, checked, true)?.fill,
             gpui::Hsla {
                 a: enabled.a * 0.5,
                 ..enabled
-            }
-        } else {
-            enabled
-        };
-        assert_eq!(
-            look(&r, radio, checked, true)?.fill,
-            expected,
-            "unpatched, radio {radio}, checked {checked}"
+            },
+            "no opacity stated, radio {radio}, checked {checked}"
         );
         assert!(enabled.a > 0., "radio {radio}, checked {checked}");
     }
@@ -9154,19 +9222,16 @@ fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate:
 /// Where a 0.8.0 preset states no rule for a state of a property
 /// gpui-component's own control changes in that state, the theme-drawn
 /// control draws gpui-component's own treatment of it (0.8.0 spec §10, rule 0): a
-/// disabled check box's and radio's label in `muted_foreground`
-/// (`colors.window.foreground_muted`), their disabled mark the enabled one at
-/// half its alpha, a disabled switch's track the enabled one at half its
-/// alpha, and a hovered tab's label the selected tab's
-/// (`tab_active_foreground`). At least one case on the seven presets differs
-/// from the value at rest, which the looks drew before.
+/// disabled check box's and radio's label and mark and a disabled switch's
+/// track the enabled ones at half strength (`KitDisabled`), or as they are
+/// where the theme's opacity dims the control, and a hovered tab's label the
+/// selected tab's (`tab_active_foreground`). At least one case on the seven
+/// presets differs from the value at rest.
 #[test]
 fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> {
     use native_theme::{
         PartStated, Preset, TextStated, Theme as NtTheme, ThemeContext, WidgetState,
     };
-    let half = |c: gpui::Hsla| c.opacity(super::checkbox::DISABLED_INDICATOR_ALPHA);
-    let half_track = |c: gpui::Hsla| c.opacity(super::switch::DISABLED_TRACK_ALPHA);
     let (mut checked_cases, mut differing) = (0, 0);
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -9183,19 +9248,26 @@ fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> 
                 let (Ok(enabled), Ok(off)) = (look(true, false), look(true, true)) else {
                     continue;
                 };
-                let label = if radio {
-                    r.radio.label(WidgetState::DISABLED)
+                let (label, own_opacity) = if radio {
+                    (
+                        r.radio.label(WidgetState::DISABLED),
+                        r.radio.disabled_opacity,
+                    )
                 } else {
-                    r.checkbox.label(WidgetState::DISABLED)
+                    (
+                        r.checkbox.label(WidgetState::DISABLED),
+                        r.checkbox.disabled_opacity,
+                    )
                 };
+                let kit = super::KitDisabled::of(&r, own_opacity);
                 if !label.from_state.contains(TextStated::COLOR) {
-                    let muted = crate::hsla(crate::stated(
-                        r.colors.window.foreground_muted,
-                        "colors.window.foreground_muted",
-                    )?);
-                    assert_eq!(off.label, muted, "{name} radio {radio}: disabled label");
+                    assert_eq!(
+                        off.label,
+                        kit.part(enabled.label),
+                        "{name} radio {radio}: disabled label"
+                    );
                     checked_cases += 1;
-                    differing += usize::from(enabled.label != muted);
+                    differing += usize::from(off.label != enabled.label);
                 }
                 let mark_ruled = if radio {
                     r.radio
@@ -9209,9 +9281,13 @@ fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> 
                         .contains(native_theme::IconStated::COLOR)
                 };
                 if !mark_ruled {
-                    assert_eq!(off.mark, half(enabled.mark), "{name} radio {radio}: mark");
+                    assert_eq!(
+                        off.mark,
+                        kit.on_fill(enabled.fill, enabled.mark),
+                        "{name} radio {radio}: mark"
+                    );
                     checked_cases += 1;
-                    differing += usize::from(enabled.mark.a > 0.);
+                    differing += usize::from(off.mark != enabled.mark);
                 }
             }
             if !r
@@ -9229,11 +9305,11 @@ fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> 
                     };
                     assert_eq!(
                         off.track,
-                        half_track(enabled.track),
+                        super::KitDisabled::of(&r, r.switch.disabled_opacity).part(enabled.track),
                         "{name} {checked}: track"
                     );
                     checked_cases += 1;
-                    differing += usize::from(enabled.track.a > 0.);
+                    differing += usize::from(off.track != enabled.track);
                 }
             }
             if !r
@@ -9296,7 +9372,8 @@ fn a_stated_state_is_drawn_over_gpui_components_own_treatment() -> crate::Mapped
 /// then states no rule for a disabled indicator's fill or stroke or a
 /// disabled mark, patched to state a fill, a
 /// stroke and a mark colour for `INDETERMINATE`: the mixed box draws those,
-/// a checked one does not, and disabled it draws them at half alpha; patched
+/// a checked one does not, and disabled it draws them as they are, for the
+/// theme's opacity to dim, and without that opacity at half strength; patched
 /// further to state others for `DISABLED`, disabled it draws those, read at
 /// `DISABLED|INDETERMINATE`.
 #[test]
@@ -9364,11 +9441,23 @@ fn a_mixed_box_draws_the_look_stated_for_the_indeterminate_state() -> crate::Map
     for (part, colour) in checked.iter().zip([fill, stroke, mark]) {
         assert_ne!(*part, colour, "patched, the checked box");
     }
-    let half = |c: gpui::Hsla| c.opacity(super::checkbox::DISABLED_INDICATOR_ALPHA);
+    // libadwaita's opacity dims the whole control, so its parts are as enabled.
+    assert!(r.checkbox.disabled_opacity.is_some_and(|o| o < 1.));
     assert_eq!(
         drawn(&CheckboxLook::mixed(&r, true)?),
-        [half(fill), half(stroke), half(mark)],
-        "patched, disabled"
+        [fill, stroke, mark],
+        "patched, disabled, dimmed by the theme's opacity"
+    );
+    r.checkbox.disabled_opacity = None;
+    let kit = super::KitDisabled::of(&r, None);
+    assert_eq!(
+        drawn(&CheckboxLook::mixed(&r, true)?),
+        [
+            fill.opacity(0.5),
+            kit.on_fill(fill, stroke),
+            kit.on_fill(fill, mark)
+        ],
+        "patched, disabled, no opacity stated"
     );
     let disabled = [
         Color::from_srgb8(0x45, 0x67, 0x89, 0xff),
@@ -9511,17 +9600,18 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
     use native_theme::{IconStated, PartStated, TextStated, WidgetState as S};
     const MIXED: S = S::INDETERMINATE;
     fn dimmed(_: &R, c: gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>> {
-        Ok(Some(c.opacity(super::checkbox::DISABLED_INDICATOR_ALPHA)))
+        Ok(Some(c.opacity(super::KIT_DISABLED)))
+    }
+    fn on_check(r: &R, c: gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>> {
+        let fill = CheckboxLook::of(r, true, false)?.fill;
+        Ok(Some(super::KitDisabled::of(r, None).on_fill(fill, c)))
+    }
+    fn on_radio(r: &R, c: gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>> {
+        let fill = CheckboxLook::radio(r, true, false)?.fill;
+        Ok(Some(super::KitDisabled::of(r, None).on_fill(fill, c)))
     }
     fn none(_: &R, _: gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>> {
         Ok(None)
-    }
-    fn muted(r: &R, _: gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>> {
-        crate::stated(
-            r.colors.window.foreground_muted,
-            "colors.window.foreground_muted",
-        )
-        .map(|c| Some(crate::hsla(c)))
     }
     vec![
         TwoFlagSite {
@@ -9592,7 +9682,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(PartStated::STROKE)
             },
             drawn: |r| Ok(Some(CheckboxLook::of(r, true, true)?.border)),
-            own: dimmed,
+            own: on_check,
         },
         TwoFlagSite {
             clear: "radio.indicator(NONE).stroke.color",
@@ -9606,7 +9696,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(PartStated::STROKE)
             },
             drawn: |r| Ok(Some(CheckboxLook::radio(r, true, true)?.border)),
-            own: dimmed,
+            own: on_radio,
         },
         TwoFlagSite {
             clear: "checkbox.checkmark(NONE).color",
@@ -9620,7 +9710,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(IconStated::COLOR)
             },
             drawn: |r| Ok(Some(CheckboxLook::of(r, true, true)?.mark)),
-            own: dimmed,
+            own: on_check,
         },
         TwoFlagSite {
             clear: "radio.dot(NONE).fill",
@@ -9634,7 +9724,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(PartStated::FILL)
             },
             drawn: |r| Ok(Some(CheckboxLook::radio(r, true, true)?.mark)),
-            own: dimmed,
+            own: on_radio,
         },
         TwoFlagSite {
             clear: "checkbox.label(NONE).color",
@@ -9648,7 +9738,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(TextStated::COLOR)
             },
             drawn: |r| Ok(Some(CheckboxLook::of(r, true, true)?.label)),
-            own: muted,
+            own: dimmed,
         },
         TwoFlagSite {
             clear: "radio.label(NONE).color",
@@ -9662,7 +9752,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(TextStated::COLOR)
             },
             drawn: |r| Ok(Some(CheckboxLook::radio(r, true, true)?.label)),
-            own: muted,
+            own: dimmed,
         },
         // The mixed box: `INDETERMINATE` kept as `CHECKED` where no rule states it, and
         // `DISABLED` and `HOVER` with it.
@@ -9720,7 +9810,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(PartStated::STROKE)
             },
             drawn: |r| Ok(Some(CheckboxLook::mixed(r, true)?.border)),
-            own: dimmed,
+            own: on_check,
         },
         TwoFlagSite {
             clear: "checkbox.indicator(NONE).fill",
@@ -9790,7 +9880,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(IconStated::COLOR)
             },
             drawn: |r| Ok(Some(CheckboxLook::mixed(r, true)?.mark)),
-            own: dimmed,
+            own: on_check,
         },
         TwoFlagSite {
             clear: "switch.track(NONE).fill",
@@ -9821,7 +9911,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(PartStated::FILL)
             },
             drawn: |r| Ok(Some(SwitchLook::of(r, true, true)?.track)),
-            own: |_, c| Ok(Some(c.opacity(super::switch::DISABLED_TRACK_ALPHA))),
+            own: dimmed,
         },
         TwoFlagSite {
             clear: "switch.label(NONE).color",
@@ -9835,7 +9925,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
                     .contains(TextStated::COLOR)
             },
             drawn: |r| Ok(Some(SwitchLook::of(r, true, true)?.label)),
-            own: muted,
+            own: dimmed,
         },
     ]
 }

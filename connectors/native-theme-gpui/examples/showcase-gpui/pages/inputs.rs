@@ -6,7 +6,7 @@ use gpui::{
 use gpui_component::{IconName, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, InputField, InputGroupStates, WaveformKind, inputs_kit};
+use crate::demo::{self, InputField, InputGroupStates, WaveformKind, inputs_kit, questionnaire};
 use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
@@ -285,6 +285,17 @@ impl Showcase {
                         px(120.0),
                     )),
             )
+            .child(
+                demo::disabled_slider(
+                    ui,
+                    cx,
+                    "inputs-slider-disabled",
+                    "Disabled sample value",
+                    &self.disabled_slider_state,
+                    px(360.0),
+                )
+                .self_start(),
+            )
             .child(demo::heading(
                 ui,
                 cx,
@@ -520,6 +531,13 @@ impl Showcase {
             .child(demo::heading(ui, cx, "inputs-heading-calendar", "Calendar"))
             .child(demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start())
             .children(self.kit_samples(ui, cx))
+            .child(demo::heading(
+                ui,
+                cx,
+                "inputs-heading-questionnaire",
+                "Questionnaire: one question at a time",
+            ))
+            .child(questionnaire::questionnaire(ui, cx, &self.questionnaire).self_start())
     }
 
     /// The Select and the Combobox whose rows are each as tall as their

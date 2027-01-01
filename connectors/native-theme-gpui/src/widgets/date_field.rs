@@ -23,7 +23,9 @@ use gpui_component::{
 };
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
-use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
+use native_theme::{
+    ButtonQuery, CalendarDay, ListQuery, Paint, PartStated, PartStyle, ResolvedTheme, WidgetState,
+};
 
 use super::button::{BUTTON_HEIGHT, roomless};
 use super::drop_down::{Trigger, dressed};
@@ -39,6 +41,14 @@ use super::{
     PartFrame, TextField, ThemeSource, focus_seen,
 };
 use crate::{Mapped, Unmapped};
+
+mod actions;
+mod day_look;
+mod low;
+use day_look::{DayLook, DayLooks};
+
+/// The group a day names itself by, whose pointer its number follows.
+const DAY_GROUP: &str = "native-calendar-day";
 
 /// gpui-component's `gap_3` between the parts of its date picker's popup
 /// (`time/date_picker.rs`, `DatePicker`).
@@ -411,8 +421,8 @@ pub struct DateLocale {
 type Parse = dyn Fn(&str) -> Option<Date>;
 
 /// What a screen reader calls the controls of a [`DateField`]'s calendar
-/// that show no text of their own. English by default; an application gives
-/// its own language's:
+/// that show no text of their own, and the texts of the rows of dates below
+/// it. English by default; an application gives its own language's:
 ///
 /// ```
 /// use native_theme_gpui::widgets::{DateLocale, DateWords};
@@ -439,6 +449,11 @@ pub struct DateWords {
     pub today: SharedString,
     /// The list of the year's weeks.
     pub week: SharedString,
+    /// The rows of dates, where the theme states them
+    /// (`calendar.popup_date_actions`), top to bottom: next year, next month,
+    /// next week, tomorrow, today, yesterday, last week, last month and last
+    /// year.
+    pub date_actions: [SharedString; 9],
 }
 
 impl Default for DateWords {
@@ -451,6 +466,18 @@ impl Default for DateWords {
             year: "Year".into(),
             today: "Today".into(),
             week: "Week".into(),
+            date_actions: [
+                "Next Year",
+                "Next Month",
+                "Next Week",
+                "Tomorrow",
+                "Today",
+                "Yesterday",
+                "Last Week",
+                "Last Month",
+                "Last Year",
+            ]
+            .map(SharedString::new_static),
         }
     }
 }
@@ -639,6 +666,7 @@ pub struct DateFieldState {
     focus: FocusHandle,
     grid: FocusHandle,
     inside: FocusHandle,
+    low: low::Low,
     control: Rc<Cell<Bounds<Pixels>>>,
     months: Entity<ButtonState>,
     /// The month's button's size, as last laid out.
@@ -691,6 +719,7 @@ impl DateFieldState {
             focus: cx.focus_handle(),
             grid: cx.focus_handle(),
             inside: cx.focus_handle(),
+            low: low::Low::new(cx),
             control: Rc::default(),
             months: cx.new(|_| ButtonState::default()),
             month_size: Rc::default(),
@@ -766,7 +795,7 @@ impl DateFieldState {
     }
 
     /// The day it is by `today`, in a test.
-    #[cfg(all(test, feature = "gpui-fast"))]
+    #[cfg(test)]
     pub(super) fn set_today(&mut self, today: fn() -> Date) {
         self.today = today;
     }
@@ -836,6 +865,7 @@ impl DateFieldState {
             return;
         }
         self.open = true;
+        self.low.from_top();
         self.popover = Some(GlobalState::register_deferred_popover(cx));
         self.enter(self.value, window, cx);
         self.grid.focus(window, cx);
@@ -844,16 +874,23 @@ impl DateFieldState {
 
     /// Closes the calendar without a choice and gives the field the focus.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shut(cx) {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    /// Closes the calendar where it stands, with no focus moved; whether it
+    /// was open.
+    fn shut(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.open {
-            return;
+            return false;
         }
         self.open = false;
         self.year_open = false;
         self.popover = None;
-        self.months
-            .update(cx, |months, cx| months.close(window, cx));
-        self.focus.focus(window, cx);
+        self.months.update(cx, |months, cx| months.let_go(cx));
         cx.notify();
+        true
     }
 
     /// Puts the calendar at `date`, or at today.
@@ -1158,11 +1195,41 @@ enum Highlight {
     Parts {
         day: Box<FrameParts>,
         chosen: Box<FrameParts>,
+        /// Of a day the user may not choose, where the theme states its
+        /// fill ([`refused_day`]).
+        refused: Option<Box<FrameParts>>,
         margin: [f32; 4],
         whole: bool,
     },
     /// gpui-component's calendar's (`time/calendar.rs`).
     Kit,
+}
+
+impl Highlight {
+    /// The highlight of a day that may not be chosen, where the theme states
+    /// one.
+    fn refused(&self) -> Option<&FrameParts> {
+        match self {
+            Self::Parts { refused, .. } => refused.as_deref(),
+            Self::Kit => None,
+        }
+    }
+}
+
+/// The highlight of a day that may not be chosen: `calendar.refused_day_fill`
+/// in the corners of `chosen`, the chosen day's highlight, with no line, and
+/// under the pointer `calendar.refused_day_hover_fill` (kde-more.md K236);
+/// `None` where the theme states no such fill.
+fn refused_day(r: &ResolvedTheme, chosen: &PartStyle) -> Option<FrameParts> {
+    let rest = r.calendar.refused_day_fill?;
+    let over = r.calendar.refused_day_hover_fill.unwrap_or(rest);
+    Some(FrameParts::of(WidgetState::NONE, |s| {
+        let mut part = PartStyle::default();
+        part.fill = Paint::solid(if s == WidgetState::NONE { rest } else { over });
+        part.corners = chosen.corners;
+        part.stated = PartStated::FILL | PartStated::CORNERS;
+        part
+    }))
 }
 
 /// What the calendar is drawn with.
@@ -1193,6 +1260,8 @@ struct CalendarLook {
     chosen: Hsla,
     holiday: Option<Hsla>,
     highlight: Highlight,
+    /// What the theme states of the days themselves.
+    days: DayLooks,
     font: LabelFont,
     title: LabelFont,
     /// `calendar.cell_min_height`, else the list row's stated height.
@@ -1491,11 +1560,13 @@ impl CalendarLook {
             chosen: colour(&label(WidgetState::SELECTED)),
             holiday: r.calendar.holiday.map(crate::hsla),
             highlight: Highlight::Parts {
+                refused: refused_day(r, &chosen.rest).map(Box::new),
                 day: Box::new(day),
                 chosen: Box::new(chosen),
                 margin,
                 whole: r.calendar.highlight_margin.is_some(),
             },
+            days: DayLooks::of(r, kdate)?,
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
@@ -1537,6 +1608,7 @@ impl CalendarLook {
             chosen: t.primary_foreground,
             holiday: None,
             highlight: Highlight::Kit,
+            days: DayLooks::default(),
             row: Some(f32::from(gpui::rems(2.0).to_pixels(window.rem_size()))),
             room: 0.0,
             wider: 0.0,
@@ -1559,6 +1631,7 @@ impl CalendarLook {
 ///   `calendar.popup` states nothing ([`DateField::unmapped`]). A day pressed, Enter or Return on
 ///   the grid, or Enter after typing a date takes the date and closes it;
 ///   Escape or a press outside closes it and keeps the date there was.
+///   Where the window leaves it less than its height its content scrolls.
 /// * **Top row:** a year and a month back, the month, the year, a month and
 ///   a year forward. The arrows are the icon theme's `arrow-left-double`,
 ///   `arrow-left`, `arrow-right` and `arrow-right-double`; where it has none
@@ -1579,6 +1652,15 @@ impl CalendarLook {
 ///   disabled colour and today in bold and in a visited link's; else these
 ///   are gpui-component's calendar's: the names in its muted colour on no
 ///   ground and no line, the other months' days muted, today on `accent`.
+///   A day the application does not let choose keeps its text on
+///   `calendar.refused_day_fill` where the theme states it (K236), else it is
+///   lettered as another month's. What `calendar.day` and
+///   `calendar.day_label` state of a day of the month, today or another
+///   month's day, chosen, under the pointer, pressed or not to be chosen,
+///   takes the place of each of these but a Sunday's colour and, in KDE's
+///   table, today's and the other months'; a box whose least size they
+///   state is centred in its cell, which is no smaller, and grows with its
+///   number.
 /// * **Bottom row:** today by the icon `go-jump-today` (no button where the
 ///   icon theme has none; the N key goes there too), the date to type, as
 ///   high as `geometry::input` makes a field, and the year's ISO weeks.
@@ -1681,7 +1763,9 @@ impl RenderOnce for DateField {
         super::keys::claim(cx);
         state.update(cx, |s, cx| {
             s.disabled = disabled;
-            if disabled {
+            if super::popup::leaving() {
+                s.shut(cx);
+            } else if disabled {
                 s.close(window, cx);
             }
         });
@@ -1730,6 +1814,7 @@ impl RenderOnce for DateField {
                         })
                     })
             });
+        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
         let trigger = dressed(
             trigger,
             label,
@@ -1738,6 +1823,7 @@ impl RenderOnce for DateField {
                 open,
                 disabled,
                 seen,
+                ring,
                 focused,
                 titled,
                 pictured: false,
@@ -1796,13 +1882,16 @@ fn calendar(
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
     let bottom = bottom(state, look.gap, window, cx).into_any_element();
-    let inside = state.read(cx).inside.clone();
-    div()
+    let s = state.read(cx);
+    let inside = s.inside.clone();
+    let low = s.low.now(window, cx);
+    let dates = actions::rows(state, field, low.reveal.as_ref(), window, cx);
+    let content = div()
         .flex()
         .flex_col()
-        .child(navigation)
-        .child(grid)
-        .child(bottom)
+        .children(low.parts([navigation, grid, bottom]))
+        .children(dates);
+    low.laid((field.clone(), "calendar-scroll"), content, cx)
         .focus_trap("calendar", &inside)
 }
 
@@ -2090,10 +2179,13 @@ fn grid(
         .font
         .line_height
         .to_pixels(look.font.size.into(), window.rem_size());
+    // No cell is smaller than a day's box whose size the theme states.
+    let [widest, highest] = look.days.largest();
     let height = match look.row {
         Some(row) => px(row).max(line),
         None => px(f32::from(line) + look.room),
-    };
+    }
+    .max(px(highest));
     let names: Vec<(SharedString, bool)> = (0..7i64)
         .map(|column| {
             let day = locale.first_weekday.wrapping_add(column);
@@ -2125,6 +2217,7 @@ fn grid(
                     .child(look.font.room_for(names_weight, words.clone())),
             )
             .child(look.font.room_for(look.font.weight, digits))
+            .when(widest > 0.0, |least| least.child(div().h_0().w(px(widest))))
     };
     let cell = move || {
         div()
@@ -2338,23 +2431,52 @@ impl Day {
 
     /// Its colour: today's, the chosen day's over it and a Sunday's over
     /// both, in the shown month alone (kde-more.md K187, K326; the chosen
-    /// day under a Sunday's colour not measured).
-    fn colour(self, look: &CalendarLook) -> Hsla {
+    /// day under a Sunday's colour not measured). A day that may not be
+    /// chosen keeps it where the theme states its highlight (K236), else it
+    /// has the other months'. `stated`, the day's own colour where the theme
+    /// states one (`calendar.day_label`, [`DayLook::text`]), takes the place
+    /// of each but the Sunday's; on today's own box an unstated one is the
+    /// day's.
+    fn colour(self, look: &CalendarLook, own: Option<&DayLook>, stated: Option<Hsla>) -> Hsla {
         // gpui-component letters today on its ground in any month, chosen
         // days apart (`time/calendar.rs`, `is_today() && !is_active()`).
-        if self.today && !self.chosen && look.today_ground.is_some() {
-            return look.today;
+        let boxed = own.is_some_and(|own| own.parts.is_some());
+        if self.today && !self.chosen && look.today_ground.is_some() && !boxed {
+            return stated.unwrap_or(look.today);
         }
-        if !self.of_month || !self.live {
-            return look.other;
+        let refused = !self.live && look.highlight.refused().is_none();
+        if !self.of_month || refused {
+            return stated.unwrap_or(look.other);
         }
-        let sunday = self.date.weekday() == Weekday::Sunday;
-        match look.holiday.filter(|_| sunday) {
-            Some(holiday) => holiday,
-            None if self.chosen => look.chosen,
-            None if self.today => look.today,
-            None => look.day,
+        if let Some(holiday) = look.holiday.filter(|_| self.holiday()) {
+            return holiday;
         }
+        stated.unwrap_or(if self.chosen {
+            look.chosen
+        } else if self.today && !(boxed && look.today_ground.is_some()) {
+            look.today
+        } else {
+            look.day
+        })
+    }
+
+    fn holiday(self) -> bool {
+        self.date.weekday() == Weekday::Sunday
+    }
+
+    /// What the theme states of this day itself. A day that may not be
+    /// chosen is asked as such only where the theme states no highlight of
+    /// its own for it (`calendar.refused_day_fill`).
+    fn own(self, look: &CalendarLook) -> Option<&DayLook> {
+        let day = match (self.today, self.of_month) {
+            (true, _) => CalendarDay::Today,
+            (false, true) => CalendarDay::InMonth,
+            (false, false) => CalendarDay::OtherMonth,
+        };
+        let on = |set: bool, bit: WidgetState| if set { bit } else { WidgetState::NONE };
+        let refused = !self.live && look.highlight.refused().is_none();
+        let state = on(self.chosen, WidgetState::SELECTED) | on(refused, WidgetState::DISABLED);
+        look.days.get(day, state)
     }
 
     fn drawn(
@@ -2368,29 +2490,68 @@ impl Day {
         let date = self.date;
         let pointer = FramePointer::default();
         let t = cx.theme();
+        let refused = look
+            .highlight
+            .refused()
+            .filter(|_| !self.live && !self.chosen);
+        // Its highlight answers the pointer.
+        let answers = self.live || refused.is_some();
+        let own = self.own(look);
+        let font = own.and_then(|own| own.font.as_ref()).unwrap_or(&look.font);
+        let boxed = own
+            .filter(|_| refused.is_none())
+            .and_then(|own| Some((own.parts.as_ref()?, own.size)));
         let highlight = match &look.highlight {
             Highlight::Parts {
                 day,
                 chosen,
+                refused: _,
                 margin,
                 whole,
             } => {
-                let parts = if self.chosen { chosen } else { day };
-                let id = ElementId::from(("highlight", self.number()));
-                let frame = if self.live {
-                    PartFrame::answering(id, parts, "list.highlight")
-                } else {
-                    PartFrame::new(&parts.rest, "list.highlight")
+                let (parts, home) = match (refused, boxed) {
+                    (Some(refused), _) => (refused, "list.highlight"),
+                    (None, Some((own, _))) => (own, "calendar.day"),
+                    (None, None) if self.chosen => (&**chosen, "list.highlight"),
+                    (None, None) => (&**day, "list.highlight"),
                 };
+                let id = ElementId::from(("highlight", self.number()));
+                let frame = if answers {
+                    PartFrame::answering(id, parts, home)
+                } else {
+                    PartFrame::new(&parts.rest, home)
+                };
+                let size = boxed.and_then(|(_, size)| size);
                 let margin = *margin;
                 let [top, right, bottom, left] = margin.map(px);
                 let whole = *whole;
                 frame.ok().map(|frame| {
-                    let frame = if self.live {
+                    let frame = if answers {
                         frame.sharing(&pointer)
                     } else {
                         frame
                     };
+                    if let Some([width, height]) = size {
+                        let frame = match width {
+                            Some(width) => frame.min_w(px(width)),
+                            None => frame.w_full(),
+                        };
+                        let frame = match height {
+                            Some(height) => frame.min_h(px(height)),
+                            None => frame.h_full(),
+                        };
+                        // A least size: the box holds the number.
+                        let number = font.text().invisible().whitespace_nowrap();
+                        let frame = frame.child(number.child(format!("{}", date.day())));
+                        return div()
+                            .absolute()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(frame.flex_none())
+                            .into_any_element();
+                    }
                     if !whole {
                         return frame
                             .absolute()
@@ -2445,34 +2606,52 @@ impl Day {
         };
         let today_ground = look
             .today_ground
-            .filter(|_| self.today && !self.chosen)
+            .filter(|_| self.today && !self.chosen && boxed.is_none())
             .map(|ground| div().absolute().size_full().rounded(t.radius).bg(ground));
         let name = (state.read(cx).locale.format)(date);
         let state = state.clone();
-        cell.debug_selector(move || format!("native-day-{date}"))
+        let weighed = own.is_some_and(|own| own.weighs);
+        let [rest, over, pressed] = own.map_or([None; 3], |own| own.text);
+        // A Sunday's colour stays under the pointer.
+        let sunday = self.of_month && self.holiday() && look.holiday.is_some();
+        let over = over.filter(|c| !sunday && Some(*c) != rest);
+        // Pressed, the day is under the pointer too: its colour may be the
+        // resting one again.
+        let pressed = pressed.filter(|c| !sunday && Some(*c) != over.or(rest));
+        cell.group(DAY_GROUP)
+            .debug_selector(move || format!("native-day-{date}"))
             .role(Role::GridCell)
             .aria_label(name)
             .aria_selected(self.chosen)
+            .when(answers, |cell| cell.child(pointer_area(&pointer)))
             .when(self.live, |cell| {
-                cell.child(pointer_area(&pointer))
-                    .on_click(move |_, window, cx| {
-                        state.update(cx, |s, cx| s.accept(date, window, cx));
-                    })
+                cell.on_click(move |_, window, cx| {
+                    state.update(cx, |s, cx| s.accept(date, window, cx));
+                })
             })
             .children(today_ground)
             .children(highlight)
             .child(in_cell(
-                look.font
-                    .text()
+                font.text()
+                    .id(("number", self.number()))
                     .debug_selector(move || format!("native-day-text-{date}"))
-                    .when(look.kdate && self.today && self.of_month, |text| {
-                        text.font_weight(FontWeight(f32::from(KDATE.today_weight())))
+                    .when(
+                        look.kdate && self.today && self.of_month && !weighed,
+                        |text| text.font_weight(FontWeight(f32::from(KDATE.today_weight()))),
+                    )
+                    .text_color(self.colour(look, own, rest))
+                    .when(answers, |text| {
+                        text.when_some(over, |text, c| {
+                            text.group_hover(DAY_GROUP, move |s| s.text_color(c))
+                        })
+                        .when_some(pressed, |text, c| {
+                            text.group_active(DAY_GROUP, move |s| s.text_color(c))
+                        })
                     })
-                    .text_color(self.colour(look))
                     .child(format!("{}", date.day()))
                     .into_any_element(),
                 look.less,
-                look.font.centred.map(|(_, baseline)| baseline),
+                font.centred.map(|(_, baseline)| baseline),
             ))
     }
 }

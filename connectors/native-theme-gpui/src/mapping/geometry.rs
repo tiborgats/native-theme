@@ -45,36 +45,38 @@
 //! each control out under every native preset, at its platform's DPI, and
 //! checks that the text lies inside it at text scales 1, 1.1 and 2. Where
 //! the theme states no height, the builder sets the line height alone and
-//! the control keeps the toolkit's own height; a [`button`] whose theme
-//! states a top or bottom padding side takes an automatic height there, so
+//! the control keeps the toolkit's own height. A [`button`] takes its stated
+//! height as a minimum and an automatic height at every text scale, as
+//! [`crate::widgets::Button`] does, and one whose theme
+//! states a top or bottom padding side alone an automatic height, so
 //! that padding is drawn. The rule is for single-line
 //! controls. A `DataTable` row and header follow it through
 //! [`data_table_size`] and [`list_header_height`], which compute the growth
 //! themselves, a `Size` being a fixed height.
 //!
-//! Geometry, with one exception that is not geometry: thirteen builders also
+//! Geometry, with one exception that is not geometry: fourteen builders also
 //! carry the platform's text colour. A builder carries it only where the
 //! carried colour actually reaches the text and upstream's state colours
 //! (disabled, muted) still win — either because upstream labels the very
 //! element the refinement lands on with a token of its own one refinement
 //! earlier and applies its state colours after the refinement or on a child,
+//! or dims the disabled control by an opacity,
 //! or because upstream sets no colour on that element at all, so there is
 //! nothing to displace. [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; eight
+//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; nine
 //! displace `foreground`: [`input`], [`text_area`], [`text_area_xsmall`],
-//! [`list_item`], [`radio`], [`select`], [`accordion_title`] and
+//! [`list_item`], [`radio`], [`select`], [`combobox`], [`accordion_title`] and
 //! [`title_bar`], whose bar upstream labels with it before it
-//! refines, its window controls inheriting it (`title_bar.rs:522-525`); [`dialog_title`]
+//! refines, its window controls inheriting it (`title_bar.rs:531-534`); [`dialog_title`]
 //! and [`toolbar`] displace nothing (`dialog/title.rs:39-46` and
 //! `toolbar.rs:243-257` set no colour). They carry it so a source that
 //! states a colour of its own is honoured rather than silently overridden.
 //!
-//! [`checkbox`] and [`combobox`] are the two upstream paints from `foreground`
-//! that still take no colour, because the second half of the rule fails for
-//! them: a `Checkbox::label` is re-coloured by its own wrapper and both apply
-//! their disabled colour before the refinement, so a carried colour would
-//! either never arrive or displace the disabled one (`checkbox.rs:406-411` and
-//! `:316-320`, `input/input.rs:212-216` through `combobox.rs:1044`).
+//! [`checkbox`] is the one upstream paints from `foreground` that still takes
+//! no colour, because the first half of the rule fails for it: a
+//! `Checkbox::label` is re-coloured by its own wrapper, so a carried colour
+//! would never arrive (gpui-component 1.2.0 checkbox.rs, `RenderOnce for
+//! Checkbox`).
 //!
 //! `tests/seams.rs` lays real gpui-component widgets out headlessly, with and
 //! without a builder's refinement, and checks what arrives: the heights of
@@ -329,9 +331,14 @@ builders! {
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
     /// corners, and `tag.label(NONE)`'s colour, each where stated; nothing
     /// else, as the chip stands in a line of text. Upstream fills it with
-    /// `Theme::muted`; a selected chip keeps upstream's `selection`, so the
-    /// caller refines only an unselected one.
+    /// `Theme::muted`; a selected chip takes
+    /// [`input_token_selected`] instead.
     input_token -> StyleRefinement;
+    /// A selected `InputToken` chip's text, `colors.text_selection.foreground`:
+    /// upstream fills the chip in `Theme::selection`, which is
+    /// `colors.text_selection.background`, and letters it in
+    /// `Theme::foreground` as an unselected one.
+    input_token_selected -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:151-153` → `:159`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
@@ -630,14 +637,6 @@ builders! {
     /// [`widgets::Tag`](crate::widgets::Tag); a tag that tells a status is
     /// [`status_tag`]'s.
     tag -> StyleRefinement;
-    /// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`): its width,
-    /// `sidebar.width`, in logical pixels, the one unit it unfolds to with
-    /// an animation (`sidebar_expanded_width`); empty where the theme states
-    /// none. Its fill, text and the line on the edge towards the content
-    /// come through the theme's tokens; its items' sizes are fixed inside
-    /// it, and [`widgets::Sidebar`](crate::widgets::Sidebar) draws the
-    /// theme's.
-    sidebar -> StyleRefinement;
     /// For `AccordionItem::title_style` (`accordion.rs`,
     /// `AccordionItem::title_style`, applied after the row's own `py` and
     /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
@@ -689,10 +688,8 @@ builders! {
     /// No colour, although upstream does label the row with `foreground`
     /// (`:338`) before this refinement: a `Checkbox::label` is wrapped in a
     /// div that sets `foreground` itself (`:406-411`), so a carried colour
-    /// would never reach it, and the disabled hook applies `muted_foreground`
-    /// and only *then* the refinement (`:316-320`), so a carried colour would
-    /// displace the disabled colour of custom children. [`radio`], whose
-    /// label child sets no colour of its own, carries it.
+    /// would never reach it. [`radio`], whose label child sets no colour of
+    /// its own, carries it.
     ///
     /// The platform's line height lands on the row, over upstream's
     /// `relative(1.)` (`:337`); the label column sets its own
@@ -710,8 +707,8 @@ builders! {
     ///
     /// The colour is carried for the same reason as [`list_item`]: upstream
     /// labels the row with `foreground` (`:229`) before applying this
-    /// refinement, and its disabled muting is on the label child
-    /// (`:275-276`), which wins over whatever the row carries. The line
+    /// refinement, and dims a disabled one's label by an opacity on the label
+    /// column (gpui-component 1.2.0 radio.rs, `RenderOnce for Radio`). The line
     /// height, as for [`checkbox`], lands on the row (over `:231`), and the
     /// label column keeps its own `relative(1.25)` (`:264`).
     radio -> StyleRefinement;
@@ -761,29 +758,24 @@ builders! {
     ///
     /// The colour is carried for the same reason as [`list_item`]: upstream
     /// labels the trigger with `foreground` through `input_style`
-    /// (`src/input/input.rs:218`, applied at `select.rs:569`) before applying
-    /// this refinement. It is safe here although the same helper's disabled
-    /// branch returns `muted_foreground` before the refinement too
-    /// (`src/input/input.rs:212-216`), because `Select` re-mutes its title
-    /// *child* when disabled (`select.rs:496-498`) and a child wins over the
-    /// trigger.
+    /// (`src/input/input.rs:214`, applied at `select.rs:678`) before applying
+    /// this refinement, and dims a disabled one by an opacity, which
+    /// [`combo_box_fill`] replaces with the platform's own and its text
+    /// colour (gpui-component 1.2.0 select.rs, `Render for SelectState`).
     select -> StyleRefinement;
-    /// `Combobox` (`src/combobox.rs:1027-1043` → `:1044`): [`select`]'s
-    /// metrics, and `combo_box.label(NONE)`'s font without the colour
-    /// [`select`] can take but this cannot.
+    /// `Combobox` (`src/combobox.rs:1084-1100` → `:1101`): [`select`]'s
+    /// metrics, and `combo_box.label(NONE)`'s font, its colour included.
     ///
     /// The metrics are the height and the padding sides, and the right side
     /// follows the same rule: beside a stated `combo_box.arrow_area_width` it
     /// is upstream's own, because the caret sits inside the padded trigger
     /// (`combobox.rs:724-725`, in the row at `:1112-1132`).
     ///
-    /// Upstream labels the trigger with the same `input_style` `foreground`
-    /// (`:1037`), but its disabled branch (`src/input/input.rs:212-216`)
-    /// delivers `muted_foreground` through that same call, before the
-    /// refinement at `combobox.rs:1044`, and the selected-title child (`:617-623`) sets
-    /// no colour to re-mute with — so a carried colour would beat the
-    /// disabled colour instead of yielding to it. A disabled trigger takes
-    /// the platform's disabled text colour from [`combo_box_fill`] instead.
+    /// The colour is carried as [`select`]'s: upstream labels the trigger with
+    /// `foreground` before the refinement and dims a disabled one by an
+    /// opacity (gpui-component 1.2.0 combobox.rs, `render_trigger_container`),
+    /// for which [`combo_box_fill`] has the platform's own and its text
+    /// colour.
     combobox -> StyleRefinement;
     /// `TitleBar` (`src/title_bar.rs:509` → `:534`): the normal window's
     /// title font, `window.title(normal)`, its colour included; the bar's
@@ -938,12 +930,15 @@ builders! {
     /// after [`button`], to a Button built disabled, only.
     ///
     /// Colour, not geometry, carried because no `ThemeColor` field reaches
-    /// it: upstream paints a disabled Default button with `input_background()`
-    /// at half opacity and its label with `muted_foreground` at half opacity
-    /// (`src/button/button.rs:1445-1491`, the label at `:1456`), literals of
-    /// its own. Its disabled style replays the caller's refinement over its
-    /// own (`:909-915`), so the refinement's colours win there -- and at rest
-    /// too (`:828`), which is why an enabled Button must not take it.
+    /// it: upstream paints a disabled button in its variant's own fill, text
+    /// and border at half strength (gpui-component 1.2.0
+    /// `src/button/button.rs`, `ButtonVariant::disabled`), a literal of its
+    /// own. Its disabled style replays the caller's refinement over its
+    /// own, so the refinement's colours win there -- and at rest
+    /// too, which is why an enabled Button must not take it. A border
+    /// [`button`] gives no colour, its stroke at rest being one gpui cannot
+    /// draw as a single line, is upstream's halved one, which
+    /// `button.disabled_opacity` then fades again; every preset gives one.
     button_disabled -> StyleRefinement;
     /// The fill, text colour and pen of a toolbar Button that is on
     /// (`Button::selected(true)`), over
@@ -1035,6 +1030,13 @@ builders! {
     /// Space between major content sections, `layout.section_gap`, as
     /// [`widget_gap`] is read.
     section_gap -> Option<Pixels>;
+    /// `Calendar` (time/calendar.rs, `RenderOnce for Calendar`, which refines
+    /// the caller's style last): `calendar.container`'s stated fill, line,
+    /// corners, shadows and padding sides, a calendar's box on a page. What
+    /// it leaves unstated stays the Calendar's own, and a calendar a date
+    /// field opens lies in the popup's panel instead
+    /// ([`widgets::DateField`](crate::widgets::DateField)).
+    calendar -> StyleRefinement;
 }
 
 /// What [`group_box`] gives a `GroupBox`, part by part.
@@ -1078,7 +1080,9 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// gpui-component's own where `inactive` leaves one unstated.
 ///
 /// The bar's foot is the line gpui-component draws in `title_bar_border`
-/// (`src/title_bar.rs:525-526`): this gives it `inactive`'s
+/// (`src/title_bar.rs:525-526`): this gives it the bottom line of
+/// `inactive`'s `window.title_bar(normal)`, transparent where it states
+/// none is drawn (kde-breeze, kde-more.md K914), else its
 /// `window.frame(normal)` line, gpui-component's own `window_border` where
 /// `inactive` states none gpui draws in one colour. The client frame
 /// gpui-component's `Root` draws round a client-decorated window
@@ -1110,17 +1114,32 @@ pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped
     builders::title_bar_inactive(r, inactive)
 }
 
+/// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`) in a window
+/// `window_width` wide (`Window::viewport_size`, less the shadow a window
+/// draws itself, gpui-component's `window_paddings`): its width, `sidebar.width`,
+/// a fixed one or the theme's part of the window's within its bounds, in
+/// logical pixels, the one unit it unfolds to with an animation
+/// (`sidebar_expanded_width`); empty where the theme states none. Its fill,
+/// text and the line on the edge towards the content come through the
+/// theme's tokens; its items' sizes are fixed inside it, and
+/// [`widgets::Sidebar`](crate::widgets::Sidebar) draws the theme's.
+pub fn sidebar(r: &ResolvedTheme, window_width: Pixels) -> Mapped<StyleRefinement> {
+    builders::sidebar(r, window_width)
+}
+
 /// The homes of `r`'s title bar the theme leaves unstated, where the
 /// reader could not read a scheme colour (core's
 /// `OsColors::kde_title_bar_unread`, `kde_title_text_unread`):
 /// `window.title_bar(normal).fill`, the bar's fill, which [`title_bar`]
 /// and the installed `ThemeColor::title_bar` then leave gpui-component's;
 /// `window.title(normal).color`, the title's colour, which [`title_bar`]
-/// leaves gpui-component's; and `window.frame(normal).stroke.color`, the
-/// window's frame line, which the installed `title_bar_border` and
-/// `window_border` then leave gpui-component's (a per-side line gpui cannot
+/// leaves gpui-component's; `window.title_bar(normal).stroke.color`, the
+/// bar's own bottom line, where it is stated in gradients alone; and
+/// `window.frame(normal).stroke.color`, the window's frame line, which the
+/// installed `window_border`, and `title_bar_border` where the bar states no
+/// line of its own, then leave gpui-component's (a per-side line gpui cannot
 /// draw in one colour too). No colour stands in for any of them. Empty
-/// where the theme states all three.
+/// where the theme states all of them.
 #[must_use]
 pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     builders::title_bar_unmapped(r)
@@ -1129,9 +1148,11 @@ pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// The homes of the title bar of `inactive`, the theme resolved for an
 /// inactive window, that it leaves unstated, at the inactive keys:
 /// `window.title_bar(normal).fill, inactive`,
-/// `window.title(normal).color, inactive` and
-/// `window.frame(normal).stroke.color, inactive`, the line along the bar's
-/// foot (a line gpui cannot draw in one colour too). An inactive window's
+/// `window.title(normal).color, inactive` and, for the line along the bar's
+/// foot, `window.frame(normal).stroke.color, inactive`, where the bar states
+/// no line of its own (a line gpui cannot draw in one colour too), or
+/// `window.title_bar(normal).stroke.color, inactive`, where its own is
+/// stated in gradients alone. An inactive window's
 /// bar, built by [`title_bar`] of `inactive` and [`title_bar_inactive`],
 /// keeps gpui-component's own there, never the active window's value, and
 /// draws the others as `inactive` states them. Empty where `inactive`
@@ -1203,21 +1224,24 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::toolbar_button_rest(r)
 }
 
-/// The fill of an `Input` root (`src/input/input.rs:847-858`, painted at
-/// `:947`, refined at `:958`), for a field built with `disabled`:
+/// The fill of an `Input` root (gpui-component 1.2.0 `src/input/input.rs`,
+/// `Input::render`), for a field built with `disabled`:
 /// `input.field(NONE).fill`, or disabled `input.field(DISABLED).fill` where
-/// a rule states it for `DISABLED`, else the fill at rest, and the text in
+/// a rule states it for `DISABLED`, else the fill at rest, the line in
+/// `input.field(DISABLED).stroke.color` and the text in
 /// `input.text(DISABLED).color`, the field faded by
-/// `input.disabled_opacity`. Apply it after [`input`].
+/// `input.disabled_opacity`. Apply it after [`input`]. An enabled
+/// `InputGroup`'s frame takes it too, which upstream fills in a dark theme
+/// alone (`src/input/group.rs`, `GroupAppearance::new`); a disabled one lays
+/// upstream's own over the caller's.
 ///
 /// Colour, not geometry, and carried for the reason the builders that carry a
 /// text colour carry it (module doc): no `ThemeColor` field maps to it.
 /// Upstream fills an enabled field with `Theme::input_background`, which is
 /// the window's `background` in a light theme and `input` mixed with
-/// transparent in a dark one (`theme/mod.rs:514-520`), and a disabled one
-/// with `input` mixed with transparent at half opacity
-/// (`input/input.rs:208-211`, `:782-786`); the `input` token is the field's
-/// border, so neither fill can be the platform's. The fill is painted before
+/// transparent in a dark one (`theme/mod.rs`), and a disabled one with the
+/// same at half opacity; the `input` token is the field's border, so neither
+/// fill can be the platform's. The fill is painted before
 /// the caller's refinement, so the refinement's wins -- in either state,
 /// which is why the caller passes the state the field is built with: a field
 /// refined with the enabled fill would lose its disabled look. Disabled, the
@@ -1225,6 +1249,11 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// disabled colours or by that opacity, and its data makes the other an
 /// identity (docs/platform-facts.md §2.1.6), so a platform that states no
 /// disabled fill gets the enabled fill, faded.
+///
+/// The disabled line is carried because upstream halves the `input` token's
+/// alpha itself, before the refinement: under a platform that dims by the
+/// opacity its line would be faded twice. Where the theme states no line gpui
+/// can draw it is the `input` token's own colour, whole.
 ///
 /// The disabled text colour replaces [`input`]'s `input.text(NONE).color` on
 /// the root, whose colour gpui-base paints the field's text in; it feeds
@@ -1238,8 +1267,8 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
     builders::input_fill(r, disabled)
 }
 
-/// The fill of a `Select` or `Combobox` trigger (`src/select.rs:568`,
-/// `src/combobox.rs:1036`, refined at `select.rs:576` and `combobox.rs:1044`),
+/// The fill of a `Select` or `Combobox` trigger (gpui-component 1.2.0
+/// `src/select.rs` and `src/combobox.rs`, before each refines its trigger),
 /// for a trigger built with `disabled`: `combo_box.field(NONE).fill`, or
 /// disabled `combo_box.field(DISABLED).fill` where a rule states it for
 /// `DISABLED` (the enabled fill where none does) and the text in
@@ -1247,24 +1276,18 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
 /// with an opaque fill as one ([`input_fill`]).
 /// Apply it after [`select`] or [`combobox`]; `widgets::DropDown` draws its own.
 ///
-/// Colour, carried for the reason [`input_fill`] is: upstream fills an
-/// enabled trigger with `Theme::input_background` and a disabled one with the
-/// `input` token mixed toward transparent (`input_style`,
-/// `src/input/input.rs:210-220`), and no `ThemeColor` field maps to the
-/// platform's combo box fill. Disabled, the fade replaces upstream's
-/// `opacity(0.5)` on the trigger (`select.rs:570`, `combobox.rs:1038`), both
-/// set before the refinement: a platform dims by its disabled colours or by
-/// that opacity, and its data makes the other an identity
-/// (docs/platform-facts.md §2.1.6).
+/// Colour, carried for the reason [`input_fill`] is: upstream fills a
+/// trigger, enabled or not, with `Theme::input_background`, and no
+/// `ThemeColor` field maps to the platform's combo box fill. Disabled, the
+/// fade replaces upstream's `opacity(0.5)` on the trigger, set before the
+/// refinement: a platform dims by its disabled colours or by that opacity,
+/// and its data makes the other an identity (docs/platform-facts.md §2.1.6).
+/// Upstream fades nothing but by that opacity, so the trigger's line, in the
+/// `input` token, is faded once without a colour of its own here.
 ///
-/// The disabled text colour reaches a `Combobox`'s selected text: its
-/// trigger takes `muted_foreground` from `input_style` before the refinement
-/// (`input/input.rs:212-216` → `combobox.rs:1037` → `:1044`), and the title
-/// elements set none (`combobox.rs:602-623`). It does not reach a `Select`'s
-/// title, which re-mutes itself when disabled (`select.rs:496-497`), nor the
-/// placeholder or the caret of either, which are `muted_foreground` on
-/// elements of their own (`select.rs:473`, `:621-624`; `combobox.rs:589`,
-/// `:685-689`).
+/// The disabled text colour reaches the selected text of both, whose title
+/// elements set none. It does not reach the placeholder or the caret, which
+/// are `muted_foreground` on elements of their own.
 pub fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     builders::combo_box_fill(r, disabled)
 }
@@ -1355,12 +1378,13 @@ mod tests {
 
     use super::*;
 
-    /// A checked toolbar button on either macOS preset is filled with the
+    /// A checked toolbar button on each macOS preset is filled with the
     /// checked fill the preset states, `toolbar.button(CHECKED).fill`, the
     /// toolbar-bezel button's as an on toggle: macos-monterey #dfdfdf /
     /// #414141, macos-tahoe the accent, #007aff (os-probe run 45634379188,
-    /// toolbar states sheet, `*.normal.toolbar_toggle_on` `fill`), not with
-    /// gpui-component's own selected ghost's.
+    /// toolbar states sheet, `*.normal.toolbar_toggle_on` `fill`),
+    /// macos-golden-gate the same (MAC-57.20), not with gpui-component's own
+    /// selected ghost's.
     #[test]
     fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
         use gpui::Styled as _;
@@ -1368,6 +1392,7 @@ mod tests {
         for (preset, light, dark) in [
             (Preset::MacosMonterey, 0xdfdfdf_u32, 0x414141_u32),
             (Preset::MacosTahoe, 0x007aff, 0x007aff),
+            (Preset::MacosGoldenGate, 0x007aff, 0x007aff),
         ] {
             for (ctx, rgb) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
                 let r = Theme::preset(preset).resolve(&ctx);
@@ -1392,19 +1417,21 @@ mod tests {
         }
     }
 
-    /// A checked toolbar button on either macOS preset is lettered in the
+    /// A checked toolbar button on each macOS preset is lettered in the
     /// toolbar's checked label the preset states,
     /// `toolbar.button_label(CHECKED).color`, the toolbar-bezel button's as an
     /// on toggle: macos-monterey #424242 / #ececec, macos-tahoe #ffffff
     /// (os-probe run 45634379188, toolbar states sheet,
-    /// `*.normal.toolbar_toggle_on` `label`), not in the push button's pressed
-    /// label (0.8.0 spec §10, rule 0a).
+    /// `*.normal.toolbar_toggle_on` `label`), macos-golden-gate the same
+    /// (MAC-57.20), not in the push button's pressed label (0.8.0 spec §10,
+    /// rule 0a).
     #[test]
     fn a_checked_macos_toolbar_button_takes_the_stated_checked_label() {
         use native_theme::Color;
         for (preset, light, dark) in [
             (Preset::MacosMonterey, 0x424242_u32, 0xececec_u32),
             (Preset::MacosTahoe, 0xffffff, 0xffffff),
+            (Preset::MacosGoldenGate, 0xffffff, 0xffffff),
         ] {
             for (ctx, rgb) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
                 let r = Theme::preset(preset).resolve(&ctx);
@@ -1525,7 +1552,8 @@ mod tests {
 
     /// The macOS toolbar button's capsule at rest and disabled:
     /// macos-tahoe's rest fill #ffffff / #252525 and pill corners, its
-    /// disabled fill the same capsule; macos-monterey no fill at rest and
+    /// disabled fill the same capsule, macos-golden-gate's #f9f9f9 / #404040
+    /// (MAC-57.17) the same; macos-monterey no fill at rest and
     /// disabled, stated so and drawn transparent, and 5 px corners (os-probe
     /// run 45634379188, toolbar states sheet, as the presets state them).
     #[test]
@@ -1540,25 +1568,30 @@ mod tests {
             .rounded(px(super::super::PILL_RADIUS))
             .corner_radii;
         let monterey_radius = StyleRefinement::default().rounded(px(5.0)).corner_radii;
-        for (ctx, capsule) in [
-            (ThemeContext::light(), 0xffffff_u32),
-            (ThemeContext::dark(), 0x252525),
+        for (ctx, tahoe, golden_gate) in [
+            (ThemeContext::light(), 0xffffff_u32, 0xf9f9f9_u32),
+            (ThemeContext::dark(), 0x252525, 0x404040),
         ] {
-            let tahoe = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
-            let rest = toolbar_button_rest(&tahoe);
-            let want = StyleRefinement::default().bg(rgb(capsule)).background;
-            assert_eq!(
-                rest.as_ref().map(|s| (&s.background, &s.corner_radii)),
-                Ok((&want, &tahoe_radius)),
-                "macos-tahoe {:?}",
-                ctx.scheme
-            );
-            assert_eq!(
-                toolbar_button_disabled(&tahoe).map(|s| s.background),
-                Ok(want),
-                "macos-tahoe {:?}",
-                ctx.scheme
-            );
+            for (preset, capsule) in [
+                (Preset::MacosTahoe, tahoe),
+                (Preset::MacosGoldenGate, golden_gate),
+            ] {
+                let r = Theme::preset(preset).resolve(&ctx);
+                let rest = toolbar_button_rest(&r);
+                let want = StyleRefinement::default().bg(rgb(capsule)).background;
+                assert_eq!(
+                    rest.as_ref().map(|s| (&s.background, &s.corner_radii)),
+                    Ok((&want, &tahoe_radius)),
+                    "{preset:?} {:?}",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    toolbar_button_disabled(&r).map(|s| s.background),
+                    Ok(want),
+                    "{preset:?} {:?}",
+                    ctx.scheme
+                );
+            }
             let monterey = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
             let rest = toolbar_button_rest(&monterey);
             let none = StyleRefinement::default()
@@ -1588,6 +1621,8 @@ mod tests {
     /// `*.normal.toolbar_image_on`, `*.normal.toolbar_image_disabled`
     /// `icon`): macos-monterey #4b4b4b / #e3e3e3 checked, #afafaf / #565656
     /// disabled, macos-tahoe #ffffff checked, #bfbfbf / #666666 disabled;
+    /// macos-golden-gate #000000 / #ffffff at rest, #ffffff checked, #adadad /
+    /// #747474 disabled (MAC-57.19, MAC-57.20);
     /// on kde-breeze, which states no icon colour, it is not tinted, and
     /// keeps the Button's text colour.
     #[test]
@@ -1607,6 +1642,11 @@ mod tests {
                 Preset::MacosTahoe,
                 [0x4d4d4d, 0xffffff, 0xbfbfbf],
                 [0xe9e9e9, 0xffffff, 0x666666],
+            ),
+            (
+                Preset::MacosGoldenGate,
+                [0x000000, 0xffffff, 0xadadad],
+                [0xffffff, 0xffffff, 0x747474],
             ),
         ] {
             for (ctx, [rest, checked, disabled]) in
@@ -1760,49 +1800,42 @@ mod tests {
         Ok(())
     }
 
-    /// A checked button whose checked fill and label no rule states
-    /// (macos-monterey states neither, its checked toggle unmeasured) is
-    /// refined with neither, so gpui-component's own selected look stands,
-    /// not with the pressed pair the preset states (0.8.0 spec §10, rule 0a).
+    /// A checked button takes its own fill and label, not the pressed pair
+    /// the preset states beside it (0.8.0 spec §10, rule 0a): macos-monterey
+    /// in the dark scheme the colour under the default button's gradient,
+    /// #1674da, lettered in white of alpha d8 (macos-rows.md MAC-50.9). Where
+    /// no rule states them for `CHECKED`, the readers it asks give neither,
+    /// so gpui-component's own selected look stands.
     #[test]
-    fn an_unstated_checked_button_takes_no_pressed_pair() {
-        use native_theme::WidgetState;
-        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
-            let b = &r.button;
-            assert_eq!(
-                super::super::state_fill_of(
-                    &b.body(WidgetState::CHECKED),
-                    "button.body(CHECKED).fill"
-                ),
-                Ok(None),
-                "macos-monterey {:?} states a checked fill",
-                ctx.scheme
-            );
-            assert_eq!(
-                super::super::state_text_color_of(&b.label(WidgetState::CHECKED)),
-                None,
-                "macos-monterey {:?} states a checked label",
-                ctx.scheme
-            );
-            assert!(
-                matches!(
-                    super::super::state_fill_of(
-                        &b.body(WidgetState::PRESSED),
-                        "button.body(PRESSED).fill"
-                    ),
-                    Ok(Some(_))
-                ),
-                "macos-monterey {:?} states no pressed fill, so this proves nothing",
-                ctx.scheme
-            );
-            assert_eq!(
-                button_checked(&r),
-                Ok(StyleRefinement::default()),
-                "macos-monterey {:?}",
-                ctx.scheme
-            );
-        }
+    fn a_checked_button_takes_its_own_pair_not_the_pressed_one() {
+        use gpui::Styled as _;
+        use native_theme::{Color, PartStated, TextStated, WidgetState};
+        let r = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::dark());
+        let (mut body, mut label) = (
+            r.button.body(WidgetState::CHECKED),
+            r.button.label(WidgetState::CHECKED),
+        );
+        let fill = super::super::hsla(Color::from_srgb8(0x16, 0x74, 0xda, u8::MAX));
+        let text = super::super::hsla(Color::from_srgb8(u8::MAX, u8::MAX, u8::MAX, 0xd8));
+        let pressed = super::super::state_fill_of(
+            &r.button.body(WidgetState::PRESSED),
+            "button.body(PRESSED).fill",
+        );
+        assert!(
+            matches!(pressed, Ok(Some(pressed)) if pressed != fill),
+            "the preset states a pressed fill of its own: {pressed:?}"
+        );
+        assert_eq!(
+            button_checked(&r),
+            Ok(StyleRefinement::default().bg(fill).text_color(text))
+        );
+        body.from_state = body.from_state.difference(PartStated::FILL);
+        label.from_state = label.from_state.difference(TextStated::COLOR);
+        assert_eq!(
+            super::super::state_fill_of(&body, "button.body(CHECKED).fill"),
+            Ok(None)
+        );
+        assert_eq!(super::super::state_text_color_of(&label), None);
     }
 
     /// A checked toolbar button whose checked fill no rule states (ios-13
@@ -1893,10 +1926,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 61 entries of its
+    /// The fewest builders this file declares: the 62 entries of its
     /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 73;
+    const LEAST_BUILDERS: usize = 74;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's
@@ -2071,6 +2104,8 @@ mod tests {
                 title_bar_inactive(&r, &inactive),
                 builders::title_bar_inactive(&r, &inactive)
             );
+            let window = gpui::px(1280.0);
+            assert_eq!(sidebar(&r, window), builders::sidebar(&r, window));
             assert_eq!(title_bar_unmapped(&r), builders::title_bar_unmapped(&r));
             assert_eq!(
                 title_bar_inactive_unmapped(&inactive),
@@ -2122,6 +2157,7 @@ mod tests {
             names = compared;
         }
         names.extend([
+            "sidebar",
             "status_tag",
             "title_bar_inactive",
             "title_bar_unmapped",

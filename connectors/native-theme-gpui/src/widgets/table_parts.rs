@@ -23,9 +23,11 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::{
-    Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen, under_pointer,
+    Fading, FramePointer, Group, Spot, Within, device_scale, pixel_share, pointer_area, thin_pen,
+    under_pointer,
 };
 use super::interaction::Toolkit;
+use super::list_row::row_bar;
 use super::table::{Layered, paint_over};
 use super::{
     FrameLook, FrameParts, Mark, PartFrame, ThemeSource, colour_at, item_icon_opacity, item_opacity,
@@ -413,6 +415,8 @@ pub(super) struct TableLook {
     ground: Ground,
     /// A selected row in a view with and without the focus.
     pub(super) selected: [RowLook; 2],
+    /// The bar at such a row's start, `list.selection_indicator`.
+    bars: [Option<Spot>; 2],
     grid: Option<bool>,
     grid_colour: Hsla,
     /// The grid's lines' width: `list.grid_width` (kde-breeze 1, kde-more.md
@@ -680,6 +684,10 @@ impl TableLook {
             hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
             ground: ground(view)?,
             selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
+            bars: [
+                row_bar(r, table(view | WidgetState::SELECTED))?,
+                row_bar(r, table(view | WidgetState::SELECTED | unfocused))?,
+            ],
             grid: l.grid_shown,
             grid_colour,
             grid_width: match l.grid_width {
@@ -1305,7 +1313,9 @@ impl TableParts {
     /// own is `div().id(("row", row_ix))`), `selected` or not. A selected
     /// row is filled with `list.highlight` at its state, over component's
     /// `table_active` and under the cells; in a view without the focus
-    /// ([`TableParts::view_focused`]) at the state with `UNFOCUSED_VIEW`.
+    /// ([`TableParts::view_focused`]) at the state with `UNFOCUSED_VIEW`;
+    /// where the theme states `list.selection_indicator`'s fill there, its
+    /// bar lies over that fill at the row's start.
     /// Under the pointer an unselected row draws its own ground,
     /// `list.row`'s fill, else `list.container`'s, an alternate row's where
     /// the table is striped, over component's whole-row hover
@@ -1402,6 +1412,12 @@ impl TableParts {
             _ => (None, None),
         };
         let ground = self.ground(look, row_ix);
+        let bar = look
+            .bars
+            .get(focus)
+            .filter(|_| selected)
+            .and_then(Option::clone);
+        let lit = !look.lights_cells(state.cells);
         // A selected alternate row's edge device rows, where the theme
         // states their tint (`list.selected_edge_fill`, K747 to K752).
         let edges = state
@@ -1436,6 +1452,15 @@ impl TableParts {
                     })
                 },
             )
+            .when_some(bar, |row, bar| {
+                if lit {
+                    let pointer = FramePointer::default();
+                    row.child(pointer_area(&pointer))
+                        .child(bar.sharing(&pointer).over())
+                } else {
+                    row.child(bar.over())
+                }
+            })
     }
 
     /// [`TableParts::row`] in `window`, for a table's own `render_tr`, its
@@ -1542,6 +1567,10 @@ impl TableParts {
     /// column, which component fills not, is filled by `list.highlight`'s
     /// selected fill at its state, as a selected row is
     /// ([`TableParts::row`]; kde-more.md K1172, K1182).
+    ///
+    /// `content` stands in the middle of a cell higher than it, where
+    /// component's cell lays it at the top; as wide as the cell, and as high
+    /// where it asks the whole height.
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
@@ -1772,14 +1801,16 @@ impl RenderOnce for TableCell {
             (None, Some(rows)) => (rows.text, rows.opacity),
             (None, None) => (None, None),
         };
-        let content = match opacity {
-            Some(opacity) => div()
-                .size_full()
-                .opacity(opacity)
-                .child(self.content)
-                .into_any_element(),
-            None => self.content,
-        };
+        // In the middle of a row taller than the content, where component's
+        // cell lays it at the top (gpui-component `table/state.rs`,
+        // `TableState::render_cell`); content as high as the cell fills it.
+        let content = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .when_some(opacity, |content, opacity| content.opacity(opacity))
+            .child(self.content);
         let ring = if self.current && !self.selected {
             let line = (look.grid == Some(true)).then_some((rtl, look.grid_width));
             current_ring(pad, line, self.off, cx)

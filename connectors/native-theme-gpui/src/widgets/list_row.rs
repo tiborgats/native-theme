@@ -20,7 +20,7 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{FramePointer, RoundClip, pointer_area, under_pointer};
+use super::frame::{FramePointer, Place, RoundClip, Spot, pointer_area, under_pointer};
 use super::interaction::Toolkit;
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
@@ -40,7 +40,7 @@ const PADDING_X: Rems = rems(0.75);
 
 /// Its padding above and below where `list.row(NONE)` states none: that
 /// `ListItem`'s `py_1`.
-const PADDING_Y: Rems = rems(0.25);
+pub(super) const PADDING_Y: Rems = rems(0.25);
 
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";
@@ -175,6 +175,30 @@ impl ListRowLook {
     }
 }
 
+/// The bar at the start of a row at `query` over its highlight,
+/// `list.selection_indicator` with the highlight's flags; `None` where the
+/// theme states no fill for it.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states one gpui cannot draw.
+pub(super) fn row_bar(r: &ResolvedTheme, query: ListQuery) -> Mapped<Option<Spot>> {
+    let dim = Dim::of(r);
+    let part = |s| {
+        dim.part(s, |s| {
+            let mut asked = query;
+            asked.state = s;
+            r.list.selection_indicator(asked)
+        })
+    };
+    let parts = if query.state.contains(WidgetState::DISABLED) {
+        FrameParts::inert(query.state, r.list.interaction.is_some(), part)
+    } else {
+        FrameParts::pointed(query.state, part)
+    };
+    Spot::of(&parts, "list.selection_indicator", Place::Start)
+}
+
 /// How a row with an icon draws it and makes room for it.
 struct RowIcon {
     size: Option<Pixels>,
@@ -281,6 +305,8 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   row by (`Styled`, where the row meets a rounded frame) the highlight
 ///   takes where it reaches it, so its fill keeps inside the frame on either
 ///   engine;
+/// - over the highlight, a bar at its start where the theme states
+///   `list.selection_indicator`'s fill at those flags;
 /// - the content, lettered `list.item_label` at the state, and at the state
 ///   with `HOVER` while the pointer is on the row.
 ///
@@ -364,6 +390,7 @@ pub struct ListRow {
     covers: bool,
     check: Option<bool>,
     on_check: Option<Rc<CheckToggle>>,
+    bar: Option<Mapped<Option<Spot>>>,
 }
 
 /// What a press on a checkable row's box hands its new state to.
@@ -388,7 +415,15 @@ impl ListRow {
             covers: false,
             check: None,
             on_check: None,
+            bar: None,
         }
+    }
+
+    /// Draws `bar` at the row's start in place of `list.selection_indicator`:
+    /// a drop-down's row's, its own widget's.
+    pub(super) fn bar(mut self, bar: Mapped<Option<Spot>>) -> Self {
+        self.bar = Some(bar);
+        self
     }
 
     /// Makes the row a checkable one, its box `checked` or not
@@ -673,8 +708,9 @@ impl RenderOnce for ListRow {
                 } else {
                     WidgetState::NONE
                 };
+                let shape = r.marks.check.as_ref();
                 let indicator =
-                    |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
+                    |state| super::checkbox::indicator_alone(r, false, checked, shape, state, cx);
                 let Some(rest) = indicator(state) else {
                     let text = item_text();
                     return self.fallback_lettered(text);
@@ -710,11 +746,23 @@ impl RenderOnce for ListRow {
             return self.fallback();
         };
         let pointer = FramePointer::default();
+        let ThemeSource::Next(r) = source;
+        let Ok(bar) = self.bar.clone().unwrap_or_else(|| row_bar(r, query)) else {
+            return self.fallback();
+        };
         let [top, right, bottom, left] = look.margin.map(px);
+        let bar = bar.map(|bar| {
+            div()
+                .absolute()
+                .top(top)
+                .right(right)
+                .bottom(bottom)
+                .left(left)
+                .child(bar.sharing(&pointer).over())
+        });
         // Under Qt's raster rule a hovered highlight over the row's own
         // opaque ground is painted as Qt lays it, its corner pixels
         // included (kde-more.md K306), where it changes at once.
-        let ThemeSource::Next(r) = source;
         let qt_raster = r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster);
         let at_once = |part: &PartStyle| {
             part.transition
@@ -955,6 +1003,7 @@ impl RenderOnce for ListRow {
                     .left(left),
             )
             .children(raster)
+            .children(bar)
             .children(focus)
             .children(check)
             .children(icon)

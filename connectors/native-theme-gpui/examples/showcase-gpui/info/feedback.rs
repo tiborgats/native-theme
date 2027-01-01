@@ -241,12 +241,12 @@ pub fn native_progress(
     match ProgressBarLook::of(r) {
         // A loading bar's is the one stated for INDETERMINATE, none in any
         // bundled theme.
-        Ok(look) => progress_look(look, label, value, reduce_motion).colors(edge_claim(
+        Ok(look) => progress_look(r, look, label, value, reduce_motion).colors(edge_claim(
             "fill line",
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:638",
+            "native-theme-gpui/widgets/progress.rs:694",
         ))
         .config(
             "short fill",
@@ -282,6 +282,7 @@ pub(crate) fn progress_by_upstream(
 /// reads and cites the line that spells it.
 #[cfg(feature = "widgets")]
 fn progress_look(
+    r: &NtTheme,
     look: ProgressBarLook,
     label: &str,
     value: Option<f32>,
@@ -291,9 +292,9 @@ fn progress_look(
     let radius = px_text(f32::from(look.radius));
     let info = WidgetInfo::new("ProgressBar")
         .config("drawn by", "native_theme_gpui::widgets::ProgressBar, on gpui-base's headless Progress, every part from the theme (docs/archive/todo_gpui-widgets-spec.md)")
-        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:125"))
-        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:124"))
-        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:116"))
+        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:127"))
+        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:126"))
+        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:118"))
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
@@ -302,8 +303,21 @@ fn progress_look(
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })
         .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
+    let p = &r.progress_bar;
+    let halted = p.busy_motion.is_some() && p.indeterminate_period_ms == Some(0);
+    let busy = halted || p.busy_spans(std::time::Duration::ZERO).is_some();
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
+        None if busy => info
+            .variant("loading")
+            .instance("value", "none: indeterminate, so a screen reader is given no value (gpui-base/progress.rs, Progress::indeterminate)")
+            .instance("motion", if halted {
+                "none: progress_bar.indeterminate_period_ms is 0, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
+            } else if reduce_motion && p.indeterminate_ignores_motion != Some(true) {
+                "none: reduced motion is on, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
+            } else {
+                "progress_bar.busy_motion over progress_bar.indeterminate_period_ms, in progress_bar.fill(INDETERMINATE) (widgets/progress/busy.rs, Busy)"
+            }),
         None => loading(
             info,
             reduce_motion,
@@ -383,7 +397,14 @@ fn spinner_look(
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
         .config("size", size);
-    let info = match look.room {
+    let info = match s.max_diameter {
+        Some(max) => info.config(
+            "greatest size",
+            format!("spinner.max_diameter: {max}px; in a larger place it stands centred"),
+        ),
+        None => info,
+    };
+    let info = match look.room.filter(|_| s.room.is_some()) {
         Some(room) => info.config(
             "room",
             format!(
@@ -393,6 +414,35 @@ fn spinner_look(
         ),
         None => info,
     };
+    let own = match look.kind {
+        Some(native_theme::SpinnerKind::Arc) => Some((
+            "spinner.kind is Arc, so an arc with round ends, as spinner.arc_motion moves it, over spinner.ring_color's ring where stated",
+            format!(
+                "spinner.stroke_width: {}px",
+                px_text(f32::from(look.stroke))
+            ),
+        )),
+        Some(native_theme::SpinnerKind::Spokes) if s.spokes.is_some() => Some((
+            "spinner.kind is Spokes, so spinner.spokes, each at its opacity",
+            "spinner.spokes' width, a part of the diameter".to_owned(),
+        )),
+        _ => None,
+    };
+    if let Some((drawn_by, stroke)) = own {
+        return info
+            .config("drawn by", format!("native_theme_gpui::widgets::Spinner: {drawn_by} (widgets/spinner/own.rs), on gpui-base's headless Progress"))
+            .color(claim("mark", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
+            .config("stroke", stroke)
+            .config("turn", match look.period {
+                Some(period) => format!("spinner.period_ms: a turn every {} ms at an even speed", px_text(period.as_secs_f32() * 1000.)),
+                None => "a turn a second, gpui-component's indeterminate period: the theme states none".to_owned(),
+            })
+            .instance("animation", match (reduce_motion, s.ignores_motion == Some(true)) {
+                (true, false) => "none: reduced motion is on, so it stands still",
+                (true, true) => "it turns on under reduced motion (spinner.ignores_motion)",
+                (false, _) => "it turns",
+            });
+    }
     if matches!(look.kind, Some(native_theme::SpinnerKind::Icon))
         && let Some(set) = icons.set
     {
@@ -405,20 +455,20 @@ fn spinner_look(
                 "icon",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:563",
+                "native-theme-gpui/widgets/spinner.rs:615",
             ))
         } else {
             info.colors(stated_claim(
                 "icon",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:565",
+                "native-theme-gpui/widgets/spinner.rs:617",
             ))
         };
         let turn = match look.period {
             Some(period) => format!(
                 "spinner.period_ms: a turn every {} ms at an even speed",
-                period.as_millis()
+                px_text(period.as_secs_f32() * 1000.)
             ),
             None => "a turn every 0.8 s with ease_in_out, gpui-component's own spinner's (spinner.rs, Spinner::new): the theme states no period".to_owned(),
         };
@@ -441,7 +491,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:563",
+                "native-theme-gpui/widgets/spinner.rs:615",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -451,7 +501,7 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:565",
+                "native-theme-gpui/widgets/spinner.rs:617",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
@@ -466,8 +516,8 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:794"))
-        .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
+        .config("stroke", format!("spinner.stroke_at({}px): {}px, spinner.stroke_width{}", f32::from(look.diameter), px_text(f32::from(look.stroke)), if s.stroke_scales == Some(true) { " grown with the diameter (spinner.stroke_scales)" } else { " at every size" }))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so the arc stands still"
@@ -517,7 +567,7 @@ pub fn progress_circle(
                 "a change of value sweeps the arc over the theme's duration_normal and easing_move (progress/progress_circle.rs, ProgressCircle::render); this one's value never changes, so it stands still"
             }),
         CircleKind::Indeterminate if styled => info
-            .not_themeable("size", "drawn at 75% of spinner.diameter, because a ProgressCircle scales a Size::Size by 0.75 where a Spinner takes it whole (progress/progress_circle.rs, ProgressCircle)"),
+            .config("size", "spinner.diameter, whole, given as the circle's style: a ProgressCircle given it as a Size::Size draws 0.75 of it, where a Spinner takes it whole, and refines itself with its style last (progress/progress_circle.rs, ProgressCircle)"),
         CircleKind::Indeterminate => info.not_themeable("size", determinate_size),
     };
     let info = match kind {
@@ -695,7 +745,7 @@ pub fn empty(
 ) -> WidgetInfo {
     let media_frame = match (icon.shown(), large) {
         (true, Some(_)) => {
-            "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia). Nothing sizes it to the icon inside, so the icon outgrows the frame wherever 2rem is less than icons.sizes.large"
+            "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia). Nothing sizes it to the icon inside, so the showcase gives it icons.sizes.large as its least width and height, and the frame grows with an icon larger than 2rem"
         }
         (true, None) => {
             "2rem square -- the platform's font, not a literal -- and settable: EmptyMedia applies the caller's refinement last (empty.rs, EmptyMedia)"
@@ -860,6 +910,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
         .fold(info, WidgetInfo::color)
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags by those builders below, and this one shows the variant as upstream draws it")
+        .not_themeable("palette tags", "TagVariant::Color takes a colour of upstream's palette the caller names, white and black among them, and TagVariant::Custom any colour: neither reads the theme, so the showcase, which draws in the theme's colours alone, shows none (gpui-component/tag.rs, TagVariant)")
         .instance("label", label.to_string())
 }
 
@@ -881,7 +932,7 @@ pub fn badge(
         Some(count) => info
             .variant("count")
             .color(claim("fill", "red", t.red, "gpui-component/badge.rs:91"))
-            .not_themeable("text", "white() on the default fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white; a fill Badge::color sets gets black or white, whichever contrasts more with it (gpui-component/badge.rs, content_color)")
+            .not_themeable("text", "black or white, whichever contrasts more with the fill, as the fill is given through Badge::color, though it is the default one: on that default upstream letters white, whatever the colour (gpui-component/badge.rs, content_color)")
             .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
             .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),
@@ -1314,6 +1365,12 @@ pub fn native_message(r: &NtTheme, severity: Severity, closable: bool) -> Option
             .config("drawn by", "native_theme_gpui::widgets::Message: message.container of the kind in a part frame, message.icon and message.label in it (native-theme-gpui/widgets/message.rs, Message)")
             .config("font", format!("message.label(kind): {}, and the title semibold", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
             .config("icon", format!("IconRole::for_message of the kind, {}px, from the theme's own icon set in its own colours, message.icon(kind).size, message.icon_text_gap, {}px, before the text (native-theme-gpui/widgets/message.rs, Message)", px_text(icon.size), px_text(gap)))
+            .config("text's place", match r.message.label_align {
+                Some(native_theme::TitleAlign::Center) => "message.label_align: centred between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(native_theme::TitleAlign::End) => "message.label_align: at the end of the room between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(_) => "message.label_align: after the icon",
+                None => "after the icon: message.label_align is not stated",
+            })
             .not_themeable("padding", "message.container(kind)'s inside its line, and gpui-component's Alert's on a side the theme leaves unstated (native-theme-gpui/widgets/message.rs, PADDING)"),
     )
 }

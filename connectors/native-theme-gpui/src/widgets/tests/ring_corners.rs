@@ -159,6 +159,7 @@ fn a_ring_has_its_parts_corners(cx: &mut TestAppContext) {
         Preset::Material3,
         Preset::Windows11,
         Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         for (name, build, part, homes) in CASES {

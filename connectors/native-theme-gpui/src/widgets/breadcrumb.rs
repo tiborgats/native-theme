@@ -383,6 +383,7 @@ impl RenderOnce for Crumb {
             .clone();
         let focused = live && focus.is_focused(window);
         let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
         let state = if last {
             WidgetState::SELECTED
         } else {
@@ -423,6 +424,7 @@ impl RenderOnce for Crumb {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         let [top, right, bottom, left] =
             padding_inside(&look.rest, [0.0; 4], "breadcrumb.item").map(px);
         let hovered = look.hovered;

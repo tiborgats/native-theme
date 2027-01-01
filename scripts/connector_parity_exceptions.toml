@@ -240,10 +240,16 @@ kind = "absent"
 reason = "egui's install plugin rings a focused widget by the role of its `Ui`'s scope, so an editable combo box's field asks for `combo_box.edit_focus`'s ring by this call (connectors/native-theme-egui/src/plugin.rs, its doc; kde-more.md K948). gpui's editable combo box is the connector's own `widgets::EditableDropDown`, whose field draws `combo_box.edit_focus`'s ring itself where the theme states it (connectors/native-theme-gpui/src/widgets/drop_down.rs, `EditableDropDown`'s doc; src/widgets/text_field.rs, `edit_focus`), so no call of the application's chooses it"
 
 [[exception]]
-connector = ["gpui", "egui"]
+connector = "egui"
 name = "widgets::group_box_mnemonic"
 kind = "absent"
-reason = "iced's `widgets::group_box_mnemonic` reads a group box's title with mnemonics, and Alt and the letter give the focus to the box's first child that takes it (`MnemonicEffect::FocusFirstChild`, kde-more.md K619, K657; connectors/native-theme-iced/src/widgets/group_box.rs, its doc). No connector had it at v0.8.2: iced added it in 0.8.3, and by the 0.8.3 scope ruling (older defects go to 0.8.4) gpui and egui gain it in 0.8.4, tracked in docs/todo.md (gpui and egui: the group box's letter and the Menu key's context menu). egui-widgets' `group_box` draws a plain title and gpui has no group box of its own (gpui-component's), and no file of either handles `FocusFirstChild` yet"
+reason = "iced's and gpui's `widgets::group_box_mnemonic` read a group box's title with mnemonics, and Alt and the letter give the focus to the box's first child that takes it (`MnemonicEffect::FocusFirstChild`, kde-more.md K619, K657; connectors/native-theme-iced/src/widgets/group_box.rs and connectors/native-theme-gpui/src/widgets/group_box.rs, their docs). egui gains it in 0.8.4, tracked in docs/todo.md (gpui and egui: the group box's letter and the Menu key's context menu): egui-widgets' `group_box` draws a plain title, and no file of it handles `FocusFirstChild` yet"
+
+[[exception]]
+connector = "gpui"
+name = "widgets::group_box_mnemonic"
+kind = "unlike"
+reason = "the same arguments in the same order, the theme, the state, the title and the content; only the content's type is the toolkit's own: gpui's elements are `impl IntoElement` (connectors/native-theme-gpui/src/widgets/group_box.rs), iced's `impl Into<Element<'a, Message, Theme, Renderer>>` (connectors/native-theme-iced/src/widgets/group_box.rs)"
 
 # ── fonts ───────────────────────────────────────────────────────────────────
 
@@ -715,3 +721,9 @@ connector = ["iced", "egui"]
 name = "widgets::take_fill_paths"
 kind = "absent"
 reason = "a hidden test accessor (`#[doc(hidden)]`, connectors/native-theme-gpui/src/widgets/frame.rs): official GPUI hands a test no painted path, so gpui records the fills it paints as paths for its showcase's tests; egui's tests read the tessellated shapes and iced's the drawn frame, so they need no such accessor"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = "display_backend"
+kind = "absent"
+reason = "gpui names what it draws its windows through on the `App` (`App::compositor_name`), which gpui's `display_backend` gives as the context's value (connectors/native-theme-gpui, module `display_backend`); in egui and iced the window says it, which the application holds and not the connector (docs/todo_v0.8.4_desktops-spec.md, §3, *X11 programs in a GNOME session*)"

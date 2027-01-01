@@ -3,8 +3,8 @@
 //! each as tall as their text, and a `DatePicker` of another time zone.
 
 use gpui::{
-    App, Context, Div, Entity, IntoElement, Pixels, SharedString, Stateful, StyleRefinement,
-    Window, div, prelude::*, px,
+    App, Context, Div, Entity, IntoElement, Pixels, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
 #[cfg(feature = "widgets")]
 use gpui_component::date_picker::{DatePicker, DatePickerState};
@@ -15,8 +15,8 @@ use gpui_component::{
     select::{SearchableVec, Select, SelectState},
     v_flex,
 };
-use native_theme::WidgetState;
 
+use super::{combo_fill, combo_surface};
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, native_info};
 use crate::support::{refined, resolved};
@@ -125,27 +125,10 @@ impl InputsKit {
     }
 }
 
-/// `combo_box.field(NONE)`'s fill and line as the installed 0.8.0 theme
-/// states them, for a trigger of gpui-component's own, which paints upstream's
-/// first and refines itself with the caller's style after (select.rs,
-/// `SelectState::render`; combobox.rs, `render_trigger_container`); `None`
-/// where the theme states no fill gpui can take.
-fn trigger_colours(cx: &App) -> Option<StyleRefinement> {
-    let rest = resolved(cx)?.combo_box.field(WidgetState::NONE);
-    let fill = native_theme_gpui::fill_of(&rest, "combo_box.field(NONE).fill")
-        .ok()
-        .flatten()?;
-    let style = StyleRefinement::default().bg(fill);
-    Some(match native_theme_gpui::stroke_color_of(&rest) {
-        Some(edge) => style.border_color(edge),
-        None => style,
-    })
-}
-
 /// gpui-component's own `Select` over [`TALL_CHOICES`] with
-/// `variable_item_height(true)`, refined by `geometry::select` and
-/// [`trigger_colours`]: each row as tall as its text, which wraps at the
-/// menu's width. The connector's `widgets::DropDown`, the page's other
+/// `variable_item_height(true)`, refined by `geometry::select`, over its
+/// surface ([`combo_surface`]): each row as tall as its text, which wraps at
+/// the menu's width. The connector's `widgets::DropDown`, the page's other
 /// drop-downs under a native theme, gives its rows one height.
 pub(crate) fn tall_select(ui: &Entity<InfoRegistry>, cx: &App, kit: &InputsKit) -> Stateful<Div> {
     let mut select_info = info::inputs_kit::tall_select(cx.theme(), resolved(cx));
@@ -156,16 +139,15 @@ pub(crate) fn tall_select(ui: &Entity<InfoRegistry>, cx: &App, kit: &InputsKit) 
         "select",
         &mut select_info,
     );
-    div()
+    combo_surface(cx, refined(select, combo_fill(cx).as_ref()))
         .w(TALL_WIDTH)
-        .child(refined(select, trigger_colours(cx).as_ref()))
         .info(ui, TALL_SELECT, select_info)
         .debug_selector(|| TALL_SELECT.into())
 }
 
 /// gpui-component's own `Combobox` of several choices over [`TALL_CHOICES`]
-/// with `variable_item_height(true)`, refined by `geometry::combobox` and
-/// [`trigger_colours`], as [`tall_select`] is.
+/// with `variable_item_height(true)`, refined by `geometry::combobox`, over
+/// its surface as [`tall_select`] is.
 pub(crate) fn tall_combobox(ui: &Entity<InfoRegistry>, cx: &App, kit: &InputsKit) -> Stateful<Div> {
     let mut combobox_info = info::inputs_kit::tall_combobox(cx.theme(), resolved(cx));
     let combobox = native_info(
@@ -177,9 +159,8 @@ pub(crate) fn tall_combobox(ui: &Entity<InfoRegistry>, cx: &App, kit: &InputsKit
         "combobox",
         &mut combobox_info,
     );
-    div()
+    combo_surface(cx, refined(combobox, combo_fill(cx).as_ref()))
         .w(TALL_WIDTH)
-        .child(refined(combobox, trigger_colours(cx).as_ref()))
         .info(ui, TALL_COMBOBOX, combobox_info)
         .debug_selector(|| TALL_COMBOBOX.into())
 }

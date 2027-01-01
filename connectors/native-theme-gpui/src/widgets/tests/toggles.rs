@@ -1419,6 +1419,49 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
     }
 }
 
+/// kde-more.md K205: under kde-breeze (`button.interaction`
+/// `QAbstractButton`) a press on a check box gives it the focus, before the
+/// release; a press past its text, on a disabled one, and under adwaita,
+/// gpui-component's own, leaves the window's focus where it was.
+#[gpui::test]
+fn a_press_on_a_check_box_focuses_it_only_where_the_theme_says(cx: &mut TestAppContext) {
+    for (preset, off, past, takes) in [
+        (Preset::KdeBreeze, false, false, true),
+        (Preset::KdeBreeze, false, true, false),
+        (Preset::KdeBreeze, true, false, false),
+        (Preset::Adwaita, false, false, false),
+    ] {
+        let mut app = cx.clone();
+        let cx = window_with(
+            &mut app,
+            Some((preset, ThemeContext::light())),
+            Box::new(move |_, _| {
+                Checkbox::new("c")
+                    .w(px(200.))
+                    .label("Label")
+                    .disabled(off)
+                    .on_change(|_, _, _| {})
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        let at = if past {
+            let row = bounds(cx, "native-checkbox-row");
+            point(row.right() - px(5.), row.center().y)
+        } else {
+            bounds(cx, "native-checkbox-label").center()
+        };
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+        let focused = cx.update(|window, cx| window.focused(cx).is_some());
+        assert_eq!(
+            focused, takes,
+            "{preset:?}, disabled: {off}, past the text: {past}"
+        );
+    }
+}
+
 /// kde-more.md K1072: under kde-breeze (`button.interaction`
 /// `QAbstractButton`) a click past a check box's text, inside its row 200
 /// wide, does not toggle it, and a click on the text does; under adwaita,

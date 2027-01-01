@@ -813,10 +813,11 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
             &l.header_label(WidgetState::NONE),
             "list.header_label(NONE).color",
         )?,
-        alternate_row: fill(
+        alternate_row: fill_of(
             &l.row(ListQuery::new(WidgetState::NONE).alternate(true)),
             "list.row(NONE; alternate=true).fill",
-        )?,
+        )?
+        .unwrap_or_else(|| upstream_colors(r).list_even),
         scrollbar_track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
         scrollbar_thumb: thumb_at_rest(r)?,
         scrollbar_thumb_hover: fill(&s.thumb(WidgetState::HOVER), "scrollbar.thumb(HOVER).fill")?,
@@ -978,9 +979,9 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     })
 }
 
-/// The `ThemeColor` fields, written by [`theme_color_of`],
-/// but for the push button's hovered and pressed slots ([`button_states`])
-/// and the flat button's ([`flat_button_states`]).
+/// The `ThemeColor` fields, written by [`theme_color_of`], but for the push
+/// button's hovered and pressed slots ([`button_states`]), the flat button's
+/// ([`flat_button_states`]) and the title bar's foot ([`with_title_bar_foot`]).
 pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let mut tc = theme_color_of(
         &slice_colors(r)?,
@@ -992,7 +993,7 @@ pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let (hover, pressed) = flat_button_states(r)?;
     tc.secondary_hover = hover;
     tc.secondary_active = pressed;
-    Ok(tc)
+    Ok(with_title_bar_foot(tc, r))
 }
 
 /// The flat button's hovered and pressed fills, `secondary_hover` and
@@ -1083,6 +1084,55 @@ fn title_bar_fill(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
     )
 }
 
+/// The colour of the line along the foot of a window's title bar `bar`: the
+/// bar's own bottom line, transparent where the theme states it draws none
+/// (kde-breeze, kde-more.md K914), else, where the bar states no stroke,
+/// the line of the window's `frame`. `None` where neither is stated in one
+/// colour.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the bar's bottom line is painted in gradients alone.
+pub(crate) fn title_bar_foot(bar: &PartStyle, frame: &PartStyle) -> Mapped<Option<Hsla>> {
+    Ok(
+        match stroke_sides(bar, "window.title_bar(normal).stroke.color")? {
+            Some([_, _, foot, _]) => {
+                Some(foot.map_or_else(|| hsla(Color::TRANSPARENT), |(color, _)| color))
+            }
+            None => drawn_line(frame).map(|(_, color)| color),
+        },
+    )
+}
+
+/// `tc` with the line gpui-component draws along the foot of its `TitleBar`,
+/// `title_bar_border`, as [`title_bar_foot`] gives it, gpui-component's own
+/// `window_border` where the theme states none it can draw.
+fn with_title_bar_foot(mut tc: ThemeColor, r: &ResolvedTheme) -> ThemeColor {
+    let normal = normal_window();
+    tc.title_bar_border = title_bar_foot(&r.window.title_bar(normal), &r.window.frame(normal))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| upstream_colors(r).window_border);
+    tc
+}
+
+/// When gpui-base's own scroll bars show under `r`: always where
+/// `scrollbar.overlay_mode` is false; else while the view scrolls, and, where
+/// `scrollbar.reveal` is `ScrollOrBar`, under the pointer on their own strip
+/// too (`Hover`). gpui-base has no mode of a bar a pointer anywhere in the
+/// view shows (gpui-base 1.2.0 `src/scrollbar.rs`, `ScrollbarMode`), which
+/// `ScrollOrPointer` states: the connector's own `widgets::ScrollBar` shows
+/// it so.
+pub(crate) fn scrollbar_mode(r: &ResolvedTheme) -> gpui_component::scroll::ScrollbarMode {
+    use gpui_component::scroll::ScrollbarMode;
+    use native_theme::ScrollbarReveal;
+    match (r.scrollbar.overlay_mode, r.scrollbar.reveal) {
+        (false, _) => ScrollbarMode::Always,
+        (true, Some(ScrollbarReveal::ScrollOrBar)) => ScrollbarMode::Hover,
+        (true, _) => ScrollbarMode::Scrolling,
+    }
+}
+
 /// The global theme's values beside its colours. The sizes are the model's,
 /// which its text scale has already scaled. The window's corner radius is
 /// its frame's; the caret's blink, `None` where the theme states none, the
@@ -1110,7 +1160,7 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
         radius_lg: r.layout.corner_radius_lg,
         shadow: r.layout.shadow_enabled,
         focus_band: focus_band_of(r)?,
-        overlay_scrollbars: r.scrollbar.overlay_mode,
+        scrollbar_mode: scrollbar_mode(r),
         window_radius: radius(&frame, "window.frame(normal).corners")?,
         cursor_blink: caret_blink_of(
             r.caret.blink_on_ms,
@@ -1155,8 +1205,10 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
 /// (gpui-component 0.13.0 `src/theme/schema.rs:1057-1067`); since 0.13.0 it
 /// keeps a `selection` the config states as given (`:1069-1079`).
 ///
-/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay and
-/// `Always` where it is not, on every platform. Upstream's
+/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay,
+/// `Hover` where `scrollbar.reveal` states that the pointer on the bar's own
+/// strip shows it too (`ScrollOrBar`), and `Always` where it is no overlay,
+/// on every platform. Upstream's
 /// `Theme::sync_scrollbar_appearance` maps the platform's auto-hide setting by
 /// a rule of its own: on Windows auto-hide gives `Hover` and its absence
 /// `Always`, elsewhere auto-hide gives `Scrolling` and its absence `Hover`
@@ -1431,7 +1483,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// leaves it.
 ///
 /// The text rendering: where the theme states one (`typography.rendering`,
-/// which a reader of the system fills: KDE's from `kdeglobals`), an LCD
+/// the preset's own or a reader's: KDE's from `kdeglobals`), an LCD
 /// subpixel order or subpixel antialiasing is gpui's `Subpixel` mode, and
 /// greyscale antialiasing, or antialiasing off, is `Grayscale`
 /// (`App::set_text_rendering_mode`, one mode for every window of the `App`).
@@ -1460,6 +1512,12 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// told one scheme, the handle keeps the other scheme's icon theme while the
 /// set stays the same.
 ///
+/// On Linux and FreeBSD, with feature `system-fonts` and official GPUI,
+/// which draws a variable font file at its default weight alone: where the
+/// system has the interface's family as such a file, its bold weight and the
+/// theme's own are made from it and handed to gpui (`TextSystem::add_fonts`),
+/// once for each in the application's life.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme leaves a value the connector installs
@@ -1473,6 +1531,12 @@ pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
     } else {
         (Some(installed), None)
     };
+    #[cfg(all(
+        any(target_os = "linux", target_os = "freebsd"),
+        feature = "system-fonts",
+        not(feature = "gpui-fast")
+    ))]
+    crate::bold_faces::provide(r, cx);
     crate::apply_inner(theme, light, dark, &accessibility_of(r), cx);
     #[cfg(feature = "svg-rasterize")]
     crate::icons::tell_installed(r, cx);
@@ -2577,7 +2641,11 @@ mod tests {
     fn a_hovered_macos_button_is_filled_as_at_rest() -> Mapped<()> {
         use native_theme::{Preset, Scheme, Theme, ThemeContext};
         let mut layered_would_differ = 0;
-        for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        for preset in [
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             for scheme in [Scheme::Light, Scheme::Dark] {
                 let r = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
                 let b = &r.button;
@@ -3016,6 +3084,45 @@ mod tests {
         Ok(())
     }
 
+    /// gpui-base's own bars show under the pointer on their strip where
+    /// `scrollbar.reveal` says the pointer there shows a hidden bar, while the
+    /// view scrolls under any other, and always where the bar does not hide.
+    /// Without the reader each overlay bar is `Scrolling`.
+    #[test]
+    fn scrollbar_mode_follows_what_reveals_the_bar() -> Mapped<()> {
+        use gpui_component::scroll::ScrollbarMode;
+        use native_theme::{Preset, ScrollbarReveal};
+        let mut r = resolved_preset(Preset::Adwaita, false);
+        for (overlay, reveal, want) in [
+            (true, None, ScrollbarMode::Scrolling),
+            (
+                true,
+                Some(ScrollbarReveal::Scroll),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrPointer),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Hover,
+            ),
+            (
+                false,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Always,
+            ),
+        ] {
+            r.scrollbar.overlay_mode = overlay;
+            r.scrollbar.reveal = reveal;
+            assert_eq!(to_theme(&r)?.scrollbar_mode, want, "{overlay} {reveal:?}");
+        }
+        Ok(())
+    }
+
     // §8.3: scrollbar_mode set from overlay_mode
     #[test]
     fn scrollbar_mode_from_overlay_mode() -> Mapped<()> {
@@ -3027,7 +3134,10 @@ mod tests {
                 let r = resolved_preset(preset, is_dark);
                 let expected = if r.scrollbar.overlay_mode {
                     overlay.push(preset);
-                    ScrollbarMode::Scrolling
+                    match r.scrollbar.reveal {
+                        Some(native_theme::ScrollbarReveal::ScrollOrBar) => ScrollbarMode::Hover,
+                        _ => ScrollbarMode::Scrolling,
+                    }
                 } else {
                     fixed.push(preset);
                     ScrollbarMode::Always
@@ -3135,7 +3245,7 @@ mod tests {
             (Preset::KdeBreeze, false),
             (Preset::Windows11, false),
             (Preset::Material3, false),
-            (Preset::Adwaita, true),
+            (Preset::Adwaita, false),
             (Preset::Ios13, true),
         ] {
             let r = resolved_preset(preset, false);

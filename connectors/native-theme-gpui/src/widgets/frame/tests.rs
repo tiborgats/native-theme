@@ -12,6 +12,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod curved;
+mod desktops;
 mod measured;
 
 use std::sync::Arc;
@@ -364,6 +366,12 @@ fn trial(case: &Case, scale: f32, setting: Setting) -> Steps {
 /// prints each case's worst step (`--no-capture`).
 #[test]
 fn kde_shadows_within_one_step_of_the_formula() {
+    assert_within_one_step(cases());
+}
+
+/// Each of `cases` within one step of 255 of the formula, as
+/// [`kde_shadows_within_one_step_of_the_formula`] says.
+fn assert_within_one_step(cases: Vec<Case>) {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
         eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
         return;
@@ -382,7 +390,7 @@ fn kde_shadows_within_one_step_of_the_formula() {
         .into_iter()
         .chain([(OFF_GRID_SCALE, off_grid)]);
     let mut failed = Vec::new();
-    for case in cases() {
+    for case in cases {
         for (scale, setting) in runs.clone() {
             let steps = trial(&case, scale, setting);
             eprintln!(
@@ -514,6 +522,7 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         right: x + width,
         bottom: y + height,
         radii: [[radius; 2]; 4],
+        continuous: false,
     }
 }
 
@@ -781,7 +790,7 @@ fn the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses() {
                     "kde-breeze states Qt's painter"
                 );
                 look.qt_corners = true;
-                let Some((_, width)) = border_colour(&look.sides) else {
+                let Some(Ring { width, .. }) = look.ring() else {
                     panic!("{what}: one line round the thumb");
                 };
                 let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));

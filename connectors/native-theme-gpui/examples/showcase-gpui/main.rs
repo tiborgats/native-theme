@@ -42,10 +42,9 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info, `demo/` one module per group of samples that keeps a state of
-//! its own, `demo_charts.rs` and `demo_diff.rs` beside them the helpers of
-//! three more charts and a second Diff, and `demo_editor.rs` what the code
-//! editor answers about its sample; `info/` what each widget reports;
+//! its info, `demo/` one module per group of samples with a state or sample
+//! content of its own, `demo/editor.rs` what the code editor answers about
+//! its sample; `info/` what each widget reports;
 //! `inspector.rs` the inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform
@@ -63,9 +62,6 @@ extern crate gpui_kit as gpui;
 mod app;
 mod chrome;
 mod demo;
-mod demo_charts;
-mod demo_diff;
-mod demo_editor;
 mod elements;
 #[cfg(feature = "widgets")]
 mod frames;
@@ -584,10 +580,10 @@ pub(crate) const TYPOGRAPHY_LABEL_SECONDARY: &str = "typography-label-secondary"
 /// The id and debug selector of the Typography page's selectable Label,
 /// which `a_drag_across_the_selectable_label_selects_its_text` drags across.
 pub(crate) const TYPOGRAPHY_LABEL_SELECTABLE: &str = "typography-label-selectable";
-/// The ids and debug selectors of the Typography page's first two heading
-/// levels, which `two_heading_levels_show_different_infos` hovers.
-pub(crate) const TYPOGRAPHY_H1: &str = "typography-h1";
-pub(crate) const TYPOGRAPHY_H2: &str = "typography-h2";
+/// The ids and debug selectors of two of the Typography page's text roles,
+/// which `the_text_roles_are_the_themes` measures.
+pub(crate) const TYPOGRAPHY_ROLE_SECTION: &str = "typography-role-section";
+pub(crate) const TYPOGRAPHY_ROLE_TITLE: &str = "typography-role-title";
 /// The id and debug selector of the Typography page's `Kbd::label`, whose
 /// glyphs `the_kbd_label_paints_its_text_in_muted_foreground` reads.
 pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";
@@ -976,8 +972,14 @@ pub(crate) fn dump_layout(
         let mut settle = DumpSettle::default();
         loop {
             cx.background_executor().timer(DUMP_POLL).await;
+            // The next reading's frame is drawn whole. GPUI Fast else draws an
+            // area it saw scroll by moving its last picture, and skips the
+            // children's prepaint, where the elements record their places
+            // (gpui-fast fast/layers, `Window::refresh` turns it off).
             let reading = cx.update_window(window, |_view, window, cx| {
-                layout_dump(showcase.read(cx), window, cx)
+                let reading = layout_dump(showcase.read(cx), window, cx);
+                window.refresh();
+                reading
             });
             let Ok(reading) = reading else { break };
             match settle.read(reading) {
@@ -994,6 +996,23 @@ pub(crate) fn dump_layout(
         }
     })
     .detach();
+}
+
+/// Whether `keystroke` runs its binding while the window is shielded from the
+/// keyboard (`Showcase::keyboard_shield`): on macOS (`mac`) ⌘Q, ⌘W, ⌘H, ⌥⌘H
+/// and ⌘M, the keys of the menu rows that are the system's own in every
+/// application, which the egui showcase leaves running too; elsewhere none.
+/// None of them changes what the window shows.
+pub(crate) fn passes_the_shield(keystroke: &gpui::Keystroke, mac: bool) -> bool {
+    let held = keystroke.modifiers;
+    if !mac || !held.platform || held.control || held.shift {
+        return false;
+    }
+    match keystroke.key.as_str() {
+        "h" => true,
+        "q" | "w" | "m" => !held.alt,
+        _ => false,
+    }
 }
 
 /// Why `--dump-layout` to `path` failed when its layout never settled.
@@ -1118,9 +1137,13 @@ fn apply_cli_args(
     cx: &mut gpui::Context<Showcase>,
 ) {
     s.pointer_shield = cli_args.shields_pointer();
-    s.keyboard_shield = cli_args
-        .shields_keyboard()
-        .then(|| cx.intercept_keystrokes(|_event, _window, cx| cx.stop_propagation()));
+    s.keyboard_shield = cli_args.shields_keyboard().then(|| {
+        cx.intercept_keystrokes(|event, _window, cx| {
+            if !passes_the_shield(&event.keystroke, cfg!(target_os = "macos")) {
+                cx.stop_propagation();
+            }
+        })
+    });
     let mode = cli_args
         .variant
         .as_deref()

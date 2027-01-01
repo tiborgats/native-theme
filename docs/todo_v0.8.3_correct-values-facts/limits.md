@@ -972,6 +972,15 @@ The gpui README's *Limits* has the sentences; gpui-component 1.1.0's modules `in
 | gpui README, Limits, Focus look | gpui-component's own `Input` and `Select` ring a focused field in `ring`, 3 px round it, whatever ring the theme states | U | Not the theme's ring; `widgets::TextField` and `widgets::DropDown` draw the theme's | gpui | - | exceptions.md 775 | the entry `(exceptions 775)`; `focus_ring_style` in both | - |
 | gpui README, Limits | gpui-component's own `Select` draws its arrow in `muted_foreground` in every state, and its placeholder and disabled value in it | U | Not the theme's `combo_box.chevron(state)` and disabled label; `widgets::DropDown` draws the arrow in the theme's | gpui | - | exceptions.md 813, 831 | the entries `(exceptions 813)` and `(exceptions 831)`; `Caret` and the disabled title in `select` | - |
 
+## gpui-component's code editor (2027-01-01)
+
+Not read from a comment: the second question decided in `docs/todo_v0.8.4_gpui-kit-1.2.0-survey.md`; gpui-component
+1.2.0's `input/popovers` read.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui, gpui-component's `Editor`, its signature help and completion menu | The active parameter in the signature help and the letters of a completion's name that were typed are drawn in `ThemeColor::blue`, with no setting of their own | F | No theme states a colour for these two parts; the connector sets `blue` from the theme's info colour (`assign_base_hues`), so they follow the theme | gpui | - | NEW | gpui-component 1.2.0 `SignatureHelpPopover` and `CompletionMenuItem` read; the survey's second question | - |
+
 ## What unit F1 could not read (2027-01-01)
 
 Not read from a comment: what the readings for 0.8.4 (windows.md E35 to E102, gnome.md E41 to E74, macos.md E29 to E50)

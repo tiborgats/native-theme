@@ -103,8 +103,10 @@ impl Look {
                     pressed,
                 ]
             },
+            // A token may state its colour alone; its font is the body's.
             font: LabelFont::of(
-                &r.tag.label(WidgetState::NONE),
+                &r.typography
+                    .over_body(Some(&r.tag.label(WidgetState::NONE))),
                 r.typography.line_height_multiplier,
                 "tag.label",
             )?,
@@ -256,6 +258,7 @@ impl RenderOnce for Tag {
         let pressable = self.on_click.is_some();
         let focused = pressable && focus.is_focused(window);
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let fade = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx);
         let (hold, held) = space_hold((self.id.clone(), "space"), focused, true, window, cx);
         let checked = if self.selected == Some(true) {
             WidgetState::CHECKED
@@ -285,6 +288,7 @@ impl RenderOnce for Tag {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         let Some(look) = look else {
             return self.fallback(theme, cx);
         };

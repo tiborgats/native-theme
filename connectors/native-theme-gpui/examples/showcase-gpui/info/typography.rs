@@ -8,42 +8,8 @@ use super::{
     chrome::{GhostContent, ghost_colours},
     claim, px_text, stated_claim,
 };
-use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
+use crate::demo::{DecorationKind, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
-
-/// One level of the showcase's own heading ladder: plain text in a div, no
-/// widget, at a rem size and a weight the showcase sets.
-pub fn heading_level(t: &Theme, level: HeadingLevel) -> WidgetInfo {
-    let rem = t.font_size.as_f32();
-    WidgetInfo::new("Text")
-        .variant(level.name())
-        // A div paints no colour of its own: the text takes the one the
-        // showcase sets on its window.
-        .color(claim(
-            "text, inherited",
-            "foreground",
-            t.foreground,
-            "showcase",
-        ))
-        .config("font", format!("font_family: {}", t.font_family))
-        .config(
-            "size",
-            format!(
-                "{}px: {} rem at a font_size of {}px",
-                px_text(level.rems() * rem),
-                level.rems(),
-                px_text(rem)
-            ),
-        )
-        .not_themeable("size", "a rem ladder of this showcase's own -- 1.875 / 1.5 / 1.25 / 1.125 / 1 / 0.875 -- so it follows the platform: gpui-component's WindowState root plugin sets the rem to Theme::font_size (gpui-component/root.rs, WindowState::prepare set_rem_size), which this connector fills from font.size times the text-scaling factor (native-theme-gpui/lib.rs, to_theme). What is unused is text_scale: the model states four named roles, each with its own size, weight and line height, and this demo states six of its own")
-        .instance(
-            "weight",
-            format!(
-                "FontWeight::{}, a gpui constant the showcase sets",
-                level.weight().1
-            ),
-        )
-}
 
 /// One sample of the Font Weights list: plain text in a div at `weight`.
 pub fn weight(t: &Theme, weight: WeightKind) -> WidgetInfo {
@@ -211,7 +177,7 @@ pub fn link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
         None => info.not_themeable("underline", "always on, gpui-component's own: it sets it on the base style before the caller's refinement (gpui-component/link.rs, RenderOnce for Link), and no geometry::link refines it -- no 0.8.0 theme is installed, or the geometry line names the home it leaves without a value gpui can take --, which removes it at rest where link.label(NONE).decoration is none"),
     };
     link_states(info, "link.label(HOVER).color", "link.label(PRESSED).color")
-        .not_themeable("disabled", "gpui-component's own look, which the showcase shows on no Link: Link::disabled fades the whole Link to 50% and gives it the not-allowed cursor, with no hover or press style and no click (gpui-component/link.rs, RenderOnce for Link); geometry::link reads no link.label(DISABLED) for it")
+        .not_themeable("disabled", "gpui-component's own look, which the page's disabled Link shows: Link::disabled fades the whole Link to 50% and gives it the not-allowed cursor, with no hover or press style and no click (gpui-component/link.rs, RenderOnce for Link); geometry::link reads no link.label(DISABLED) for it")
 }
 
 /// The connector's theme-drawn `widgets::Link` under a 0.8.0 theme, `look`
@@ -508,7 +474,8 @@ pub fn drawn_search(info: WidgetInfo) -> WidgetInfo {
         .config("search panel", "gpui-component's own panel's ground, no theme having a part for it: popover filled, a 1px line in border under it, 0.5rem of padding above and below and 0.75rem at the sides, rounded by half the theme's radius (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
         .config("search panel drawn by","native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
         .config("between the search panel's parts", "layout.widget_gap (native-theme-gpui/widgets/code_editor.rs, drawn)")
-        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
+        .config("regular expression", "a toggle and its key, Alt+R (Cmd+Option+R on macOS); while the expression is invalid the field's line is drawn in danger, as wide as input.field's own, and Invalid stands in place of the count (native-theme-gpui/widgets/code_editor.rs, drawn; native-theme-gpui/widgets/text_field.rs, TextField::invalid)")
+        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Regex, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
 }
 
 /// The search panel gpui-component opens over the editor.
@@ -539,6 +506,7 @@ pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "gpui-component/button/button.rs:1455",
         ))
         .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
+        .not_themeable("regular-expression toggle", "beside the whole-word toggle and drawn as it, showing Regex, its key, Alt+R (Cmd+Option+R on macOS), in its tooltip; while the expression is invalid the field's line is drawn in danger and Invalid stands in place of the count (gpui-component/input/search.rs, SearchPanel)")
         .not_themeable("search panel's icons", super::own_icons("the icons of the search panel it opens (input/search.rs, SearchPanel)"))
 }
 
@@ -554,14 +522,25 @@ pub struct MarkdownRefined {
 }
 
 /// The Markdown `TextView`, refined as `refined` says on the installed
-/// 0.8.0 theme `r`.
+/// 0.8.0 theme `r`; `html` for the sample of HTML tags
+/// (`support::MARKDOWN_HTML_SAMPLE`).
 pub fn markdown(
     t: &Theme,
     r: Option<&native_theme::ResolvedTheme>,
     refined: MarkdownRefined,
+    html: bool,
 ) -> WidgetInfo {
     use native_theme_gpui::{fill_of, text_color_of};
-    let mut info = markdown_upstream(t, r.filter(|_| refined.inline_code));
+    let info = markdown_upstream(t, r.filter(|_| refined.inline_code));
+    let mut info = if html {
+        info.instance("inline tags", "<code>, <kbd> and <samp> are drawn as inline code, <ins> underlined, <var> italic and <a href> as a link (gpui-base/text/format/markdown.rs, inline_html_mark)")
+            .instance("blocks", "a paragraph centred by its align, and a <dl> whose <dt> and <dd> are paragraphs, the <dd>'s indented (gpui-base/text/format/html.rs, block_align and parse_node)")
+            .not_themeable("broken image", "an image that cannot be had shows a crossed picture frame as large as the text, in the text's colour at 75%, and its alt text beside it: literals (gpui-base/text/inline_flow.rs, broken_image)")
+    } else {
+        info.instance("footnote", "the reference is its footnote's number, raised as a superscript and lettered in the link's colours; the notes are listed at the end of the text, each with a ↩ back to its reference (gpui-base/text/format/markdown.rs, footnote_list)")
+            .instance("task boxes", "not clickable: the showcase sets no on_task_toggle, so they are drawn as upstream draws them by default (gpui-component/text/compat.rs, TextView::on_task_toggle)")
+            .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4740-4744)")
+    };
     if let Some(r) = r.filter(|_| refined.marker) {
         info = info.colors(stated_claim(
             "list marker",
@@ -700,9 +679,6 @@ fn markdown_upstream(t: &Theme, code: Option<&native_theme::ResolvedTheme>) -> W
         .not_themeable("task check mark", "white in a light theme and black in a dark one, an SVG gpui-base embeds and draws as an image, so neither a theme colour nor an icon set or resolver reaches it (gpui-base/text/node.rs:41-42, CHECK_SVG_LIGHT and CHECK_SVG_DARK; :4151-4155)")
         .not_themeable("task box", "a 0.9375 rem square, rounded 4px, with a 1.5px edge and a 0.75 rem mark (gpui-base/text/node.rs:4167-4171, :4185): literals; the edge is the list's text colour where a list style sets one, and gpui-component's sets none (gpui-base/text/node.rs:4172-4178; gpui-component/text/mod.rs, base_text_view_style)")
         .not_themeable("sub- and superscript", "0.75 of the text's size, raised 0.5 em or lowered 0.25 em: literals (gpui-base/text/node.rs, mark_highlight)")
-        .instance("footnote", "the reference is its footnote's number, raised as a superscript and lettered in the link's colours; the notes are listed at the end of the text, each with a ↩ back to its reference (gpui-base/text/format/markdown.rs, footnote_list)")
-        .instance("task boxes", "not clickable: the showcase sets no on_task_toggle, so they are drawn as upstream draws them by default (gpui-component/text/compat.rs, TextView::on_task_toggle)")
-        .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4740-4744)")
 }
 
 /// The `Diff` over the showcase's one-file patch, its hovered line and line

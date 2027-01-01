@@ -66,11 +66,9 @@ pub(super) fn tooltip(r: &ResolvedTheme) -> Vec<BoxShadow> {
     layers(&TOOLTIP, crate::hsla(r.colors.shadow))
 }
 
-/// A toast's while the toast is at `opacity`: its ink by the cube of it, on
-/// top of the toast's own fade (`notification.rs`, `Render for
-/// Notification`).
-pub(super) fn toast(opacity: f32) -> Vec<BoxShadow> {
-    layers(&TOAST, black().alpha(INK * opacity.powi(3)))
+/// A toast's.
+pub(super) fn toast() -> Vec<BoxShadow> {
+    layers(&TOAST, black().alpha(INK))
 }
 
 /// A dialog's or a sheet's.

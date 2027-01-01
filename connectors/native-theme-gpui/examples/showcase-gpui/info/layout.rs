@@ -185,7 +185,7 @@ fn content_padding(native: Option<&NtTheme>, margin: Option<Pixels>, own: &str) 
         .map(|r| padding_of(&r.card.container(WidgetState::NONE)))
         .unwrap_or_default();
     format!(
-        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (group_box.rs, GroupBox)",
+        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (gpui-component/group_box.rs, GroupBox)",
         side("top", top),
         side("right", right),
         side("bottom", bottom),
@@ -206,6 +206,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
     let Some(width) = stroke_width_of(&container) else {
         return unstated_card_edge(info, t, kind);
     };
+    if outline && !card_lined(r) {
+        return info
+            .color(claim(
+                "border",
+                "border",
+                t.border,
+                "gpui-component/group_box.rs:146",
+            ))
+            .config("edge", "the Outline variant's own border_1 in border: card.container(NONE)'s stroke is 0 wide, which the showcase leaves out of geometry::group_box_content's refinement here, as an Outline box without a line is none (gpui-component/group_box.rs, GroupBox)");
+    }
     info.colors(edge_claim(
         "edge",
         "card.container(NONE).stroke.color",
@@ -213,11 +223,16 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         Some(width),
         "native-theme-gpui/mapping/builders.rs:790",
     ))
-    .config("edge", match (width > 0.0, outline) {
-        (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
-        (false, true) => "none: card.container(NONE)'s stroke is 0 wide, and geometry::group_box_content sets that width on the content, which the GroupBox refines last, so the Outline box's own border_1 gives way to it (group_box.rs, GroupBox)".to_string(),
-        (false, false) => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)".to_string(),
+    .config("edge", match width > 0.0 {
+        true => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
+        false => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)".to_string(),
     })
+}
+
+/// Whether `r`'s card draws a line, which an Outline `GroupBox` then takes:
+/// `card.container(NONE)`'s stroke, wider than 0.
+pub(crate) fn card_lined(r: &NtTheme) -> bool {
+    stroke_width_of(&r.card.container(WidgetState::NONE)).is_some_and(|width| width > 0.0)
 }
 
 /// [`card_edge`] where the theme states no `card.container(NONE)`
@@ -230,9 +245,9 @@ pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind
             t.border,
             "gpui-component/group_box.rs:146",
         ))
-        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (group_box.rs, GroupBox)")
+        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (gpui-component/group_box.rs, GroupBox)")
     } else {
-        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)")
+        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)")
     }
 }
 
@@ -318,6 +333,7 @@ pub fn group_box(
     // (fill, edge) per variant (group_box.rs:143-147), under the card's
     // fill and edge where the builder refined the content.
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(r)) => card_edge(info, t, r, kind),
         (_, Some(r)) => card_edge(
             info.colors(stated_claim(
                 "fill",
@@ -355,17 +371,21 @@ pub fn group_box(
             .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
             .not_themeable(
                 "edge",
-                "none: only the Outline variant draws a border (group_box.rs, GroupBox)",
+                "none: only the Outline variant draws a border (gpui-component/group_box.rs, GroupBox)",
             ),
     };
     let info = match (kind, native) {
+        (GroupBoxKind::Outline, Some(_)) => info.config(
+            "fill",
+            "none: an Outline box paints no background of its own, and the showcase leaves card.container(NONE)'s fill and shadow out of geometry::group_box_content's refinement here, so that the box is told from the others by its line (gpui-component/group_box.rs, GroupBox)",
+        ),
         (_, Some(_)) => info.config(
             "fill",
-            "card.container(NONE).fill, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal or Outline box, which paints no background of its own",
+            "card.container(NONE).fill, on the Normal and the Fill variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal box, which paints no background of its own",
         ),
         (GroupBoxKind::Normal, None) => info.not_themeable(
             "fill",
-            "none: the Normal variant paints no background (group_box.rs, GroupBox)",
+            "none: the Normal variant paints no background (gpui-component/group_box.rs, GroupBox)",
         ),
         (GroupBoxKind::Fill | GroupBoxKind::Outline, None) => info,
     };
@@ -380,7 +400,7 @@ pub fn group_box(
     };
     info.not_themeable(
         "gaps",
-        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (group_box.rs, GroupBox)",
+        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (gpui-component/group_box.rs, GroupBox)",
     )
     .instance("title", title.to_string())
 }
@@ -711,14 +731,15 @@ pub fn folder_tab_row(
     };
     let info = WidgetInfo::new("TabBar")
         .variant("Folder")
-        .color(match crate::demo::folder_bar_fill(t) {
-            Some(fill) => claim("bar", "tab", fill, "showcase"),
-            None => claim(
+        .color(if crate::demo::folder_bar_fill(t).is_some() {
+            claim("bar", "tab", t.tab, "showcase")
+        } else {
+            claim(
                 "bar",
                 "tab_bar",
                 t.tab_bar,
                 "gpui-component/tab/tab_bar.rs:703",
-            ),
+            )
         })
         .color(claim(
             "label",
@@ -955,6 +976,12 @@ pub fn native_expander(
             "as at rest: no rule states expander.arrow(HOVER).color",
         ),
     };
+    let info = info.colors(stated_claim(
+        "arrow, open",
+        "expander.arrow(OPEN).color",
+        state_icon_color_of(&r.expander.arrow(WidgetState::OPEN)),
+        "native-theme-gpui/widgets/expander.rs:934",
+    ));
     let info = info
         .config("arrow", match e.arrow_size {
             Some(size) => format!("expander.arrow(NONE).size, {}px", px_text(size)),
@@ -1237,6 +1264,19 @@ pub fn native_page_tab_row(
     }
 }
 
+/// How far off its place a tab's or a segment's box is drawn by `margin`, at
+/// `home`.
+fn drawn_off(home: &str, margin: &native_theme::Edges) -> String {
+    let sides = [margin.top, margin.right, margin.bottom, margin.left];
+    if sides == [0.0; 4] {
+        return format!("none: {home} is 0, its box drawn at its place");
+    }
+    let [top, right, bottom, left] = sides.map(px_text);
+    format!(
+        "{home}, {top}, {right}, {bottom} and {left}px at the top, right, bottom and left: paint alone, the box drawn so far inside its place, over its neighbour where below 0, and the label and the presses at the place"
+    )
+}
+
 /// [`native_tab_row`], the bar over its pages where `over_pages`, whose
 /// line under no stated `tab.layout` the caller names.
 #[cfg(feature = "widgets")]
@@ -1374,6 +1414,10 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
         )
     };
     let info = info
+        .config(
+            "selected tab's margin",
+            drawn_off("tab.tab(SELECTED).margin", &selected.margin),
+        )
         .config(
             "size",
             match look.min_width_stated {
@@ -1524,14 +1568,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:526",
+            "native-theme-gpui/widgets/mod.rs:527",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:527",
+                "native-theme-gpui/widgets/mod.rs:528",
             )
         }))
     } else {
@@ -1918,7 +1962,12 @@ pub fn segmented(
             info.config("why its own", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment's fills, lines, corners and motion per state and position, and the labels' colours, would have no receiver there")
                 .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
-                .config("keyboard", "every enabled segment is a Tab stop of its own, in order; Space or Enter chooses the focused segment; the arrow keys move nothing; a disabled segment is no Tab stop")
+                .config("segment margin", drawn_off("segmented_control.segment(SELECTED).margin", &r.segmented_control.segment(WidgetState::SELECTED).margin))
+                .config("keyboard", if r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton) {
+                    "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop"
+                } else {
+                    "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)"
+                })
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
                 .config("direction", "right to left under a right-to-left theme: the first segment stands right-most")
                 .config("size", size)
@@ -2523,7 +2572,22 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     } else {
         "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
+    use native_theme::ScrollbarReveal;
+    let shows = match r.scrollbar.reveal.filter(|_| r.scrollbar.overlay_mode) {
+        _ if !r.scrollbar.overlay_mode => "always: scrollbar.overlay_mode is false",
+        Some(ScrollbarReveal::Scroll) => {
+            "scrollbar.reveal Scroll: as the view scrolls, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrBar) => {
+            "scrollbar.reveal ScrollOrBar: as the view scrolls and as the pointer moves over the bar's own strip, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrPointer) => {
+            "scrollbar.reveal ScrollOrPointer: as the view scrolls and as the pointer moves in it, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
+    };
     WidgetInfo::new("ScrollBar")
+        .config("shows", shows)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",
@@ -2750,8 +2814,9 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
 }
 
 /// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its
-/// icon rail or expanded, its header reading `header`.
-pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
+/// icon rail or expanded, its header reading `header` and its footer
+/// `footer`.
+pub fn sidebar(t: &Theme, collapsed: bool, header: &str, footer: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Sidebar")
         .variant(if collapsed { "collapsed" } else { "expanded" })
         .color(claim(
@@ -2772,6 +2837,22 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
             t.sidebar_border,
             "gpui-component/sidebar/mod.rs:459",
         ))
+        .color(claim(
+            "header and footer, hover bg",
+            "sidebar_accent",
+            t.sidebar_accent,
+            "gpui-component/sidebar/header.rs:94",
+        ))
+        .color(claim(
+            "header and footer, hover text",
+            "sidebar_accent_foreground",
+            t.sidebar_accent_foreground,
+            "gpui-component/sidebar/header.rs:95",
+        ))
+        .config(
+            "header and footer, border-radius",
+            format!("radius: {}px", t.radius.as_f32()),
+        )
         .not_themeable(
             "width",
             "collapsed, its fixed icon rail (sidebar/mod.rs, COLLAPSED_WIDTH); expanded, its default width (sidebar/mod.rs, DEFAULT_WIDTH) where geometry::sidebar sets none. sidebar.container(NONE).min_size[0] is read nowhere",
@@ -2787,10 +2868,14 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
         .instance(
             "header",
             if collapsed {
-                format!("{header}, as plain text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, its text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar), and the showcase drops the SidebarHeader's own side padding there")
             } else {
-                format!("{header}, as plain text in the slot upstream pads with pt_3 and px_3 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, padded p_2, in the slot upstream pads with pt_3 and px_3 (sidebar/header.rs; sidebar/mod.rs, RenderOnce for Sidebar)")
             },
+        )
+        .instance(
+            "footer",
+            format!("{footer}, in the rail its first letter, a SidebarFooter, whose p_2 no caller can change, below the items, in the slot upstream pads with pb_3 and px_3, or with pt_2 and px_2 as well in the rail (sidebar/footer.rs; sidebar/mod.rs, RenderOnce for Sidebar)"),
         )
         .instance(
             "height",
@@ -2988,7 +3073,13 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", match native.and_then(|r| r.sidebar.width) {
         Some(native_theme::SidebarWidth::Fixed(width)) => format!("{}px, sidebar.width", px_text(width)),
-        _ => "the sample's own, as the theme states no one sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
+        Some(native_theme::SidebarWidth::Fraction { of_window, least, greatest }) => format!(
+            "{} of the window's width, {}px at least{}, sidebar.width",
+            px_text(of_window),
+            px_text(least),
+            greatest.map_or_else(String::new, |greatest| format!(" and {}px at most", px_text(greatest))),
+        ),
+        _ => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
     })
 }
 

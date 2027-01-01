@@ -9,6 +9,8 @@ use native_theme::{
 
 use crate::icons::OwnColours;
 
+mod layers;
+
 /// What dims a disabled widget, each part once (docs/platform-facts.md §2.1):
 /// where the theme states another look for a part at `DISABLED` than enabled
 /// and at rest, that one is final; where it states the same, the widget's
@@ -210,10 +212,22 @@ impl Dim {
         off
     }
 
-    /// `part` at `state` as it is drawn.
+    /// `part` at `state` as it is drawn. A fill with a linear gradient keeps
+    /// its layers, each dimmed.
     pub(super) fn part(
         self,
         state: WidgetState,
+        part: impl Fn(WidgetState) -> PartStyle,
+    ) -> PartStyle {
+        self.drawn(state, None, part)
+    }
+
+    /// [`Dim::part`]; the layers of a fill with a linear gradient dimmed as
+    /// one over `ground`, where it is given, an opaque colour.
+    fn drawn(
+        self,
+        state: WidgetState,
+        ground: Option<Color>,
         part: impl Fn(WidgetState) -> PartStyle,
     ) -> PartStyle {
         let mut off = part(state);
@@ -230,7 +244,8 @@ impl Dim {
             same(|a, b| a.shadows == b.shadows),
         ];
         if fill && off.stated.contains(PartStated::FILL) {
-            off.fill = changed_paint(&off.fill, |colour| colour.mul_alpha(opacity));
+            off.fill = layers::dimmed(&off.fill, opacity, ground)
+                .unwrap_or_else(|| changed_paint(&off.fill, |colour| colour.mul_alpha(opacity)));
         }
         if stroke && off.stated.contains(PartStated::STROKE) {
             off.stroke = changed_stroke(&off.stroke, |colour| colour.mul_alpha(opacity));
@@ -256,11 +271,13 @@ impl Dim {
         ground: Option<Color>,
         part: impl Fn(WidgetState) -> PartStyle,
     ) -> PartStyle {
-        let mut off = self.part(state, part);
+        let ground = ground.filter(|ground| ground.a >= 1.0);
+        let mut off = self.drawn(state, ground, part);
         if self.at(state).is_some()
-            && let Some(ground) = ground.filter(|ground| ground.a >= 1.0)
+            && let Some(ground) = ground
         {
-            off.fill = changed_paint(&off.fill, |colour| colour.composite_over(ground));
+            off.fill = layers::over(&off.fill, ground)
+                .unwrap_or_else(|| changed_paint(&off.fill, |own| own.composite_over(ground)));
             off.stroke = changed_stroke(&off.stroke, |colour| colour.composite_over(ground));
         }
         off

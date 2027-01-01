@@ -102,11 +102,12 @@ fn resolved_at(preset: &str, text_scale: f32) -> TestResult<ResolvedTheme> {
 }
 
 /// The native presets, each at the font DPI its platform resolves at.
-const NATIVE: [&str; 5] = [
+const NATIVE: [&str; 6] = [
     "kde-breeze",
     "adwaita",
     "macos-monterey",
     "macos-tahoe",
+    "macos-golden-gate",
     "windows-11",
 ];
 

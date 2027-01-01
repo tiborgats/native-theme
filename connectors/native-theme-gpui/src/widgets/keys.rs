@@ -16,6 +16,7 @@ use gpui::{
     Keystroke, NoAction, Unbind, Window,
 };
 use gpui_base::actions::Confirm;
+use gpui_component::input::ToggleSearchRegex;
 use gpui_component::menu::ShowContextMenu;
 
 use super::interaction::Toolkit;
@@ -59,7 +60,8 @@ pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
 /// What holds a drop-down under WinUI 3's rules from the Escape that closed
 /// its list to that key's release (windows.md E120).
 pub(super) const ESCAPE_HELD: &str = "NativeEscapeHeld";
-/// An editor's search panel.
+/// An editor's search panel, in which Alt+R (Command+Option+R on macOS)
+/// takes the query as a regular expression, as in gpui-component's.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 /// A menu bar holding a title lit with no menu, which Escape clears and
 /// Left and Right leave for a neighbour's menu.
@@ -256,7 +258,7 @@ pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 8] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
     // No view, but macOS's text field ([`MAC_FIELD`]).
     ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
@@ -269,6 +271,9 @@ const SELECTING_VIEWS: [(&str, &[&str]); 8] = [
         &["shift-left", "shift-right"],
     ),
     ("NativeItemRows > List", ROW_KEYS),
+    // The query's own, which a field of one line hands on as the action of
+    // Up and Down (gpui-base `input/base/state.rs`, `init`).
+    ("NativeItemRows > List > Input", &["shift-up", "shift-down"]),
     ("NativeItemRows > Tree", ROW_KEYS),
     (
         "NativeGtkRows > List",
@@ -373,7 +378,8 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps, the views' keys and the dialog's.
+    // counts the steps, the views' keys, the dialog's and the search
+    // panel's.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -420,11 +426,24 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
             let action = Box::new(Confirm { secondary: true });
             KeyBinding::load("secondary-enter", action, Some(dialog), false, None, cx)
         });
+    // gpui-component binds it in its own panel's context alone
+    // (`input/search.rs`, `init`).
+    let regex = {
+        let key = if cx.platform_info().is_mac() {
+            "cmd-alt-r"
+        } else {
+            "alt-r"
+        };
+        let panel = Rc::new(KeyBindingContextPredicate::Identifier(SEARCH.into()));
+        let action = Box::new(ToggleSearchRegex);
+        KeyBinding::load(key, action, Some(panel), false, None, cx)
+    };
     claimed
         .chain(steps)
         .chain(selecting)
         .chain(views)
         .chain(dialog)
+        .chain([regex])
         .collect()
 }
 
@@ -495,6 +514,6 @@ mod tests {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
         let selecting: usize = SELECTING_VIEWS.iter().map(|(_, keys)| keys.len()).sum();
-        assert!(matches!(bound, Ok(n) if n == keys + selecting + ITEM_VIEWS.len() + 3));
+        assert!(matches!(bound, Ok(n) if n == keys + selecting + ITEM_VIEWS.len() + 4));
     }
 }

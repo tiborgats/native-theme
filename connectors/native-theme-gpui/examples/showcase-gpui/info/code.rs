@@ -4,7 +4,7 @@
 use gpui_component::theme::Theme;
 
 use super::{WidgetInfo, claim, px_text};
-use crate::demo_diff::{COLUMN_NOTE_LINE, FULL_WIDTH_NOTE_LINE};
+use crate::demo::diff::{COLUMN_NOTE_LINE, FULL_WIDTH_NOTE_LINE};
 
 /// The `Diff` with its two sides beside each other, no marker between its
 /// hunks and two annotations, in the connector's `widgets::diff_sized` where
@@ -117,8 +117,21 @@ pub fn split_diff(t: &Theme, sized: bool) -> WidgetInfo {
         )
 }
 
+/// What the editor of tagged diagnostics (`demo::editor::diagnosed_state`)
+/// shows, added to its `info`.
+pub fn diagnosed(info: WidgetInfo) -> WidgetInfo {
+    info.not_themeable(
+        "tagged diagnostics",
+        "an unnecessary part's text faded by a half and a deprecated one's struck through by a 1px line in the text's colour, literals; a hint with either tag has no wavy underline (gpui-base/input/base/element.rs, diagnostic_highlight_style)",
+    )
+    .instance(
+        "diagnostics",
+        "two hints the showcase gives the editor for its text: unused is unnecessary and old_name deprecated, each with its message while the pointer rests on it (demo::editor::DIAGNOSED); an edit of the text clears both (gpui-base/input/editor/diagnostics.rs, DiagnosticSet::reset)",
+    )
+}
+
 /// What the code editor draws for the caret's place and in the popovers
-/// `demo_editor::SampleLanguage` answers for, added to its `info`.
+/// `demo::editor::SampleLanguage` answers for, added to its `info`.
 pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "bracket pair's outline, foreground at 50%",
@@ -249,7 +262,7 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "completion menu",
-        "the same names, opened by the button under the editor: nothing typed opens it here. The selected name's description stands in a popover beside the menu (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
+        "the same names, opened as the letters of one are typed, or by the button under the editor. While one of the four names of native-theme's crates is selected, its description stands in a popover beside the menu; a name the sample declares has none (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
     )
     .instance(
         "code action menu",
@@ -257,7 +270,7 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "places of a name",
-        "the names the sample declares by let, each place in the text, the let itself as written (demo_editor::SampleLanguage)",
+        "the names the sample declares by let, each place in the text, the let itself as written (demo::editor::SampleLanguage)",
     )
     .instance(
         "signature help",
@@ -273,6 +286,6 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "snippets",
-        "a completion whose text is a snippet, as apply's here, selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
+        "a completion whose text is a snippet, as apply's here where no ( follows the word, selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
     )
 }

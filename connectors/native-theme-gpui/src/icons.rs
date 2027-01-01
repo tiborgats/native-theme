@@ -794,9 +794,11 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 ///   black fills/strokes, or injects a fill attribute). Best for bundled icon
 ///   sets (Material, Lucide). Pass `None`
 ///   for system/OS icons to preserve their native palette.
-///   The color's alpha is not used: an SVG is colorized with the opaque color,
-///   though [`colorize_monochrome_svg`] itself would keep the alpha.
 ///   RGBA icons are passed through unchanged regardless of this parameter.
+///   The color's alpha is laid over the whole drawing once, in the picture:
+///   draw it as it is, with no opacity for that alpha again. For an SVG gpui
+///   tints itself (`gpui::svg`, a gpui-component `Icon`), take the bytes
+///   uncolored: the tint carries the alpha.
 /// - `size`: Rasterize size in pixels for SVG icons. `None` defaults to 48px
 ///   (2x HiDPI at 24px logical), clamped to `1..=`
 ///   [`MAX_ICON_SIZE`](native_theme::icons::MAX_ICON_SIZE) (512) by
@@ -1004,10 +1006,27 @@ pub(crate) fn themed_role_data(
     role: IconRole,
     size: Option<u32>,
 ) -> Option<IconData> {
+    themed_role_data_in(r, role, size, r.colors.window.foreground)
+}
+
+/// [`themed_role_data`], an icon that leaves its foreground to the caller in
+/// `color`.
+pub(crate) fn themed_role_data_in(
+    r: &native_theme::ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+) -> Option<IconData> {
     if r.icons.set != IconSet::Freedesktop {
-        return themed_icon_data(r, &role, size);
+        return load_custom_icon_with_scheme(
+            &role,
+            r.icons.set,
+            r.icons.theme.as_deref(),
+            Some(IconColors::from_theme(r)),
+            color,
+            size,
+        );
     }
-    let color = r.colors.window.foreground;
     let loader = FreedesktopLoader::new(role)
         .color_opt(color)
         .scheme_colors(IconColors::from_theme(r));
@@ -1379,15 +1398,16 @@ fn rgba_to_render_source(width: u32, height: u32, mut pixels: Vec<u8>) -> Option
     ]))))
 }
 
-/// An `Hsla` colour as an opaque [`native_theme::Color`] of 8-bit
-/// channels, each clamped to `0.0..=1.0`.
+/// An `Hsla` colour as a [`native_theme::Color`] of 8-bit channels, each
+/// clamped to `0.0..=1.0`, its alpha with them: the pictures made in it are
+/// drawn as they are, so nothing else lays the alpha.
 fn to_rgba(color: Hsla) -> native_theme::Color {
     let rgba: gpui::Rgba = color.into();
     native_theme::Color::from_srgb8(
         (rgba.r.clamp(0.0, 1.0) * 255.0).round() as u8,
         (rgba.g.clamp(0.0, 1.0) * 255.0).round() as u8,
         (rgba.b.clamp(0.0, 1.0) * 255.0).round() as u8,
-        u8::MAX,
+        (rgba.a.clamp(0.0, 1.0) * 255.0).round() as u8,
     )
 }
 
@@ -2990,17 +3010,40 @@ mod tests {
     /// The HSL conversion official GPUI does (`src/color.rs:194-221`), by hand:
     /// h 0, s 1, l 0.5 has chroma 1 and m 0, so (1, 0, 0); h 0.5 (sector 3,
     /// `(m, x + m, c + m)`), s 1, l 0.25 has chroma 0.5, x 0.5 and m 0, so
-    /// (0, 0.5, 0.5), and 0.5 × 255 = 127.5 rounds to 128. The alpha goes:
-    /// the colour is opaque.
+    /// (0, 0.5, 0.5), and 0.5 × 255 = 127.5 rounds to 128. The alpha is kept:
+    /// 0.4 × 255 = 102.
     #[test]
-    fn to_rgba_is_the_opaque_rgb_of_the_hsla() {
+    fn to_rgba_is_the_rgba_of_the_hsla() {
         assert_eq!(
             to_rgba(gpui::hsla(0.0, 1.0, 0.5, 1.0)),
             native_theme::Color::from_srgb8(255, 0, 0, 255)
         );
         assert_eq!(
             to_rgba(gpui::hsla(0.5, 1.0, 0.25, 0.4)),
-            native_theme::Color::from_srgb8(0, 128, 128, 255)
+            native_theme::Color::from_srgb8(0, 128, 128, 102)
+        );
+    }
+
+    /// A picture made in a translucent colour holds the alpha, and once: a
+    /// black SVG in red at 0.4 is 102 of 255 at each pixel, where the colour
+    /// made opaque gave 255 (D1).
+    #[cfg(feature = "svg-rasterize")]
+    #[test]
+    fn a_picture_keeps_the_alpha_of_its_colour() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="black" d="M0 0h24v24H0z"/></svg>"#;
+        let red = gpui::hsla(0.0, 1.0, 0.5, 0.4);
+        let image = rendered(
+            bundled_svg_to_image_source(svg, Some(red), Some(24)).expect("the SVG converts"),
+        );
+        let alphas: Vec<u8> = image
+            .as_bytes(0)
+            .expect("the image has a frame")
+            .chunks_exact(4)
+            .map(|pixel| pixel[3])
+            .collect();
+        assert!(
+            alphas.len() == 24 * 24 && alphas.iter().all(|alpha| alpha.abs_diff(102) <= 1),
+            "the picture's alphas are {alphas:?}"
         );
     }
 

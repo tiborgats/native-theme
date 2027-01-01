@@ -186,8 +186,9 @@ pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustom
 /// button's hovered outline, `button.body(HOVER; variant=Flat).stroke.color`,
 /// as its colour where a rule states it for the state, and the flat button's
 /// hovered label, `button.label(HOVER; variant=Flat).color`, under the
-/// pointer where a rule states it for the state; with neither, the 0.7.2
-/// variant as it is. Pressed the label keeps the variant's foreground.
+/// pointer where a rule states it for the state; at rest and pressed its
+/// label is the flat button's, `button.label(NONE; variant=Flat).color`,
+/// where stated. What the theme leaves unstated is the 0.7.2 variant's.
 ///
 /// Upstream draws a custom variant's colour as the border in every state and
 /// mixes it toward transparent into the fill at rest, with no border width
@@ -204,6 +205,11 @@ pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustom
 /// button's hovered stroke.
 pub fn ghost_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant> {
     let variant = crate::toolkit::variants::ghost_button(cx);
+    let flat = r.button.label(native_theme::ButtonQuery::flat());
+    let variant = match super::text_color_of(&flat) {
+        Some(label) => variant.foreground(label),
+        None => variant,
+    };
     let variant = match builders::ghost_hover_border(r)? {
         Some(edge) => variant.color(edge),
         None => variant,
@@ -268,6 +274,9 @@ mod tests {
                         "{at}"
                     );
                     let ghost = crate::toolkit::variants::ghost_button(cx);
+                    let flat = r.button.label(ButtonQuery::flat());
+                    let ghost = super::super::text_color_of(&flat)
+                        .map_or(ghost, |label| ghost.foreground(label));
                     assert_eq!(
                         ghost_button(&r, cx),
                         builders::ghost_hover_border(&r).and_then(|edge| {
@@ -664,6 +673,42 @@ mod tests {
                         .shadow(false)
                 )
             );
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+
+    /// The ghost's label at rest is the flat button's stated one, not the
+    /// push button's, which the installed theme's `secondary_foreground`
+    /// carries: a flat rule's colour is the variant's foreground, and a rule
+    /// of the primary button's leaves the ghost as it was. Without the flat
+    /// label read, the patched ghost is the unpatched one.
+    #[gpui::test]
+    fn a_ghosts_label_at_rest_is_the_flat_buttons(cx: &mut TestAppContext) {
+        use native_theme::{ButtonRule, ButtonVariant, Color, TextPatch, ThemePatch};
+        const LABEL: Color = Color::rgb(1.0, 0.0, 1.0);
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            super::super::apply(&r, cx)?;
+            let ghost = ghost_button(&r, cx)?;
+            for (variant, want) in [
+                (
+                    ButtonVariant::Flat,
+                    ghost.foreground(super::super::hsla(LABEL)),
+                ),
+                (ButtonVariant::Primary, ghost),
+            ] {
+                let label = TextPatch::new().color(LABEL);
+                let mut p = r.clone();
+                p.apply_patch(
+                    &ThemePatch::new().button(ButtonRule::new().variant(variant).label(label)),
+                );
+                // The patch names no state, so it is the hovered label too.
+                let at_rest = |v: ButtonCustomVariant| v.hover_foreground(cx.theme().ring);
+                let built = ghost_button(&p, cx)?;
+                assert_eq!(at_rest(built), at_rest(want), "{variant:?}");
+            }
             Ok(())
         });
         assert_eq!(built, Ok(()));

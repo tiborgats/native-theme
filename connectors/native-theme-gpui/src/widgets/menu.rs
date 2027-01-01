@@ -46,7 +46,7 @@ use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
-    item_icon_opacity, item_opacity, item_own_colours, keys,
+    item_icon_opacity, item_opacity, item_own_colours, keys, length,
 };
 use crate::Mapped;
 use crate::icons::OwnColours;
@@ -871,11 +871,12 @@ struct RowState {
     shortcut: Option<Hsla>,
     arrow: Option<Hsla>,
     icon: IconStyle,
+    /// `menu.check`, the bare mark's.
+    check: IconStyle,
     /// How an icon in its own colours is drawn ([`item_own_colours`]).
     own: OwnColours,
-    /// The opacity of the label and of a check mark in its colour, of the
-    /// shortcut, of the arrow and of the icon ([`item_opacity`],
-    /// [`item_icon_opacity`]).
+    /// The opacity of the label, of the shortcut, of the arrow, of the icon
+    /// and of a bare check mark ([`item_opacity`], [`item_icon_opacity`]).
     opacity: RowOpacity,
 }
 
@@ -887,6 +888,7 @@ struct RowOpacity {
     shortcut: Option<f32>,
     arrow: Option<f32>,
     icon: Option<f32>,
+    check: Option<f32>,
 }
 
 impl RowOpacity {
@@ -902,6 +904,7 @@ impl RowOpacity {
             },
             arrow: item_icon_opacity(text, |s| m.submenu_arrow(s)),
             icon: item_icon_opacity(text, |s| m.icon(s)),
+            check: item_icon_opacity(text, |s| m.check(s)),
         }
     }
 }
@@ -1116,6 +1119,7 @@ impl MenuLook {
                 shortcut: crate::text_color_of(&dim.label(s, |s| m.shortcut(s))),
                 arrow: icon_colour(&dim.mark(s, |s| m.submenu_arrow(s), |s| m.item_label(s))),
                 icon: dim.mark(s, |s| m.icon(s), |s| m.item_label(s)),
+                check: dim.mark(s, |s| m.check(s), |s| m.item_label(s)),
                 own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),
                 opacity,
             }
@@ -1130,7 +1134,8 @@ impl MenuLook {
         let separator = m.separator(WidgetState::NONE);
         PartFrame::new(&separator, "menu.separator")?;
         let arrow_style = m.submenu_arrow(WidgetState::NONE);
-        let arrow = r.marks.arrow.clone().and_then(|shape| {
+        let arrow_shape = m.submenu_arrow_shape.as_ref().or(r.marks.arrow.as_ref());
+        let arrow = arrow_shape.cloned().and_then(|shape| {
             let size = arrow_style
                 .stated
                 .contains(IconStated::SIZE)
@@ -1172,7 +1177,7 @@ impl MenuLook {
             trailing_without_shortcuts: m.trailing_padding_without_shortcuts,
             arrow_column: m.arrow_column,
             arrow,
-            check_mark: r.marks.check.clone(),
+            check_mark: m.check_shape.clone().or_else(|| r.marks.check.clone()),
             separator,
             section: m.section,
             section_font: LabelFont::of(&m.section_label, line, "menu.section_label").ok(),
@@ -1400,14 +1405,17 @@ pub enum MenuEvent {
 /// (rest, highlighted by the pointer or a key, pressed, disabled), its text
 /// in `menu.item_label`'s font and colour, its shortcut in
 /// `menu.shortcut`'s colour, the label's as it is drawn in that state where
-/// the theme states none, a submenu's arrow `marks.arrow` in
-/// `menu.submenu_arrow`'s, a heading in `menu.section_label` with its line,
-/// a separator in `menu.separator` with its margins. A checkable row shows
-/// its check box or radio button at `check_column` in a menu whose check
-/// style is `Indicator` (empty where off; the hover look in a highlighted
-/// row, K40), or the bare `marks.check` where it is `Mark`. Without an
-/// installed theme, or where it states what gpui cannot draw, the menu is
-/// drawn in gpui-component's tokens.
+/// the theme states none, a submenu's arrow `menu.submenu_arrow_shape`, else
+/// `marks.arrow`, in `menu.submenu_arrow`'s, a heading in
+/// `menu.section_label` with its line, a separator in `menu.separator` with
+/// its margins. A checkable row shows its check box or radio button at
+/// `check_column` in a menu whose check style is `Indicator` (empty where
+/// off; the hover look in a highlighted row, K40), or the bare mark where it
+/// is `Mark`, the check `menu.check_shape`, else `marks.check`, sized and
+/// coloured as `menu.check` states it at the row's state, in the label's
+/// colour where it states none. Without an installed theme, or where it
+/// states what gpui cannot draw, the menu is drawn in gpui-component's
+/// tokens.
 ///
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
 /// bar answer no key but Escape, which closes them, a click choosing a row.
@@ -1851,7 +1859,7 @@ impl Menu {
     /// Closes the menu and those under it, with no focus handed back: it is
     /// no open popup any more and takes no input, and vanishes as it was
     /// drawn last, over `menu.exit_transition`, wherever it is still drawn.
-    fn leave(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn leave(&mut self, cx: &mut Context<Self>) {
         if self.closed {
             return;
         }
@@ -2988,15 +2996,18 @@ fn at_leading<E: Styled>(el: E, at: f32, rtl: bool) -> E {
 /// `checkbox.*` or `radio.*` at the row's state (checked or empty, its hover
 /// look in a `highlighted` row, K40, disabled where the row is) where the
 /// theme's check style is `Indicator`; the bare check mark where it is
-/// `Mark`, only where checked, in `colour`; `None` where the theme states
-/// no look gpui can draw. Its width is [`check_width`].
+/// `Mark`, only where checked, as `bare`, `menu.check` at the row's state,
+/// states it, its size and its stroke width else the check box's mark's, in
+/// the row's text colour `text` (else gpui-component's menu's) where it
+/// states none; `None` where the theme states no look gpui can draw. Its
+/// width is [`check_width`].
 fn indicator(
     r: &ResolvedTheme,
     look: &MenuLook,
     check: Check,
     highlighted: bool,
     disabled: bool,
-    colour: Option<Hsla>,
+    (bare, text): (Option<&IconStyle>, Option<Hsla>),
     cx: &App,
 ) -> Option<AnyElement> {
     let on = check.checked();
@@ -3006,21 +3017,30 @@ fn indicator(
         CheckboxLook::of(r, on, disabled)
     }
     .ok()?;
-    let mark = |colour: Hsla| match (&look.check_mark, box_look.mark_stroke) {
-        (Some(shape), Some(stroke)) => {
-            Mark::new(shape, box_look.mark_size, stroke, colour).into_any_element()
-        }
-        _ => svg()
-            .size(box_look.mark_size)
-            .text_color(colour)
-            .path(gpui_component::resolve_icon_path(
-                IconName::Check.path(),
-                cx,
-            ))
-            .into_any_element(),
-    };
     if look.check_style != Some(MenuCheckStyle::Indicator) {
-        return on.then(|| mark(colour.unwrap_or(box_look.mark)));
+        let text = text.unwrap_or(cx.theme().popover_foreground);
+        let size = bare.and_then(stated_size).unwrap_or(box_look.mark_size);
+        let stroke = bare
+            .filter(|bare| bare.stated.contains(IconStated::STROKE_WIDTH))
+            .and_then(|bare| length(bare.stroke_width?))
+            .or(box_look.mark_stroke);
+        let colour = match bare {
+            Some(bare) => icon_colour(bare).unwrap_or_else(|| crate::at_icon_opacity(bare, text)),
+            None => text,
+        };
+        return on.then(|| match (&look.check_mark, stroke) {
+            (Some(shape), Some(stroke)) => {
+                Mark::new(shape, size, stroke, colour).into_any_element()
+            }
+            _ => svg()
+                .size(size)
+                .text_color(colour)
+                .path(gpui_component::resolve_icon_path(
+                    IconName::Check.path(),
+                    cx,
+                ))
+                .into_any_element(),
+        });
     }
     let mut state = WidgetState::NONE;
     if highlighted {
@@ -3029,18 +3049,25 @@ fn indicator(
     if disabled {
         state |= WidgetState::DISABLED;
     }
-    super::checkbox::indicator_alone(r, check.round(), on, state, cx)
+    let shape = look.check_mark.as_ref();
+    super::checkbox::indicator_alone(r, check.round(), on, shape, state, cx)
+}
+
+/// A mark's stated size.
+fn stated_size(mark: &IconStyle) -> Option<Pixels> {
+    length(mark.size).filter(|_| mark.stated.contains(IconStated::SIZE))
 }
 
 /// The width a menu's checks take under `r` where the theme states no
-/// column: the check box's side for `Indicator`, the mark's otherwise.
+/// column: the check box's side for `Indicator`, the mark's otherwise,
+/// `menu.check`'s where stated.
 fn check_width(r: &ResolvedTheme, look: &MenuLook) -> Option<f32> {
     let box_look = CheckboxLook::of(r, true, false).ok()?;
     Some(f32::from(
         if look.check_style == Some(MenuCheckStyle::Indicator) {
             box_look.indicator
         } else {
-            box_look.mark_size
+            stated_size(&r.menu.check(WidgetState::NONE)).unwrap_or(box_look.mark_size)
         },
     ))
 }
@@ -3058,6 +3085,11 @@ impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.mnemonics.is_some() {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
+        }
+        // A menu laid in place has no holder to close it.
+        if self.inline && super::popup::leaving() && self.let_submenu_go(cx) {
+            self.popover = None;
+            self.restore = None;
         }
         let skin = Skin::of(cx);
         let toolkit = skin.look().and_then(|look| look.toolkit);
@@ -3303,9 +3335,16 @@ impl Render for Menu {
         });
         let rows = match &scrollers {
             Some(look) => self.scrolled_rows(look, rows, cap, cx),
-            None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-                .max_h(cap)
-                .into_any_element(),
+            None => {
+                let fill = match (&themed_panel, skin.look()) {
+                    (Some(_), Some(look)) => crate::fill_color(&look.panel),
+                    _ => Some(cx.theme().popover),
+                };
+                super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
+                    .on_panel(fill)
+                    .max_h(cap)
+                    .into_any_element()
+            }
         };
         let stated = |sides| {
             let look = skin.look()?;
@@ -3797,7 +3836,7 @@ impl RowParts<'_> {
                     check,
                     self.highlighted(),
                     self.item.disabled,
-                    text,
+                    (state.map(|s| &s.check), text),
                     cx,
                 )
             })
@@ -3805,7 +3844,7 @@ impl RowParts<'_> {
             .map(|(check, x)| {
                 // A check box or a radio button dims as its own control does.
                 let own = look.check_style == Some(MenuCheckStyle::Indicator);
-                let opacity = opacity.text.filter(|_| !own);
+                let opacity = opacity.check.filter(|_| !own);
                 at_leading(at_opacity(div(), opacity), x, self.rtl)
                     .debug_selector(self.selector("check"))
                     .child(check)
@@ -3834,7 +3873,7 @@ impl RowParts<'_> {
             .children(arrow)
     }
 
-    /// A submenu row's arrow: `marks.arrow` pointing to the side the
+    /// A submenu row's arrow: [`MenuLook::arrow`] pointing to the side the
     /// submenu opens on, in `menu.submenu_arrow`'s colour at the row's
     /// state, centred in `arrow_column` where stated, else the row's last
     /// content.
@@ -4797,6 +4836,9 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.hear_mnemonics(window, cx);
+        if super::popup::leaving() {
+            self.let_menu_go(cx);
+        }
         let rem = window.rem_size();
         let inactive = self
             .inactive
@@ -5365,6 +5407,14 @@ fn opened_for<S: 'static>(
 impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ContextState::default());
+        if super::popup::leaving() {
+            state.update(cx, |state, cx| {
+                if let Some(open) = state.menu.take() {
+                    open.menu.update(cx, |menu, cx| menu.leave(cx));
+                    state.leaving.add(open.menu, open.place, cx);
+                }
+            });
+        }
         let rtl = LayoutDirection::global(cx).is_rtl();
         let held = state.read(cx);
         let layers: Vec<OpenMenu> = held
@@ -5442,10 +5492,11 @@ impl ButtonState {
         self.menu.is_some()
     }
 
-    /// Closes the menu and hands the focus back.
-    pub(super) fn close(&self, window: &mut Window, cx: &mut App) {
-        if let Some((menu, _)) = &self.menu {
-            menu.update(cx, |menu, cx| menu.dismiss(window, cx));
+    /// Closes the menu where it stands, with no focus handed back.
+    pub(super) fn let_go(&mut self, cx: &mut App) {
+        if let Some((menu, _)) = self.menu.take() {
+            menu.update(cx, |menu, cx| menu.leave(cx));
+            self.leaving.add(menu, (), cx);
         }
     }
 }
@@ -5465,6 +5516,9 @@ impl ButtonMenu {
     /// The menu `build` builds, its state kept under `id`.
     pub(super) fn of(id: ElementId, build: Build, window: &mut Window, cx: &mut App) -> Self {
         let state = window.use_keyed_state(id, cx, |_, _| ButtonState::default());
+        if super::popup::leaving() {
+            state.update(cx, |state, cx| state.let_go(cx));
+        }
         Self::with(state, build, cx)
     }
 
@@ -5896,6 +5950,10 @@ impl Menu {
             || (scrollers::shown(scrolled, end, false) && y >= f32::from(view.bottom()) - height)
     }
 }
+
+// A menu's rows in a popup that is no menu.
+mod laid_rows;
+pub(super) use laid_rows::{LaidRow, laid_rows};
 
 // The scrollers of a menu that does not fit, under `menu.interaction`
 // `QMenu`.

@@ -7,17 +7,22 @@ use gpui::{
     Stateful, Window, div, prelude::*, px,
 };
 use gpui_component::{
-    ActiveTheme, IndexPath, Selectable, Sizable as _,
+    ActiveTheme, IndexPath, Selectable,
     list::{List, ListDelegate, ListItem, ListState},
-    table::{Column, DataTable, TableDelegate, TableState},
+    table::{Column, TableDelegate, TableState},
     tree::{Tree, TreeItem, TreeState},
     v_flex,
 };
 
-use super::{ListRowState, applies, framed_rows, kit_row, list_gutter, tree_row};
+#[cfg(feature = "widgets")]
+use super::framed_table;
+use super::{
+    DataTableLook, ListRowState, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
+    tree_row,
+};
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
-use crate::support::{data_table_stripes, refined, resolved, value};
+use crate::support::{cell_middle, data_table_stripes, refined, resolved};
 
 /// The ids and debug selectors of the samples, and the prefixes of their
 /// cells' (`{prefix}-{row}-{column}`) and rows' (`{prefix}-{row}`), which the
@@ -45,8 +50,10 @@ const PART_COLUMNS: [(&str, &str, Option<Pixels>); 4] = [
 pub(crate) const FILL_MIN_WIDTH: Pixels = px(160.);
 
 /// The rows of the two tables: parts of the theme model, a widget, its part
-/// and the state each is read in.
-const PART_ROWS: [[&str; PART_COLUMNS.len()]; 5] = [
+/// and the state each is read in. [`rows_table`] shows them all, more than
+/// it is tall, under its first row, which stays in place
+/// (`TableState::frozen_rows`); [`cell_table`] the first [`CELL_ROWS`].
+const PART_ROWS: [[&str; PART_COLUMNS.len()]; 10] = [
     [
         "combo_box",
         "field",
@@ -72,7 +79,15 @@ const PART_ROWS: [[&str; PART_COLUMNS.len()]; 5] = [
         "PRESSED",
         "a scroll bar's handle, held",
     ],
+    ["slider", "thumb", "HOVER", "a slider's handle"],
+    ["switch", "track", "CHECKED", "a switch's groove, on"],
+    ["tab", "label", "SELECTED", "the chosen tab's text"],
+    ["progress_bar", "fill", "NONE", "the part done"],
+    ["menu", "item", "HOVER", "a menu's highlighted row"],
 ];
+
+/// The rows of [`cell_table`].
+const CELL_ROWS: usize = 5;
 
 /// The height of each table: the showcase's own, room for its rows.
 const TABLE_HEIGHT: Pixels = px(220.);
@@ -92,10 +107,15 @@ const PICK_ROWS: [(&str, Option<&str>); 4] = [
     ("Videos", None),
 ];
 
-/// The delegate of the two tables: [`PART_ROWS`] in [`PART_COLUMNS`].
+/// The delegate of the two tables, and of `demo::list_kit`'s:
+/// [`PART_ROWS`] in [`PART_COLUMNS`].
 pub(crate) struct PartTable {
     /// The prefix of the cells' debug selectors.
     cells: &'static str,
+    /// How many of the rows the table has.
+    rows: usize,
+    /// Whether the table shows placeholders in their place.
+    loading: bool,
 }
 
 impl PartTable {
@@ -106,6 +126,24 @@ impl PartTable {
             .copied()
             .unwrap_or_default()
     }
+
+    /// The first `rows` of the parts, each cell tagged from `cells`.
+    pub(super) fn new(cells: &'static str, rows: usize) -> Self {
+        Self {
+            cells,
+            rows,
+            loading: false,
+        }
+    }
+
+    /// How many columns and rows the table has.
+    pub(super) fn size(&self) -> [usize; 2] {
+        [PART_COLUMNS.len(), self.rows]
+    }
+
+    pub(super) fn set_loading(&mut self, loading: bool) {
+        self.loading = loading;
+    }
 }
 
 impl TableDelegate for PartTable {
@@ -114,7 +152,7 @@ impl TableDelegate for PartTable {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        PART_ROWS.len()
+        self.rows
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -138,11 +176,10 @@ impl TableDelegate for PartTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let cells = self.cells;
-        div()
-            .w_full()
-            .debug_selector(move || format!("{cells}-{row_ix}-{col_ix}"))
-            .child(Self::text(row_ix, col_ix))
+        cell_middle(
+            format!("{}-{row_ix}-{col_ix}", self.cells),
+            Self::text(row_ix, col_ix),
+        )
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
@@ -151,6 +188,10 @@ impl TableDelegate for PartTable {
 
     fn cell_text(&self, row_ix: usize, col_ix: usize, _: &App) -> String {
         Self::text(row_ix, col_ix).into()
+    }
+
+    fn loading(&self, _: &App) -> bool {
+        self.loading
     }
 }
 
@@ -242,11 +283,13 @@ impl Selectable for PickRow {
 impl RenderOnce for PickRow {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = ListRowState::of(self.selected, self.right_clicked);
+        let shaped = resolved(cx).is_some_and(selected_row_shaped);
         let row_info = info::data_kit::pick_row(
             cx.theme(),
             self.title,
             state,
             applies(cx, native_theme_gpui::geometry::list_item),
+            shaped,
             list_gutter(cx),
         );
         let text = v_flex()
@@ -257,7 +300,7 @@ impl RenderOnce for PickRow {
         let [previous, next] = self.neighbours;
         own_height(kit_row(&self.ui, cx, id, row_info, text, state))
             .secondary_selected(self.right_clicked)
-            .selected_neighbors(previous, next)
+            .when(!shaped, |row| row.selected_neighbors(previous, next))
     }
 }
 
@@ -288,9 +331,7 @@ impl DataKit {
         cx: &mut Context<Showcase>,
     ) -> Self {
         let cell_table = cx.new(|cx| {
-            let cells = PartTable {
-                cells: CELL_TABLE_CELL,
-            };
+            let cells = PartTable::new(CELL_TABLE_CELL, CELL_ROWS);
             let mut table = TableState::new(cells, window, cx)
                 .multiple(true)
                 .cell_selectable(true);
@@ -298,10 +339,10 @@ impl DataKit {
             table
         });
         let rows_table = cx.new(|cx| {
-            let cells = PartTable {
-                cells: ROWS_TABLE_CELL,
-            };
-            let mut table = TableState::new(cells, window, cx).multiple(true);
+            let cells = PartTable::new(ROWS_TABLE_CELL, PART_ROWS.len());
+            let mut table = TableState::new(cells, window, cx)
+                .multiple(true)
+                .frozen_rows(1);
             table.set_selected_rows([1, 3], cx);
             table
         });
@@ -357,49 +398,39 @@ impl DataKit {
     }
 }
 
-/// gpui-component's own `DataTable` over `state`, reporting `table_info`:
-/// its rows sized by `geometry::data_table_size`, its text
-/// `geometry::table`'s and its header row as tall as
-/// `geometry::list_header_height` where the theme states one.
-fn kit_table(
+/// gpui-component's own `DataTable` over `state`, reporting `table_info`, in
+/// the theme's Size, text and header height (`DataTableLook`), with the
+/// connector's frame and scroll bars round it (`framed_table`); without the
+/// `widgets` feature, gpui-component's.
+pub(super) fn kit_table<D: TableDelegate>(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     (id, label): (&'static str, &'static str),
-    state: &Entity<TableState<PartTable>>,
+    state: &Entity<TableState<D>>,
     mut table_info: WidgetInfo,
 ) -> Stateful<Div> {
-    let size = info::native_value(
-        cx,
-        native_theme_gpui::geometry::data_table_size,
-        "data_table_size",
-        &mut table_info,
-    );
-    let style = info::native_value(
-        cx,
-        native_theme_gpui::geometry::table,
-        "table",
-        &mut table_info,
-    );
-    let header = match value(cx, native_theme_gpui::geometry::list_header_height) {
-        Some(Ok(Some(height))) => {
-            table_info = table_info.geometry("list_header_height");
-            Some(height)
-        }
-        Some(Err(unstated)) => {
-            table_info = table_info.unmapped("list_header_height", unstated);
-            None
-        }
-        Some(Ok(None)) | None => None,
-    };
-    let table = DataTable::new(state)
-        .with_size(size.unwrap_or_default())
-        .when_some(header, DataTable::header_row_height)
-        .stripe(data_table_stripes(cx))
-        .bordered(true)
-        .accessibility_label(label);
-    refined(table.info(ui, id, table_info), style.as_ref())
-        .h(TABLE_HEIGHT)
-        .debug_selector(move || id.into())
+    let look = DataTableLook::of(cx, &mut table_info);
+    let table = look.table(cx, state).accessibility_label(label);
+    #[cfg(feature = "widgets")]
+    {
+        use gpui_component::FocusableExt as _;
+        let framed = info::data::framed_view(resolved(cx)).is_some();
+        let table = table
+            .bordered(!framed)
+            .focus_ring(!framed)
+            .scrollbar_visible(false, false);
+        let table = refined(table.info(ui, id, table_info), look.style.as_ref())
+            .size_full()
+            .debug_selector(move || id.into());
+        framed_table(cx, id, state, TABLE_HEIGHT, table)
+    }
+    #[cfg(not(feature = "widgets"))]
+    refined(
+        table.bordered(true).info(ui, id, table_info),
+        look.style.as_ref(),
+    )
+    .h(TABLE_HEIGHT)
+    .debug_selector(move || id.into())
 }
 
 /// A table whose cells are selected, a range of them at a time
@@ -408,21 +439,23 @@ fn kit_table(
 pub(crate) fn cell_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> Stateful<Div> {
     let table_info = info::data_kit::cell_table(
         cx.theme(),
-        [PART_COLUMNS.len(), PART_ROWS.len()],
+        [PART_COLUMNS.len(), CELL_ROWS],
         data_table_stripes(cx),
-        resolved(cx).is_some(),
+        resolved(cx),
     );
     let label = "Parts of the theme, by cell";
     kit_table(ui, cx, (CELL_TABLE, label), &kit.cell_table, table_info)
 }
 
-/// The same table, several of its rows selected (`TableState::multiple`).
+/// The same table of more rows, several of them selected
+/// (`TableState::multiple`), the first staying in place as the others scroll
+/// (`TableState::frozen_rows`).
 pub(crate) fn rows_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> Stateful<Div> {
     let table_info = info::data_kit::rows_table(
         cx.theme(),
         [PART_COLUMNS.len(), PART_ROWS.len()],
         data_table_stripes(cx),
-        resolved(cx).is_some(),
+        resolved(cx),
     );
     let label = "Parts of the theme, by row";
     kit_table(ui, cx, (ROWS_TABLE, label), &kit.rows_table, table_info)
@@ -453,9 +486,12 @@ pub(crate) fn pick_tree(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> S
     let mut tree_info = info::data_kit::pick_tree(resolved(cx));
     let focus = kit.pick_tree.focus_handle(cx);
     let rows = ui.clone();
-    let tree = Tree::new(&kit.pick_tree, move |ix, entry, selected, _window, cx| {
+    let view = focus.clone();
+    let tree = Tree::new(&kit.pick_tree, move |ix, entry, selected, window, cx| {
         let id = format!("{PICK_TREE_ROW}-{ix}");
-        tree_row(&rows, cx, id, entry.item().label.clone(), selected)
+        let focused = window.is_window_active() && view.contains_focused(window, cx);
+        let label = entry.item().label.clone();
+        tree_row(&rows, cx, id, label, (selected, focused), None)
     });
     framed_rows(
         cx,

@@ -12,16 +12,17 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
-use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
+use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _, window_paddings};
 use native_theme::{
-    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
-    WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth,
+    Stroke, StrokeSide, WidgetState,
 };
 
 use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{
-    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+    FramePointer, Place, Spot, line_room, or_filled, or_rounded, padding_inside, pointer_area,
+    under_pointer,
 };
 use super::inert::keep_focus_out;
 use super::interaction::Toolkit;
@@ -132,7 +133,8 @@ struct Section {
 
 /// A panel of items at a window's side: `sidebar.container` in a
 /// [`PartFrame`], its line on the edge towards the content alone, or on the
-/// sides the theme states one by one, `sidebar.width` wide unless the
+/// sides the theme states one by one, `sidebar.width` wide, a fixed width or
+/// a part of the window's within bounds, unless the
 /// application sets a width, and as high as its place;
 /// items that pass its height scroll inside its padding, the scroll bar at
 /// the panel's edge.
@@ -140,7 +142,9 @@ struct Section {
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
 /// at rest, hovered, pressed, at SELECTED for the chosen one, and with
 /// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
-/// view's rows. Its text is `sidebar.item_label`'s; its icon stands
+/// view's rows; over its fill, where the theme states
+/// `sidebar.selection_indicator`'s at that state, a bar at its start. Its
+/// text is `sidebar.item_label`'s; its icon stands
 /// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
 /// size. Every size is the resting item's, so no state moves anything;
 /// where the theme states nothing of an item at rest, as every preset but
@@ -287,7 +291,7 @@ impl Sidebar {
         self
     }
 
-    fn fallback(self, cx: &App) -> AnyElement {
+    fn fallback(self, window: &Window, cx: &App) -> AnyElement {
         use gpui_component::sidebar::{
             Sidebar as Upstream, SidebarGroup, SidebarMenu, SidebarMenuItem,
         };
@@ -332,7 +336,7 @@ impl Sidebar {
             }
         });
         let width = ThemeSource::of(cx)
-            .and_then(|t| t.look(crate::geometry::sidebar))
+            .and_then(|t| t.look(|r| crate::geometry::sidebar(r, window_width(window))))
             .unwrap_or_default();
         Upstream::new(self.id)
             .side(self.side)
@@ -507,7 +511,7 @@ impl Styled for Sidebar {
 /// `part`, which a theme states for a panel at the start side in its own
 /// reading direction, with the lines of its left and right side changed
 /// over, for one at the end side.
-fn mirrored(mut part: PartStyle) -> PartStyle {
+pub(super) fn mirrored(mut part: PartStyle) -> PartStyle {
     if let Stroke::Complex(sides) = &part.stroke {
         part.stroke = Stroke::sides(
             sides.top.clone(),
@@ -560,7 +564,7 @@ struct Look {
     /// gaps between them and the panel's padding are gpui-component's where
     /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
     own_rows: bool,
-    width: Option<Pixels>,
+    width: Option<SidebarWidth>,
     /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
     /// gpui-component's sizes, else none).
     gap: Option<Pixels>,
@@ -631,7 +635,7 @@ impl Look {
         Ok(Self {
             container,
             own_rows: s.item(WidgetState::NONE).stated.is_empty(),
-            width: s.width.and_then(super::length),
+            width: s.width,
             gap: s.item_gap.and_then(super::length),
             header,
             faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
@@ -655,6 +659,8 @@ impl Look {
 /// What an item paints at a state.
 struct ItemLook {
     parts: FrameParts,
+    /// The bar at the item's start, `sidebar.selection_indicator`.
+    bar: Option<Spot>,
     /// The item at rest, whose sizes hold in every state.
     rest: PartStyle,
     colour: Hsla,
@@ -698,6 +704,13 @@ impl ItemLook {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
+        let bar = |at: WidgetState| s.selection_indicator(at);
+        let bar = if state.contains(WidgetState::DISABLED) {
+            FrameParts::inert(state, answers, |at| Dim::of(r).part(at, bar))
+        } else {
+            FrameParts::pointed(state, bar)
+        };
+        let bar = Spot::of(&bar, "sidebar.selection_indicator", Place::Start)?;
         let panel = super::dim::ground_of(r, [panel.clone()]);
         let dim_at = |at| Dim::of(r).on(at, panel, |at| s.item(at));
         let colour = |at| {
@@ -730,6 +743,7 @@ impl ItemLook {
         let [rest, over, down] = dims;
         Ok(Self {
             parts,
+            bar,
             opacity,
             icon_opacity,
             rest: s.item(WidgetState::NONE),
@@ -1101,7 +1115,7 @@ fn past_the_end(event: &KeyDownEvent, (current, count): (usize, usize), cx: &App
 
 /// Scrolls `handle` by as much as brings `place` into its view, the panel's
 /// paddings `above` and `below` kept free.
-fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
+pub(super) fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
     let view = handle.bounds();
     let at = handle.offset();
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
@@ -1122,6 +1136,11 @@ fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]
     handle.set_offset(point(at.x, px(f32::from(at.y) + down)));
 }
 
+/// The window's width without the shadow it draws itself.
+fn window_width(window: &Window) -> Pixels {
+    super::overlay::within(window.viewport_size(), &window_paddings(window)).width
+}
+
 impl RenderOnce for Sidebar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = if self.disabled {
@@ -1132,8 +1151,12 @@ impl RenderOnce for Sidebar {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
         let Some(mut look) = look else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
+        let in_window = f32::from(window_width(window));
+        let width = look
+            .width
+            .and_then(|width| super::length(width.in_window(in_window)));
         if look.container.stated.is_empty() {
             let left = (self.side == Side::Right) != rtl;
             let opacity = look.faded.and_then(|dim| dim.at(state));
@@ -1146,7 +1169,7 @@ impl RenderOnce for Sidebar {
             px(0.)
         });
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
         // The panel holds its line's width, and the scrolled items its
         // padding inside that, so the scroll bar stands at the panel's edge.
@@ -1243,6 +1266,7 @@ impl RenderOnce for Sidebar {
             }
         });
         let shown = focused && at.shown.unwrap_or(by_key);
+        let (_, counted) = last.among;
         let row = RowContext {
             id: &id,
             look: &look,
@@ -1254,6 +1278,7 @@ impl RenderOnce for Sidebar {
             focused,
             disabled,
             marked: shown.then_some(current),
+            renumbered: counted > 0 && counted != count,
             current: (focused && count > 0).then_some(current),
             at: (current, chosen),
             unselected: at.unselected.then_some(current),
@@ -1486,8 +1511,11 @@ impl RenderOnce for Sidebar {
         )
         .of_view(&focus)
         .disabled(disabled)
+        .on_panel(crate::fill_color(&look.container))
         .size_full();
-        let [line_top, line_right, line_bottom, line_left] = lines.map(px);
+        let scale = window.scale_factor();
+        let [line_top, line_right, line_bottom, line_left] =
+            lines.map(|width| px(line_room(width, scale)));
         let name = id.clone();
         let pressed = wait.clone();
         let root = div()
@@ -1516,7 +1544,7 @@ impl RenderOnce for Sidebar {
             .flex()
             .flex_none()
             .h_full()
-            .w(look.width.unwrap_or(SIDEBAR_WIDTH))
+            .w(width.unwrap_or(SIDEBAR_WIDTH))
             .child(
                 panel
                     .flex_1()
@@ -1576,6 +1604,9 @@ struct RowContext<'a> {
     disabled: bool,
     /// The item a key is at, while that is shown.
     marked: Option<usize>,
+    /// Whether the number of items is another than in the last frame, so that
+    /// a place in the list may hold another item: no ring is on its way then.
+    renumbered: bool,
     /// The current item, the one the keys act on, while the sidebar has the
     /// focus.
     current: Option<usize>,
@@ -1606,6 +1637,14 @@ impl RowContext<'_> {
         if self.disabled {
             state |= WidgetState::DISABLED;
         }
+        let fade = super::ring_fade::RingFade::of(
+            ElementId::from((self.id.clone(), format!("item-{ix}-focus-ring"))),
+            window,
+            cx,
+        );
+        if self.renumbered {
+            fade.settle(marked);
+        }
         let theme = ThemeSource::of(cx);
         let ring = theme.filter(|_| marked).and_then(|t| {
             t.ring(
@@ -1615,6 +1654,7 @@ impl RowContext<'_> {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {
@@ -1704,6 +1744,15 @@ impl RowContext<'_> {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,
             }
+        });
+        let bar = look.bar.map(|bar| {
+            div()
+                .absolute()
+                .top(margin_top)
+                .right(margin_right)
+                .bottom(margin_bottom)
+                .left(margin_left)
+                .child(bar.sharing(&pointer).over())
         });
         // In an item with an icon the box begins the item's leading margin
         // and padding before the text, the icon outside it; without one it
@@ -1906,6 +1955,7 @@ impl RowContext<'_> {
             .child(place)
             .child(pointer_area(&pointer))
             .children(frame)
+            .children(bar)
             .children(current)
             .children(icon.map(|(size, icon)| {
                 at_opacity(div(), look.icon_opacity)

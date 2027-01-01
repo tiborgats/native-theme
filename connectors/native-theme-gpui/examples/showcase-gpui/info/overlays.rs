@@ -17,9 +17,9 @@ use super::{
     chrome::{ThemedEntrance, dialog_surface, popup_menu, sheet_surface},
     claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
+use crate::demo::{ButtonKind, ButtonState, Overlay, SAMPLE_MENU, SAMPLE_SUBMENU, SheetSide};
 #[cfg(not(feature = "widgets"))]
-use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
-use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
+use crate::demo::{FrameFrom, MenuRowsLook, MenuRowsParts};
 use crate::support::SampleIcon;
 #[cfg(not(feature = "widgets"))]
 use crate::support::{drawn_fill, drawn_state_fill};
@@ -27,10 +27,15 @@ use crate::support::{drawn_fill, drawn_state_fill};
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
 /// `native_info` where `demo::overlay_button` applies the builder.
-pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetInfo {
+pub fn trigger(
+    t: &Theme,
+    overlay: Overlay,
+    kind: ButtonKind,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
     buttons::button(
         t,
-        overlay.button_kind(),
+        kind,
         ButtonState::Idle,
         false,
         false,
@@ -54,9 +59,7 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
             Overlay::Dialog => {
                 "the Dialog, through WindowExt::open_dialog (window_ext.rs, WindowExt::open_dialog), which reports itself once open"
             }
-            Overlay::AlertDialog => {
-                "the AlertDialog, through WindowExt::open_alert_dialog (window_ext.rs, WindowExt::open_alert_dialog), which reports itself once open; the heading above names the last answer"
-            }
+            Overlay::AlertDialog => ALERT_TRIGGER_OPENS,
             Overlay::Sheet(SheetSide::Right) => {
                 "a Sheet at the window's right edge, through WindowExt::open_sheet (window_ext.rs, WindowExt::open_sheet), which reports itself once open"
             }
@@ -66,6 +69,10 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
         },
     )
 }
+
+/// What the page's Discard changes… Button opens, the theme-drawn one's and
+/// gpui-component's.
+pub const ALERT_TRIGGER_OPENS: &str = "the AlertDialog, through WindowExt::open_alert_dialog (window_ext.rs, WindowExt::open_alert_dialog), which reports itself once open; the heading above names the last answer";
 
 /// A Dialog's corners: `radius_lg` from upstream, which `geometry::dialog`
 /// replaces where `styled`.
@@ -205,12 +212,6 @@ pub fn alert_dialog(
         t.muted_foreground,
         "gpui-component/dialog/description.rs:50",
     ))
-    .color(claim(
-        "confirm button",
-        "button_danger",
-        t.button_danger,
-        "gpui-component/button/button.rs:1134",
-    ))
     .not_themeable(
         "surface",
         if styled {
@@ -221,7 +222,7 @@ pub fn alert_dialog(
     )
     .not_themeable(
         "footer",
-        "right-aligned, and built from button_props when none is given (dialog/alert_dialog.rs, AlertDialog::build_surface; dialog/footer.rs, DialogFooter::render justify_end)",
+        "right-aligned (dialog/footer.rs, DialogFooter::render justify_end), and the page's own: one upstream builds from button_props holds its own Buttons, 28px high, which no theme reaches (dialog/alert_dialog.rs, AlertDialog::build_surface)",
     )
     .not_themeable(
         "dismissal",
@@ -233,7 +234,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_cancels_an_alert_with_a_danger_ok_button), and Escape cancels",
+        "Keep, the standard Button, and Discard, the destructive one, the page's own through AlertDialog::footer, which report themselves and run the alert's Cancel and Confirm. Enter presses the focused button, Keep as the alert opens, its first tab stop, and Escape cancels",
     )
     .instance(
         "icon",
@@ -245,7 +246,7 @@ pub fn alert_dialog(
     )
     .instance(
         "name",
-        "upstream names a dialog for assistive technology from a plain-text title (gpui-component/dialog/dialog.rs, Dialog::title); the showcase's titles are elements, which carry their Widget Info, so its dialogs have no such name",
+        "to a screen reader, its title, which is plain text and so reports nothing here: upstream names a dialog from no other (gpui-component/dialog/alert_dialog.rs, AlertDialog::title)",
     )
 }
 
@@ -276,10 +277,11 @@ pub fn sheet(t: &Theme, side: SheetSide, reduce_motion: bool) -> WidgetInfo {
     )
 }
 
-/// What a surface `popover_style` paints -- a Popover's and a HoverCard's --
-/// and the showcase's own muted line on it. `native` is the installed 0.8.0
-/// theme `geometry::popover` refined it from, where it applies: the
-/// refinement replaces the corners and draws the popover's edge.
+/// What a surface `popover_style` paints -- a HoverCard's, and a Popover's
+/// where gpui-component's look is drawn -- and the showcase's own muted line
+/// on it. `native` is the installed 0.8.0 theme `geometry::popover` refined
+/// it from, where it applies: the refinement replaces the corners and draws
+/// the popover's edge.
 fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = info
         .color(claim(
@@ -338,10 +340,165 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
     }
 }
 
+/// The page's Popover, `widgets::Popover`, whose trigger and content both
+/// report it. `native` is the installed 0.8.0 theme.
+#[cfg(feature = "widgets")]
+pub fn popover(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let drawn = native.filter(|r| {
+        native_theme_gpui::widgets::PartFrame::new(&r.popover.panel, "popover.panel").is_ok()
+            && fill_of(&r.popover.arrow, "popover.arrow.fill").is_ok()
+    });
+    let info = match drawn {
+        Some(r) => drawn_popover(t, r),
+        None => popover_surface(WidgetInfo::new("Popover"), t, None).config(
+            "drawn by",
+            "native_theme_gpui::widgets::Popover with gpui-component's look, popover_style and 0.75rem of padding, 0.25rem from its trigger and without an arrow: no native theme is installed, or it states popover.panel or popover.arrow in a form gpui cannot draw (native-theme-gpui/widgets/popover.rs, surface)",
+        ),
+    };
+    info.instance(
+            "trigger",
+            "any Selectable element through Popover::trigger, or one built through Popover::trigger_with: here a Default Button reading Click for Popover, which reports the Popover and is drawn selected while it is open (native-theme-gpui/widgets/popover.rs, trigger_with). Its own colours are a Default Button's, which the Buttons page's Default Button states",
+        )
+        .instance(
+            "anchor",
+            "Anchor::TopLeft, under the trigger from its start, unless Popover::anchor picks another; where the window has no room on that side and has it on the other, it opens there, and where it has room on neither it is pushed back into the window over its trigger, without an arrow (native-theme-gpui/widgets/popover/side.rs, Sided)",
+        )
+        .instance(
+            "opens",
+            "on a click on the trigger; a press outside it or Escape closes it, and the focus goes back to where it was (gpui-base/popover.rs, PopoverState)",
+        )
+        .instance(
+            "content",
+            "a title in the surface's text colour over a line in muted_foreground, set by this showcase on its own content rather than by the widget",
+        )
+        .instance(
+            "unreported",
+            "the surface's padding and its arrow show no info of their own: the widget builds the surface around the content the showcase passes in, so only the trigger and the content report",
+        )
+}
+
+/// The colours and the lines of the page's Popover as `widgets::Popover`
+/// draws it under `r`.
+#[cfg(feature = "widgets")]
+fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
+    let info = super::unstated_shadow(
+        WidgetInfo::new("Popover"),
+        &r.popover.panel,
+        "popover.panel",
+        "popover_shadow, two layers",
+    )
+    .colors(stated_claim(
+        "fill",
+        "popover.panel.fill",
+        fill_of(&r.popover.panel, "popover.panel.fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "popover.panel.stroke.color",
+        stroke_color_of(&r.popover.panel),
+        stroke_width_of(&r.popover.panel),
+        "showcase",
+    ));
+    let info = match text_color_of(&r.popover.text) {
+        Some(_) => info.colors(stated_claim(
+            "text",
+            "popover.text.color",
+            text_color_of(&r.popover.text),
+            "showcase",
+        )),
+        None => info.color(claim(
+            "text",
+            "popover_foreground",
+            t.popover_foreground,
+            "showcase",
+        )),
+    };
+    let info = info
+        .color(claim(
+            "secondary text",
+            "muted_foreground",
+            t.muted_foreground,
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::Popover, on gpui-base's popover: popover.panel with the shadows it states and popover.text in it (native-theme-gpui/widgets/popover.rs, PopoverLook)")
+    .config("text font", super::drawn_font(&r.popover.text, super::LINE_AT_THE_MULTIPLIER))
+    .config(
+        "motion",
+        format!(
+            "in: {}, popover.panel.transition; out: {}, popover.exit_transition; both at once under reduced motion (native-theme-gpui/widgets/popover.rs, PopoverLook)",
+            over_text(r, "popover.panel.transition", r.popover.panel.transition),
+            over_text(r, "popover.exit_transition", r.popover.exit_transition),
+        ),
+    );
+    let sized = |side: Option<f32>| side.filter(|side| side.is_finite() && *side > 0.0);
+    let [base, depth] = r.popover.arrow.min_size.map(sized);
+    let (Some(base), Some(depth)) = (base, depth) else {
+        return info.config(
+            "arrow",
+            "none: the theme states no size of popover.arrow, and the panel opens 0.25rem from its trigger, as gpui-component's",
+        );
+    };
+    let (home, fill) = match fill_of(&r.popover.arrow, "popover.arrow.fill") {
+        Ok(None) => (
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+        ),
+        stated => ("popover.arrow.fill", stated),
+    };
+    if matches!(fill, Ok(None)) {
+        return info.config(
+            "arrow",
+            "none: the theme states a size of popover.arrow and no fill of it or of popover.panel, and the panel opens 0.25rem from its trigger, as gpui-component's (native-theme-gpui/widgets/popover.rs, Arrow)",
+        );
+    }
+    info.colors(stated_claim(
+        "arrow",
+        home,
+        fill,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "arrow's line",
+        "popover.arrow.stroke.color",
+        stroke_color_of(&r.popover.arrow),
+        stroke_width_of(&r.popover.arrow),
+        "showcase",
+    ))
+    .config(
+        "arrow",
+        format!(
+            "{}px wide at the panel and {}px high, popover.arrow's least size, its tip on the trigger's edge at the trigger's middle, clear of the panel's round corners; in the panel's fill where popover.arrow states none (native-theme-gpui/widgets/popover.rs, Arrow)",
+            px_text(base),
+            px_text(depth),
+        ),
+    )
+}
+
+/// How `transition`, which `r` states at `home`, is played, for a surface's
+/// motion line.
+#[cfg(feature = "widgets")]
+fn over_text(r: &NtTheme, home: &str, transition: Option<native_theme::Transition>) -> String {
+    let refused = || {
+        native_theme_gpui::widgets::transitions_unmapped(r)
+            .iter()
+            .any(|unmapped| unmapped.home() == home)
+    };
+    match transition {
+        None => "at once, as the theme states none".to_string(),
+        Some(transition) if transition.duration_ms == 0 => {
+            "at once, as the theme states 0ms".to_string()
+        }
+        Some(_) if refused() => "at once, as the theme's curve cannot be drawn".to_string(),
+        Some(transition) => format!("a fade over {}ms", transition.duration_ms),
+    }
+}
+
 /// The page's Popover, whose trigger and content both report it. `native`
 /// is the installed 0.8.0 theme `geometry::popover` refined it from, where
 /// it applies; its geometry lines are recorded where `demo::popover`
 /// applies the builders.
+#[cfg(not(feature = "widgets"))]
 pub fn popover(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = popover_surface(WidgetInfo::new("Popover"), t, native);
     let info = match native {
@@ -408,12 +565,13 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
 }
 
-/// What the page's two menus hold, as `SAMPLE_MENU` lists it, the danger
-/// item made by `danger_by`.
+/// What the page's two menus hold, as `SAMPLE_MENU` and `SAMPLE_SUBMENU`
+/// list it, the danger item made by `danger_by`.
 fn menu_items(danger_by: &str) -> String {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     format!(
-        "{}, a separator, then {last}, a second separator, then {danger}, a danger item ({danger_by}); each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last} and {submenu}, which opens a menu of its own holding {item}, a second separator, then {danger}, a danger item ({danger_by}); each item runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
     )
 }
@@ -421,10 +579,17 @@ fn menu_items(danger_by: &str) -> String {
 /// What makes a `PopupMenu`'s danger item.
 const POPUP_DANGER: &str = "gpui-component/menu/popup_menu.rs, PopupMenuItem::danger";
 
-/// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
-/// third part, over what every `PopupMenu` paints.
-fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+/// What the page's two menus paint for the arrow of their submenu and for
+/// their danger item, `SAMPLE_MENU`'s third part, over what every
+/// `PopupMenu` paints.
+fn submenu_and_danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
+        "submenu arrow",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/menu/popup_menu.rs:1861",
+    ))
+    .color(claim(
         "danger item text",
         "danger",
         t.danger,
@@ -498,7 +663,7 @@ pub fn context_menu(t: &Theme, _: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("area frame", "border", t.border, "showcase"));
-    danger_item(popup_menu(info, t), t)
+    submenu_and_danger_item(popup_menu(info, t), t)
         .not_themeable(
             "surface",
             "a ContextMenu is a PopupMenu wrapper and reads no theme field itself (menu/context_menu.rs)",
@@ -548,7 +713,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 
 /// [`dropdown_menu`]'s lines every build gives.
 fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
-    danger_item(
+    submenu_and_danger_item(
         popup_menu(
             WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
             t,
@@ -1068,6 +1233,59 @@ pub fn drawn_dialog(
                     ""
                 }
             ),
+        )
+        .config(
+            "buttons' own look",
+            if r.dialog.button == native_theme::PartStyle::default() {
+                "none, as any other button: the theme states no dialog.button"
+            } else {
+                "what dialog.button states in place of button.body's, in every state"
+            },
+        )
+        .config(
+            "buttons in a column",
+            match r.dialog.button_row_most {
+                Some(most) => format!(
+                    "more than {most} (dialog.button_row_most), {}px apart, each the row's width, OK on top and Cancel lowest",
+                    px_text(r.dialog.button_stack_gap.unwrap_or(r.dialog.button_gap))
+                ),
+                None => "never by their number: the theme states no dialog.button_row_most".to_string(),
+            },
+        )
+        .config(
+            "title and text stand",
+            match r.dialog.text_align {
+                Some(native_theme::DialogTextAlign::Center) => "in the middle: dialog.text_align",
+                Some(native_theme::DialogTextAlign::StartWithBody) => {
+                    "at the start, as the body has a text: dialog.text_align StartWithBody"
+                }
+                Some(_) => "at the start: dialog.text_align",
+                None => "at the start, as gpui-component's: the theme states no dialog.text_align",
+            },
+        )
+        .config(
+            "without room for its buttons",
+            match (r.dialog.button_row_stacks, r.dialog.button_row_shares) {
+                (stacks, Some(native_theme::DialogButtonShares::Equal { .. })) => {
+                    if stacks == Some(true) {
+                        "a column: dialog.button_row_stacks; with room, equal shares of the row at every width, dialog.button_row_shares"
+                    } else {
+                        "equal shares of the row at every width, a wider button what it needs of it: dialog.button_row_shares"
+                    }
+                }
+                (Some(true), _) => "each button in a row of its own: dialog.button_row_stacks",
+                (_, Some(native_theme::DialogButtonShares::EqualUpToNatural)) => {
+                    "one row, each button at most an equal share of it, its label cut: dialog.button_row_shares (kde-more.md K1070)"
+                }
+                _ => "as many rows as they need: the theme states no rule",
+            },
+        )
+        .config(
+            "title gap",
+            match r.dialog.title_close_gap {
+                Some(gap) => format!("{}px before the close button's box: dialog.title_close_gap", px_text(gap)),
+                None => "none: the theme states no dialog.title_close_gap".to_string(),
+            },
         )
         .config(
             "area line",

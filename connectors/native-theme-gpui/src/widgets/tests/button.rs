@@ -224,8 +224,8 @@ fn check_quads(
     let by = part.opacity.clamp(0.0, 1.0) * whole;
     let sides = crate::widgets::stroke_sides_of(part, "button.body").unwrap_or_default();
     let per_side = sides.iter().flatten().any(|side| Some(*side) != sides[0]);
-    // Beside a round corner the stroke's prevailing line is drawn on every
-    // side (`PartFrame`), which `line_of` reads.
+    // Beside a round corner the prevailing line, which `line_of` reads, is
+    // the corners' too, a side of another colour a line on its own edge.
     let round = crate::radius_of(part).is_some_and(|radius| radius > 0.0);
     if per_side && round {
         if let Some(line) = line.filter(|l| l.a > 0.0) {
@@ -434,6 +434,76 @@ fn every_variant_answers_the_pointer_and_the_key(cx: &mut TestAppContext) {
                 check_body_ringed(cx, b, &shown, 1.0, &format!("{what} by Tab"), ring);
             }
         }
+    }
+}
+
+/// A primary button's line, and its line, label and icon pressed apart from
+/// those under the pointer, each in the colour the theme states for that
+/// state (L32, L35, L37): gpui-component's own button has one line colour
+/// for both, no line on a primary one and one colour for its icon.
+#[gpui::test]
+fn a_pressed_button_has_its_own_line_label_and_icon(cx: &mut TestAppContext) {
+    use native_theme::{ButtonRule, Color, IconPatch, PartPatch, Stroke, TextPatch, ThemePatch};
+    let states = [
+        (WidgetState::NONE, Color::rgb(0.75, 0.125, 0.125)),
+        (WidgetState::HOVER, Color::rgb(0.125, 0.625, 0.125)),
+        (WidgetState::PRESSED, Color::rgb(0.125, 0.125, 0.75)),
+    ];
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (state, colour) in states {
+        r.apply_patch(
+            &ThemePatch::new().button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Primary)
+                    .states(state)
+                    .body(PartPatch::new().stroke(Stroke::uniform(1.0, colour)))
+                    .label(TextPatch::new().color(colour))
+                    .icon(IconPatch::new().color(colour)),
+            ),
+        );
+    }
+    let look = ButtonLook::of(&r, ButtonQuery::from(ButtonVariant::Primary), false);
+    let look = look.expect("the button maps");
+    let drawn = Rc::new(std::cell::Cell::new(None));
+    let seen = drawn.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let seen = seen.clone();
+            let icon = gpui::canvas(
+                |_, _, _| {},
+                move |_, (), window, _| seen.set(Some(window.text_style().color)),
+            )
+            .size_full();
+            Button::new("b")
+                .label("B")
+                .icon(icon.into_any_element())
+                .variant(ButtonVariant::Primary)
+                .into_any_element()
+        }),
+    );
+    let b = bounds(cx, "b");
+    let labels = [look.label.rest, look.label.hovered, look.label.pressed];
+    for ((state, colour), label) in states.into_iter().zip(labels) {
+        if state == WidgetState::NONE {
+            away(cx);
+        } else if state == WidgetState::HOVER {
+            cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+        } else {
+            cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+        }
+        settle(cx);
+        let want = crate::hsla(colour);
+        assert!(same(label, want), "{state:?}: the label in {label:?}");
+        let icon = drawn.get().expect("the icon is painted");
+        assert!(same(icon, want), "{state:?}: the icon in {icon:?}");
+        let near = quads_within(cx, b);
+        assert!(
+            near.iter()
+                .any(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, want)),
+            "{state:?}: the line in {near:?}"
+        );
     }
 }
 

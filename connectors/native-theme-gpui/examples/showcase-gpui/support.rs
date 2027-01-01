@@ -177,7 +177,7 @@ pub(crate) fn frame_drawer(os: &str) -> &'static str {
 pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/install.rs
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -1,12 +1,19 @@
+@@ -1,12 +1,20 @@
  use gpui::App;
 -use native_theme::Theme;
 +use native_theme::{Scheme, Theme};
@@ -189,7 +189,8 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 -    let resolved = theme.resolve_current();
 -    println!("{} {}px", resolved.typography.body.family, resolved.typography.body.size_px);
 -    apply(&resolved, cx)?;
-+    let os = theme.context().clone();
++    let mut os = theme.context().clone();
++    os.display_backend = native_theme_gpui::display_backend(cx);
 +    let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
 +    let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
 +    let (other, shown) = if os.scheme == Scheme::Dark {
@@ -225,7 +226,10 @@ see the [project README](https://github.com/tiborgats/native-theme) for the
 full list.
 
 ```rust
-apply(&Theme::from_system_or_default().resolve_current(), cx)?;
+let theme = Theme::from_system_or_default();
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 ```
 
 > A preset is never mixed with another platform's: a Linux desktop gets a
@@ -243,6 +247,22 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 
 - [x] Resolve the desktop's theme
 - [ ] Apply it with `native_theme_gpui::apply`
+"#;
+
+/// The Markdown source of the HTML tags gpui-base reads in Markdown, under
+/// [`MARKDOWN_SAMPLE`]; its picture is not there, so its alt text shows.
+pub(crate) const MARKDOWN_HTML_SAMPLE: &str = r#"HTML in Markdown: <code>code</code>, <kbd>Ctrl+C</kbd>, <samp>sample output</samp>, <ins>inserted</ins>, a <var>variable</var> and <a href="https://github.com/tiborgats/native-theme">a link</a>.
+
+<p align="center">A centred paragraph</p>
+
+<dl>
+<dt>Preset</dt>
+<dd>The theme of one platform</dd>
+<dt>Connector</dt>
+<dd>The crate that applies a theme to a toolkit</dd>
+</dl>
+
+![A picture that is not there](no-such-picture.png)
 "#;
 
 // ---------------------------------------------------------------------------
@@ -621,8 +641,8 @@ pub(crate) fn refined<W: Styled>(widget: W, style: Option<&StyleRefinement>) -> 
 /// wherever the platform specifies nothing (platform-facts §2.20). Where it
 /// is `None` no gap is set, so none is drawn: nothing native is known to
 /// set, and the showcase invents none. Every bundled preset states
-/// `widget_gap` and `window_margin`; macos-tahoe states no `section_gap` (nor
-/// `container_margin`), so its pages' sections touch.
+/// `widget_gap` and `window_margin`; macos-tahoe and macos-golden-gate state no
+/// `section_gap` (nor `container_margin`), so their pages' sections touch.
 pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
     match gap {
         Some(g) => widget.gap(g),
@@ -804,24 +824,7 @@ pub(crate) fn load_all_icons(
     IconRole::ALL
         .iter()
         .map(|role| {
-            let data = match icon_set {
-                IconSet::Freedesktop => {
-                    let mut loader = FreedesktopLoader::new(*role).color_opt(fg_color);
-                    if let Some(colors) = scheme_colors {
-                        loader = loader.scheme_colors(colors);
-                    }
-                    match theme {
-                        Some(theme) => loader.theme(theme).load(),
-                        None => loader.load(),
-                    }
-                }
-                IconSet::Material => MaterialLoader::new(*role).load(),
-                IconSet::Lucide => LucideLoader::new(*role).load(),
-                IconSet::SfSymbols => SfSymbolsLoader::new(*role).color_opt(fg_color).load(),
-                IconSet::SegoeFluent => SegoeFluentLoader::new(*role).color_opt(fg_color).load(),
-                _ => None,
-            };
-
+            let data = role_icon(*role, icon_set, theme, fg_color, scheme_colors);
             let source = match (&data, is_system_set) {
                 (None, _) => IconSource::NotFound,
                 (Some(_), false) => IconSource::Bundled,
@@ -830,6 +833,69 @@ pub(crate) fn load_all_icons(
             (*role, data, source)
         })
         .collect()
+}
+
+/// `role`'s icon of `icon_set`, as [`load_all_icons`] loads it.
+fn role_icon(
+    role: IconRole,
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Option<IconData> {
+    match icon_set {
+        IconSet::Freedesktop => {
+            let mut loader = FreedesktopLoader::new(role).color_opt(fg_color);
+            if let Some(colors) = scheme_colors {
+                loader = loader.scheme_colors(colors);
+            }
+            match theme {
+                Some(theme) => loader.theme(theme).load(),
+                None => loader.load(),
+            }
+        }
+        IconSet::Material => MaterialLoader::new(role).load(),
+        IconSet::Lucide => LucideLoader::new(role).load(),
+        IconSet::SfSymbols => SfSymbolsLoader::new(role).color_opt(fg_color).load(),
+        IconSet::SegoeFluent => SegoeFluentLoader::new(role).color_opt(fg_color).load(),
+        _ => None,
+    }
+}
+
+/// What a mask makes of each of `icons`, [`load_all_icons`]' for the same
+/// set, theme and colours, in their order: judged as loaded in `fg_color`
+/// made opaque ([`for_a_mask`]), so loaded once more where it is translucent.
+pub(crate) fn role_icon_masks(
+    icons: &[(IconRole, Option<IconData>, IconSource)],
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Vec<IconMask> {
+    let opaque = for_a_mask(icon_set, fg_color);
+    icons
+        .iter()
+        .map(|(role, data, _)| match opaque {
+            Some(_) => role_icon(*role, icon_set, theme, opaque, scheme_colors)
+                .as_ref()
+                .map(IconMask::of),
+            None => data.as_ref().map(IconMask::of),
+        })
+        .map(Option::unwrap_or_default)
+        .collect()
+}
+
+/// `fg_color` made opaque, where a system set's loaders would lay its alpha
+/// in the icon: the text colour a mask is drawn in lays it, so an icon loaded
+/// for a mask holds none. `None` where the icon drawn as an image serves a
+/// mask too.
+pub(crate) fn for_a_mask(
+    icon_set: IconSet,
+    fg_color: Option<native_theme::Color>,
+) -> Option<native_theme::Color> {
+    fg_color
+        .filter(|color| is_system_set(icon_set) && color.a < 1.0)
+        .map(|color| color.with_alpha(1.0))
 }
 
 /// Check if the given icon set name matches the current platform.
@@ -1031,7 +1097,8 @@ const GLYPH_MASK_SIZE: u32 = 96;
 /// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
 /// connector's table, at the page's size (the loader's own), any icon the
 /// set has. An SF Symbol and a Segoe Fluent glyph, which are pixels, are
-/// looked up once more as a mask draws them.
+/// looked up once more as a mask draws them, and a system set's icon in a
+/// translucent `fg_color` in that colour made opaque ([`for_a_mask`]).
 /// `theme`: the freedesktop theme a freedesktop set loads from
 /// (`Showcase::freedesktop_theme`), the system's own where `None`, and
 /// `scheme_colors` the installed theme's colours for a freedesktop icon's
@@ -1080,12 +1147,13 @@ pub(crate) fn load_gpui_icons(
         None
     };
     let no_theme = icon_set == IconSet::Freedesktop && fd_theme.is_none();
+    let opaque = for_a_mask(icon_set, fg_color);
 
     GPUI_ICONS
         .iter()
         .map(|(name, icon)| {
             let role = role_for_gpui_icon(icon);
-            let look = |size: Option<u32>, usage| {
+            let look = |size: Option<u32>, color, usage| {
                 if no_theme {
                     return None;
                 }
@@ -1094,20 +1162,21 @@ pub(crate) fn load_gpui_icons(
                     icon_set,
                     fd_theme.as_deref(),
                     size,
-                    fg_color,
+                    color,
                     scheme_colors,
                     usage,
                 )
                 .map(|found| found.data)
             };
-            let data = look(None, IconUse::Any);
+            let data = look(None, fg_color, IconUse::Any);
             let mask_size = match icon_set {
                 IconSet::SfSymbols => Some(SYMBOL_MASK_SIZE),
                 IconSet::SegoeFluent => Some(GLYPH_MASK_SIZE),
                 _ => None,
             };
             let for_mask = match mask_size {
-                Some(_) => look(mask_size, IconUse::Mask),
+                Some(_) => look(mask_size, opaque.or(fg_color), IconUse::Mask),
+                None if opaque.is_some() => look(None, opaque, IconUse::Any),
                 None => data.clone(),
             };
             let mask = for_mask.as_ref().map(IconMask::of).unwrap_or_default();
@@ -1764,6 +1833,7 @@ sample_table_delegate! {
             .and_then(|row| row.get(col_ix))
             .cloned()
             .unwrap_or_default();
+        let text = cell_middle(format!("data-table-cell-{row_ix}-{col_ix}"), text);
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
@@ -1776,6 +1846,29 @@ sample_table_delegate! {
         );
         text
     }
+}
+
+/// `content` in the middle of its table cell's height: gpui-component's cell
+/// lays what a delegate gives it at the top, under the padding of the
+/// table's Size, whatever the row's height (table/state.rs,
+/// `TableState::render_cell`), so a row taller than its line and paddings
+/// would show its text high. `id` is its place's debug selector, its
+/// content's that with `-text` after it.
+pub(crate) fn cell_middle(id: String, content: impl IntoElement) -> Div {
+    use gpui::{InteractiveElement as _, ParentElement as _};
+    let text = format!("{id}-text");
+    gpui::div()
+        .size_full()
+        .flex()
+        .items_center()
+        .debug_selector(move || id)
+        .child(
+            gpui::div()
+                .w_full()
+                .min_w_0()
+                .debug_selector(move || text)
+                .child(content),
+        )
 }
 
 /// The Layout page's disabled `DataTable`: two columns of two rows, every
@@ -1869,6 +1962,7 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("disabled-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, row_ix == 0)
     }
 }
@@ -2018,6 +2112,7 @@ impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("mode-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, false)
     }
 }
@@ -2148,6 +2243,11 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's scroll, which says whether its rows are more than it
+    /// shows: only then does its last row end at the frame
+    /// (`demo::ListRow::at_edges`), and above empty room it is as the
+    /// others.
+    pub(crate) scroll: Option<gpui::ScrollHandle>,
     /// The List's focus, whose absence draws its rows as a view without
     /// the focus does (`demo::ListRow::view_focused`).
     #[cfg(feature = "widgets")]
@@ -2412,8 +2512,13 @@ impl ListDelegate for SampleListDelegate {
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
         let disabled = self.disabled == Some(ix.row);
+        let filled = self
+            .scroll
+            .as_ref()
+            .is_some_and(|scroll| scroll.max_offset().y > px(0.));
+        let last = filled && Some(ix.row) == self.items.len().checked_sub(1);
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .at_edges(ix.row == 0, last)
             .selected(!disabled && self.selected == Some(ix.row))
             .disabled(disabled);
         // The current row is framed while the List has the focus; with none

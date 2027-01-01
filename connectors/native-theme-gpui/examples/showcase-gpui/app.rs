@@ -5,8 +5,6 @@ use gpui::{
     KeyBinding, ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task, Window,
     actions, div, prelude::*,
 };
-#[cfg(not(feature = "widgets"))]
-use gpui_component::h_resizable;
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, ResizableState,
     attachment::AttachmentStatus,
@@ -21,7 +19,6 @@ use gpui_component::{
     },
     list::ListState,
     message_scroller::MessageScrollerState,
-    resizable_panel,
     searchable_list::{SearchableListDelegate, SearchableListItem, SearchableVec},
     setting::SettingsState,
     slider::{SliderEvent, SliderState},
@@ -32,8 +29,6 @@ use gpui_component::{
     tree::{TreeItem, TreeState},
     v_flex,
 };
-#[cfg(feature = "widgets")]
-use native_theme_gpui::widgets::h_resizable;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::Duration;
@@ -44,16 +39,16 @@ use native_theme::icons::{
     AnimatedIcon, FreedesktopLoader, IconData, IconRole, IconSetChoice, TransformAnimation,
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
+#[cfg(any(test, feature = "watch"))]
+use native_theme::watch::UnwatchedSettings;
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 #[cfg(feature = "svg-rasterize")]
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons, WidgetIconsReport};
 use native_theme_gpui::icons::{animated_frames_to_image_sources_for, to_image_source};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
-use native_theme_showcase_support::rows;
+use native_theme_showcase_support::{rows, title_bar};
 
 use crate::chrome;
-use crate::demo_diff;
-use crate::demo_editor;
 use crate::elements;
 use crate::info::InfoRegistry;
 use crate::inspector::{Inspector, PanelLook};
@@ -63,11 +58,11 @@ use crate::support::{
     GRID_LAYOUT_ITEMS, IconEntry, IconMask, IconSource, PresetDelegate, SampleIcon,
     SampleListDelegate, SampleTableDelegate, SampleTableState, SharedDialogIcons,
     initial_chat_messages, load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources,
-    role_for_gpui_icon,
+    role_for_gpui_icon, role_icon_masks,
 };
 use crate::{
-    CHROME_CLIENT_AREA, CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL,
-    LEFT_PANEL_WIDTH, PAGE_ROOT, POINTER_SHIELD, Page, demo,
+    CHROME_CLIENT_AREA, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
+    POINTER_SHIELD, Page, demo,
 };
 
 /// gpui-component's mode for the showcase's light/dark flag.
@@ -369,6 +364,12 @@ fn on_choice<D: SearchableListDelegate>(
     .detach();
 }
 
+/// Whether the window's title bar is given the theme's mode and an
+/// activation of the window reads the settings no event reports: both are
+/// Windows' alone, and elsewhere an activation does nothing. A self-test
+/// takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
+
 // ---------------------------------------------------------------------------
 // Main view
 // ---------------------------------------------------------------------------
@@ -520,7 +521,8 @@ pub(crate) struct Showcase {
     /// the key listeners and the input handler, and a stopped keystroke
     /// reaches none of them (gpui-pre 0.3.12 `src/app.rs`,
     /// `App::intercept_keystrokes`; `src/window.rs`, `dispatch_key_event` and
-    /// `dispatch_keystroke`).
+    /// `dispatch_keystroke`). On macOS the system's own keys pass it: ⌘Q, ⌘W,
+    /// ⌘H, ⌥⌘H and ⌘M (`crate::passes_the_shield`).
     ///
     /// Its limit: an input method's commit of more than one character is no
     /// keystroke. gpui hands it straight to the focused field's input handler
@@ -609,6 +611,8 @@ pub(crate) struct Showcase {
     /// The Inputs page's range slider, and its vertical one.
     pub(crate) range_slider_state: Entity<SliderState>,
     pub(crate) vertical_slider_state: Entity<SliderState>,
+    /// Its disabled one, which nothing moves.
+    pub(crate) disabled_slider_state: Entity<SliderState>,
     pub(crate) otp_state: Entity<OtpState>,
     pub(crate) color_picker_state: Entity<ColorPickerState>,
     /// The Inputs page's ColorSelect, empty until a colour is picked.
@@ -635,6 +639,8 @@ pub(crate) struct Showcase {
     /// The Inputs page's Select and Combobox with rows of their own heights
     /// and its DatePicker of another time zone.
     pub(crate) inputs_kit: demo::inputs_kit::InputsKit,
+    /// The Inputs page's Questionnaire.
+    pub(crate) questionnaire: demo::questionnaire::QuestionnaireKit,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
     pub(crate) checkbox_c: bool,
@@ -669,12 +675,14 @@ pub(crate) struct Showcase {
     // Typography page
     /// The Typography page's code editor, with the inlay hints of
     /// `demo::SampleInlayHints` and the popovers and highlights of
-    /// `demo_editor::SampleLanguage`.
+    /// `demo::editor::SampleLanguage`.
     pub(crate) editor_state: Entity<EditorState>,
+    /// The Typography page's editor of tagged diagnostics.
+    pub(crate) diagnosed_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
     /// The Typography page's second `Diff`, over
-    /// `demo_diff::SPLIT_DIFF_SAMPLE`, side by side.
+    /// `demo::diff::SPLIT_DIFF_SAMPLE`, side by side.
     pub(crate) split_diff_state: Entity<DiffState>,
 
     // Data page
@@ -684,6 +692,11 @@ pub(crate) struct Showcase {
     /// The Data page's tables, List and Tree of several selected cells and
     /// rows.
     pub(crate) data_kit: demo::data_kit::DataKit,
+    /// The Data page's List with a separator and its table, which the Load
+    /// button sets loading.
+    pub(crate) list_kit: demo::list_kit::ListKit,
+    /// Which files of the Data page's `AttachmentGroup` are pinned.
+    pub(crate) chat_kit: demo::chat_kit::ChatKit,
     /// The page the `Pagination` is on, written by its `on_click`.
     pub(crate) page: usize,
     /// The chat thread the `MessageScroller` renders. The data stays with the
@@ -691,6 +704,8 @@ pub(crate) struct Showcase {
     pub(crate) chat_messages: Vec<ChatMessage>,
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
+    /// It starts at one upstream draws still: a card under way animates, and
+    /// the page would draw on with nothing pressed.
     pub(crate) attachment_status: AttachmentStatus,
     /// The checkable list's checks, a row's box toggling its own, and the
     /// row selected (`demo::check_list`).
@@ -699,6 +714,9 @@ pub(crate) struct Showcase {
     // Buttons page
     pub(crate) toggle_bold: bool,
     pub(crate) toggle_italic: bool,
+    /// The checked segment of the segmented `ToggleGroup`, none where a click
+    /// cleared it.
+    pub(crate) toggle_period: Option<usize>,
 
     // Overlays page
     /// What the last `AlertDialog` was answered with, written by its `on_ok`
@@ -808,6 +826,24 @@ pub(crate) struct Showcase {
     /// stops when this is dropped.
     #[cfg(feature = "watch")]
     pub(crate) _theme_watcher: Option<native_theme_gpui::ThemeSubscription>,
+
+    /// Whether the run follows the OS theme's changes: an interactive one
+    /// does (`CliArgs::follows_os`), a self-test only where it says so.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) follows_os: bool,
+    /// The settings no event of the OS reports, as they were before the OS
+    /// theme was last read: each activation of the window compares them
+    /// (`Showcase::on_unwatched_settings`). `None` where none were read.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings the last activation started; dropped,
+    /// it ends.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) unwatched_read: Option<Task<()>>,
+    /// The title bar given the scheme shown again where gpui gives it the
+    /// system's, and at each activation of the window; `None` off Windows
+    /// (`ON_WINDOWS`).
+    _title_bar: Option<[Subscription; 2]>,
 }
 
 /// The icon-theme Select's row for gpui-component's own icons, which no
@@ -866,6 +902,14 @@ const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
 const BASIC_LIST_DISABLED: usize = 2;
+
+/// `list` with its own scroll handed to its delegate
+/// (`SampleListDelegate::scroll`).
+fn list_scroll(mut list: ListState<SampleListDelegate>) -> ListState<SampleListDelegate> {
+    let scroll = list.scroll_handle().base_handle().clone();
+    list.delegate_mut().scroll = Some(scroll);
+    list
+}
 
 /// `list` with its own focus handed to its delegate, whose rows are drawn as
 /// a view's without the focus while the list has none.
@@ -1453,11 +1497,13 @@ impl Showcase {
         if self.icon_set_enum.is_some() {
             self.loaded_icons =
                 load_all_icons(effective, load.theme.as_deref(), fg_color, load.colors);
-            self.loaded_icon_masks = self
-                .loaded_icons
-                .iter()
-                .map(|(_, data, _)| data.as_ref().map(IconMask::of).unwrap_or_default())
-                .collect();
+            self.loaded_icon_masks = role_icon_masks(
+                &self.loaded_icons,
+                effective,
+                load.theme.as_deref(),
+                fg_color,
+                load.colors,
+            );
         }
         (self.gpui_icons, self.gpui_icon_masks) = load_gpui_icons(
             self.icon_set_enum,
@@ -1858,11 +1904,22 @@ impl Showcase {
 
         let range_slider_state = cx.new(|_cx| SliderState::new().default_value(20.0..80.0));
         let vertical_slider_state = cx.new(|_cx| SliderState::new().default_value(40.0));
+        let disabled_slider_state = cx.new(|_cx| SliderState::new().default_value(40.0));
 
         // The desktop's own theme, which `install_system` installs once the
         // view is built; where it cannot be read, gpui-component's built-in
         // theme, so the window still renders.
         let is_dark = color_mode.is_dark();
+        // Following the OS theme (feature `watch`) is for an interactive run
+        // only (`CliArgs::follows_os`): a capture and a layout dump show the
+        // theme the run started with.
+        #[cfg(any(test, feature = "watch"))]
+        let follows_os =
+            !cfg!(test) && crate::CliArgs::parse(std::env::args().skip(1)).follows_os();
+        // Read before the theme, so that a change that comes between the two
+        // reads shows at the next activation and is not lost.
+        #[cfg(any(test, feature = "watch"))]
+        let unwatched = (ON_WINDOWS && follows_os).then(UnwatchedSettings::read);
         let system = crate::support::read_system_theme();
         let initial_default_preset = match &system {
             Ok(system) => system.preset_id().as_str().to_string(),
@@ -2005,6 +2062,7 @@ impl Showcase {
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
         let inputs_kit = demo::inputs_kit::InputsKit::new(window, cx);
+        let questionnaire = demo::questionnaire::QuestionnaireKit::new(window, cx);
 
         // What the inspector shows. Created before the Data page's states:
         // their delegates build rows that report themselves to it.
@@ -2083,6 +2141,7 @@ impl Showcase {
                     "Archive".into(),
                 ],
                 selected: None,
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2097,7 +2156,7 @@ impl Showcase {
                 unselect: None,
                 disabled: None,
             };
-            let list = ListState::new(delegate, window, cx);
+            let list = list_scroll(ListState::new(delegate, window, cx));
             #[cfg(feature = "widgets")]
             let list = list_focus(list, cx);
             list
@@ -2110,6 +2169,7 @@ impl Showcase {
                     .map(|n| SharedString::from(format!("Item {n}")))
                     .collect(),
                 selected: Some(BASIC_LIST_SELECTED),
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2124,7 +2184,7 @@ impl Showcase {
                 unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
-            let mut state = ListState::new(delegate, window, cx);
+            let mut state = list_scroll(ListState::new(delegate, window, cx));
             state.set_selected_index(
                 Some(gpui_component::IndexPath::default().row(BASIC_LIST_SELECTED)),
                 window,
@@ -2152,6 +2212,7 @@ impl Showcase {
         });
 
         let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+        let list_kit = demo::list_kit::ListKit::new(&info_ui, window, cx);
         let dock_kit = demo::dock_kit::DockKit::new(window, cx);
 
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
@@ -2174,14 +2235,15 @@ impl Showcase {
                 .language("rust")
                 .default_value(EDITOR_SAMPLE);
             state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
-            demo_editor::install_providers(&mut state);
+            demo::editor::install_providers(&mut state);
             let focus = gpui::Focusable::focus_handle(&state, cx);
             state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
+        let diagnosed_state = cx.new(|cx| demo::editor::diagnosed_state(window, cx));
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
-        let split_diff_state = cx.new(demo_diff::split_diff_state);
+        let split_diff_state = cx.new(demo::diff::split_diff_state);
 
         // Set up application menus: `cx.set_menus` hands them to the
         // platform's own menu bar, which on macOS takes Apple's list
@@ -2202,28 +2264,38 @@ impl Showcase {
             this.focus_handle.focus(window, cx)
         });
 
-        // Follow the OS theme's changes (feature `watch`, `on_os_theme_change`),
-        // in an interactive run only (`CliArgs::follows_os`): a
-        // capture and a layout dump show the theme the run started with, and
-        // under `--screenshot` the watcher's background thread cleanup races
-        // with the Cocoa runtime on macOS CI, causing SIGTRAP on exit, so it
-        // is never started there. Skip under `cargo test` too: the watcher
-        // puts a file watch on the desktop's own configuration, and the
-        // self-tests below build this view for real. Nothing they assert
-        // depends on it.
+        // Follow the OS theme's changes (feature `watch`, `on_os_theme_change`)
+        // where the run does (`follows_os`): under `--screenshot` the
+        // watcher's background thread cleanup races with the Cocoa runtime on
+        // macOS CI, causing SIGTRAP on exit, so it is never started there.
+        // Skip under `cargo test` too: the watcher puts a file watch on the
+        // desktop's own configuration, and the self-tests below build this
+        // view for real. Nothing they assert depends on it.
         #[cfg(feature = "watch")]
-        let _theme_watcher =
-            if cfg!(test) || !crate::CliArgs::parse(std::env::args().skip(1)).follows_os() {
-                None
-            } else {
-                let showcase = cx.weak_entity();
-                // The showcase's one window, so it watches as long as it runs.
-                native_theme_gpui::on_theme_change(window, cx, move |_event, window, cx| {
-                    // Gone once the window closed; nothing to follow then.
-                    let _ = showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx));
-                })
-                .ok()
-            };
+        let _theme_watcher = if follows_os {
+            let showcase = cx.weak_entity();
+            // The showcase's one window, so it watches as long as it runs.
+            native_theme_gpui::on_theme_change(window, cx, move |_event, window, cx| {
+                // Gone once the window closed; nothing to follow then.
+                let _ = showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx));
+            })
+            .ok()
+        } else {
+            None
+        };
+
+        let _title_bar = ON_WINDOWS.then(|| {
+            [
+                cx.observe_window_appearance(window, |_: &mut Self, window, cx| {
+                    Self::show_title_bar(window, cx)
+                }),
+                cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+                    if window.is_window_active() {
+                        this.on_window_activated(window, cx);
+                    }
+                }),
+            ]
+        });
 
         // The install below is made before this observer is active (gpui
         // activates it at the end of this update), so the first frame builds
@@ -2325,6 +2397,7 @@ impl Showcase {
             slider_state,
             range_slider_state,
             vertical_slider_state,
+            disabled_slider_state,
             otp_state,
             color_picker_state,
             color_select_state,
@@ -2338,6 +2411,7 @@ impl Showcase {
             spelling_input_state,
             calendar_state,
             inputs_kit,
+            questionnaire,
             checkbox_a: true,
             checkbox_b: false,
             checkbox_c: false,
@@ -2356,19 +2430,23 @@ impl Showcase {
             grid_layout_state,
             settings_state,
             editor_state,
+            diagnosed_state,
             diff_state,
             split_diff_state,
             table_state,
             list_state,
             tree_state,
             data_kit,
+            list_kit,
+            chat_kit: demo::chat_kit::ChatKit::default(),
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,
-            attachment_status: AttachmentStatus::Uploading,
+            attachment_status: AttachmentStatus::Pending,
             check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,
+            toggle_period: Some(1),
             alert_choice: None,
             live_count: 0,
             success_alert_closed: false,
@@ -2409,6 +2487,13 @@ impl Showcase {
             error_message: None,
             #[cfg(feature = "watch")]
             _theme_watcher,
+            #[cfg(any(test, feature = "watch"))]
+            follows_os,
+            #[cfg(any(test, feature = "watch"))]
+            unwatched,
+            #[cfg(any(test, feature = "watch"))]
+            unwatched_read: None,
+            _title_bar,
         };
         // Where the desktop's theme does not install -- its read failed, or
         // it cannot be installed -- the error is reported (`Showcase::install`
@@ -2428,7 +2513,7 @@ impl Showcase {
             Theme::sync_system_appearance(Some(window), cx);
             showcase.current_icon_theme = system_icon_theme().ok();
         }
-        showcase.show_window_appearance(cx);
+        showcase.show_window_appearance(window, cx);
         showcase.show_icon_choice(window, cx);
         showcase.reload_icons(window, cx);
         showcase
@@ -2664,7 +2749,8 @@ impl Showcase {
         // the desktop's own theme is.
         let os = self.os_preferences();
         let prefs = Self::install_preferences(cx, os);
-        let ctx = self.context(&prefs, window);
+        let mut ctx = self.context(&prefs, window);
+        ctx.display_backend = native_theme_gpui::display_backend(cx);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
         let inactive = theme.resolve(&inactive_ctx);
@@ -2776,7 +2862,7 @@ impl Showcase {
         } else {
             self.keep_installed_theme(window, cx);
         }
-        self.show_window_appearance(cx);
+        self.show_window_appearance(window, cx);
         self.show_installed_theme(window, cx);
         self.show_icon_choice(window, cx);
         self.reload_icons(window, cx);
@@ -2789,19 +2875,16 @@ impl Showcase {
     /// first install (`Showcase::new`).
     ///
     /// gpui's `App::set_window_appearance` sets `NSApplication.appearance` on
-    /// macOS (gpui-pre-macos 0.3.12 `src/platform.rs:787-803`, gpui-fast-macos
-    /// 0.1.15 `:788-804`), which the system's own dark-mode reading does
-    /// not follow: `native_theme::detect::system_is_dark` reads the global
+    /// macOS (gpui_platform_macos 0.3.0 and gpui-fast-macos 0.1.25), which
+    /// the system's own dark-mode reading does not follow:
+    /// `native_theme::detect::system_is_dark` reads the global
     /// `AppleInterfaceStyle` default. It is a no-op on every other platform
-    /// (the trait's default, gpui-pre 0.3.12 `src/platform.rs:439`, gpui-fast
-    /// 0.1.15 `:440`). On Windows gpui gives the title bar the system's mode
-    /// alone, when the window opens and when the system's changes
-    /// (gpui-pre-windows 0.3.12 `src/window.rs:576`, `src/events.rs:1240-1251`;
-    /// gpui-fast-windows 0.1.15 `src/window.rs:581`, `src/events.rs:1239-1250`),
-    /// so a Windows title bar stays in the system's mode:
-    /// docs/todo.md, *native-theme-gpui connector*, "PR: let an application
-    /// set the window's appearance on Windows".
-    fn show_window_appearance(&mut self, cx: &App) {
+    /// (`Platform::set_window_appearance`'s default, gpui 0.3.0 and gpui-fast
+    /// 0.1.25): Windows' title bar is `show_title_bar`'s.
+    fn show_window_appearance(&mut self, window: &Window, cx: &App) {
+        if ON_WINDOWS {
+            Self::show_title_bar(window, cx);
+        }
         let appearance = if cx.theme().mode.is_dark() {
             gpui::WindowAppearance::Dark
         } else {
@@ -2811,6 +2894,65 @@ impl Showcase {
         #[cfg(test)]
         {
             self.window_appearance_asked = Some(appearance);
+        }
+    }
+
+    /// Give the title bar Windows draws the mode the installed theme is
+    /// drawn in (`title_bar::show_scheme`).
+    ///
+    /// gpui gives it the system's mode when the window opens and when the
+    /// system's changes (`configure_dwm_dark_mode`, gpui_platform_windows
+    /// 0.3.0 and gpui-fast-windows 0.1.25). So it is given the theme's with
+    /// every install, and again when gpui tells the window's appearance
+    /// changed: gpui does so from a task it spawns while it handles the
+    /// system's message, and its own call, made in that message, is over by
+    /// then.
+    fn show_title_bar(window: &Window, cx: &App) {
+        let scheme = if cx.theme().mode.is_dark() {
+            Scheme::Dark
+        } else {
+            Scheme::Light
+        };
+        title_bar::show_scheme(window, scheme);
+    }
+
+    /// The window became the active one: its title bar takes the theme's
+    /// mode again, which a change no event reported may have replaced, and,
+    /// where the run follows the OS, the settings no event reports are read
+    /// again, on a background thread, so that a slow read does not hold the
+    /// window.
+    pub(crate) fn on_window_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        Self::show_title_bar(window, cx);
+        #[cfg(any(test, feature = "watch"))]
+        if self.follows_os {
+            let read = cx
+                .background_executor()
+                .spawn(async { UnwatchedSettings::read() });
+            // In the place of an earlier read still under way, which would
+            // else come after this one with older settings.
+            self.unwatched_read = Some(cx.spawn_in(window, async move |this, cx| {
+                let now = read.await;
+                // An error is a window closed, and nothing to follow then.
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.on_unwatched_settings(now, window, cx)
+                });
+            }));
+        }
+    }
+
+    /// Where `now`, the settings no event reports as just read, differ from
+    /// the last ones read, the OS theme changed, and is read again as after
+    /// an event of the watcher's.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) fn on_unwatched_settings(
+        &mut self,
+        now: UnwatchedSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.unwatched.as_ref() != Some(&now) {
+            self.unwatched = Some(now);
+            self.on_os_theme_change(window, cx);
         }
     }
 
@@ -3194,55 +3336,20 @@ impl Render for Showcase {
                 .flex_1(),
             );
 
-        // The body: the side panel | content, one resizable group (showcase-layout S1).
-        // A hidden side panel leaves the group, the content taking its room.
+        // The body: the side panel | content.
         let side_panel = self.side_panel_visible.then(|| {
-            // The splitter's line is painted back from the boundary over the
-            // strip the panel keeps clear for it (`demo::splitter_reserve`).
-            // As wide as the side panel and the strip it keeps clear for the
-            // splitter's line, so the side panel keeps its width whatever
-            // the line's; fixed, so a window resize goes to the content
-            // panel, as the iced and egui showcases' do (gpui-base
-            // resizable/panel.rs, `ResizablePanel::fixed`).
-            let reserve = demo::splitter_reserve(cx).unwrap_or_default();
-            resizable_panel()
-                .size(gpui::px(
-                    f32::from(self.side_panel_width) + f32::from(reserve),
-                ))
-                .fixed()
-                .flex_none()
-                .child(
-                    div()
-                        .size_full()
-                        .when_some(demo::splitter_reserve(cx), |panel, reserve| {
-                            panel.pr(reserve)
-                        })
-                        .child(chrome::side_panel(self, cx)),
-                )
+            (
+                self.side_panel_width,
+                chrome::side_panel(self, cx).into_any_element(),
+            )
         });
-        // The content panel carries the handle on its left edge (gpui-base
-        // resizable/panel.rs, `ResizablePanel::render`).
-        // The content starts after the splitter's line, which the handle
-        // draws over the content panel's leading edge (`demo::HANDLE_SIZE`
-        // wide; gpui-base resizable/panel.rs, `ResizablePanel::render`).
-        let after_line = side_panel.is_some();
-        let panels: Vec<_> = side_panel
-            .into_iter()
-            .chain([resizable_panel().child(
-                div()
-                    .size_full()
-                    .when(after_line, |panel| panel.pl(demo::HANDLE_SIZE))
-                    .child(content),
-            )])
-            .collect();
-        let body = h_resizable("body")
-            .with_state(&self.body_layout)
-            .with_handle_appearance(demo::splitter_handle(
-                &self.info_ui,
-                CHROME_HANDLE,
-                "side panel | content",
-            ))
-            .children(panels);
+        let body = demo::window_body(
+            &self.info_ui,
+            cx,
+            &self.body_layout,
+            side_panel,
+            content.into_any_element(),
+        );
 
         let shown = self
             .inspector
