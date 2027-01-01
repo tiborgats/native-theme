@@ -73,14 +73,14 @@ pub(crate) const SWATCH_SIZE: Pixels = crate::inspector::SWATCH_SIZE;
 pub(crate) const SWATCH_LABEL_GAP: Rems = rems(0.5);
 
 /// A page's root, as the Basic page lays out its own: padded by the installed 0.8.0 theme's
-/// `layout.window_margin`, its sections `layout.section_gap` apart, and
-/// neither where the theme states none.
+/// `layout.window_margin`, not at all where that states none, its sections
+/// `support::section_gap_of` apart.
 pub(crate) fn page_root(cx: &App) -> Div {
     with_gap(
         with_padding(
             v_flex(),
             metric(cx, native_theme_gpui::geometry::window_margin),
         ),
-        metric(cx, native_theme_gpui::geometry::section_gap),
+        crate::support::section_gap(cx),
     )
 }

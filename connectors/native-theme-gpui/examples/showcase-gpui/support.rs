@@ -482,6 +482,34 @@ pub(crate) fn metric(
     value(cx, build).and_then(Result::ok).flatten()
 }
 
+/// The space between two sections of a page under `r`: `layout.section_gap`,
+/// and where the theme states none (macos-tahoe) one line of its body text,
+/// the three showcases' own (`native_theme_showcase_support::section_gap`).
+pub(crate) fn section_gap_of(r: &native_theme::ResolvedTheme) -> Pixels {
+    let stated = native_theme_gpui::geometry::section_gap(r).ok().flatten();
+    let line = crate::demo::line_box(&r.typography, &r.typography.body);
+    gpui::px(native_theme_showcase_support::section_gap(
+        stated.map(f32::from),
+        line,
+    ))
+}
+
+/// [`section_gap_of`] the installed 0.8.0 theme; `None` before
+/// `native_theme_gpui::apply` ran.
+pub(crate) fn section_gap(cx: &App) -> Option<Pixels> {
+    value(cx, section_gap_of)
+}
+
+/// How the section gap reads in the showcase's own labels, one the theme
+/// does not state as the showcase's own.
+pub(crate) fn section_gap_text(cx: &App) -> String {
+    let drawn = layout_value(section_gap(cx));
+    match metric(cx, native_theme_gpui::geometry::section_gap) {
+        Some(_) => drawn,
+        None => format!("{drawn}, a line of the body's text, the showcase's own"),
+    }
+}
+
 /// The refinement a builder of
 /// `native_theme_gpui::geometry` produces for the installed 0.8.0
 /// theme, or the source it lacks (`Unmapped`); `None` before
@@ -679,9 +707,10 @@ pub(crate) fn h_row(cx: &App) -> Div {
 /// `v_flex`/[`h_row`] sized by one of the layout accessors, which are `None`
 /// wherever the platform specifies nothing (platform-facts §2.20). Where it
 /// is `None` no gap is set, so none is drawn: nothing native is known to
-/// set, and the showcase invents none. Every bundled preset states
+/// set, and the showcase invents none, but between sections
+/// ([`section_gap_of`]). Every bundled preset states
 /// `widget_gap` and `window_margin`; macos-tahoe and macos-golden-gate state no
-/// `section_gap` (nor `container_margin`), so their pages' sections touch.
+/// `section_gap` (nor `container_margin`).
 pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
     match gap {
         Some(g) => widget.gap(g),

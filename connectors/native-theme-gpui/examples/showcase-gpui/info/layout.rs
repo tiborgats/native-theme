@@ -28,14 +28,14 @@ use crate::support::{ChromeIcon, GRID_LAYOUT_ITEMS, SampleIcon, layout_value};
 use native_theme_gpui::widgets::{EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, ExpanderLook};
 
 /// One of the Layout page's two spacing boxes, `kind`, padded by `padding`
-/// and spacing its children by `gap`, each `None` where the platform states
-/// none. Their geometry lines are recorded where `demo::spacing_box` applies
-/// the values.
+/// (`None` where the platform states none) and spacing its children by the gap
+/// `gap_text` tells. Their geometry lines are recorded where
+/// `demo::spacing_box` applies the values.
 pub fn spacing_box(
     t: &Theme,
     kind: SpacingBox,
     padding: Option<Pixels>,
-    gap: Option<Pixels>,
+    gap_text: String,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Layout spacing");
     let info = match kind {
@@ -43,12 +43,12 @@ pub fn spacing_box(
             .variant("window margin, section gap")
             .color(claim("frame", "border", t.border, "showcase"))
             .config("window_margin", layout_value(padding))
-            .config("section_gap", layout_value(gap)),
+            .config("section_gap", gap_text),
         SpacingBox::Container => info
             .variant("container margin, widget gap")
             .color(claim("frame", "border", t.border, "showcase"))
             .config("container_margin", layout_value(padding))
-            .config("widget_gap", layout_value(gap)),
+            .config("widget_gap", gap_text),
     };
     let info = info.not_themeable("receivers", "none a theme can write: Theme::spacing_tokens() returns SpacingTokens::default() with no field behind it (gpui-component/theme/mod.rs, spacing_tokens), and its readers get that default: a Dialog's viewport margin (gpui-component/dialog/dialog.rs, Dialog), a GridLayout's gap (gpui-component/grid_layout.rs, grid_layout) and, through Theme::semantic_tokens, a Questionnaire's metrics (gpui-component/questionnaire/components.rs, QuestionnaireMetrics). So these four are the application's to apply (native-theme-gpui/mapping/geometry.rs, widget_gap)");
     match kind {

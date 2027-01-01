@@ -1755,14 +1755,14 @@ pub(crate) fn title_bar_sample(
 /// §3.1). The row is the showcase's own element, with no toolkit default to
 /// fall back on, so this is the showcase's own choice, not a platform's
 /// value, and the row's info says so.
-pub(crate) const TOOLBAR_PADDING: Pixels = px(8.);
+pub(crate) const TOOLBAR_PADDING: Pixels = px(native_theme_showcase_support::TOOLBAR_PADDING);
 
 /// The gap between the toolbar row's items where the theme leaves it
 /// unstated twice over: neither `toolbar.item_gap` nor `layout.widget_gap`
 /// states it. The row is the showcase's own element, with no toolkit default
 /// to fall back on, so this is the showcase's own choice, not a platform's
 /// value, and the row's info says so.
-pub(crate) const TOOLBAR_GAP: Pixels = px(4.);
+pub(crate) const TOOLBAR_GAP: Pixels = px(native_theme_showcase_support::TOOLBAR_GAP);
 
 /// The element id of the window's toolbar.
 const TOOLBAR_ROW: &str = "chrome-toolbar-row";
@@ -12060,7 +12060,11 @@ pub(crate) fn spacing_box(
     gap: Option<Pixels>,
     children: impl IntoIterator<Item = AnyElement>,
 ) -> Stateful<Div> {
-    let box_info = info::layout::spacing_box(cx.theme(), kind, padding, gap);
+    let gap_text = match kind {
+        SpacingBox::Window => crate::support::section_gap_text(cx),
+        SpacingBox::Container => crate::support::layout_value(gap),
+    };
+    let box_info = info::layout::spacing_box(cx.theme(), kind, padding, gap_text);
     let (frame, box_info) = match kind {
         SpacingBox::Window => {
             let box_info = if padding.is_some() {

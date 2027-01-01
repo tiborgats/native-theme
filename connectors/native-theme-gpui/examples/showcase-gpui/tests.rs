@@ -38812,14 +38812,18 @@ fn each_page_is_padded_and_spaced_by_the_theme(cx: &mut TestAppContext) {
 }
 
 /// Where the theme states none of the layout's roles, no page draws one:
-/// no padding round a page, and no gap between its sections or between the
-/// controls of a row, on the Basic page as on the others (M9-022). Nothing
-/// is invented to fill a role the theme leaves unstated.
+/// no padding round a page, and no gap between the
+/// controls of a row, on the Basic page as on the others (M9-022). Between
+/// its sections alone stands the three showcases' own, a line of the body's
+/// text.
 #[gpui::test]
 fn an_unstated_layout_spaces_no_page(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     install_unstated_layout(&mut cx, &showcase);
+    let line = theme(&mut cx, &showcase).map(|r| r.typography.body.line_height);
+    assert!(line.is_some(), "no 0.8.0 theme is installed");
+    let is_a_line = |gap: Pixels| line.is_some_and(|line: f32| (gap - px(line)).abs() < px(0.01));
 
     show(&mut cx, &showcase, Page::Buttons);
     assert_eq!(
@@ -38827,11 +38831,12 @@ fn an_unstated_layout_spaces_no_page(cx: &mut TestAppContext) {
         (px(0.), px(0.)),
         "the Buttons page is padded where the theme states no window_margin"
     );
-    assert_eq!(
-        bounds_of(&mut cx, "buttons-disabled-primary").top()
-            - bounds_of(&mut cx, "buttons-heading-disabled").bottom(),
-        px(0.),
-        "the Buttons page spaces its sections where the theme states no section_gap"
+    let apart = bounds_of(&mut cx, "buttons-disabled-primary").top()
+        - bounds_of(&mut cx, "buttons-heading-disabled").bottom();
+    assert!(
+        is_a_line(apart),
+        "the Buttons page's sections are {apart:?} apart, not a line, {line:?}, where the theme \
+         states no section_gap"
     );
     assert_eq!(
         bounds_of(&mut cx, "buttons-secondary").left()
@@ -38858,11 +38863,37 @@ fn an_unstated_layout_spaces_no_page(cx: &mut TestAppContext) {
         (px(0.), px(0.)),
         "the Basic page is padded where the theme states no window_margin"
     );
-    assert_eq!(
-        x2 - (x1 + w1),
-        px(0.),
-        "the Basic page spaces its columns where the theme states no section_gap"
+    let apart = x2 - (x1 + w1);
+    assert!(
+        is_a_line(apart),
+        "the Basic page's columns are {apart:?} apart, not a line, {line:?}, where the theme \
+         states no section_gap"
     );
+}
+
+/// macos-tahoe states no `layout.section_gap`: its pages' sections lie one
+/// line of its body's text apart, the number the iced and egui showcases
+/// take too, and the Layout page says whose it is. Without it they touched.
+#[gpui::test]
+fn macos_sections_lie_a_line_of_text_apart(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "macos-tahoe");
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else {
+        return;
+    };
+    assert_eq!(r.layout.section_gap, None, "precondition");
+    let line = r.typography.body.line_height;
+    let want = native_theme_showcase_support::section_gap(None, line);
+    show(&mut cx, &showcase, Page::Buttons);
+    let apart = bounds_of(&mut cx, "buttons-disabled-primary").top()
+        - bounds_of(&mut cx, "buttons-heading-disabled").bottom();
+    assert!((apart - px(want)).abs() < px(0.01), "{apart:?}, not {want}");
+    let text = read(&mut cx, &showcase, |_, cx| {
+        crate::support::section_gap_text(cx)
+    });
+    assert!(text.contains("the showcase's own"), "{text}");
 }
 
 /// The side-panel toggle while the panel is open is checked (0.8.0 spec §10, rule

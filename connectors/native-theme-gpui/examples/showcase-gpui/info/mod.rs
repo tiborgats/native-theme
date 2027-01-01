@@ -433,7 +433,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "section_gap",
-        "layout.section_gap, the space between major content sections; none where the platform specifies none (platform-facts §2.20)",
+        "layout.section_gap, the space between major content sections; where the platform specifies none (platform-facts §2.20) a line of the body's text, the showcase's own (native_theme_showcase_support::section_gap)",
     ),
     (
         "scrollbar_gutter",
