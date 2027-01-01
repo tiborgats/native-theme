@@ -4134,7 +4134,7 @@ fn window(
     title.stated |= TextStated::COLOR;
     // `window.caption_button`, `window.caption_icon`: gnome.md E15; gnome-rows.md GN-19, GN-65,
     // GN-84.9 (measured): every button alike, the circle 24 in its 34 x 34 box; under high contrast
-    // the line inside it, GN-64's dumps (measured)
+    // the line inside it (GN-88.3, measured)
     let caption_button = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         .base([
             fill(header_text(BUTTON_ALPHA)),

@@ -84,7 +84,8 @@ impl ContrastValues {
     // off check hovered #0000067a / #ffffff99 and pressed the same as a fill, the grooves #0000063d
     // / #ffffff4d, hovered #00000652 / #ffffff66, the switch pressed 50 %, the handle 40, 60 and
     // 100 %, a column title 60 %, the slider's handle #00000659; GN-64 (measured): the window's and
-    // the dialog's outline #000000cc
+    // the dialog's outline #000000cc; GN-88.1, GN-88.2 (measured): the sort arrow 36 %, a submenu's
+    // arrow 80 %
     pub(super) const HIGH: Self = Self {
         border: BORDER_OPACITY_HIGH,
         control_line: Some(BORDER_OPACITY_HIGH),
