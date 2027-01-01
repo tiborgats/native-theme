@@ -6,7 +6,7 @@ use native_theme::{ListRule, SidebarRule};
 
 use super::*;
 use crate::NativeThemeUiExt as _;
-use crate::plugin::register_focus_container;
+use crate::plugin::{register_focus_container, register_focus_item};
 
 /// The 3 px rings a Tab brings a button in a scope of `role` under `ctx`, and the button's
 /// rectangle; the button is told a part of the control that box grown by 10 is, where `told`.
@@ -61,6 +61,53 @@ fn a_view_s_ring_goes_round_the_view_alone() -> TestResult {
         let (ctx, _, _) = patched_ring_harness(patch.clone())?;
         let (shown, button) = rings(&ctx, role, true)?;
         assert_eq!(shown, [button.expand(10.0).expand(1.0)], "{role:?}: told");
+    }
+    Ok(())
+}
+
+/// The ring of a current item, 3 wide and 1 out, stands past its view by those 4 at a side the item
+/// lies within, not at the one that cuts the item, and is not drawn round an item scrolled out of
+/// the view. Clipped to the view grown at every side, a ring would show over what stands beside the
+/// view while its item does not.
+#[test]
+fn an_item_s_ring_stays_in_the_view_that_cuts_it() -> TestResult {
+    let part = PartPatch::new().focus(magenta_ring(FocusKind::Ring, 3.0, 1.0));
+    let patch = ThemePatch::new().list(ListRule::new().states(WidgetState::FOCUSED).row(part));
+    let across = |top, bottom| Rect::from_min_max(egui::pos2(20.0, top), egui::pos2(120.0, bottom));
+    let view = across(20.0, 120.0);
+    let clip = |top, bottom| Rect::from_min_max(egui::pos2(16.0, top), egui::pos2(124.0, bottom));
+    let cases = [
+        ("inside", across(40.0, 60.0), Some(clip(16.0, 124.0))),
+        ("the first", across(20.0, 40.0), Some(clip(16.0, 124.0))),
+        ("cut above", across(10.0, 30.0), Some(clip(20.0, 124.0))),
+        ("cut below", across(110.0, 130.0), Some(clip(16.0, 120.0))),
+        ("out above", across(0.0, 20.0), None),
+        ("out below", across(121.0, 141.0), None),
+    ];
+    for (case, item, want) in cases {
+        let (ctx, _, _) = patched_ring_harness(patch.clone())?;
+        let mut show = |ui: &mut egui::Ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                let id = ui.button("the view").id;
+                register_focus_item(ui.ctx(), id, item, egui::CornerRadius::ZERO, view);
+            });
+        };
+        let tab = egui::RawInput {
+            events: vec![key_event(egui::Key::Tab, egui::Modifiers::NONE)],
+            ..Default::default()
+        };
+        let _ = pass(&ctx, egui::RawInput::default(), &mut show);
+        let _ = pass(&ctx, tab, &mut show);
+        let out = pass(&ctx, egui::RawInput::default(), &mut show);
+        let rings = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.stroke.width == 3.0 => Some((r.rect, s.clip_rect)),
+            _ => None,
+        });
+        let want: Vec<_> = want
+            .into_iter()
+            .map(|clip| (item.expand(1.0), clip))
+            .collect();
+        assert_eq!(rings.collect::<Vec<_>>(), want, "{case}");
     }
     Ok(())
 }

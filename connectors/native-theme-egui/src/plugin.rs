@@ -582,7 +582,8 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
 /// view, its corners `corner_radius`: a cell for its table's row. The ring of the part the
 /// widget's role states it on (`list.row`, `sidebar.item`) goes round `rect`, whatever
 /// [`register_focus_shape`] said of the widget, and may be painted as far as it reaches past
-/// `shown`, where the view shows its items. A rect that is not finite is not stored.
+/// `shown`, where the view shows its items, but at a side that cuts `rect`; round a `rect` wholly
+/// outside `shown` there is none. A rect that is not finite is not stored.
 pub fn register_focus_item(
     ctx: &Context,
     id: Id,
@@ -601,8 +602,8 @@ pub fn register_focus_item(
 /// box is `rect`: a handle of its slider, a cell of its table. The ring the theme states on the
 /// part that holds that whole control (`slider.container`, `list.container`,
 /// `sidebar.container`) goes round `rect`, beside the ring of the widget's own part and also
-/// where [`register_focus_shape`] gave it none, and may be painted as far as it reaches past
-/// `shown`, where the control is shown. In a list's or a side bar's scope, which holds widgets of
+/// where [`register_focus_shape`] gave it none, and may be painted past `shown`, where the control
+/// is shown, as an item's is past its view ([`register_focus_item`]). In a list's or a side bar's scope, which holds widgets of
 /// the application's own too, and in a slider's, which holds its number, only a widget told here
 /// has that ring. A rect that is not finite is not stored.
 pub fn register_focus_container(ctx: &Context, id: Id, rect: Rect, shown: Rect) {
