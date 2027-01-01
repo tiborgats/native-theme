@@ -1205,7 +1205,10 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// a rule states it for `DISABLED`, else the fill at rest, the line in
 /// `input.field(DISABLED).stroke.color` and the text in
 /// `input.text(DISABLED).color`, the field faded by
-/// `input.disabled_opacity`. Apply it after [`input`].
+/// `input.disabled_opacity`. Apply it after [`input`]. An enabled
+/// `InputGroup`'s frame takes it too, which upstream fills in a dark theme
+/// alone (`src/input/group.rs`, `GroupAppearance::new`); a disabled one lays
+/// upstream's own over the caller's.
 ///
 /// Colour, not geometry, and carried for the reason the builders that carry a
 /// text colour carry it (module doc): no `ThemeColor` field maps to it.

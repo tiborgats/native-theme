@@ -141,14 +141,12 @@ use crate::elements;
 use crate::elements::ListedExt as _;
 use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
-#[cfg(not(feature = "widgets"))]
-use crate::support::drawn_fill;
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_state_fill, geometry,
-    ghost_variant, inactive, metric, refined, requested_preferences, resolved, toolbar_variant,
-    value, with_gap, with_padding,
+    SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
+    geometry, ghost_variant, inactive, metric, refined, requested_preferences, resolved,
+    toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -6733,10 +6731,10 @@ pub(crate) fn input_groups(
             copy_icon.note("the Copy button shows its label alone"),
         );
     // One refinement, recorded once, for both single-line groups; the
-    // textarea group keeps upstream's frame. Without its padding: the frame
-    // is not the Input, which sits inside it and keeps its own padding
-    // (input/group.rs, render_control), so the frame padded as well would
-    // inset the field twice.
+    // textarea group keeps upstream's frame but for its fill. Without its
+    // padding: the frame is not the Input, which sits inside it and keeps
+    // its own padding (input/group.rs, render_control), so the frame padded
+    // as well would inset the field twice.
     let mut frame = native_info(
         StyleRefinement::default(),
         cx,
@@ -6745,6 +6743,21 @@ pub(crate) fn input_groups(
         &mut groups_info,
     );
     frame.padding = StyleRefinement::default().padding;
+    // The platform's fills: upstream fills a group in a dark theme alone,
+    // with its border's colour at 0.3 (input/group.rs, GroupAppearance::new).
+    match resolved(cx).map(|r| native_theme_gpui::geometry::input_fill(r, false)) {
+        Some(Ok(fill)) => {
+            groups_info = groups_info.geometry("input_fill");
+            frame = frame.refine_style(&fill);
+        }
+        Some(Err(unstated)) => groups_info = groups_info.unmapped("input_fill", unstated),
+        None => {}
+    }
+    let textarea_fill =
+        resolved(cx).and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
+    if textarea_fill.is_some() {
+        groups_info = groups_info.config("textarea group's fill", "text_area.field(NONE).fill");
+    }
     // `InputGroupButton::new` is a ghost button that upstream repaints,
     // inside a group, with a hover of `theme.muted` (`input/group.rs:573-630`):
     // a grey that under Breeze is barely distinguishable from the field,
@@ -6806,7 +6819,8 @@ pub(crate) fn input_groups(
                     InputGroupAddon::new("input-group-textarea-addon")
                         .align(InputGroupAddonAlignment::BlockEnd)
                         .child(InputGroupText::new().child("Markdown supported")),
-                ),
+                )
+                .when_some(textarea_fill, |group, fill| group.bg(fill)),
         )
         .info(ui, id, groups_info)
         .debug_selector(move || id.into())
