@@ -685,6 +685,9 @@ pub(crate) struct Showcase {
     /// The Data page's tables, List and Tree of several selected cells and
     /// rows.
     pub(crate) data_kit: demo::data_kit::DataKit,
+    /// The Data page's List with a separator, and its List and table that
+    /// load.
+    pub(crate) list_kit: demo::list_kit::ListKit,
     /// Which files of the Data page's `AttachmentGroup` are pinned.
     pub(crate) chat_kit: demo::chat_kit::ChatKit,
     /// The page the `Pagination` is on, written by its `on_click`.
@@ -2169,6 +2172,7 @@ impl Showcase {
         });
 
         let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+        let list_kit = demo::list_kit::ListKit::new(&info_ui, window, cx);
         let dock_kit = demo::dock_kit::DockKit::new(window, cx);
 
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
@@ -2380,6 +2384,7 @@ impl Showcase {
             list_state,
             tree_state,
             data_kit,
+            list_kit,
             chat_kit: demo::chat_kit::ChatKit::default(),
             page: 5,
             chat_messages: initial_chat,

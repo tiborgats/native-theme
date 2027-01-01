@@ -7785,6 +7785,59 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's List with a `ListSeparatorItem`: a click on an item
+/// selects it, one on the separator leaves the selection, and the
+/// separator reports itself.
+#[gpui::test]
+fn a_click_on_the_separator_item_selects_nothing(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let list = read(&mut cx, &showcase, |this, _| {
+        this.list_kit.separated().clone()
+    });
+    let selected = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| list.read(cx).selected_index().map(|ix| ix.row))
+    };
+    click(&mut cx, "data-separated-list-row-1");
+    assert_eq!(selected(&mut cx), Some(1), "a click on an item");
+    click(&mut cx, "data-separated-list-row-2");
+    assert_eq!(selected(&mut cx), Some(1), "a click on the separator");
+    let info = settle_on(&mut cx, &showcase, "data-separated-list-row-2");
+    assert!(
+        info.as_ref()
+            .is_some_and(|info| info.title() == "ListSeparatorItem"),
+        "the pointer on the separator shows {info:?}"
+    );
+}
+
+/// The Data page's List and DataTable that load show placeholder bars in
+/// the theme's `skeleton`, full and pale, as their infos claim, and the
+/// table its placeholder header.
+#[gpui::test]
+fn the_loading_views_show_the_themes_placeholders(cx: &mut TestAppContext) {
+    use crate::demo::list_kit::{LOADING_LIST, LOADING_TABLE};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let (bar, head) = cx.update(|_, cx| {
+        let t = gpui_component::ActiveTheme::theme(cx);
+        (t.skeleton, t.table_head)
+    });
+    for view in [LOADING_LIST, LOADING_TABLE] {
+        assert!(
+            quads_filled_in(&mut cx, view, bar).len() >= 3
+                && !quads_filled_in(&mut cx, view, bar.opacity(0.5)).is_empty(),
+            "{view} shows no placeholder bars in {bar:?}"
+        );
+    }
+    assert!(
+        !quads_filled_in(&mut cx, LOADING_TABLE, head).is_empty(),
+        "the loading table has no placeholder header in {head:?}"
+    );
+}
+
 /// The Data page's grouped conversation: the `MessageHeader` above the
 /// first message and the `MessageFooter` below the last, each in the
 /// group; the `BubbleReactions` on the last bubble's lower edge, in the room

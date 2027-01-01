@@ -4,7 +4,7 @@ use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, pr
 use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit};
+use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit, list_kit};
 use crate::pages::page_root;
 use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
 use crate::{
@@ -291,6 +291,19 @@ impl Showcase {
                 "Tree, several rows",
             ))
             .child(data_kit::pick_tree(ui, cx, &self.data_kit))
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-list-kit",
+                "List with a separator item; List and DataTable while they load",
+            ))
+            .child(
+                with_gap(h_flex().flex_wrap(), widget_gap)
+                    .items_start()
+                    .child(list_kit::separated_list(ui, cx, &self.list_kit))
+                    .child(list_kit::loading_list(ui, cx, &self.list_kit))
+                    .child(list_kit::loading_table(ui, cx, &self.list_kit)),
+            )
             .child(demo::heading(
                 ui,
                 cx,

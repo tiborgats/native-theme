@@ -368,11 +368,11 @@ impl DataKit {
 /// the theme's Size, text and header height (`TableLook`), with the
 /// connector's frame and scroll bars round it (`framed_table`); without the
 /// `widgets` feature, gpui-component's.
-fn kit_table(
+pub(super) fn kit_table<D: TableDelegate>(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     (id, label): (&'static str, &'static str),
-    state: &Entity<TableState<PartTable>>,
+    state: &Entity<TableState<D>>,
     mut table_info: WidgetInfo,
 ) -> Stateful<Div> {
     let look = TableLook::of(cx, &mut table_info);
