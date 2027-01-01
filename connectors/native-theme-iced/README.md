@@ -1488,7 +1488,8 @@ let controls: Column<'_, Message> = column![
   is one always open. Where it stands is the application's;
   `Popover::beside` names the side of its anchor it is on, and where the theme
   states the size of `popover.arrow` the popover then points at the anchor with
-  it, a triangle in the panel's fill or its own.
+  it, a triangle in the panel's fill or its own, with the line the arrow
+  states.
 - `widgets::AnchoredPopover` — a control, the trigger, with a `Popover` over
   the window beside it: `AnchoredPopover::new(&resolved, trigger, content,
   Position::Bottom)?.open(open).on_dismiss(Message::Close)`. It stands on the

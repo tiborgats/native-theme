@@ -581,6 +581,18 @@ impl Look {
         }
     }
 
+    /// The width and the colour of the line drawn on `side`, counted top,
+    /// right, bottom, left; `None` where none is drawn there.
+    pub(crate) fn line_on(&self, side: usize) -> Option<(f32, Color)> {
+        let (width, color) = match self.whole_line()? {
+            Lines::Uniform { width, color, .. } => (*width, *color),
+            Lines::Sides { widths, colors, .. } => {
+                (*widths.get(side)?, colors.get(side).copied().flatten()?)
+            }
+        };
+        (width > 0.0).then_some((width, color))
+    }
+
     /// This look on corners of `radii`, top left, top right, bottom right,
     /// bottom left, in place of the part's; a per-side line they cannot hold
     /// is drawn as none, as [`Look::of`] draws it.

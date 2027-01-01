@@ -78,7 +78,7 @@ where
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where `popover.panel`, or the fill of an arrow
+    /// [`crate::Unmapped`] where `popover.panel`, or the part of an arrow
     /// whose size the theme states, is one the painter cannot draw
     /// ([`super::part_box`]).
     pub fn new(
@@ -112,7 +112,8 @@ where
     /// the side of the anchor, and the arrow, a triangle as wide at the panel
     /// as that width, fills the room from the panel to the popover's edge,
     /// which the application puts at the anchor's: in the arrow's fill, or
-    /// the panel's where it states none, and with no line. It points at
+    /// the panel's where it states none, and with the line the arrow states
+    /// on that side of the panel, none where it states none. It points at
     /// `along`, in logical pixels from the panel's left edge, or from its top
     /// where the popover stands beside the anchor; from the middle where
     /// `None`; the panel's round corners stay clear of it. A theme that

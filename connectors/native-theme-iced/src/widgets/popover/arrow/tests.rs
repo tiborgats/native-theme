@@ -1,8 +1,8 @@
 use iced_core::layout::Layout;
 use iced_widget::{Space, container};
 use native_theme::{
-    Color as Stated, Corners, Paint, PaintLayer, PartPatch, PopoverPatch, Preset, Stroke, Theme,
-    ThemeContext, ThemePatch, WidgetPatchMap,
+    Color as Stated, Corners, Paint, PaintLayer, PartPatch, PopoverPatch, Preset, Stroke,
+    StrokeAlign, StrokeSide, Theme, ThemeContext, ThemePatch, WidgetPatchMap,
 };
 
 use super::*;
@@ -77,12 +77,8 @@ fn at(panel: Rectangle, position: Position, middle: f32, a: f32, out: f32) -> Po
 
 /// Asserts that the arrow of `panel` is a triangle 24 wide and 12 high with
 /// its tip's middle `middle` along the edge, its foot over the panel's line.
-fn assert_arrow(
-    window: &mut Window<'_>,
-    (panel, position, middle): (Rectangle, Position, f32),
-) -> TestResult {
-    let shot = window.shot(1.0);
-    for (a, out, want) in [
+fn assert_arrow(window: &mut Window<'_>, place: (Rectangle, Position, f32)) -> TestResult {
+    let pixels = [
         (0.5, 9.5, RED),
         (-4.5, 5.5, RED),
         (4.5, 5.5, RED),
@@ -96,7 +92,19 @@ fn assert_arrow(
         (14.5, 0.5, WHITE),
         (0.5, 12.5, WHITE),
         (14.5, -0.5, [0; 3]),
-    ] {
+    ];
+    assert_pixels(window, place, &pixels)
+}
+
+/// Asserts the colours of `pixels`, each so far along the edge from `middle`
+/// and so far out of `panel` ([`at`]).
+fn assert_pixels(
+    window: &mut Window<'_>,
+    (panel, position, middle): (Rectangle, Position, f32),
+    pixels: &[(f32, f32, [u8; 3])],
+) -> TestResult {
+    let shot = window.shot(1.0);
+    for &(a, out, want) in pixels {
         let Point { x, y } = at(panel, position, middle, a, out);
         let got = window
             .pixel(&shot, 1.0, x.floor() as u32, y.floor() as u32)
@@ -188,6 +196,76 @@ fn an_arrow_takes_its_own_fill() -> TestResult {
     let mut r = stated(gnome().fill(Paint::None));
     r.popover.arrow.fill = Paint::layers(Vec::<PaintLayer>::new());
     assert_eq!(Arrow::of(&r), Err(Unmapped("popover.arrow")));
+    Ok(())
+}
+
+/// The line the arrow states lies inside its two edges, 3 wide, in the colour
+/// of the panel's side it is on, over the fill and from under the panel's
+/// edge, as far as the panel's line goes, so that this one runs on into it
+/// (macOS, MAC-60.18). Without the code the arrow is its fill alone.
+#[test]
+fn an_arrow_is_drawn_with_its_own_line() -> TestResult {
+    let sides = [[0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255]];
+    let [top, right, bottom, left] = sides.map(|[r, g, b]: [u8; 3]| StrokeSide {
+        width: 3.0,
+        paint: Paint::solid(Stated::from_srgb8(r, g, b, 255)),
+    });
+    let r = stated(gnome().stroke(Stroke::sides(top, right, bottom, left, StrokeAlign::Inside)));
+    let [top, right, bottom, left] = sides;
+    for (position, line) in [
+        (Position::Bottom, top),
+        (Position::Left, right),
+        (Position::Top, bottom),
+        (Position::Right, left),
+    ] {
+        let mut window = window(&r, Some((position, None)))?;
+        let (_, panel) = boxes(&window).ok_or("no popover")?;
+        let long = match position {
+            Position::Left | Position::Right => panel.height,
+            _ => panel.width,
+        };
+        let pixels = [
+            (0.5, 9.5, line),
+            (-4.5, 5.5, line),
+            (4.5, 5.5, line),
+            (-8.5, 0.5, line),
+            (8.5, 0.5, line),
+            (-9.5, -0.5, line),
+            (9.5, -0.5, line),
+            (0.5, 5.5, RED),
+            (-5.5, 0.5, RED),
+            (5.5, 0.5, RED),
+            (-5.5, -0.5, RED),
+            (5.5, -0.5, RED),
+            (-9.5, 5.5, WHITE),
+            (14.5, -0.5, [0; 3]),
+        ];
+        assert_pixels(&mut window, (panel, position, long / 2.0), &pixels)?;
+    }
+    Ok(())
+}
+
+/// A line wider than the arrow has room for fills it, and is no wider than
+/// it. Without the bounds its corners cross over.
+#[test]
+fn a_wide_line_fills_the_arrow() -> TestResult {
+    let line = Stroke::uniform(20.0, Stated::rgb(0.0, 0.0, 1.0));
+    let arrow = Arrow::of(&stated(gnome().stroke(line)))?.ok_or("no arrow")?;
+    let (width, color) = arrow.line(Position::Bottom).ok_or("no line")?;
+    assert_eq!(color, Color::from_rgb(0.0, 0.0, 1.0));
+    assert_eq!(
+        arrow.band(width),
+        [
+            (-12.0, -1.0),
+            (-12.0, 0.0),
+            (0.0, 12.0),
+            (12.0, 0.0),
+            (12.0, -1.0),
+            (0.0, -1.0),
+            (0.0, -1.0),
+            (0.0, -1.0),
+        ]
+    );
     Ok(())
 }
 
