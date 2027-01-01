@@ -108,6 +108,7 @@ mod popups;
 mod press_focus;
 mod roles;
 mod scroll;
+mod search_match;
 mod shadow;
 mod side_panel;
 mod style;
@@ -134,6 +135,7 @@ pub use popups::{
 pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
+pub use search_match::mark_matches;
 pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
 pub use side_panel::sidebar_panel;
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};

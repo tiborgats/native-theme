@@ -406,6 +406,8 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
 `window_title` (the title of an egui `Window` where `window.title_place` says),
+`mark_matches` (a search's matches on `colors.find_highlight`, in a label or a
+`TextEdit`'s layouter),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
 `default_button`, `flat_button`, `drop_zone`, `mixed_checkbox`,
@@ -1126,6 +1128,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **A misspelled word's mark:** egui has no spell checker and its text field marks
+  no words, so `colors.spelling_error` is not drawn.
+- **A tooltip that glides:** egui opens each widget's tooltip where that widget
+  is, and the model states no time of the glide, so where `tooltip.glides` is
+  true it jumps there as where it is false (KDE's).
 - **The title of an egui `Window`:** egui centres it between its two buttons and
   takes no place for it; `window_title` gives the title as contents that fill
   that room, the text at the end `window.title_place` names. An

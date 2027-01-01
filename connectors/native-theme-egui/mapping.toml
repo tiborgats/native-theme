@@ -98,6 +98,12 @@ leaf    = "defaults.danger_text_color"
 verdict   = "derived"
 tested_by = "T18(a)"
 
+["colors.find_highlight"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::mark_matches sets a text's matches on it (kde-more.md K71)"
+sub_tag  = "egui-limited"
+upstream = "egui has no search and no Style field of a match; the ground of a part of a text is the application's (epaint's TextFormat::background)"
+
 ["colors.focus_ring"]
 leaf    = "defaults.focus_ring_color"
 verdict   = "derived"
@@ -148,6 +154,12 @@ sinks   = [
   { path = "shadow.color", surface = "popover", when = "popover.panel.shadows is not stated as none, §6.14" },
   { path = "shadow.color", surface = "tooltip", when = "tooltip.panel.shadows is not stated as none, §6.14" },
 ]
+
+["colors.spelling_error"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a misspelled word's mark (kde-more.md K95, K96); nothing draws it"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1 has no spell checker, and its text field marks no words"
 
 ["colors.success.fill"]
 leaf    = "defaults.success_color"
@@ -1785,6 +1797,12 @@ leaf    = "popover.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["tooltip.glides"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no motion to the next control; egui's tooltip is where its widget is, so it jumps, as where the theme says it does not glide (kde-breeze), and the model states no time of a glide"
+sub_tag  = "egui-limited"
+upstream = "egui's Tooltip is a popup of its own for each widget (egui-0.38.1 containers/tooltip)"
 
 ["tooltip.panel.corners"]
 leaf    = "tooltip.border.corner_radius"

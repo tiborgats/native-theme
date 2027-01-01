@@ -2028,7 +2028,11 @@ const MODEL_ONLY: &[&str] = &[
     // (kde.md B22, kde-more.md K818)
     "list.grid_width",
     // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog and a window's title
-    // stand, how wide a side bar is and the icon of a drop-down's row
+    // stand, how wide a side bar is, the icon of a drop-down's row, a search match, a misspelled
+    // word and a tooltip's way to the next control
+    "colors.find_highlight",
+    "colors.spelling_error",
+    "tooltip.glides",
     "window.title_place",
     "combo_box.item_icon(NONE).opacity",
     "combo_box.item_icon(NONE).size",
