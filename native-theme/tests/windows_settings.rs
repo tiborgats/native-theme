@@ -1,0 +1,179 @@
+//! Settings of the running Windows changed while a program watches them: the
+//! watcher's callback and the theme read after it, and `UnwatchedSettings`
+//! for a setting no event reports.
+//!
+//! The tests change the user's own settings, each through a PowerShell
+//! script, and put them back, so they are ignored by default; CI runs them on
+//! its Windows image:
+//!
+//! `cargo test -p native-theme --features windows,watch --test windows_settings -- --ignored --test-threads=1`
+//!
+//! Nothing here is timed: a test waits for a callback after which the read is
+//! right, and [`PATIENCE`] only ends one that will never come.
+
+#![cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::process::Command;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use native_theme::watch::{UnwatchedSettings, on_theme_change};
+use native_theme::{Scheme, Theme, ThemeContext};
+
+/// How long a test waits for a callback before it fails.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+/// Runs `script` in a PowerShell of its own and returns what it printed.
+fn powershell(script: &str) -> String {
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{script}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// A registry value of the current user, put back as it was when dropped.
+struct RegistryValue {
+    key: &'static str,
+    name: &'static str,
+    /// The `lParam` of the `WM_SETTINGCHANGE` that announces it.
+    area: &'static str,
+    before: String,
+}
+
+impl RegistryValue {
+    fn new(key: &'static str, name: &'static str, area: &'static str) -> Self {
+        let before = powershell(&format!(
+            "(Get-ItemProperty -Path '{key}' -Name '{name}' -ErrorAction SilentlyContinue).'{name}'"
+        ));
+        Self {
+            key,
+            name,
+            area,
+            before,
+        }
+    }
+
+    /// Writes the value, or removes it where `value` is empty, and announces
+    /// the change to the top-level windows.
+    fn set(&self, value: &str) {
+        let Self {
+            key, name, area, ..
+        } = self;
+        let write = if value.is_empty() {
+            format!("Remove-ItemProperty -Path '{key}' -Name '{name}'")
+        } else {
+            format!("Set-ItemProperty -Path '{key}' -Name '{name}' -Value {value} -Type DWord")
+        };
+        powershell(&format!(
+            "$ErrorActionPreference = 'Stop'
+            if (-not (Test-Path '{key}')) {{ New-Item -Path '{key}' -Force | Out-Null }}
+            {write}
+            $user = Add-Type -PassThru -Namespace NativeTheme -Name User -MemberDefinition '
+                [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]
+                public static extern System.IntPtr SendMessageTimeout(System.IntPtr window,
+                    uint message, System.UIntPtr wParam, string lParam, uint flags, uint timeout,
+                    out System.UIntPtr result);'
+            $result = [System.UIntPtr]::Zero
+            [void]$user::SendMessageTimeout([System.IntPtr]0xFFFF, 0x1A, [System.UIntPtr]::Zero, '{area}', 2, 5000, [ref]$result)"
+        ));
+    }
+}
+
+impl Drop for RegistryValue {
+    fn drop(&mut self) {
+        self.set(&self.before);
+    }
+}
+
+/// Changes `setting` to `value` while the watcher runs: a callback comes, and
+/// after the last of them the system's theme is read in a context that is
+/// `right`.
+fn assert_the_change_is_reported(
+    setting: &RegistryValue,
+    value: &str,
+    right: impl Fn(&ThemeContext) -> bool,
+) {
+    assert!(
+        !right(Theme::from_system().unwrap().context()),
+        "the setting is `{value}` already"
+    );
+    let (tx, rx) = mpsc::channel();
+    let _watcher = on_theme_change(move |event| {
+        let _ = tx.send(event);
+    })
+    .unwrap();
+    setting.set(value);
+    loop {
+        assert!(
+            rx.recv_timeout(PATIENCE).is_ok(),
+            "no callback after which the theme read is right"
+        );
+        if right(Theme::from_system().unwrap().context()) {
+            break;
+        }
+    }
+}
+
+#[test]
+#[ignore = "changes the user's own text scale; CI runs it"]
+fn a_change_of_the_text_scale_is_reported() {
+    let setting = RegistryValue::new(
+        r"HKCU:\Software\Microsoft\Accessibility",
+        "TextScaleFactor",
+        "",
+    );
+    assert_the_change_is_reported(&setting, "150", |context| context.text_scale == 1.5);
+}
+
+#[test]
+#[ignore = "changes the user's own colour scheme; CI runs it"]
+fn a_change_of_the_scheme_is_reported() {
+    let before = Theme::from_system().unwrap().context().scheme;
+    let setting = RegistryValue::new(
+        r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "AppsUseLightTheme",
+        "ImmersiveColorSet",
+    );
+    let light = if before == Scheme::Dark { "1" } else { "0" };
+    assert_the_change_is_reported(&setting, light, |context| context.scheme != before);
+}
+
+/// The caret's blink time, put back as it was when dropped.
+struct CaretBlinkTime(String);
+
+/// What `call` of the class `[NativeTheme.Caret]` returns.
+fn caret(call: &str) -> String {
+    powershell(&format!(
+        "$caret = Add-Type -PassThru -Namespace NativeTheme -Name Caret -MemberDefinition '
+            [DllImport(\"user32.dll\")] public static extern uint GetCaretBlinkTime();
+            [DllImport(\"user32.dll\")] public static extern bool SetCaretBlinkTime(uint time);'
+        $caret::{call}"
+    ))
+}
+
+impl Drop for CaretBlinkTime {
+    fn drop(&mut self) {
+        caret(&format!("SetCaretBlinkTime({})", self.0));
+    }
+}
+
+/// A script that changes the caret's blink time makes `UnwatchedSettings`
+/// differ, and the time put back makes it equal again.
+#[test]
+#[ignore = "changes the user's own caret blink time; CI runs it"]
+fn a_change_of_the_carets_blink_time_differs() {
+    let before = CaretBlinkTime(caret("GetCaretBlinkTime()"));
+    let unwatched = UnwatchedSettings::read();
+    let other = if before.0 == "800" { 900 } else { 800 };
+    assert_eq!(caret(&format!("SetCaretBlinkTime({other})")), "True");
+    assert_ne!(UnwatchedSettings::read(), unwatched);
+    drop(before);
+    assert_eq!(UnwatchedSettings::read(), unwatched);
+}

@@ -129,7 +129,7 @@ value.
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
 | macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; verified on 12 to 15), `macos-tahoe` (26+) |
-| Windows | `windows` | `UISettings`, system metrics, system fonts, caret blink time | `windows-11` |
+| Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
@@ -265,6 +265,31 @@ fn main() -> native_theme::Result<()> {
 ```
 
 Keep `_subscription` alive; dropping it stops the watcher.
+
+Windows reports some settings to no watcher: the animation switch, the caret's
+blink time, the double-click time and a few more. `UnwatchedSettings` holds
+them (on the other platforms it holds nothing). Read it before the first theme,
+keep it, and read it again each time one of your windows is activated:
+
+```rust,no_run
+use native_theme::{Theme, watch::UnwatchedSettings};
+
+/// The theme to apply on the activation of a window, if it may have changed.
+fn on_window_activated(last: &mut UnwatchedSettings) -> native_theme::Result<Option<Theme>> {
+    let now = UnwatchedSettings::read();
+    if now == *last {
+        return Ok(None);
+    }
+    *last = now;
+    native_theme::detect::invalidate_caches();
+    Theme::from_system().map(Some)
+}
+```
+
+On Windows a toolkit gives a window's title bar the system's scheme. An
+application that shows a scheme of its own gives it that one with
+`native_theme::set_title_bar_scheme(window_handle, scheme)`, again after each
+theme change and each activation.
 
 ## Icon sets
 
