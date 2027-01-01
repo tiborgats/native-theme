@@ -4747,7 +4747,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
     // Under Increase Contrast the tabs and the segments keep the looks measured there, whose text
     // stands on fills of their own.
-    if c.contrast_edges.control.is_none() {
+    if ctx.contrast == Contrast::Normal {
         let (rest, own_text, ground) = (c.button_background, c.foreground, c.background);
         let look = |fill| moved(p.surface_bg, share_to_text(rest, fill, own_text, ground));
         c.tab_pressed = look(c.tab_pressed);
