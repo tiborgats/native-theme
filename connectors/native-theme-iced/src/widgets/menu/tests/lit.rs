@@ -98,6 +98,32 @@ fn the_pointer_opens_a_submenu_only_after_a_stated_wait() -> TestResult {
     Ok(())
 }
 
+/// With no wait stated a submenu a press opened and Left closed again stays
+/// closed while the pointer moves on its row, until the next press (GN-27).
+/// Did the press count on, the pointer alone would open it in a bar.
+#[test]
+fn a_submenu_closed_again_waits_for_another_press() -> TestResult {
+    for in_bar in [true, false] {
+        let (mut window, [_, recent, _]) = opened(&ruled(None), in_bar)?;
+        let start = Instant::now();
+        hover(&mut window, recent);
+        let _ = click(&mut window, recent);
+        let now = menus(&mut window, in_bar, (start, 10), recent);
+        assert_eq!(now, 2, "in a bar {in_bar}: clicked");
+        let _ = key_at(&mut window, Named::ArrowLeft, recent);
+        let now = menus(&mut window, in_bar, (start, 20), recent);
+        assert_eq!(now, 1, "in a bar {in_bar}: closed by Left");
+        let beside = Point::new(recent.x + 3.0, recent.y);
+        hover(&mut window, beside);
+        let now = menus(&mut window, in_bar, (start, 30), beside);
+        assert_eq!(now, 1, "in a bar {in_bar}: the pointer moved on its row");
+        let _ = click(&mut window, beside);
+        let now = menus(&mut window, in_bar, (start, 40), beside);
+        assert_eq!(now, 2, "in a bar {in_bar}: clicked again");
+    }
+    Ok(())
+}
+
 /// With no wait stated a submenu a key opened stays open while the pointer
 /// moves on its row, and one opened by a click closes as the pointer comes
 /// to another submenu's row, which it only lights.

@@ -270,6 +270,41 @@ fn the_pointer_marks_no_row_of_gtks_list() -> TestResult {
     Ok(())
 }
 
+/// A click on the chosen row of GTK's list marks it, where an arrow had
+/// marked Bravo before: Enter in the list opened again leaves the value as
+/// it is. Without the mark it would take Bravo.
+#[test]
+fn a_clicked_row_of_gtks_list_is_the_marked_one() -> TestResult {
+    use Named::{ArrowDown, Enter, Escape, Space};
+    let (r, all) = (theme(GTK), names());
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, all.first(), &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    for key in [Space, ArrowDown, Escape, Space] {
+        assert!(named(&mut window, key), "{key:?}");
+    }
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    let alpha = Point::new(area.center_x(), area.y + area.height * 0.1);
+    moved_to(&mut window, alpha);
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ] {
+        let _ = send(
+            &mut window,
+            Event::Mouse(event),
+            mouse::Cursor::Available(alpha),
+        );
+    }
+    assert!(!is_open(&window), "the click took a row");
+    picked.borrow_mut().clear();
+    assert!(named(&mut window, Space));
+    assert!(named(&mut window, Enter));
+    assert!(picked.borrow().is_empty(), "{:?}", picked.borrow());
+    Ok(())
+}
+
 /// Page Down in GTK's list goes on by the rows it shows whole less one: by 9
 /// where 10 show (GN-86.2: Alpha, Juliett, Sierra), and by one at least. By
 /// all of them it would be 10.

@@ -287,8 +287,16 @@ where
             Act::Restore => {
                 if let Some(edit) = &mut self.edit {
                     edit.bring_back(shell);
-                } else if let Some(row) = self.opened_on {
-                    self.select(row, shell);
+                } else if let Some((row, text)) = self.opened_on {
+                    // By its text, the options perhaps others by now.
+                    let row = if self.texts.get(*row) == Some(text) {
+                        Some(*row)
+                    } else {
+                        self.texts.iter().position(|each| each == text)
+                    };
+                    if let Some(row) = row {
+                        self.select(row, shell);
+                    }
                 }
                 *self.escaping = true;
                 self.close(shell);

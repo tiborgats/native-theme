@@ -136,7 +136,7 @@ pub use menu::menu_bar_title_unmapped;
 pub use message::message_label_align;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
-    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
+    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding, lend,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use pane_grab::pane_grid_leeway;

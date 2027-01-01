@@ -237,6 +237,29 @@ fn escape_brings_back_the_row_of_the_opening() -> TestResult {
     Ok(())
 }
 
+/// The options replaced while the list is open: Escape brings back the
+/// opening's option where it stands now, and none where it is gone. By its
+/// number it would choose Delta and Echo.
+#[test]
+fn escape_brings_back_the_option_of_the_opening_by_its_text() -> TestResult {
+    let (r, all) = (theme(), names());
+    let moved: Vec<String> = ["Charlie", "Bravo", "Delta"].map(str::to_owned).to_vec();
+    let gone: Vec<String> = ["Alpha", "Bravo", "Echo"].map(str::to_owned).to_vec();
+    for (now, want) in [(moved, vec!["Bravo", "Charlie"]), (gone, vec!["Bravo"])] {
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        assert!(named(&mut window, Named::F4));
+        let _ = send(&mut window, typed("b"), mouse::Cursor::Unavailable);
+        window.rebuild(framed(drop_down(&r, &now, now.get(1), &picked)?, None));
+        assert!(named(&mut window, Named::Escape));
+        assert!(!is_open(&window), "{now:?}");
+        assert_eq!(*picked.borrow(), want, "{now:?}");
+    }
+    Ok(())
+}
+
 /// Ctrl with Enter or Space on the chosen row clears the choice and leaves
 /// the list open (E59, E124), on another row takes it; without a message of
 /// it nothing is told, the connector's choice.

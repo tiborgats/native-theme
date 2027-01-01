@@ -1,6 +1,7 @@
 //! A press in an open menu whose application makes its view anew before the
 //! button is let go of.
 
+use iced_core::keyboard::key::Named;
 use native_theme::{MenuInteraction, MnemonicUnderline};
 
 use super::*;
@@ -18,6 +19,44 @@ fn view(r: &ResolvedTheme, in_bar: bool) -> Result<El<'static>, Box<dyn std::err
         .width(Length::Fill)
         .height(Length::Fill);
     Ok(Element::from(context(r, underlay, rows, Vec::new())?))
+}
+
+/// Under each platform's menus the button let go of after an arrow key came
+/// while it was down leaves no row pressed: without the press ended the next
+/// row under the pointer would be drawn so until another release.
+#[test]
+fn a_press_an_arrow_key_came_into_ends_at_its_release() -> TestResult {
+    fn down(tree: &Tree) -> Option<bool> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return Some(tree.state.downcast_ref::<Wait>().press.is_down());
+        }
+        tree.children.iter().find_map(down)
+    }
+    for rule in [
+        MenuInteraction::QMenu,
+        MenuInteraction::GtkPopoverMenu,
+        MenuInteraction::NsMenu,
+        MenuInteraction::WinUiMenuFlyout,
+    ] {
+        let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+        r.menu.interaction = Some(rule);
+        let mut window = Window::new(view(&r, true)?, SIZE)?;
+        let file = titles(&window).first().ok_or("no File")?.center();
+        let _ = click(&mut window, file);
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let menus = open(&mut window);
+        let new = menus.first().and_then(|menu| menu.rows.first());
+        let new = new.ok_or("no New")?.center();
+        hover(&mut window, new);
+        let _ = shot(&mut window, at(new));
+        press_at(&mut window, new);
+        assert_eq!(down(&window.tree), Some(true), "{rule:?}: precondition");
+        let _ = key_at(&mut window, Named::ArrowDown, new);
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, up, at(new));
+        assert_eq!(down(&window.tree), Some(false), "{rule:?}");
+    }
+    Ok(())
 }
 
 /// Under each platform's menus and under none stated, a click on a row acts

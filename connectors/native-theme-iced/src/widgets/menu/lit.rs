@@ -38,26 +38,27 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         if !is_rule(&self.look, self.delay) {
             return None;
         }
-        let point = cursor.position()?;
-        let spot = {
+        let spot = cursor.position().and_then(|point| {
             let record = self.spots.borrow();
             let mut rows = record.rows.iter().rev();
             rows.find(|spot| spot.shown.contains(point)).copied()
-        }?;
-        if let Some((bounds, depth)) = self.wait.released
-            && bounds != spot.bounds
-            && spot.depth <= depth
-        {
-            self.wait.released = None;
+        });
+        if self.wait.opening != spot.map(|spot| spot.bounds) {
+            self.wait.opening = None;
         }
+        let spot = spot?;
         if !spot.submenu {
             return None;
         }
-        if opens(event) {
-            self.wait.released = Some((spot.bounds, spot.depth));
+        // The press counts until its submenu is open: one that has closed
+        // since opens by another press alone.
+        let open = self.opener(spot.depth, layout, renderer, clipboard) == Some(spot.bounds);
+        if open {
+            self.wait.opening = None;
+        } else if opens(event) {
+            self.wait.opening = Some(spot.bounds);
         }
-        let pressed = self.wait.released.map(|(bounds, _)| bounds) == Some(spot.bounds);
-        if pressed || self.opener(spot.depth, layout, renderer, clipboard) == Some(spot.bounds) {
+        if open || self.wait.opening.is_some() {
             return None;
         }
         let menu = open_menus(layout).get(spot.depth).copied().flatten()?;

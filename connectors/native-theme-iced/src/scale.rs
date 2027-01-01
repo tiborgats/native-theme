@@ -1206,6 +1206,18 @@ where
             focused.0.contains(&true)
         });
         let _held = set(&FOCUS_HELD, held);
+        // A bar's title that has the keys of the focused widget is given the
+        // press first: that widget would take it too.
+        if held == Some(true)
+            && !shell.is_event_captured()
+            && crate::widgets::lend(event, |operation| {
+                self.operate(tree, layout, renderer, operation);
+            })
+        {
+            shell.capture_event();
+            shell.request_redraw();
+            return;
+        }
         // Alt and a letter across the window: the controls and the bar's
         // titles marking it, in its widgets and then in its overlays, as one
         // window asks core; once, where a `window_scale` round this one has

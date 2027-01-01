@@ -23,46 +23,59 @@ fn row_at(window: &Window<'_>, index: usize) -> Result<Point, &'static str> {
         .ok_or("no row")
 }
 
+/// What a list of three rows, several of which can be selected, selects of
+/// them by a Ctrl+A with a context menu open over it, and whether the key was
+/// taken; that with the menu closed it selects every row is checked.
+fn select_all_behind(
+    menu: MenuInteraction,
+    list: ListInteraction,
+) -> Result<(bool, Vec<Vec<usize>>), Box<dyn std::error::Error>> {
+    let r = ruled(menu, list);
+    let handed: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
+    let push = Rc::clone(&handed);
+    let rows: Vec<crate::widgets::ListRow<'static, (), iced::Renderer>> = (0..3)
+        .map(|_| crate::widgets::ListRow::new(iced_widget::text("Row")))
+        .collect();
+    let several = crate::widgets::List::new(&r, rows, None, |_| ())?
+        .selection(Vec::new(), move |rows| push.borrow_mut().push(rows))
+        .id(widget::Id::new(LIST))
+        .height(Length::Fill);
+    let entries = vec![Entry::new(&r, "Copy").on_press_maybe(Some(()))];
+    let element = Element::from(context(&r, several, entries, Vec::new())?);
+    let mut window = Window::new(element, SIZE)?;
+    window.focus(LIST);
+    let place = Point::new(100.0, 200.0);
+    let (taken, _) = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
+    assert!(taken, "{list:?}: the list's with no menu open");
+    assert_eq!(handed.take(), [vec![0, 1, 2]], "{list:?}");
+
+    right_click(&mut window, place);
+    assert!(context_open(&mut window).is_some(), "{list:?}: open");
+    handed.borrow_mut().clear();
+    let (taken, _) = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
+    assert!(context_open(&mut window).is_some(), "{list:?}: still open");
+    Ok((taken, handed.take()))
+}
+
 /// Ctrl+A with a context menu open over a list of several rows selects none
-/// of them and goes on to the application untaken; with the menu closed it
-/// selects every row. Handed to the list, it would select them behind the
-/// menu.
+/// of them and goes on to the application untaken. Handed to the list, it
+/// would select them behind the menu.
 #[test]
 fn an_open_menus_shortcut_is_not_the_lists() -> TestResult {
-    for (menu, list) in [
-        (MenuInteraction::QMenu, ListInteraction::QtItemView),
-        (
-            MenuInteraction::WinUiMenuFlyout,
-            ListInteraction::WinUiListView,
-        ),
-    ] {
-        let r = ruled(menu, list);
-        let handed: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
-        let push = Rc::clone(&handed);
-        let rows: Vec<crate::widgets::ListRow<'static, (), iced::Renderer>> = (0..3)
-            .map(|_| crate::widgets::ListRow::new(iced_widget::text("Row")))
-            .collect();
-        let several = crate::widgets::List::new(&r, rows, None, |_| ())?
-            .selection(Vec::new(), move |rows| push.borrow_mut().push(rows))
-            .id(widget::Id::new(LIST))
-            .height(Length::Fill);
-        let entries = vec![Entry::new(&r, "Copy").on_press_maybe(Some(()))];
-        let element = Element::from(context(&r, several, entries, Vec::new())?);
-        let mut window = Window::new(element, SIZE)?;
-        window.focus(LIST);
-        let place = Point::new(100.0, 200.0);
-        let (taken, _) = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
-        assert!(taken, "{list:?}: the list's with no menu open");
-        assert_eq!(handed.take(), [vec![0, 1, 2]], "{list:?}");
+    let (menu, list) = (
+        MenuInteraction::WinUiMenuFlyout,
+        ListInteraction::WinUiListView,
+    );
+    assert_eq!(select_all_behind(menu, list)?, (false, Vec::new()));
+    Ok(())
+}
 
-        right_click(&mut window, place);
-        assert!(context_open(&mut window).is_some(), "{list:?}: open");
-        handed.borrow_mut().clear();
-        let (taken, _) = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
-        assert!(!taken, "{list:?}: the application's");
-        assert!(handed.borrow().is_empty(), "{list:?}: behind the menu");
-        assert!(context_open(&mut window).is_some(), "{list:?}: still open");
-    }
+/// What KDE's menu does with such a key was not measured: the list behind
+/// has it, as before the other platforms' rules.
+#[test]
+fn a_shortcut_still_reaches_the_list_behind_kdes_menu() -> TestResult {
+    let (menu, list) = (MenuInteraction::QMenu, ListInteraction::QtItemView);
+    assert_eq!(select_all_behind(menu, list)?, (true, vec![vec![0, 1, 2]]));
     Ok(())
 }
 

@@ -442,9 +442,9 @@ pub(crate) fn press_change(
 /// K1261: a middle press on row 3 of rows 3 and 5, or 3 to 5,
 /// alike). Not measured: a release elsewhere, or after a key during the
 /// hold, which changes nothing here, nor does a finger lost, a cancelled
-/// touch; the items changing during the hold,
-/// the release then taken on the item's number. Never where `single`, the
-/// view selecting one item at most.
+/// touch; the items changing during the hold, the press then following its
+/// item by the key the application gave it. Never where `single`, the view
+/// selecting one item at most.
 pub(crate) fn leaves_to_release(
     event: &Event,
     modifiers: keyboard::Modifiers,

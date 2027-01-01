@@ -169,13 +169,71 @@ fn left_on_a_submenus_row_stays_in_the_menu() -> TestResult {
     Ok(())
 }
 
+/// A menu opened from the focused title gives it the focus back however it
+/// closes, by a row a key or a click runs, a press outside it or Escape, and
+/// Right then goes on to the next title; the title a click opened while none
+/// had the focus has none after but by Escape (E55). Were Escape the only
+/// way back, Right would do nothing after the others.
+#[test]
+fn a_closed_menu_gives_its_title_the_focus_back() -> TestResult {
+    let r = ruled();
+    for focused in [true, false] {
+        for way in ["a key's row", "a clicked row", "a press outside", "Escape"] {
+            let what = format!("{way}, the title focused before: {focused}");
+            let (mut window, _) = opened(&r, true)?;
+            if focused {
+                let _ = key_at(&mut window, Named::Escape, AWAY);
+                assert_eq!(bar_kept(&window)?.1, Some(0), "{what}: precondition");
+                let _ = key_at(&mut window, Named::ArrowDown, AWAY);
+            }
+            let _ = shot(&mut window, at(AWAY));
+            let menus = open(&mut window);
+            let close = menus.first().and_then(|menu| menu.rows.last());
+            let close = close.ok_or("no Close")?.center();
+            match way {
+                "a key's row" => {
+                    let _ = key_at(&mut window, Named::Enter, AWAY);
+                    let told = typed_at(&mut window, release(Named::Enter), AWAY);
+                    assert_eq!(told, 1, "{what}");
+                }
+                "a clicked row" => assert_eq!(click(&mut window, close), 1, "{what}"),
+                "a press outside" => press_at(&mut window, AWAY),
+                _ => {
+                    let _ = key_at(&mut window, Named::Escape, AWAY);
+                }
+            }
+            let _ = shot(&mut window, at(AWAY));
+            assert_eq!(open(&mut window).len(), 0, "{what}: closed");
+            let back = focused || way == "Escape";
+            assert_eq!(bar_kept(&window)?.1, back.then_some(0), "{what}");
+            let _ = key_at(&mut window, Named::ArrowRight, AWAY);
+            assert_eq!(bar_kept(&window)?.1, back.then_some(1), "{what}: Right");
+        }
+    }
+    Ok(())
+}
+
 /// E116 while a text field holds the focus, the menu opened by Alt and its
 /// letter: Right comes to a title with no entries, which opens nothing, and
 /// goes on from it; a key the title does not take gives the keys back to the
 /// field. Without the keys lent to the title the second Right would be the
-/// field's.
+/// field's; handed to the title after the field it would move the field's
+/// caret too, as Right does once the field has the keys again. Down on a
+/// lent title opens its menu.
 #[test]
 fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
+    use iced_widget::text_input::{self, Value, cursor};
+    type Input = text_input::State<<iced::Renderer as iced_core::text::Renderer>::Paragraph>;
+    fn caret(tree: &Tree) -> Option<usize> {
+        if tree.tag == tree::Tag::of::<Input>() {
+            let input = tree.state.downcast_ref::<Input>();
+            return match input.cursor().state(&Value::new("abc")) {
+                cursor::State::Index(at) => Some(at),
+                cursor::State::Selection { .. } => None,
+            };
+        }
+        tree.children.iter().find_map(caret)
+    }
     let mut r = kde();
     r.menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     let menus = vec![
@@ -183,7 +241,7 @@ fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
         ("&Empty", Vec::new()),
         ("&View", rows(&r)),
     ];
-    let field = iced_widget::text_input("", "")
+    let field = iced_widget::text_input("", "abc")
         .id(widget::Id::new("field"))
         .on_input(|_| ())
         .width(200.0);
@@ -194,12 +252,30 @@ fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
     let _ = typed_at(&mut window, letter("f", Modifiers::ALT), AWAY);
     assert_eq!(open_title(&window)?, Some(0), "Alt+F");
     for (title, what) in [(1, "the first Right"), (2, "the second")] {
+        window.operate(
+            &mut widget::operation::text_input::move_cursor_to_front::<()>(widget::Id::new(
+                "field",
+            )),
+        );
         let _ = key_at(&mut window, Named::ArrowRight, AWAY);
         assert_eq!(open_title(&window)?, None, "{what}");
         assert_eq!(bar_kept(&window)?.1, Some(title), "{what}");
+        assert_eq!(caret(&window.tree), Some(0), "{what}: the field's caret");
     }
     let _ = key_at(&mut window, Named::Home, AWAY);
     assert_eq!(bar_kept(&window)?.1, None, "after Home");
     assert!(window.focused().is_some(), "the field's focus");
+    let _ = key_at(&mut window, Named::ArrowRight, AWAY);
+    assert_eq!(caret(&window.tree), Some(1), "the field has the keys again");
+
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), AWAY);
+    for (key, open) in [
+        (Named::ArrowRight, None),
+        (Named::ArrowRight, None),
+        (Named::ArrowDown, Some(2)),
+    ] {
+        let _ = key_at(&mut window, key, AWAY);
+        assert_eq!(open_title(&window)?, open, "{key:?}");
+    }
     Ok(())
 }

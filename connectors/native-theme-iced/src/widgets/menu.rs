@@ -3103,6 +3103,10 @@ struct Wait {
     alt: AltHeld,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
+    /// The row pressed to open its submenu, until that is open or the
+    /// pointer off the row, where the pointer alone opens none
+    /// ([`lit::is_rule`]).
+    opening: Option<Rectangle>,
     left: Option<Closing>,
     pressed: Option<usize>,
     press: Press,
@@ -3116,6 +3120,10 @@ struct Wait {
     /// an open menu while another widget holds the focus: the title has the
     /// keys until one it does not take gives them back.
     lent: bool,
+    /// A title had the focus as the first menu opened, or the key that
+    /// closes the menus gives it: the open title has it once they are
+    /// closed ([`Self::focus_title`]).
+    returns: bool,
 }
 
 impl Wait {
@@ -3406,6 +3414,7 @@ where
                     current: Some(current),
                 }),
                 focused: winui::Focused::by_key(),
+                returns: wait.returns || wait.at.is_some(),
                 ..wait.kept()
             };
         }
@@ -3625,6 +3634,9 @@ where
             };
             operation.custom(None, layout.bounds(), &mut bar);
         }
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            wait.take_lent(&self.keys, layout.bounds(), operation);
+        }
         if let Some(child) = tree.children.first_mut() {
             self.content
                 .as_widget_mut()
@@ -3825,6 +3837,7 @@ where
                 .and_then(|title| self.keys.get(title))
                 .and_then(|entries| keys::current_at_opening(rule, entries));
             if let Some(wait) = state_mut::<Wait>(tree) {
+                let back = was.filter(|_| open.is_none() && wait.returns);
                 *wait = Wait {
                     title: open,
                     keyed: current.map(|current| Keyed {
@@ -3838,8 +3851,12 @@ where
                     } else {
                         winui::Focused::default()
                     },
+                    returns: open.is_some() && (wait.returns || wait.at.is_some()),
                     ..wait.kept()
                 };
+                if let Some(title) = back {
+                    wait.focus_title(title);
+                }
             }
             shell.request_redraw();
         }
@@ -3967,7 +3984,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
     /// `update`), the one way to close them from outside. The bar keeps the
     /// keyboard focus where it held it (K634), and its last mnemonic's
-    /// place among the titles sharing a letter (K654).
+    /// place among the titles sharing a letter (K654); the open title has it
+    /// where [`Wait::returns`] says.
     fn close_all(
         &mut self,
         layout: Layout<'_>,
@@ -3980,7 +3998,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         self.inner
             .as_overlay_mut()
             .update(&resized, layout, cursor, renderer, clipboard, shell);
+        let title = self.title.filter(|_| self.wait.returns);
         *self.wait = self.wait.kept();
+        if let Some(title) = title {
+            self.wait.focus_title(title);
+        }
         self.open.set(None);
         shell.request_redraw();
         shell.capture_event();
@@ -4068,6 +4090,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         self.wait.resting = None;
         self.wait.left = None;
         self.wait.released = None;
+        self.wait.opening = None;
         shell.invalidate_layout();
         shell.request_redraw();
     }
@@ -4877,8 +4900,13 @@ where
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return;
         }
-        // While the keys lead, the pointer at rest opens and closes nothing.
+        // While the keys lead, the pointer at rest opens and closes nothing,
+        // and the button let go of ends its press all the same.
         if self.wait.keyed.is_some() && !self.wait.focused.apart {
+            if press::ends(event) {
+                self.wait.press.end();
+                shell.request_redraw();
+            }
             self.inner.as_overlay_mut().update(
                 event,
                 layout,
@@ -4925,7 +4953,9 @@ where
             }
             std::mem::take(&mut record.acted)
         };
-        if acted || release == Release::Close {
+        if acted && self.wait.returns {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        } else if acted || release == Release::Close {
             // `iced_aw` closes its menus on a resize, once the button is up
             // (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
             // `update`; `menu_bar.rs`, `close`), the one way to close them
@@ -5643,9 +5673,10 @@ where
             }
         }
         // A key the open menu leaves to the application, a shortcut, is not
-        // the underlay's: it goes on untaken.
+        // the underlay's: it goes on untaken. What KDE's does with one was
+        // not measured: there it reaches the underlay.
         let pressed_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        if open && pressed_key && self.look.rule.is_some() {
+        if open && pressed_key && !self.look.qt_keys && self.look.rule.is_some() {
             return;
         }
         if let Some(child) = tree.children.first_mut() {

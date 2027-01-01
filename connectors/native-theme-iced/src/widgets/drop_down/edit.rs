@@ -68,11 +68,18 @@ pub(crate) struct Edit<'b, T, Message> {
 
 impl<T: Clone, Message> Edit<'_, T, Message> {
     /// Takes in the application's text, and the rows there are now: the
-    /// number the written row has among them, where it has another.
+    /// number the written row has among them, where it has another. A text
+    /// the application changed itself is the one Escape brings back, as if
+    /// last taken.
     pub(crate) fn sync(&mut self) -> Option<usize> {
         if self.draft.last != *self.value {
             self.draft.last.clone_from(self.value);
             self.draft.written = None;
+            if let Some(kept) = &mut self.draft.kept {
+                kept.clone_from(self.value);
+            }
+            let value = self.value.as_str();
+            self.draft.taken.take_if(|taken| taken.text != value);
         }
         let row = self.row_written(self.draft.written.as_ref()?)?;
         let written = self.draft.written.as_mut()?;

@@ -98,6 +98,49 @@ pub(crate) struct BarSpot {
     pub(crate) open: bool,
 }
 
+/// What a menu bar hands an operation while one of its titles has the keys
+/// of the widget that holds the focus: whether it takes a key press, and the
+/// press [`lend`] gives it, which it acts on once the operation is back.
+pub(crate) struct Lent {
+    pub(crate) takes: fn(&Event) -> bool,
+    pub(crate) pressed: Option<Event>,
+}
+
+/// The operation that gives `event` to the title that has the keys.
+struct Lend<'e> {
+    event: &'e Event,
+    taken: bool,
+}
+
+impl Operation for Lend<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(lent) = state.downcast_mut::<Lent>()
+            && !self.taken
+            && (lent.takes)(self.event)
+        {
+            lent.pressed = Some(self.event.clone());
+            self.taken = true;
+        }
+    }
+}
+
+/// Gives the key press `event` to the title of a bar that has the keys of
+/// the focused widget ([`Lent`]), before that widget, which asks for no
+/// captured event (iced_widget 0.14.2 `src/text_input.rs`), is handed it;
+/// whether a title took it. `operate` goes through the window's widgets.
+pub(crate) fn lend(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> bool {
+    let mut lend = Lend {
+        event,
+        taken: false,
+    };
+    operate(&mut lend);
+    lend.taken
+}
+
 thread_local! {
     /// Each letter's last target, in lower case: the control or title its
     /// Alt+letter last went to in any window of the thread, which takes the
