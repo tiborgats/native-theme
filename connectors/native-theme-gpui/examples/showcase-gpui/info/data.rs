@@ -2145,10 +2145,19 @@ pub fn check_row(
 /// recorded where `demo::tree` applies the builder; its rows report
 /// themselves (`tree_row`).
 pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
-    list_fill(WidgetInfo::new("Tree"), native, false)
-        .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none, as native-theme states no tree indentation")
-        .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw, and native-theme states neither its size nor the room before a tree's row; a folder's own icon, open or closed, says it here")
-        .instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")
+    let info = list_fill(WidgetInfo::new("Tree"), native, false);
+    let stated = native
+        .filter(|_| cfg!(feature = "widgets"))
+        .and_then(|r| r.tree.indent);
+    let info = match stated {
+        Some(indent) => info
+            .config("indent", format!("{}px for each level, tree.indent, laid by each row, as Tree::new takes a render_item closure and draws no row content of its own (gpui-component/tree.rs, Tree; native-theme-gpui/widgets/list_row.rs, ListRow::tree)", px_text(indent)))
+            .config("disclosure icon", "tree.arrow in the box tree.arrow_button states, drawn by each folder's row; a click anywhere on the row turns the folder here, the Tree's own, where a SelectingTree answers as tree.toggles_at_press says"),
+        None => info
+            .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none, as the theme states no tree.indent or the connector's rows, which lay it, are left out")
+            .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw; a folder's own icon, open or closed, says it here"),
+    };
+    info.instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")
         .instance("rows", "a file structure with src open; each row reports itself")
 }
 
@@ -2203,7 +2212,11 @@ pub fn native_tree_row(
         label.to_string()
     });
     list_row_claims(info, r, selected, unfocused)
-        .config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, and its icon's size and gap list.icon_size and list.icon_text_gap, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row, and after the arrow's box alone where tree.highlight_after_arrow states it; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, tree.row(NONE)'s height and padding in their place where it states them, and its icon's size and gap list.icon_size and list.icon_text_gap, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .config("lead", match r.tree.indent {
+            Some(_) => "tree.indent for each level, then the arrow's box, empty for a row that is no folder, and tree.arrow_icon_gap or tree.arrow_gap; a folder's arrow in tree.arrow's colour at the row's state, and tree.branch_line's lines where the theme states them (native-theme-gpui/widgets/list_row.rs, ListRow::tree)",
+            None => "none: the theme states no tree.indent",
+        })
         .not_themeable("right-click", "a 1px outline in selection, the Tree's own: it marks the ListItem the row is given to it in, after the row is built (gpui-component/tree.rs, RenderOnce for Tree; list/list_item.rs, ListItem::render). The row's hovered fill and text still follow the pointer")
         .instance("right margin", scrollbar_room(true, gutter))
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")

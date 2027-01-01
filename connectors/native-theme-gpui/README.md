@@ -495,7 +495,7 @@ gpui-component's where the theme's cannot be seen:
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
 | `ItemSelection`, `SelectionMode`, `SelectionUnit`, `RowSelection` | The selected rows, columns or cells of a view, kept as a Qt item view keeps them in its selection mode (one, several, a run, each turned over by a click, none) from the presses, the headers' sections and the keys, with Shift from an anchor and with Control, and followed through rows inserted, removed and reordered; `TableSource::selection_mode` has a `TableMirror` keep one for its table, `RowSelection` is a list's or a tree's with its current row (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279) |
-| `SelectingList`, `SelectingListDelegate`, `SelectRow`, `SelectingTree`, `TreeArrow`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a list's rows counted through all its sections, a tree's by its items as folders open and close; elsewhere each as it selects itself |
+| `SelectingList`, `SelectingListDelegate`, `SelectRow`, `SelectingTree`, `TreePlace`, `TreeArrow`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a list's rows counted through all its sections, a tree's by its items as folders open and close; elsewhere each as it selects itself. A tree's rows lay `tree.*` themselves: the indentation, the arrow, whose box turns the folder when `tree.toggles_at_press` says, the branch lines, and the sliding of a folder's rows (`tree.rows_transition`), mirrored right to left. An application's own lead is `SelectingTree::own_lead` with a `TreeArrow`; gpui-component's own `Tree` takes the look by `ListRow::tree` and a `TreePlace` |
 | `KeyMenuPlace`, `KeyMenuSlot` | Where the Menu key opens a table's, a list's or a tree's context menu under Qt's item views, the current item's centre, else the view's middle (`TableSource::menu_key`, `SelectingListDelegate::menu_key`, `SelectingTree::menu_key`), and `NativeContextMenu::key_menu`'s menu opened there (kde-more.md K1185, K1186, K1218 to K1223) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line; where it states a focus for `list.row` and a `list.interaction`, the view's current row has that ring and the frame only one of its own |
 
@@ -1278,12 +1278,22 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   still selects at its release, where a `GtkListBox` does nothing (GN-89.9):
   the model holds no double-click time. In a list of several rows a plain
   Down after Ctrl+Down goes to the next row and selects it, where GTK
-  selects the focused one (GN-89.2). A click on a tree's folder turns it on
-  its arrow alone (GN-89.12) where the rows draw a `TreeArrow`; the model
-  states no arrow and no indentation of a tree's row, so the application
-  draws both, and in a tree without arrows a click anywhere on the row turns
-  the folder. A
+  selects the focused one (GN-89.2). A press on a tree's arrow let go on the
+  ground off the rows does nothing, where GTK's selects the row (GN-95.6). A
   `Switch` is not dragged (GN-89.25).
+- **A tree's folders:** a click turns a folder on its arrow alone where the
+  theme states when it does (`tree.toggles_at_press`: kde-breeze, adwaita,
+  windows-11); under macOS's rules, where that was not read, and in a tree
+  whose rows draw no arrow, a click anywhere on the row does. gpui-component's
+  own `Tree` turns it at every click on the row, draws no arrow, line or
+  indentation of its own and slides no rows: it takes the theme's look from
+  its rows (`ListRow::tree`), and the rest only through `SelectingTree`. A
+  disabled folder stays as it is under every theme, which gpui-base's tree
+  has so, where Qt's arrow turns one in an enabled view (kde-more.md K1306).
+  While a folder's rows slide, the rows under it are drawn by a sheet laid
+  for the while: a press goes to the row at its new place, and a selected
+  row of a folder that closes shows without its highlight. The branch lines
+  are known down to 64 levels.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
@@ -1716,7 +1726,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   paints the room below its last row in the disabled colours, inside a
   `TableLayer`, and `striped` where the application stripes it; its own
   scroll bars stay as they are, so lay `ScrollBars` there.
-  A `Tree` takes the rows as `ListItem::from(ListRow)`.
+  A `Tree` takes the rows as `ListItem::from(ListRow)`, each given its place
+  (`ListRow::tree`).
 - **Theme parts with no widget to draw them:** `list.drop_indicator` (no list,
   tree or table here takes a drag and drop of its rows), `toolbar.handle` (no
   toolbar can be moved), `toolbar.extension_button` with its

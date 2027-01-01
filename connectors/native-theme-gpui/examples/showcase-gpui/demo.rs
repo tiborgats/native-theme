@@ -3218,8 +3218,6 @@ pub(crate) fn selection_tables(
         .clone();
     let tree_focus = tree.focus_handle(cx);
     let opened = tree_slot.clone();
-    // No row is indented, as the other tree's (`tree`): the model has no
-    // such width.
     let tree = selection_rows(
         "data-modes-tree-view",
         &tree_focus,
@@ -3227,10 +3225,7 @@ pub(crate) fn selection_tables(
         widgets::SelectingTree::new(&tree, &tree_rows, |ix, entry, _, _| {
             widgets::ListRow::new(("data-modes-tree-row", ix)).child(entry.item().label.clone())
         })
-        .menu_key(
-            |_| px(0.0),
-            move |menu, window, cx| opened.open(menu, window, cx),
-        ),
+        .menu_key(move |menu, window, cx| opened.open(menu, window, cx)),
         cx,
     );
     vec![
@@ -3280,8 +3275,8 @@ pub(crate) fn selection_tables(
             selection_sample(
                 "Tree",
                 "several rows (ExtendedSelection)",
-                "gpui_component::tree::Tree through native_theme_gpui::widgets::SelectingTree, a TreeSelection keeping its rows by their items, each row a ListRow",
-                "as the list selecting several rows; a plain click on src, Enter, Left and Right open and close it, the selection following its items (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279)",
+                "gpui_component::tree::Tree through native_theme_gpui::widgets::SelectingTree, a TreeSelection keeping its rows by their items, each row a ListRow that lays the theme's indentation, arrow and branch lines (tree)",
+                "as the list selecting several rows; src's arrow, where the theme states when (tree.toggles_at_press), else a plain click anywhere on it, Enter, Left and Right open and close it, the selection following its items, its rows sliding as tree.rows_transition states (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279, K1304 to K1309)",
             ),
         ),
     ]
@@ -9656,12 +9651,14 @@ pub(crate) fn tree(
     let rows = ui.clone();
     let focus = state.focus_handle(cx);
     let view = focus.clone();
+    let places = tree_places(state, cx);
     let tree = Tree::new(state, move |ix, entry, selected, window, cx| {
         let id = format!("data-tree-row-{ix}");
         let focused = window.is_window_active() && view.contains_focused(window, cx);
         let label = entry.item().label.clone();
         let icon = Some(icons.of(entry));
-        tree_row(&rows, cx, id, label, (selected, focused), icon)
+        let place = places.get(ix).copied();
+        tree_row(&rows, cx, id, label, (selected, focused, place), icon)
     });
     framed_rows(
         cx,
@@ -9676,7 +9673,27 @@ pub(crate) fn tree(
     .debug_selector(|| TREE_DEMO.into())
 }
 
-/// The Tree's row `id`, reading `label`, `selected` or not (`kit_row`).
+/// Where a Tree's row stands in its tree, which the connector's row lays its
+/// indentation and its arrow by; nothing without the `widgets` feature.
+#[cfg(feature = "widgets")]
+type TreeAt = widgets::TreePlace;
+#[cfg(not(feature = "widgets"))]
+type TreeAt = ();
+
+/// The places of `state`'s rows, in their order.
+#[cfg(feature = "widgets")]
+fn tree_places(state: &Entity<TreeState>, cx: &App) -> Vec<TreeAt> {
+    TreeAt::all(state.read(cx))
+}
+
+/// None: no row is drawn by one.
+#[cfg(not(feature = "widgets"))]
+fn tree_places(_: &Entity<TreeState>, _: &App) -> Vec<TreeAt> {
+    Vec::new()
+}
+
+/// The Tree's row `id`, reading `label`, `selected` or not, in a Tree with
+/// the focus or not, standing in it at the place given (`kit_row`).
 ///
 /// The Tree marks a row right-clicked only after its closure built it
 /// (tree.rs, `RenderOnce for Tree`), and gives the closure no way to learn
@@ -9692,7 +9709,7 @@ fn tree_row(
     cx: &App,
     id: String,
     label: SharedString,
-    (selected, focused): (bool, bool),
+    (selected, focused, place): (bool, bool, Option<TreeAt>),
     icon: Option<&SampleIcon>,
 ) -> ListItem {
     let noted = |row_info: WidgetInfo| match icon {
@@ -9708,12 +9725,12 @@ fn tree_row(
             id,
             noted(row_info),
             label,
-            (selected, focused),
+            (selected, focused, place),
             icon.and_then(SampleIcon::glyph),
         );
     }
     #[cfg(not(feature = "widgets"))]
-    let _ = focused;
+    let _ = (focused, place);
     let styled = applies(cx, native_theme_gpui::geometry::list_item);
     let row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
     let state = ListRowState::of(selected, false);
@@ -9774,7 +9791,7 @@ fn native_tree_row(
     id: String,
     row_info: WidgetInfo,
     label: SharedString,
-    (selected, focused): (bool, bool),
+    (selected, focused, place): (bool, bool, Option<TreeAt>),
     icon: Option<Glyph>,
 ) -> ListItem {
     let label = h_row(cx).child(label);
@@ -9787,6 +9804,10 @@ fn native_tree_row(
     let row = match icon {
         Some(Glyph::Svg(icon)) => row.icon(*icon),
         Some(raster @ Glyph::Raster(..)) => row.icon(raster.into_any_element()),
+        None => row,
+    };
+    let row = match place {
+        Some(place) => row.tree(place),
         None => row,
     };
     let ui = ui.clone();

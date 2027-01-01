@@ -20,7 +20,7 @@ use super::framed_table;
 use super::table_bordered;
 use super::{
     DataTableLook, ListRowState, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
-    tree_row,
+    tree_places, tree_row,
 };
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
@@ -492,11 +492,13 @@ pub(crate) fn pick_tree(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> S
     let focus = kit.pick_tree.focus_handle(cx);
     let rows = ui.clone();
     let view = focus.clone();
+    let places = tree_places(&kit.pick_tree, cx);
     let tree = Tree::new(&kit.pick_tree, move |ix, entry, selected, window, cx| {
         let id = format!("{PICK_TREE_ROW}-{ix}");
         let focused = window.is_window_active() && view.contains_focused(window, cx);
         let label = entry.item().label.clone();
-        tree_row(&rows, cx, id, label, (selected, focused), None)
+        let place = places.get(ix).copied();
+        tree_row(&rows, cx, id, label, (selected, focused, place), None)
     });
     framed_rows(
         cx,
