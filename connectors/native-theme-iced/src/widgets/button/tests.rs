@@ -18,6 +18,7 @@ mod circle;
 mod gtk;
 mod held;
 mod pressed_toggle;
+mod titled;
 mod tool_focus;
 mod winui;
 

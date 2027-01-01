@@ -7054,9 +7054,11 @@ fn tool_button_widget<'a>(
 
 /// A toolbar's button showing its text alone where the theme draws such a
 /// button as a push button (`toolbar.text_button_as_push_button`, adwaita,
-/// GN-51): the connector's `widgets::Button` of `ButtonKind::Toolbar`,
-/// which draws that form (the plain button's look, padding and least size),
-/// checked while selected, in the tool button's margin
+/// GN-51) or with a line of its own (`toolbar.text_button_stroke`,
+/// macos-monterey, MAC-54.2): the connector's `widgets::Button` of
+/// `ButtonKind::Toolbar`, which draws that form (the plain button's look,
+/// padding and least size; the tool button's with the line), checked while
+/// selected, in the tool button's margin
 /// (`widgets::button_margin`) and recorded as its frame inside it. Where
 /// the connector maps no such button (`native_theme_iced::Unmapped`), the
 /// button is not drawn and a line naming why stands in its place.
@@ -7066,10 +7068,12 @@ fn text_tool_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, M
     let label = TextLine::new(r, &spec.font, spec.label);
     let made = Button::new(r, ButtonKind::Toolbar, label)
         .and_then(|button| Ok((button, button_margin(r, ButtonKind::Toolbar)?)));
+    // The tool button lays its own margin, the push button not.
+    let pushed = r.toolbar.text_button_as_push_button == Some(true);
     let (button, frame): (Element<'a, Message>, _) = match made {
         Ok((button, margin)) => (
             container(button.checked(spec.selected).on_press_maybe(spec.action))
-                .padding(margin)
+                .padding(if pushed { margin } else { Padding::ZERO })
                 .into(),
             Some(margin),
         ),
@@ -7205,7 +7209,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                 )
             }
         }
-        None if spec.toolbar && r.toolbar.text_button_as_push_button == Some(true) => {
+        None if spec.toolbar
+            && (r.toolbar.text_button_as_push_button == Some(true)
+                || r.toolbar.text_button_stroke.is_some()) =>
+        {
             return text_tool_button(state, spec);
         }
         None => {

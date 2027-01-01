@@ -8,6 +8,7 @@ mod arrow_box;
 mod beside;
 mod even;
 mod spaced;
+mod titled;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -1196,6 +1197,12 @@ impl<'a> KindForm<'a> {
         fn boxed<'a>(style: Mapped<impl Fn(&Theme, Status) -> Style + 'a>) -> Mapped<StyleFn<'a>> {
             style.map(|style| Box::new(style) as StyleFn<'a>)
         }
+        // The line a tool button's text gives it takes no room: its padding
+        // and its sizes are `toolbar.button`'s.
+        let own = r;
+        let with_line =
+            (kind == ButtonKind::Toolbar && labelled).then(|| titled::with_text_line(r));
+        let r = with_line.as_deref().unwrap_or(r);
         let (style, checked_style) = match kind {
             ButtonKind::Plain => (
                 boxed(crate::styles::button(r))?,
@@ -1234,6 +1241,8 @@ impl<'a> KindForm<'a> {
                 boxed(crate::styles::button_link(r))?,
             ),
         };
+        let look = Box::new(button_look(r, kind)?);
+        let r = own;
         // Breeze gives a push button a least width only where it has text
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4); a tool button
         // keeps both axes, as GTK's toolbar image button is 34 x 34 round
@@ -1262,7 +1271,7 @@ impl<'a> KindForm<'a> {
         Ok(Self {
             style,
             checked_style,
-            look: Box::new(button_look(r, kind)?),
+            look,
             padding,
             margin,
             min,

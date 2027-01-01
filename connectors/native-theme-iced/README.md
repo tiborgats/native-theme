@@ -1412,7 +1412,12 @@ let controls: Column<'_, Message> = column![
   states `toolbar.text_button_as_push_button` `true` (adwaita, GN-51), a
   toolbar button that shows its text and no icon is drawn as a
   `ButtonKind::Plain` one, `button.body`'s and `button.label`'s look,
-  padding and least size in every state. A tool button is at least
+  padding and least size in every state. Where it states
+  `toolbar.text_button_stroke` (macOS 15, MAC-54.2), a toolbar button that
+  shows its text, an icon beside it or not, has that line in each state in
+  which `toolbar.button` states none, and is no larger for it; an
+  application's own iced `button` in `styles::toolbar_button`, which does not
+  know what it shows, has `toolbar.button`'s alone. A tool button is at least
   `toolbar.button(NONE).min_size` each way, one showing its icon alone too
   (adwaita's 34 x 34 round a 16 px icon, GN-51), and one showing its icon
   alone is `toolbar.image_button_width` wide where the theme states it, the
