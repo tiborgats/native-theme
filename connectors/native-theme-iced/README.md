@@ -1745,6 +1745,7 @@ use native_theme_iced::theme_changes;
 
 struct State {
     unwatched: UnwatchedSettings, // read before the theme
+    reading: Option<iced::task::Handle>,
     resolved: ResolvedTheme,
     theme: iced::Theme,
 }
@@ -1771,10 +1772,14 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
     match message {
         Message::ThemeChanged => read_theme(state),
         Message::SystemSchemeChanged => show_title_bar(state),
-        Message::Activated => Task::batch([
-            show_title_bar(state),
-            Task::perform(async { UnwatchedSettings::read() }, Message::UnwatchedRead),
-        ]),
+        Message::Activated => {
+            let (read, handle) =
+                Task::perform(async { UnwatchedSettings::read() }, Message::UnwatchedRead)
+                    .abortable();
+            // Kept, so that a newer read ends an older one still under way.
+            state.reading = Some(handle.abort_on_drop());
+            Task::batch([show_title_bar(state), read])
+        }
         Message::UnwatchedRead(now) if now != state.unwatched => {
             state.unwatched = now;
             read_theme(state)

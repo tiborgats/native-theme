@@ -2313,6 +2313,10 @@ struct State {
     /// `None` where none were read.
     #[cfg(feature = "watch")]
     unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings the last activation started; dropped,
+    /// it ends.
+    #[cfg(feature = "watch")]
+    unwatched_read: Option<iced::task::Handle>,
 }
 
 #[cfg(test)]
@@ -2625,6 +2629,8 @@ impl State {
             watch_os_theme,
             #[cfg(feature = "watch")]
             unwatched,
+            #[cfg(feature = "watch")]
+            unwatched_read: None,
         });
         (state, start_preset, initial_error)
     }
@@ -3644,10 +3650,15 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
         #[cfg(feature = "watch")]
         Message::WindowFocusChanged(true) if state.watch_os_theme => {
             update_inner(state, message);
-            return iced::Task::perform(
+            let (read, handle) = iced::Task::perform(
                 async { UnwatchedSettings::read() },
                 Message::UnwatchedSettingsRead,
-            );
+            )
+            .abortable();
+            // In the place of an earlier read still under way, which would
+            // else come after this one with older settings.
+            state.unwatched_read = Some(handle.abort_on_drop());
+            return read;
         }
         Message::WindowScaleChanged(id) => {
             return iced::window::scale_factor(id).map(Message::WindowRescaled);
@@ -31345,6 +31356,29 @@ mod tests {
         assert_eq!(state.unwatched, Some(now.clone()));
         let _ = update(&mut state, Message::UnwatchedSettingsRead(now));
         assert_eq!(reads(), 2, "unchanged settings");
+    }
+
+    /// An activation's reading of the settings no event reports ends one
+    /// still under way: that one could else come after the newer one and be
+    /// kept as the last, and a later activation would miss the change back
+    /// to it.
+    #[cfg(feature = "watch")]
+    #[test]
+    fn a_newer_reading_ends_an_older_one() {
+        let mut state = State {
+            watch_os_theme: true,
+            ..State::default()
+        };
+        let older = update(&mut state, Message::WindowFocusChanged(true));
+        let newer = update(&mut state, Message::WindowFocusChanged(true));
+        let sent = |task| {
+            messages_of(task)
+                .iter()
+                .filter(|message| matches!(message, Message::UnwatchedSettingsRead(_)))
+                .count()
+        };
+        assert_eq!(sent(older), 0, "the older reading");
+        assert_eq!(sent(newer), 1, "the newer reading");
     }
 
     /// The iced theme's `is_dark` (which the window's title bar follows) is
