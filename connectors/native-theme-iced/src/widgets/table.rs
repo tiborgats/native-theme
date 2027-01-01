@@ -2009,6 +2009,9 @@ struct State {
     /// rows or columns, which its release on that one selects alone
     /// ([`leaves_to_release`]).
     deferred: bool,
+    /// The row the rows' ring lay round at the last frame, with its key
+    /// where the rows have keys ([`RowRing::row`]).
+    ringed: Option<(usize, Option<u64>)>,
 }
 
 impl State {
@@ -2387,6 +2390,17 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         Some((row, state.column.min(last)))
     }
 
+    /// The row the rows' ring lies round in `state` ([`RowRing::row`]), with
+    /// its key where the rows have keys.
+    fn ringed(&self, state: &State) -> Option<(usize, Option<u64>)> {
+        let ring = self.look.row_ring.as_ref()?;
+        let keys = self.shared.keys.as_deref();
+        let last = (state.ringed).and_then(|last| pressed_among(last, keys, self.count));
+        let current = self.current(state).map(|(row, _)| row);
+        let row = ring.row(&state.focus, current, last)?;
+        Some((row, key_at(keys, row)))
+    }
+
     /// What the table's [`Current`] is told of its rows.
     fn rows(&self) -> RowSet<'_> {
         RowSet {
@@ -2532,6 +2546,7 @@ where
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
             deferred: false,
+            ringed: None,
         })
     }
 
@@ -3273,7 +3288,9 @@ where
             shell.publish(message);
         }
         if self.look.row_ring.is_some() {
-            let by_press = pressed_cell.or(self.shared.right_cell.get()).is_some();
+            let by_press = doubled
+                || header_cell.is_some()
+                || pressed_cell.or(self.shared.right_cell.get()).is_some();
             RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
         }
         let focus = state.focus;
@@ -3284,6 +3301,7 @@ where
         }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            state.ringed = self.ringed(state);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
             match (self.look.double_click, self.look.reveal_wait) {
@@ -3673,7 +3691,7 @@ where
         if let Some(ring) = &look.row_ring
             && let Some(whole) = view_of(layout)
             && let Some(view) = whole.intersection(viewport)
-            && let Some((row, _)) = self.current(state)
+            && let Some((row, _)) = self.ringed(state)
             && let Some(node) = body(layout).and_then(|rows| rows.children().nth(row))
         {
             let Vector { x, y } = self.shared.scrolled.get();

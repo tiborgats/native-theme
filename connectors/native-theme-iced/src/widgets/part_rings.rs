@@ -117,12 +117,29 @@ impl RowRing {
     /// a key, and no more once a press chose a row, `pressed`.
     pub(crate) fn reached(focus: &mut Focus, event: &Event, pressed: bool, moved: bool) {
         if pressed {
-            focus.by_key = false;
+            focus.keyless();
         } else if moved
             && focus.field
             && matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }))
         {
             focus.by_key = true;
+        }
+    }
+
+    /// The row the ring `focus` shows lies round: `current`, the view's
+    /// current one; while the ring is on its way out `last`, the one it was
+    /// last shown on.
+    pub(crate) fn row(
+        &self,
+        focus: &Focus,
+        current: Option<usize>,
+        last: Option<usize>,
+    ) -> Option<usize> {
+        let (pointer, key) = self.rings;
+        if focus.held(pointer, key).is_some() {
+            current
+        } else {
+            last
         }
     }
 

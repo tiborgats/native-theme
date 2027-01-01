@@ -77,6 +77,17 @@ impl Indicator for UnderlineLook {
     }
 }
 
+/// The one of two indicators a focus shows that followed a key where
+/// `by_key`: `key`; else `pointer`, none where it shows for keyboard focus
+/// only.
+fn for_focus<I: Indicator>(by_key: bool, pointer: Option<I>, key: Option<I>) -> Option<I> {
+    if by_key {
+        key
+    } else {
+        pointer.filter(|own| !own.keyboard_only())
+    }
+}
+
 impl Focus {
     /// Takes in `event`, which a widget that shows the focus by the
     /// indicators of `stays` hands on once the event has changed the focus:
@@ -118,26 +129,27 @@ impl Focus {
         turn.weight.request_frames(now, shell);
     }
 
-    /// The indicator drawn: none where the field lacks the focus or the
-    /// window the OS's; `key` for a focus that followed a key; else
-    /// `pointer`, none where it shows for keyboard focus only; and none once
-    /// its time without a key has passed ([`super::timeout`]). One that
-    /// states how it comes and goes is as far in as the last frame had it,
-    /// and there while it leaves.
+    /// The indicator of the focus as it stands, not one on its way out: none
+    /// where the field lacks the focus or the window the OS's; `key` for a
+    /// focus that followed a key; else `pointer`, none where it shows for
+    /// keyboard focus only; and none once its time without a key has passed
+    /// ([`super::timeout`]).
+    pub(crate) fn held<I: Indicator>(self, pointer: Option<I>, key: Option<I>) -> Option<I> {
+        for_focus(self.by_key, pointer, key)
+            .filter(|own| self.field && self.window && !self.quiet.gone(own.timeout_ms()))
+    }
+
+    /// The indicator drawn: the one [`Self::held`]; one that states how it
+    /// comes and goes is as far in as the last frame had it, and there while
+    /// it leaves.
     pub(super) fn indicated<I: Indicator>(self, pointer: Option<I>, key: Option<I>) -> Option<I> {
-        let of = |by_key: bool| {
-            if by_key {
-                key
-            } else {
-                pointer.filter(|own| !own.keyboard_only())
-            }
-        };
-        let shown = of(self.by_key)
-            .filter(|own| self.field && self.window && !self.quiet.gone(own.timeout_ms()));
+        let shown = self.held(pointer, key);
         let Some(turn) = self.turn.filter(|turn| turn.weight.is_running(turn.now)) else {
             return shown;
         };
-        let own = shown.or_else(|| of(turn.by_key).filter(|own| own.motion().is_some()))?;
+        let own = shown.or_else(|| {
+            for_focus(turn.by_key, pointer, key).filter(|own| own.motion().is_some())
+        })?;
         if own.motion().is_none() {
             return Some(own);
         }

@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use iced_core::layout::Layout;
-use iced_core::time::Instant;
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::focusable;
 use iced_core::{Color, Size, mouse};
 use native_theme::{
     Edges, FocusIndicator, FocusKind, FocusTrigger, ListInteraction, ListRule, PartPatch, Preset,
-    SidebarInteraction, SidebarRule, SliderRule, Stroke, ThemeContext, ThemePatch,
+    SidebarInteraction, SidebarRule, SliderRule, Stroke, ThemeContext, ThemePatch, Timing,
+    Transition,
 };
 
 use super::*;
@@ -41,10 +42,16 @@ fn ring(color: native_theme::Color, offset: f32, sides: Option<f32>) -> FocusInd
     ring
 }
 
+/// A red ring, `offset` out at every side.
+fn red_ring(offset: f32) -> FocusIndicator {
+    ring(native_theme::Color::rgb(1.0, 0.0, 0.0), offset, None)
+}
+
 /// A part's red ring, `offset` out, `sides` at its sides.
 fn red(offset: f32, sides: Option<f32>) -> PartPatch {
-    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
-    PartPatch::new().focus(Some(Arc::new(ring(red, offset, sides))))
+    let mut ring = red_ring(offset);
+    ring.offset_sides = sides;
+    PartPatch::new().focus(Some(Arc::new(ring)))
 }
 
 /// A part that states it shows no focus.
@@ -73,11 +80,23 @@ fn key(named: keyboard::key::Named) -> Event {
 /// The box round every pixel of `color` in the window drawn now.
 fn painted(window: &mut Window<'_>, color: Color) -> Option<Rectangle> {
     let _ = window.redraw_at(Instant::now());
+    drawn(window, color)
+}
+
+/// The box round every pixel of `color` in the window as its last frame
+/// has it.
+fn drawn(window: &mut Window<'_>, color: Color) -> Option<Rectangle> {
     let shot = window.shot(1.0);
+    box_of(|x, y| near(window.pixel(&shot, 1.0, x, y), color, 1.0))
+}
+
+/// The box round every pixel of the window, its column and its row, that
+/// `is` one.
+fn box_of(is: impl Fn(u32, u32) -> bool) -> Option<Rectangle> {
     let mut found: Option<Rectangle> = None;
     for y in 0..SIZE.height as u32 {
         for x in 0..SIZE.width as u32 {
-            if near(window.pixel(&shot, 1.0, x, y), color, 1.0) {
+            if is(x, y) {
                 let pixel = Rectangle {
                     x: x as f32,
                     y: y as f32,
@@ -102,14 +121,19 @@ fn assert_ringed(window: &mut Window<'_>, part: Rectangle, out: [f32; 2], what: 
         bottom: above,
         left: beside,
     });
-    let got = painted(window, RED);
+    assert_box(painted(window, RED), want, what);
+    let other = painted(window, BLUE);
+    assert!(other.is_none(), "{what}: the theme's own too: {other:?}");
+}
+
+/// `got` is `want` to a pixel at each edge.
+#[track_caller]
+fn assert_box(got: Option<Rectangle>, want: Rectangle, what: &str) {
     let close = got.is_some_and(|got| {
         let edges = |r: Rectangle| [r.x, r.y, r.x + r.width, r.y + r.height];
         (edges(got).into_iter().zip(edges(want))).all(|(got, want)| (got - want).abs() <= 1.0)
     });
     assert!(close, "{what}: {got:?}, not {want:?}");
-    let other = painted(window, BLUE);
-    assert!(other.is_none(), "{what}: the theme's own too: {other:?}");
 }
 
 /// The window shows no ring.
@@ -146,6 +170,72 @@ fn inside<'w>(window: &'w Window<'_>) -> Option<Layout<'w>> {
 fn row_at(rows: Option<Layout<'_>>, i: usize) -> Result<Rectangle, String> {
     let row = rows.and_then(|rows| rows.children().nth(i));
     Ok(row.ok_or_else(|| format!("no row {i}"))?.bounds())
+}
+
+/// The box of row `i` of the list or the side bar in `window`.
+fn list_row(window: &Window<'_>, i: usize) -> Result<Rectangle, String> {
+    row_at(inside(window).and_then(content), i)
+}
+
+/// The box of row `i` of the table in `window`, to the view's side past its
+/// last column.
+fn whole_row(window: &Window<'_>, i: usize) -> Result<Rectangle, String> {
+    let view = inside(window)
+        .and_then(|table| table.children().last()?.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let cells = row_at(inside(window).and_then(body), i)?;
+    Ok(Rectangle {
+        x: view.x,
+        width: view.width.max(cells.width),
+        ..cells
+    })
+}
+
+/// Where row `i` of a view lies in its window.
+type RowOf = fn(&Window<'_>, usize) -> Result<Rectangle, String>;
+
+/// A list, a table and a side bar of `r` with three rows each, the second
+/// chosen, by their names.
+fn views(r: &ResolvedTheme) -> Mapped<[(&'static str, El<'static>, RowOf); 3]> {
+    let rows = || ["One", "Two", "Three"].map(|text| ListRow::new(label(text)));
+    let list = List::new(r, rows(), Some(1), |_| ())?;
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let cells = (0..3).map(|_| vec![label("One"), label("Two")]).collect();
+    let table = Table::new(r, columns, cells, Some(1), |_| ())?;
+    let bar = SideBar::new(r, rows(), 1, |_| ())?;
+    Ok([
+        ("list", framed(list, None), list_row),
+        ("table", framed(table, None), whole_row),
+        ("side bar", framed(bar, None), list_row),
+    ])
+}
+
+/// `preset` with `ring` round the current row of a list, a table and a side
+/// bar, whose items have no margin, and none round their frames.
+fn rung(preset: Preset, ring: &FocusIndicator) -> ResolvedTheme {
+    let own = || PartPatch::new().focus(Some(Arc::new(ring.clone())));
+    let patch = ThemePatch::new()
+        .list(ListRule::new().row(own()).container(none()))
+        .sidebar(
+            SidebarRule::new()
+                .item(own().margin(Edges::ZERO))
+                .container(none()),
+        );
+    let mut r = theme(preset, patch);
+    r.list.rows_end_at_last_column = None;
+    r
+}
+
+/// The start of the row at `row`, a first cell's in a table: where a click
+/// falls on it.
+fn start_of(row: Rectangle) -> Rectangle {
+    Rectangle { width: 20.0, ..row }
+}
+
+/// A press of `named`, the pointer nowhere.
+fn press(window: &mut Window<'_>, named: keyboard::key::Named) {
+    let _ = window.event(key(named), mouse::Cursor::Unavailable);
 }
 
 /// A slider's ring lies round the whole slider where `slider.container`
@@ -247,18 +337,6 @@ fn a_tables_current_row_has_its_ring() -> TestResult {
         let rows = (0..3).map(|_| vec![label("One"), label("Two")]).collect();
         let table = Table::new(&r, columns, rows, Some(1), |_| ())?;
         let mut window = Window::new(framed(table, None), SIZE)?;
-        let whole_row = |window: &Window<'_>, i: usize| -> Result<Rectangle, String> {
-            let view = inside(window)
-                .and_then(|table| table.children().last()?.children().next())
-                .ok_or("no view")?
-                .bounds();
-            let cells = row_at(inside(window).and_then(body), i)?;
-            Ok(Rectangle {
-                x: view.x,
-                width: view.width.max(cells.width),
-                ..cells
-            })
-        };
         assert_bare(&mut window, "without the focus");
         tab_in(&mut window);
         let row = whole_row(&window, 1)?;
@@ -315,6 +393,223 @@ fn a_side_bars_current_item_has_its_ring() -> TestResult {
         click(&mut window, first);
         assert_bare(&mut window, &format!("{preset:?}, a click"));
     }
+    Ok(())
+}
+
+/// A click on the row that has the ring takes the ring away, as one on
+/// another row does, the focus staying.
+#[test]
+fn a_click_on_the_ringed_row_takes_its_ring_away() -> TestResult {
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        for (name, element, row_of) in views(&rung(preset, &red_ring(-3.0)))? {
+            let what = format!("{preset:?}, {name}");
+            let mut window = Window::new(element, SIZE)?;
+            tab_in(&mut window);
+            press(&mut window, keyboard::key::Named::ArrowDown);
+            let row = row_of(&window, 2)?;
+            assert_ringed(&mut window, row, [-3.0; 2], &format!("{what}, Down"));
+            click(&mut window, start_of(row));
+            assert!(window.holds_focus(), "{what}: the focus stays");
+            assert_bare(&mut window, &format!("{what}, a click"));
+        }
+    }
+    Ok(())
+}
+
+/// Under Qt's model the second press of a double click takes the ring a key
+/// brought back to its row away too, which chooses no row anew; without the
+/// double click read the ring stays. Every frame is at one time, so that
+/// the presses pair whatever the test takes.
+#[test]
+fn a_double_click_takes_the_ring_away() -> TestResult {
+    let r = rung(Preset::KdeBreeze, &red_ring(-3.0));
+    let rows = ["One", "Two", "Three"].map(|text| ListRow::new(label(text)));
+    let list = List::new(&r, rows, None, |_| ())?;
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let cells = (0..3).map(|_| vec![label("One"), label("Two")]).collect();
+    let table = Table::new(&r, columns, cells, None, |_| ())?;
+    let views: [(&str, El<'_>, RowOf); 2] = [
+        ("list", framed(list, None), list_row),
+        ("table", framed(table, None), whole_row),
+    ];
+    for (name, element, row_of) in views {
+        let start = Instant::now();
+        let mut window = Window::new(element, SIZE)?;
+        let row = row_of(&window, 1)?;
+        click(&mut window, start_of(row));
+        press(&mut window, keyboard::key::Named::ArrowDown);
+        press(&mut window, keyboard::key::Named::ArrowUp);
+        let _ = window.redraw_at(start);
+        assert_box(drawn(&mut window, RED), row.expand(WIDE - 3.0), name);
+        click(&mut window, start_of(row));
+        let _ = window.redraw_at(start);
+        let left = drawn(&mut window, RED);
+        assert!(left.is_none(), "{name}, the second press: {left:?}");
+    }
+    Ok(())
+}
+
+/// A press on a title of a table that selects nothing, which makes the
+/// first row's cell current, takes the ring away as one on that cell does;
+/// without the title's press read the ring stays round the first row.
+#[test]
+fn a_press_on_a_title_takes_the_ring_away() -> TestResult {
+    let r = rung(Preset::KdeBreeze, &red_ring(-3.0));
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let cells = (0..3).map(|_| vec![label("One"), label("Two")]).collect();
+    let table = Table::new(&r, columns, cells, None, |_| ())?.no_selection();
+    let mut window = Window::new(framed(table, None), SIZE)?;
+    tab_in(&mut window);
+    let first = whole_row(&window, 0)?;
+    assert_ringed(&mut window, first, [-3.0; 2], "Tab");
+    let title = row_at(inside(&window), 0)?;
+    click(&mut window, title);
+    assert!(window.holds_focus(), "the focus stays");
+    assert_bare(&mut window, "a press on a title");
+    Ok(())
+}
+
+/// A ring that goes after its time without a key, shown for a click's focus
+/// too, stays round the row clicked, as that had no key; with the time of
+/// the key before the click kept it would go with that.
+#[test]
+fn a_clicked_rows_ring_has_no_key_to_go_by() -> TestResult {
+    let mut always = red_ring(-3.0);
+    always.trigger = Some(FocusTrigger::Always);
+    always.timeout_ms = Some(3000);
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        for (name, element, row_of) in views(&rung(preset, &always))? {
+            let what = format!("{preset:?}, {name}");
+            let mut window = Window::new(element, SIZE)?;
+            tab_in(&mut window);
+            press(&mut window, keyboard::key::Named::ArrowDown);
+            let first = row_of(&window, 0)?;
+            click(&mut window, start_of(first));
+            let _ = window.redraw_at(Instant::now() + Duration::from_secs(60));
+            assert_box(drawn(&mut window, RED), first.expand(WIDE - 3.0), &what);
+        }
+    }
+    Ok(())
+}
+
+/// A ring on its way out stays round the row it was last shown on until it
+/// is gone: after a click on another row, and where the focus leaves the
+/// view, whose current row may then be the chosen one again (WinUI's
+/// list). Without the row kept it lies round the row now current.
+#[test]
+fn a_ring_on_its_way_out_stays_on_its_row() -> TestResult {
+    let mut fading = red_ring(-3.0);
+    fading.transition = Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        let r = rung(preset, &fading);
+        for clicked in [true, false] {
+            for (name, element, row_of) in views(&r)? {
+                let what = format!("{preset:?}, {name}, clicked {clicked}");
+                let start = Instant::now();
+                let at = |ms| start + Duration::from_millis(ms);
+                let mut window = Window::new(element, SIZE)?;
+                let _ = window.redraw_at(at(0));
+                tab_in(&mut window);
+                press(&mut window, keyboard::key::Named::ArrowDown);
+                for ms in [0, 300] {
+                    let _ = window.redraw_at(at(ms));
+                }
+                let round = row_of(&window, 2)?.expand(WIDE - 3.0);
+                assert_box(drawn(&mut window, RED), round, &format!("{what}, Down"));
+
+                if clicked {
+                    let first = row_of(&window, 0)?;
+                    click(&mut window, start_of(first));
+                } else {
+                    window.operate_chained(focusable::unfocus());
+                }
+                // The first frame of its way out, still whole.
+                let _ = window.redraw_at(at(400));
+                assert_box(drawn(&mut window, RED), round, &format!("{what}, leaving"));
+                let _ = window.redraw_at(at(700));
+                let left = drawn(&mut window, RED);
+                assert!(left.is_none(), "{what}, gone: {left:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The box round what the focus ring of `preset`, unpatched, changes in the
+/// view `view` makes, the focus given by Tab, and the box of its chosen row:
+/// two windows compared, one of the preset and one of it with no ring on any
+/// part of a list or a side bar.
+fn real_ring(
+    preset: Preset,
+    view: impl Fn(&ResolvedTheme) -> Mapped<El<'static>>,
+) -> Result<(Option<Rectangle>, Rectangle), Box<dyn std::error::Error>> {
+    let start = Instant::now();
+    let shown =
+        |patch: ThemePatch| -> Result<(Window<'static>, Vec<u8>), Box<dyn std::error::Error>> {
+            let r = native_theme::Theme::preset(preset)
+                .with_patch(patch)
+                .resolve(&ThemeContext::light());
+            let mut window = Window::new(view(&r)?, SIZE)?;
+            let _ = window.redraw_at(start);
+            tab_in(&mut window);
+            // The second once every change of look has ended, before a ring goes
+            // without a key.
+            for ms in [0, 1000] {
+                let _ = window.redraw_at(start + Duration::from_millis(ms));
+            }
+            let shot = window.shot(1.0);
+            Ok((window, shot))
+        };
+    let bare = ThemePatch::new()
+        .list(ListRule::new().row(none()).container(none()))
+        .sidebar(SidebarRule::new().item(none()).container(none()));
+    let ((window, with), (_, without)) = (shown(ThemePatch::new())?, shown(bare)?);
+    let differs = |x: u32, y: u32| {
+        let pixels = window
+            .pixel(&with, 1.0, x, y)
+            .zip(window.pixel(&without, 1.0, x, y));
+        pixels.is_some_and(|(with, without)| {
+            (with.into_iter().zip(without)).any(|(with, without)| with.abs_diff(without) > 8)
+        })
+    };
+    Ok((box_of(differs), list_row(&window, 1)?))
+}
+
+/// A list of three rows, the second chosen.
+fn real_list(r: &ResolvedTheme) -> Mapped<El<'static>> {
+    let rows = ["One", "Two", "Three"].map(|text| ListRow::new(label(text)));
+    Ok(framed(List::new(r, rows, Some(1), |_| ())?, None))
+}
+
+/// A side bar of three rows, the second chosen.
+fn real_side_bar(r: &ResolvedTheme) -> Mapped<El<'static>> {
+    let rows = ["One", "Two", "Three"].map(|text| ListRow::new(label(text)));
+    Ok(framed(SideBar::new(r, rows, 1, |_| ())?, None))
+}
+
+/// windows-11's own ring in a list, no value patched, lies round the current
+/// row, its outer edge 1 inside it (`list.row`, -3 and 2 wide). Without the
+/// row's own read it is none or goes round the frame.
+#[test]
+fn windows_s_own_ring_lies_round_the_lists_row() -> TestResult {
+    let (ring, row) = real_ring(Preset::Windows11, real_list)?;
+    assert_box(ring, row.expand(-1.0), "the list");
+    Ok(())
+}
+
+/// adwaita's own rings, no value patched, lie round the current row of a
+/// list and the current item of a side bar, whose outer edge is theirs
+/// (`list.row` and `sidebar.item`, -2 and 2 wide), and not round the frame.
+#[test]
+fn adwaitas_own_rings_lie_round_the_rows() -> TestResult {
+    let (ring, row) = real_ring(Preset::Adwaita, real_list)?;
+    assert_box(ring, row, "the list");
+    let (ring, item) = real_ring(Preset::Adwaita, real_side_bar)?;
+    assert_box(ring, item, "the side bar");
     Ok(())
 }
 
