@@ -2659,8 +2659,9 @@ const SPINNER_FADE: Transition = Transition {
 
 /// A segment's change of fill and line: 100 ms, ease-out cubic.
 // `segmented_control.segment` transition: kde-more.md K34: `shortDuration`, Easing.OutCubic (the
-// two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2); ease-out cubic is exactly
-// the Bézier curve (1/3, 1, 2/3, 1)
+// two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2), and no delay, 0: the row's two
+// `Behavior`s hold the duration and the easing; ease-out cubic is exactly the Bézier curve
+// (1/3, 1, 2/3, 1)
 const SEGMENT_TRANSITION: Transition = Transition {
     duration_ms: 100,
     delay_ms: 0,
@@ -2798,7 +2799,8 @@ const MENU_SHADOW: [ShadowLayer; 2] = [
 
 /// The shadow KWin draws round an active decorated window.
 // `window.frame` shadows: kde-more.md K6: `ShadowLarge`, y 12, blur 48, black 0.8 and y 6, blur
-// 24, black 0.2, spread -3 (`Shadow_Overlap` 3) (breezedecoration.cpp `s_shadowParams`,
+// 24, black 0.2, spread -3 (`Shadow_Overlap` 3), and x 0, the offsets of its table a y alone
+// (kde-more.md "A window's shadow comes from the decoration") (breezedecoration.cpp `s_shadowParams`,
 // `createShadowObject`, `updateShadow`; kdecoration/breeze.h `Shadow_Overlap`;
 // breezesettingsdata.kcfg at breeze v6.8.4)
 const WINDOW_SHADOW: [ShadowLayer; 2] = [
@@ -2808,7 +2810,7 @@ const WINDOW_SHADOW: [ShadowLayer; 2] = [
 
 /// The same round an inactive window: both alphas halved.
 // `window.frame` shadows, inactive window: kde-more.md K6: `updateShadow`'s strength 0.5, so 0.1
-// and 0.4 (breezedecoration.cpp at breeze v6.8.4)
+// and 0.4, the layers' places as the active window's, x 0 (breezedecoration.cpp at breeze v6.8.4)
 const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
     black_layer(0.0, 6.0, 24.0, -3.0, 0.1),
     black_layer(0.0, 12.0, 48.0, -3.0, 0.4),
@@ -3224,8 +3226,8 @@ type EdgeReading = (f32, RowEdge, f32, u32, u32);
 // an_S.txt`, the colours from `an_B.txt`), the rows after 1.4's; the even rows the plain fill; from
 // 1.85 on every cover the plain fill; at 0.5 every cut edge a tie, the bottom one's tint stated;
 // at 1.15, 1.65, 1.7, 1.9, 2.05, 2.15, 2.3, 2.55 and 2.9 a cover of 1/2 goes to either row at an
-// edge, so neither is stated there. The palettes' Base and AlternateBase, #ffffff and #f7f7f7,
-// #141618 and #1d1f22
+// edge, so neither is stated there. The colours at the scales Q32 did not read: kde-more.md K1287,
+// K1288 and K1289. The palettes' Base and AlternateBase, #ffffff and #f7f7f7, #141618 and #1d1f22
 const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 245]); 2] = [
     (
         [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
@@ -4729,8 +4731,9 @@ const MENU_BAR_ITEM_GAP: f32 = 0.0;
 
 /// Where a title's menu opens against its title.
 // `menu_bar.menu_offset`: kde-more.md K810 (measured, probe Q37, the menu opened by a click on
-// its title, offscreen, light and dark, 1, 1.25 and 2): its left edge on the title's left edge,
-// its top on the title's bottom; right to left its right edge on the title's right edge
+// its title, offscreen, light and dark, 1, 1.25 and 2): its left edge on the title's left edge
+// and its top on the title's bottom, 0 each way; right to left its right edge on the title's right
+// edge
 const MENU_BAR_MENU_OFFSET: [f32; 2] = [0.0, 0.0];
 
 /// A popover's padding left and right.
@@ -5174,8 +5177,8 @@ const SEGMENT_CORNER_RADIUS: f32 = 6.0;
 const SEGMENT_BORDER_WIDTH: f32 = 1.0;
 
 /// The width of the line between two segments: none is drawn.
-// `segmented_control.separator_width`: kde-more.md K19: no separator, the segments' own lines meet
-// (SegmentedButton.qml at kirigami-addons v1.16.2)
+// `segmented_control.separator_width`: kde-more.md K19: neighbours overlap by one pixel and share
+// one line, so the width between them is 0 (SegmentedButton.qml at kirigami-addons v1.16.2)
 const SEGMENT_SEPARATOR_WIDTH: f32 = 0.0;
 
 /// The radius of a card's corners.
@@ -5560,12 +5563,13 @@ const FONT_DPI: f32 = 96.0;
 /// alpha of the selection colour over a checked indicator's fill
 /// (breezehelper.cpp:40), of the selection colour over a hovered item-view row
 /// (breezestyle.cpp:4871-4875 at breeze f0b1d75) and of the selection colour in
-/// the keyboard focus band (breezestyle.cpp:6776-6779); docs/platform-facts.md
-/// §2.5, §2.15.
+/// the keyboard focus band (breezestyle.cpp:6776-6779); kde-more.md K139, K143,
+/// K165; docs/platform-facts.md §2.5, §2.15.
 const BLEND_VALUE: f32 = 0.3;
 
 /// `kdeglobals` `[KDE] frameContrast` where it is unset, KColorScheme's own
-/// default (kcolorscheme.cpp:529-538 at 27066d47; docs/platform-facts.md §2.11).
+/// default (kcolorscheme.cpp:529-538 at 27066d47; kde.md D1;
+/// docs/platform-facts.md §2.11).
 const FRAME_CONTRAST_DEFAULT: f64 = 0.2;
 
 /// `kdeglobals` `[KDE] contrast` where it is unset or not an integer,
@@ -5611,8 +5615,8 @@ const BREEZE_DISABLED_EFFECTS: KdeStateEffects = KdeStateEffects {
 /// K43, K44).
 const ARROW_SHADE: f64 = 0.15;
 
-/// The alpha of the window text in a groove: its 0.2 times the groove's 0.7
-/// (breezehelper.cpp:1094, :1216; breezestyle.cpp:6302, :8069 at breeze
+/// The alpha of the window text in a groove: its 0.2 times the groove's 0.7,
+/// 0.14 (breezehelper.cpp:1094, :1216; breezestyle.cpp:6302, :8069 at breeze
 /// v6.8.2; kde.md D17, B1).
 const GROOVE_ALPHA: f32 = 0.14;
 
@@ -5668,8 +5672,8 @@ const DEFAULT_BUTTON_FRAME_MIX: f64 = 0.5;
 const HEADER_SECTION_MIX: f64 = 0.2;
 
 /// The alpha of `Highlight` in a hovered item-view row's 1 px outline
-/// (breezestyle.cpp:4880-4884 at breeze f0b1d75; docs/platform-facts.md
-/// §2.15).
+/// (breezestyle.cpp:4880-4884 at breeze f0b1d75; kde-more.md K143;
+/// docs/platform-facts.md §2.15).
 const LIST_HOVER_OUTLINE_ALPHA: f32 = 0.8;
 
 /// The factor of `QColor::lighter` that fills a hovered, selected item-view
@@ -5688,7 +5692,7 @@ const SCROLLBAR_HANDLE_ALPHA: f32 = 0.5;
 /// filled at half of that over the window, `overlayColors(Window, alphaColor(fg,
 /// 0.5))` (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at breeze
 /// f0b1d75, with animations on, their default (breeze.kcfg:45-47);
-/// docs/platform-facts.md §2.8.
+/// kde-more.md K172; docs/platform-facts.md §2.8.
 const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 
 /// The alpha of the window text over the window in a Breeze scroll-bar handle
@@ -5696,7 +5700,7 @@ const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 /// `WindowText` at 0.5 (breezehelper.cpp:279), times the factor 1 on the bar
 /// in place of 0.7 (breezestyle.cpp:6401-6403), filled at half of that over
 /// the window (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at
-/// breeze f0b1d75; docs/platform-facts.md §2.8.
+/// breeze f0b1d75; kde-more.md K172; docs/platform-facts.md §2.8.
 const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 
 /// The alpha of the idle colour of a Breeze scroll-bar handle, WindowText at
@@ -5768,7 +5772,8 @@ const MENU_HOVER_OUTLINE_MIX: f64 = 0.15;
 /// The opacity Breeze draws a menu item's shortcut at, in the item label's
 /// colour role and font: `WindowText`, `HighlightedText` on a pressed item,
 /// the Disabled group's on a disabled one (`drawMenuItemControl`,
-/// breezestyle.cpp:6153-6166 at breeze f0b1d75; platform-facts.md (§2.6)).
+/// breezestyle.cpp:6153-6166 at breeze f0b1d75; kde-more.md K124;
+/// platform-facts.md (§2.6)).
 /// Breeze's shortcut measures 178/255 where [`translucent`] stores 179
 /// (`docs/evidence/breeze-offscreen/2026-12-01/`).
 const MENU_SHORTCUT_ALPHA: f32 = 0.7;
