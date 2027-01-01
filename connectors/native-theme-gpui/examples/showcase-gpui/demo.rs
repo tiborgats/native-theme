@@ -155,6 +155,7 @@ use crate::{
 };
 
 pub(crate) mod data_kit;
+pub(crate) mod dock_kit;
 pub(crate) mod inputs_kit;
 pub(crate) mod layout_kit;
 

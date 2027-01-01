@@ -16,6 +16,7 @@ pub mod charts;
 pub mod chrome;
 pub mod data;
 pub mod data_kit;
+pub mod dock_kit;
 pub mod feedback;
 pub mod icons;
 pub mod inputs;

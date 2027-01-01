@@ -14690,6 +14690,102 @@ fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
     );
 }
 
+/// A middle click on a tab of the Layout page's DockArea closes its panel,
+/// and the button above the area opens it again; the centre's first panel,
+/// which cannot be closed, stays. The third tab is the centre's alone: no
+/// other tab bar of the area has three.
+#[gpui::test]
+fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{CENTRE_PANELS, DOCK_RESTORE};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let centre =
+        |cx: &mut VisualTestContext| read(cx, &showcase, |this, cx| this.dock_kit.centre_names(cx));
+    assert_eq!(centre(&mut cx), CENTRE_PANELS, "at the start");
+    let third = bounds_of(&mut cx, "dock-tab-2").center();
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(third, MouseButton::Middle, none);
+    cx.simulate_mouse_up(third, MouseButton::Middle, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let [first, second, closed, left @ ..] = CENTRE_PANELS;
+    let mut open_still = vec![first, second];
+    open_still.extend(left);
+    assert_eq!(
+        centre(&mut cx),
+        open_still,
+        "{closed} is not the one panel closed"
+    );
+    click(&mut cx, DOCK_RESTORE);
+    assert_eq!(centre(&mut cx), CENTRE_PANELS, "after {DOCK_RESTORE}");
+}
+
+/// The two switches above the Layout page's DockArea reach the area: one
+/// takes its bottom dock from beneath the side docks, the other takes the
+/// close buttons off its tabs. A switch that only kept its own state would
+/// leave both as they were.
+#[gpui::test]
+fn the_dock_areas_switches_reach_the_area(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let spans = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| this.dock_kit.area_spans_sides(cx))
+    };
+    assert!(spans(&mut cx), "the bottom dock at the start");
+    click(&mut cx, "layout-dock-bottom-spans");
+    assert!(!spans(&mut cx), "the bottom dock after its switch");
+
+    assert!(
+        cx.debug_bounds("dock-tab-close-button").is_some(),
+        "no tab shows a close button at the start"
+    );
+    click(&mut cx, "layout-dock-close-buttons");
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds("dock-tab-close-button").is_none(),
+        "a tab shows a close button after its switch"
+    );
+}
+
+/// The variant chosen above the Layout page's DockArea is the one its tab
+/// bars are drawn in, and the one its info names: an Underline tab is taller
+/// than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// `DockSkin::set_tab_variant` the bar keeps the height of the first.
+#[gpui::test]
+fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{DOCK, VARIANTS};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let mut seen = Vec::new();
+    for wanted in ["Tab", "Underline"] {
+        let ix = VARIANTS.iter().position(|(label, _)| *label == wanted);
+        assert!(ix.is_some(), "no variant {wanted}");
+        let Some(ix) = ix else { return };
+        cx.update(|_, cx| {
+            showcase.update(cx, |this, cx| {
+                this.dock_kit.set_variant(ix, cx);
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        let info = settle_on(&mut cx, &showcase, DOCK);
+        assert_eq!(
+            info.and_then(|info| info.variant),
+            Some(format!("{wanted} tabs")),
+            "the DockArea's info"
+        );
+        seen.push(bounds_of(&mut cx, "dock-tab-2").size.height);
+    }
+    assert!(
+        seen.first() < seen.last(),
+        "the tabs are as tall in both variants: {seen:?}"
+    );
+}
+
 /// The Layout page shows a `GridLayout` that reports itself, its cards laid
 /// out as GRID_LAYOUT_ITEMS places them: the first two side by side a gap
 /// apart, the theme's spacing_tokens().md, and the third below both, as wide

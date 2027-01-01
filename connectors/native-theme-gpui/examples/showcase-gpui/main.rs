@@ -42,7 +42,8 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info; `info/` what each widget reports; `inspector.rs` the
+//! its info, `demo/` one module per group of samples that keeps a state of
+//! its own; `info/` what each widget reports; `inspector.rs` the
 //! inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform

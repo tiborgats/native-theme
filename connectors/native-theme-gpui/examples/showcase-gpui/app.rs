@@ -654,6 +654,8 @@ pub(crate) struct Showcase {
     pub(crate) folder_tab: usize,
     /// The Layout page's TabBar whose tabs the user puts in another order.
     pub(crate) layout_kit: demo::layout_kit::LayoutKit,
+    /// The Layout page's DockArea and the settings its controls change.
+    pub(crate) dock_kit: demo::dock_kit::DockKit,
     /// The Layout page's GridLayout: GRID_LAYOUT_ITEMS's areas, which a drag or a
     /// resize changes.
     pub(crate) grid_layout_state: Entity<GridLayoutState>,
@@ -2152,6 +2154,7 @@ impl Showcase {
         });
 
         let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+        let dock_kit = demo::dock_kit::DockKit::new(window, cx);
 
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
         let grid_layout_state = cx.new(|cx| {
@@ -2348,6 +2351,7 @@ impl Showcase {
             step: 1,
             folder_tab: 0,
             layout_kit: demo::layout_kit::LayoutKit::new(),
+            dock_kit,
             grid_layout_state,
             settings_state,
             editor_state,
