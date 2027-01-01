@@ -1055,12 +1055,13 @@ let controls: Column<'_, Message> = column![
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function. Where the theme states
   `button.interaction` `QAbstractButton` (kde-breeze, K177) it takes the
-  keyboard focus by Tab (a tool button only where
-  `toolbar.button_focus` lets it) and by a press, Space holds it pressed
+  keyboard focus by Tab and by a press, Space holds it pressed
   and clicks at the key's release, Escape or the focus leaving cancels, as
   Qt's buttons, and Enter presses it once per key press; elsewhere it
   answers as iced's `button`, a left press and its release over it, no
-  key, and no focus: Tab passes it. It draws the theme's
+  key, and no focus: Tab passes it. Where the theme states
+  `toolbar.button_focus` a tool button takes the focus by nothing, by Tab
+  alone or by Tab and a press, as stated. It draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or

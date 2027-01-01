@@ -312,6 +312,11 @@ pub(crate) struct ButtonLook {
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// Whether the button is a Tab stop and takes the focus at a press.
     pub(crate) takes_focus: bool,
+    /// What gives a toolbar's button the focus, where the theme states it
+    /// (`toolbar.button_focus`): it then is a Tab stop under a theme that
+    /// states no `button.interaction` too, and under `Tab` a press leaves
+    /// the focus where it is. `None` on every other button.
+    tool_focus: Option<ButtonFocus>,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
     /// press, as KDE's expander header toggles (kde-more.md K928).
@@ -352,6 +357,7 @@ impl ButtonLook {
             icon_size: None,
             rings: (None, None),
             takes_focus: false,
+            tool_focus: None,
             space_at_release: false,
             acts_at_press: false,
             underline: None,
@@ -554,8 +560,7 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 /// (`StyleQuery::asking`), the icon's colour and opacity where stated; the
 /// icon's size at rest where stated; the focus ring of the body at
 /// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
-/// takes the focus, which a toolbar's button does not where
-/// `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
+/// takes the focus, a toolbar's button as `toolbar.button_focus` states.
 ///
 /// # Errors
 ///
@@ -617,6 +622,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             part_opacity(r, off, state, body, homes.body)
         }
     };
+    let tool_focus = (r.toolbar.button_focus).filter(|_| kind == ButtonKind::Toolbar);
     Ok(ButtonLook {
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
         icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
@@ -630,8 +636,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
-        takes_focus: !(kind == ButtonKind::Toolbar
-            && r.toolbar.button_focus == Some(ButtonFocus::Never)),
+        takes_focus: tool_focus != Some(ButtonFocus::Never),
+        tool_focus,
         space_at_release: true,
         acts_at_press: false,
         underline: None,
@@ -873,8 +879,10 @@ where
 /// `QAbstractButton` does; Escape, or the focus leaving, while it is held
 /// lets it go unclicked. Enter presses it once for each press of the key.
 /// A button without a
-/// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
-/// stop where `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
+/// message is disabled: no Tab stop, no focus. A toolbar's button takes the
+/// focus as `toolbar.button_focus` states it: not at all (`Never`), by the
+/// Tab key alone, a press leaving the focus where iced leaves it (`Tab`),
+/// or by both (`TabAndClick`).
 ///
 /// Its icon, before the label `button.icon_text_gap` from it, is drawn in
 /// the state's colour and opacity ([`Icon`]), as large as `button.icon`
@@ -1013,6 +1021,7 @@ where
         let mut form = Form::of(r, drawn, label.is_some())?;
         if let Some(tool) = &tool {
             form.look.takes_focus = tool.look.takes_focus;
+            form.look.tool_focus = tool.look.tool_focus;
         }
         let Form {
             style,
@@ -1343,6 +1352,7 @@ where
     #[must_use]
     pub(super) fn tab_stop(mut self) -> Self {
         self.look.takes_focus = true;
+        self.look.tool_focus = None;
         self
     }
 
@@ -1550,10 +1560,11 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
     /// kind that does, and where the theme states `button.interaction`
-    /// `QAbstractButton`; iced 0.14's own `button` takes none (iced_widget
-    /// 0.14.2 `src/button.rs`, `operate`, reports no focusable).
+    /// `QAbstractButton` or, for a toolbar's button, `toolbar.button_focus`;
+    /// iced 0.14's own `button` takes none (iced_widget 0.14.2
+    /// `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus && self.look.qt
+        self.enabled && self.look.takes_focus && (self.look.qt || self.look.tool_focus.is_some())
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1757,7 +1768,8 @@ where
             state.focus.unfocus();
         }
         // Where the theme states no `button.interaction`, iced's own
-        // `button`'s: the left button alone, no key, no focus at a press.
+        // `button`'s: the left button alone, no key, no focus at a press
+        // but where `toolbar.button_focus` gives a toolbar's button one.
         let qt = self.look.qt;
         if !shell.is_event_captured() {
             match event {
@@ -1774,7 +1786,10 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if qt && focusable && !self.look.acts_at_press {
+                        if focusable
+                            && !self.look.acts_at_press
+                            && self.look.tool_focus != Some(ButtonFocus::Tab)
+                        {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
