@@ -72,8 +72,8 @@
 //! ([`FOCUS_RING_ALPHA_HIGH`]); the disabled opacity 0.4, which every
 //! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]), and the
 //! disabled colours of a link and a checked toolbar button, which carry it,
-//! a flat button's and a toggle's stating as much more as keeps them at 0.3
-//! with it ([`strongly_disabled`]); the border
+//! a flat button's and a toggle's staying at 0.3
+//! ([`strongly_disabled`]); the border
 //! opacity 0.5 (`layout.border_opacity`, [`BORDER_OPACITY_HIGH`]); and the
 //! notebook's line under its tabs and a hovered tab's line at 0.5 of the
 //! window text ([`TAB_LINE_ALPHA_HIGH`]); and the default border colour, the
@@ -2436,10 +2436,10 @@ fn button_label(typography: &Typography, color: Color) -> TextStyle {
 }
 
 /// `text` of a part libadwaita draws at [`STRONG_DISABLED_OPACITY`] when
-/// disabled, in a widget the connector fades once to the widget's own
-/// `disabled_opacity`: the two together give that opacity.
-fn strongly_disabled(text: Color, roles: &ColorRoles) -> Color {
-    layer_of(text, STRONG_DISABLED_OPACITY / roles.disabled_opacity)
+/// disabled: the colour it is drawn in, which a widget's `disabled_opacity`
+/// does not fade again.
+fn strongly_disabled(text: Color) -> Color {
+    layer_of(text, STRONG_DISABLED_OPACITY)
 }
 
 /// The push button: `$button_color` with no outline (`button.border.line_width`
@@ -2622,7 +2622,7 @@ fn button(
     // platform-facts.md (§2.3), "no :checked rule sets a label colour"; each stated for its state
     // (spec §2, `from_state`).
     // A flat button that is disabled and not checked is at 0.3 of its opacity (gnome.md 3.23).
-    let flat_disabled = strongly_disabled(c.window_foreground, roles);
+    let flat_disabled = strongly_disabled(c.window_foreground);
     let label = RuleBuilder::new(button_label(typography, c.window_foreground))
         .rules(
             [
@@ -3277,8 +3277,8 @@ fn input(
 
 /// The link: a transparent background, at rest and under the pointer; the
 /// link colour (0.7.2: `link.font.color` and `visited_text_color` are
-/// `defaults.link_color` where unstated), hovered and pressed its own,
-/// disabled the window's text, faint; underlined.
+/// `defaults.link_color` where unstated), hovered its own, pressed as at
+/// rest, disabled the window's text, faint; underlined.
 fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(LINK_BACKGROUND)])
@@ -3287,9 +3287,9 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
             [fill(LINK_BACKGROUND)],
         )
         .build();
-    // `link.hover_text_color`: the constant's citation; `link.active_text_color`: no row names a
-    // pressed colour, and a pressed control keeps the pointer's state too (gnome-rows.md GN-84.9,
-    // measured: the flags ACTIVE and PRELIGHT). `link.disabled_text_color`: measured/gnome.md R6:
+    // `link.hover_text_color`: the constant's citation; `link.active_text_color`: gnome.md 1.3:
+    // `:active` is the rest colour (_links.scss:15-17 at libadwaita 1.10.0), after the HOVER rule,
+    // whose state a pressed link has too. `link.disabled_text_color`: measured/gnome.md R6:
     // a disabled link button's text is rgba(0,0,6,0.4) / rgba(255,255,255,0.5), the window's text
     // at the disabled opacity, under an opacity of 0.3; the model states a link no opacity, so its
     // colour is the two together. Each stated for its state (spec §2, `from_state`).
@@ -3299,12 +3299,13 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
             color: None,
             thickness: None,
         })])
-        .rules(
-            [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            ],
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.link_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [TextProp::Color(roles.link)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -3811,7 +3812,7 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     // Disabled, the button at 0.3 of its opacity, checked at the disabled opacity (gnome.md 3.23;
     // measured/gnome.md 4d, `toolbar__btn_disabled`, `toolbar__checked_disabled`). The model states
     // a tool bar no opacity of its own, so its colours are the faded ones.
-    let disabled = layer_of(c.window_foreground, STRONG_DISABLED_OPACITY);
+    let disabled = strongly_disabled(c.window_foreground);
     let checked_disabled = layer_of(c.window_foreground, roles.disabled_opacity);
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(ICON_TOOLBAR)])
@@ -3827,7 +3828,9 @@ fn toolbar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Too
     // Hovered and pressed, the label as at rest: a raised button's :hover and :active
     // (_buttons.scss:35-42 at libadwaita 1.10.0) and a flat one's (:250-257; a toolbar flattens
     // its arrow, image and image-text buttons, _toolbars.scss:1-8) set only the background.
-    let button_label = label(&typography.body, None);
+    // `toolbar.button_label` weight: gnome.md 3.1; the sheet's `toolbar__rest` (measured): the
+    // text button is in Adwaita Sans Bold 11.
+    let button_label = button_label(typography, c.window_foreground);
     let (selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
     let mut toolbar = ToolbarWidget::new(
@@ -4345,16 +4348,12 @@ fn segmented_control(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [TextProp::Color(strongly_disabled(
-                c.window_foreground,
-                roles,
-            ))],
+            [TextProp::Color(strongly_disabled(c.window_foreground))],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::SELECTED),
             [TextProp::Color(strongly_disabled(
                 c.segment_selected_foreground,
-                roles,
             ))],
         )
         .build();
