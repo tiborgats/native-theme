@@ -27,6 +27,9 @@ struct Number {
     top: f64,
     step: f64,
     large: Option<f64>,
+    decimals: usize,
+    /// Its decimal and its group separator.
+    separators: (char, char),
     id: egui::Id,
     field: egui::Rect,
     time: f64,
@@ -43,6 +46,8 @@ impl Number {
             top: 100.0,
             step: 1.0,
             large: None,
+            decimals: 0,
+            separators: ('.', ','),
             id: egui::Id::NULL,
             field: egui::Rect::NOTHING,
             time: 10.0,
@@ -65,6 +70,7 @@ impl Number {
             ..at(self.time)
         };
         let (range, step, large) = (self.low..=self.top, self.step, self.large);
+        let (decimals, (point, group)) = (self.decimals, self.separators);
         let (value, optional) = (&mut self.value, &mut self.optional);
         let (out, response) = response(&self.ctx, input, |ui| {
             let range = range.clone();
@@ -72,7 +78,8 @@ impl Number {
                 Some(value) => SpinBox::optional(value, range),
                 None => SpinBox::new(value, range),
             };
-            let spin = spin.step(step).width(140.0);
+            let spin = spin.step(step).width(140.0).decimals(decimals);
+            let spin = spin.decimal_separator(point).group_separator(group);
             ui.add(match large {
                 Some(large) => spin.large_step(large),
                 None => spin,
@@ -362,6 +369,40 @@ fn a_press_on_a_win_ui_arrow_keeps_the_focus() -> TestResult {
             number.pass(vec![button(pos, true)]);
             number.pass_after(0.05, vec![button(pos, false)]);
             assert_eq!(number.selected(), 0, "nothing selected after a step");
+        }
+    }
+    Ok(())
+}
+
+/// E148: the secondary and the middle button on a WinUI arrow step nothing, and neither takes the
+/// focus from the field that has it nor gives it to one that has not. Were they left to egui, the
+/// field would have it no more after the release.
+#[test]
+fn the_other_buttons_on_a_win_ui_arrow_leave_the_focus() -> TestResult {
+    use egui::PointerButton::{Middle, Secondary};
+    for other in [Secondary, Middle] {
+        for focused in [true, false] {
+            let case = format!("{other:?}, focused {focused}");
+            let mut number = Number::of(&patched_theme(Preset::Windows11, WINUI));
+            if focused {
+                number.focus();
+            }
+            let pos = number.up()?;
+            number.pass(vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                number.pass_after(
+                    0.05,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: other,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                number.pass_after(0.05, Vec::new());
+                assert_eq!(number.focused(), focused, "{case}: pressed {pressed}");
+            }
+            assert_eq!(number.value, 50.0, "{case}");
         }
     }
     Ok(())

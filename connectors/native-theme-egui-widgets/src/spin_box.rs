@@ -67,16 +67,18 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// passes on and leaves the focus, a step leaves nothing selected and the caret before the
 /// number, and the steps of a held arrow or a held Up or Down grow from 1 to 10 (GN-84.11,
 /// GN-84.12). Typed text there is read by a step, which steps from it, by Enter, which leaves the
-/// focus, the caret then before the number, and as the focus leaves: the number the text begins
-/// with, blanks before it skipped, or 0 where it begins with none, put into the range (GN-89.30);
-/// a group separator between two digits of its whole part is read over where the range reaches
-/// 1000 from zero. Tab into the field selects all of it. `NsTextField` leaves the focus at Escape
+/// focus, and as the focus leaves: the number the text begins with, blanks before it skipped, or
+/// 0 where it begins with none, put into the range (GN-89.30). Its decimal separator is the
+/// application's or a point, an exponent counts, and a group separator ends it: "1,234" is 1
+/// (GN-93.7). The value is the number read, the text that number with [`Self::decimals`]; where
+/// that is another text than the typed one, Enter leaves the caret before it. Tab into the field
+/// selects all of it. `NsTextField` leaves the focus at Escape
 /// (F2I-1.7) and has no key of its own for a number field, none being measured. Where it states
 /// `WinUiTextBox` (windows.md E62 to E66), Page Up and Page Down go a [`Self::large_step`],
 /// no modifier changes a key, a step leaves the caret at the text's end, each event of the wheel
 /// is a step, with the focus alone and whatever `input.wheel_steps` says, a held arrow rests
-/// while the pointer is off it, and a press on an arrow leaves the focus where it is. Typed text
-/// there is read by a step, by Enter's release and as the focus leaves, a number past the range as
+/// while the pointer is off it, and a press on an arrow leaves the focus where it is (E148). Typed
+/// text there is read by a step, by Enter's release and as the focus leaves, a number past the range as
 /// the range's end, and one that is none as the value; Escape's release brings
 /// the value's text back, the field takes both keys, and the whole text is selected as the focus
 /// comes. Where it states none, and under `NsTextField`, Up and Down alone step it, with no
@@ -171,10 +173,10 @@ fn separates_decimals(c: char) -> bool {
 }
 
 /// The beginning of `text` up to the first character no number holds, where `decimal` is its
-/// decimal separator: a long text pasted into the field is not tried as a number at each of its
-/// lengths.
+/// decimal separator, or a point: a long text pasted into the field is not tried as a number at
+/// each of its lengths.
 fn number_part(text: &str, decimal: char) -> &str {
-    let end = text.find(|c: char| c != decimal && separates(c));
+    let end = text.find(|c: char| !(c == decimal || c == '.') && separates(c));
     end.and_then(|end| text.get(..end)).unwrap_or(text)
 }
 
@@ -243,7 +245,8 @@ impl<'a> SpinBox<'a> {
     }
 
     /// How many decimals the number is shown with: a stepped, a typed and a screen reader's number
-    /// is rounded to them, with [`Self::format`] too.
+    /// is rounded to them, with [`Self::format`] too; a typed one is not where the theme states
+    /// `input.interaction` `GtkEntry`, whose text alone is (gnome-rows.md GN-93.7).
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self
@@ -266,9 +269,10 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The character between groups of a number's digits that typed text may hold, read where
-    /// the theme states `input.interaction` `QLineEdit` or `GtkEntry` and the range reaches 1000
+    /// the theme states `input.interaction` `QLineEdit` and the range reaches 1000
     /// from zero, as Qt's spin boxes read it: the application's locale's, which the theme does not
-    /// carry (KDE's Qt reads it from the widget's `QLocale`). Under `WinUiTextBox` and
+    /// carry (KDE's Qt reads it from the widget's `QLocale`). Under `GtkEntry` a number ends at it
+    /// (gnome-rows.md GN-93.7), unless it is a point, and under `WinUiTextBox` and
     /// `NsTextField` a text holding one is no number. Where the theme states no
     /// `input.interaction` it is not read: Rust's `f64::from_str` reads no group, so text holding
     /// one is unfinished. It is never shown, and the same character as
@@ -403,36 +407,41 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The number `text` begins with, blanks before it skipped: the longest beginning of it that
-    /// is a number ([`Self::parsed`]), looked for no further than a number can go on, but where
-    /// the application reads the text itself.
+    /// is a number ([`Self::parsed`]), one with a point for its decimal separator too (GN-93.7),
+    /// looked for no further than a number can go on; where the application reads the text itself,
+    /// the longest it reads.
     fn begun(&self, text: &str) -> Option<f64> {
-        let mut text = text.trim_start();
-        if self.parse.is_none() {
-            text = number_part(text, self.separator);
-        }
+        let text = text.trim_start();
+        let own = self.parse.is_some();
+        let text = if own {
+            text
+        } else {
+            number_part(text, self.separator)
+        };
+        let pointed = |start: &str| start.parse().ok().filter(|value: &f64| value.is_finite());
         text.char_indices()
             .rev()
             .filter_map(|(at, last)| text.get(..at.saturating_add(last.len_utf8())))
-            .find_map(|start| self.parsed(start))
+            .find_map(|start| {
+                let read = self.parsed(start);
+                read.or_else(|| pointed(start).filter(|_| !own))
+            })
     }
 
     /// Takes the number `typed` is, the range's end where it lies past it. In WinUI's number box an
     /// empty text is no value where there may be none, and another that is no number leaves the
-    /// value (windows.md E62, E64); under GTK's model the number the text begins with counts, read
-    /// on over its group separators ([`Numbers::ungrouped`]), and [`NO_NUMBER`] where it begins
-    /// with none.
+    /// value (windows.md E62, E64); under GTK's model the number the text begins with counts, not
+    /// rounded to the decimals shown (GN-93.7), and [`NO_NUMBER`] where it begins with none.
     fn take(&mut self, typed: Option<String>) {
-        let Some(mut text) = typed else {
+        let Some(text) = typed else {
             return;
         };
-        if self.steps.is_spin_button() && self.parse.is_none() {
-            text = self.numbers().ungrouped(&text);
-        }
-        let mut read = self.parsed(&text);
         if self.steps.is_spin_button() {
-            read = read.or_else(|| self.begun(&text)).or(Some(NO_NUMBER));
+            let read = self.parsed(&text).or_else(|| self.begun(&text));
+            self.value = self.bound(read.unwrap_or(NO_NUMBER));
+            return;
         }
-        if let Some(value) = read {
+        if let Some(value) = self.parsed(&text) {
             self.value = self.fit(value);
         } else if text.trim().is_empty() && matches!(self.target, Target::Optional(_)) {
             self.value = f64::NAN;
@@ -685,12 +694,14 @@ impl SpinBox<'_> {
             self.select(ui.ctx(), id);
         }
         let done = typed.is_some() && !response.has_focus();
+        let mut rewritten = false;
         if done {
             // the field was drawn with the text
             let left = typed.take();
             if self.steps.reads_when_done() {
-                self.take(left);
+                self.take(left.clone());
             }
+            rewritten = left.is_some_and(|left| left != self.shown());
             ui.ctx().request_repaint();
         }
         if self.steps.is_number_box() && focus_came(ui.ctx(), id) {
@@ -707,9 +718,9 @@ impl SpinBox<'_> {
                 ui.ctx().request_repaint();
             }
             // egui's field lets go of the focus at Return, which GTK's keeps, its caret before the
-            // number read from a typed text (GN-89.29, GN-89.30)
+            // number where that is written otherwise than it was typed (GN-89.30, GN-93.7)
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                if done {
+                if rewritten {
                     field::cursor_at_start(ui.ctx(), id);
                 }
                 ui.memory_mut(|m| m.request_focus(id));
@@ -1203,11 +1214,15 @@ fn arrows(
                 made: 1,
             });
         }
+        let let_go = response.middle_clicked() || response.secondary_clicked();
+        if rule.arrow_keeps_focus() && ui.is_enabled() {
+            // any button's press or release (E148)
+            asked.touched |= let_go || response.is_pointer_button_down_on();
+        }
         let Some([at_press, at_release]) = rule.of_other_buttons().filter(|_| ui.is_enabled())
         else {
             continue;
         };
-        let let_go = response.middle_clicked() || response.secondary_clicked();
         let middle = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Middle))
             && (response.is_pointer_button_down_on() || response.middle_clicked());
         let mut other = Amount::default();
@@ -1296,7 +1311,8 @@ mod tests {
             ("427x9", '.', "427"),
             ("lorem ipsum 7", '.', ""),
             ("1,234", '.', "1"),
-            ("1.5", ',', "1"),
+            ("1.5", ',', "1.5"),
+            ("1.5", '\'', "1.5"),
             ("-1,5e3 mm", ',', "-1,5e3"),
             ("42", '.', "42"),
             ("7\u{a0}8", '.', "7"),

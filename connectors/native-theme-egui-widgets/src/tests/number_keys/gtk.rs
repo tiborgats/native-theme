@@ -151,8 +151,9 @@ fn the_windows_key_holds_gtks_steps_back() {
 }
 
 /// What was typed is read by a step, which steps from it, by Enter at its press, which leaves the
-/// focus, and as the focus leaves, not before, the caret then before the number (GN-89.29).
-/// Under KDE's model the number counts as it is typed.
+/// focus, and as the focus leaves, not before (GN-89.29), the caret before the number after a
+/// step, and at Enter where the field writes another text than the typed one. Under KDE's model
+/// the number counts as it is typed.
 #[test]
 fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
     use egui::PointerButton::Primary;
@@ -162,7 +163,9 @@ fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
     for (typed, by, value, caret) in [
         ("7", up, 8.0, Some(0)),
         ("7", arrow, 8.0, Some(0)),
-        ("7", enter, 7.0, Some(0)),
+        // the text stands as it is written (GN-93.7), and is written anew
+        ("7", enter, 7.0, Some(1)),
+        (" 7", enter, 7.0, Some(0)),
         // the focus leaves it
         ("7", None, 7.0, None),
     ] {
@@ -195,8 +198,7 @@ fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
 /// The number the text begins with counts, blanks before it skipped, and 0 where it begins with
 /// none, put into the range: at Enter, as the focus leaves and before a step, which steps from it
 /// (GN-89.30). Were it the old value, 42 would stay; were it the range's smallest, an emptied
-/// field of -50 to 50 would be -50. The application's group separator ends no number: without its
-/// rule "1,234" would be 1. Under KDE's model an emptied field has its old value back.
+/// field of -50 to 50 would be -50. Under KDE's model an emptied field has its old value back.
 #[test]
 fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
     let enter = Some(How::Key(Key::Enter, Modifiers::NONE));
@@ -216,15 +218,6 @@ fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
         (&gtk, "x7", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
         (&gtk, "-", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
         (&gtk, " 7", [-50.0, 1000.0], 42.0, 7.0, [8.0, 6.0]),
-        (&gtk, "1,234", [0.0, 5000.0], 42.0, 1234.0, [1235.0, 1233.0]),
-        (
-            &gtk,
-            "1,234x,5",
-            [0.0, 5000.0],
-            42.0,
-            1234.0,
-            [1235.0, 1233.0],
-        ),
         (&kde, "", [-50.0, 50.0], 42.0, 42.0, [42.0, 42.0]),
     ] {
         for (by, want) in [
@@ -255,4 +248,51 @@ fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// GN-93.7: the decimal separator is the application's or a point, an exponent counts, and a
+/// group separator or a blank ends the number, in a range of 0 to 10000 with no decimals and with
+/// two, which round the text alone. Were the value rounded too, "1.5" would be 2; were a point the
+/// application's separator alone, "1.5" would be 1 beside a comma; and were the group separator
+/// read over, "1,234" would be 1234.
+#[test]
+fn a_gtk_field_reads_separators_as_gtk() {
+    let gtk = patched_theme(Preset::Adwaita, GTK);
+    let (point, comma) = (('.', ','), (',', '.'));
+    for (separators, typed, value, shown) in [
+        (point, "1.5", 1.5, ["2", "1.50"]),
+        (point, "1.234", 1.234, ["1", "1.23"]),
+        (point, "1,234", 1.0, ["1", "1.00"]),
+        (point, "1,23", 1.0, ["1", "1.00"]),
+        (point, "1,5", 1.0, ["1", "1.00"]),
+        (point, "1 234", 1.0, ["1", "1.00"]),
+        (point, "1e2", 100.0, ["100", "100.00"]),
+        (comma, "1,5", 1.5, ["2", "1,50"]),
+        (comma, "1,23", 1.23, ["1", "1,23"]),
+        (comma, "1,234", 1.234, ["1", "1,23"]),
+        (comma, "1.5", 1.5, ["2", "1,50"]),
+        (comma, "1.234", 1.234, ["1", "1,23"]),
+        (comma, "1 234", 1.0, ["1", "1,00"]),
+        (comma, "1e2", 100.0, ["100", "100,00"]),
+    ] {
+        for (decimals, shown) in [0, 2].into_iter().zip(shown) {
+            let case = format!("{typed:?} with {separators:?} and {decimals} decimals");
+            let mut number = Number::of(&gtk);
+            (number.low, number.top, number.value) = (0.0, 10_000.0, 42.0);
+            (number.decimals, number.separators) = (decimals, separators);
+            number.pass(Vec::new());
+            number.focus();
+            crate::field::select_all(&number.ctx, number.id, "42.00");
+            number.pass(vec![Event::Text(typed.to_owned())]);
+            number.pass(vec![key(Key::Enter, Modifiers::NONE)]);
+            number.pass(Vec::new());
+            assert_eq!(number.value, value, "{case}");
+            let shows = flat(&number.out.shapes).into_iter().any(
+                |shape| matches!(shape, egui::Shape::Text(text) if text.galley.text() == shown),
+            );
+            assert!(shows, "{case}: the text");
+            let end = Some(typed.chars().count()).filter(|_| typed == shown);
+            assert_eq!(number.caret(), end.or(Some(0)), "{case}: the caret");
+        }
+    }
 }

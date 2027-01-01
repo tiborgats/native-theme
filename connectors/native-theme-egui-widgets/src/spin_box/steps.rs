@@ -212,8 +212,8 @@ impl Steps {
         matches!(self, Self::Qt | Self::Gtk)
     }
 
-    /// Whether a press on an arrow leaves the focus in the field that has it, from which egui takes
-    /// it at the release as by a click outside.
+    /// Whether a press on an arrow, with any button, leaves the focus in the field that has it
+    /// (E148), from which egui takes it as by a click outside.
     pub(super) fn arrow_keeps_focus(self) -> bool {
         self == Self::WinUi
     }
