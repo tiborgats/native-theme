@@ -6333,6 +6333,51 @@ fn a_context_menus_submenu_is_kept_in_the_window() -> TestResult {
     Ok(())
 }
 
+/// The open menu's submenu stands where [`branch_place`] puts it, over the
+/// menu by kde-breeze's 4: right of the row left to right, left of it right
+/// to left, on the other side at the window's edge, and moved up at its
+/// foot; a click on its first row there triggers it. A submenu laid at one
+/// place in every window misses three of the sides.
+#[test]
+fn a_context_menus_submenu_opens_on_the_side_with_room() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let (right, foot) = (SIZE.width - 5.0, SIZE.height - 5.0);
+    for (r, pointer, rightward) in [
+        (kde(), (100.0, 80.0), true),
+        (kde(), (right, 80.0), false),
+        (kde(), (100.0, foot), true),
+        (rtl.clone(), (300.0, 80.0), false),
+        (rtl, (5.0, 80.0), true),
+    ] {
+        let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+        let four = ["1", "2", "3", "4"].map(row).into();
+        let entries = vec![row("Copy"), Entry::new(&r, "Recent").submenu(four)];
+        let (mut window, recent) = context_drawn(&r, entries, Point::from(pointer))?;
+        assert_eq!(click(&mut window, recent), 0, "{pointer:?}");
+        let _ = shot(&mut window, at(recent));
+        let menus = context_menus(&mut window);
+        let [(menu, rows), (submenu, first)] = menus.as_slice() else {
+            return Err(format!("{pointer:?}: no submenu").into());
+        };
+        let x = if rightward {
+            menu.x + menu.width - 4.0
+        } else {
+            menu.x + 4.0 - submenu.width
+        };
+        let level = rows.get(1).ok_or("no second row")?.y;
+        let y = level.min(SIZE.height - submenu.height);
+        assert_eq!(y < level, pointer.1 == foot, "{pointer:?}: moved up");
+        assert!(
+            (submenu.x - x).abs() < 0.01 && (submenu.y - y).abs() < 0.01,
+            "{pointer:?}: {submenu:?} of {menu:?}, not at ({x}, {y})"
+        );
+        let one = first.first().ok_or("no row")?.center();
+        assert_eq!(click(&mut window, one), 1, "{pointer:?}: its first row");
+    }
+    Ok(())
+}
+
 /// Review 41, minor 2 (review 42, minor 2): a context menu's row holding
 /// a submenu publishes nothing, though it was given a message: a click on
 /// it, and its letter, which each open the submenu.
