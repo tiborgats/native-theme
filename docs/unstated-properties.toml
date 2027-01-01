@@ -680,17 +680,183 @@ row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a r
 reason = "no row of this platform names it"
 
 # ---------------------------------------------------------------------------
+# What GNOME's dumps and rows say of the rest (read on 1 January 2027)
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["adwaita"]
+properties = [
+  "{badge.container,combo_box.item,menu.separator,progress_bar.fill,tab.tab}.max_size",
+  "{card.container,combo_box.list,list.row,menu_bar.bar,menu_bar.item,progress_bar.fill,toolbar.bar}.min_size",
+  "{badge,checkbox,radio}.container.min_size.width",
+]
+row = "measured/gnome-rows.md GN-91.15, GN-91.10, GN-91.4, GN-91.6, GN-91.7"
+reason = "as large as its content and its padding, or as the groove or the container it fills: nothing bounds it"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["menu.item.max_size"]
+row = "gnome.md E39"
+reason = "32 is a floor, and a row is as wide as its panel"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["list.header_separator.{margin,max_size,min_size}"]
+row = "measured/gnome-rows.md GN-91.3"
+reason = "the line between two titles is transparent: no size of it is seen"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.item.padding"]
+row = "measured/gnome-rows.md GN-83.6"
+reason = "combo_box.row_padding holds it, and a row has no other"
+
+[[reason]]
+presets = ["adwaita"]
+properties = [
+  "{button.icon,list.item_icon,sidebar.item_icon,toolbar.button_icon}.{opacity,rendering_mode}",
+  "list.item_icon.color",
+  "toolbar.button_icon.color.rest",
+]
+row = "measured/gnome-rows.md GN-91.13"
+reason = "drawn whole, in the colour of the text beside it, which is what an icon that states none takes"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["menu.icon.{color,opacity,rendering_mode}"]
+row = "gnome.md E119"
+reason = "an item that has a text shows no icon; where a toolkit shows one, it takes the text's colour"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["menu.check.color"]
+row = "measured/gnome-rows.md GN-17"
+reason = "the mark is in the text's colour, the item's own, which it takes"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["button.even_label_box"]
+row = "measured/gnome-rows.md GN-91.16"
+reason = "nothing rounds the box to an even number"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["button.body.focus.rest"]
+row = "measured/gnome-rows.md GN-15"
+reason = "the theme's focus_ring is this one, 2 inside the edge; only a suggested button's stands elsewhere"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.{arrow_area_width,item_icon}"]
+row = "measured/gnome-rows.md GN-91.11"
+reason = "the arrow stands after the text in the field's own padding, with no area of its own, and a row shows a text alone"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_chevron"]
+row = "gnome.md E35; measured/gnome-rows.md GN-83.6"
+reason = "the control measured is GtkDropDown, a button whose text cannot be edited"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.list_exit_transition", "{menu,popover,tooltip}.exit_transition"]
+row = "measured/gnome-rows.md GN-84.1, GN-84.2"
+reason = "gone at once, which is what none stated says"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["dialog.{header_padding,footer_padding}"]
+row = "measured/gnome-rows.md GN-56"
+reason = "an alert has one room round its texts and its buttons, panel.padding, and no header or footer"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["dialog.window_margin"]
+row = "gnome.md 2.44"
+reason = "it grows with the window, from 20 to 120 px above and below: no one number is it"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["{input,text_area}.helper_text"]
+row = "measured/gnome-rows.md GN-39"
+reason = "GTK has no text under a field"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["{input.step_arrow,tab.scroll_arrow}.stroke_width"]
+row = "measured/gnome-rows.md GN-39, GN-77"
+reason = "symbolic icons, filled shapes with no line whose width could be stated"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["menu.section"]
+row = "gnome.md E59"
+reason = "the model's section has a line to the item's end; a GTK heading has none, its line is the separator above it"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["menu.trailing_padding_without_shortcuts"]
+row = "measured/gnome-rows.md GN-83.2"
+reason = "an item without a shortcut ends at the item's own padding"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["motion_tokens.{fast,standard}"]
+row = "gnome.md E118"
+reason = "libadwaita has no named speeds: each part states its own time"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["progress_bar.label_end_inset"]
+row = "measured/gnome-rows.md GN-91.10"
+reason = "the text stands above the bar, its box as wide as the bar"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["spinner.icon_sizes"]
+row = "measured/gnome-rows.md GN-57"
+reason = "an arc drawn at any size, no icon"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["colors.find_highlight"]
+row = "gnome.md E117"
+reason = "GTK's text widgets mark no found text"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["timings.row_reveal_extra_ms"]
+row = "measured/gnome-rows.md GN-83.22"
+reason = "a partly shown row moves into view at the click itself: nothing is waited for, which the field cannot say"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["list.container.transition", "{input,text_area}.field.transition"]
+row = "measured/gnome-rows.md GN-39, GN-40, GN-91.7"
+reason = "no state changes the part's look: an entry's focus is its ring alone, which has its own time, and a list and a text view have no other look"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["text_area.interaction"]
+row = 'todo_v0.8.4_desktops-spec.md "`interaction` variants beyond K7 and K8"'
+reason = "the keys and presses stay the toolkit's"
+
+# ---------------------------------------------------------------------------
 # Open: what no row was found to answer
 # ---------------------------------------------------------------------------
 
 [[open]]
 presets = ["adwaita"]
 properties = [
-  "{list.highlight,sidebar.item,switch.thumb}.transition",
-  "slider.tick_length_above_only",
-  "separator.{inset,margin}",
+  "{menu.item,menu_bar.item,tab.tab,list.header}.transition",
+  "{slider.thumb,progress_bar.fill,radio.dot}.transition",
+  "{checkbox.check_reveal,radio.dot_reveal}",
+  "tab.tab.focus",
+  "dialog.area_line",
+  "timings.tooltip_reshow_ms",
+  "group_box.container.padding.top",
 ]
-question = "a row gives the value and the preset does not state it: no transition (measured/gnome-rows.md GN-30, GN-73), false (GN-83.12), no inset (GN-58). Left unstated, a toolkit's own fade or rule stays"
+question = "not read by any run of the probe: each is a line of the table \"To measure\" in reports/A4-gnome.md, with the control to show and what to read. How long a hovered item, title, tab and column title takes to change, and the slider's knob, a progress bar whose value changes and a radio button's dot; how a check mark and a dot come and go; the ring on a tab; a line between an alert's text and its buttons while the text scrolls; until when the next tooltip comes sooner; the room above a frame's content with no title over it"
 
 [[open]]
 presets = ["macos-*"]
@@ -708,19 +874,19 @@ properties = ["*.*.centre_baseline"]
 question = "measured/windows-rows.md W-41 gives the baseline at 1.0791 of the size in a line of 1.3301, so 0.414 of the size below the middle: is a centred text of WinUI placed so, and is it to be stated?"
 
 [[open]]
-presets = ["adwaita", "macos-*"]
+presets = ["macos-*"]
 properties = ["*.*.centre_baseline"]
 question = "how far below the middle of its box a centred text's baseline stands, before rounding: no row reads it, and each toolkit then centres its own way"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = ["*.*.line_gap"]
 question = "what the platform adds between two lines of one paragraph: the rows give one line's height (W-41 the line's own, `LineHeight` 0), none compares it with the pitch of several"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
-properties = ["*.*.transition", "*.{check_reveal,dot_reveal,exit_transition,list_exit_transition,entrance_distance}"]
-question = "the part's own motion: GNOME's rows name the parts that have one (GN-30, GN-73) and the others are not said to have none; WinUI's brush transitions are in its public source (measured/windows.md O8) and not in a row; AppKit's are read for a few controls alone"
+presets = ["windows-11", "macos-*"]
+properties = ["*.*.transition", "*.{check_reveal,dot_reveal,exit_transition,list_exit_transition}"]
+question = "the part's own motion: WinUI's brush transitions are in its public source (measured/windows.md O8) and not in a row; AppKit's are read for a few controls alone"
 
 [[open]]
 presets = ["kde-breeze"]
@@ -728,24 +894,24 @@ properties = ["{scrollbar.track,focus_ring}.transition", "focus_ring.transition"
 question = "kde-more.md K51 says that the focus ring comes at once, and K199 that the handle fades: is the track's fade none too? Then both are to be stated as none"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "windows-11", "macos-*"]
 properties = ["*.*.{min_size,max_size}"]
 question = "has the platform a least or a greatest size here? Where its rows build the size from the content and the padding (kde-more.md K28: \"No fixed least height\"), that is the reason to write; where they give a size, it is to be stated"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "windows-11", "macos-*"]
 properties = ["*.*.{padding,margin}"]
 question = "is the room none, or is it unread? A toolkit's own padding stands where it is unstated, so none has to be stated as 0"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "windows-11", "macos-*"]
 properties = ["*.*.{stroke,corners,shadows,fill,focus}"]
 question = "has the part no line, no round corners, no shadow, no fill or no ring of its own on this platform? Then \"none\" (0 for corners) is to be stated, since a toolkit's own stays where it is unstated; else the value is to be read"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = [
-  "*.*.{color,opacity,rendering_mode,size,stroke_width}",
+  "*.*.{color,opacity,rendering_mode,stroke_width}",
   "{button.icon,list.item_icon,sidebar.item_icon,combo_box.item_icon}",
 ]
 question = "the size, the colour and the way an icon or a mark is drawn beside this text: of the text's colour, at which strength, and how large"
@@ -763,22 +929,13 @@ properties = [
 question = "no row of kde.md or kde-more.md was found that says why KDE has none of these or takes them from another property: the calendar's box and days (K133, K242), a page list's heading, a chosen row's check, a dialog's buttons and texts (K66, K136), an arrow on a popover, a tab's close button (K168), the largest text, the pointer's theme, an arrow's strength, the font rendering the system's settings give"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = [
   "{caret.shape,input.helper_text,text_area.helper_text,dialog.window_margin,separator.inset,separator.margin}",
   "colors.{error,info,success,warning}.standalone",
   "colors.view.{foreground,foreground_muted}",
 ]
-question = "stated by another preset and named by no row here: the caret's shape (GNOME's is a plain bar, GN-34), the text under a field (W-32: \"not resolved\"), the least room round a dialog, a line's inset, a status colour for a text alone and the text on a view's ground where it is the window's"
-
-[[open]]
-presets = ["adwaita"]
-properties = [
-  "{button.even_label_box,dialog.header_padding,dialog.footer_padding,dialog.area_line,dialog.close_button,menu.section,menu.trailing_padding_without_shortcuts}",
-  "{progress_bar.label_gap,progress_bar.label_end_inset,spinner.icon_sizes,timings.row_reveal_extra_ms,timings.tooltip_reshow_ms,text_area.interaction}",
-  "{colors.find_highlight,combo_box.arrow_area_width,combo_box.edit_chevron,list.header_separator,motion_tokens.fast,motion_tokens.standard}",
-]
-question = "rows speak of these (E59 the menu's section, GN-83.22 the reveal of a row, GN-56 the alert's rooms, R2 the 200 ms, GN-49 the lines between columns) and no entry says that they stay unstated: is each a value or a reason?"
+question = "stated by another preset and named by no row here: the caret's shape, the text under a field (W-32: \"not resolved\"), the least room round a dialog, a line's inset, a status colour for a text alone and the text on a view's ground where it is the window's"
 
 [[open]]
 presets = ["windows-11"]
@@ -850,35 +1007,6 @@ question = "stated in part: the side or the dimension named here is left out, an
 presets = ["kde-breeze"]
 properties = ["message.icon.color"]
 question = "docs/value-findings.toml says so of a disabled message's icon alone, for each kind: and at rest?"
-
-[[open]]
-presets = ["adwaita"]
-properties = [
-  "button.body.focus.rest",
-  "button.body.shadows.rest",
-  "calendar.day.fill.rest",
-  "calendar.day.stroke.rest",
-  "expander.header.fill.rest",
-  "segmented_control.segment.fill.rest",
-  "segmented_control.segment.shadows.rest",
-  "segmented_control.segment.stroke.rest",
-  "toolbar.button.fill.rest",
-  "toolbar.button_icon.color.rest",
-]
-question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
-
-[[open]]
-presets = ["adwaita"]
-properties = [
-  "badge.container.min_size.width",
-  "checkbox.container.min_size.width",
-  "group_box.container.padding.bottom",
-  "group_box.container.padding.top",
-  "radio.container.min_size.width",
-  "sidebar.item.padding.bottom",
-  "sidebar.item.padding.top",
-]
-question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
 
 [[open]]
 presets = ["windows-11"]

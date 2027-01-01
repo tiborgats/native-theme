@@ -14,6 +14,7 @@
 presets = ["kde-breeze"]
 pairs = ["colors.{selection,text_selection,accent}.foreground", "{list,sidebar,menu,menu_bar}.item_label"]
 colours = ["#fcfcfc on #3daee9", "#ffffff on #3daee9"]
+at = ["rest", "selected", "pressed", "hover", "open"]
 row = 'platform-facts.md "`[Colors:Selection] ForegroundNormal`"'
 reason = "Breeze's own pair, Highlight #3daee9 with HighlightedText #ffffff / #fcfcfc: a selected row, a pressed menu item, a title of the menu bar hovered or open"
 
@@ -21,6 +22,7 @@ reason = "Breeze's own pair, Highlight #3daee9 with HighlightedText #ffffff / #f
 presets = ["kde-breeze"]
 pairs = ["{list,sidebar}.item_label"]
 colours = ["#fcfcfc on #44bfff", "#ffffff on #44bfff"]
+at = ["hover selected", "pressed selected"]
 row = 'kde-more.md K478, K479'
 reason = "a selected row under the pointer, on the Highlight made lighter, as Breeze draws it"
 
@@ -35,6 +37,7 @@ reason = "Breeze has no primary button: the preset makes it of the accent and th
 presets = ["kde-breeze"]
 pairs = ["menu.shortcut"]
 colours = ["#fcfcfcb3 on #3daee9", "#ffffffb3 on #3daee9"]
+at = ["pressed"]
 row = 'platform-facts.md "| `shortcut"'
 reason = "the shortcut is drawn at 0.7 of the label's colour, on a pressed item too"
 
@@ -42,7 +45,7 @@ reason = "the shortcut is drawn at 0.7 of the label's colour, on a pressed item 
 presets = ["kde-breeze"]
 pairs = ["colors.{window,view}.foreground_muted", "{input,text_area}.placeholder"]
 colours = ["#707d8a on #eff0f1", "#707d8a on #ffffff"]
-row = 'platform-facts.md "| `[Colors:View] ForegroundInactive` |"'
+row = 'kde.md R3; kde-more.md K229, K820'
 reason = "Breeze's inactive text #707d8a"
 
 [[reason]]
@@ -73,6 +76,7 @@ reason = "Breeze's own link and visited link"
 presets = ["kde-breeze"]
 pairs = ["link.label"]
 colours = ["#0e4d79 on #202326"]
+at = ["pressed"]
 row = 'kde.md D11'
 reason = "a pressed link, Kirigami's darker link colour"
 
@@ -84,7 +88,7 @@ colours = [
   "#da4453 on #eff0f1", "#f67400 on #eff0f1", "#27ae60 on #ffffff", "#3daee9 on #ffffff",
   "#da4453 on #ffffff", "#f67400 on #ffffff",
 ]
-row = 'platform-facts.md "| `danger_color`"; platform-facts.md "`[Colors:Window] ForegroundPositive`"'
+row = 'kde-more.md K119, K121'
 reason = "Breeze's own status texts, ForegroundNegative, ForegroundNeutral, ForegroundPositive and the accent"
 
 [[reason]]
@@ -126,6 +130,7 @@ colours = [
   "#ffffff8c on #4a4a4e", "#ffffff8c on #5c5c5f", "#00000670 on #d8d8d9", "#00000670 on #ebebeb",
   "#00000670 on #ffffff",
 ]
+at = ["rest", "hover", "pressed"]
 row = 'gnome-rows.md GN-83.2; gnome-rows.md GN-47; gnome.md 3.4'
 reason = "the shortcut at 55 % of the text, on the item's fill at rest, hovered and pressed"
 
@@ -161,6 +166,7 @@ reason = "another month's day at 30 % of the text"
 presets = ["adwaita"]
 pairs = ["calendar.day_label"]
 colours = ["#ffffff on #3584e4"]
+at = ["selected"]
 row = 'gnome-rows.md GN-61'
 reason = "the chosen day, white on the accent"
 
@@ -168,6 +174,7 @@ reason = "the chosen day, white on the accent"
 presets = ["adwaita"]
 pairs = ["button.label"]
 colours = ["#ffffff on #3584e4", "#ffffff on #4990e7"]
+at = ["primary"]
 row = 'gnome-rows.md GN-38'
 reason = "a suggested button, white on the accent, hovered with 10 % of white over it"
 
@@ -192,11 +199,27 @@ colours = ["#ffffff on #26a269", "#ffffff on #2ec27e"]
 row = 'platform-facts.md "`success_bg_color` — L `@green_4` #2ec27e"'
 reason = "libadwaita's success_fg_color, white, on its success_bg_color"
 
-[[open]]
+[[reason]]
 presets = ["adwaita"]
 pairs = ["button.label"]
 colours = ["#ffffff on #7a7a7d"]
-question = "a toggle that is on, pressed, in the dark scheme: white on white at 40 % over the window. The 40 % is libadwaita's sheet (_buttons.scss, as the preset cites it); no row of the fact files holds it. Read the pressed toggle and give it a row"
+at = ["checked pressed"]
+row = 'gnome-rows.md GN-91.12'
+reason = "a toggle that is on, pressed, in the dark scheme: white on white at 40 % over the window"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["breadcrumb.item_label", "tag.label"]
+colours = ["unstated"]
+row = 'gnome.md E67'
+reason = "neither GTK nor libadwaita has such a widget"
+
+[[reason]]
+presets = ["adwaita"]
+pairs = ["{input,text_area}.helper_text"]
+colours = ["unstated"]
+row = 'gnome-rows.md GN-39'
+reason = "GTK has no text under a field"
 
 # ---------------------------------------------------------------------------
 # Windows
@@ -431,15 +454,9 @@ question = "the preset states this text and not its colour, so each toolkit draw
 
 [[open]]
 presets = ["adwaita"]
-pairs = [
-  "breadcrumb.item_label",
-  "combo_box.placeholder",
-  "input.helper_text",
-  "tag.label",
-  "text_area.helper_text",
-]
+pairs = ["combo_box.placeholder"]
 colours = ["unstated"]
-question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+question = "what a GtkDropDown shows while nothing is chosen, and in which colour: no row reads it (the table \"To measure\" in reports/A4-gnome.md)"
 
 [[open]]
 presets = ["windows-11"]
