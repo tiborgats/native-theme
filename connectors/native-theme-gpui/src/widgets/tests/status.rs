@@ -318,7 +318,7 @@ fn the_group_box_styles_follow_what_is_stated() {
     assert!(styles.is_ok_and(|s| {
         s.content == s.content_untitled && s.title.margin == StyleRefinement::default().margin
     }));
-    let bare = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let bare = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let none = StyleRefinement::default();
     let styles = crate::geometry::group_box(&bare);
     assert!(styles.is_ok_and(|s| {
@@ -375,7 +375,7 @@ fn component_tags_take_the_themes_tag_and_badge(cx: &mut TestAppContext) {
     check_body(cx, plain, &tag, 1.0, "tag");
     let badge = as_one_quad(r.badge.container(StatusKind::Warning));
     check_body(cx, status, &badge, 1.0, "status");
-    let bare = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let bare = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let none = gpui::StyleRefinement::default();
     for style in [
         crate::geometry::tag(&bare),
@@ -1245,8 +1245,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
-/// Under every preset but kde-breeze, and under it with `sidebar.interaction`
-/// unstated, the focused sidebar answers gpui-component's keys
+/// Under every preset with `sidebar.interaction` unstated, the focused
+/// sidebar answers gpui-component's keys
 /// (`sidebar/menu.rs`, `navigate_menu`): Up, Down, Home and End move the
 /// current item, stopping at the ends, and choose nothing, a held key too;
 /// Enter and Space choose it, the chosen one again, and go no further; Left,
@@ -1256,11 +1256,6 @@ fn without_kpageview_a_sidebar_answers_gpui_components_keys(base: &mut TestAppCo
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let mut r = preset_resolved(preset, &ctx);
-            assert_eq!(
-                r.sidebar.interaction.is_some(),
-                preset == Preset::KdeBreeze,
-                "precondition: {preset:?}"
-            );
             r.sidebar.interaction = None;
             let what = format!("{preset:?} {:?}", ctx.scheme);
             let mut app = TestAppContext::build(base.dispatcher.clone(), None);
@@ -1416,10 +1411,24 @@ fn a_sidebars_scroll_bar_stands_at_the_panels_edge(base: &mut TestAppContext) {
                     true => (left, px(0.)),
                     false => (px(0.), right),
                 };
-                let edge = if rtl {
-                    bar.left() - side.left() - left
+                // The painted groove stands in the middle of the bar's room
+                // where the theme states it narrower (adwaita: 8 of the 11 at
+                // rest).
+                let vertical = native_theme::StyleQuery::new(if disabled {
+                    WidgetState::DISABLED
                 } else {
-                    side.right() - right - bar.right()
+                    WidgetState::NONE
+                })
+                .orientation(native_theme::Orientation::Vertical);
+                let room = r.scrollbar.track(vertical).min_size[0];
+                let beside = match (room, r.scrollbar.track_painted_width) {
+                    (Some(room), Some(painted)) if painted < room => px((room - painted) / 2.),
+                    _ => px(0.),
+                };
+                let edge = if rtl {
+                    bar.left() - side.left() - left - beside
+                } else {
+                    side.right() - right - bar.right() - beside
                 };
                 if f32::from(edge).abs() > 0.6 {
                     faults.push(format!("{what}: the bar {edge} inside the edge"));
@@ -2111,11 +2120,11 @@ fn the_sidebar_is_300_wide_and_folds_as_before(cx: &mut TestAppContext) {
     }
 }
 
-/// Adwaita states none of the five but the sidebar's panel, whose items it
-/// leaves open: each widget is gpui-component's, with its handlers.
+/// material-3 states none of the message, the tag, the badge and the
+/// breadcrumb: each widget is gpui-component's, with its handlers.
 #[gpui::test]
-fn under_adwaita_each_is_as_component_draws_it(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+fn under_material_3_each_is_as_component_draws_it(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let pressed = Rc::new(Cell::new(0));
     let count = pressed.clone();
     let cx = window_with_preset_resolved(
@@ -3157,9 +3166,10 @@ fn the_caption_keeps_the_supported_buttons_and_restores_a_maximised_window() {
 /// and its size at rest; it refuses, at the part's or the icon's home, a
 /// property it does not draw, a most size other than the least, a fill of
 /// layers, a length that is no finite 0 or more, and an icon size under the
-/// pointer other than the resting one, a transition that is not at once and
-/// corners other than a pill. `caption_unmapped` is empty under kde-breeze
-/// (a layout and its looks, K1124 to K1128) and adwaita (none).
+/// pointer other than the resting one, a transition that is not at once
+/// where the fill is no pill and corners other than a pill.
+/// `caption_unmapped` is empty under kde-breeze (a layout and its looks,
+/// K1124 to K1128) and adwaita (the close button's, GN-19, GN-84.9).
 #[test]
 fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
     use crate::widgets::caption_bar::ButtonLook;
@@ -3240,7 +3250,10 @@ fn a_caption_buttons_look_takes_its_values_and_refuses_what_it_does_not_draw() {
             p.corners.radius = native_theme::CornerRadius::Pill;
             p.corners.curve = native_theme::CornerCurve::Continuous;
         }),
-        ("a stroke", |p| p.stated |= PartStated::STROKE),
+        ("a stroke", |p| {
+            p.stated |= PartStated::STROKE;
+            p.stroke = native_theme::Stroke::uniform(1., BLACK);
+        }),
         ("a transition of 100 ms", |p| {
             p.stated |= PartStated::TRANSITION;
             p.transition = Some(native_theme::Transition {
@@ -3472,6 +3485,83 @@ fn kde_breezes_close_button_lights_kwins_circle(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(off, left, Modifiers::default());
     settle(cx);
     assert_eq!(lit(cx), [], "released off the button");
+}
+
+/// GN-19, GN-84.9: in a window that draws its own decoration, adwaita's close
+/// button is a circle 24 across in a box of 34, which is centred in the bar
+/// of 46: #00000614 at rest, #0000061f under the pointer, on its way there
+/// over the stated 200 ms, and #0000063d pressed.
+#[cfg(target_os = "linux")]
+#[gpui::test]
+fn adwaitas_close_button_fades_its_circle(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let laid = r.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let mut bar = crate::widgets::TitleBar::new();
+            if let Ok(style) = crate::geometry::title_bar(&laid) {
+                *bar.style() = style;
+            }
+            div()
+                .debug_selector(|| "bar".into())
+                .w(px(640.))
+                .child(bar.child(div().child("Title")))
+                .into_any_element()
+        }),
+    );
+    let handle = cx.update(|window, _| window.window_handle());
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    settle(cx);
+    let (bar, close) = (bounds(cx, "bar"), bounds(cx, "native-caption-close"));
+    assert_eq!(close.size, gpui::size(px(24.), px(24.)));
+    assert_eq!(bar.right() - close.right(), px(5.));
+    // The bar's own transparent foot line may take 1 of the height.
+    let above = f32::from(close.top() - bar.top());
+    assert!((above - 11.).abs() <= 0.5, "{above} from the bar's top");
+    let circle = |cx: &mut VisualTestContext| -> Vec<gpui::Hsla> {
+        quads_on(cx, close)
+            .iter()
+            .filter(|q| (q.corner_radii.top_left.0 - q.bounds.size.width.0 / 2.).abs() < 1.)
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.)
+            .collect()
+    };
+    let is = |drawn: &[gpui::Hsla], alpha: u8| {
+        let want = crate::hsla(native_theme::Color::from_srgb8(0, 0, 6, alpha));
+        drawn.len() == 1 && drawn.iter().all(|c| same(*c, want))
+    };
+    let rest = circle(cx);
+    assert!(is(&rest, 0x14), "at rest: {rest:?}");
+    cx.simulate_mouse_move(close.center(), None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(50));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    let going = circle(cx);
+    let between = f32::from(0x14_u8) / 255.0..f32::from(0x1f_u8) / 255.0;
+    assert!(
+        going.len() == 1
+            && going
+                .iter()
+                .all(|c| between.contains(&c.a) && !is(&going, 0x14)),
+        "on its way: {going:?}"
+    );
+    settle(cx);
+    let hovered = circle(cx);
+    assert!(is(&hovered, 0x1f), "hovered: {hovered:?}");
+    cx.simulate_mouse_down(
+        close.center(),
+        gpui::MouseButton::Left,
+        Modifiers::default(),
+    );
+    settle(cx);
+    let pressed = circle(cx);
+    assert!(is(&pressed, 0x3d), "pressed: {pressed:?}");
 }
 
 /// Review 35's M1 (K1125, core 79's Q60): in an inactive window the bar
@@ -3883,6 +3973,7 @@ fn kwins_lit_circle_takes_the_boxs_shorter_side(cx: &mut TestAppContext) {
         pill: [false, true, true],
         pill_share: crate::widgets::caption_bar::KWIN_LIT_CIRCLE,
         kwin: true,
+        faded: None,
         icon_size: None,
         icon_color: [None; 3],
     };
@@ -3943,6 +4034,7 @@ fn a_caption_button_draws_its_size_margin_and_fill(cx: &mut TestAppContext) {
         pill: [false; 3],
         pill_share: 1.0,
         kwin: false,
+        faded: None,
         icon_size: None,
         icon_color: [None; 3],
     };
