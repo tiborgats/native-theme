@@ -29,7 +29,7 @@ use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::radio_button::EGUI_DOT_DIVISOR;
-use crate::{look, marks, popups, reads, scope, text};
+use crate::{keys, look, marks, popups, reads, scope, text};
 
 mod current;
 pub(crate) mod mnemonic;
@@ -816,14 +816,22 @@ impl<'a> BarTitle<'a> {
             // Left and Right round the bar's titles and the right press on its empty part are
             // `QMenuBar`'s ([`q_menu`]), the first GTK's and WinUI's too
             let qt = q_menu(r);
+            // a key held on GTK's title, as the one that ran a row of its menu, opens it once
+            let keyed = last.as_ref().is_some_and(|last| gtk && last.has_focus());
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
                 .filter(|_| open && (qt || win_ui || gtk))
                 .and_then(|popup| Bar::way(ui, popup, rtl && qt, win_ui));
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
+            let repeats = if keyed {
+                keys::take_repeats(ui.ctx())
+            } else {
+                Vec::new()
+            };
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| title_place::show(ui, atoms, r, add));
+            keys::put_back(ui.ctx(), repeats);
             if let Some((marked, galley)) = &underlined {
                 marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }

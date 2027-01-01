@@ -174,17 +174,7 @@ pub(crate) fn add<R>(
         Some(ButtonInteraction::GtkButton) if ctx.memory(|m| m.has_focus(id)) => {
             ctx.data_mut(|d| d.remove::<bool>(held_id));
             // a repeat of the held key is no further press
-            let kept = take_out(&ctx, |event| {
-                matches!(
-                    event,
-                    egui::Event::Key {
-                        key: egui::Key::Space | egui::Key::Enter,
-                        pressed: true,
-                        repeat: true,
-                        ..
-                    }
-                )
-            });
+            let kept = take_repeats(&ctx);
             let out = add(ui, Press::default());
             put_back(&ctx, kept);
             return out;
@@ -434,6 +424,22 @@ pub(crate) fn lets_enter_pass(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<Passed>(Passed::key())) == Some(Passed::now(ctx))
 }
 
+/// [`take_out`] of the repeats of a held Space or Enter, at each of which egui clicks the focused
+/// widget and GTK none (GN-89.26).
+pub(crate) fn take_repeats(ctx: &egui::Context) -> Vec<(usize, egui::Event)> {
+    take_out(ctx, |event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: egui::Key::Space | egui::Key::Enter,
+                pressed: true,
+                repeat: true,
+                ..
+            }
+        )
+    })
+}
+
 /// Takes the events `of` accepts out of this pass's input of `ctx`, each with the place it stood
 /// at among those left, for [`put_back`].
 fn take_out(ctx: &egui::Context, of: impl Fn(&egui::Event) -> bool) -> Vec<(usize, egui::Event)> {
@@ -454,7 +460,7 @@ fn take_out(ctx: &egui::Context, of: impl Fn(&egui::Event) -> bool) -> Vec<(usiz
 
 /// Puts `kept`, events taken out of the input with the place each stood at among those left,
 /// back at those places.
-fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
+pub(crate) fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
     ctx.input_mut(|i| {
         for (n, (at, event)) in kept.into_iter().enumerate() {
             let at = at.saturating_add(n).min(i.events.len());

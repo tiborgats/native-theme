@@ -730,8 +730,8 @@ egui_extras' own `TableBuilder::striped`.
   opens at its first row, and the pointer alone opens a submenu of it only where the
   theme states `timings.menu_hover_open_ms` (GN-84.7). Its Down, Up, Tab and
   Shift+Tab go round, Ctrl+Down and Ctrl+Up too, Shift+Down and Shift+Up do nothing,
-  Enter and Space run a row or open its submenu at their press, Escape closes every
-  level, and any of the three buttons runs the row it was pressed on at its release.
+  Enter and Space run a row or open its submenu at their press, once while held, Escape
+  closes every level, and any of the three buttons runs the row it was pressed on at its release.
   Home, End and the page keys leave the current row, and scroll a menu whose rows are
   laid in `menu::scrolled`. The highlight goes as the pointer leaves the rows or comes
   to a disabled one, and the keys go on from the row it was on (GN-89.15 to GN-89.21).
@@ -757,7 +757,8 @@ egui_extras' own `TableBuilder::striped`.
 - However such a menu closes, by a row, a press outside or Escape, the focus goes
   back to the widget that had it before the click or the key that opened it, and
   where none had it, to the title or the button that opened it, but for AppKit's,
-  which takes no focus, and GTK's of a bar, whose title has it each time (GN-89.24); what a context menu is of does not get it. A widget the row or the press gave the focus to keeps it. In
+  which takes no focus, and GTK's of a bar, whose title has it each time (GN-89.24); what a context menu is of does not get it. A widget the row or the press gave the focus to keeps it, but one laid after an
+  `egui::Popup::menu` of the application's, from which egui takes it at the click. In
   a window without a `menu::BarTitle` or a `menu::ContextMenu` the first menu a click
   opens finds the focus taken by egui already, and gives it to its button, or to what
   egui's own `Response::context_menu` is of, which has the same popup id.

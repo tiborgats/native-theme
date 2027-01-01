@@ -11,6 +11,7 @@ use native_theme_egui::native_theme::{MenuInteraction, ResolvedTheme, WidgetStat
 
 use super::{Drawn, Row, behind, gtk, pressed};
 use crate::keyboard;
+use crate::keys::take_repeats;
 use crate::menu::{mnemonic, scroll};
 
 /// Whose menu it is, where it is not Qt's.
@@ -115,8 +116,8 @@ pub(in crate::menu) fn say(ctx: &egui::Context, menu: Id, row: Id, words: String
 /// arrows ([`gtk::step`]), and Home, End and the page keys scroll it ([`scroll::by_keys`]).
 /// AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does Up on the first; a
 /// letter goes to the first row that begins with it (F2I-11.2), under the others to the row whose
-/// mnemonic it is. WinUI's Enter and Space run a row at their release
-/// ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
+/// mnemonic it is. GTK's Enter and Space act once however long they are held, and WinUI's run a
+/// row at their release ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
 /// the focus to what opened it. While the focus is on none of the menus' rows Down goes to the
 /// first row and Up to the last, as egui's do.
 pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
@@ -124,6 +125,10 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     let drawn = Drawn::of(ctx);
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
     let submenu = is_submenu(ctx, menu);
+    if model == Model::Gtk && free(ui) {
+        // the key that opened the menu, or ran a row, and is still held
+        let _ = take_repeats(ctx);
+    }
     if model == Model::WinUi && submenu && deepest && pressed(ui, Key::Escape) {
         super::close_submenu(ui, &drawn, menu, now);
         return;

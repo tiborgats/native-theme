@@ -110,6 +110,45 @@ fn enter_and_space_act_at_the_press_in_a_gtk_menu() {
     }
 }
 
+/// GN-89.26: a repeat of a held Enter or Space is no further press: held on a row it runs that one
+/// and the title, which has the focus then, opens its menu no more; held on a closed title it
+/// opens the menu and runs none of its rows; and held on a submenu's row it opens that one. Were
+/// the repeats left to egui, the first would open the menu again and run its first row.
+#[test]
+fn a_held_key_acts_once_in_gtks_menus() {
+    for key in [Key::Enter, Key::Space] {
+        let hold = |bar: &Bar| {
+            for _ in 0..4 {
+                let _ = bar.step(vec![event(key, true, Modifiers::NONE)]);
+                let _ = bar.step(vec![]);
+                let _ = bar.step(vec![]);
+            }
+        };
+        let bar = gtk();
+        bar.open(0);
+        hold(&bar);
+        assert_eq!(*bar.ran.borrow(), ["Open"], "{key:?} on a row");
+        assert_eq!(bar.shown(), NONE, "{key:?} on a row");
+        assert!(on_title(&bar, 0), "{key:?} on a row");
+        let _ = bar.step(vec![event(key, false, Modifiers::NONE)]);
+        let _ = press(&bar, key, Modifiers::NONE);
+        assert_eq!(bar.shown(), FILE, "{key:?}, pressed anew");
+
+        let bar = gtk();
+        let _ = press(&bar, Key::F10, Modifiers::NONE);
+        hold(&bar);
+        assert_eq!(*bar.ran.borrow(), NONE, "{key:?} on a title");
+        assert_eq!(bar.shown(), FILE, "{key:?} on a title");
+
+        let bar = gtk();
+        bar.open(0);
+        let _ = press(&bar, Key::ArrowDown, Modifiers::NONE);
+        hold(&bar);
+        assert_eq!(*bar.ran.borrow(), NONE, "{key:?} on a submenu's row");
+        assert_eq!(focused(&bar), Some("One"), "{key:?} on a submenu's row");
+    }
+}
+
 /// GN-89.19, GN-89.21: with the pointer on a disabled row or off the menu no row is lit, the last
 /// one keeps the focus, and the menu stays open: a key goes on from it, and Enter runs it. A
 /// `QMenu` has no current row then (`the_pointer_and_the_keys_share_one_highlight`).
