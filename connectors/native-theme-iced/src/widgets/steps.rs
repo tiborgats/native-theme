@@ -17,9 +17,8 @@ mod boxes;
 
 /// The step buttons' arrows' colours: `input.step_arrow`'s in each state,
 /// and where the theme leaves that unstated the field's text colour, at rest
-/// `input.text(NONE).color`, disabled `input.text(DISABLED).color`, faded by
-/// `input.disabled_opacity` where that is the one at rest; each `None` where
-/// the theme leaves both unstated.
+/// `input.text(NONE).color`, disabled `input.text(DISABLED).color`; each
+/// `None` where the theme leaves both unstated.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StepColors {
     pub(crate) enabled: Option<Color>,
@@ -37,17 +36,8 @@ impl StepColors {
             enabled: arrow(WidgetState::NONE).or(text),
             hovered: arrow(WidgetState::HOVER).or(text),
             pressed: arrow(WidgetState::HOVER | WidgetState::PRESSED).or(text),
-            disabled: arrow(WidgetState::DISABLED).or_else(|| {
-                let disabled = text_color_of(&i.text(WidgetState::DISABLED));
-                disabled.map(|mut c| {
-                    if let Some(opacity) = i.disabled_opacity
-                        && disabled == text
-                    {
-                        c.a *= opacity;
-                    }
-                    c
-                })
-            }),
+            disabled: arrow(WidgetState::DISABLED)
+                .or_else(|| text_color_of(&i.text(WidgetState::DISABLED))),
         }
     }
 
@@ -62,6 +52,105 @@ impl StepColors {
         } else {
             self.enabled
         }
+    }
+}
+
+/// The opacities of one part of the step buttons, their arrow or their box,
+/// by the button's own state. One stated for `DISABLED` is the button's own
+/// fade, and in a disabled field the field's comes over it: GNOME's are 0.3
+/// at the range's end and half of that in a disabled field (gnome-rows.md
+/// GN-89.31).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Opacities {
+    enabled: Option<f32>,
+    hovered: Option<f32>,
+    pressed: Option<f32>,
+    /// Of a button that steps no further in a field that is not disabled.
+    at_end: Option<f32>,
+    /// Of a button of a disabled field.
+    field_disabled: Option<f32>,
+}
+
+impl Opacities {
+    /// `own`'s, the part's stated one by state, and over the disabled one
+    /// `dim`, the field's where the part has no disabled look of its own; at
+    /// the range's end `dim` is over it only where that is the one at rest.
+    fn of(own: impl Fn(WidgetState) -> Option<f32>, dim: Option<f32>) -> Self {
+        let [enabled, disabled] = [WidgetState::NONE, WidgetState::DISABLED].map(&own);
+        let dimmed = match (disabled, dim) {
+            (Some(own), Some(dim)) => Some(own * dim),
+            (own, dim) => own.or(dim),
+        };
+        Self {
+            enabled,
+            hovered: own(WidgetState::HOVER),
+            pressed: own(WidgetState::HOVER | WidgetState::PRESSED),
+            at_end: if disabled == enabled {
+                dimmed
+            } else {
+                disabled
+            },
+            field_disabled: dimmed,
+        }
+    }
+
+    /// The opacity of the part of a button at `state`, in a disabled field
+    /// where `off`.
+    fn at(self, state: WidgetState, off: bool) -> Option<f32> {
+        if state.contains(WidgetState::DISABLED) {
+            if off {
+                self.field_disabled
+            } else {
+                self.at_end
+            }
+        } else if state.contains(WidgetState::PRESSED) {
+            self.pressed
+        } else if state.contains(WidgetState::HOVER) {
+            self.hovered
+        } else {
+            self.enabled
+        }
+    }
+}
+
+/// What the step buttons' arrows are painted in: [`StepColors`] at their
+/// [`Opacities`], `input.step_arrow`'s and, where a disabled arrow's colour
+/// is the one at rest, `input.disabled_opacity`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StepPaints {
+    colors: StepColors,
+    opacities: Opacities,
+}
+
+impl StepPaints {
+    pub(crate) fn of(r: &ResolvedTheme) -> Self {
+        let colors = StepColors::of(r);
+        let dim = (r.input.disabled_opacity)
+            .filter(|_| colors.disabled.is_some() && colors.disabled == colors.enabled);
+        let own = |state| MarkPaint::of(&r.input.step_arrow(state)).opacity;
+        Self {
+            colors,
+            opacities: Opacities::of(own, dim),
+        }
+    }
+
+    /// The paint of the arrow of a button at `state`, in a disabled field
+    /// where `off`.
+    pub(crate) fn at(self, state: WidgetState, off: bool) -> MarkPaint {
+        MarkPaint {
+            color: self.colors.at(state).map(ink),
+            opacity: self.opacities.at(state, off),
+            ..MarkPaint::default()
+        }
+    }
+}
+
+/// The colour of a letter of `paint`, of `text` where it has none.
+pub(crate) fn letter_color(paint: MarkPaint, text: Color) -> Color {
+    let color = paint.color.unwrap_or(text);
+    match paint.opacity {
+        Some(opacity) => color.scale_alpha(opacity),
+        None => color,
     }
 }
 
@@ -111,7 +200,7 @@ pub(crate) struct StepArrows {
     /// `input.step_arrow(NONE)`'s size, else the field's text's, for the
     /// signs; the renderer's own text size where the theme states neither.
     sign_size: Option<f32>,
-    pub(crate) colors: StepColors,
+    pub(crate) paints: StepPaints,
     fades: Option<FlagRuns<IconStated>>,
     /// `input.step_button`, where the theme states a box to draw.
     boxes: Option<StepBoxes>,
@@ -136,24 +225,25 @@ impl StepArrows {
                     own.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
                 })
                 .or_else(|| super::drop_down::text_size(&r.input.text(WidgetState::NONE))),
-            colors: StepColors::of(r),
+            paints: StepPaints::of(r),
             fades: step_arrow_fades(r),
         })
     }
 
-    /// Paints the boxes of `buttons` at `states` in the field at `field`.
-    /// Whether their glyphs need a layer made after them
-    /// ([`super::row::over_the_parts`]).
+    /// Paints the boxes of `buttons` at `states` in the field at `field`,
+    /// disabled where `off`. Whether their glyphs need a layer made after
+    /// them ([`super::row::over_the_parts`]).
     pub(crate) fn draw_boxes<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         buttons: [Rectangle; 2],
         states: [WidgetState; 2],
+        off: bool,
         field: Rectangle,
         clip: Rectangle,
     ) -> bool {
         (self.boxes.as_ref())
-            .is_some_and(|boxes| boxes.draw(renderer, buttons, states, field, clip))
+            .is_some_and(|boxes| boxes.draw(renderer, buttons, states, off, field, clip))
     }
 
     /// The size `renderer` draws the signs at.
@@ -186,23 +276,31 @@ impl StepArrows {
         }
     }
 
-    /// The paint of the arrow of a button at `state`, its progress in
-    /// `fades`, in `text` where the theme states no colour for it.
-    pub(crate) fn paint(&self, fades: &Fades, state: WidgetState, text: Color) -> MarkPaint {
-        faded_paint(self.fades.as_ref(), fades, state, text, |x| MarkPaint {
-            color: self.colors.at(x).map(ink),
-            ..MarkPaint::default()
+    /// The paint of the arrow of a button at `state`, in a disabled field
+    /// where `off`, its progress in `fades`, in `text` where the theme states
+    /// no colour for it.
+    pub(crate) fn paint(
+        &self,
+        fades: &Fades,
+        state: WidgetState,
+        off: bool,
+        text: Color,
+    ) -> MarkPaint {
+        faded_paint(self.fades.as_ref(), fades, state, text, |x| {
+            self.paints.at(x, off)
         })
     }
 
     /// The theme's arrows, or the signs in the renderer's default font, each
-    /// centred in its button of `buttons`.
+    /// centred in its button of `buttons`, in a disabled field where `off`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw<Renderer: text::Renderer + svg::Renderer>(
         &self,
         renderer: &mut Renderer,
         buttons: [Rectangle; 2],
         fades: &[Fades; 2],
         states: [WidgetState; 2],
+        off: bool,
         text: Color,
         clip: Rectangle,
     ) {
@@ -211,7 +309,7 @@ impl StepArrows {
             let font = renderer.default_font();
             for (((sign, button), state), fades) in SIGNS.iter().zip(buttons).zip(states).zip(fades)
             {
-                let paint = self.paint(fades, state, text);
+                let paint = self.paint(fades, state, off, text);
                 renderer.fill_text(
                     text::Text {
                         content: (*sign).to_owned(),
@@ -225,7 +323,7 @@ impl StepArrows {
                         wrapping: text::Wrapping::None,
                     },
                     button.center(),
-                    paint.color.unwrap_or(text),
+                    letter_color(paint, text),
                     clip,
                 );
             }
@@ -235,7 +333,7 @@ impl StepArrows {
             return;
         };
         for (((mark, button), state), fades) in marks.iter().zip(buttons).zip(states).zip(fades) {
-            let paint = self.paint(fades, state, text);
+            let paint = self.paint(fades, state, off, text);
             let color = paint.color.unwrap_or(text);
             mark.draw(renderer, button.center(), color, paint.opacity, clip);
         }

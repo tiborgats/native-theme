@@ -8,8 +8,8 @@ use iced_core::text::{self, Paragraph as _, paragraph};
 use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Widget,
-    alignment, keyboard, mouse, renderer, svg, touch, window,
+    Clipboard, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Widget, alignment,
+    keyboard, mouse, renderer, svg, touch, window,
 };
 use iced_widget::text_input::{self, cursor};
 use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
@@ -17,7 +17,7 @@ use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 pub use self::numbers::FieldNumber;
 use self::numbers::{Numbers, Reading};
 use super::row::over_the_parts;
-use super::steps::{StepArrows, StepColumn, is_row};
+use super::steps::{StepArrows, StepColumn, is_row, letter_color};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
 use crate::fade::Fades;
@@ -89,7 +89,11 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// renderer's default font in place of the arrows. Where the theme states
 /// `input.step_button` each button's box has its fill and its line under
 /// the glyph, inside the field's own line and corners, a line stated by
-/// sides mirrored from right to left; its look changes at once.
+/// sides mirrored from right to left; its look changes at once. Where an
+/// arrow or a box that cannot step looks as at rest but for its opacity,
+/// that opacity is the button's own, and in a disabled field
+/// `input.disabled_opacity` comes over it, which stands alone where the
+/// theme states none (gnome-rows.md GN-89.31).
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
 /// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
@@ -113,6 +117,11 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// (gnome-rows.md GN-23, GN-83.21); the steps of an arrow or of Up or Down
 /// held grow, one for the first eight of an arrow's (the first six of a
 /// key's), then six each of two to nine, then ten (GN-84.11, GN-84.12).
+/// Control with Page Up and Page Down goes to the range's largest and
+/// smallest number, the middle button on an arrow steps ten at the press,
+/// and the secondary one goes to the range's end that way at the release
+/// (GN-89.28). After every step the caret stands before the number, nothing
+/// selected (GN-89.27), and a part of a wheel's notch changes nothing.
 /// Under `WinUiTextBox` (windows.md E62 to E66) Up and Down step by one
 /// and the page keys by the number ten, whatever the step is, with Control
 /// too; the wheel steps once an event, only while the field has the focus,
@@ -131,7 +140,16 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// keys are the field's, their presses too, and a focus by a key or a press
 /// selects the number (E64).
 ///
-/// Where the theme states another or no interaction, `QLineEdit` aside,
+/// Under `GtkEntry` too any text may be typed, and nothing is sent until it
+/// is taken: by a step, which goes on from it, by Return or as the field
+/// loses the focus. Of text that is no number the one it begins with counts,
+/// blanks before it skipped, and where it begins with none, as an empty text,
+/// zero; it is then brought into the range, and the caret stands before it
+/// (GN-89.30). A focus by Tab selects the number, a press nothing (GN-89.29).
+/// Not measured, and as under `WinUiTextBox`: one with more digits than the
+/// decimals is rounded.
+///
+/// Where the theme states `NsTextField` or no interaction,
 /// typing is checked as
 /// iced_aw's `NumberInput` checks it (iced_aw 0.14.1
 /// `src/widget/number_input.rs`, `update`'s `check_value`): an edit stands
@@ -239,13 +257,20 @@ struct Look {
     /// the field binds no key and a step leaves the text's selection as
     /// it was.
     qt: bool,
-    /// `input.interaction` `GtkEntry`: the same keys step, without a
-    /// modifier alone, and a step of an arrow gives the field the focus
-    /// (gnome-rows.md GN-23, GN-83.21); the rest as where none is stated.
+    /// `input.interaction` `GtkEntry`: GTK's spin button (gnome-rows.md
+    /// GN-23, GN-83.21, GN-89.27 to GN-89.29).
     gtk: bool,
     /// `input.interaction` `WinUiTextBox`: WinUI's number box (windows.md
     /// E62 to E66).
     win: bool,
+}
+
+impl Look {
+    /// Whether typed text is read only as it is taken, any text standing
+    /// until then: GTK's (GN-89.29) and WinUI's (E64).
+    fn late(&self) -> bool {
+        self.gtk || self.win
+    }
 }
 
 /// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
@@ -450,7 +475,7 @@ where
         )
         .grouped(self.group)
         .judged_as_qt(self.look.qt)
-        .read_late(self.look.win);
+        .read_late(self.look.late());
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -520,6 +545,8 @@ struct State<P: text::Paragraph> {
     /// Whether the press that gave WinUI's field the focus is held: its
     /// whole text stays selected (E64).
     entering: bool,
+    /// The arrow GTK's secondary button is held on, up's index first.
+    secondary: Option<usize>,
     /// What the last redraw request showed of the two arrows.
     shown: Option<[WidgetState; 2]>,
     arrows: [Fades; 2],
@@ -579,9 +606,39 @@ fn select_all<P: text::Paragraph + 'static>(field: &mut Tree) {
     }
 }
 
+/// Puts the caret before the number, nothing selected, where GTK's spin
+/// button has it after a step (GN-89.27).
+fn caret_before<P: text::Paragraph + 'static>(field: &mut Tree) {
+    if let Some(input) = input_mut::<P>(field) {
+        input.move_cursor_to_front();
+    }
+}
+
 /// The step button at the pointer, up's index first.
 fn button_at(buttons: [Rectangle; 2], cursor: mouse::Cursor) -> Option<usize> {
     buttons.iter().position(|button| cursor.is_over(*button))
+}
+
+/// The end of the range `event` asks GTK's focused spin button for: the
+/// largest number at Control and Page Up, the smallest at Control and Page
+/// Down (GN-89.28).
+fn gtk_end(event: &Event) -> Option<bool> {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        modified_key: keyboard::Key::Named(named),
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    if *modifiers != keyboard::Modifiers::COMMAND {
+        return None;
+    }
+    match named {
+        keyboard::key::Named::PageUp => Some(true),
+        keyboard::key::Named::PageDown => Some(false),
+        _ => None,
+    }
 }
 
 impl<'a, T, Message, Renderer> Number<'a, T, Message, Renderer>
@@ -674,15 +731,18 @@ where
         shell.request_redraw();
     }
 
-    /// The number WinUI's box has once its text is read (E62, E64): none
-    /// after an empty text where the application hears of it, and the one
-    /// before, or none still, after text that is no number.
+    /// The number WinUI's box, or GTK's, has once its text is read (E62,
+    /// E64; GN-89.29). After text that is no number GTK's has the one it
+    /// begins with, else zero ([`Numbers::begun`]); WinUI's has none after an
+    /// empty text where the application hears of it, and else the one before,
+    /// or none still.
     fn read_late(&self, state: &State<Renderer::Paragraph>) -> Option<T> {
         let Some(draft) = &state.draft else {
             return Some(self.value);
         };
         match self.numbers.read(draft) {
             Reading::Number(number) => Some(number),
+            _ if self.look.gtk => Some(self.numbers.begun(draft)),
             _ if self.on_clear.is_some() && (state.empty || draft.trim().is_empty()) => None,
             _ => Some(self.value),
         }
@@ -691,7 +751,7 @@ where
     /// The number what was typed leaves: its number where it is one of the
     /// range, else the last one; and whether it was one of the range.
     /// Judged as iced_aw's, the empty text and a `-` alone leave zero,
-    /// brought into the range. WinUI's box reads its own
+    /// brought into the range. WinUI's box and GTK's read their own
     /// ([`Self::read_late`]).
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
@@ -709,7 +769,7 @@ where
         let Some(draft) = &state.draft else {
             return;
         };
-        if !self.look.win {
+        if !self.look.late() {
             let (value, _) = self.taken(Some(draft));
             self.set(value, state, shell);
         } else if let Some(value) = self.read_late(state) {
@@ -719,12 +779,27 @@ where
         }
     }
 
+    /// Makes the range's largest number GTK's box's where `up`, else its
+    /// smallest (GN-89.28), the caret before it as after a step.
+    fn go_to_end(
+        &mut self,
+        up: bool,
+        state: &mut State<Renderer::Paragraph>,
+        field: &mut Tree,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let [least, most] = self.numbers.ends();
+        self.set(if up { most } else { least }, state, shell);
+        caret_before::<Renderer::Paragraph>(field);
+    }
+
     /// Moves the number by `count` steps and selects it, after taking what
     /// was typed: after text that is no number of the range yet the last
     /// number comes back and it does not step, as Qt's `stepBy` does.
     /// WinUI's box reads what was typed first (E62), its step of [`LONG`],
     /// the page keys' alone, is ten whatever [`NumberField::step`] is, and
-    /// the caret then stands at the text's end (E63).
+    /// the caret then stands at the text's end (E63). GTK's reads it first
+    /// too, and the caret then stands before the number (GN-89.27, GN-89.29).
     /// Whether it could step that way.
     fn step(
         &mut self,
@@ -751,6 +826,16 @@ where
             }
             return steps;
         }
+        if self.look.gtk {
+            let from = self.read_late(state).unwrap_or(self.value);
+            let steps = self.numbers.steps(from, up);
+            if steps || state.draft.is_some() {
+                let to = self.numbers.moved(from, up, count);
+                self.set(to, state, shell);
+                caret_before::<Renderer::Paragraph>(field);
+            }
+            return steps;
+        }
         let [ups, downs] = self.steps(false);
         if !(if up { ups } else { downs }) {
             return false;
@@ -769,9 +854,9 @@ where
     }
 
     /// The step `event` asks for while the field holds the focus: up or
-    /// not, and how many. GTK's takes none with a modifier (GN-83.21), and
-    /// Control changes nothing in WinUI's, whose other modifiers are not
-    /// read (E62).
+    /// not, and how many. GTK's takes none with a modifier (GN-83.21;
+    /// [`gtk_end`] has the two of Control), and Control changes nothing in
+    /// WinUI's, whose other modifiers are not read (E62).
     fn key_step(&self, event: &Event) -> Option<(bool, u32)> {
         use keyboard::key::Named;
         // The key as the keyboard's locks leave it: with Num Lock on, the
@@ -852,6 +937,7 @@ where
                 if self.step(up, short, state, field, shell) {
                     if self.look.gtk {
                         give_focus::<Renderer::Paragraph>(field);
+                        caret_before::<Renderer::Paragraph>(field);
                     }
                     state.held = Some(Hold {
                         up,
@@ -863,6 +949,45 @@ where
                     shell.capture_event();
                 }
                 shell.request_redraw();
+                true
+            }
+            // GTK's middle button steps ten at the press, and its secondary
+            // one goes to the range's end at the release (GN-89.28); the
+            // focus is given as the primary's step gives it, where it is
+            // taken from another widget, which iced's fields give up at the
+            // primary alone, and a release off the arrow does nothing, which
+            // were not measured.
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle))
+                if self.look.gtk && over.is_some() =>
+            {
+                if self.step(over == Some(0), LONG, state, field, shell) {
+                    if crate::scale::keeps_one_focus() {
+                        give_focus::<Renderer::Paragraph>(field);
+                    }
+                    caret_before::<Renderer::Paragraph>(field);
+                }
+                shell.capture_event();
+                shell.request_redraw();
+                true
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+                if self.look.gtk && over.is_some() =>
+            {
+                state.secondary = over;
+                shell.capture_event();
+                true
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right))
+                if state.secondary.is_some() =>
+            {
+                let pressed = state.secondary.take();
+                if self.look.gtk && pressed == over {
+                    if crate::scale::keeps_one_focus() {
+                        give_focus::<Renderer::Paragraph>(field);
+                    }
+                    self.go_to_end(over == Some(0), state, field, shell);
+                }
+                shell.capture_event();
                 true
             }
             // WinUI's box steps once an event, whatever its size, and only
@@ -923,8 +1048,11 @@ where
                 }
                 let count = (notches.abs() as u32).saturating_mul(short);
                 // A part of a notch steps by none, as Qt's `stepBy(0)`: it
-                // takes what was typed and selects the number.
-                self.step(notches > 0.0, count, state, field, shell);
+                // takes what was typed and selects the number; GTK's does
+                // nothing before a step.
+                if count > 0 || !self.look.gtk {
+                    self.step(notches > 0.0, count, state, field, shell);
+                }
                 shell.capture_event();
                 shell.request_redraw();
                 true
@@ -936,6 +1064,14 @@ where
                     } else {
                         0
                     };
+                }
+                if self.look.gtk
+                    && let Some(up) = gtk_end(event)
+                    && is_focused::<Renderer::Paragraph>(field)
+                {
+                    self.go_to_end(up, state, field, shell);
+                    shell.capture_event();
+                    return true;
                 }
                 let Some((up, count)) = self.key_step(event) else {
                     return false;
@@ -1122,6 +1258,7 @@ where
             modifiers: keyboard::Modifiers::default(),
             focused: false,
             entering: false,
+            secondary: None,
             shown: None,
             arrows: Default::default(),
             ends: Default::default(),
@@ -1183,7 +1320,7 @@ where
 
     /// The text field's; where the theme states `input.interaction`
     /// `QLineEdit`, a focus it gives selects the number, as Qt's Tab does,
-    /// and under `WinUiTextBox` too (E64).
+    /// and under `WinUiTextBox` (E64) and `GtkEntry` (GN-89.29) too.
     fn operate(
         &mut self,
         tree: &mut Tree,
@@ -1199,7 +1336,7 @@ where
         let shown = self.field.value();
         // A dialog that gives the focus back puts the caret where it was.
         let at_end = |cursor: cursor::Cursor| matches!(cursor.state(shown), cursor::State::Index(at) if at == shown.len());
-        if (self.look.qt || self.look.win)
+        if (self.look.qt || self.look.late())
             && !before
             && let Some((true, cursor)) = input_of::<Renderer::Paragraph>(field)
             && at_end(cursor)
@@ -1283,10 +1420,11 @@ where
                             input.move_cursor_to(at);
                         }
                         state.draft = Some(text);
-                        // WinUI's box reads its text as it is taken (E64).
+                        // WinUI's box and GTK's read their text as it is
+                        // taken (E64, GN-89.29).
                         if let Reading::Number(number) = reading
                             && number != self.value
-                            && !self.look.win
+                            && !self.look.late()
                         {
                             state.last = self.numbers.text(number);
                             self.value = number;
@@ -1304,14 +1442,21 @@ where
                     ..
                 })
             );
-            if self.look.qt
+            if (self.look.qt || self.look.gtk)
                 && enter
                 && !captured
                 && self.enabled
                 && is_focused::<Renderer::Paragraph>(field)
             {
+                let typed = state.draft.is_some();
                 self.take(state, shell);
-                select_all::<Renderer::Paragraph>(field);
+                // GTK's caret stands before the number its text was read as
+                // (GN-89.30).
+                if self.look.qt {
+                    select_all::<Renderer::Paragraph>(field);
+                } else if typed {
+                    caret_before::<Renderer::Paragraph>(field);
+                }
                 shell.request_redraw();
             }
             self.follow(event, over, state, field, shell);
@@ -1319,9 +1464,9 @@ where
         let focused = is_focused::<Renderer::Paragraph>(field);
         if self.look.win {
             self.enter_by_press(event, focused, state, field);
-            if state.focused && !focused {
-                self.take(state, shell);
-            }
+        }
+        if self.look.late() && state.focused && !focused {
+            self.take(state, shell);
         }
         let left = matches!(event, Event::Window(window::Event::Unfocused));
         if self.look.qt && state.focused && (!focused || left) {
@@ -1375,10 +1520,12 @@ where
             .unwrap_or_else(|| self.button_states(state.empty, None, None));
         let text = ink(self.field.text_color(theme));
         let arrows = &self.look.arrows;
-        let cornered = arrows.draw_boxes(renderer, buttons, shown, layout.bounds(), *viewport);
+        let (off, bounds) = (!self.enabled, layout.bounds());
+        let cornered = arrows.draw_boxes(renderer, buttons, shown, off, bounds, *viewport);
         over_the_parts(renderer, cornered, *viewport, |renderer| {
             if arrows.has_glyphs() {
-                arrows.draw(renderer, buttons, &state.arrows, shown, text, *viewport);
+                let fades = &state.arrows;
+                arrows.draw(renderer, buttons, fades, shown, off, text, *viewport);
                 return;
             }
             let size = Pixels(
@@ -1390,8 +1537,7 @@ where
             for (((icon, button), shown), fades) in
                 icons.iter().zip(buttons).zip(shown).zip(&state.arrows)
             {
-                let paint = arrows.paint(fades, shown, text);
-                let color: Color = paint.color.unwrap_or(text);
+                let color = letter_color(arrows.paint(fades, shown, off, text), text);
                 renderer.fill_text(
                     text::Text {
                         content: icon.to_string(),

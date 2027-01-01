@@ -90,7 +90,8 @@ fn escape_keeps_the_focus_in_the_field() -> TestResult {
 }
 
 /// GTK's spin button steps by Up, Down and the page keys without a
-/// modifier alone (GN-23, GN-83.21), by one at a press on its button, which
+/// modifier alone (GN-23, GN-83.21), Control with Page Up going to the
+/// largest number (GN-89.28), by one at a press on its button, which
 /// gives the text the focus, and by one a notch whatever is held; Qt's as
 /// K243 has it; AppKit's keys are not read, so none steps, as where no
 /// interaction is stated.
@@ -123,7 +124,7 @@ fn a_step_is_the_platforms() -> TestResult {
         },
         Steps {
             interaction: Some(InputInteraction::GtkEntry),
-            keys: [51, 49, 60, 40, 50, 50, 50, 50],
+            keys: [51, 49, 60, 40, 50, 50, 50, 100],
             arrow: (51, true),
             ..bare
         },

@@ -16,6 +16,11 @@ fn five(
 ) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
     let mut r = kde();
     r.list.interaction = interaction;
+    five_of(&r)
+}
+
+/// [`five`]'s table under `r`.
+fn five_of(r: &ResolvedTheme) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
     let log: Log = Rc::default();
     let push = Rc::clone(&log);
     let columns = ["Name", "Kind"]
@@ -26,7 +31,7 @@ fn five(
         .map(|name| vec![label(name), label("x")])
         .into_iter()
         .collect();
-    let table = Table::new(&r, columns, rows, Some(1), move |i| {
+    let table = Table::new(r, columns, rows, Some(1), move |i| {
         push.borrow_mut().push(Sent::Row(i));
     })?
     .id(widget::Id::new(ID));
@@ -48,12 +53,14 @@ fn cell(window: &Window<'_>) -> Option<(Option<usize>, usize)> {
 
 /// Keys in turn after a click on row 2's second cell, the application
 /// keeping row 1 chosen: what each sends and the row it leaves current,
-/// the column kept (GN-29, F2I-3.1, F2I-3.3, windows.md E36, E38, E39).
+/// the column kept (GN-29, GN-89.2 to GN-89.7, F2I-3.1, F2I-3.3, windows.md
+/// E36, E38, E39); GTK's are its column view's, whose Tab chooses nothing and
+/// whose Enter goes on.
 /// Without the rules no key
 /// would be taken, as where no interaction is stated.
 #[test]
 fn a_tables_keys_are_the_lists() -> TestResult {
-    use Named::{ArrowDown, ArrowUp, End, Home, Space, Tab};
+    use Named::{ArrowDown, ArrowUp, End, Enter, Home, Space, Tab};
     type Case = (Event, Option<usize>, usize, bool);
     let key = |named, modifiers| held_key(keyboard::Key::Named(named), None, false, modifiers);
     let plain = |named| key(named, Modifiers::empty());
@@ -69,7 +76,19 @@ fn a_tables_keys_are_the_lists() -> TestResult {
         (plain(End), Some(4), 4, true),
         (plain(ArrowUp), Some(3), 3, true),
         (typed("a"), None, 3, false),
-        (plain(Tab), None, 3, false),
+        (key(Tab, Modifiers::CTRL), None, 3, false),
+        (plain(Enter), None, 3, false),
+        (plain(Tab), None, 4, true),
+        (plain(Tab), None, 4, false),
+        (key(Tab, Modifiers::SHIFT), None, 3, true),
+        (key(Space, Modifiers::CTRL), Some(3), 3, true),
+        (key(Space, Modifiers::SHIFT), Some(3), 3, true),
+        (
+            key(ArrowUp, Modifiers::CTRL | Modifiers::SHIFT),
+            Some(2),
+            2,
+            true,
+        ),
     ];
     let ns: Vec<Case> = vec![
         (plain(ArrowDown), Some(3), 3, true),
@@ -137,7 +156,7 @@ fn a_tables_keys_are_the_lists() -> TestResult {
 /// pressed alone, a right press gives it at once and chooses nothing,
 /// Control with a click clears the one choice, and Shift+F10's press and the
 /// Menu key's release ask for the menu in the current cell. GTK's gives the
-/// focus at the press and reads none of the others. Each is the table's own
+/// focus at the press (gnome-rows.md GN-89.8) and does none of the others. Each is the table's own
 /// code, which the list's tests do not reach.
 #[test]
 fn a_tables_presses_are_winuis_lists() -> TestResult {
@@ -218,7 +237,9 @@ fn a_tables_presses_are_winuis_lists() -> TestResult {
 
 /// A keyed table whose rows change between a click's press on row 0 and its
 /// release chooses the row pressed, found by its key, and none where that
-/// is gone; by its number the row come first would be chosen.
+/// is gone; by its number the row come first would be chosen. Let go over
+/// another row GTK's column view chooses the one pressed all the same
+/// (GN-89.9), WinUI's none.
 #[test]
 fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
     let (start, added, gone) = ([0_u32, 1, 2], [9_u32, 0, 1, 2], [1_u32, 2, 3]);
@@ -236,8 +257,12 @@ fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
             })?;
             Ok(table.row_keys(keys.to_vec()).into())
         };
+        let beside = match interaction {
+            ListInteraction::GtkListBox => vec![Sent::Row(1)],
+            _ => vec![],
+        };
         for (keys, row, sent) in [
-            (added.as_slice(), 0, vec![]),
+            (added.as_slice(), 0, beside),
             (added.as_slice(), 1, vec![Sent::Row(1)]),
             (gone.as_slice(), 0, vec![]),
         ] {
@@ -255,6 +280,41 @@ fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
             let _ = send(&mut window, release(), at(over));
             assert_eq!(*log.borrow(), sent, "{interaction:?}: {keys:?}, over {row}");
         }
+    }
+    Ok(())
+}
+
+/// `list.selects_at_press` in a table, AppKit's and GTK's: `false` chooses
+/// at the release on the row pressed, the press giving the focus, `true` at
+/// the press; unstated each its own, GTK's column view choosing the row
+/// pressed though let go beside it (gnome-rows.md GN-89.9). Without the
+/// field the first two cases would choose at the press and the fourth at the
+/// release.
+#[test]
+fn a_press_chooses_when_the_table_states() -> TestResult {
+    let (ns, gtk) = (ListInteraction::NsTableView, ListInteraction::GtkListBox);
+    for (interaction, stated, beside, pressed, released) in [
+        (ns, Some(false), false, vec![], vec![Sent::Row(2)]),
+        (ns, Some(false), true, vec![], vec![]),
+        (ns, None, false, vec![Sent::Row(2)], vec![]),
+        (gtk, Some(true), false, vec![Sent::Row(2)], vec![]),
+        (gtk, None, false, vec![], vec![Sent::Row(2)]),
+        (gtk, None, true, vec![], vec![Sent::Row(2)]),
+    ] {
+        let what = format!("{interaction:?}, {stated:?}, beside: {beside}");
+        let mut r = kde();
+        r.list.interaction = Some(interaction);
+        r.list.selects_at_press = stated;
+        let (mut window, log) = five_of(&r)?;
+        let (_, _, rows) = nodes(&window);
+        let two = rows.get(2).and_then(|row| row.first()).ok_or("no cell")?;
+        let over = rows.get(if beside { 3 } else { 2 });
+        let over = over.and_then(|row| row.first()).ok_or("no cell")?;
+        let _ = send(&mut window, press(), at(two.center()));
+        assert_eq!(log.take(), pressed, "{what}: the press");
+        assert!(window.holds_focus(), "{what}: the press");
+        let _ = send(&mut window, release(), at(over.center()));
+        assert_eq!(log.take(), released, "{what}: the release");
     }
     Ok(())
 }

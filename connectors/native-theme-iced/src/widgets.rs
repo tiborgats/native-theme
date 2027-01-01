@@ -53,6 +53,7 @@ mod pane_grab;
 mod pane_grip;
 mod popover;
 mod progress_bar;
+mod radio_group;
 #[cfg(feature = "markdown")]
 mod rich_text;
 #[cfg(test)]
@@ -94,11 +95,11 @@ pub(crate) use button::KINDS as BUTTON_KINDS;
 pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
-pub(crate) use button::states_qt_buttons;
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
+pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]
 pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
@@ -145,6 +146,7 @@ pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;
+pub use radio_group::radio_group;
 #[cfg(feature = "markdown")]
 pub use rich_text::RichText;
 pub use rows::ListRow;
@@ -165,10 +167,11 @@ pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use steps::{StepColors, StepColumn};
+pub(crate) use steps::{StepColumn, StepPaints};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub(crate) use tab_moves::tab_from;
 pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
 pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]

@@ -344,6 +344,11 @@ pub(crate) struct ButtonLook {
     /// header toggling at a left press, which iced lacks), but where
     /// [`Self::tool_focus`] gives it the focus.
     pub(crate) qt: bool,
+    /// Whether the theme states `button.interaction` `GtkButton`: Space and
+    /// Return act at the key's press and a press of the pointer gives the
+    /// focus (gnome-rows.md GN-89.25, GN-89.26); never for an expander's
+    /// header, which was not measured.
+    pub(crate) gtk: bool,
 }
 
 impl ButtonLook {
@@ -377,6 +382,7 @@ impl ButtonLook {
             underline: None,
             fades: None,
             qt: false,
+            gtk: false,
         }
     }
 
@@ -674,6 +680,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             MIXED,
         ),
         qt: states_qt_buttons(r),
+        gtk: states_gtk_buttons(r),
     })
 }
 
@@ -683,6 +690,26 @@ pub(crate) fn states_qt_buttons(r: &ResolvedTheme) -> bool {
     matches!(
         r.button.interaction,
         Some(native_theme::ButtonInteraction::QAbstractButton)
+    )
+}
+
+/// Whether `r` states `button.interaction` `GtkButton`: GTK's keys and
+/// presses for every button-like widget but an expander's header
+/// (gnome-rows.md GN-89.25, GN-89.26).
+pub(crate) fn states_gtk_buttons(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.button.interaction,
+        Some(native_theme::ButtonInteraction::GtkButton)
+    )
+}
+
+/// Whether `named` acts at its press on a focused button, check box, radio
+/// button, switch or segment of GTK's (gnome-rows.md GN-89.26), the keypad's
+/// Enter being `Enter` to iced.
+pub(crate) fn is_gtk_key(named: keyboard::key::Named) -> bool {
+    matches!(
+        named,
+        keyboard::key::Named::Space | keyboard::key::Named::Enter
     )
 }
 
@@ -904,7 +931,9 @@ where
 /// holds it pressed, drawn so, and clicks it at the key's release, as
 /// `QAbstractButton` does; Escape, or the focus leaving, while it is held
 /// lets it go unclicked. Enter presses it once for each press of the key.
-/// A button without a
+/// Where the theme states `button.interaction` `GtkButton`, Space acts as
+/// Enter does, at the key's press (gnome-rows.md GN-89.26); where it states
+/// none the button takes no focus and no key, as iced's. A button without a
 /// message is disabled: no Tab stop, no focus. A toolbar's button takes the
 /// focus as `toolbar.button_focus` states it: not at all (`Never`), by the
 /// Tab key alone, a press leaving the focus where iced leaves it (`Tab`),
@@ -1607,11 +1636,12 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
     /// kind that does, and where the theme states `button.interaction`
-    /// `QAbstractButton` or, for a toolbar's button, `toolbar.button_focus`;
-    /// iced 0.14's own `button` takes none (iced_widget 0.14.2
-    /// `src/button.rs`, `operate`, reports no focusable).
+    /// `QAbstractButton` or `GtkButton` or, for a toolbar's button,
+    /// `toolbar.button_focus`; iced 0.14's own `button` takes none
+    /// (iced_widget 0.14.2 `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus && (self.look.qt || self.look.tool_focus.is_some())
+        let look = &self.look;
+        self.enabled && look.takes_focus && (look.qt || look.gtk || look.tool_focus.is_some())
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1876,7 +1906,11 @@ where
                     key: keyboard::Key::Named(keyboard::key::Named::Space),
                     repeat,
                     ..
-                }) if focusable && state.focus.field && self.look.space_at_release => {
+                }) if focusable
+                    && state.focus.field
+                    && self.look.space_at_release
+                    && !self.look.gtk =>
+                {
                     if !repeat && self.on_press.is_some() {
                         state.key_held = true;
                     }
@@ -1903,6 +1937,7 @@ where
                     state.key_held = false;
                     shell.capture_event();
                 }
+                // KDE's expander header, and every button of GTK's.
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key:
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),

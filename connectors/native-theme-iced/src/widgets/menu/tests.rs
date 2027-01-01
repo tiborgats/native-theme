@@ -9,6 +9,7 @@ use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
+mod gtk;
 mod keys;
 mod lit;
 mod margin;
@@ -3312,6 +3313,8 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
             let _ = shot(&mut window, mouse::Cursor::Unavailable);
             let last = menu.rows.last().ok_or("no row")?;
             let _ = click(&mut window, last.center());
+            // GTK's opens at the press, in the frame after it.
+            hover(&mut window, last.center());
             assert_eq!(open(&mut window).len(), 2, "{preset:?} {direction:?}");
             Ok(shot(&mut window, mouse::Cursor::Unavailable))
         };
@@ -6915,6 +6918,7 @@ fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
     let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     r.layout.popup_placement = None;
     r.layout.context_menu_dismissal = None;
+    r.menu.interaction = None;
     let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
     let underlay = iced_widget::button(iced_widget::Space::new())
         .on_press(())

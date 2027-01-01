@@ -105,11 +105,13 @@ impl Bar {
             left,
         } = self.margin;
         let room = row.height - top - bottom;
-        let height = height.unwrap_or(room);
-        let y = match self.placed {
-            [true, false] => row.y + top,
-            [false, true] => row.y + row.height - bottom - height,
-            _ => row.y + top + (room - height) / 2.0,
+        let (y, height) = match (height, self.placed) {
+            (None, _) => (row.y + top, room),
+            (Some(height), [true, false]) => whole_rows((row.y + top, height), false),
+            (Some(height), [false, true]) => {
+                whole_rows((row.y + row.height - bottom - height, height), true)
+            }
+            (Some(height), _) => whole_rows((row.y + top + (room - height) / 2.0, height), false),
         };
         let x = if rtl {
             row.x + row.width - right - width

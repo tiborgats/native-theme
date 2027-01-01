@@ -464,29 +464,13 @@ pub(crate) fn part_opacity(
     part: impl Fn(WidgetState) -> PartStyle,
     home: &'static str,
 ) -> Mapped<f32> {
-    part_opacity_of(r.colors.disabled_opacity, always, state, part, home)
-}
-
-/// As [`part_opacity`], `dimmed` in place of `colors.disabled_opacity`: for
-/// a part of a widget that states an opacity of its own.
-///
-/// # Errors
-///
-/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
-pub(crate) fn part_opacity_of(
-    dimmed: f32,
-    always: WidgetState,
-    state: WidgetState,
-    part: impl Fn(WidgetState) -> PartStyle,
-    home: &'static str,
-) -> Mapped<f32> {
     if !always.contains(WidgetState::DISABLED) {
         return Ok(1.0);
     }
     let base = resting(state);
     let off = part(base | WidgetState::DISABLED);
     Ok(if alike(&part(base), &off, home)? {
-        dimmed
+        r.colors.disabled_opacity
     } else {
         1.0
     })

@@ -16827,34 +16827,36 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let radios = group(
         "basic.radios.heading",
         "Radio buttons",
-        column![
-            option(
-                CheckIds {
-                    id: "basic.radios.option_a",
-                    indicator: "basic.radios.option_a.indicator",
-                    label: "basic.radios.option_a.label",
-                    mark: Some("basic.radios.option_a.dot"),
-                },
-                "Option A",
-                0
-            ),
-            probe(
-                probes::BASIC_RADIO_B,
-                Length::Shrink,
+        native_theme_iced::widgets::radio_group(
+            next,
+            column![
                 option(
                     CheckIds {
-                        id: "basic.radios.option_b",
-                        indicator: "basic.radios.option_b.indicator",
-                        label: "basic.radios.option_b.label",
-                        mark: None,
+                        id: "basic.radios.option_a",
+                        indicator: "basic.radios.option_a.indicator",
+                        label: "basic.radios.option_a.label",
+                        mark: Some("basic.radios.option_a.dot"),
                     },
-                    "Option B",
-                    1
-                )
-            ),
-        ]
-        .spacing(gap.widget)
-        .into(),
+                    "Option A",
+                    0
+                ),
+                probe(
+                    probes::BASIC_RADIO_B,
+                    Length::Shrink,
+                    option(
+                        CheckIds {
+                            id: "basic.radios.option_b",
+                            indicator: "basic.radios.option_b.indicator",
+                            label: "basic.radios.option_b.label",
+                            mark: None,
+                        },
+                        "Option B",
+                        1
+                    )
+                ),
+            ]
+            .spacing(gap.widget),
+        ),
     );
 
     // The text fields on the installed 0.8.0 theme ([`themed_text_field`]),
@@ -19702,7 +19704,28 @@ fn toggle_edge(
 /// The rows the Widget Info names for what `widgets::Checkbox` and
 /// `widgets::Radio` (`widget`, of the model's table `table`) read beyond
 /// their colours: their states, their focus ring and their keys.
-fn toggle_widget_rows(widget: &str, table: &str, checks: &str) -> [(&'static str, String); 3] {
+fn toggle_widget_rows(
+    r: &native_theme::ResolvedTheme,
+    widget: &str,
+    table: &str,
+    checks: &str,
+) -> [(&'static str, String); 3] {
+    use native_theme::ButtonInteraction as Presses;
+    let radio = widget == "Radio";
+    let keys = match r.button.interaction {
+        Some(Presses::QAbstractButton) => {
+            "Space and Select press it, once for each press of the key, at its release, as \
+             Qt's buttons; Enter goes on to the application"
+        }
+        Some(Presses::GtkButton) if radio => {
+            "Space and Return choose it at the key's press, and the arrows move the focus \
+             through its widgets::radio_group and choose, as GTK's radio buttons"
+        }
+        Some(Presses::GtkButton) => {
+            "Space and Return press it at the key's press, as GTK's check box"
+        }
+        _ => "none: the theme states no button.interaction",
+    };
     [
         (
             "states",
@@ -19719,16 +19742,16 @@ fn toggle_widget_rows(widget: &str, table: &str, checks: &str) -> [(&'static str
             format!(
                 "crate::widgets::{widget} (ring) — round the {} where {table}.indicator(FOCUSED) \
                  states its own focus, else focus_ring round the whole control, shown by \
-                 focus_ring.trigger; Tab and a press focus it",
-                if widget == "Radio" { "circle" } else { "box" }
+                 focus_ring.trigger; {}",
+                if radio { "circle" } else { "box" },
+                if r.button.interaction.is_some() {
+                    "Tab and a press focus it"
+                } else {
+                    "it takes no focus: the theme states no button.interaction"
+                }
             ),
         ),
-        (
-            "keys",
-            "Space and Select press it, once for each press of the key, at its release, as \
-             Qt's buttons; Enter goes on to the application"
-                .to_owned(),
-        ),
+        ("keys", keys.to_owned()),
     ]
 }
 
@@ -19841,7 +19864,7 @@ fn checkbox_widget_info(state: &State) -> String {
         )
     };
     let label_s = themed_font_row("checkbox.label(NONE)", &c.label(off));
-    let widget = toggle_widget_rows("Checkbox", "checkbox", "off | on | mixed");
+    let widget = toggle_widget_rows(next, "Checkbox", "checkbox", "off | on | mixed");
     let mut config: Vec<(&str, &str)> = vec![
         ("box size", &box_s),
         ("label gap", &gap_s),
@@ -19931,7 +19954,7 @@ fn radio_widget_info(state: &State) -> String {
     };
     let gap_s = format!("{}, radio.label_gap", px_text(o.label_gap));
     let label_s = themed_font_row("radio.label(NONE)", &o.label(off));
-    let widget = toggle_widget_rows("Radio", "radio", "off | on");
+    let widget = toggle_widget_rows(next, "Radio", "radio", "off | on");
     let mut config: Vec<(&str, &str)> = vec![
         ("indicator diameter", &circle_s),
         ("dot diameter", &dot_s),
@@ -20953,38 +20976,40 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     };
     let radios = hoverable(
         UnlistedKey::Radios,
-        column![
-            title("Radio Buttons"),
-            probe(
-                probes::RADIO_APPLE,
-                Length::Shrink,
-                option("Apple", Fruit::Apple)
-            ),
-            probe(
-                probes::RADIO_BANANA,
-                Length::Shrink,
-                option("Banana", Fruit::Banana)
-            ),
-            probe(
-                probes::RADIO_CHERRY,
-                Length::Shrink,
-                option("Cherry", Fruit::Cherry)
-            ),
-            // A disabled one, which iced's own radio cannot draw: the
-            // connector's widget alone, where it maps the theme's radio.
-            our_radio(next, "Out of season", false, None)
-                .ok()
-                .map(Element::from),
-            caption(format!(
-                "Selected: {}",
-                state
-                    .selected_fruit
-                    .map(|f| f.to_string())
-                    .unwrap_or_else(|| "None".to_string())
-            )),
-        ]
-        .spacing(gap.widget)
-        .into(),
+        native_theme_iced::widgets::radio_group(
+            next,
+            column![
+                title("Radio Buttons"),
+                probe(
+                    probes::RADIO_APPLE,
+                    Length::Shrink,
+                    option("Apple", Fruit::Apple)
+                ),
+                probe(
+                    probes::RADIO_BANANA,
+                    Length::Shrink,
+                    option("Banana", Fruit::Banana)
+                ),
+                probe(
+                    probes::RADIO_CHERRY,
+                    Length::Shrink,
+                    option("Cherry", Fruit::Cherry)
+                ),
+                // A disabled one, which iced's own radio cannot draw: the
+                // connector's widget alone, where it maps the theme's radio.
+                our_radio(next, "Out of season", false, None)
+                    .ok()
+                    .map(Element::from),
+                caption(format!(
+                    "Selected: {}",
+                    state
+                        .selected_fruit
+                        .map(|f| f.to_string())
+                        .unwrap_or_else(|| "None".to_string())
+                )),
+            ]
+            .spacing(gap.widget),
+        ),
     );
 
     // The page's switch is the connector's on the installed 0.8.0 theme, as
@@ -25252,6 +25277,11 @@ fn side_bar_keys(r: &native_theme::ResolvedTheme) -> &'static str {
             "A click on a row chooses it and gives the side bar the focus; Up, Down, Home and \
              End then move the focus alone, and Enter or Space chooses its row."
         }
+        Some(native_theme::SidebarInteraction::GtkListBox) => {
+            "A click on a row chooses it and gives the side bar the focus; Up, Down, Home, End \
+             and the page keys then choose and scroll it into view, and with Control move the \
+             focus alone."
+        }
         Some(_) => {
             "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and \
              End then choose and scroll it into view."
@@ -26781,10 +26811,15 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         container(
             column![
                 text("Right-click inside this panel").body(next),
-                caption(
-                    "The connector's widgets::menu::context, on iced_aw's ContextMenu: its \
-                     panel and rows are the menu bar's menus', and its keys and letters \
-                     KDE's context menu's, the window bar's titles among them."
+                caption_text(
+                    state,
+                    format!(
+                        "The connector's widgets::menu::context, on iced_aw's ContextMenu: \
+                         its panel and rows are the menu bar's menus', its keys and presses \
+                         {}, the window bar's titles among its letters.",
+                        menu_keys_of(next)
+                    ),
+                    None,
                 ),
             ]
             .spacing(gap.widget),
@@ -27170,6 +27205,19 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 /// showcase gives its long menu, more than the window shows.
 const LONG_MENU_ROWS: usize = 40;
 
+/// Whose keys and presses the connector's menus have, as
+/// `menu.interaction` names them.
+fn menu_keys_of(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::MenuInteraction as Keys;
+    match r.menu.interaction {
+        Some(Keys::QMenu) => "KDE's QMenu's",
+        Some(Keys::GtkPopoverMenu) => "GTK's popover menu's",
+        Some(Keys::NsMenu) => "AppKit's menus'",
+        Some(Keys::WinUiMenuFlyout) => "WinUI's menu flyout's",
+        _ => "iced_aw's own",
+    }
+}
+
 /// The Extra page's long context menu: [`LONG_MENU_ROWS`] rows, taller than
 /// the window, cut to it and scrolled as KDE's `QMenu` scrolls one where the
 /// theme states its scrollers (kde-more.md K1005, K1090, K1091), else by the
@@ -27185,8 +27233,11 @@ fn long_menu_demo<'a>(state: &'a State) -> Element<'a, Message> {
                 text("Right-click inside this panel for a long menu").body(next),
                 caption_text(
                     state,
-                    "The connector's widgets::menu::context with 40 rows: cut to the \
-                     window, its scrollers, wheel and keys KDE's QMenu's.",
+                    format!(
+                        "The connector's widgets::menu::context with {LONG_MENU_ROWS} rows: \
+                         cut to the window and scrolled in it, its keys and presses {}.",
+                        menu_keys_of(next)
+                    ),
                     None,
                 ),
             ]
@@ -41888,7 +41939,7 @@ mod tests {
     /// The installed preset's name is the contract's for the same
     /// combination (`<preset>/<scheme>`, which the home export lists as
     /// `combinations`): every 0.8.0 preset in both modes is named so, the
-    /// 14 platform combinations of the export are those, and the OS theme
+    /// 16 platform combinations of the export are those, and the OS theme
     /// and a resolved theme not the chosen preset's name none.
     #[test]
     fn the_installed_combination_is_named_as_the_contract_names_it() {

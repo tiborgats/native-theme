@@ -279,12 +279,13 @@ mod tests {
     }
 
     /// Under every preset but adwaita, which states its separator by the
-    /// segments' states, it is the one of a control at rest in every state:
+    /// segments' states, and windows-11, which draws none, it is the one of a
+    /// control at rest in every state:
     /// in the style function's colour, as high as stated, else as the
-    /// segments; no segment has an indicator.
+    /// segments; no segment has an indicator, but windows-11's.
     #[test]
     fn a_silent_theme_keeps_its_separators() -> TestResult {
-        let silent = |preset: &&Preset| **preset != Preset::Adwaita;
+        let silent = |preset: &&Preset| !matches!(preset, Preset::Adwaita | Preset::Windows11);
         for &preset in Preset::ALL.iter().filter(silent) {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             let [_, height] = r.segmented_control.separator(WidgetState::NONE).min_size;

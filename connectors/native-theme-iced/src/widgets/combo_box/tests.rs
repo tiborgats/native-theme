@@ -356,11 +356,14 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
                     } else {
                         run.click(field.center());
                     }
-                    if !own_rule {
+                    // F4 opens no list of AppKit's.
+                    if rule == Some(native_theme::ComboBoxInteraction::NsPopUpButton) {
+                        run.key(key::Named::ArrowDown);
+                    } else if !own_rule {
                         run.key(key::Named::F4);
                     }
                     let _ = run.shot();
-                    let row = run.found("Banana").ok_or("no open list")?;
+                    let row = (run.found("Banana")).ok_or_else(|| format!("{what}: no list"))?;
                     let before = picked.borrow().len();
                     match way {
                         "a row" => run.click(row.center()),

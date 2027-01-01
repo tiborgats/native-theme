@@ -114,10 +114,7 @@ fn the_chosen_row_has_the_bar() -> TestResult {
                 columns.any(|x| px(&pixels, x, *y) == Some([255, 0, 0]))
             })
             .collect();
-        let near: Vec<_> = (100..124)
-            .map(|y| px(&pixels, rows.x + 6.0, y as f32))
-            .collect();
-        assert_eq!(found.len(), 16, "{keys} keys: {found:?} {rows:?} {near:?}");
+        assert_eq!(found.len(), 16, "{keys} keys: {found:?}");
         let third = rows.height / 3.0;
         let second = rows.y + third..rows.y + third + third;
         assert!(

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::widget::operation::text_input::select_all as select_all_of;
 use iced_core::widget::operation::{Focusable, TextInput as Text, focusable};
-use iced_core::{Padding, Point};
+use iced_core::{Color, Padding, Point};
 use native_theme::{
     FontSize, IconPatch, InputPatch, InputRule, OsFont, Preset, SystemOverrides, ThemeContext,
     ThemePatch, WidgetPatchMap,
@@ -19,6 +19,7 @@ use crate::widgets::text_field::tests::{
 };
 use crate::widgets::window_scale;
 
+mod gtk;
 mod keys;
 mod row;
 mod step_button;
@@ -1259,9 +1260,16 @@ fn every_preset_has_a_number_field() -> TestResult {
     Ok(())
 }
 
-/// adwaita, which states no `input.interaction`.
+/// adwaita with nothing stated of a number field's answers and no step
+/// column.
 fn adwaita() -> ResolvedTheme {
-    native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light())
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.input.interaction = None;
+    r.input.wheel_steps = None;
+    r.input.step_column = None;
+    r.timings.spin_repeat_delay_ms = None;
+    r.timings.spin_repeat_interval_ms = None;
+    r
 }
 
 /// A press on the up chevron of a field 100 wide whose theme states no
@@ -1282,8 +1290,7 @@ fn up_chevron(app: &mut App<i32>) -> TestResult {
 #[test]
 fn with_no_interaction_stated_an_edit_stands_where_from_str_reads_a_number_of_the_range()
 -> TestResult {
-    let mut r = adwaita();
-    r.input.interaction = None;
+    let r = adwaita();
     for (typed, shown, sent) in [
         ("42", "42", vec![4, 42]),
         ("4x", "4", vec![4]),
@@ -1443,7 +1450,7 @@ fn the_arrows_fade_each_by_itself() -> TestResult {
         state.and_then(|state| {
             let shown = state.shown?.get(index).copied()?;
             arrows
-                .paint(state.arrows.get(index)?, shown, Color::BLACK)
+                .paint(state.arrows.get(index)?, shown, false, Color::BLACK)
                 .color
         })
     };

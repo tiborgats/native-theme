@@ -1457,11 +1457,7 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
     /// `at`, where it is the chosen one and the theme states one.
     fn bar(&self, index: usize, at: usize) -> Option<&Bar> {
         let chosen = self.selected == Some(index);
-        self.look
-            .bars
-            .get(at)
-            .filter(|_| chosen)?
-            .as_ref()
+        self.look.bars.get(at).filter(|_| chosen)?.as_ref()
     }
 }
 

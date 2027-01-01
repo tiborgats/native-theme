@@ -80,6 +80,8 @@ const WIN_LIST: View = View::List(Some(ListInteraction::WinUiListView));
 const WIN_BAR: View = View::SideBar(Some(SidebarInteraction::WinUiNavigationView));
 
 mod changed;
+mod gtk;
+mod moment;
 mod winui;
 
 /// In a case, the row PageDown from row 1 reaches: the whole rows in view
@@ -128,8 +130,10 @@ fn page_row(window: &Window<'_>) -> Result<usize, &'static str> {
 }
 
 /// What each key sends, the row current after it and whether the view took
-/// it, in a focused view of twelve rows whose row 1 is chosen: GTK's as
-/// GN-29 and GN-83.19 read them, AppKit's as F2I-3.1 to F2I-3.3; a key no
+/// it, in a focused view of twelve rows whose row 1 is chosen, the
+/// application choosing none of those sent: GTK's list box as GN-29 and
+/// GN-89.1 to GN-89.7 read it, its side bar as GN-83.19 and GN-89.13, which
+/// leaves the keys at an end to what is round it, AppKit's as F2I-3.1 to F2I-3.3; a key no
 /// source reads goes on. Without the rules every key would go on, as in
 /// the views of a theme that states no interaction, the last two.
 #[test]
@@ -141,6 +145,7 @@ fn each_key_does_what_its_platform_has() -> TestResult {
     let plain = |named| key(named, Modifiers::empty());
     let shift = |named| key(named, Modifiers::SHIFT);
     let control = |named| key(named, Modifiers::CTRL);
+    let both = |named| key(named, Modifiers::CTRL | Modifiers::SHIFT);
     let gtk: Vec<Case> = vec![
         (vec![plain(ArrowDown)], vec![2], 2, true),
         (vec![plain(ArrowUp)], vec![0], 0, true),
@@ -155,17 +160,40 @@ fn each_key_does_what_its_platform_has() -> TestResult {
         (vec![plain(Space)], vec![], 1, true),
         (vec![plain(ArrowLeft)], vec![], 1, false),
         (vec![plain(ArrowRight)], vec![], 1, false),
-        (vec![control(Home)], vec![], 1, false),
+        (vec![control(Home)], vec![], 0, true),
+        (vec![control(End)], vec![], 11, true),
+        (vec![control(PageDown)], vec![], PAGE, true),
+        (vec![control(PageUp)], vec![], 0, true),
+        (vec![shift(End)], vec![11], 11, true),
+        (vec![plain(Home), plain(Home)], vec![0], 0, true),
         (vec![typed("d")], vec![], 1, false),
-        (vec![plain(Tab)], vec![], 1, false),
+        (vec![control(ArrowDown), plain(Enter)], vec![2], 2, true),
+        (vec![control(ArrowDown), control(Enter)], vec![], 2, false),
+        (vec![control(ArrowDown), shift(Enter)], vec![], 2, false),
+        (vec![control(ArrowDown), control(Space)], vec![2], 2, true),
+        (vec![control(ArrowDown), shift(Space)], vec![], 2, false),
+        (vec![control(Tab)], vec![], 1, false),
     ];
     let list: Vec<Case> = vec![
-        (vec![control(ArrowDown), plain(Enter)], vec![], 2, false),
-        (vec![control(ArrowDown), control(Space)], vec![], 2, false),
+        (vec![plain(Tab)], vec![2], 2, true),
+        (vec![shift(Tab)], vec![0], 0, true),
+        (vec![plain(End), plain(Tab)], vec![11], 11, false),
+        (vec![plain(Home), shift(Tab)], vec![0], 0, false),
+        (vec![plain(End), plain(ArrowDown)], vec![11], 11, true),
+        (vec![plain(End), plain(PageDown)], vec![11], 11, true),
+        (vec![plain(Home), plain(ArrowUp)], vec![0], 0, true),
+        (vec![both(ArrowDown)], vec![], 2, true),
+        (vec![both(ArrowUp)], vec![], 0, true),
+        (vec![both(End)], vec![], 11, true),
     ];
     let bar: Vec<Case> = vec![
-        (vec![control(ArrowDown), plain(Enter)], vec![2], 2, true),
-        (vec![control(ArrowDown), control(Space)], vec![2], 2, true),
+        (vec![both(ArrowDown)], vec![], 1, false),
+        (vec![plain(Tab)], vec![], 1, false),
+        (vec![shift(Tab)], vec![], 1, false),
+        (vec![plain(End), plain(ArrowDown)], vec![11], 11, false),
+        (vec![plain(End), plain(PageDown)], vec![11], 11, false),
+        (vec![plain(Home), plain(ArrowUp)], vec![0], 0, false),
+        (vec![plain(Home), plain(PageUp)], vec![0], 0, false),
     ];
     let ns: Vec<Case> = vec![
         (vec![plain(ArrowDown)], vec![2], 2, true),
@@ -411,14 +439,12 @@ fn a_press_gives_the_focus_as_the_list_states() -> TestResult {
 
 /// Several rows (F2I-3.4): after a click on row 1 a click on row 3 selects
 /// rows 1 to 3 with Shift and rows 1 and 3 with Command (Control off
-/// macOS); GTK's, not measured, row 3 alone.
+/// macOS).
 #[test]
 fn appkits_clicks_with_modifiers_select_several_rows() -> TestResult {
     for (view, held, want) in [
         (NS_LIST, Modifiers::SHIFT, vec![1, 2, 3]),
         (NS_LIST, Modifiers::COMMAND, vec![1, 3]),
-        (GTK_LIST, Modifiers::SHIFT, vec![3]),
-        (GTK_LIST, Modifiers::COMMAND, vec![3]),
     ] {
         let r = view.theme();
         let handed: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();

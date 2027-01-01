@@ -1833,8 +1833,8 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
     stage.click(AWAY)?;
     stage.frame(1020)?;
     assert_eq!(stage.log(), [], "no key and no press outside");
-    // adwaita states no close button, and without a `button.interaction`
-    // its buttons are no Tab stops, as iced's: the field is the only control.
+    // adwaita states no close button, and with no `button.interaction` its
+    // buttons are no Tab stops, as iced's: the field is the only control.
     assert_ne!(stage.app.r.dialog.close_button, Some(true));
     stage.focus("cancel")?;
     assert_eq!(stage.focused()?, [], "a button takes no focus");

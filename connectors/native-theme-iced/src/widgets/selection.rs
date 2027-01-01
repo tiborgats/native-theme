@@ -179,11 +179,15 @@ pub(crate) enum Change {
     One(bool),
     /// The range from the anchor to the item reached, the rest cleared, or
     /// kept where `true`: WinUI's Shift, with Control too, in a view that
-    /// selects as its mode Extended does (windows.md E43).
+    /// selects as its mode Extended does (windows.md E43), and GTK's in a
+    /// view of several rows (gnome-rows.md GN-89.3, GN-89.8).
     Range(bool),
     /// Every item not disabled selected, none where every one is already,
     /// the anchor kept: WinUI's Ctrl+A (E43).
     AllOrNone,
+    /// No item selected, the anchor kept: GTK's Ctrl+Shift+A (gnome-rows.md
+    /// GN-89.6).
+    Nothing,
 }
 
 /// What a view keeps of its selection between events: the anchor a Shift
@@ -335,7 +339,7 @@ impl Anchor {
             }
             Change::Range(keep) => {
                 // With no anchor yet the first selected item is it, else the
-                // first of all (windows.md E117).
+                // first of all (windows.md E117; GTK's is not read).
                 let anchor =
                     *(self.at).get_or_insert_with(|| now.first().copied().unwrap_or_default());
                 self.kept.clear();
@@ -344,6 +348,10 @@ impl Anchor {
                     .chain(rest)
                     .filter(enabled)
                     .collect()
+            }
+            Change::Nothing => {
+                self.kept.clear();
+                BTreeSet::new()
             }
             Change::AllOrNone => {
                 self.kept.clear();
@@ -465,6 +473,21 @@ pub(crate) fn leaves_to_release(
 /// Qt does on such a layout is not measured (K1271: no Russian key map
 /// could be set; a Cyrillic key with no Latin symbol selects nothing).
 pub(crate) fn is_select_all(event: &Event) -> bool {
+    is_a_with(event, keyboard::Modifiers::CTRL)
+}
+
+/// Whether `event` is Ctrl+Shift+A, which in GTK's views selects nothing
+/// (gnome-rows.md GN-89.6), the letter read as [`is_select_all`] reads it.
+pub(crate) fn is_select_none(event: &Event) -> bool {
+    is_a_with(
+        event,
+        keyboard::Modifiers::CTRL | keyboard::Modifiers::SHIFT,
+    )
+}
+
+/// Whether `event` is the press of the key A with `held`, and no other
+/// modifier.
+fn is_a_with(event: &Event, held: keyboard::Modifiers) -> bool {
     matches!(
         event,
         Event::Keyboard(keyboard::Event::KeyPressed {
@@ -475,7 +498,7 @@ pub(crate) fn is_select_all(event: &Event) -> bool {
         }) if key
             .to_latin(*physical_key)
             .is_some_and(|letter| letter.eq_ignore_ascii_case(&'a'))
-            && *modifiers == keyboard::Modifiers::CTRL
+            && *modifiers == held
     )
 }
 

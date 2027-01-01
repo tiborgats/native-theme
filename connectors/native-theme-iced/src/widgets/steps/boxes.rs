@@ -2,26 +2,20 @@
 //! under the glyphs on them.
 
 use iced_core::Rectangle;
-use native_theme::{Direction, PartStyle, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{Direction, PartStated, PartStyle, ResolvedTheme, Stroke, WidgetState};
 
-use super::super::row::{at_a_frames_corner, paint_inside, part_opacity_of};
+use super::super::row::{at_a_frames_corner, paint_inside};
+use super::Opacities;
 use crate::Mapped;
 use crate::paint::Look;
 
 const HOME: &str = "input.step_button";
 
-/// The states a step button is asked in, as its glyph is ([`StepBoxes::at`]).
-const STATES: [WidgetState; 4] = [
-    WidgetState::NONE,
-    WidgetState::HOVER,
-    WidgetState::HOVER.union(WidgetState::PRESSED),
-    WidgetState::DISABLED,
-];
-
 /// What the two buttons' boxes draw.
 pub(super) struct StepBoxes {
-    /// By [`STATES`].
-    looks: Box<[Look; 4]>,
+    /// At rest, under the pointer, pressed, unable to step, and of a
+    /// disabled field ([`StepBoxes::at`]).
+    looks: Box<[Look; 5]>,
     /// The field's line on each side, top, right, bottom, left, and the
     /// radius of its inside, whose corners a box keeps within.
     line: [f32; 4],
@@ -30,9 +24,10 @@ pub(super) struct StepBoxes {
 
 impl StepBoxes {
     /// `r`'s, each line that is stated by sides with its left and its right
-    /// side in each other's place from right to left, a disabled one that
-    /// looks as the one at rest at `input.disabled_opacity`, as the field and
-    /// the glyph are; `None` where no state draws one.
+    /// side in each other's place from right to left, each at its
+    /// [`Opacities`], `input.disabled_opacity` over a disabled one that else
+    /// looks as the one at rest, as the field and the glyph are; `None` where
+    /// no state draws one.
     ///
     /// # Errors
     ///
@@ -44,17 +39,32 @@ impl StepBoxes {
             let part = r.input.step_button(state);
             if rtl { mirrored(part) } else { part }
         };
-        let look = |state: WidgetState| -> Mapped<Look> {
-            let look = Look::of(&part(state), HOME, None)?;
-            let own = r.input.disabled_opacity;
-            let Some(dimmed) = own.filter(|_| state == WidgetState::DISABLED) else {
-                return Ok(look);
-            };
-            let dim = part_opacity_of(dimmed, state, state, part, HOME)?;
-            Ok(look.at_opacity(dim))
+        // The opacity is laid over the look ([`Look::at_opacity`]).
+        let whole = |state: WidgetState| {
+            let mut whole = part(state);
+            whole.opacity = 1.0;
+            Look::of(&whole, HOME, None)
         };
-        let [rest, hover, pressed, disabled] = STATES;
-        let looks = [look(rest)?, look(hover)?, look(pressed)?, look(disabled)?];
+        let own = |state: WidgetState| {
+            let part = part(state);
+            (part.stated.contains(PartStated::OPACITY)).then_some(part.opacity)
+        };
+        let alike = whole(WidgetState::NONE)? == whole(WidgetState::DISABLED)?;
+        let opacities = Opacities::of(own, r.input.disabled_opacity.filter(|_| alike));
+        let look = |state: WidgetState, off: bool| -> Mapped<Look> {
+            let look = whole(state)?;
+            Ok(match opacities.at(state, off) {
+                Some(opacity) => look.at_opacity(opacity),
+                None => look,
+            })
+        };
+        let looks = [
+            look(WidgetState::NONE, false)?,
+            look(WidgetState::HOVER, false)?,
+            look(WidgetState::HOVER | WidgetState::PRESSED, false)?,
+            look(WidgetState::DISABLED, false)?,
+            look(WidgetState::DISABLED, true)?,
+        ];
         if !looks.iter().any(Look::draws) {
             return Ok(None);
         }
@@ -68,11 +78,11 @@ impl StepBoxes {
         }))
     }
 
-    /// The box of a button at `state`.
-    fn at(&self, state: WidgetState) -> &Look {
-        let [rest, hover, pressed, disabled] = &*self.looks;
+    /// The box of a button at `state`, in a disabled field where `off`.
+    fn at(&self, state: WidgetState, off: bool) -> &Look {
+        let [rest, hover, pressed, at_end, field_disabled] = &*self.looks;
         if state.contains(WidgetState::DISABLED) {
-            disabled
+            if off { field_disabled } else { at_end }
         } else if state.contains(WidgetState::PRESSED) {
             pressed
         } else if state.contains(WidgetState::HOVER) {
@@ -83,14 +93,15 @@ impl StepBoxes {
     }
 
     /// Paints the boxes of `buttons` at `states` in the field at `field`,
-    /// each corner at least as round as keeps it inside the field's line.
-    /// Whether one of them lies at a corner of the field, where it may be
-    /// drawn in a layer of its own ([`at_a_frames_corner`]).
+    /// disabled where `off`, each corner at least as round as keeps it inside
+    /// the field's line. Whether one of them lies at a corner of the field,
+    /// where it may be drawn in a layer of its own ([`at_a_frames_corner`]).
     pub(super) fn draw<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         buttons: [Rectangle; 2],
         states: [WidgetState; 2],
+        off: bool,
         field: Rectangle,
         clip: Rectangle,
     ) -> bool {
@@ -103,7 +114,7 @@ impl StepBoxes {
         };
         let mut cornered = false;
         for (button, state) in buttons.into_iter().zip(states) {
-            let look = self.at(state);
+            let look = self.at(state, off);
             if look.draws() {
                 paint_inside(renderer, button, clip, inside, self.inner_radius, look);
                 cornered |= at_a_frames_corner(button, clip, inside, self.inner_radius);

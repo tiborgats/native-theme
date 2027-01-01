@@ -1,10 +1,10 @@
 //! The keys of an open menu where the theme states a `menu.interaction`
 //! other than `QMenu`, whose keys are [`Delayed::key`]'s and
-//! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu`, AppKit's `NsMenu` and
-//! WinUI's `WinUiMenuFlyout` ([`winui::act`]), in a bar's menus and in a
-//! context menu alike. An open menu has the
-//! keyboard (gnome-rows.md GN-27, GN-84.8): a key no source reads does
-//! nothing in it, and only an application's shortcut goes on.
+//! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu` ([`gtk::act`]),
+//! AppKit's `NsMenu` ([`act`]) and WinUI's `WinUiMenuFlyout`
+//! ([`winui::act`]), in a bar's menus and in a context menu alike. An open
+//! menu has the keyboard (gnome-rows.md GN-27, GN-84.8): a key no source
+//! reads does nothing in it, and only an application's shortcut goes on.
 
 use iced_core::keyboard::key::Named;
 use native_theme::MenuInteraction;
@@ -35,6 +35,9 @@ pub(super) enum Act {
     Hold(usize, Named),
     /// The next title on the screen's right (`true`) or left opens its menu.
     Title(bool),
+    /// A menu cut to its window scrolls as this key has it, its current row
+    /// kept.
+    Scroll(Named),
 }
 
 /// The deepest open menu as a key finds it.
@@ -88,7 +91,7 @@ pub(super) fn current_at_opening(
 /// under `rule`, `on_row` whether it is over a row of an open menu: GTK's
 /// menu, whose first row is current as it opens, keeps it until the pointer
 /// is over a row or presses, and over the release of the press that opened
-/// it.
+/// it; the row then last current stays so off the rows ([`gtk::kept`]).
 pub(super) fn pointer_leads(rule: Option<MenuInteraction>, event: &Event, on_row: bool) -> bool {
     let gtk = rule == Some(MenuInteraction::GtkPopoverMenu);
     match event {
@@ -100,10 +103,23 @@ pub(super) fn pointer_leads(rule: Option<MenuInteraction>, event: &Event, on_row
     }
 }
 
-/// What `event` does in `menu` under `rule`; its mnemonic `letter`, where
-/// the theme's mnemonics take keys, as `mnemonics` has it.
+/// What `letter`, which an entry marks or not, does in an open menu, as
+/// `mnemonics` has it.
+pub(super) fn by_letter(
+    letter: MnemonicKey,
+    mnemonics: impl FnOnce(MnemonicKey) -> Option<MnemonicAction>,
+) -> Act {
+    match mnemonics(letter) {
+        Some(MnemonicAction::Trigger(index)) => Act::Run(index),
+        Some(MnemonicAction::OpenSubmenu(index)) => Act::Open(index),
+        Some(MnemonicAction::Activate(index)) => Act::Current(index),
+        _ => Act::Nothing,
+    }
+}
+
+/// What `event` does in `menu` of AppKit's; its mnemonic `letter`, where the
+/// theme's mnemonics take keys, as `mnemonics` has it.
 pub(super) fn act(
-    rule: MenuInteraction,
     event: &Event,
     menu: &Deepest<'_>,
     letter: Option<MnemonicKey>,
@@ -118,26 +134,17 @@ pub(super) fn act(
     else {
         return Act::PassOn;
     };
-    let ns = rule == MenuInteraction::NsMenu;
-    if !ns && rule != MenuInteraction::GtkPopoverMenu {
-        return Act::PassOn;
-    }
     if crate::widgets::typed::is_shortcut(event) {
         return Act::PassOn;
     }
     if let Some(letter @ MnemonicKey::Char { .. }) = letter {
-        return match mnemonics(letter) {
-            Some(MnemonicAction::Trigger(index)) => Act::Run(index),
-            Some(MnemonicAction::OpenSubmenu(index)) => Act::Open(index),
-            Some(MnemonicAction::Activate(index)) => Act::Current(index),
-            _ => Act::Nothing,
-        };
+        return by_letter(letter, mnemonics);
     }
     if let (keyboard::Key::Character(_), keyboard::Key::Character(typed)) = (key, modified_key) {
         let plain = modifiers.difference(keyboard::Modifiers::SHIFT).is_empty();
         let begins = |entry: &KeyEntry| entry.enabled && begins_with(&entry.label, typed);
         return (menu.entries.iter().position(begins))
-            .filter(|_| ns && plain)
+            .filter(|_| plain)
             .map_or(Act::Nothing, Act::Current);
     }
     let keyboard::Key::Named(named) = key else {
@@ -225,10 +232,13 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         };
         let letter = letter_of(event, &self.look);
         let was = self.wait.focused;
-        let act = if winui::is_rule(&self.look) {
-            winui::act(event, &menu, was.held, true, letter, mnemonics)
-        } else {
-            act(rule, event, &menu, letter, mnemonics)
+        let act = match rule {
+            MenuInteraction::GtkPopoverMenu => gtk::act(event, &menu, true, letter, mnemonics),
+            MenuInteraction::NsMenu => act(event, &menu, letter, mnemonics),
+            MenuInteraction::WinUiMenuFlyout => {
+                winui::act(event, &menu, was.held, true, letter, mnemonics)
+            }
+            _ => Act::PassOn,
         };
         let focused = was.keyed(&act);
         if winui::is_rule(&self.look) && focused != was {
@@ -237,7 +247,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         }
         match act {
             Act::PassOn => return false,
-            Act::Nothing => {
+            // `iced_aw` keeps the scroll of a bar's menu to itself.
+            Act::Nothing | Act::Scroll(_) => {
                 shell.capture_event();
                 return true;
             }
@@ -273,7 +284,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 }
             }
             Act::CloseAll => {
-                self.wait.returns |= winui::is_rule(&self.look);
+                self.wait.returns |= winui::is_rule(&self.look) || gtk::is_rule(&self.look);
                 self.close_all(layout, cursor, renderer, clipboard, shell);
                 return true;
             }
@@ -315,10 +326,13 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         };
         let letter = letter_of(event, &self.look);
         let was = self.wait.focused;
-        let act = if winui::is_rule(&self.look) {
-            winui::act(event, &menu, was.held, false, letter, mnemonics)
-        } else {
-            act(rule, event, &menu, letter, mnemonics)
+        let act = match rule {
+            MenuInteraction::GtkPopoverMenu => gtk::act(event, &menu, false, letter, mnemonics),
+            MenuInteraction::NsMenu => act(event, &menu, letter, mnemonics),
+            MenuInteraction::WinUiMenuFlyout => {
+                winui::act(event, &menu, was.held, false, letter, mnemonics)
+            }
+            _ => Act::PassOn,
         };
         let focused = was.keyed(&act);
         if winui::is_rule(&self.look) && focused != was {
@@ -333,6 +347,21 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                 shell.capture_event();
                 return true;
             }
+            Act::Scroll(key) => {
+                let moved = (self.scroll_at(deepest))
+                    .and_then(|scroll| scroll.try_borrow_mut().ok())
+                    .is_some_and(|mut scroll| match key {
+                        Named::Home => scroll.go_start(),
+                        Named::End => scroll.go_end(),
+                        key => scroll.turn(key == Named::PageDown),
+                    });
+                if moved {
+                    shell.invalidate_layout();
+                    shell.request_redraw();
+                }
+                shell.capture_event();
+                return true;
+            }
             Act::Hold(index, _) | Act::Current(index) => {
                 keyed = Some(index);
                 let moved = (self.scroll_at(deepest))
@@ -343,7 +372,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                 }
             }
             Act::Run(index) => {
-                if self.trigger(index, layout, cursor, renderer, clipboard, shell) {
+                if self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell) {
                     return true;
                 }
             }

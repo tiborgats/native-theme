@@ -11,7 +11,7 @@ const HOVERED: [u8; 3] = [0, 0, 255];
 const PRESSED: [u8; 3] = [0, 255, 0];
 const PRESSED_ON: [u8; 3] = [255, 255, 0];
 
-/// Adwaita, which states no interaction, with a track of one fill in each
+/// Adwaita with no interaction stated, with a track of one fill in each
 /// state of `states` after its fill at rest, no line round it, each at once.
 fn filled(states: &[(WidgetState, [u8; 3])]) -> ResolvedTheme {
     let fill = |[r, g, b]: [u8; 3]| {
@@ -31,9 +31,11 @@ fn filled(states: &[(WidgetState, [u8; 3])]) -> ResolvedTheme {
     for (state, color) in states {
         patch = patch.switch(SwitchRule::new().states(*state).track(fill(*color)));
     }
-    native_theme::Theme::preset(Preset::Adwaita)
+    let mut r = native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
-        .resolve(&ThemeContext::light())
+        .resolve(&ThemeContext::light());
+    r.button.interaction = None;
+    r
 }
 
 /// Held, the track is filled as `switch.track(PRESSED)` states it, off, and
@@ -42,13 +44,12 @@ fn filled(states: &[(WidgetState, [u8; 3])]) -> ResolvedTheme {
 /// keeps the fill it has under the pointer.
 #[test]
 fn a_held_switch_is_drawn_pressed_without_an_interaction() -> TestResult {
-    let mut r = filled(&[
+    let r = filled(&[
         (WidgetState::HOVER, HOVERED),
         (WidgetState::CHECKED, ON),
         (WidgetState::PRESSED, PRESSED),
         (WidgetState::PRESSED | WidgetState::CHECKED, PRESSED_ON),
     ]);
-    r.button.interaction = None;
     let mut t = Timed::new(switch(&r, false)?, SIZE)?;
     let b = bounds(&t.window).ok_or("no switch")?;
     let track = ((b.x + 1.5) as u32, b.center_y() as u32);

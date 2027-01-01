@@ -26,6 +26,7 @@ struct Held {
     count: u64,
     down: bool,
     on: Option<(usize, usize)>,
+    on_title: bool,
 }
 
 impl Press {
@@ -41,14 +42,36 @@ impl Press {
     }
 
     /// The row the button went down on, its menu's depth and its index,
-    /// under WinUI's rule ([`super::winui`]).
+    /// under WinUI's rule and GTK's ([`super::winui`], [`super::gtk`]).
     pub(super) fn on(&self) -> Option<(usize, usize)> {
         self.0.get().on
     }
 
-    /// Sets [`Self::on`].
+    /// Sets [`Self::on`], the press not on a title.
     pub(super) fn set_on(&self, on: Option<(usize, usize)>) {
-        self.0.set(Held { on, ..self.0.get() });
+        let held = self.0.get();
+        self.0.set(Held {
+            on,
+            on_title: false,
+            ..held
+        });
+    }
+
+    /// Whether the button went down on the bar's title whose menu it opened,
+    /// under GTK's rule.
+    pub(super) fn on_title(&self) -> bool {
+        self.0.get().on_title
+    }
+
+    /// The button goes down on a title.
+    pub(super) fn begin_on_title(&self) {
+        self.begin();
+        let held = self.0.get();
+        self.0.set(Held {
+            on: None,
+            on_title: true,
+            ..held
+        });
     }
 
     /// The button goes down.

@@ -31,15 +31,17 @@ pub(crate) fn kde() -> ResolvedTheme {
 }
 
 /// The control `make` builds, focused by Tab under kde-breeze, then built
-/// under adwaita, which states no interaction, for one event, and under
-/// kde-breeze again: it holds no focus, as a theme that gives it none
-/// clears it (as [`crate::widgets::Button`] does).
+/// under adwaita without its buttons' and fields' interactions for one
+/// event, and under kde-breeze again: it holds no focus, as a theme that
+/// gives it none clears it (as [`crate::widgets::Button`] does).
 pub(crate) fn assert_no_interaction_clears_the_focus(
     what: &str,
     size: Size,
     make: impl Fn(&ResolvedTheme) -> Mapped<El<'static>>,
 ) -> TestResult {
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    adwaita.button.interaction = None;
+    adwaita.input.interaction = None;
     let mut window = Window::new(make(&kde())?, size)?;
     window.operate_chained(focusable::focus_next());
     assert!(window.holds_focus(), "{what}: precondition, Tab focuses it");

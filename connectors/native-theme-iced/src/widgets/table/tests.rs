@@ -6010,9 +6010,16 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             let columns = vec![Column::new(swatch()), Column::new(swatch())];
             let rows = vec![vec![label("Longer"), label("Longer")]];
             let table = Table::new(&r, columns, rows, None, |_| ())?.enabled(enabled);
-            let mut window = Window::new(table.into(), SIZE)?;
+            // On the theme's window, over which its parts are faded.
+            let ground = (r.colors.window.background.map(crate::to_color)).ok_or("no window")?;
+            let page = iced_widget::container(Element::from(table))
+                .width(SIZE.width)
+                .height(SIZE.height)
+                .style(move |_: &Theme| iced_widget::container::background(ground));
+            let mut window = Window::new(page.into(), SIZE)?;
             let titles: Vec<Rectangle> = Layout::new(&window.node)
                 .children()
+                .flat_map(|table| table.children())
                 .take(2)
                 .filter_map(|header| Some(header.children().next()?.bounds()))
                 .collect();

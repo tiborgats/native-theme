@@ -11,6 +11,7 @@ use super::*;
 use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
+mod gtk;
 mod margin;
 
 const SIZE: Size = Size::new(400.0, 120.0);
@@ -432,7 +433,7 @@ const PRESSED_FILLS: [native_theme::Color; 3] = [
     native_theme::Color::new(0.0, 1.0, 0.0, 1.0),
 ];
 
-/// Adwaita without its `button.interaction`, its segments filled in
+/// Adwaita with no `button.interaction` stated, its segments filled in
 /// [`PRESSED_FILLS`].
 fn pressed_in_colors() -> ResolvedTheme {
     use native_theme::{Paint, PartPatch, SegmentedControlRule, ThemePatch};
@@ -677,7 +678,8 @@ fn a_held_segment_is_lettered_as_its_rules_say() -> TestResult {
         ("silent", silent, [rest, rest]),
         ("stated", stated, [both, pressed]),
     ] {
-        let r = (adwaita.clone().with_patch(patch)).resolve(&ThemeContext::light());
+        let mut r = (adwaita.clone().with_patch(patch)).resolve(&ThemeContext::light());
+        r.button.interaction = None;
         let fills = [chosen, hovered];
         assert_held(&r, at, |i| {
             let (fill, label) = (fills.get(i)?, labels.get(i)?);

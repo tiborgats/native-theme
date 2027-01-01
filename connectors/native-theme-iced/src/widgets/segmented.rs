@@ -15,6 +15,7 @@ use iced_widget::button::{self, Status};
 use iced_widget::container;
 use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetState};
 
+use super::button::is_gtk_key;
 use super::checkbox::is_click_key;
 use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
@@ -205,6 +206,10 @@ pub(crate) struct SegmentedLook {
     /// press chooses at once and no key does (`native_theme`'s
     /// `ButtonWidget::interaction`).
     pub(crate) qt: bool,
+    /// Whether it states `GtkButton`: the pointer as Qt's, Space and Return
+    /// choosing the focused segment at the key's press, and Right and Left
+    /// moving the focus alone (gnome-rows.md GN-89.25, GN-89.26).
+    pub(crate) gtk: bool,
 }
 
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
@@ -351,6 +356,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
         qt: super::button::states_qt_buttons(r),
+        gtk: super::button::states_gtk_buttons(r),
     })
 }
 
@@ -396,7 +402,11 @@ fn track_look(
 ///
 /// A press on a segment, and Space or Select on a focused one at the key's
 /// release, publish `on_select` with its index; Enter and Return go on to
-/// the dialog's default button, and the arrow keys change nothing. From
+/// the dialog's default button, and the arrow keys change nothing. Where the
+/// theme states `button.interaction` `GtkButton`, Space and Return choose the
+/// focused segment at the key's press, doing nothing on the chosen one, and
+/// Right and Left move the focus alone to the segment beside it, going on at
+/// the control's end (gnome-rows.md GN-89.26). From
 /// right to left (the theme's context) the first segment stands right-most.
 ///
 /// Where the theme states `segmented_control.segment_gap`, each segment is
@@ -731,7 +741,7 @@ where
         // Under no `button.interaction` its segments, iced's buttons, take
         // no focus (iced_widget 0.14.2 `src/button.rs` reports none).
         if self.enabled
-            && self.look.qt
+            && (self.look.qt || self.look.gtk)
             && let Some(state) = state_mut::<State>(tree)
         {
             for (i, (focus, segment)) in state.focus.iter_mut().zip(layout.children()).enumerate() {
@@ -768,7 +778,8 @@ where
         viewport: &Rectangle,
     ) {
         let enabled = self.enabled;
-        let qt = self.look.qt;
+        let (qt, gtk) = (self.look.qt, self.look.gtk);
+        let takes_focus = qt || gtk;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -785,7 +796,7 @@ where
             }
             // A theme switched to one that states no interaction leaves no
             // focus, as the segments take none there.
-            if !enabled || !qt {
+            if !enabled || !takes_focus {
                 focus.unfocus();
             }
         }
@@ -818,14 +829,13 @@ where
             state.focus.iter_mut().for_each(|focus| focus.unfocus());
         }
         let focused = state.focus.iter().position(|focus| focus.field);
-        let qt = self.look.qt;
         // Chosen at the press, the segment is let go wherever the pointer
         // is, also where another widget captured the release, which does
         // nothing else. One that an overlay captures is never handed here
         // (iced_runtime 0.14.0 `src/user_interface.rs`, `update`): where
         // `on_select` opens one that takes the release, the segment is held
         // until the next release it is handed.
-        if !qt
+        if !takes_focus
             && matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
@@ -843,7 +853,7 @@ where
                 // pressed while it is held.
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. })
-                    if !qt =>
+                    if !takes_focus =>
                 {
                     if let Some(i) = hit {
                         state.pressed = Some(i);
@@ -875,6 +885,48 @@ where
                     }
                 }
                 Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = None,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(named),
+                    repeat,
+                    ..
+                }) if gtk && is_gtk_key(*named) => {
+                    if let Some(i) = focused {
+                        if !repeat && i != self.selected {
+                            shell.publish((self.on_select)(i));
+                        }
+                        shell.capture_event();
+                    }
+                }
+                // To the segment beside it on the screen; at the group's end
+                // the key goes on.
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key:
+                        keyboard::Key::Named(
+                            named @ (keyboard::key::Named::ArrowRight
+                            | keyboard::key::Named::ArrowLeft),
+                        ),
+                    modifiers,
+                    ..
+                }) if gtk && modifiers.is_empty() => {
+                    let right = *named == keyboard::key::Named::ArrowRight;
+                    let to = focused.and_then(|i| {
+                        if right == self.look.rtl {
+                            i.checked_sub(1)
+                        } else {
+                            i.checked_add(1).filter(|to| *to < state.focus.len())
+                        }
+                    });
+                    if let Some(to) = to {
+                        for (i, focus) in state.focus.iter_mut().enumerate() {
+                            if i == to {
+                                focus.focus();
+                            } else {
+                                focus.unfocus();
+                            }
+                        }
+                        shell.capture_event();
+                    }
+                }
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(named),
                     repeat,

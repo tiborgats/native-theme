@@ -87,7 +87,7 @@ fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
 }
 
 /// The pixel at logical `(x, y)` of a scale 1 shot.
-fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+pub(crate) fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
     window.pixel(shot, 1.0, x as u32, y as u32)
 }
 
@@ -100,7 +100,7 @@ fn press() -> Event {
 }
 
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
-fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+pub(crate) fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     shot_within(window, cursor, viewport)
 }
@@ -837,6 +837,7 @@ fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult
     let silent = |context: &ThemeContext| {
         let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(context);
         r.list.interaction = None;
+        r.list.selects_at_press = None;
         r
     };
     let r = silent(&ThemeContext::light());
@@ -5356,16 +5357,13 @@ fn a_range_with_none_current_runs_from_the_row_at_the_views_top() -> TestResult 
     Ok(())
 }
 
-/// Under `list.interaction` other than `QtItemView` (Adwaita) Shift and
-/// Control count for nothing: a press selects its row alone.
+/// Where the theme states no `list.interaction` Shift and Control count for
+/// nothing: a press selects its row alone.
 #[test]
 fn without_the_item_views_rule_a_press_selects_its_row_alone() -> TestResult {
     let left = mouse::Button::Left;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_ne!(
-        r.list.interaction,
-        Some(native_theme::ListInteraction::QtItemView)
-    );
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.list.interaction = None;
     let mut many = Many::new(r, 12, &[], &[])?;
     assert_eq!(many.click(2, left, NONE)?, vec![2]);
     assert_eq!(many.click(4, left, SHIFT)?, vec![4], "Shift");

@@ -151,22 +151,21 @@ fn a_key_at_the_end_scrolls_the_rest() -> TestResult {
     Ok(())
 }
 
-/// E40, E48: the release of a click gives the focus, the press not; a
-/// release beside the row pressed neither chooses nor focuses. Under GTK's
-/// rule the press gives it.
+/// E40, E48, and GTK's list box and side bar (gnome-rows.md GN-89.8,
+/// GN-89.14): the release of a click gives the focus, the press not; a
+/// release beside the row pressed neither chooses nor focuses. Qt's press
+/// gives it.
 #[test]
 fn the_release_gives_the_focus() -> TestResult {
-    for (view, at_press) in [(WIN_LIST, false), (WIN_BAR, false), (GTK_LIST, true)] {
+    for view in [WIN_LIST, WIN_BAR, GTK_LIST, GTK_BAR] {
         let (mut window, log) = view.window(&view.theme(), SIZE)?;
         let (_, rows) = boxes(&window).ok_or("no rows")?;
         let _ = press_at(&mut window, rows[2].center(), LEFT);
-        assert_eq!(window.holds_focus(), at_press, "{view:?}: the press");
-        if !at_press {
-            let _ = release_at(&mut window, rows[0].center(), LEFT);
-            assert!(!window.holds_focus(), "{view:?}: released beside it");
-            assert!(log.borrow().is_empty(), "{view:?}: released beside it");
-            let _ = press_at(&mut window, rows[2].center(), LEFT);
-        }
+        assert!(!window.holds_focus(), "{view:?}: the press");
+        let _ = release_at(&mut window, rows[0].center(), LEFT);
+        assert!(!window.holds_focus(), "{view:?}: released beside it");
+        assert!(log.borrow().is_empty(), "{view:?}: released beside it");
+        let _ = press_at(&mut window, rows[2].center(), LEFT);
         let _ = release_at(&mut window, rows[2].center(), LEFT);
         assert!(window.holds_focus(), "{view:?}: the release");
         assert_eq!(*log.borrow(), [2], "{view:?}");
@@ -194,11 +193,12 @@ fn the_right_button_focuses_a_lists_row() -> TestResult {
 }
 
 /// E40, E38: Control with a click, and with Space, clears the choice of the
-/// one chosen row; a second click is one more click. GTK's are not read: a
-/// click on the chosen row sends nothing.
+/// one chosen row; a second click is one more click. GTK's list box leaves
+/// the chosen row chosen at a click (gnome-rows.md GN-89.8) and turns it
+/// over with Ctrl+Space (GN-89.4).
 #[test]
 fn control_clears_the_one_choice() -> TestResult {
-    for (view, cleared) in [(WIN_LIST, 1), (GTK_LIST, 0)] {
+    for (view, cleared, spaced) in [(WIN_LIST, 1, 1), (GTK_LIST, 0, 1)] {
         let r = view.theme();
         let mut sent = 0;
         let rows = NAMES.map(|name| ListRow::new(iced_widget::text(name)));
@@ -219,19 +219,21 @@ fn control_clears_the_one_choice() -> TestResult {
         assert_eq!(sent, 2 * cleared, "{view:?}: two clicks");
         let space = key(Named::Space, Modifiers::CTRL);
         let (_, told) = send_told(&mut window, space, none);
-        assert_eq!(told, cleared, "{view:?}: Ctrl+Space");
+        assert_eq!(told, spaced, "{view:?}: Ctrl+Space");
     }
     Ok(())
 }
 
 /// E41, E49: after the focus moved away from the chosen row and left the
-/// view, it comes back to the chosen row. GTK's stays where it was.
+/// view, it comes back to the chosen row, in GTK's list box and side bar too
+/// (gnome-rows.md GN-89.7, GN-89.13). Left where it was it would be on row 3.
 #[test]
 fn the_focus_comes_back_to_the_chosen_row() -> TestResult {
     for (view, held, back) in [
         (WIN_LIST, Modifiers::CTRL, 1),
         (WIN_BAR, Modifiers::empty(), 1),
-        (GTK_LIST, Modifiers::CTRL, 3),
+        (GTK_LIST, Modifiers::CTRL, 1),
+        (GTK_BAR, Modifiers::CTRL, 1),
     ] {
         let (mut window, _) = view.window(&view.theme(), SIZE)?;
         window.focus(ID);
@@ -416,7 +418,8 @@ fn several_rows_are_selected_as_in_extended_mode() -> TestResult {
 
 /// E44: Shift+F10 asks for the focused row's context menu at its press and
 /// the Menu key at its release, its press not. KDE's list asks at the Menu
-/// key's press, GTK's is not read.
+/// key's press, GTK's list never (gnome-rows.md GN-89.6) and its side bar at
+/// the press of either (GN-89.14).
 #[test]
 fn the_menu_keys_ask_at_winuis_moments() -> TestResult {
     let pressed = |named, modifiers| key(named, modifiers);
@@ -434,6 +437,7 @@ fn the_menu_keys_ask_at_winuis_moments() -> TestResult {
         (WIN_LIST, true, false, true),
         (QT_LIST, false, true, false),
         (GTK_LIST, false, false, false),
+        (GTK_BAR, true, true, false),
         (WIN_BAR, false, false, false),
     ] {
         let (mut window, _) = view.window(&view.theme(), SIZE)?;

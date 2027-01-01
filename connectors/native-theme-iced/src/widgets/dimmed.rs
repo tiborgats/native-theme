@@ -1144,7 +1144,8 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("field", FIELD),
-                part("signs", FIELD_INK).over(&[FIELD]).at(FLAT * 0.5),
+                part("text", FIELD_INK).over(&[FIELD]),
+                part("signs", RED).over(&[FIELD]).at(FLAT * 0.5),
                 // Its own 0.3 of the opacity: 1.2 % on the faded field.
                 part("step line", [0xd4, 0xd4, 0xd5]).stated([0xed, 0xed, 0xee]),
             ],
@@ -1376,11 +1377,21 @@ fn theme(preset: Preset, ctx: &ThemeContext) -> ResolvedTheme {
 /// of which adwaita states none or fewer for a disabled part, are none here.
 #[test]
 fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
-    use native_theme::{PartPatch, ScrollbarRule, SegmentedControlRule, SliderRule, ThemePatch};
+    use native_theme::{
+        IconPatch, InputRule, PartPatch, ScrollbarRule, SegmentedControlRule, SliderRule,
+        ThemePatch,
+    };
     let mut r = theme(Preset::Adwaita, &ThemeContext::light());
     let bare = || PartPatch::new().shadows(None);
+    // The steps' signs in a colour of their own, told from the text.
+    let signs = IconPatch::new().color(native_theme::Color::rgb(
+        f32::from(RED[0]) / 255.0,
+        f32::from(RED[1]) / 255.0,
+        f32::from(RED[2]) / 255.0,
+    ));
     r.apply_patch(
         &ThemePatch::new()
+            .input(InputRule::new().step_arrow(signs))
             .segmented_control(SegmentedControlRule::new().segment(bare()))
             .slider(SliderRule::new().thumb(bare()))
             .scrollbar(ScrollbarRule::new().thumb(bare())),
@@ -1508,12 +1519,15 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
                 let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;
                 let mut window = on_the_ground(&r, element)?;
                 let rest = window.shot(1.0);
-                let middles = middles(&window);
                 // The header of an enabled table is none of its rows.
-                let header = (middles.first())
-                    .map(|first| first.y)
+                let header = (Layout::new(&window.node).children().next())
+                    .and_then(|table| Some(table.children().next()?.bounds()))
                     .filter(|_| *widget == "rows of a table");
-                for at in middles.into_iter().filter(|at| Some(at.y) != header) {
+                let rows = |at: &Point| {
+                    header
+                        .is_none_or(|header| !(header.y..header.y + header.height).contains(&at.y))
+                };
+                for at in middles(&window).into_iter().filter(rows) {
                     let cursor = mouse::Cursor::Available(at);
                     let moved = mouse::Event::CursorMoved { position: at };
                     let _ = window.event(Event::Mouse(moved), cursor);

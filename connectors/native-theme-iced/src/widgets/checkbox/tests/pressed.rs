@@ -13,7 +13,7 @@ const HOVERED: [u8; 3] = [0, 0, 255];
 const PRESSED: [u8; 3] = [0, 255, 0];
 const PRESSED_ON: [u8; 3] = [255, 255, 0];
 
-/// Adwaita, which states no interaction, its boxes and circles without a
+/// Adwaita with no interaction stated, its boxes and circles without a
 /// line, of one fill in each of these states.
 fn filled() -> ResolvedTheme {
     let fill = |[r, g, b]: [u8; 3]| {
@@ -39,9 +39,11 @@ fn filled() -> ResolvedTheme {
             .checkbox(CheckboxRule::new().states(state).indicator(fill(color)))
             .radio(RadioRule::new().states(state).indicator(fill(color)));
     }
-    native_theme::Theme::preset(Preset::Adwaita)
+    let mut r = native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
-        .resolve(&ThemeContext::light())
+        .resolve(&ThemeContext::light());
+    r.button.interaction = None;
+    r
 }
 
 /// Held, the box and the circle are filled as their `indicator(PRESSED)`
@@ -51,8 +53,7 @@ fn filled() -> ResolvedTheme {
 /// under the pointer.
 #[test]
 fn a_held_toggle_is_drawn_pressed_without_an_interaction() -> TestResult {
-    let mut r = filled();
-    r.button.interaction = None;
+    let r = filled();
     let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));

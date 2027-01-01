@@ -350,6 +350,20 @@ impl Scroll {
         }))
     }
 
+    /// The rows a view's height further down, or up, as GTK's page keys turn
+    /// them (gnome-rows.md GN-89.15); whether they moved.
+    pub(super) fn turn(&mut self, down: bool) -> bool {
+        let to = match &self.laid {
+            Some(laid) => {
+                let (top, bottom) = laid.view(self.offset);
+                let page = if down { bottom - top } else { top - bottom };
+                (self.offset + page).clamp(0.0, laid.end.max(0.0))
+            }
+            None => return false,
+        };
+        self.go(to)
+    }
+
     /// A scroller's step down or up ([`Laid::step`]); whether the rows
     /// moved.
     fn step(&mut self, down: bool) -> bool {
