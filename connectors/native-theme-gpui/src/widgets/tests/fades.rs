@@ -1412,6 +1412,103 @@ fn a_views_frame_fades_by_the_hover_and_the_focus(cx: &mut TestAppContext) {
     assert!(lined(cx, b, at(WidgetState::DISABLED)), "disabled, at once");
 }
 
+/// windows.md E132: a push button and a segment whose fades name the fill
+/// alone, one for the pointer and one for `DISABLED`, mix their fill on the
+/// way and change their line at once. Without its fades drawn a segment's
+/// fill, and a disabled button's, were at their end in the first frame.
+#[gpui::test]
+fn a_stated_fill_fades_and_the_line_changes_at_once(cx: &mut TestAppContext) {
+    use crate::widgets::{Segment, SegmentedControl};
+    use native_theme::{
+        ButtonRule, FadeDrawn, FlagFade, Paint, PartPatch, PartStated, SegmentedControlRule,
+        Stroke, ThemePatch, Timing, Transition,
+    };
+    let fade = |flag| {
+        let transition = Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        let (none, both) = (WidgetState::NONE, FadeDrawn::Both);
+        FlagFade::new(flag, none, PartStated::FILL, both, transition).layered()
+    };
+    let fades = [fade(WidgetState::HOVER), fade(WidgetState::DISABLED)];
+    let [plain, over, off] = [[0.8, 0.8, 0.8], [0.8, 0.2, 0.2], [0.2, 0.2, 0.8]]
+        .map(|[r, g, b]| Color::new(r, g, b, 1.0));
+    let [line, line_over] = [0.0, 0.4].map(|g| Color::new(0.0, g, 0.0, 1.0));
+    let look = |fill, line| {
+        let part = PartPatch::new().fill(Paint::Solid(fill));
+        part.stroke(Stroke::uniform(1.0, line))
+    };
+    let states = [
+        (
+            WidgetState::NONE,
+            look(plain, line).fades(Some(fades.into())),
+        ),
+        (WidgetState::HOVER, look(over, line_over)),
+        (WidgetState::DISABLED, look(off, line)),
+    ];
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    for (state, look) in states {
+        let segment = SegmentedControlRule::new()
+            .states(state)
+            .segment(look.clone());
+        let button = ButtonRule::new().states(state).body(look);
+        r.apply_patch(&ThemePatch::new().button(button).segmented_control(segment));
+    }
+    // No outline of the track's, which would be the segments' alone.
+    r.apply_patch(&ThemePatch::new().segmented_control(
+        SegmentedControlRule::new().track(PartPatch::new().stroke(Stroke::None)),
+    ));
+    let disabled = Rc::new(Cell::new(false));
+    let told = disabled.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let segments = ["One", "Two"].into_iter().enumerate().map(|(ix, label)| {
+                Segment::new(label)
+                    .disabled(told.get())
+                    .debug_selector(move || format!("seg-{ix}"))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .child(Button::new("b").label("B").disabled(told.get()))
+                .child(SegmentedControl::new("seg").segments(segments))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 300);
+    let [plain, over, gone, line_over] = [plain, over, off, line_over].map(crate::hsla);
+    for name in ["b", "seg-1"] {
+        disabled.set(false);
+        cx.update(|window, _| window.refresh());
+        off(cx);
+        pass(cx, 300);
+        let b = bounds(cx, name);
+        assert!(filled(cx, b, plain), "{name}: at rest");
+        onto(cx, b);
+        assert!(filled(cx, b, plain), "{name}: the fill, the first frame");
+        assert!(lined(cx, b, line_over), "{name}: the line, at once");
+        pass(cx, 50);
+        assert!(filled(cx, b, mixed(plain, over, 0.5)), "{name}: half way");
+        pass(cx, 100);
+        assert!(filled(cx, b, over), "{name}: hovered");
+        off(cx);
+        pass(cx, 300);
+        disabled.set(true);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        assert!(filled(cx, b, plain), "{name}: disabled, the first frame");
+        pass(cx, 50);
+        assert!(filled(cx, b, mixed(plain, gone, 0.5)), "{name}: half off");
+        pass(cx, 100);
+        assert!(filled(cx, b, gone), "{name}: disabled");
+    }
+}
+
 /// Every fade the presets state is drawn; one that nothing can draw, or
 /// that names what its part does not mix, is named.
 #[test]

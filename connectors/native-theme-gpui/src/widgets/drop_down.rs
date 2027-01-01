@@ -41,7 +41,8 @@ use super::frame::{
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::list_select::{in_view, page_row};
-use super::popup::{Inert, QtPlaced};
+use super::popup::{Inert, Linger, QtPlaced};
+use super::unroll::{Unroll, Unrolling};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
     RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, focus_seen_pressed,
@@ -215,10 +216,54 @@ fn edit_arrow_button(
     r: &ResolvedTheme,
     state: WidgetState,
     dim: Dim,
+    rtl: bool,
 ) -> Option<Mapped<Option<Spot>>> {
-    let parts = arrow_parts(state, |s| dim.part(s, |s| r.combo_box.edit_arrow_button(s)));
+    let parts = arrow_parts(state, |s| {
+        let part = dim.part(s, |s| r.combo_box.edit_arrow_button(s));
+        at_fields_end(part, edit_corners(r, s), rtl)
+    });
     let stated = !parts.rest.stated.is_empty();
     stated.then(|| Spot::boxed(&parts, "combo_box.edit_arrow_button", Place::End))
+}
+
+/// The corners of an editable combo box at `state`: `combo_box.edit_field`'s
+/// where that states them, else `combo_box.field`'s; `None` where the theme
+/// states neither.
+pub(super) fn edit_corners(r: &ResolvedTheme, state: WidgetState) -> Option<native_theme::Corners> {
+    [r.combo_box.edit_field(state), r.combo_box.field(state)]
+        .into_iter()
+        .find(|part| part.stated.contains(PartStated::CORNERS))
+        .map(|part| part.corners)
+}
+
+/// `part`, the box behind an editable combo box's arrow, rounded at the
+/// field's end as the `field` is, where the box states no corners of its own.
+fn at_fields_end(
+    mut part: PartStyle,
+    field: Option<native_theme::Corners>,
+    rtl: bool,
+) -> PartStyle {
+    let corners = PartStated::CORNERS;
+    let Some(field) = field else {
+        return part;
+    };
+    if part.stated.is_empty() || part.stated.contains(corners) {
+        return part;
+    }
+    let Ok(radii) = super::ring_corners(&field, "combo_box.edit_field.corners") else {
+        return part;
+    };
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let at = |end: bool, radius: f32| if end { radius } else { 0.0 };
+    part.corners = field;
+    part.corners.radius = native_theme::CornerRadius::PerCorner {
+        top_left: at(rtl, top_left),
+        top_right: at(!rtl, top_right),
+        bottom_right: at(!rtl, bottom_right),
+        bottom_left: at(rtl, bottom_left),
+    };
+    part.stated |= corners;
+    part
 }
 
 /// `arrow`, the chevron's column, with `area` behind the chevron, which then
@@ -561,8 +606,11 @@ pub struct DropDownState<D: SearchableListDelegate> {
     held: Rc<Cell<Option<Pixels>>>,
     /// How the list comes and goes.
     fade: Fade,
+    unrolling: Unrolling,
     /// Closed, the list still on its way out.
     leaving: bool,
+    /// How long it still stands first, closed by a click on a row.
+    linger: Linger,
     on_change: Option<ChangeHandler<D>>,
     takes: Option<TakesRow<D>>,
     /// What the items set anew take over from those before: a colour
@@ -705,7 +753,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             side: Rc::default(),
             held: Rc::default(),
             fade: Fade::default(),
+            unrolling: Unrolling::default(),
             leaving: false,
+            linger: Linger::default(),
             on_change: None,
             takes: None,
             keeps: None,
@@ -920,10 +970,12 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return;
         }
         self.open = open;
+        self.linger = Linger::default();
         let left = std::mem::replace(&mut self.leaving, !open);
         if open {
             if !left {
                 self.fade = Fade::default();
+                self.unrolling = Unrolling::default();
             }
             self.side.set(None);
             self.held.set(None);
@@ -973,21 +1025,35 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// How much of the list is drawn in this frame, open or on its way out;
     /// `None` where none of it is. It comes over its panel's `transition`
     /// and goes over `combo_box.list_exit_transition`, gpui-component's
-    /// panel at once.
+    /// panel at once; beside them it unrolls by `combo_box.list_unroll` and
+    /// rolls up by `combo_box.list_exit_unroll`, gone when the longer of the
+    /// two ways out ends.
     fn share(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<f32> {
         if !(self.open || self.leaving) {
             return None;
         }
-        let motion = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-            let (part, home) = panel_part(r);
-            PartFrame::new(&part, home).ok()?;
-            Motion::drawn(if self.leaving {
-                r.combo_box.list_exit_transition
-            } else {
-                part.transition
+        let goes = self.leaving && !self.linger.lasts(cx);
+        let (motion, unroll) = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| {
+                let (part, home) = panel_part(r);
+                PartFrame::new(&part, home).ok()?;
+                let combo = &r.combo_box;
+                let (transition, unroll) = if goes {
+                    (combo.list_exit_transition, &combo.list_exit_unroll)
+                } else {
+                    (part.transition, &combo.list_unroll)
+                };
+                Some((Motion::drawn(transition), Unroll::of(unroll.as_ref())))
             })
-        });
-        let share = self.fade.sample(self.leaving, motion, window, cx);
+            .unwrap_or_default();
+        let (_, ended) = self.unrolling.sample(goes, unroll, window, cx);
+        let rolls_up = goes && !ended;
+        let share = if rolls_up && motion.is_none() {
+            Some(1.0)
+        } else {
+            let share = self.fade.sample(goes, motion, window, cx);
+            share.or(rolls_up.then_some(0.0))
+        };
         if share.is_none() {
             self.leaving = false;
             self.current_on_choice(window, cx);
@@ -2552,10 +2618,14 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             return;
         }
         let owner = self.owner.clone();
+        let clicked = !window.last_input_was_keyboard();
         window.defer(cx, move |window, cx| {
             // The state is gone where its drop-down was dropped meanwhile.
             let _ = owner.update(cx, |state, cx| {
                 state.choose(ix, window, cx);
+                if clicked && state.leaving && state.edit.is_none() {
+                    state.linger = Linger::stated(cx);
+                }
             });
         });
     }
@@ -3534,7 +3604,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     keys::WIN_BOX
                 })
             })
-            .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
+            .when(!disabled, |t| {
+                t.track_focus(&focus.clone().tab_stop(super::interaction::takes_tab(cx)))
+            })
             .on_prepaint({
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)
@@ -4307,7 +4379,9 @@ fn edit_arrow(
         return (column, None);
     };
     let pointer = FramePointer::default();
-    let (column, area) = match (edit_arrow_button(r, at, dim), arrow_button(r, at, dim)) {
+    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+    let own = edit_arrow_button(r, at, dim, rtl);
+    let (column, area) = match (own, arrow_button(r, at, dim)) {
         (Some(area), _) => {
             let press = PartFrame::clear("press").sharing(&pointer);
             let press = press.absolute().top_0().left_0().size_full();
@@ -5216,6 +5290,10 @@ fn panel<D: SearchableListDelegate>(
             .child(content)
             .into_any_element(),
     };
+    let surface = s.unrolling.now().laid(surface, {
+        let side = side.clone();
+        move || side.get() == Some(Placement::Top)
+    });
     let popup = div().id((id.clone(), "popup"));
     let surface = if leaving {
         popup

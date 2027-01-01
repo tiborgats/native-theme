@@ -4,17 +4,19 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Element, ElementId, GlobalElementId,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Context, Element, ElementId, GlobalElementId,
     InspectorElementId, InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId,
-    ParentElement as _, Pixels, Point, Styled as _, Window, deferred, div, px, rems,
+    ParentElement as _, Pixels, Point, Styled as _, Task, Window, deferred, div, px, rems,
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
-use native_theme::{PartStyle, PopupPlacement, ResolvedTheme};
+use native_theme::{PartStated, PartStyle, PopupPlacement, ResolvedTheme};
 
 use super::frame::{Fade, Motion, padding_inside};
+use super::unroll::{Unroll, Unrolling};
 use super::{PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 
@@ -59,6 +61,41 @@ pub(super) fn share_shown(
 ) -> Option<f32> {
     let policy = Motion::policy(if open { enter } else { leave });
     Fade::kept((id.clone(), "shown"), !open, policy, window, cx)
+}
+
+/// The time a menu or a drop-down's list, closed by a click on one of its
+/// rows, still stands before it goes (`timings.menu_linger_ms`); none by
+/// default.
+#[derive(Default)]
+pub(super) struct Linger {
+    until: Option<Instant>,
+    _wake: Option<Task<()>>,
+}
+
+impl Linger {
+    /// The time the installed theme states, from now on, and a frame of `cx`'s
+    /// view at its end.
+    pub(super) fn stated<T: 'static>(cx: &mut Context<T>) -> Self {
+        let stated = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.timings.menu_linger_ms);
+        let Some(stands) = stated.map(|ms| Duration::from_millis(u64::from(ms))) else {
+            return Self::default();
+        };
+        let Some(until) = cx.background_executor().now().checked_add(stands) else {
+            return Self::default();
+        };
+        Self {
+            until: Some(until),
+            _wake: Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(stands).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })),
+        }
+    }
+
+    /// Whether the panel still stands.
+    pub(super) fn lasts(&self, cx: &App) -> bool {
+        (self.until).is_some_and(|until| cx.background_executor().now() < until)
+    }
 }
 
 thread_local! {
@@ -449,9 +486,9 @@ pub(super) enum Panel {
     /// `menu.panel`, appearing over its transition and leaving over
     /// `menu.exit_transition`.
     Menu,
-    /// `calendar.popup`, appearing over its transition and leaving over
-    /// `menu.exit_transition`; gpui-component's popover where it states
-    /// nothing (`CalendarWidget::popup`).
+    /// [`CalendarPanel::of`]'s: `calendar.popup`, or where it states nothing
+    /// (`CalendarWidget::popup`) the menu's, appearing over its transition
+    /// and leaving over `menu.exit_transition`.
     Calendar,
     /// A box of its own, which appears and leaves at once: its fill,
     /// corners and padding, the padding counted from the box's edge.
@@ -471,11 +508,63 @@ struct PanelLook {
     shadow: Vec<BoxShadow>,
     enter: Option<Motion>,
     leave: Option<Motion>,
+    /// How it unrolls as it comes.
+    unroll: Option<Unroll>,
 }
 
 /// The padding gpui-component's date picker gives its calendar's popover
 /// (`time/date_picker.rs`, `p_3`), in rems.
 const CALENDAR_ROOM: f32 = 0.75;
+
+/// The home of the panel a date field's calendar opens in.
+const CALENDAR_HOME: &str = "calendar.popup";
+
+/// The panel a date field's calendar opens in.
+pub(super) struct CalendarPanel {
+    pub(super) part: PartStyle,
+    /// Where the theme states it.
+    pub(super) home: &'static str,
+    /// The padding on a side the part states none of, in rems.
+    pub(super) room: f32,
+}
+
+impl CalendarPanel {
+    /// `calendar.popup`, or where it states nothing the menu's panel
+    /// ([`panel_of`](super::menu::panel_of)), padded as gpui-component pads
+    /// its date picker's: the menu's own padding is its rows'.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) at the home of a panel gpui cannot draw,
+    /// and at `calendar.popup` where the theme states no panel at all.
+    pub(super) fn of(r: &ResolvedTheme) -> Mapped<Self> {
+        let own = &r.calendar.popup;
+        let panel = if own.stated.is_empty() {
+            let mut part = super::menu::panel_of(r);
+            let padding = PartStated::PADDING_TOP
+                | PartStated::PADDING_RIGHT
+                | PartStated::PADDING_BOTTOM
+                | PartStated::PADDING_LEFT;
+            part.stated = part.stated.difference(padding);
+            if part.stated.is_empty() {
+                return Err(crate::Unmapped(CALENDAR_HOME));
+            }
+            Self {
+                part,
+                home: "menu.panel",
+                room: CALENDAR_ROOM,
+            }
+        } else {
+            Self {
+                part: own.clone(),
+                home: CALENDAR_HOME,
+                room: 0.0,
+            }
+        };
+        PartFrame::new(&panel.part, panel.home)?;
+        Ok(panel)
+    }
+}
 
 impl PanelLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
@@ -483,17 +572,24 @@ impl PanelLook {
         Ok(Self {
             room: super::menu::KIT_PANEL_PADDING,
             shadow: shadows::menu(r, &part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
             ..Self::menus(r, part, "menu.panel")?
         })
     }
 
-    /// `calendar.popup`, where it states anything.
+    /// The panel a calendar opens in ([`CalendarPanel::of`]).
     fn calendar(r: &ResolvedTheme) -> Mapped<Self> {
-        let part = r.calendar.popup.clone();
-        if part.stated.is_empty() {
-            return Err(crate::Unmapped("calendar.popup"));
+        let CalendarPanel { part, home, room } = CalendarPanel::of(r)?;
+        let look = Self::menus(r, part, home)?;
+        if home == CALENDAR_HOME {
+            return Ok(look);
         }
-        Self::menus(r, part, "calendar.popup")
+        Ok(Self {
+            room,
+            shadow: shadows::menu(r, &look.part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
+            ..look
+        })
     }
 
     /// `part`, read at `home`, appearing over its transition and leaving as
@@ -505,6 +601,7 @@ impl PanelLook {
             shadow: shadows::popover(r, &part),
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
+            unroll: None,
             part,
             home,
         })
@@ -528,12 +625,23 @@ impl Popup {
                 shadow: Vec::new(),
                 enter: None,
                 leave: None,
+                unroll: None,
             }),
             Panel::Menu => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
             Panel::Calendar => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::calendar)),
         };
         let motions = look.as_ref().map_or([None; 2], |l| [l.enter, l.leave]);
-        let share = share_shown(&self.id, self.open, motions, window, cx)?;
+        let share = share_shown(&self.id, self.open, motions, window, cx);
+        let rolls = window.use_keyed_state((self.id.clone(), "unrolled"), cx, |_, _| {
+            Unrolling::default()
+        });
+        let Some(share) = share else {
+            // Opened again, it unrolls anew.
+            rolls.update(cx, |rolls, _| *rolls = Unrolling::default());
+            return None;
+        };
+        let unroll = look.as_ref().and_then(|l| l.unroll).filter(|_| self.open);
+        let (cut, _) = rolls.update(cx, |rolls, cx| rolls.sample(!self.open, unroll, window, cx));
         let content = content(window, cx);
         let frame = look
             .as_ref()
@@ -560,6 +668,11 @@ impl Popup {
                 .child(content)
                 .into_any_element(),
         };
+        let above = Rc::new(Cell::new(false));
+        let panel = cut.laid(panel, {
+            let above = above.clone();
+            move || above.get()
+        });
         let name = self.id.clone();
         let left = self.left.map(|left| {
             gpui::canvas(
@@ -596,7 +709,8 @@ impl Popup {
         };
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
-            .align(Align::Start);
+            .align(Align::Start)
+            .on_position(move |at| above.set(at.placement == Some(Placement::Top)));
         Some(layer(positioner.child(QtPlaced::new(surface)), cx))
     }
 }

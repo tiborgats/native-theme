@@ -433,7 +433,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "section_gap",
-        "layout.section_gap, the space between major content sections; none where the platform specifies none (platform-facts §2.20)",
+        "layout.section_gap, the space between major content sections; where the platform specifies none (platform-facts §2.20) a line of the body's text, the showcase's own (native_theme_showcase_support::section_gap)",
     ),
     (
         "scrollbar_gutter",
@@ -474,6 +474,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     (
         "accordion_hover",
         "expander.header(HOVER).fill as an item's title row fill under the pointer, through AccordionItem::hover, where a rule states it for HOVER; nothing where none does, so the row stays at rest (gpui-component/accordion.rs, AccordionItem::hover)",
+    ),
+    (
+        "accordion_content",
+        "expander.content(NONE)'s fill under an open item's content, over the accordion token the whole item is filled with, and its stated padding sides over upstream's, through AccordionItem::content_style; nothing where the theme states neither (gpui-component/accordion.rs, AccordionItem::content_style)",
     ),
     (
         "title_bar",

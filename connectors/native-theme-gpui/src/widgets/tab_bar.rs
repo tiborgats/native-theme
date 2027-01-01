@@ -2500,29 +2500,38 @@ impl RenderOnce for TabBar {
                             0.
                         };
                         let radii = [top_radius, top_radius, 0., 0.];
-                        let (radii, inner_radii) = match ring.corners {
-                            Some(corners) => {
-                                let base = corners.map(|r| r.max(0.));
-                                (base.map(|r| r + ring.width), base)
-                            }
-                            None => (radii, radii.map(|r| (r - ring.width).max(0.))),
-                        };
-                        let outer = super::band(
-                            edges,
-                            [0.; 2],
-                            Some(super::FOCUS_RING_SELECTOR),
-                            &super::ring_band(radii, ring.width, ring.color),
-                        );
-                        let inner = ring.inner.map(|(color, width)| {
-                            super::band(
+                        let bands = move |ring: super::FocusRing| {
+                            let (_, wide) = ring.placed();
+                            // How far its base line stands out from the tab.
+                            let [_, out] = ring.out;
+                            let base = out - ring.width;
+                            let (radii, inner_radii) = match ring.corners {
+                                Some(_) => {
+                                    let base = ring.base_corners(radii);
+                                    (base.map(|r| r + wide), base)
+                                }
+                                None => (
+                                    radii.map(|r| (r + (base + wide)).max(0.)),
+                                    radii.map(|r| (r + base).max(0.)),
+                                ),
+                            };
+                            let outer = super::band(
                                 edges,
-                                [-ring.width; 2],
-                                Some(super::FOCUS_RING_INNER_SELECTOR),
-                                &super::ring_band(inner_radii, width, color),
-                            )
-                        });
-                        let bands = [outer].into_iter().chain(inner);
-                        tab.children(super::ring_stay::staying(ring.stay, ring.motion, bands))
+                                [base + wide; 2],
+                                Some(super::FOCUS_RING_SELECTOR),
+                                &super::ring_band(radii, wide, ring.color),
+                            );
+                            let inner = ring.inner.map(|(color, width)| {
+                                super::band(
+                                    edges,
+                                    [base; 2],
+                                    Some(super::FOCUS_RING_INNER_SELECTOR),
+                                    &super::ring_band(inner_radii, width, color),
+                                )
+                            });
+                            [outer].into_iter().chain(inner)
+                        };
+                        tab.children(super::ring_stay::staying(ring, bands))
                     })
                     // Right to left, the last tab, the leftmost, takes the free
                     // space before it, so the strip runs from the right; once the

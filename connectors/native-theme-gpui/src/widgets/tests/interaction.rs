@@ -3,7 +3,7 @@
 
 use native_theme::{
     ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, ListQuery,
-    MenuInteraction, ResolvedTheme, SidebarInteraction,
+    MenuInteraction, ResolvedTheme, SidebarInteraction, SliderInteraction,
 };
 
 use super::super::interaction::Toolkit;
@@ -22,12 +22,20 @@ fn edited(edit: impl FnOnce(&mut ResolvedTheme)) -> ResolvedTheme {
 /// variants would give Qt's.
 #[test]
 fn a_controls_rules_are_its_stated_toolkits() {
-    use Toolkit::{AppKit, Gtk, Qt};
+    use Toolkit::{AppKit, Gtk, Qt, WinUi};
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let button = |v| Toolkit::button(&edited(|r| r.button.interaction = v));
     assert_eq!(Toolkit::button(&r), Some(Qt));
     assert_eq!(button(Some(ButtonInteraction::GtkButton)), Some(Gtk));
+    assert_eq!(button(Some(ButtonInteraction::WinUiButton)), Some(WinUi));
+    assert_eq!(button(Some(ButtonInteraction::NsButton)), Some(AppKit));
     assert_eq!(button(None), None);
+    let slider = |v| Toolkit::slider(&edited(|r| r.slider.interaction = v));
+    assert_eq!(Toolkit::slider(&r), Some(Qt));
+    assert_eq!(slider(Some(SliderInteraction::GtkScale)), Some(Gtk));
+    assert_eq!(slider(Some(SliderInteraction::WinUiSlider)), Some(WinUi));
+    assert_eq!(slider(Some(SliderInteraction::NsSlider)), Some(AppKit));
+    assert_eq!(slider(None), None);
     let list = |v| Toolkit::list(&edited(|r| r.list.interaction = v));
     assert_eq!(Toolkit::list(&r), Some(Qt));
     assert_eq!(list(Some(ListInteraction::GtkListBox)), Some(Gtk));

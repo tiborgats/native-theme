@@ -601,6 +601,20 @@ pub(crate) fn accordion_hover_from(fill: Option<Hsla>) -> StyleRefinement {
     }
 }
 
+/// [`crate::geometry::accordion_content`] of the open content's fill and its
+/// padding (`padding_sides`: top, right, bottom, left), each `None` where the
+/// theme states none.
+pub(crate) fn accordion_content_from(
+    fill: Option<Hsla>,
+    padding_sides: [Option<f32>; 4],
+) -> StyleRefinement {
+    let style = padding(StyleRefinement::default(), padding_sides);
+    match fill {
+        Some(fill) => style.bg(fill),
+        None => style,
+    }
+}
+
 /// The metrics `Checkbox` and `Radio` share
 /// ([`crate::geometry::checkbox`], [`crate::geometry::radio`]):
 /// the gap `gap` between the indicator and the label.
@@ -1744,6 +1758,31 @@ mod tests {
         if unstated == 0 {
             assert_eq!(accordion_hover_from(None), StyleRefinement::default());
         }
+        Ok(())
+    }
+
+    /// `accordion_content` is `expander.content`'s fill and padding where a
+    /// theme states them, and nothing where it states none of them.
+    #[test]
+    fn accordion_content_is_what_the_theme_states() -> Mapped<()> {
+        let fill = gpui::hsla(0.5, 0.5, 0.5, 1.0);
+        for (at, r) in unscaled() {
+            let content = r.expander.content(WidgetState::NONE);
+            let out = crate::geometry::accordion_content(&r)?;
+            let want = accordion_content_from(
+                crate::fill_of(&content, "expander.content(NONE).fill")?,
+                crate::padding_of(&content),
+            );
+            assert_eq!(out, want, "{at}");
+        }
+        assert_eq!(
+            accordion_content_from(None, [None; 4]),
+            StyleRefinement::default()
+        );
+        assert_eq!(
+            accordion_content_from(Some(fill), [Some(16.0); 4]),
+            StyleRefinement::default().p(px(16.0)).bg(fill)
+        );
         Ok(())
     }
 

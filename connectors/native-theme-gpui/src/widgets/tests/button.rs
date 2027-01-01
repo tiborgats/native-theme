@@ -1202,6 +1202,116 @@ fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestApp
     }
 }
 
+/// MAC-57.16: a tool button 36 by 36 with the continuous curve at 18 is a
+/// circle, one quad of radius 18; one 50 wide keeps the curve, drawn as a
+/// path. Without the check the square one is a path too.
+#[gpui::test]
+fn a_square_tool_button_is_a_circle(cx: &mut TestAppContext) {
+    use crate::widgets::frame::take_paths;
+    use native_theme::{Color, Corners, Edges, Paint, PartPatch, ThemePatch, ToolbarRule};
+    let fill = Color::new(0.8, 0.1, 0.1, 1.0);
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let body = PartPatch::new()
+        .fill(Paint::Solid(fill))
+        .corners(Corners::continuous(18.0))
+        .margin(Edges::ZERO)
+        .padding(Edges::ZERO)
+        .min_size([None, Some(36.0)]);
+    r.apply_patch(&ThemePatch::new().toolbar(ToolbarRule::new().button(body)));
+    for (width, circle) in [(36.0, true), (50.0, false)] {
+        r.toolbar.image_button_width = Some(width);
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                let button = Button::new("b")
+                    .toolbar()
+                    .icon(gpui_component::IconName::Close);
+                div().flex().child(button).into_any_element()
+            }),
+        );
+        take_paths();
+        repaint(cx);
+        assert_eq!(
+            bounds(cx, "b").size,
+            gpui::size(px(width), px(36.)),
+            "precondition"
+        );
+        let colour = crate::hsla(fill);
+        let paths = take_paths();
+        assert_eq!(
+            paths.iter().any(|(_, _, drawn)| *drawn == colour),
+            !circle,
+            "{width} wide, as a path"
+        );
+        let radius = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            scene_quads(window)
+                .into_iter()
+                .find(|quad| quad.background.as_solid() == Some(colour))
+                .map(|quad| quad.corner_radii.top_left.0 / scale)
+        });
+        assert_eq!(radius, circle.then_some(18.0), "{width} wide, as a quad");
+    }
+}
+
+/// `toolbar.text_button_stroke` (macos-rows.md MAC-54.2): under
+/// macos-monterey a toolbar's button that shows a text has a line 1 wide
+/// inside its edge, #dfdfdf light and #414141 dark; one of an icon alone has
+/// none, and a line `toolbar.button` states as none under the pointer takes
+/// the text's away. Without the field the text's had none either.
+#[gpui::test]
+fn a_tool_button_with_a_text_has_its_line(base: &mut TestAppContext) {
+    use native_theme::{Color, PartPatch, Stroke, ThemePatch, ToolbarRule};
+    for (ctx, grey) in [
+        (ThemeContext::light(), 0xdf as f32 / 255.0),
+        (ThemeContext::dark(), 0x41 as f32 / 255.0),
+    ] {
+        let line = Color::new(grey, grey, grey, 1.0);
+        let mut r = preset_resolved(Preset::MacosMonterey, &ctx);
+        r.toolbar.text_button_stroke = Some(Stroke::Uniform {
+            width: 1.0,
+            color: line,
+        });
+        let none = PartPatch::new().stroke(Stroke::None);
+        r.apply_patch(
+            &ThemePatch::new().toolbar(ToolbarRule::new().states(WidgetState::HOVER).button(none)),
+        );
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(|_, _| {
+                div()
+                    .flex()
+                    .child(Button::new("text").toolbar().label("Save"))
+                    .child(
+                        Button::new("icon")
+                            .toolbar()
+                            .icon(gpui_component::IconName::Close)
+                            .accessibility_label("Close"),
+                    )
+                    .into_any_element()
+            }),
+        );
+        let lined = |cx: &mut VisualTestContext, name: &'static str| {
+            settle(cx);
+            let b = bounds(cx, name);
+            let scale = cx.update(|window, _| window.scale_factor());
+            quads_on(cx, b)
+                .iter()
+                .find(|q| same(q.border_color, crate::hsla(line)) && q.border_widths.top.0 > 0.0)
+                .map(|q| q.border_widths.top.0 / scale)
+        };
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        assert_eq!(lined(cx, "text"), Some(1.0), "{grey}: with a text");
+        assert_eq!(lined(cx, "icon"), None, "{grey}: an icon alone");
+        let over = bounds(cx, "text").center();
+        cx.simulate_mouse_move(over, None, Modifiers::default());
+        assert_eq!(lined(cx, "text"), None, "{grey}: under the pointer");
+    }
+}
+
 /// Under kde-breeze, whose toolbar buttons take no focus (K140), a
 /// toolbar's button is no Tab stop and a press leaves the focus where it
 /// is, and the press still acts.

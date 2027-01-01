@@ -34,12 +34,19 @@ fn area(
     wait: u32,
 ) -> (&mut VisualTestContext, ScrollHandle) {
     cx.update(|cx| cx.set_reduce_motion(true));
-    let r = stating(reveal, wait);
+    area_under(cx, &stating(reveal, wait))
+}
+
+/// [`area`]'s window under `r`, with the motion it was resolved for.
+fn area_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> (&'a mut VisualTestContext, ScrollHandle) {
     let handle = ScrollHandle::new();
     let tracked = handle.clone();
     let cx = window_with_preset_resolved(
         cx,
-        &r,
+        r,
         Box::new(move |_, _| {
             let content = div().w_full().h(px(1000.));
             div()
@@ -153,6 +160,43 @@ fn a_bar_hides_as_the_pointer_leaves_the_window(cx: &mut TestAppContext) {
     cx.simulate_event(gpui::MouseExitEvent::default());
     redraw(cx);
     assert!(!shown(cx, TRACK), "the pointer out of the window");
+}
+
+/// windows-rows.md W-99: under `Reduced` windows-11 still states its bar's
+/// way out, which then runs though gpui is asked for less motion; under
+/// `None`, where the application chose less motion itself, and where a theme
+/// for full motion meets the flag, the bar is gone at once. With the flag
+/// alone read it is gone at once in every case.
+#[gpui::test]
+fn a_stated_way_out_runs_under_reduced_motion(cx: &mut TestAppContext) {
+    use gpui_base::ReduceMotionPreference::{Reduce, System};
+    use native_theme::MotionPreference;
+    for (motion, chosen, states, fades) in [
+        (MotionPreference::Reduced, System, 123, true),
+        (MotionPreference::Reduced, Reduce, 123, false),
+        (MotionPreference::None, System, 0, false),
+        (MotionPreference::Full, System, 123, false),
+    ] {
+        let what = format!("{motion:?}, {chosen:?}");
+        cx.update(|cx| crate::set_motion_preference(chosen, cx));
+        let ctx = ThemeContext::light().with_motion(motion);
+        let mut r = preset_resolved(Preset::Windows11, &ctx);
+        let out = r.scrollbar.hide_transition.as_mut();
+        let out = out.expect("windows-11 states the way out");
+        assert_eq!(out.duration_ms, states, "{what}: precondition");
+        // Long enough to be met on its way.
+        out.duration_ms = 600_000;
+        r.timings.scrollbar_auto_hide_ms = Some(1);
+        let (cx, _) = area_under(cx, &r);
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        move_to(cx, ON_BAR);
+        past();
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        assert!(shown(cx, TRACK), "{what}: under the pointer");
+        move_to(cx, AWAY);
+        assert_eq!(shown(cx, TRACK), fades, "{what}: the pointer gone");
+    }
 }
 
 /// A bar on its way in or out asks for the next frame; one that shows under

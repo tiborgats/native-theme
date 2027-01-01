@@ -11,6 +11,7 @@ use gpui::{
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
+use super::button::Holder;
 use super::frame::{
     FramePointer, LayerFade, painted_fill as fill, painted_state_fill as state_fill_of,
 };
@@ -20,6 +21,8 @@ use super::{
     part_bounds,
 };
 use crate::{FrameLine, Mapped, Unmapped, hsla, radius, stated, text_color, text_color_of};
+
+mod marks;
 
 /// The space between the track and the label where the theme states no
 /// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:273).
@@ -178,6 +181,7 @@ impl SwitchLook {
         };
         let track = s.track(WidgetState::NONE);
         let thumb = s.thumb(rest);
+        marks::of(r, state, |own| own)?;
         let (label, _) = label(r, checked, disabled)?;
         let label_gap = s
             .label_gap
@@ -504,19 +508,6 @@ fn kit_disabled(s: &native_theme::SwitchWidget, checked: bool) -> bool {
     !states_disabled(|query| s.track(query), rest, PartStated::FILL)
 }
 
-impl SwitchLook {
-    /// Where a 0.8.0 theme states that the track shows on and off glyphs
-    /// (`switch.show_state_glyphs`, 0.8.0 spec §5), its home: [`Switch`] draws none,
-    /// as gpui-component's switch draws none (gpui-component 0.10.0
-    /// switch.rs, `Switch::render`), and the model states no glyph to draw;
-    /// `None` where the theme states none or states that the track shows
-    /// none.
-    #[must_use]
-    pub fn glyphs_unmapped(r: &native_theme::ResolvedTheme) -> Option<Unmapped> {
-        (r.switch.show_state_glyphs == Some(true)).then_some(Unmapped("switch.show_state_glyphs"))
-    }
-}
-
 /// The font a switch of a 0.8.0 theme letters its label in, each property
 /// where `switch.label(NONE)` states it, else gpui-component's own (spec
 /// §10, rule 0): its switch's label sets no family, weight or slant, so
@@ -747,13 +738,19 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
 /// track's start end and on at its far end. A 0.8.0 theme places the label
 /// before the track where `switch.label_side` says leading, and at the far
 /// end of a row laid out wider than its content where
-/// `switch.label_gap_stretches` says so; the state glyphs
-/// `switch.show_state_glyphs` asks for are not drawn
-/// ([`SwitchLook::glyphs_unmapped`]).
+/// `switch.label_gap_stretches` says so. Where `switch.show_state_glyphs`
+/// asks for them, `switch.on_mark` and `switch.off_mark` lie on the track
+/// under the thumb, each at its stated distance from its end of the track,
+/// mirrored with it. Where the theme states a focus for `switch.container`
+/// the ring goes round the track, the gap and the label as one box, and none
+/// round the track.
 ///
 /// Where the theme states `button.interaction` `GtkButton`, Space and Enter
 /// change it at their press and a press of the pointer gives it no focus
-/// (gnome-rows.md GN-89.25, GN-89.26).
+/// (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space changes it
+/// at its release, not drawn pressed while the key is held, another key
+/// between the two drops that, and Enter does nothing. Under `NsButton` a press gives
+/// it no focus. Where `button.takes_tab` is false Tab passes it by.
 ///
 /// Controlled: [`Switch::on_change`] receives the requested value. Its
 /// `Styled` style refines the row, after the widget's own: the row's layout,
@@ -928,6 +925,7 @@ impl Switch {
             return Err(Box::new(self));
         };
         let fades = look.opacity < 1. || (disabled && kit_disabled(&r.switch, checked));
+        let marks = state_marks(r, &look, ground, checked, disabled);
         let look = look.faded_over(ground);
         let observer = self.observer.as_ref();
         // The thumb slides over `switch.thumb`'s transition at the state it
@@ -967,22 +965,20 @@ impl Switch {
             window,
             cx,
         );
-        // The track's own ring where the theme states one, else the global
-        // ring, round the track.
         let at = super::checked_disabled(checked, disabled);
-        let ring = seen
-            .filter(|_| !self.disabled && self.focus_ring)
-            .and_then(|by_key| {
-                // Read again: the keyed states took `cx` mutably.
-                ThemeSource::of(cx)?.ring(
-                    by_key,
-                    super::OwnTrigger::KeyboardOnly,
-                    move |r, focus| r.switch.track(focus | at),
-                    super::RingHomes::SWITCH,
-                )
-            });
-        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
-            .drawn(ring, window, cx);
+        let rung = seen.filter(|_| !self.disabled && self.focus_ring);
+        let [ring, whole_ring] = switch_rings(&self.id, at, rung, window, cx);
+        // Held by Space until its release under WinUI 3's buttons, whose
+        // switch the key does not draw pressed.
+        let holder = Holder::of(false, cx)
+            .filter(|holder| !disabled && matches!(holder, Holder::WinUi { .. }));
+        let (hold, _) = super::button::space_hold(
+            (self.id.clone(), "space"),
+            focus_handle.is_focused(window),
+            holder.is_some(),
+            window,
+            cx,
+        );
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
         let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
@@ -993,11 +989,12 @@ impl Switch {
         let Some(frames) = frames else {
             return Err(Box::new(self));
         };
-        let track = self.track(&look, frames, ring, thumb_left, window, cx);
-        let qt = super::button::qbutton(cx);
+        let track = self.track(&look, (frames, marks), ring, thumb_left, window, cx);
+        let space_alone = super::button::qbutton(cx) || super::button::winui_button(cx);
         // GNOME's keys act at their press, and its press takes no focus
-        // (gnome-rows.md GN-89.25, GN-89.26).
+        // (gnome-rows.md GN-89.25, GN-89.26), nor does AppKit's.
         let gtk = !disabled && super::button::gtk_button(cx);
+        let by_tab = gtk || super::button::no_press_focus(cx);
         let by_key = self.on_change.clone().filter(|_| gtk);
         if gtk {
             super::keys::claim(cx);
@@ -1006,9 +1003,12 @@ impl Switch {
             .checked(checked)
             .disabled(self.disabled)
             .track_focus(&focus_handle)
-            .tab_stop(self.tab_stop)
+            .tab_stop(self.tab_stop && super::interaction::takes_tab(cx))
             .tab_index(self.tab_index)
-            .map(|switch| super::checkbox::space_only(switch, qt))
+            .map(|switch| super::checkbox::space_only(switch, space_alone))
+            .when_some(holder, |switch, holder| {
+                super::button::held_row(switch, holder, &hold, &focus_handle)
+            })
             .when_some(by_key, |switch, on_change| {
                 super::button::acts_at_press(
                     switch.key_context(super::keys::LINK),
@@ -1016,7 +1016,7 @@ impl Switch {
                     move |_, window, cx| on_change(&!checked, window, cx),
                 )
             })
-            .when(gtk, |switch| {
+            .when(by_tab, |switch| {
                 switch.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             })
             .when_some(
@@ -1053,8 +1053,77 @@ impl Switch {
                 } else {
                     row.child(track).children(label)
                 }
-            }))
+            })
+            .when_some(whole_ring, |row, ring| ring.draw(row, window)))
     }
+}
+
+/// The marks of a switch of `r`, `checked` and `disabled` or not, on the
+/// track of `look` before it is faded over `ground`, each faded as the thumb
+/// is: as gpui-component's own disabled switch fades what stands on its fill
+/// where that is drawn ([`kit_disabled`]), and by the theme's opacity.
+fn state_marks(
+    r: &native_theme::ResolvedTheme,
+    look: &SwitchLook,
+    ground: Hsla,
+    checked: bool,
+    disabled: bool,
+) -> Vec<marks::StateMark> {
+    let enabled = r.switch.track(super::checked_disabled(checked, false));
+    let kit = (disabled && kit_disabled(&r.switch, checked))
+        .then(|| KitDisabled::of(r, r.switch.disabled_opacity))
+        .zip(crate::fill_color(&enabled));
+    let (track, opacity) = (over(ground, look.track), look.opacity);
+    let tone = |own: Hsla| {
+        let own = kit.map_or(own, |(kit, under)| kit.on_fill(under, own));
+        if opacity < 1. {
+            faded(ground, track, own, opacity)
+        } else {
+            own
+        }
+    };
+    marks::of(r, super::checked_disabled(checked, disabled), tone).unwrap_or_default()
+}
+
+/// The rings a switch under `id` draws at `at`, round its track and round its
+/// content, the track, the gap and the label, `seen` how it has the focus
+/// ([`super::focus_seen`]): round the content alone where the theme states a
+/// focus for `switch.container`, else round the track, its own where the
+/// theme states one and the theme's `focus_ring` where not.
+fn switch_rings(
+    id: &ElementId,
+    at: native_theme::WidgetState,
+    seen: Option<bool>,
+    window: &mut Window,
+    cx: &mut App,
+) -> [Option<super::FocusRing>; 2] {
+    use native_theme::{ResolvedTheme, WidgetState};
+    let whole = move |r: &ResolvedTheme, focus: WidgetState| r.switch.container(focus | at);
+    let rings = seen.and_then(|by_key| {
+        let theme = ThemeSource::of(cx)?;
+        let ThemeSource::Next(r) = theme;
+        let own = super::OwnTrigger::KeyboardOnly;
+        if !super::states_own_focus(r, by_key, whole) {
+            let track = move |r: &ResolvedTheme, focus| r.switch.track(focus | at);
+            return Some([
+                theme.ring(by_key, own, track, super::RingHomes::SWITCH),
+                None,
+            ]);
+        }
+        let homes = super::RingHomes::SWITCH_CONTAINER;
+        let ring = theme.ring(by_key, own, whole, homes);
+        let content = whole(r, super::focus_state(by_key));
+        Some([None, ring.map(|ring| ring.round(&content, &homes))])
+    });
+    let [track, whole] = rings.unwrap_or_default();
+    type Ring = Option<super::FocusRing>;
+    let fade = |key: &'static str, ring: Ring, window: &mut Window, cx: &mut App| {
+        super::ring_fade::RingFade::of((id.clone(), key), window, cx).drawn(ring, window, cx)
+    };
+    [
+        fade("focus-ring", track, window, cx),
+        fade("container-focus-ring", whole, window, cx),
+    ]
 }
 
 /// The track's and the thumb's boxes: the fill and the line of each as its
@@ -1201,8 +1270,9 @@ impl Frames {
 /// The fills of a switch's part at `state`, under the pointer and pressed
 /// there: `own` at rest, `hovered` under the pointer where the look read one,
 /// else what the part states there, and pressed what it states at HOVER and
-/// PRESSED, as `FrameParts::pointed` reads the rest of the part. A disabled
-/// switch keeps `own`.
+/// PRESSED, as `FrameParts::pointed` reads the rest of the part; at a
+/// `state` with PRESSED, a switch a key holds down, what the part states
+/// pressed in all three. A disabled switch keeps `own`.
 fn pointed_fills(
     part: impl Fn(native_theme::WidgetState) -> native_theme::PartStyle,
     state: native_theme::WidgetState,
@@ -1215,7 +1285,13 @@ fn pointed_fills(
         return Ok([own; 3]);
     }
     let over = state | WidgetState::HOVER;
-    let under_pointer = match hovered {
+    let pressed = state.contains(WidgetState::PRESSED);
+    let own = if pressed {
+        fill(&part(state), home)?
+    } else {
+        own
+    };
+    let under_pointer = match hovered.filter(|_| !pressed) {
         Some(hovered) => hovered,
         None => fill(&part(over), home)?,
     };
@@ -1227,14 +1303,14 @@ fn pointed_fills(
 }
 
 impl Switch {
-    /// The track in `look` and `frames`, its thumb `thumb_left` from its
-    /// start edge, and `ring` over it: the focus ring, while focused (a
-    /// focus the theme rings, `ThemeSource::ring`), enabled, and told to
-    /// (`focus_ring`).
+    /// The track in `look` and `frames`, its `marks` on it, its thumb
+    /// `thumb_left` from its start edge, over the marks, and `ring` over it:
+    /// the focus ring, while focused (a focus the theme rings,
+    /// `ThemeSource::ring`), enabled, and told to (`focus_ring`).
     pub(super) fn track(
         &self,
         look: &SwitchLook,
-        frames: Frames,
+        (frames, marks): (Frames, Vec<marks::StateMark>),
         ring: Option<super::FocusRing>,
         thumb_left: Pixels,
         window: &Window,
@@ -1272,6 +1348,11 @@ impl Switch {
                     })
                     .into_iter()
                     .flatten(),
+            )
+            .children(
+                marks
+                    .into_iter()
+                    .map(|mark| mark.drawn(look.track_height, cx)),
             )
             .child(
                 SwitchThumb::new(self.checked)

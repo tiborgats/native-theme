@@ -6382,6 +6382,33 @@ fn a_menu_higher_than_the_window_scrolls_by_its_scrollers(cx: &mut TestAppContex
     assert_eq!(row(cx, 0, 0).top(), left, "steps after the pointer left");
 }
 
+/// The pointer resting on a scroller scrolls a step each
+/// `menu.scroll_step_ms`: at 120 none has gone at 119. Where the theme states
+/// none the menu has no scrollers. At a pace of its own it went at 50.
+#[gpui::test]
+fn a_scroller_steps_at_the_stated_pace(base: &mut TestAppContext) {
+    use crate::widgets::menu::scrollers::down_selector;
+    let mut r = kde();
+    r.menu.scroll_step_ms = Some(120);
+    let mut app = base.clone();
+    let (cx, _) = popped(&mut app, &r, 200);
+    redraw(cx);
+    let bottom = laid(cx, down_selector(0)).expect("a bottom scroller");
+    let before = row(cx, 0, 0).top();
+    cx.simulate_mouse_move(bottom.center(), None, Modifiers::default());
+    redraw(cx);
+    after_ms(cx, 119);
+    assert_eq!(row(cx, 0, 0).top(), before, "a step before its time");
+    after_ms(cx, 1);
+    assert!(row(cx, 0, 0).top() < before, "a step at 120");
+
+    r.menu.scroll_step_ms = None;
+    let mut app = base.clone();
+    let (cx, _) = popped(&mut app, &r, 200);
+    redraw(cx);
+    assert!(laid(cx, down_selector(0)).is_none(), "no pace, no scroller");
+}
+
 /// Where the theme states no `menu.interaction` (adwaita), a menu higher
 /// than the window has no scrollers.
 #[gpui::test]

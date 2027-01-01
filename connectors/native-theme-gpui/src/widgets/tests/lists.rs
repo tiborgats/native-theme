@@ -422,6 +422,53 @@ fn an_alternate_row_takes_the_alternate_fill(cx: &mut TestAppContext) {
     );
 }
 
+/// macOS' chosen row among stripes or grid lines is highlighted over its
+/// whole box with square corners, and in a plain list inside its margin with
+/// round ones (macos-rows.md MAC-60.58); a theme that states nothing of it
+/// keeps the latter. Without the mend all three are round.
+#[gpui::test]
+fn a_chosen_row_among_stripes_is_square(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::MacosMonterey, &ThemeContext::light());
+    let chosen = r.list.highlight(WidgetState::SELECTED);
+    let fill = crate::fill_of(&chosen, "list.highlight(SELECTED)")
+        .ok()
+        .flatten()
+        .expect("macos-monterey states the chosen row's fill");
+    let radius = crate::radius_of(&chosen).expect("its corners");
+    assert!(radius > 0.0, "precondition");
+    let margin = crate::widgets::list_row::margin_of(&chosen);
+    let mut silent = r.clone();
+    silent.list.striped_highlight_fills_row = None;
+    for (r, striped, square) in [(&r, false, false), (&r, true, true), (&silent, true, false)] {
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(move |_, _| {
+                let row = ListRow::new("zero")
+                    .child("Zero")
+                    .selected(true)
+                    .striped(striped);
+                div()
+                    .w(px(200.))
+                    .child(div().debug_selector(|| ROWS[0].into()).child(row))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let row = bounds(cx, ROWS[0]);
+        let scale = cx.update(|window, _| window.scale_factor());
+        let drawn = filled(cx, row, fill).expect("the highlight");
+        let (margin, radius) = if square {
+            ([0.0; 4], 0.0)
+        } else {
+            (margin, radius * scale)
+        };
+        assert_eq!(drawn.bounds, inset(row, margin, scale), "striped {striped}");
+        assert_eq!(drawn.corner_radii.top_left.0, radius, "striped {striped}");
+    }
+}
+
 /// Review 36's MINOR 1: a background the caller gives an alternate row is
 /// its fill, as its style refines the row's, and the alternate fill is not
 /// painted over it.

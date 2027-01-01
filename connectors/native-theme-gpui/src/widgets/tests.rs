@@ -42,6 +42,7 @@ mod fades;
 mod fill_ends;
 mod gnome_buttons;
 mod gradients;
+mod gtk_scale;
 mod icon_alpha;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
@@ -51,6 +52,7 @@ mod interaction;
 mod item_rows;
 mod keys;
 mod line_height;
+mod linger;
 mod link;
 mod list_keys;
 mod lists;
@@ -105,6 +107,7 @@ mod spots;
 mod stated_states;
 mod status;
 mod step_row;
+mod switch_marks;
 mod tab_corners;
 mod tab_drag;
 mod tab_flares;
@@ -126,9 +129,11 @@ mod toggles;
 mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
+mod unroll;
 mod view_frames;
 #[cfg(all(target_os = "linux", feature = "gpui-fast"))]
 mod window_shadow;
+mod winui_mac_controls;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -8494,23 +8499,6 @@ fn a_wide_switch_stretches_its_gap_only_where_the_theme_says(cx: &mut TestAppCon
         } else {
             assert_eq!(label.left() - track.right(), gap, "{stretches:?}: together");
         }
-    }
-}
-
-/// The on and off glyphs `switch.show_state_glyphs` asks for are not drawn,
-/// and named unmapped at their home; a theme that states none or states that
-/// the track shows none has nothing unmapped.
-#[test]
-fn the_state_glyphs_a_theme_asks_for_are_unmapped() {
-    use native_theme::{Preset, ThemeContext};
-    let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    for (glyphs, unmapped) in [
-        (Some(true), Some(Unmapped("switch.show_state_glyphs"))),
-        (Some(false), None),
-        (None, None),
-    ] {
-        r.switch.show_state_glyphs = glyphs;
-        assert_eq!(SwitchLook::glyphs_unmapped(&r), unmapped, "{glyphs:?}");
     }
 }
 

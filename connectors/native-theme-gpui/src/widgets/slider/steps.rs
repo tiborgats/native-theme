@@ -12,8 +12,10 @@
 //! alone, as the connector's keys move it; the value set and the events
 //! emitted on an `Entity<SliderState>` from outside it.
 
-use gpui::{App, Entity, Keystroke, Window};
+use gpui::{App, Entity, Keystroke, Modifiers, Window};
 use gpui_base::slider::{SliderEvent, SliderState, SliderValue};
+
+use crate::widgets::interaction::Toolkit;
 
 /// Steps Page Up and Page Down move the thumb.
 pub(super) const PAGE_STEPS: f32 = 10.;
@@ -42,6 +44,99 @@ pub(super) fn key_delta(
         "pagedown" => Some(-step * PAGE_STEPS),
         "home" => Some(-range),
         "end" => Some(range),
+        _ => None,
+    }
+}
+
+/// The part of its range Right moves AppKit's slider by (native-theme
+/// `SliderInteraction::NsSlider`).
+const APPKIT_ARROW: f32 = 0.05;
+
+/// [`key_delta`] under the slider rules of `of` (`slider.interaction`):
+/// WinUI 3's slider takes no Page Up and no Page Down; AppKit's moves by a
+/// twentieth of the range with Right, with Option as without it, and
+/// by no less than one step, as the value stands on the steps, and goes to
+/// its ends with Page Up and Page Down; GTK's keys are [`gtk_delta`]'s. Every
+/// other toolkit's keys, and those of WinUI's and AppKit's no row reads, Left
+/// under AppKit's among them, are gpui-base's.
+pub(super) fn key_delta_of(
+    of: Option<Toolkit>,
+    keystroke: &Keystroke,
+    vertical: bool,
+    rtl: bool,
+    step: f32,
+    range: f32,
+) -> Option<f32> {
+    let own = || key_delta(keystroke, vertical, rtl, step, range);
+    let key = keystroke.key.as_str();
+    match of {
+        Some(Toolkit::WinUi) if matches!(key, "pageup" | "pagedown") => None,
+        Some(Toolkit::AppKit) => match key {
+            "right" => {
+                let plain = Keystroke {
+                    modifiers: Modifiers {
+                        alt: false,
+                        ..keystroke.modifiers
+                    },
+                    ..keystroke.clone()
+                };
+                key_delta(
+                    &plain,
+                    vertical,
+                    rtl,
+                    (range * APPKIT_ARROW).max(step),
+                    range,
+                )
+            }
+            "pageup" if !keystroke.modifiers.modified() => Some(range),
+            "pagedown" if !keystroke.modifiers.modified() => Some(-range),
+            _ => own(),
+        },
+        Some(Toolkit::Gtk) => gtk_delta(keystroke, vertical, rtl, step, range),
+        _ => own(),
+    }
+}
+
+/// How far a key moves GTK's slider (native-theme
+/// `SliderInteraction::GtkScale`, gnome-rows.md GN-93.1): the arrows, `+` and
+/// `-`, the keypad's too, by the step, with Control by the page
+/// ([`PAGE_STEPS`] steps, GTK's own of a step); Page Up and Page Down by the
+/// page; Home and End, without Control, to the ends. Control with Page Up
+/// goes a page towards the left, or the top of a `vertical` slider, whose
+/// greatest value is there, and with Page Down the other way. `None` for
+/// every key held with Shift but the `+` typed with it, and with Alt, which
+/// no row reads.
+fn gtk_delta(
+    keystroke: &Keystroke,
+    vertical: bool,
+    rtl: bool,
+    step: f32,
+    range: f32,
+) -> Option<f32> {
+    let held = keystroke.modifiers;
+    let key = keystroke.key.as_str();
+    let other = Modifiers {
+        control: false,
+        shift: held.shift && key != "+",
+        ..held
+    };
+    if other.modified() {
+        return None;
+    }
+    let page = step * PAGE_STEPS;
+    let by = if held.control { page } else { step };
+    let mirrored = rtl && !vertical;
+    match key {
+        "right" if mirrored => Some(-by),
+        "left" if mirrored => Some(by),
+        "right" | "up" | "+" | "add" => Some(by),
+        "left" | "down" | "-" | "subtract" => Some(-by),
+        "pageup" if held.control && !mirrored && !vertical => Some(-page),
+        "pagedown" if held.control && !mirrored && !vertical => Some(page),
+        "pageup" => Some(page),
+        "pagedown" => Some(-page),
+        "home" if !held.control => Some(-range),
+        "end" if !held.control => Some(range),
         _ => None,
     }
 }
@@ -92,6 +187,13 @@ pub(super) fn stepped(state: &SliderState, delta: f32) -> Option<SliderValue> {
     let (value, min, max) = (state.value(), state.min_value(), state.max_value());
     steppable(value, min, max)
         .then(|| end_at(value, value.end() + delta, min, max, state.step_value()))
+}
+
+/// The value `state`'s thumb moves to by `delta`, off the step grid and
+/// inside the range; `None` where the value is not [`steppable`].
+pub(super) fn crept(state: &SliderState, delta: f32) -> Option<SliderValue> {
+    let (value, min, max) = (state.value(), state.min_value(), state.max_value());
+    steppable(value, min, max).then(|| end_at(value, value.end() + delta, min, max, 0.))
 }
 
 /// The value an assistive technology's SetValue of `target` gives `state`;

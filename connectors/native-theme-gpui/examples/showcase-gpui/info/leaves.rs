@@ -1485,17 +1485,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.info",
         &["layout.section_gap"],
-        "gpui: the space before a Widget Info section (inspector.rs)",
+        "gpui: the space before a Widget Info section; where unstated a line of the body's text, the showcase's own (inspector.rs, support::section_gap_of)",
     ),
     (
         "basic.page",
         &["layout.section_gap"],
-        "gpui: the gap between the columns (pages/basic.rs)",
+        "gpui: the gap between the columns; where unstated a line of the body's text, the showcase's own (pages/basic.rs, support::section_gap_of)",
     ),
     (
         "",
         &["layout.section_gap"],
-        "gpui: the gap between the column's groups (pages/basic.rs)",
+        "gpui: the gap between the column's groups; where unstated a line of the body's text, the showcase's own (pages/basic.rs, support::section_gap_of)",
     ),
     (
         "chrome.info",

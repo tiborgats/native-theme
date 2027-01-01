@@ -1125,6 +1125,18 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
         })
 }
 
+/// How long a menu or a drop-down's list stands after a click on one of its
+/// rows (widgets/popup.rs, `Linger`).
+#[cfg(feature = "widgets")]
+pub(super) fn lingers(r: &NtTheme) -> String {
+    match r.timings.menu_linger_ms {
+        Some(ms) => format!(
+            "what was clicked runs at once; the panel stands {ms}ms, timings.menu_linger_ms, hearing nothing, and then goes (native-theme-gpui/widgets/popup.rs, Linger)"
+        ),
+        None => "what was clicked runs and the panel goes at once: the theme states no timings.menu_linger_ms".to_string(),
+    }
+}
+
 /// What a menu `native_theme_gpui::widgets::Menu` draws paints under the
 /// installed 0.8.0 theme `native`, home by home (widgets/menu.rs,
 /// `MenuLook::of`), or in gpui-component's tokens where none is installed
@@ -1200,6 +1212,7 @@ pub(super) fn widget_menu(
             "showcase",
         ))
     };
+    let info = info.config("after a click on an item", lingers(r));
     let info = match (danger, m.is_native()) {
         (false, _) => info,
         (true, true) => info.config(

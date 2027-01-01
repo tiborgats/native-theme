@@ -377,6 +377,11 @@ struct FocusRing {
     /// How it comes, `focus_ring.transition`, and how it goes, its
     /// `exit_transition` ([`ring_fade::RingFade`]); `None`: at once.
     motion: [Option<frame::Motion>; 2],
+    /// How far outside its place its outer and its inner edge begin to come,
+    /// `focus_ring.travel`: finite; none where the theme states none.
+    travel: [f32; 2],
+    /// How far outside its place they stand now.
+    out: [f32; 2],
 }
 
 impl FocusRing {
@@ -423,6 +428,7 @@ impl FocusRing {
         };
         let (offset, sides) = (f.offset, f.offset_sides.unwrap_or(f.offset));
         let drawn = [width, offset, sides].iter().all(|v| v.is_finite()) && width > 0.0;
+        let travel = f.travel.map(|travel| [travel.outer, travel.inner]);
         Ok(drawn.then(|| Self {
             color: crate::hsla(stroke_color),
             width,
@@ -432,7 +438,54 @@ impl FocusRing {
             corners,
             stay: None,
             motion: [f.transition, f.exit_transition].map(frame::Motion::drawn),
+            travel: travel
+                .filter(|travel| travel.iter().all(|v| v.is_finite()))
+                .unwrap_or_default(),
+            out: [0.0; 2],
         }))
+    }
+
+    /// Its bands round an element whose border widths are `edges` and whose
+    /// corners are `radii`: the ring, and the second one inside it where the
+    /// theme states one, their edges where they stand now ([`placed`](Self::placed)).
+    fn bands(self, edges: [f32; 4], radii: [f32; 4]) -> impl Iterator<Item = gpui::Div> {
+        let ([offset, sides], width) = self.placed();
+        let base = self.base_corners(radii);
+        let look = ring_band(base.map(|r| r + width), width, self.color);
+        let grown = [offset + width, sides + width];
+        let ring = band(edges, grown, Some(FOCUS_RING_SELECTOR), &look);
+        let inner = self.inner.map(|(color, width)| {
+            let look = ring_band(base, width, color);
+            band(
+                edges,
+                [offset, sides],
+                Some(FOCUS_RING_INNER_SELECTOR),
+                &look,
+            )
+        });
+        [Some(ring), inner].into_iter().flatten()
+    }
+
+    /// Where its base line lies now out from the element's edge, above and
+    /// below and at the sides, and how wide the ring is from it outward: its
+    /// place and its width, each edge moved as far as it still has to come,
+    /// the outer one never inside the inner.
+    fn placed(&self) -> ([f32; 2], f32) {
+        let [outer, inner] = self.out;
+        let width = (self.width + outer - inner).max(0.0);
+        ([self.offset, self.sides].map(|out| out + inner), width)
+    }
+
+    /// The corners of its base line round an element whose corners are
+    /// `radii`, where it lies now: a stated round one grows as the line moves
+    /// out, and a stated square one stays square.
+    fn base_corners(&self, radii: [f32; 4]) -> [f32; 4] {
+        let [_, inner] = self.out;
+        match self.corners {
+            Some(corners) => corners.map(|r| if r > 0.0 { r + inner } else { 0.0 }),
+            None => radii.map(|r| r + self.offset + inner),
+        }
+        .map(|r| r.max(0.0))
     }
 
     /// `element` with the ring over it, and the second ring inside the first
@@ -455,10 +508,6 @@ impl FocusRing {
             length(style.corner_radii.bottom_right),
             length(style.corner_radii.bottom_left),
         ];
-        let base = self
-            .corners
-            .unwrap_or_else(|| radii.map(|r| r + self.offset))
-            .map(|r| r.max(0.0));
         // The least the ring's inner edge lies out from the element's edge.
         let least = self.offset.min(self.sides);
         let reach = match self.inner {
@@ -478,16 +527,9 @@ impl FocusRing {
             style.border_color = Some(gpui::transparent_black());
             element = element.child(band(edges, [0.0; 2], None, &own));
         }
-        let look = ring_band(base.map(|r| r + self.width), self.width, self.color);
-        let out = [self.offset, self.sides];
-        let grown = out.map(|out| out + self.width);
-        let ring = band(edges, grown, Some(FOCUS_RING_SELECTOR), &look);
-        let inner = self.inner.map(|(color, width)| {
-            let look = ring_band(base, width, color);
-            band(edges, out, Some(FOCUS_RING_INNER_SELECTOR), &look)
-        });
-        let bands = [Some(ring), inner].into_iter().flatten();
-        element.children(ring_stay::staying(self.stay, self.motion, bands))
+        element.children(ring_stay::staying(self, move |ring| {
+            ring.bands(edges, radii)
+        }))
     }
 }
 
@@ -1625,6 +1667,7 @@ pub use overlay::{
 mod date_field;
 mod pagination;
 mod popup;
+mod unroll;
 
 pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale, DateWords};
 pub use pagination::Pagination;
@@ -1745,12 +1788,33 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
                 .any(|pointer| undrawn(part(state | pointer).transition))
         })
     };
+    let unrolls =
+        |unroll: &Option<native_theme::PanelUnroll>| unroll.as_ref().map(|u| u.transition);
     let own = [
         ("menu.exit_transition", r.menu.exit_transition),
         (
             "combo_box.list_exit_transition",
             r.combo_box.list_exit_transition,
         ),
+        ("menu.unroll.transition", unrolls(&r.menu.unroll)),
+        (
+            "menu.submenu_unroll.transition",
+            unrolls(&r.menu.submenu_unroll),
+        ),
+        (
+            "combo_box.list_unroll.transition",
+            unrolls(&r.combo_box.list_unroll),
+        ),
+        (
+            "combo_box.list_exit_unroll.transition",
+            unrolls(&r.combo_box.list_exit_unroll),
+        ),
+        (
+            "checkbox.check_reveal_transition",
+            r.checkbox.check_reveal_transition,
+        ),
+        ("scrollbar.reveal_transition", r.scrollbar.reveal_transition),
+        ("scrollbar.hide_transition", r.scrollbar.hide_transition),
         ("popover.panel.transition", r.popover.panel.transition),
         ("popover.exit_transition", r.popover.exit_transition),
         ("calendar.popup.transition", r.calendar.popup.transition),
@@ -1761,6 +1825,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
             "dialog.entrance_fade_transition",
             r.dialog.entrance_fade_transition,
         ),
+        ("dialog.scrim_transition", r.dialog.scrim_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
         ("focus_ring.transition", r.focus_ring.transition),
         ("focus_ring.exit_transition", r.focus_ring.exit_transition),
@@ -1814,8 +1879,8 @@ pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped
 /// part drawn by its `transition` alone, such as a menu title. Where a theme
 /// states fades for a part its `transition` is not read, so what is named
 /// changes at once, and so does all of a part that states an empty list,
-/// which is drawn as stated and not named. Of the presets only `kde-breeze`
-/// states fades, and every one is drawn: empty under each of them.
+/// which is drawn as stated and not named. Of the presets `kde-breeze` and
+/// `windows-11` state fades, and every one is drawn: empty under each of them.
 #[must_use]
 pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
@@ -1870,7 +1935,7 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         (
             "segmented_control.segment.fades",
             r.segmented_control.segment(REST),
-            none,
+            look,
         ),
         (
             "tab.tab.fades",

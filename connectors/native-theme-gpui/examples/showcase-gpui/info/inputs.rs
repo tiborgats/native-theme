@@ -1407,8 +1407,21 @@ fn drawn_checkbox(
         (None, false) => info.not_themeable("check mark", super::own_icons("Check, the mark gpui-component's own checkbox draws (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke")),
         (None, true) => info.not_themeable("mixed mark", super::own_icons("Minus, the dash gpui-component's own checkbox draws in the mixed state (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws through the application's icon resolver where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke, in the mixed look's mark colour")),
     };
+    let comes = match (r.checkbox.check_reveal, r.checkbox.check_reveal_transition) {
+        (Some(_), Some(t)) => format!(
+            "drawn along its line over checkbox.check_reveal_transition, {}ms, whole in opacity from the first frame, and gone with the box's fill",
+            t.duration_ms
+        ),
+        (Some(_), None) => "drawn along its line and faded in over checkbox.indicator's transition (checkbox.check_reveal), gone at once".to_string(),
+        (None, _) => "whole at once where checkbox.indicator states a transition, else on gpui-component's spring: the theme states no checkbox.check_reveal".to_string(),
+    };
     let info = if mixed {
-        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:370-374), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
+        info
+    } else {
+        info.config("check mark comes", comes)
+    };
+    let info = if mixed {
+        info.config("mixed look","checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:370-374), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
     } else {
         info
     };
@@ -1509,6 +1522,23 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
         .config("indicator radius", format!("radius, capped at 4px: {}px", t.radius.as_f32().min(4.0)))
         .instance("label", label);
     checkbox_state(indicator_place(info, t, CHECKBOX_PLACE), true, false, true)
+}
+
+/// What a theme-drawn switch draws its focus ring round at `at`: the track
+/// and its label where the theme states a focus for `switch.container`, else
+/// the track (native-theme-gpui/widgets/switch.rs, `switch_rings`): its name,
+/// the part and the homes of its ring.
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_ring_part(
+    r: &NtTheme,
+    at: WidgetState,
+) -> (&'static str, native_theme::PartStyle, RingHomes) {
+    let content = r.switch.container(at);
+    if content.stated.contains(PartStated::FOCUS) {
+        ("content", content, RingHomes::SWITCH_CONTAINER)
+    } else {
+        ("track", r.switch.track(at), RingHomes::SWITCH)
+    }
 }
 
 /// The focus ring a theme-drawn control draws round its `part` while focused
@@ -1614,7 +1644,7 @@ pub(crate) fn focus_ring(
     info.config(
         "focus ring",
         format!(
-            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw), coming over {at}.transition and going over {at}.exit_transition by its colours, at once where that one is unstated or 0ms long (native-theme-gpui/widgets/ring_fade.rs, RingFade){}",
+            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw), coming over {at}.transition and going over {at}.exit_transition by its colours and, where {at}.travel states how far outside its place it begins, its edges, at once where that one is unstated or 0ms long (native-theme-gpui/widgets/ring_fade.rs, RingFade){}",
             px_text(width),
             px_text(offset),
             match inner {
@@ -2189,7 +2219,7 @@ pub fn native_radio_column(
     focus_ring(
         container_focus(info, unmapped.map(|unmapped| unmapped.home()))
             .instance("selected", chosen)
-            .instance("keyboard", "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"),
+            .instance("keyboard", radio_keys(r)),
         r,
         RingControl::Radio,
         "row",
@@ -2393,15 +2423,8 @@ pub fn native_switch(
         } else {
             WidgetState::FOCUSED
         };
-        focus_ring(
-            info,
-            r,
-            RingControl::Switch,
-            "track",
-            &r.switch.track(at),
-            "track",
-            RingHomes::SWITCH,
-        )
+        let (part, own, homes) = switch_ring_part(r, at);
+        focus_ring(info, r, RingControl::Switch, part, &own, part, homes)
     };
     let info = info.color(match (checked, disabled) {
         (false, false) => claim(
@@ -2543,12 +2566,10 @@ pub fn native_switch(
         )
         .config(
             "state glyphs",
-            match SwitchLook::glyphs_unmapped(r) {
-                Some(unmapped) => format!(
-                    "not mapped: the theme states {} true, the track's on and off glyphs, which gpui-component's switch does not draw and the model gives no glyph of (native-theme-gpui/widgets/switch.rs, SwitchLook::glyphs_unmapped; gpui-component/switch.rs, Switch::render)",
-                    unmapped.home()
-                ),
-                None => "none: switch.show_state_glyphs false or unstated, and gpui-component's switch draws none (gpui-component/switch.rs, Switch::render)".to_owned(),
+            if r.switch.show_state_glyphs == Some(true) {
+                "switch.show_state_glyphs true: switch.on_mark and switch.off_mark, each where it states a fill or a line for the state, on the track under the thumb, centred across it at the margin it states from its end of the track (native-theme-gpui/widgets/switch/marks.rs)"
+            } else {
+                "none: switch.show_state_glyphs false or unstated"
             },
         );
     let info = if disabled {
@@ -2570,7 +2591,7 @@ pub fn native_switch(
 #[cfg(feature = "widgets")]
 pub(crate) fn slider_by_upstream(info: WidgetInfo, home: &str, range: bool) -> WidgetInfo {
     let info = info.config("drawn by", format!("gpui-component's own Slider, in upstream's colours and sizes: the theme states no value gpui can take at {home}, so widgets::Slider draws upstream's in its place (native-theme-gpui/widgets/slider.rs, Slider::render)"));
-    slider_keys(info, range)
+    slider_keys(info, range, None)
 }
 
 /// A theme-drawn `widgets::Slider` (gpui-widgets spec §2.4) under the installed 0.8.0
@@ -2723,7 +2744,7 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
     } else {
         info
     };
-    slider_keys(info, range)
+    slider_keys(info, range, Some(r))
 }
 
 /// A theme-drawn slider's thumb outline in `info`, as the widget draws it
@@ -2774,14 +2795,48 @@ pub(crate) fn upstream_thumb_outline(info: WidgetInfo, unstated: Option<&str>) -
 /// A theme-drawn slider's `info` with its keyboard line, a `range` one's
 /// or a single thumb's.
 #[cfg(feature = "widgets")]
-fn slider_keys(info: WidgetInfo, range: bool) -> WidgetInfo {
-    if range {
-        info.instance("keyboard", "Left/Down and Right/Up step the range's end, Home takes it down to the start, End to the maximum; the start stays")
+fn slider_keys(info: WidgetInfo, range: bool, r: Option<&NtTheme>) -> WidgetInfo {
+    use native_theme::SliderInteraction;
+    let keys = match (range, r.and_then(|r| r.slider.interaction)) {
+        (true, _) => {
+            "Left/Down and Right/Up step the range's end, Home takes it down to the start, End to the maximum; the start stays"
+        }
+        (false, Some(SliderInteraction::WinUiSlider)) => {
+            "Left/Down and Right/Up step it, Home and End go to the ends, Page Up and Page Down do nothing (slider.interaction WinUiSlider)"
+        }
+        (false, Some(SliderInteraction::NsSlider)) => {
+            "Right moves it a twentieth of its range and no less than a step, with Option too, Left, Down and Up step it, Page Up and Page Down, End and Home go to the ends (slider.interaction NsSlider)"
+        }
+        (false, Some(SliderInteraction::GtkScale)) => {
+            "Left/Down/- and Right/Up/+ step it, with Control ten steps, Page Up and Page Down ten, with Control to the left and to the right, Home and End go to the ends (slider.interaction GtkScale)"
+        }
+        (false, _) => "Left/Down and Right/Up step it, Home and End go to the ends",
+    };
+    let info = info.instance("keyboard", keys);
+    if r.is_some_and(|r| r.button.takes_tab == Some(false)) {
+        info.instance("Tab", TAB_PASSES)
     } else {
-        info.instance(
-            "keyboard",
-            "Left/Down and Right/Up step it, Home and End go to the ends",
-        )
+        info
+    }
+}
+
+/// What a control says that Tab does not reach.
+#[cfg(feature = "widgets")]
+const TAB_PASSES: &str = "passes it by: button.takes_tab false";
+
+/// The keys of a theme-drawn `widgets::RadioGroup` under the theme `r`.
+#[cfg(feature = "widgets")]
+fn radio_keys(r: &NtTheme) -> &'static str {
+    if r.button.takes_tab == Some(false) {
+        return "Tab passes the group by (button.takes_tab false); in it the arrow keys move the focus and the selection to the next or previous enabled radio (native-theme-gpui/widgets/checkbox.rs, RadioGroup)";
+    }
+    match r.button.interaction {
+        Some(native_theme::ButtonInteraction::WinUiButton) => {
+            "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio, stopping at the ends, with Control the focus alone (button.interaction WinUiButton; native-theme-gpui/widgets/checkbox.rs, RadioGroup)"
+        }
+        _ => {
+            "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"
+        }
     }
 }
 
@@ -3030,7 +3085,8 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
             Some(ComboBoxInteraction::NsPopUpButton) => "NSPopUpButton's: closed, Space, Down and Alt+Down open and a letter does nothing; open, Down stops at the last row, a letter goes to the first row that begins with it, Escape closes (macos-rows.md F2I-5.1, F2I-11.1, F2I-11.2; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             Some(ComboBoxInteraction::WinUiComboBox) => "ComboBox's: closed, Up, Down, Home, End, letters and the wheel with the focus choose without opening, Space, Enter, F4, Alt+Up and Alt+Down open; open, the moving keys move, Enter and Space choose, letters choose at once, F4, Alt+Up, Alt+Down and Tab close and choose nothing, Control with Enter or Space on the chosen row clears the choice and closes nothing, Escape brings the old choice back (windows.md E56, E57, E59 to E61, E103, E105, E124; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             _ => "the theme states no combo_box.interaction: closed, Space and Enter open; open, the keys are gpui-component's List's (native-theme-gpui/widgets/drop_down.rs, DropDown)",
-        });
+        })
+        .config("after a click on a row", super::chrome::lingers(r));
     let info = if home == "combo_box.list" {
         info.colors(stated_claim(
             "list fill",
@@ -3140,7 +3196,7 @@ fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("EditableDropDown")
-        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, on combo_box.edit_arrow_button's box at the field's end where stated, a ring of its own where combo_box.edit_arrow_focus is, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
+        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, its corners combo_box.edit_field's where stated, else combo_box.field's, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, on combo_box.edit_arrow_button's box at the field's end where stated, a ring of its own where combo_box.edit_arrow_focus is, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
         .config("keys", match native.and_then(|r| r.combo_box.interaction) {
             Some(ComboBoxInteraction::QComboBox) => "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)",
             Some(ComboBoxInteraction::NsPopUpButton) => "the editor's own, and NSComboBox's while closed: Down opens the list, and Alt+Down does not (macos-rows.md F2I-5.2; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
@@ -3840,7 +3896,17 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
     } else {
-        info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
+        let names = &r.calendar.weekday_label;
+        let info = if names.stated.is_empty() {
+            info.config("weekday names", "gpui-component's calendar's muted colour in the normal weight: calendar.weekday_label states nothing (native-theme-gpui/widgets/date_field.rs, CalendarLook::of)")
+        } else {
+            info.config("weekday names", "calendar.weekday_label, what it leaves unstated as the days' own text (native-theme-gpui/widgets/date_field.rs, CalendarLook::of)")
+        };
+        info.config("names' ground, other months, today", "gpui-component's calendar's: no ground and no line with the names, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
+    };
+    let info = match r.calendar.refused_day_strike {
+        Some(strike) => info.config("a day that may not be chosen", format!("struck through by calendar.refused_day_strike: {}px wide, over a square of {} of its number's sizes, in its own colour, on today in calendar.day_label's; every day here may be chosen (native-theme-gpui/widgets/date_field/strike.rs, struck)", px_text(strike.width), px_text(strike.side_em))),
+        None => info,
     };
     let info = own_days(info, r, kdate);
     let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);

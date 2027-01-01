@@ -775,13 +775,20 @@ pub fn long_menu(t: &Theme, native: Option<&NtTheme>, rows: usize) -> WidgetInfo
             )
             .config(
                 "scrolling",
-                "a menu higher than the window is cut to it, standing from its top and one pixel less high, where Qt's is cut to the screen; the pointer resting on a scroller scrolls a step about every 50 ms, a step bringing the next hidden row's edge to the scroller's height from the menu's outer edge; a wheel notch scrolls a step; Down past the last row shown scrolls it into view, Up on the first row goes round to the last; Home and End go to the first and the last row; Page Down makes the row under the bottom scroller current and brings its top just under the top scroller, or to the menu's top edge where the rows were not scrolled yet, Page Up mirrors it, both clamped at the rows' ends, and with no current row neither does anything (kde-more.md K1005, K1090 to K1092; native-theme-gpui/widgets/menu.rs, ScrollersLook)",
+                "a menu higher than the window is cut to it, standing from its top and one pixel less high, where Qt's is cut to the screen; the pointer resting on a scroller scrolls a step each menu.scroll_step_ms (where the theme states none the menu has no scrollers), a step bringing the next hidden row's edge to the scroller's height from the menu's outer edge; a wheel notch scrolls a step; Down past the last row shown scrolls it into view, Up on the first row goes round to the last; Home and End go to the first and the last row; Page Down makes the row under the bottom scroller current and brings its top just under the top scroller, or to the menu's top edge where the rows were not scrolled yet, Page Up mirrors it, both clamped at the rows' ends, and with no current row neither does anything (kde-more.md K1005, K1090 to K1092; native-theme-gpui/widgets/menu.rs, ScrollersLook)",
             )
         }
         None => info.config(
             "scrolling",
             "the theme states no menu.interaction QMenu, so the menu has no scrollers: a menu higher than the window keeps gpui-component's margin from the window's edges, and its rows scroll within what is left, in an area with scroll bars (native-theme-gpui/widgets/menu.rs, VIEWPORT_MARGIN)",
         ),
+    };
+    let info = match native.map(|r| (r.menu.interaction, r.menu.page_scroll)) {
+        Some((Some(native_theme::MenuInteraction::GtkPopoverMenu), Some(share))) => info.config(
+            "page keys",
+            format!("Page Up and Page Down scroll the menu by {} of its view, menu.page_scroll, its current row staying (native-theme-gpui/widgets/menu.rs, Menu::scrolled_by)", px_text(share)),
+        ),
+        _ => info,
     };
     info.instance(
         "trigger",
@@ -1266,6 +1273,9 @@ pub fn drawn_dialog(
                 Some(native_theme::DialogTextAlign::StartWithBody) => {
                     "at the start, as the body has a text: dialog.text_align StartWithBody"
                 }
+                Some(native_theme::DialogTextAlign::StartWithContent { .. }) => {
+                    "in the middle, at the start where the dialog holds a child or a text of as many lines as the theme says: dialog.text_align StartWithContent"
+                }
                 Some(_) => "at the start: dialog.text_align",
                 None => "at the start, as gpui-component's: the theme states no dialog.text_align",
             },
@@ -1303,7 +1313,14 @@ pub fn drawn_dialog(
                 None => "none: the theme states no dialog.area_line".to_string(),
             },
         )
-        .config("motion", "dialog.entrance over dialog.entrance_distance by dialog.entrance_transition, the opacity by dialog.entrance_fade_transition where the theme states one, and backwards by dialog.exit_transition; gpui-component's slide where no entrance is stated; its box grown from dialog.entrance_scale where dialog.entrance is a ScaleFade, its content at its full size and cut off at the box, as gpui scales no text (gpui/window.rs, paint_glyph; native-theme-gpui/widgets/overlay.rs, DialogLook)")
+        .config(
+            "area line's shade",
+            match look.area_line_shade.filter(|_| look.area_line.is_some()) {
+                Some(high) => format!("{}px above the line over the buttons, from nothing to its colour: dialog.area_line_shade (native-theme-gpui/widgets/overlay.rs, DialogLook)", px_text(high)),
+                None => "none: the theme states no dialog.area_line_shade".to_string(),
+            },
+        )
+        .config("motion", "dialog.entrance over dialog.entrance_distance by dialog.entrance_transition, the opacity by dialog.entrance_fade_transition where the theme states one, the scrim by dialog.scrim_transition where it states one, and backwards by dialog.exit_transition; gpui-component's slide where no entrance is stated; its box grown from dialog.entrance_scale where dialog.entrance is a ScaleFade, its content at its full size and cut off at the box, as gpui scales no text (gpui/window.rs, paint_glyph; native-theme-gpui/widgets/overlay.rs, DialogLook)")
         .instance("icon", icon.note("the body is the text alone"))
         .instance(
             "closes",

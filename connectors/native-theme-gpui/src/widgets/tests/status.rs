@@ -343,10 +343,10 @@ fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
         for ctx in schemes() {
             let r = preset_resolved(preset, &ctx);
             let title = r.group_box.title(WidgetState::NONE);
-            assert_eq!(
-                title.stated,
-                TextStated::COLOR,
-                "{preset:?}: the title states more than its colour"
+            let size = title.stated.contains(TextStated::SIZE_PX);
+            assert!(
+                (TextStated::COLOR | TextStated::SIZE_PX).contains(title.stated),
+                "{preset:?}: the title states more than its colour and size"
             );
             let styles = crate::geometry::group_box(&r);
             assert!(styles.is_ok(), "{preset:?}: {:?}", styles.as_ref().err());
@@ -355,10 +355,36 @@ fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
             assert_eq!(text.color, Some(crate::hsla(title.color)), "{preset:?}");
             assert_eq!(
                 (text.font_family, text.font_size, text.font_weight),
-                (None, None, None),
+                (None, size.then(|| px(title.size_px).into()), None),
                 "{preset:?}"
             );
         }
+    }
+}
+
+/// macOS 15's and 26's titles stand on the frame, which begins right under
+/// the title's line, or 2 inside it, from `title_padding.left` on
+/// (macos-rows.md MAC-CTL-13.1, 13.2); the content keeps the container's
+/// padding of 5. Read as a title inside, the frame goes round it.
+#[gpui::test]
+fn a_title_above_stands_on_its_frame(cx: &mut TestAppContext) {
+    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let around = r.group_box.title_padding.expect("a stated padding");
+        let container = r.group_box.container(WidgetState::NONE);
+        let line = crate::stroke_width_of(&container).unwrap_or_default();
+        let cx = window_with_preset_resolved(cx, &r, group_box(&r, true));
+        let (whole, title) = (bounds(cx, "box"), bounds(cx, "title"));
+        let content = bounds(cx, "content");
+        assert_eq!(title.top(), whole.top(), "{preset:?}");
+        assert_eq!(title.left() - whole.left(), px(around.left), "{preset:?}");
+        let top = title.bottom() + px(around.bottom);
+        let frame = Bounds::from_corners(gpui::point(whole.left(), top), whole.bottom_right());
+        let gap = f32::from(content.top() - frame.top());
+        let want = line + container.padding.top;
+        assert!((gap - want).abs() <= 0.5, "{preset:?}: {gap}, not {want}");
+        let drawn = quads_on(cx, frame);
+        assert!(!drawn.is_empty(), "{preset:?}: the frame under the title");
     }
 }
 
@@ -2886,6 +2912,103 @@ fn a_messages_icon_stands_as_the_themes_centring_puts_it(base: &mut TestAppConte
         }
     }
     assert!(off.is_empty(), "{off:#?}");
+}
+
+/// windows.md E140: a message under windows-11 draws two pictures, the icon of
+/// its kind in `message.icon`'s size and one colour and the kind's symbol in
+/// `message.symbol`'s, the symbol in the icon's place; under kde-breeze the
+/// icon alone, in its own colours. Empty boxes stand in for the drawings,
+/// which Windows alone has. With the symbol not laid, or in the icon's or the
+/// text's colour, what was asked for differs.
+#[gpui::test]
+fn a_message_draws_its_icon_and_its_symbol(base: &mut TestAppContext) {
+    use crate::icons::OwnColours;
+    use crate::widgets::named_icon::{Named, StandIn, SymbolOf};
+    use native_theme::icons::IconRole;
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let breeze = kde(&ThemeContext::light());
+    for (kind, name) in KINDS {
+        let role = IconRole::for_message(kind);
+        for (r, two) in [(&windows, true), (&breeze, false)] {
+            let mut base = base.clone();
+            base.update(|cx| cx.set_global(StandIn::default()));
+            let cx = window_with_preset_resolved(
+                &mut base,
+                r,
+                Box::new(move |_, _| Message::new("m", kind, "Text").into_any_element()),
+            );
+            cx.update(|_, cx| cx.set_global(StandIn::default()));
+            redraw(cx);
+            let (icon, symbol) = (r.message.icon(kind), r.message.symbol(kind));
+            let mut want = vec![(
+                Named::Role(role),
+                px(icon.size),
+                OwnColours::of(&icon),
+                two.then_some(icon.color),
+            )];
+            if two {
+                assert_ne!(symbol.color, icon.color, "{name}: precondition");
+                want.push((
+                    Named::Symbol(SymbolOf(kind)),
+                    px(symbol.size),
+                    OwnColours::of(&symbol),
+                    Some(symbol.color),
+                ));
+            }
+            let asked = cx.update(|_, cx| cx.global::<StandIn>().0.clone());
+            // Each frame drawn asks for the same.
+            assert!(
+                !asked.is_empty() && asked.chunks(want.len()).all(|frame| frame == want),
+                "{name}, of two pictures {two}: {asked:?}, not {want:?}"
+            );
+            if two {
+                let place = bounds(cx, "native-message-icon");
+                let laid = bounds(cx, "native-icon-message-symbol");
+                assert_eq!(laid.center(), place.center(), "{name}");
+            }
+        }
+    }
+}
+
+/// windows.md E140: on a message's icon lies the symbol the set names for its
+/// kind, its middle on the icon's, and KDE's set names none. Without the
+/// second picture there is nothing to lay.
+#[gpui::test]
+fn a_messages_symbol_lies_on_its_icon(cx: &mut TestAppContext) {
+    use crate::widgets::message::laid_on;
+    use crate::widgets::named_icon::{SymbolOf, one_colour};
+    use native_theme::icons::{IconProvider as _, IconSet, message_symbol_name};
+    for (kind, _) in KINDS {
+        let symbol = SymbolOf(kind);
+        let fluent = symbol.icon_name(IconSet::SegoeFluent);
+        assert!(fluent.is_some(), "{kind:?}");
+        assert_eq!(fluent, message_symbol_name(kind, IconSet::SegoeFluent));
+        assert_eq!(symbol.icon_name(IconSet::Freedesktop), None, "{kind:?}");
+    }
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let style = windows.message.symbol(StatusKind::Error);
+    assert_eq!(one_colour(&style), Some(style.color));
+    let breeze = kde(&ThemeContext::light()).message.icon(StatusKind::Error);
+    assert_eq!(one_colour(&breeze), None, "KDE's own colours");
+
+    let part = |name: &'static str, side: f32| {
+        div()
+            .size(px(side))
+            .debug_selector(move || name.into())
+            .into_any_element()
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &windows,
+        Box::new(move |_, _| {
+            let icon = laid_on(part("disc", 16.), Some(part("symbol", 10.)));
+            div().flex().child(icon).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let [disc, symbol] = ["disc", "symbol"].map(|name| bounds(cx, name));
+    assert_eq!(symbol.size, gpui::size(px(10.), px(10.)));
+    assert_eq!(symbol.center(), disc.center());
 }
 
 /// A message's text wraps beside its icon, at text scale 2 and right to

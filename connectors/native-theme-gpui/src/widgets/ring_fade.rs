@@ -75,7 +75,7 @@ impl RingFade {
     }
 
     /// What its control draws in this frame, where it shows `ring`: that one,
-    /// its colours as far as it has come, or, with none to show, the last one
+    /// its colours and its edges as far as it has come, or, with none to show, the last one
     /// until it has gone. It comes by one motion and goes by another, from
     /// the share of it drawn last where the two meet; where the theme states
     /// none for the one or the other, and both ways under reduced motion, it
@@ -139,14 +139,27 @@ impl FocusRing {
         }
     }
 
-    /// `share` of the ring, by its colours.
-    fn at(self, share: f32) -> Self {
+    /// `share` of the ring, by its colours and its edges' way in.
+    pub(super) fn at(self, share: f32) -> Self {
         let share = share.clamp(0.0, 1.0);
         Self {
             color: self.color.opacity(share),
             inner: self
                 .inner
                 .map(|(color, width)| (color.opacity(share), width)),
+            ..self.moved(share)
+        }
+    }
+
+    /// The ring with its edges as far outside its place as `share` of their
+    /// way in leaves them (native-theme `FocusIndicator::travel`), in its own
+    /// colours.
+    pub(super) fn moved(self, share: f32) -> Self {
+        let left = 1.0 - share.clamp(0.0, 1.0);
+        let [outer, inner] = self.travel;
+        let [outer_out, inner_out] = self.out;
+        Self {
+            out: [outer_out + outer * left, inner_out + inner * left],
             ..self
         }
     }

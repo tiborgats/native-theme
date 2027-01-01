@@ -1,11 +1,15 @@
 //! `Checkbox`, `Radio` and `RadioGroup` (gpui-widgets spec §2.1, §2.2): gpui-base's
 //! headless checkbox and radio, painted from `CheckboxWidget` and `RadioWidget`.
 
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::{
-    AnyElement, App, Axis, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, PathBuilder, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    AnyElement, App, Axis, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    KeyDownEvent, Modifiers, MouseButton, ParentElement, PathBuilder, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit,
     canvas, div, fill, point, prelude::FluentBuilder as _, px, svg,
 };
 use gpui_base::{
@@ -15,6 +19,7 @@ use gpui_component::{
     ActiveTheme as _, Disableable as _, IconName, IconNamed as _, StyledExt as _,
 };
 
+use super::interaction::takes_tab;
 use super::{KitDisabled, Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
 use crate::Mapped;
 
@@ -501,7 +506,21 @@ pub(super) struct Parts {
     /// The part of its row past its text, which answers neither the
     /// pointer nor a click where it is set ([`beyond_text`]).
     outside: Outside,
+    /// The radios of the group this radio is laid in, which it joins as it
+    /// is drawn.
+    group: Option<GroupRadios>,
 }
+
+/// A radio of a [`RadioGroup`] as it was last drawn.
+struct GroupRadio {
+    focus: FocusHandle,
+    checked: bool,
+    disabled: bool,
+    on_change: Option<ChangeHandler>,
+}
+
+/// A group's radios, in its order.
+type GroupRadios = Rc<RefCell<Vec<GroupRadio>>>;
 
 impl Parts {
     /// gpui-base's own tab order, a tab stop at index 0 (gpui-base 0.9.1 checkbox.rs:79-80,
@@ -523,6 +542,7 @@ impl Parts {
             mnemonics: false,
             written: None,
             outside: Outside::default(),
+            group: None,
         }
     }
 
@@ -666,6 +686,15 @@ impl Parts {
             .read(cx)
             .clone();
         self.offer(mark, round, &focus_handle, window, cx);
+        self.tab_stop &= takes_tab(cx);
+        if let Some(group) = self.group.take() {
+            group.borrow_mut().push(GroupRadio {
+                focus: focus_handle.clone(),
+                checked: self.checked,
+                disabled: self.disabled,
+                on_change: self.on_change.clone(),
+            });
+        }
         let focused = focus_handle.is_focused(window);
         let seen = super::focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         // The indicator's own ring where stated, round it; the container's where stated, round
@@ -725,7 +754,9 @@ impl Parts {
             ))
         });
         let line = line.filter(|_| self.label.is_some());
-        let takes = super::button::gtk_button(cx) || !round && super::button::qbutton(cx);
+        let takes = super::button::gtk_button(cx)
+            || super::button::winui_button(cx)
+            || !round && super::button::qbutton(cx);
         let pressed = on_press(&self, takes, &focus_handle);
         // Under `QAbstractButton` a check box answers the pointer over its
         // indicator and its text alone (kde-more.md K1072).
@@ -745,7 +776,13 @@ impl Parts {
         let [top, right, bottom, left] = around.padding.map(px);
         let gtk = !disabled && super::button::gtk_button(cx);
         let by_key = self.by_key(round);
+        let signs = (!round && !disabled && !self.indeterminate && super::button::winui_button(cx))
+            .then(|| (checked, self.on_change.clone()));
         let row = space_pressed(id, base(self, &focus_handle), window, cx);
+        let row = match signs {
+            Some((checked, change)) => keypad_signs(row, checked, change, &focus_handle),
+            None => row,
+        };
         let row = if gtk {
             super::keys::claim(cx);
             super::button::acts_at_press(
@@ -1236,11 +1273,12 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 /// prevented here, in the capture phase, so no click follows, while both
 /// its press and its release go on to the listeners round the control.
 /// gpui names no Select key, so Select is not answered. Only where the
-/// theme states `button.interaction` (`qt`, [`super::button::qbutton`]);
+/// theme states it (`alone`, [`super::button::qbutton`], and WinUI 3's, whose
+/// Enter does nothing to these three, [`super::button::winui_button`]);
 /// elsewhere `row` is handed back, acting on Enter and Space as gpui-base's
 /// controls do.
-pub(super) fn space_only<E: InteractiveElement>(row: E, qt: bool) -> E {
-    if !qt {
+pub(super) fn space_only<E: InteractiveElement>(row: E, alone: bool) -> E {
+    if !alone {
         return row;
     }
     row.capture_key_up(|event, window, _| {
@@ -1255,9 +1293,9 @@ pub(super) fn space_only<E: InteractiveElement>(row: E, qt: bool) -> E {
 /// to act on Space alone ([`space_only`]) and held down while Space is
 /// held, acting at its release, and lifted without acting by Escape or by
 /// the focus leaving (all-lanes item 8; K177, K166; the release and the focus
-/// leaving K1071, Escape a push button's K1059): its indicator is drawn pressed meanwhile
-/// ([`indicator_and_label`]). Only where the theme states
-/// `button.interaction` ([`super::button::qbutton`]); elsewhere `row` is
+/// leaving K1071, Escape a push button's K1059), in WinUI by any other key: its indicator is drawn pressed meanwhile
+/// ([`indicator_and_label`]). Only where the theme states Qt's or WinUI's
+/// `button.interaction` ([`Holder`](super::button::Holder)); elsewhere `row` is
 /// handed back as gpui-base's.
 fn space_pressed<E: InteractiveElement>(
     id: ElementId,
@@ -1265,16 +1303,49 @@ fn space_pressed<E: InteractiveElement>(
     window: &mut Window,
     cx: &mut App,
 ) -> E {
-    if !super::button::qbutton(cx) {
+    let Some(holder) = super::button::Holder::of(false, cx) else {
         return row;
-    }
+    };
     let focus = window
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
         .clone();
     let focused = focus.is_focused(window);
     let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
-    super::button::space_held_row(space_only(row, true), &hold, &focus)
+    super::button::held_row(space_only(row, true), holder, &hold, &focus)
+}
+
+/// `row`, the focused element of a check box of two states, `checked` now,
+/// that the keypad's `+` checks and its `-` unchecks at the key's press,
+/// where the theme states WinUI 3's buttons (native-theme
+/// `ButtonInteraction::WinUiButton`). gpui names the keypad's keys `add` and
+/// `subtract` on Linux; on Windows and macOS it names them as the main
+/// keyboard's (gpui_platform_windows 0.3.0 `keyboard.rs`,
+/// `get_key_from_vkey`), so there those act too.
+fn keypad_signs<E: InteractiveElement>(
+    row: E,
+    checked: bool,
+    change: Option<ChangeHandler>,
+    focus: &FocusHandle,
+) -> E {
+    let own = focus.clone();
+    row.on_key_down(move |event: &KeyDownEvent, window, cx| {
+        let stroke = &event.keystroke;
+        let next = match stroke.key.as_str() {
+            "add" => true,
+            "subtract" => false,
+            "+" if cfg!(not(target_os = "linux")) => true,
+            "-" if cfg!(not(target_os = "linux")) => false,
+            _ => return,
+        };
+        if stroke.modifiers.modified() || event.is_held || !own.is_focused(window) {
+            return;
+        }
+        cx.stop_propagation();
+        if let Some(change) = change.as_ref().filter(|_| next != checked) {
+            change(&next, window, cx);
+        }
+    })
 }
 
 use super::frame::{
@@ -1312,6 +1383,11 @@ struct Drawn {
     /// (adwaita, gnome-rows.md GN-92.9); `None` for a radio and where the
     /// transition is unstated, and gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
+    /// Whether the mark comes in a time of its own
+    /// (`checkbox.check_reveal_transition`, WinUI's): whole in opacity from
+    /// its first frame, a partly checked one's at once, and gone with the
+    /// box's fill.
+    mark_apart: bool,
     /// How a radio's dot grows and shrinks, where the theme states
     /// `radio.dot_reveal` `BreezeGrow` (K53, K179): over `radio.dot`'s
     /// `transition` at the state it goes to; whole and gone at once where
@@ -1401,16 +1477,23 @@ impl Drawn {
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
         let reveals = r.checkbox.check_reveal.is_some();
-        let mark_motion = indicator(at | on_state)
-            .transition
-            .filter(|_| !round)
-            .map(|stated| {
-                if on && reveals {
-                    Motion::of(Some(stated)).flatten()
-                } else {
-                    None
-                }
-            });
+        let apart = r
+            .checkbox
+            .check_reveal_transition
+            .filter(|_| reveals && !round);
+        let mark_motion = match apart {
+            Some(stated) => Some(Motion::drawn(Some(stated)).filter(|_| on && !mixed)),
+            None => indicator(at | on_state)
+                .transition
+                .filter(|_| !round)
+                .map(|stated| {
+                    if on && reveals {
+                        Motion::of(Some(stated)).flatten()
+                    } else {
+                        None
+                    }
+                }),
+        };
         let dot_state = if parts.checked {
             at | WidgetState::CHECKED
         } else {
@@ -1433,11 +1516,11 @@ impl Drawn {
         let passes = Passes::of(r, round, at | state | pressed);
         // Breeze's box keeps its unchecked line while the check comes or
         // goes, where the theme states the check's reveal (a check box's)
-        // or the dot's (a radio's, K179).
+        // by the box's own fade or the dot's (a radio's, K179).
         let breeze_line = if round {
             grows
         } else {
-            r.checkbox.check_reveal.is_some()
+            reveals && apart.is_none()
         };
         let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
@@ -1452,6 +1535,7 @@ impl Drawn {
             still,
             mark,
             mark_motion,
+            mark_apart: apart.is_some(),
             dot_motion,
             check_motion,
             off,
@@ -1866,12 +1950,22 @@ fn indicator_and_label(
     let motion = if on { checking } else { unchecking };
     let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
     let changing = running.then_some(now);
-    // The state it changes to or from, kept for a box no longer on.
-    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
+    // The state it changes to or from, and whether its mark is the mixed one,
+    // kept for a box no longer on.
+    let state = (drawn.on_state, parts.indeterminate);
+    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| state);
     if on {
-        turned.update(cx, |turned, _| *turned = drawn.on_state);
+        turned.update(cx, |turned, _| *turned = state);
     }
-    let flag = *turned.read(cx);
+    let (flag, was_mixed) = *turned.read(cx);
+    // A mark with a time of its own is whole in opacity from its first frame
+    // and goes with the box's fill, a partly checked one's at once.
+    let (opacity, share) = match (drawn.mark_apart, on) {
+        (false, _) => (opacity, share),
+        (true, true) => (1.0, share),
+        (true, false) if was_mixed => (0.0, 1.0),
+        (true, false) => (now.clamp(0.0, 1.0), 1.0),
+    };
     let observer = parts.observer.as_ref();
     // An indeterminate checkbox's mark is gpui-component's dash in place of
     // its check (gpui-component 0.10.0 checkbox.rs:368-371).
@@ -2032,7 +2126,11 @@ fn indicator_and_label(
 /// and under `GtkButton` alone (`on_press`), a disabled one is inert, and
 /// it reports itself as a checkbox with its toggled state. Under
 /// `GtkButton` Space and Enter toggle it at their press (gnome-rows.md
-/// GN-89.25, GN-89.26).
+/// GN-89.25, GN-89.26). Under `WinUiButton` a press of the pointer gives it
+/// the focus, Space holds it down and toggles it at its release, another key
+/// between the two lifting it, Enter does nothing, and the keypad's `+`
+/// checks and its `-` unchecks one that is not indeterminate. Where
+/// `button.takes_tab` is false Tab passes it by.
 ///
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click
@@ -2293,7 +2391,10 @@ impl RenderOnce for Checkbox {
 /// gpui-component's `IconName::Check` through the application's icon
 /// resolver (`gpui_component::set_icon_resolver`). Its focus is shown as
 /// [`Checkbox`]'s, from `radio.indicator` and `radio.container`. Its `Styled`
-/// style refines the row, as [`Checkbox`]'s does.
+/// style refines the row, as [`Checkbox`]'s does. The arrow keys do nothing on
+/// one outside a [`RadioGroup`], under `WinUiButton` too, where they would
+/// move the focus among the radios of one parent: gpui tells an element as it
+/// renders nothing of its siblings.
 pub struct Radio {
     parts: Parts,
     position: Option<(usize, usize)>,
@@ -2483,6 +2584,9 @@ impl RenderOnce for Radio {
 /// at both ends, and calls that radio's [`Radio::on_change`] with `true`
 /// (gpui-base 0.12.0 `src/radio_group.rs:15-32`, `:188-252`;
 /// `src/radio.rs:203-218`). Standalone radios keep their own settings.
+/// Where the theme states `button.interaction` `WinUiButton` the arrows stop
+/// at the ends, and with Ctrl they move the focus alone; where
+/// `button.takes_tab` is false Tab reaches none of the radios.
 pub struct RadioGroup {
     id: ElementId,
     axis: Axis,
@@ -2524,23 +2628,119 @@ impl Styled for RadioGroup {
 }
 
 impl RenderOnce for RadioGroup {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let total = self.radios.len();
+        let radios = GroupRadios::default();
+        let children: Vec<Radio> = self
+            .radios
+            .into_iter()
+            .enumerate()
+            .map(|(ix, mut radio)| {
+                radio.parts.group = Some(radios.clone());
+                radio.set_position(ix.saturating_add(1), total)
+            })
+            .collect();
+        let winui = super::button::winui_button(cx);
+        let arrows = move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+            arrow_in_group(&radios, winui, event, window, cx);
+        };
+        // gpui-base's group makes one of its radios a Tab stop whatever the
+        // radio says (gpui-base 1.2.0 `radio.rs`), so where Tab reaches none
+        // the group is an element of its own.
+        if !takes_tab(cx) {
+            let group = div()
+                .id(self.id)
+                .role(Role::RadioGroup)
+                .aria_orientation(match self.axis {
+                    Axis::Horizontal => accesskit::Orientation::Horizontal,
+                    Axis::Vertical => accesskit::Orientation::Vertical,
+                })
+                .a11y_synthetic_children(move |builder| {
+                    builder.parent_node().set_size_of_set(total);
+                })
+                .capture_key_down(arrows);
+            return laid_group(group, self.axis, &self.style, children).into_any_element();
+        }
         let group = BaseRadioGroup::new(self.id)
             .axis(self.axis)
-            .debug_selector(|| "native-radio-group".into())
-            .flex();
-        match self.axis {
-            Axis::Vertical => group.flex_col(),
-            Axis::Horizontal => group.flex_row(),
-        }
-        .refine_style(&self.style)
-        .children(
-            self.radios
-                .into_iter()
-                .enumerate()
-                .map(|(ix, radio)| radio.set_position(ix.saturating_add(1), total)),
-        )
+            .when(winui, |group| group.capture_key_down(arrows));
+        laid_group(group, self.axis, &self.style, children).into_any_element()
+    }
+}
+
+/// `group` holding `radios` along `axis`, in the caller's `style`.
+fn laid_group<E: Styled + ParentElement + InteractiveElement>(
+    group: E,
+    axis: Axis,
+    style: &StyleRefinement,
+    radios: Vec<Radio>,
+) -> E {
+    let group = group.debug_selector(|| "native-radio-group".into()).flex();
+    match axis {
+        Axis::Vertical => group.flex_col(),
+        Axis::Horizontal => group.flex_row(),
+    }
+    .refine_style(style)
+    .children(radios)
+}
+
+/// An arrow key in a group of `radios`, one of which has the focus: Down and
+/// Right move the focus to the next enabled one and Up and Left to the one
+/// before, Left and Right swapped from right to left, and check it, as
+/// gpui-base's group does (`radio_group.rs`, `handle_key_down`). Under WinUI
+/// 3's rules (`winui`, native-theme `ButtonInteraction::WinUiButton`) the
+/// group's ends do not lead into each other, and with Ctrl the focus moves
+/// alone.
+fn arrow_in_group(
+    radios: &GroupRadios,
+    winui: bool,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let stroke = &event.keystroke;
+    let alone = winui && stroke.modifiers == Modifiers::control();
+    if stroke.modifiers.modified() && !alone {
+        return;
+    }
+    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+    let forward = match stroke.key.as_str() {
+        "down" => true,
+        "up" => false,
+        "right" => !rtl,
+        "left" => rtl,
+        _ => return,
+    };
+    let target = {
+        let radios = radios.borrow();
+        let Some(at) = radios.iter().position(|r| r.focus.is_focused(window)) else {
+            return;
+        };
+        let (before, after) = (0..at, at.saturating_add(1)..radios.len());
+        let order: Vec<usize> = match (forward, winui) {
+            (true, true) => after.collect(),
+            (true, false) => after.chain(before).collect(),
+            (false, true) => before.rev().collect(),
+            (false, false) => before.rev().chain(after.rev()).collect(),
+        };
+        order
+            .into_iter()
+            .filter_map(|ix| radios.get(ix))
+            .find(|radio| !radio.disabled)
+            .map(|radio| {
+                let change = radio.on_change.clone().filter(|_| !alone && !radio.checked);
+                (radio.focus.clone(), change)
+            })
+    };
+    cx.stop_propagation();
+    window.prevent_default();
+    let Some((focus, change)) = target else {
+        return;
+    };
+    window.focus(&focus, cx);
+    window.refresh();
+    if let Some(change) = change {
+        change(&true, window, cx);
     }
 }
 

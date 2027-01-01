@@ -4,10 +4,17 @@
 use gpui::App;
 use native_theme::{
     ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction,
-    ResolvedTheme, SidebarInteraction,
+    ResolvedTheme, SidebarInteraction, SliderInteraction,
 };
 
 use super::ThemeSource;
+
+/// Whether Tab reaches a button and what answers as one, a slider and a
+/// drop-down that is no text field (`button.takes_tab`); it does where the
+/// theme states none.
+pub(super) fn takes_tab(cx: &App) -> bool {
+    !ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| r.button.takes_tab == Some(false))
+}
 
 /// The toolkit whose widget a control answers as. A control whose theme
 /// states no `interaction`, or one this crate has no rules for, answers as
@@ -39,6 +46,19 @@ impl Toolkit {
         match r.button.interaction? {
             ButtonInteraction::QAbstractButton => Some(Self::Qt),
             ButtonInteraction::GtkButton => Some(Self::Gtk),
+            ButtonInteraction::WinUiButton => Some(Self::WinUi),
+            ButtonInteraction::NsButton => Some(Self::AppKit),
+            _ => None,
+        }
+    }
+
+    /// A slider's (`slider.interaction`).
+    pub(super) fn slider(r: &ResolvedTheme) -> Option<Self> {
+        match r.slider.interaction? {
+            SliderInteraction::QSlider => Some(Self::Qt),
+            SliderInteraction::GtkScale => Some(Self::Gtk),
+            SliderInteraction::WinUiSlider => Some(Self::WinUi),
+            SliderInteraction::NsSlider => Some(Self::AppKit),
             _ => None,
         }
     }

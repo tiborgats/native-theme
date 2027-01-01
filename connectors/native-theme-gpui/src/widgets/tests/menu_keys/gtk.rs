@@ -124,7 +124,11 @@ fn gnomes_long_menu_scrolls_under_its_item(base: &mut TestAppContext) {
         (0..200).fold(b, |b, ix| b.item(MenuItem::new(format!("Row {ix}"))))
     };
     let mut other = base.clone();
-    let (cx, opened) = menu_window_of(base, with(GTK), long);
+    let paged = |r: &mut ResolvedTheme| {
+        r.menu.interaction = Some(GTK);
+        r.menu.page_scroll = Some(0.9);
+    };
+    let (cx, opened) = menu_window_of(base, paged, long);
     let top = |cx: &mut VisualTestContext| {
         redraw(cx);
         f32::from(bounds(cx, "native-menu-row-0-0").top())
@@ -149,6 +153,35 @@ fn gnomes_long_menu_scrolls_under_its_item(base: &mut TestAppContext) {
     let (cx, opened) = menu_window_of(&mut other, with(QT), long);
     activate_key(cx, "end");
     assert_eq!(lit(cx, &opened).0, Some(199), "Qt's End");
+}
+
+/// A page key scrolls by the part of the view that `menu.page_scroll`
+/// states: by half of it half as far as by the whole, and not at all where
+/// the theme states none. With a part of its own the menu would go as far
+/// under each.
+#[gpui::test]
+fn a_page_key_scrolls_by_the_stated_part(base: &mut TestAppContext) {
+    let gone = |share: Option<f32>| {
+        let mut app = base.clone();
+        let (cx, _) = menu_window_of(
+            &mut app,
+            move |r| {
+                r.menu.interaction = Some(GTK);
+                r.menu.page_scroll = share;
+            },
+            |b, _| (0..200).fold(b, |b, ix| b.item(MenuItem::new(format!("Row {ix}")))),
+        );
+        redraw(cx);
+        let start = bounds(cx, "native-menu-row-0-0").top();
+        activate_key(cx, "pagedown");
+        redraw(cx);
+        f32::from(start - bounds(cx, "native-menu-row-0-0").top())
+    };
+    let whole = gone(Some(1.0));
+    assert!(whole > 0.0, "a page");
+    let half = gone(Some(0.5));
+    assert!((half + half - whole).abs() < 1.5, "{half} of {whole}");
+    assert_eq!(gone(None), 0.0, "none stated");
 }
 
 /// GN-89.19, GN-89.21: the pointer off the menu or on a disabled item takes

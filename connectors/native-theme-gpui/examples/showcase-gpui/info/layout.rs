@@ -28,14 +28,14 @@ use crate::support::{ChromeIcon, GRID_LAYOUT_ITEMS, SampleIcon, layout_value};
 use native_theme_gpui::widgets::{EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, ExpanderLook};
 
 /// One of the Layout page's two spacing boxes, `kind`, padded by `padding`
-/// and spacing its children by `gap`, each `None` where the platform states
-/// none. Their geometry lines are recorded where `demo::spacing_box` applies
-/// the values.
+/// (`None` where the platform states none) and spacing its children by the gap
+/// `gap_text` tells. Their geometry lines are recorded where
+/// `demo::spacing_box` applies the values.
 pub fn spacing_box(
     t: &Theme,
     kind: SpacingBox,
     padding: Option<Pixels>,
-    gap: Option<Pixels>,
+    gap_text: String,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Layout spacing");
     let info = match kind {
@@ -43,12 +43,12 @@ pub fn spacing_box(
             .variant("window margin, section gap")
             .color(claim("frame", "border", t.border, "showcase"))
             .config("window_margin", layout_value(padding))
-            .config("section_gap", layout_value(gap)),
+            .config("section_gap", gap_text),
         SpacingBox::Container => info
             .variant("container margin, widget gap")
             .color(claim("frame", "border", t.border, "showcase"))
             .config("container_margin", layout_value(padding))
-            .config("widget_gap", layout_value(gap)),
+            .config("widget_gap", gap_text),
     };
     let info = info.not_themeable("receivers", "none a theme can write: Theme::spacing_tokens() returns SpacingTokens::default() with no field behind it (gpui-component/theme/mod.rs, spacing_tokens), and its readers get that default: a Dialog's viewport margin (gpui-component/dialog/dialog.rs, Dialog), a GridLayout's gap (gpui-component/grid_layout.rs, grid_layout) and, through Theme::semantic_tokens, a Questionnaire's metrics (gpui-component/questionnaire/components.rs, QuestionnaireMetrics). So these four are the application's to apply (native-theme-gpui/mapping/geometry.rs, widget_gap)");
     match kind {
@@ -289,6 +289,13 @@ pub fn themed_group_box(t: &Theme, r: Option<&NtTheme>, title: Option<&str>) -> 
             text_color_of(&r.group_box.title(WidgetState::NONE)),
             "showcase",
         ))
+        .config(
+            "title's place",
+            match r.group_box.title_placement {
+                Some(native_theme::TitlePlacement::Above) => "on the frame, group_box.title_padding above it and from its side: group_box.title_placement Above, the frame the content's (native-theme-gpui/mapping/builders.rs, group_box_of)",
+                _ => "inside the frame: group_box.title_placement does not state Above",
+            },
+        )
     } else {
         info
     };
@@ -1039,6 +1046,24 @@ pub fn native_expander(
             "fill",
             "not stated: each item upstream's accordion, as its AccordionItem fills itself (gpui-component/accordion.rs, RenderOnce for AccordionItem)",
         ),
+    };
+    let content = r.expander.content(WidgetState::NONE);
+    let info = if content.stated.is_empty() {
+        info.config(
+            "body",
+            "in the item's own fill: the theme states no expander.content",
+        )
+    } else {
+        info.colors(stated_claim(
+            "body fill",
+            "expander.content(NONE).fill",
+            fill_of(&content, "expander.content(NONE).fill"),
+            "showcase",
+        ))
+        .config(
+            "body",
+            "in the box of expander.content, from the title row's foot to the frame's line, rounded below as the frame inside its line, its stated padding sides in place of the indent and the gap (native-theme-gpui/widgets/expander.rs, content_frame)",
+        )
     };
     info.config("title row", expander_title_row(e, &r.typography, t))
     .config("edge", expander_edge(e, t, gap))
@@ -1967,6 +1992,8 @@ pub fn segmented(
                 .config("keyboard", match r.button.interaction {
                     Some(native_theme::ButtonInteraction::QAbstractButton) => "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop",
                     Some(native_theme::ButtonInteraction::GtkButton) => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one at the key's press (button.interaction GtkButton, gnome-rows.md GN-89.26; gpui-base/toggle_group.rs, ToggleGroup)",
+                    Some(native_theme::ButtonInteraction::WinUiButton) => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space hold the focused one down and choose it as they are let go, another key between the two lifting it (button.interaction WinUiButton; gpui-base/toggle_group.rs, ToggleGroup)",
+                    _ if r.button.takes_tab == Some(false) => "no Tab stop (button.takes_tab false)",
                     _ => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)",
                 })
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
@@ -2587,8 +2614,26 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         }
         _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
     };
+    let way = |stated: Option<native_theme::Transition>| {
+        stated.map_or_else(|| "at once".to_owned(), |t| format!("{} ms", t.duration_ms))
+    };
+    let bar = &r.scrollbar;
+    let states_way =
+        bar.reveal.is_some() || bar.reveal_transition.is_some() || bar.hide_transition.is_some();
+    let goes = if !bar.overlay_mode {
+        "neither: the bar does not hide".to_owned()
+    } else if states_way {
+        format!(
+            "over scrollbar.reveal_transition, {}, and scrollbar.hide_transition, {}; shown while it goes it turns round where it stands (native-theme-gpui/widgets/scroll_bar/reveal.rs, comes_and_goes)",
+            way(bar.reveal_transition),
+            way(bar.hide_transition)
+        )
+    } else {
+        "over gpui-base's own motion: the theme states none".to_owned()
+    };
     WidgetInfo::new("ScrollBar")
         .config("shows", shows)
+        .config("comes and goes", goes)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",

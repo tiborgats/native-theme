@@ -240,6 +240,7 @@ fn failures(
             accordion_title,
             accordion,
             accordion_hover,
+            accordion_content,
             checkbox,
             radio,
             select,
@@ -466,12 +467,6 @@ fn widget_failures(label: &str, r: &ResolvedTheme, run: &mut Run) {
         label,
         "widgets::part_rings_unmapped",
         crate::widgets::part_rings_unmapped(r)
-    );
-    draws!(
-        run,
-        label,
-        "SwitchLook::glyphs_unmapped",
-        SwitchLook::glyphs_unmapped(r)
     );
 }
 

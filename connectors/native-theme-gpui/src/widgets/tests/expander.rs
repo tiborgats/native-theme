@@ -178,6 +178,61 @@ fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
     assert!(lines.is_empty(), "lines painted: {lines:?}");
 }
 
+/// windows.md E141, E26: the open content's box has the fill of
+/// `expander.content`, from the title row's foot to the frame's line, rounded
+/// below as the frame inside its line, and its text lies 16 in on every side.
+/// Without the reader the frame's own fill shows there.
+#[gpui::test]
+fn an_open_items_content_has_its_own_box(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    use native_theme::{Color, Edges, ExpanderRule, Paint, PartPatch, ThemePatch};
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let fill = Color::new(0.1, 0.6, 0.3, 1.0);
+    let content = PartPatch::new()
+        .fill(Paint::Solid(fill))
+        .padding(Edges::all(16.0));
+    r.apply_patch(&ThemePatch::new().expander(ExpanderRule::new().content(content)));
+    let radius = crate::radius_of(&r.expander.container(WidgetState::NONE));
+    let laid: Laid = Rc::default();
+    let toggled = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    cx.simulate_scale_factor_change(1.0);
+    redraw(cx);
+    let item = laid_at(&laid, Part::ExpanderItem(0));
+    let header = laid_at(&laid, Part::ExpanderHeader(0));
+    let body = bounds(cx, "expander-body-0");
+    let drawn = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(crate::hsla(fill)))
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(drawn.len(), 1, "one box, the open item's: {drawn:?}");
+    let quad = &drawn[0];
+    let of = |v: Pixels| f32::from(v);
+    let near = |a: f32, b: f32, what: &str| {
+        assert!((a - b).abs() <= 0.5, "{what}: {a}, not {b}");
+    };
+    near(quad.bounds.top().0, of(header.bottom()), "its top");
+    near(quad.bounds.left().0, of(item.left()) + 1.0, "its left");
+    near(quad.bounds.right().0, of(item.right()) - 1.0, "its right");
+    near(quad.bounds.bottom().0, of(item.bottom()) - 1.0, "its foot");
+    assert_eq!(quad.corner_radii.top_left.0, 0.0, "square above");
+    let inner = radius.map(|radius| radius - 1.0);
+    assert_eq!(Some(quad.corner_radii.bottom_left.0), inner, "round below");
+    near(
+        of(body.left()),
+        quad.bounds.left().0 + 16.0,
+        "the text's left",
+    );
+    near(of(body.top()), quad.bounds.top().0 + 16.0, "the text's top");
+    near(
+        quad.bounds.bottom().0,
+        of(body.bottom()) + 16.0,
+        "under the text",
+    );
+}
+
 /// An item's content lies inside its frame's line, as a part's content lies
 /// inside its stroke. Under windows-11 each item has its own frame, its line
 /// 1 px inside it, and its title row lies 1 px in from every edge of it;

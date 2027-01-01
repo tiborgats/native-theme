@@ -43,7 +43,8 @@ use super::frame::{Fade, Motion, or_rounded, padding_inside};
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
-use super::popup::QtPlaced;
+use super::popup::{Linger, QtPlaced};
+use super::unroll::{Unroll, Unrolling};
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
     item_icon_opacity, item_opacity, item_own_colours, keys, laid_over, length,
@@ -449,11 +450,12 @@ fn by_pointer(
     let positioner = at_point(at, cx);
     if !placed_as_kdes(cx) {
         return if open {
-            popup_by(menu, positioner)
+            popup_by(menu, positioner, cx)
         } else {
-            vanishing_by(menu, positioner)
+            vanishing_by(menu, positioner, cx)
         };
     }
+    let positioner = telling(&menu, positioner, cx);
     let rtl = LayoutDirection::global(cx).is_rtl();
     let positioner = if open {
         positioner.child(wheel_blocker(&menu))
@@ -505,9 +507,9 @@ fn by_key_start(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> 
         let positioner =
             Positioner::corner(gpui::Anchor::TopLeft, at).margin(px(CONTEXT_MENU_MARGIN));
         return if open {
-            popup_by(menu, positioner)
+            popup_by(menu, positioner, cx)
         } else {
-            vanishing_by(menu, positioner)
+            vanishing_by(menu, positioner, cx)
         };
     }
     // `Align::Start` follows the layout direction; right to left `End` lays
@@ -522,6 +524,7 @@ fn by_key_start(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> 
         .align(align)
         .offset(px(0.))
         .margin(px(0.));
+    let positioner = telling(&menu, positioner, cx);
     let positioner = if open {
         positioner.child(wheel_blocker(&menu))
     } else {
@@ -638,8 +641,14 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// A closed `menu` where `positioner` places it, in the layer
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
-fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.child(QtPlaced::new(menu).cut_to_window()))
+fn vanishing_by(menu: Entity<Menu>, positioner: Positioner, cx: &App) -> AnyElement {
+    layer(telling(&menu, positioner, cx).child(QtPlaced::new(menu).cut_to_window()))
+}
+
+/// `positioner`, telling `menu` whether it is placed above its opener.
+fn telling(menu: &Entity<Menu>, positioner: Positioner, cx: &App) -> Positioner {
+    let above = menu.read(cx).above.clone();
+    positioner.on_position(move |at| above.set(at.placement == Some(Placement::Top)))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -653,9 +662,9 @@ fn layer(popup: impl IntoElement) -> AnyElement {
 
 /// `menu` where `positioner` places it, kept as far inside the window as
 /// its margin says, in its [`layer`].
-fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
+fn popup_by(menu: Entity<Menu>, positioner: Positioner, cx: &App) -> AnyElement {
     layer(
-        positioner
+        telling(&menu, positioner, cx)
             .occlude()
             .child(wheel_blocker(&menu))
             .child(QtPlaced::new(menu).cut_to_window()),
@@ -968,6 +977,9 @@ pub struct MenuLook {
     /// How the panel vanishes, `menu.exit_transition`; `None`, at once,
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
+    /// How a menu's panel and a submenu's unroll, `menu.unroll` and
+    /// `menu.submenu_unroll`, the first where the second is unstated.
+    pub(super) unrolls: [Option<Unroll>; 2],
     native: bool,
     /// Whose menu's keys and pointer the menu then takes
     /// (`menu.interaction`).
@@ -1193,6 +1205,10 @@ impl MenuLook {
                 .menu_hover_close_ms
                 .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
+            unrolls: [
+                Unroll::of(m.unroll.as_ref()),
+                Unroll::of(m.submenu_unroll.as_ref().or(m.unroll.as_ref())),
+            ],
             native: m.is_native(),
             toolkit: Toolkit::menu(r),
             rows,
@@ -1544,8 +1560,14 @@ pub struct Menu {
     popover: Option<DeferredPopover>,
     /// How it comes and goes.
     fade: Fade,
+    /// How its panel unrolls, and whether it stands above its opener, which
+    /// what places it tells ([`telling`]).
+    unrolling: Unrolling,
+    above: Rc<Cell<bool>>,
     /// Closed: on its way out, or gone.
     closed: bool,
+    /// How long it still stands, closed by a click on an item.
+    linger: Linger,
     /// Closed and vanished: nothing is drawn of it any more.
     gone: bool,
     /// Its submenus closed and still on their way out, by their rows.
@@ -1672,7 +1694,10 @@ impl Menu {
             pressed_open: false,
             popover: None,
             fade: Fade::default(),
+            unrolling: Unrolling::default(),
+            above: Rc::default(),
             closed: false,
+            linger: Linger::default(),
             gone: false,
             leaving: Leaving::default(),
             mnemonics: built.mnemonics.then(|| Rc::from([])),
@@ -1842,6 +1867,16 @@ impl Menu {
             at = parent;
         }
         Some(at)
+    }
+
+    /// [`Self::dismiss`] as an item runs: by a click the menu still stands
+    /// `timings.menu_linger_ms`, hearing nothing, before it goes, and its
+    /// submenu goes at once.
+    fn dismiss_by(&mut self, key: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !key && !self.closed {
+            self.linger = Linger::stated(cx);
+        }
+        self.dismiss(window, cx);
     }
 
     /// Closes the whole chain, hands the focus back and tells the opener.
@@ -2027,14 +2062,14 @@ impl Menu {
                 None
             }
             None => {
-                self.dismiss(window, cx);
+                self.dismiss_by(by_key, window, cx);
                 self.title_focus.clone()
             }
             Some(root) => root.update(cx, |root, cx| {
                 if root.inline {
                     root.close_submenu(window, cx);
                 } else {
-                    root.dismiss(window, cx);
+                    root.dismiss_by(by_key, window, cx);
                 }
                 root.title_focus.clone()
             }),
@@ -2097,19 +2132,24 @@ impl Menu {
     }
 
     /// Home, End, Page Up or Page Down, `key`, in GNOME's menu: a long one
-    /// scrolls to its start or its end, or by nine tenths of the height in
-    /// view, the current row staying (gnome-rows.md GN-89.15: a menu of 60
-    /// rows went on by 715 and ended at 1138, which leaves 794 of its rows,
-    /// 32 high each, and its padding of 6 in view).
+    /// scrolls to its start or its end, or by the part of the height in view
+    /// that `menu.page_scroll` states, the current row staying
+    /// (gnome-rows.md GN-89.15). Where the theme states none the page keys
+    /// do nothing, as in gpui-component's menu, which has neither
+    /// (`menu/popup_menu.rs`).
     fn scrolled_by(&self, key: &str, cx: &mut Context<Self>) {
         let offset = self.scroll.offset();
         let lowest = (-f32::from(self.scroll.max_offset().y)).min(0.0);
-        let page = f32::from(self.scroll.bounds().size.height) * 0.9;
-        let y = match key {
-            "home" => 0.0,
-            "end" => lowest,
-            "pageup" => f32::from(offset.y) + page,
-            _ => f32::from(offset.y) - page,
+        let page = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| r.menu.page_scroll)
+            .filter(|share| share.is_finite())
+            .map(|share| f32::from(self.scroll.bounds().size.height) * share);
+        let y = match (key, page) {
+            ("home", _) => 0.0,
+            ("end", _) => lowest,
+            ("pageup", Some(page)) => f32::from(offset.y) + page,
+            ("pagedown", Some(page)) => f32::from(offset.y) - page,
+            _ => return,
         };
         let y = y.clamp(lowest, 0.0);
         self.scroll.set_offset(Point::new(offset.x, px(y)));
@@ -3125,21 +3165,31 @@ impl Render for Menu {
             let frame = frame.casting(&look.panel, look.shadow.clone());
             Some((frame, padding_inside(&look.panel, own, "menu.panel")))
         });
+        let goes = self.closed && !(themed_panel.is_some() && self.linger.lasts(cx));
         let motion = skin
             .look()
             .filter(|_| themed_panel.is_some())
             .and_then(|look| {
-                if self.closed {
+                if goes {
                     look.exit
                 } else {
                     Motion::drawn(look.panel.transition)
                 }
             });
-        let Some(shown) = self.fade.sample(self.closed, motion, window, cx) else {
+        let Some(shown) = self.fade.sample(goes, motion, window, cx) else {
             self.gone = true;
             self.leaving = Leaving::default();
             return div().into_any_element();
         };
+        // A menu laid in place unrolls from nothing.
+        let unroll = skin
+            .look()
+            .filter(|_| themed_panel.is_some() && !self.inline && !goes)
+            .and_then(|look| {
+                let [menu, submenu] = look.unrolls;
+                if self.depth == 0 { menu } else { submenu }
+            });
+        let (cut, _) = self.unrolling.sample(goes, unroll, window, cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
@@ -3380,17 +3430,24 @@ impl Render for Menu {
                 .pb(px(bottom))
                 .pl(px(left))
                 .child(rows)
-                .child(record_panel)
                 .into_any_element(),
-            None => kit_panel(rows, record_panel, cx),
+            None => kit_panel(rows, cx),
         };
+        let above = self.above.clone();
+        // Recorded apart from what slides as the panel unrolls: the whole
+        // panel covers its place from the first frame.
+        let panel = div()
+            .relative()
+            .child(cut.laid(panel, move || above.get()))
+            .child(record_panel)
+            .into_any_element();
         let vanishing: Vec<AnyElement> = self
             .leaving
             .shown(cx)
             .into_iter()
             .filter_map(|(menu, at)| {
                 let place = self.submenu_at(at, &skin, rem, rtl)?;
-                Some(vanishing_by(menu, place))
+                Some(vanishing_by(menu, place, cx))
             })
             .collect();
         let menu = div().id(("native-menu", self.depth));
@@ -3509,9 +3566,8 @@ impl Menu {
 
 /// gpui-component's panel round `rows`, for a menu without a theme: its
 /// ring and shadow, no line (`PopupMenu::render`).
-fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyElement {
+fn kit_panel(rows: impl IntoElement, cx: &App) -> AnyElement {
     div()
-        .relative()
         .flex()
         .flex_col()
         .min_w(rems(KIT_MIN_WIDTH))
@@ -3519,7 +3575,6 @@ fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyE
         .popover_style(cx)
         .text_color(cx.theme().popover_foreground)
         .child(rows)
-        .child(record)
         .into_any_element()
 }
 
@@ -5013,11 +5068,11 @@ impl Render for MenuBar {
             .leaving
             .shown(cx)
             .into_iter()
-            .filter_map(|(menu, ix)| Some(vanishing_by(menu, under(ix)?)))
+            .filter_map(|(menu, ix)| Some(vanishing_by(menu, under(ix)?, cx)))
             .chain(
                 self.open
                     .as_ref()
-                    .and_then(|(ix, menu, _)| Some(popup_by(menu.clone(), under(*ix)?))),
+                    .and_then(|(ix, menu, _)| Some(popup_by(menu.clone(), under(*ix)?, cx))),
             )
             .collect();
         // At the bar's corner, not centred in its row: gpui rounds each part
@@ -5881,14 +5936,14 @@ impl Element for MenuUnder {
                 if covers(&menu) {
                     layer(CoveredBy::new(menu, corner))
                 } else {
-                    vanishing_by(menu, under())
+                    vanishing_by(menu, under(), cx)
                 }
             })
             .chain(self.menu.take().map(|menu| {
                 if covers(&menu) {
                     popup_at(menu, corner, false, cx)
                 } else {
-                    popup_by(menu, under())
+                    popup_by(menu, under(), cx)
                 }
             }))
             .collect();
@@ -5920,7 +5975,7 @@ impl Menu {
     /// fit (kde-more.md K823, K1005): the top one once the rows have
     /// scrolled, the bottom one until they reach their end, each covering
     /// the rows under it with the menu's ground. The pointer resting on one
-    /// scrolls a step every [`scrollers::STEP_EVERY`], and a wheel notch a
+    /// scrolls a step every [`scrollers::step_every`], and a wheel notch a
     /// step ([`Menu::scroller_step`]); a press on one goes to no row. A
     /// wheel that turns by pixels, a touchpad's, scrolls as gpui's view does
     /// (not measured).
@@ -6050,7 +6105,7 @@ impl Menu {
 
     /// The pointer came onto a scroller, the bottom one (`Some(true)`) or
     /// the top one, or left it (`None`): while it rests there the rows
-    /// scroll a step every [`scrollers::STEP_EVERY`], until they reach
+    /// scroll a step every [`scrollers::step_every`], until they reach
     /// their end.
     fn scroller_hovered(
         &mut self,
@@ -6058,10 +6113,11 @@ impl Menu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.scroller_task = down.map(|down| {
+        let every = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| scrollers::step_every(r));
+        self.scroller_task = down.zip(every).map(|(down, every)| {
             cx.spawn_in(window, async move |this, cx| {
                 loop {
-                    cx.background_executor().timer(scrollers::STEP_EVERY).await;
+                    cx.background_executor().timer(every).await;
                     let moved = this.update_in(cx, |this, _, cx| {
                         let moved = this.scroller_step(down);
                         cx.notify();

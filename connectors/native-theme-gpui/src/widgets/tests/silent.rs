@@ -185,14 +185,9 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
         "calendar.popup",
         "fill",
         MACOS_AND_BARE,
-        "gpui-component's popover, padded 0.75 rem",
+        "menu.panel's, padded 0.75 rem",
     ),
-    (
-        "calendar.popup",
-        "shadow",
-        MACOS_AND_BARE,
-        "gpui-component's popover's",
-    ),
+    ("calendar.popup", "shadow", MACOS_AND_BARE, "menu.panel's"),
     ("combo_box.list", "fill", BARE, "popover.panel's"),
     ("combo_box.list", "shadow", BARE, "SURFACES"),
     (
@@ -2047,8 +2042,14 @@ fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
             continue;
         };
         let got = f32::from(grid.left() - panel.left());
-        if !near(got, room) {
-            faults.push(format!("{name}: want {room} beside the days, laid {got}"));
+        // Inside the line of the menu's panel the calendar lies in.
+        let line = crate::stroke_width_of(&theme.menu.panel(NONE))
+            .or_else(|| crate::stroke_width_of(&theme.popover.panel))
+            .unwrap_or_default();
+        if !near(got, room + line) {
+            faults.push(format!(
+                "{name}: want {room} and the line's {line} beside the days, laid {got}"
+            ));
         }
         let stated = |part: &PartStyle| crate::padding_of(part)[3];
         if stated(&theme.menu.panel(NONE)).is_some() || stated(&theme.popover.panel).is_some() {

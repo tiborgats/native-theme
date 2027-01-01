@@ -5,8 +5,8 @@
 //! `ContentDialog`'s command space).
 
 use gpui::{
-    AnyElement, App, Div, ElementId, ParentElement as _, Pixels, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Div, ElementId, IntoElement as _, ParentElement as _, Pixels, Styled as _,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use native_theme::{
@@ -78,21 +78,49 @@ pub(super) fn column(buttons: &[(usize, DialogButtonRole)]) -> Vec<usize> {
     places.into_iter().map(|(_, _, at)| at).collect()
 }
 
-/// `buttons`, apart by the first of `gaps` at the end of the footer `align`
-/// names in the reading direction: the trailing end where unstated, and for
-/// an end this crate does not know; as `narrow` says where they have no
-/// room, one above another by the second of `gaps`, in the order `column`
-/// where each is as wide as the row ([`column()`]). `dialog` is the id of
-/// theirs, which two dialogs open at once tell apart by.
+/// The space between two of a dialog's buttons.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Gaps {
+    /// Of two beside each other.
+    pub(super) beside: Pixels,
+    /// Of two above each other.
+    pub(super) above: Pixels,
+    /// The one before the rejecting button of a column, by its place in the
+    /// row's order, where that is its own
+    /// (`dialog.button_stack_cancel_gap`).
+    pub(super) cancel: Option<(usize, Pixels)>,
+}
+
+impl Gaps {
+    /// The place of the button of the cancel role in a row of `buttons`, by
+    /// their `(number, role)`s in the row's order: the one [`column()`] puts
+    /// lowest; `None` where there is none or the column has fewer than three
+    /// buttons.
+    pub(super) fn cancel_of(buttons: &[(usize, DialogButtonRole)]) -> Option<usize> {
+        (buttons.iter().enumerate())
+            .filter(|(_, (_, role))| *role == DialogButtonRole::Reject)
+            .min_by_key(|(_, (number, _))| *number)
+            .map(|(at, _)| at)
+            .filter(|_| buttons.len() >= 3)
+    }
+}
+
+/// `buttons`, apart by `gaps` at the end of the footer `align` names in the
+/// reading direction: the trailing end where unstated, and for an end this
+/// crate does not know; as `narrow` says where they have no room, one above
+/// another in the order `column` where each is as wide as the row
+/// ([`column()`]). `dialog` is the id of theirs, which two dialogs open at
+/// once tell apart by.
 pub(super) fn laid(
     dialog: &ElementId,
     buttons: Vec<AnyElement>,
     (narrow, align): (Narrow, Option<DialogButtonAlign>),
-    gaps @ [gap, _]: [Pixels; 2],
+    gaps: Gaps,
     column: Vec<usize>,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
+    let gap = gaps.beside;
     let row = div()
         .flex_row_dir(cx)
         .flex_grow(1.)
@@ -123,7 +151,11 @@ pub(super) fn laid(
                 }))
         }
         Narrow::Stacked => stacked(dialog, buttons, (align, gaps), row, window, cx),
-        Narrow::Even(stand) => row.child(Shares::new(buttons, column, stand, gaps.map(f32::from))),
+        Narrow::Even(stand) => {
+            let apart = gaps.cancel.map(|(at, own)| (at, f32::from(own)));
+            let gaps = [gaps.beside, gaps.above].map(f32::from);
+            row.child(Shares::new(buttons, column, stand, (gaps, apart)))
+        }
     }
 }
 
@@ -132,11 +164,16 @@ pub(super) fn laid(
 fn stacked(
     dialog: &ElementId,
     buttons: Vec<AnyElement>,
-    (align, [gap, above]): (Option<DialogButtonAlign>, [Pixels; 2]),
+    (align, gaps): (Option<DialogButtonAlign>, Gaps),
     row: Div,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
+    let Gaps {
+        beside: gap,
+        above,
+        cancel,
+    } = gaps;
     // How wide the one row would be, while it has no room. The dialog's own
     // element, whose id would set its state apart, is not made yet.
     let key = (dialog.clone(), "button-rows");
@@ -159,7 +196,16 @@ fn stacked(
                 _ if rtl => column.items_start(),
                 _ => column.items_end(),
             })
-            .children(buttons)
+            .children(buttons.into_iter().enumerate().map(|(at, button)| {
+                match cancel.filter(|(apart, _)| *apart == at && at > 0) {
+                    Some((_, own)) => div()
+                        .flex_none()
+                        .mt(own - above)
+                        .child(button)
+                        .into_any_element(),
+                    None => button,
+                }
+            }))
             // The dialog stays as wide as the one row makes it.
             .child(div().flex_none().h_0().w(wide).mt(px(0.0) - above)),
     };

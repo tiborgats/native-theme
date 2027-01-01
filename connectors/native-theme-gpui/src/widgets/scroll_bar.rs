@@ -26,7 +26,7 @@ use gpui_base::{
 use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::dim::Dim;
-use super::frame::{Fading, or_filled, or_rounded, theme_shown};
+use super::frame::{Fading, Motion, or_filled, or_rounded, theme_shown};
 use super::{
     FrameLook, FrameParts, Part, PartBounds, PartFrame, ThemeSource, WheelChain, finite, length,
 };
@@ -107,7 +107,10 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// left button alone. The wheel over the bar
 /// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
 /// gpui-base's theme's where the caller gives none, and fades in and out
-/// over gpui-base's scroll bar motion. Where the caller gives none and the
+/// over gpui-base's scroll bar motion, or, where the theme states what shows
+/// it or one of them, over `scrollbar.reveal_transition` and
+/// `scrollbar.hide_transition`, one unstated at once; shown while it goes it
+/// turns round from where it stands. Where the caller gives none and the
 /// theme states `scrollbar.reveal`, a scroll shows a bar that hides, and so does
 /// the pointer as it moves over the bar's own strip (`ScrollOrBar`) or
 /// anywhere in the view (`ScrollOrPointer`); each starts the wait again after
@@ -272,6 +275,7 @@ impl RenderOnce for ScrollBar {
             floats,
             rtl: LayoutDirection::global(cx).is_rtl(),
             reveal,
+            ways: ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| reveal::comes_and_goes(r)),
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
         match drawn {
@@ -527,6 +531,8 @@ struct Bar {
     rtl: bool,
     /// What shows it, where the theme states that and the caller no mode.
     reveal: Option<Reveal>,
+    /// How it comes and goes, where the theme states that.
+    ways: Option<[Option<Motion>; 2]>,
 }
 
 /// What a bar keeps from one frame to the next.
@@ -572,32 +578,33 @@ struct Shown {
 }
 
 impl Shown {
-    /// The bar's opacity at `now`, fading in over `enter` and out over
-    /// `exit`; whether it is still fading.
-    fn opacity(self, now: Instant, enter: Duration, exit: Duration) -> (f32, bool) {
-        let (target, span) = if self.visible {
+    /// The bar's opacity at `now`, fading in and out over `ways`, in and out,
+    /// one that is `None` at once; whether it is still fading.
+    fn opacity(self, now: Instant, ways: [Option<Motion>; 2]) -> (f32, bool) {
+        let [enter, exit] = ways;
+        let (target, way) = if self.visible {
             (1., enter)
         } else {
             (0., exit)
         };
-        let Some(at) = self.at else {
+        let Some((at, way)) = self.at.zip(way) else {
             return (target, false);
         };
-        let passed = now.saturating_duration_since(at);
-        if span.is_zero() || passed >= span {
+        let passed = way.passed(now.saturating_duration_since(at));
+        if passed >= 1. {
             return (target, false);
         }
-        let done = passed.as_secs_f32() / span.as_secs_f32();
-        (self.from + (target - self.from) * done, true)
+        let opacity = self.from + (target - self.from) * way.curve(passed);
+        (opacity.clamp(0., 1.), true)
     }
 
     /// `self` asked to show or hide at `now`, its fade starting from where
     /// it stands.
-    fn set(self, visible: bool, now: Instant, enter: Duration, exit: Duration) -> Self {
+    fn set(self, visible: bool, now: Instant, ways: [Option<Motion>; 2]) -> Self {
         if visible == self.visible {
             return self;
         }
-        let (from, _) = self.opacity(now, enter, exit);
+        let (from, _) = self.opacity(now, ways);
         Self {
             visible,
             from,
@@ -866,10 +873,13 @@ impl Element for Bar {
         let base = gpui_base::Theme::global(cx);
         let mode = self.mode.unwrap_or(base.scrollbar.mode());
         let motion = base.scrollbar.motion();
-        let (enter, exit) = if mode == ScrollbarMode::Always || cx.reduce_motion() {
-            (Duration::ZERO, Duration::ZERO)
-        } else {
-            (motion.enter(), motion.exit())
+        // The theme's own ways run as it was resolved (W-99: Windows' bar
+        // fades with the system's animations off), gpui-base's as gpui says.
+        let ways = match self.ways {
+            _ if mode == ScrollbarMode::Always => [None; 2],
+            Some(ways) if crate::stated_motion_runs(cx) => ways,
+            None if !cx.reduce_motion() => [motion.enter(), motion.exit()].map(Motion::even),
+            _ => [None; 2],
         };
         let reveal = self.reveal.filter(|reveal| reveal.mode == mode);
         let idle = reveal
@@ -877,7 +887,7 @@ impl Element for Bar {
             .unwrap_or(motion.idle());
         let recent = bar.waits(now, idle);
         let held = bar.grab.is_some();
-        let (showing, _) = bar.shown.opacity(now, enter, exit);
+        let (showing, _) = bar.shown.opacity(now, ways);
         let hover = match reveal {
             Some(reveal) => reveal.place != Place::None,
             None => mode == ScrollbarMode::Hover,
@@ -886,8 +896,8 @@ impl Element for Bar {
             || held
             || recent
             || (bar.on_bar && (hover || showing > 0.));
-        bar.shown = bar.shown.set(visible, now, enter, exit);
-        let (opacity, fading) = bar.shown.opacity(now, enter, exit);
+        bar.shown = bar.shown.set(visible, now, ways);
+        let (opacity, fading) = bar.shown.opacity(now, ways);
         if fading {
             window.request_animation_frame();
         }

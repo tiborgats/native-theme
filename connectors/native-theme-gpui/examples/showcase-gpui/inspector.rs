@@ -716,8 +716,8 @@ pub(crate) const COPY_HEIGHT: gpui::Rems = gpui::rems(1.5);
 /// `line_height`, else its size by `typography.line_height_multiplier`), in
 /// its colour (else upstream's `sidebar_foreground`, sidebar/mod.rs), a route
 /// in `colors.window.foreground_muted` (else `muted_foreground`);
-/// `layout.widget_gap` before each row and `layout.section_gap` before each
-/// section, none where the layout states none; a swatch framed in
+/// `layout.widget_gap` before each row, none where the layout states none, and
+/// `support::section_gap_of` before each section; a swatch framed in
 /// `colors.window.border` (else `border`), `layout.border_width` wide and
 /// rounded by `layout.corner_radius`; the Copy button the flat `Button` the
 /// unlisted info's Copy is, [`COPY_HEIGHT`] tall ([`listed_info`]).
@@ -732,7 +732,7 @@ pub(crate) struct PanelLook {
     text: gpui::Hsla,
     pub(crate) muted: gpui::Hsla,
     row_gap: Option<gpui::Pixels>,
-    section_gap: Option<gpui::Pixels>,
+    section_gap: gpui::Pixels,
     frame: (gpui::Hsla, gpui::Pixels, gpui::Pixels),
     /// The Copy button's height, [`COPY_HEIGHT`] at upstream's rem,
     /// `Theme::font_size` (gpui-component 0.10.0 `root.rs`,
@@ -800,7 +800,7 @@ impl PanelLook {
                 .foreground_muted
                 .map_or(theme.muted_foreground, crate::info::stated),
             row_gap: gap(native_theme_gpui::geometry::widget_gap),
-            section_gap: gap(native_theme_gpui::geometry::section_gap),
+            section_gap: crate::support::section_gap_of(r),
             frame: (
                 r.colors
                     .window
@@ -822,10 +822,10 @@ impl PanelLook {
     /// `margin`, the content's padding (`demo::side_panel_content_margin`):
     /// the top margin; the title row, as tall as the Copy button
     /// ([`COPY_HEIGHT`]), and never shorter than the title's line;
-    /// `layout.section_gap` and the "Theme"
+    /// the section gap (`support::section_gap_of`) and the "Theme"
     /// section's name, one line; then `layout.widget_gap` and the first row's
     /// two lines, its home and value, and how gpui applies it. A margin,
-    /// padding or gap the theme leaves unstated is none, and adds nothing.
+    /// padding or row's gap the theme leaves unstated is none, and adds nothing.
     /// gpui lays each box out with its edges at whole device pixels of
     /// `scale`, the window's scale factor, so each part is counted taken up
     /// to the next device pixel, the most room its box can take: a line box
@@ -844,7 +844,8 @@ impl PanelLook {
         };
         let line = self.line.as_f32();
         let title_row = laid(self.copy_height.as_f32().max(line));
-        gpui::px(added(&[margin, self.section_gap, self.row_gap]) + title_row + laid(line) * 3.)
+        let gaps = added(&[margin, Some(self.section_gap), self.row_gap]);
+        gpui::px(gaps + title_row + laid(line) * 3.)
     }
 
     /// `text` in the panel's type: `sidebar.item_label(NONE)` at its line
@@ -1028,7 +1029,7 @@ fn listed_info(
     let name = |name: String| {
         look.text(div().relative())
             .font_weight(SEMIBOLD)
-            .when_some(look.section_gap, |name, gap| name.mt(gap))
+            .mt(look.section_gap)
             .child(name)
     };
     let sections: Vec<gpui::AnyElement> = parts

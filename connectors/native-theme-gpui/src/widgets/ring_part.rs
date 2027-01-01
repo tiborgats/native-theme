@@ -46,16 +46,6 @@ impl FocusRing {
         ];
         // Top left, top right, bottom right, bottom left.
         let round = [!part.right, part.right, part.right, !part.right];
-        let base = self
-            .corners
-            .unwrap_or_else(|| radii.map(|radius| radius + self.offset));
-        let corners = |grow: f32| {
-            let [a, b, c, d] = base;
-            let [ra, rb, rc, rd] = round;
-            [(a, ra), (b, rb), (c, rc), (d, rd)].map(|(radius, round)| {
-                if round { radius.max(0.0) + grow } else { 0.0 }
-            })
-        };
         let held = div().absolute().top(px(-top)).bottom(px(-bottom));
         let held = match (part.right, part.rest) {
             (true, false) => held.right(px(-right)).w(px(part.wide)),
@@ -63,15 +53,24 @@ impl FocusRing {
             (false, false) => held.left(px(-left)).w(px(part.wide)),
             (false, true) => held.left(px(-left)).right(px(part.wide - right)),
         };
-        let out = [self.offset, self.sides];
-        let look = ring_band(corners(self.width), self.width, self.color);
-        let grown = out.map(|out| out + self.width);
-        let ring = band([0.0; 4], grown, Some(FOCUS_RING_SELECTOR), &look);
-        let inner = self.inner.map(|(color, width)| {
-            let look = ring_band(corners(0.0), width, color);
-            band([0.0; 4], out, Some(FOCUS_RING_INNER_SELECTOR), &look)
-        });
-        let bands = [Some(ring), inner].into_iter().flatten();
-        element.child(held.children(super::ring_stay::staying(self.stay, self.motion, bands)))
+        let bands = move |ring: Self| {
+            let ([offset, sides], width) = ring.placed();
+            let [a, b, c, d] = ring.base_corners(radii);
+            let [ra, rb, rc, rd] = round;
+            let corners = |grow: f32| {
+                [(a, ra), (b, rb), (c, rc), (d, rd)]
+                    .map(|(radius, round)| if round { radius + grow } else { 0.0 })
+            };
+            let look = ring_band(corners(width), width, ring.color);
+            let grown = [offset + width, sides + width];
+            let line = band([0.0; 4], grown, Some(FOCUS_RING_SELECTOR), &look);
+            let inner = ring.inner.map(|(color, width)| {
+                let look = ring_band(corners(0.0), width, color);
+                let out = [offset, sides];
+                band([0.0; 4], out, Some(FOCUS_RING_INNER_SELECTOR), &look)
+            });
+            [Some(line), inner].into_iter().flatten()
+        };
+        element.child(held.children(super::ring_stay::staying(self, bands)))
     }
 }

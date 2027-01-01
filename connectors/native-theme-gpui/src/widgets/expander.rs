@@ -47,6 +47,8 @@ const BODY_BOTTOM: Rems = rems(0.5);
 /// can letter it in: the item's `text_size` at the default Size
 /// (accordion.rs, `RenderOnce for AccordionItem`).
 pub const EXPANDER_TITLE_SIZE: Rems = rems(0.875);
+/// The home of the box an open item's content lies in.
+const CONTENT_HOME: &str = "expander.content";
 /// An expander frame's line width where `expander.container(NONE)` states
 /// no stroke: the bordered `Accordion`'s `border_1` (accordion.rs,
 /// `RenderOnce for Accordion`).
@@ -131,9 +133,9 @@ impl ExpanderLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::Unmapped) where `expander.container(NONE)` or
-    /// `expander.header` at rest, hovered or pressed states what a
-    /// [`PartFrame`] cannot draw.
+    /// [`Unmapped`](crate::Unmapped) where `expander.container(NONE)`,
+    /// `expander.content(NONE)` or `expander.header` at rest, hovered or
+    /// pressed states what a [`PartFrame`] cannot draw.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
         Self::at(r, WidgetState::NONE)
     }
@@ -146,6 +148,7 @@ impl ExpanderLook {
         let container = dim.part(state, |s| e.container(s));
         let header = e.header(state);
         PartFrame::new(&container, "expander.container")?;
+        PartFrame::new(&dim.part(state, |s| e.content(s)), CONTENT_HOME)?;
         PartFrame::answering("expander", &header_parts(r, state), "expander.header")?;
         let font = dim.text(state, |s| e.header_label(s));
         let arrow_at = |state| dim.icon_beside(state, |s| e.arrow(s), |s| e.header_label(s));
@@ -451,6 +454,8 @@ impl RenderOnce for Expander {
         };
         let dim = Dim::of(r);
         let container = dim.part(state, |s| r.expander.container(s));
+        let content_box = Some(dim.part(state, |s| r.expander.content(s)))
+            .filter(|content| !content.stated.is_empty());
         let font = source.label_font(
             |r| r.expander.header_label(state),
             "expander.header_label(NONE)",
@@ -524,6 +529,10 @@ impl RenderOnce for Expander {
             parts,
             style,
         } = self;
+        let (takes_tab, by_tab) = (
+            super::interaction::takes_tab(cx),
+            super::button::no_press_focus(cx),
+        );
         let hover_key = SharedString::from(format!("{id}-hovered"));
         let items: Vec<AnyElement> = items
             .into_iter()
@@ -671,11 +680,12 @@ impl RenderOnce for Expander {
                 };
                 let on_toggle = on_toggle.clone();
                 let trigger = AccordionTrigger::new((id.clone(), ix))
-                    .track_focus(&focus.tab_stop(!disabled))
-                    // A press on a disabled title row moves no focus: gpui
-                    // focuses a tracked element at any press whose default
-                    // is not prevented.
-                    .when(disabled, |trigger| {
+                    .track_focus(&focus.tab_stop(!disabled && takes_tab))
+                    // A press on a disabled title row, or on any under
+                    // AppKit's buttons, moves no focus: gpui focuses a
+                    // tracked element at any press whose default is not
+                    // prevented.
+                    .when(disabled || by_tab, |trigger| {
                         trigger.capture_any_mouse_down(|_, window, _| window.prevent_default())
                     })
                     .open(open)
@@ -700,39 +710,54 @@ impl RenderOnce for Expander {
                         }
                     })
                     .child(row);
-                let indent: gpui::DefiniteLength = match look.content_indent {
-                    Some(indent) => px(indent).into(),
-                    None => PADDING_X.into(),
+                let indent = match look.content_indent {
+                    Some(indent) => px(indent),
+                    None => PADDING_X.to_pixels(rem),
+                };
+                let (after, under) = match spaced {
+                    Some(_) => (px(0.), px(0.)),
+                    None => (PADDING_X.to_pixels(rem), BODY_BOTTOM.to_pixels(rem)),
+                };
+                let [at_left, at_right] = if rtl {
+                    [after, indent]
+                } else {
+                    [indent, after]
                 };
                 // A column, as upstream's content stacks: its children one
                 // beneath the other and a text broken at the item's width.
                 let body = div()
                     .flex()
                     .flex_col()
-                    .map(|body| {
-                        if rtl {
-                            body.pr(indent)
-                        } else {
-                            body.pl(indent)
-                        }
-                    })
                     .debug_selector({
                         let id = id.clone();
                         move || format!("{id}-body-{ix}")
                     })
                     .children(item.children);
-                let body = match spaced {
-                    Some(_) => body,
-                    None => body
-                        .map(|body| {
-                            if rtl {
-                                body.pl(PADDING_X)
-                            } else {
-                                body.pr(PADDING_X)
-                            }
-                        })
-                        .pb(BODY_BOTTOM),
+                let framed = content_box
+                    .as_ref()
+                    .and_then(|content| content_frame(content, corners, at_bottom));
+                let body = match framed {
+                    // The box begins at the title row's foot, and the gap the
+                    // application gives lies in it where the theme states it
+                    // no padding there.
+                    Some((frame, content)) => {
+                        let own = [px(0.), at_right, under, at_left].map(f32::from);
+                        let [top, right, bottom, left] =
+                            super::frame::padding_inside(&content, own, CONTENT_HOME).map(px);
+                        let gap =
+                            spaced.filter(|_| !content.stated.contains(PartStated::PADDING_TOP));
+                        frame
+                            .w_full()
+                            .pt(top)
+                            .pr(right)
+                            .pb(bottom)
+                            .pl(left)
+                            .child(body.when_some(gap, |body, gap| body.mt(gap)))
+                            .into_any_element()
+                    }
+                    None => body.pr(at_right).pb(under).pl(at_left).into_any_element(),
                 };
+                let spaced = spaced.filter(|_| content_box.is_none());
                 let base = BaseItem::new()
                     .open(open)
                     .disabled(disabled)
@@ -858,6 +883,22 @@ fn framed_by(
         }
         Err(_) => content.into_any_element(),
     }
+}
+
+/// The frame of an open item's `content`, rounded below as the frame round
+/// the item, `corners` ([`inner_corners`]), where it lies at its foot
+/// (`at_bottom`), with the part it draws; as it is stated where a line
+/// stands in the way of a round corner.
+fn content_frame(
+    content: &native_theme::PartStyle,
+    corners: [f32; 4],
+    at_bottom: bool,
+) -> Option<(PartFrame, native_theme::PartStyle)> {
+    let [_, _, right, left] = corners.map(|radius| Some(radius).filter(|_| at_bottom));
+    super::list_row::meeting(content.clone(), [0.0; 4], [None, None, right, left])
+        .and_then(|part| Ok((PartFrame::new(&part, CONTENT_HOME)?, part)))
+        .or_else(|_| PartFrame::new(content, CONTENT_HOME).map(|frame| (frame, content.clone())))
+        .ok()
 }
 
 /// The radii of the corners inside the frame [`framed_by`] draws, top left,

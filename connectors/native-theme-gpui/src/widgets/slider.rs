@@ -19,6 +19,7 @@ use super::frame::{
     Fading, FramePointer, Place, Spot, has_gradients, painted_fill as fill,
     painted_state_fill as state_fill_of,
 };
+use super::interaction::{Toolkit, takes_tab};
 use super::{
     A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
     length, over, part_bounds,
@@ -372,6 +373,27 @@ struct SliderReads {
 /// the range's end; a middle press puts the thumb under the pointer and
 /// holds it. A press anywhere on the thumb's square box holds the thumb.
 ///
+/// Under `WinUiSlider` a left press anywhere on it gives it the focus and
+/// puts a single thumb under the pointer, one on the thumb too, and Page Up
+/// and Page Down do nothing. Under `NsSlider` no press gives it the focus,
+/// Left and Right, with Option too, move a twentieth of the range and no less
+/// than a step, and Page Up and Page Down go to the ends. Where
+/// `button.takes_tab` is false Tab passes it by.
+///
+/// Under `GtkScale` it answers as GTK's (gnome-rows.md GN-93.1 to GN-93.3):
+/// `+` and `-` step it too, Control makes an arrow's, `+`'s and `-`'s step
+/// ten, Control with Page Up goes ten to the left and with Page Down to the
+/// right, and a key that moves nothing at an end is used up. A notch of the
+/// wheel over a slider of one value moves it ten steps, focused or not; a
+/// press of any button gives it the focus, whose ring shows where a key was
+/// the input before; a left press beside the thumb puts the thumb under the
+/// pointer, off the steps, and a drag of the thumb keeps its place under the
+/// pointer; with Shift, and for the middle button, a press beside the thumb
+/// moves ten steps towards the pointer, held with Shift again after 750 ms
+/// and every 250 ms; the right button held lets the value creep towards the
+/// pointer. A vertical slider has its greatest value at the top, where GTK's
+/// own has the least, and Up goes up in both.
+///
 /// The thumb takes `slider.thumb(HOVER)` (kde-breeze's focused look, K1115)
 /// with the pointer anywhere on its square box, the corners outside the
 /// round thumb drawn included, and nowhere else, the rail taking none,
@@ -515,6 +537,7 @@ impl Styled for Slider {
     }
 }
 
+mod gtk;
 mod qt;
 pub(super) mod steps;
 
@@ -1044,7 +1067,7 @@ impl RenderOnce for Slider {
         let (rail_line, fill_line) = (line(rail), line(over(rail, look.fill)));
         let look = look.faded_over(ground);
         let ThemeSource::Next(r) = theme;
-        let qslider = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
+        let toolkit = Toolkit::slider(r);
         let at = native_theme::StyleQuery::new(super::checked_disabled(false, disabled))
             .orientation(if vertical {
                 native_theme::Orientation::Vertical
@@ -1130,7 +1153,7 @@ impl RenderOnce for Slider {
         // Under `QSlider` the wheel and the presses are Qt's
         // (`slider/qt.rs`); a range, which no `QSlider` has, keeps
         // gpui-base's.
-        let qt_layer = (qslider && !disabled && !range).then(|| {
+        let qt_layer = (toolkit == Some(Toolkit::Qt) && !disabled && !range).then(|| {
             let held =
                 window.use_keyed_state((id.clone(), "qt-held"), cx, |_, _| qt::Held::default());
             let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
@@ -1138,10 +1161,27 @@ impl RenderOnce for Slider {
                 .absolute()
                 .inset_0()
         });
+        // Under `GtkScale` GTK's (`slider/gtk.rs`), a range's gpui-base's
+        // likewise.
+        let gtk_held = (toolkit == Some(Toolkit::Gtk) && !disabled && !range).then(|| {
+            let key = (id.clone(), "gtk-held");
+            window.use_keyed_state(key, cx, |window, cx| gtk::Held::new(window, cx))
+        });
+        let after_key = gtk_held
+            .as_ref()
+            .is_some_and(|held| held.update(cx, |held, _| held.take_after_key()));
+        let gtk_layer = gtk_held.map(|held| {
+            let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+            let (focus, size) = (focus_handle.clone(), f32::from(look.thumb));
+            gtk::pointer(state.clone(), held, focus, axis, rtl, size)
+                .absolute()
+                .inset_0()
+        });
         // The thumb's own ring and the whole slider's where the theme states
         // them, else the global ring, round the thumb.
         let states = (super::checked_disabled(false, disabled), at);
-        let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let key = (id.clone(), "focus-visible");
+        let seen = super::focus_seen_pressed(key, focused, after_key, window, cx);
         let [ring, whole_ring] = super::part_rings::slider_rings(&id, states, seen, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
@@ -1173,6 +1213,21 @@ impl RenderOnce for Slider {
         )
         .debug_selector(|| "native-slider-thumb".into())
         .children(observer.map(|o| part_bounds(Part::Thumb, o, px(0.))))
+        // WinUI 3's thumb goes under the pointer where it is pressed itself,
+        // as gpui-base's goes at a press beside it.
+        .when(
+            toolkit == Some(Toolkit::WinUi) && !disabled && !range,
+            |thumb| {
+                let pressed = state.clone();
+                thumb.capture_any_mouse_down(move |event, window, cx| {
+                    if event.button == MouseButton::Left {
+                        pressed.update(cx, |s, cx| {
+                            s.update_value_by_position(axis, event.position, false, window, cx);
+                        });
+                    }
+                })
+            },
+        )
         .when_some(ring, |thumb, ring| ring.draw(thumb, window));
         let start_thumb = range.then(|| {
             thumb(
@@ -1280,6 +1335,7 @@ impl RenderOnce for Slider {
             })
             .children(pointers.map(super::frame::pressed_area))
             .children(qt_layer)
+            .children(gtk_layer)
             .child(travel);
 
         let root = div()
@@ -1312,13 +1368,28 @@ impl RenderOnce for Slider {
                 let increment = state.clone();
                 let decrement = state.clone();
                 let set = state.clone();
-                root.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let own = focus_handle.clone();
+                root.when(
+                    matches!(toolkit, Some(Toolkit::WinUi | Toolkit::AppKit)),
+                    |root| {
+                        root.capture_any_mouse_down(move |event, window, cx| {
+                            if toolkit == Some(Toolkit::AppKit) {
+                                // gpui gives the focus at a press whose
+                                // default is not prevented.
+                                window.prevent_default();
+                            } else if event.button == MouseButton::Left {
+                                window.focus(&own, cx);
+                            }
+                        })
+                    },
+                )
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
                     let s = keys.read(cx);
                     let range = s.max_value() - s.min_value();
                     let step = s.accessibility_step();
                     let Some(delta) =
-                        steps::key_delta(&event.keystroke, vertical, rtl, step, range)
+                        steps::key_delta_of(toolkit, &event.keystroke, vertical, rtl, step, range)
                     else {
                         return;
                     };
@@ -1357,7 +1428,7 @@ impl RenderOnce for Slider {
         A11yDisabled::new(root, disabled)
             .test_support()
             .when(!disabled, |root| {
-                root.track_focus(&focus_handle.tab_stop(true))
+                root.track_focus(&focus_handle.tab_stop(takes_tab(cx)))
             })
             .into_any_element()
     }

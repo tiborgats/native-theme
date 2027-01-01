@@ -1,5 +1,5 @@
 //! The focus rings of parts that hold a whole control or a whole item: a
-//! slider's `slider.container`, a list's, a table's or a tree's `list.row`
+//! slider's `slider.container`, a switch's `switch.container`, a list's, a table's or a tree's `list.row`
 //! and a side bar's `sidebar.item`. Each part that states a focus of its own
 //! has that one, none too; where no part of a control states any, the
 //! theme's `focus_ring` is drawn where it always was.
@@ -29,6 +29,15 @@ impl RingHomes {
         corners: "slider.container(FOCUSED).focus.corners",
         offset: "slider.container(FOCUSED).focus.offset",
     };
+    /// The theme-drawn switch's own round its track and its label,
+    /// `switch.container`.
+    pub const SWITCH_CONTAINER: Self = Self {
+        kind: "switch.container(FOCUSED).focus.kind",
+        stroke: "switch.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "switch.container(FOCUSED).focus.inner_stroke.color",
+        corners: "switch.container(FOCUSED).focus.corners",
+        offset: "switch.container(FOCUSED).focus.offset",
+    };
     /// The current row's own in a list, a table or a tree, `list.row`.
     pub const LIST_ROW: Self = Self {
         kind: "list.row(FOCUSED).focus.kind",
@@ -52,7 +61,7 @@ impl FocusRing {
     /// The ring round `part`, drawn on an element that is not rounded as the
     /// part is: one that states no corners follows the part's, moved out by
     /// its offset (native-theme `FocusIndicator::corners`).
-    fn round(self, part: &PartStyle, homes: &RingHomes) -> Self {
+    pub(super) fn round(self, part: &PartStyle, homes: &RingHomes) -> Self {
         if self.corners.is_some() || !part.stated.contains(PartStated::CORNERS) {
             return self;
         }
@@ -259,7 +268,7 @@ pub(super) fn item_ring(
 }
 
 /// Where the theme states a focus indicator for a whole slider
-/// (`slider.container`), for a row of a list, a table or a tree
+/// (`slider.container`) or a whole switch (`switch.container`), for a row of a list, a table or a tree
 /// (`list.row`), or for a side bar's item (`sidebar.item`) that the
 /// theme-drawn controls cannot draw, its home; `None` where they draw it, or
 /// the theme states none there.
@@ -273,6 +282,7 @@ pub fn part_rings_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
         });
         [
             (r.slider.container(focus), RingHomes::SLIDER_CONTAINER),
+            (r.switch.container(focus), RingHomes::SWITCH_CONTAINER),
             (r.list.row(focus), RingHomes::LIST_ROW),
             (r.list.row(of_table), RingHomes::LIST_ROW),
             (r.sidebar.item(focus), RingHomes::SIDEBAR_ITEM),

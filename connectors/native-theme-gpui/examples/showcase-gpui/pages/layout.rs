@@ -337,17 +337,18 @@ impl Showcase {
         // The four layout metrics of the installed 0.8.0 theme. `None` where
         // the platform specifies nothing (platform-facts §2.20), and then no
         // space is drawn for it, here or round the page -- nothing is
-        // invented to fill the gap.
+        // invented to fill the gap; but between sections, where the three
+        // showcases have one of their own.
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         let container_margin = metric(cx, native_theme_gpui::geometry::container_margin);
         let window_margin = metric(cx, native_theme_gpui::geometry::window_margin);
-        let section_gap = metric(cx, native_theme_gpui::geometry::section_gap);
+        let section_gap = crate::support::section_gap(cx);
         let spacing_summary = format!(
             "widget_gap {} · container_margin {} · window_margin {} · section_gap {}",
             layout_value(widget_gap),
             layout_value(container_margin),
             layout_value(window_margin),
-            layout_value(section_gap),
+            crate::support::section_gap_text(cx),
         );
         let steps = STEPPER_STEPS.len();
         let step = self.step;

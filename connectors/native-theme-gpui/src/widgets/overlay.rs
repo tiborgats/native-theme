@@ -34,7 +34,7 @@ use native_theme::{
     ResolvedTheme,
 };
 
-use button_row::Narrow;
+use button_row::{Gaps, Narrow};
 use button_shares::Stand;
 use centred::{Centred, Centring};
 
@@ -311,6 +311,10 @@ impl Dialog {
     /// where [`text`](Self::text) gave it alone: a child may be any element
     /// and does not say what it is, so it is no text unless told so here. The
     /// check box that keeps the dialog from being shown again counts as one.
+    /// Under `StartWithContent` they stand at the leading edge with such a
+    /// text or check box and with any child, which counts as a control of the
+    /// application's, and where [`text`](Self::text) is as many lines high as
+    /// the theme says.
     #[must_use]
     pub fn has_body_text(mut self, has: bool) -> Self {
         self.as_text = has;
@@ -419,6 +423,9 @@ pub struct DialogLook {
     /// title's row and above the buttons' while the body scrolls. That of
     /// `FooterAlways` has a row of its own above the buttons' padding.
     pub area_line_placement: Option<DialogAreaLinePlacement>,
+    /// `dialog.area_line_shade`: how far above the line over the buttons its
+    /// colour runs out.
+    pub area_line_shade: Option<f32>,
     /// `dialog.button_gap`.
     pub button_gap: f32,
     /// How the buttons stand without room beside one another
@@ -430,6 +437,8 @@ pub struct DialogLook {
     most: Option<u32>,
     /// `dialog.button_stack_gap`, `dialog.button_gap` where unstated.
     stack_gap: f32,
+    /// `dialog.button_stack_cancel_gap`; `None` for `stack_gap` there too.
+    cancel_gap: Option<f32>,
     /// `dialog.text_align`; `None` for the leading edge, as
     /// gpui-component's.
     text_align: Option<DialogTextAlign>,
@@ -483,6 +492,9 @@ pub struct DialogLook {
     /// `dialog.entrance_fade_transition`, by which the opacity comes; the
     /// outer `None` where unstated, for the entrance's own.
     fade: Option<Option<Motion>>,
+    /// `dialog.scrim_transition`, by which the scrim comes; the outer `None`
+    /// where unstated, for the panel's opacity's.
+    scrim: Option<Option<Motion>>,
     /// `dialog.exit_transition`; `None`, at once.
     leave: Option<Motion>,
     title: LabelFont,
@@ -627,6 +639,7 @@ impl DialogLook {
             .entrance_fade_transition
             .filter(|_| way != Way::Still)
             .map(|t| Motion::drawn(Some(t)));
+        let scrim = d.scrim_transition.map(|t| Motion::drawn(Some(t)));
         let leave = Motion::drawn(d.exit_transition);
         let centred = match d.placement {
             None => false,
@@ -655,6 +668,10 @@ impl DialogLook {
                 | None => d.area_line_placement,
                 Some(_) => return Err(Unmapped("dialog.area_line_placement")),
             },
+            area_line_shade: d
+                .area_line_shade
+                .map(|high| length(high, "dialog.area_line_shade"))
+                .transpose()?,
             button_gap: length(d.button_gap, "dialog.button_gap")?,
             narrow: Narrow::of(d, false),
             narrow_with_action: Narrow::of(d, true),
@@ -663,11 +680,16 @@ impl DialogLook {
                 d.button_stack_gap.unwrap_or(d.button_gap),
                 "dialog.button_stack_gap",
             )?,
+            cancel_gap: d
+                .button_stack_cancel_gap
+                .map(|gap| length(gap, "dialog.button_stack_cancel_gap"))
+                .transpose()?,
             text_align: match d.text_align {
                 Some(
                     DialogTextAlign::Start
                     | DialogTextAlign::Center
-                    | DialogTextAlign::StartWithBody,
+                    | DialogTextAlign::StartWithBody
+                    | DialogTextAlign::StartWithContent { .. },
                 )
                 | None => d.text_align,
                 Some(_) => return Err(Unmapped("dialog.text_align")),
@@ -713,6 +735,7 @@ impl DialogLook {
             way,
             enter,
             fade,
+            scrim,
             leave,
             title: LabelFont::of(&d.title, lines, "dialog.title")?,
             title_colour: crate::text_color_of(&d.title),
@@ -748,6 +771,27 @@ impl DialogLook {
             ],
         };
         rows.map(|e| e.map(|v| px(*v)))
+    }
+
+    /// What lies on the line over the buttons, on the content's side: the
+    /// line's colour running out into nothing `area_line_shade` above it.
+    fn shade(&self) -> Option<gpui::Div> {
+        let (colour, _) = self.area_line?;
+        let high = self.area_line_shade?;
+        Some(
+            div()
+                .debug_selector(|| "native-dialog-footer-shade".into())
+                .absolute()
+                .bottom(gpui::relative(1.0))
+                .left_0()
+                .w_full()
+                .h(px(high))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(colour.opacity(0.), 0.),
+                    gpui::linear_color_stop(colour, 1.),
+                )),
+        )
     }
 
     /// The transition of the dialog's visibility, opening or leaving.
@@ -1586,17 +1630,23 @@ impl DialogLayer {
         };
         let key = gpui::ElementId::from(("native-dialog", id));
         // How far it has come on its way, and how much of it is drawn: that
-        // comes by a motion of its own where one is stated, and both go by
-        // the same. Turned round on their ways in, they end apart. Each is
-        // kept whatever the theme states, which may change while it is open.
+        // comes by a motion of its own where one is stated, the scrim as the
+        // panel's opacity or by its own, and all go by the same. Turned round
+        // on their ways in, they end apart. Each is kept whatever the theme
+        // states, which may change while it is open.
         let transition = look.transition(open.leaving);
         let fade = match look.fade {
             Some(fade) if !open.leaving => Motion::policy(fade),
             _ => transition.clone(),
         };
+        let dim = match look.scrim {
+            Some(scrim) if !open.leaving => Motion::policy(scrim),
+            _ => fade.clone(),
+        };
         let share = Fade::kept(key.clone(), open.leaving, transition, window, cx);
         let drawn = Fade::kept((key.clone(), "fade"), open.leaving, fade, window, cx);
-        if share.or(drawn).is_none() {
+        let dimmed = Fade::kept((key.clone(), "scrim"), open.leaving, dim, window, cx);
+        if share.or(drawn).or(dimmed).is_none() {
             let before = self.host.update(cx, |host, _| host.remove(id));
             give_back(&self.host, before, window, cx);
             return None;
@@ -1604,6 +1654,7 @@ impl DialogLayer {
         let share = share.unwrap_or_default();
         let come = share.clamp(0.0, 1.0);
         let opacity = drawn.unwrap_or_default().clamp(0.0, 1.0);
+        let dimmed = dimmed.unwrap_or_default().clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
             let (focus, again) = (open.focus.clone(), open.again);
@@ -1751,7 +1802,7 @@ impl DialogLayer {
             .id("native-dialog-scrim")
             .size_full()
             .occlude()
-            .bg(cx.theme().overlay.opacity(opacity))
+            .bg(cx.theme().overlay.opacity(dimmed))
             .when(closable && topmost, |scrim| {
                 // Kirigami's dialog closes on the release outside (K189), of
                 // the right and the middle button as of the left (K942),
@@ -1947,11 +1998,23 @@ impl Panel<'_> {
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let titled = title.is_some();
+        // How many lines the text was laid out in by the frame before.
+        let lines =
+            window.use_keyed_state((self.key.clone(), "text-lines"), cx, |_, _| None::<u32>);
+        let laid = *lines.read(cx);
+        let long_text = |least: u32| laid.is_some_and(|laid| laid >= least);
         // Whether the title and the text stand in the middle.
         let middled = match look.text_align {
             Some(DialogTextAlign::Center) => true,
             Some(DialogTextAlign::StartWithBody) => text.is_none() && !as_text,
+            Some(DialogTextAlign::StartWithContent { body_lines }) => {
+                body.is_empty() && !as_text && (text.is_none() || !long_text(body_lines))
+            }
             _ => false,
+        };
+        let told = match look.text_align {
+            Some(DialogTextAlign::StartWithContent { .. }) => Some(lines),
+            _ => None,
         };
         let header = titled || closes;
         let footer = accept.is_some() || reject.is_some() || !roles.is_empty();
@@ -2095,6 +2158,7 @@ impl Panel<'_> {
                     place.flex().flex_col().items_center().text_center()
                 })
                 .child(div().max_w_full().child(text))
+                .when_some(told, |place, told| tells_its_lines(place, &look.body, told))
         });
         let content = look
             .body
@@ -2219,7 +2283,11 @@ impl Panel<'_> {
                     (one.into_iter().chain(other).collect::<Vec<_>>(), None)
                 }
             };
-            let gaps = [look.button_gap, look.stack_gap].map(px);
+            let gaps = Gaps {
+                beside: px(look.button_gap),
+                above: px(look.stack_gap),
+                cancel: Gaps::cancel_of(&placed).zip(look.cancel_gap.map(px)),
+            };
             let column = button_row::column(&placed);
             let stands = (narrow, align);
             let row = button_row::laid(&self.key, buttons, stands, gaps, column, window, cx);
@@ -2237,6 +2305,7 @@ impl Panel<'_> {
                 // In the row's first pixels; with `FooterOverMore` on the
                 // last ones above the row (gnome-rows.md GN-92.11).
                 .children(line("native-dialog-footer-line").map(|line| {
+                    let line = line.children(look.shade());
                     if over_more {
                         line.bottom(gpui::relative(1.0))
                     } else {
@@ -2279,6 +2348,30 @@ impl Panel<'_> {
             .into_any_element(),
         )
     }
+}
+
+/// `place`, which holds a dialog's text alone, keeping in `lines` how many
+/// lines of `font` the text is high, and drawn again where that changed.
+fn tells_its_lines(place: gpui::Div, font: &LabelFont, lines: Entity<Option<u32>>) -> gpui::Div {
+    let gap = font.line_gap.map(f32::from).unwrap_or_default();
+    let Some(line) = font.line_px().filter(|line| *line > 0.0) else {
+        return place;
+    };
+    place.on_children_prepainted(move |bounds, window, cx| {
+        let Some(text) = bounds.first() else {
+            return;
+        };
+        let laid = ((f32::from(text.size.height) + gap) / (line + gap)).round() as u32;
+        if *lines.read(cx) != Some(laid) {
+            let lines = lines.clone();
+            window.defer(cx, move |_, cx| {
+                lines.update(cx, |lines, cx| {
+                    *lines = Some(laid);
+                    cx.notify();
+                });
+            });
+        }
+    })
 }
 
 /// One of a dialog's buttons: whether it is the one the focus comes back to

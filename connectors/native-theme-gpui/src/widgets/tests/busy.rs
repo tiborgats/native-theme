@@ -441,6 +441,53 @@ fn a_busy_fill_grows_and_shrinks_as_the_theme_states(cx: &mut TestAppContext) {
     }
 }
 
+/// macOS 26's bar shows its fill's least length, 4, at the value 0, and a
+/// busy one's rests at each end as that dot, from the end it rests at
+/// (macos-rows.md MAC-CTL-9.4, MAC-49.1). Without it nothing is drawn there.
+#[gpui::test]
+fn a_fill_is_never_shorter_than_its_least(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let least = r.progress_bar.fill(WidgetState::NONE).min_size[0].expect("stated");
+    let cycle = r.progress_bar.indeterminate_period_ms.expect("stated");
+    for rtl in [false, true] {
+        for loading in [false, true] {
+            let mut app = base.clone();
+            if rtl {
+                app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+            }
+            let cx = window_with_preset_resolved(
+                &mut app,
+                &r,
+                Box::new(move |_, _| {
+                    div()
+                        .w(px(200.))
+                        .child(ProgressBar::new("p").loading(loading))
+                        .into_any_element()
+                }),
+            );
+            let fill = if loading {
+                "native-progress-busy-0"
+            } else {
+                "native-progress-fill"
+            };
+            let dot = |cx: &mut VisualTestContext, at_right: bool, what: &str| {
+                let (bar, fill) = (bounds(cx, "native-progress"), bounds(cx, fill));
+                let want = if at_right {
+                    [bar.right() - px(least), bar.right()]
+                } else {
+                    [bar.left(), bar.left() + px(least)]
+                };
+                assert_eq!([fill.left(), fill.right()], want, "rtl {rtl}: {what}");
+            };
+            dot(cx, rtl, "at the start");
+            if loading {
+                pass(cx, u64::from(cycle / 2));
+                dot(cx, !rtl, "at the end");
+            }
+        }
+    }
+}
+
 /// WinUI's two segments (windows.md E69), each in its own time; the groove
 /// only where the theme states a fill for the busy bar.
 #[gpui::test]
