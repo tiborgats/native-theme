@@ -52,6 +52,29 @@ pub(crate) fn open_at_press(ctx: &egui::Context, popup: egui::Id, last: &egui::R
     }
 }
 
+/// Closes the popup `popup` of the button egui laid as `last` in the pass the left button goes down
+/// on it, and keeps it closed at that button's release, a click, at which egui turns it over; asked
+/// before the button is laid. Whether it did either: the button is drawn with its popup shut then,
+/// also in the pass of the click, in which the popup is open until egui turns it over.
+pub(crate) fn close_at_press(ctx: &egui::Context, popup: egui::Id, last: &egui::Response) -> bool {
+    let key = popup.with("native_theme_egui_widgets::popups::closed at a press");
+    let open = egui::Popup::is_id_open(ctx, popup);
+    let (pressed, released) =
+        ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
+    let clicked = last.clicked_by(egui::PointerButton::Primary);
+    if open && pressed && !clicked && last.is_pointer_button_down_on() {
+        egui::Popup::close_id(ctx, popup);
+        ctx.data_mut(|d| d.insert_temp(key, true));
+        return true;
+    }
+    let by_press = released && ctx.data_mut(|d| d.remove_temp::<bool>(key)).is_some();
+    if by_press && !open && clicked {
+        egui::Popup::open_id(ctx, popup);
+        return true;
+    }
+    false
+}
+
 /// The popup `id` is `open` after this pass, or closed in it.
 #[cfg(feature = "datepicker")]
 pub(crate) fn set(ctx: &egui::Context, id: egui::Id, is_open: bool) {

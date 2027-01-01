@@ -21,6 +21,11 @@ const EDGE: f32 = egui::emath::GUI_ROUNDING;
 /// 599 high on a 600 high screen at 1, 299 on 300 at 2).
 const SHORT_OF_SCREEN: f32 = 1.0;
 
+/// The part of its view a page key scrolls GTK's menu by. Worked out from GN-89.15, where Page
+/// Down scrolls a menu of 60 items by 715 and its end is at 1138: the items 32 high and the
+/// panel's padding of 6 above and below (GN-47) make 1932, so 794 shows, of which 715 is 0.9.
+const PAGE: f32 = 0.9;
+
 /// The tag of the `Ui` the rows of a scrolled menu are laid in, valued with the id its kept
 /// state and its rows' record are under: a row finds it in its `UiStack` ([`record`]).
 const TAG: &str = "native_theme_egui_widgets::menu::scrolled";
@@ -172,14 +177,43 @@ impl Kept {
 #[derive(Clone, Debug, Default)]
 struct Laid(Vec<(egui::Id, egui::Rect, bool)>);
 
+/// The id the state of the [`scrolled`] menu is kept under in whose rows `ui` lies.
+fn key_of(ui: &egui::Ui) -> Option<egui::Id> {
+    ui.stack()
+        .iter()
+        .find_map(|frame| frame.tags().get_downcast::<egui::Id>(TAG).copied())
+}
+
+/// Scrolls GTK's menu whose row lies in `ui` by the keys among `keys`, where it is longer than its
+/// window: End to its end and Home to its start, Page Down and Page Up by [`PAGE`] of what shows.
+/// The current row stays (GN-89.15).
+pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
+    let kept = key_of(ui).and_then(|key| ui.data(|d| d.get_temp::<Kept>(key)));
+    let Some((kept, view, natural)) =
+        kept.and_then(|kept| Some((kept.offset, kept.view?.height(), kept.natural?)))
+    else {
+        return;
+    };
+    let to = [
+        (egui::Key::Home, 0.0),
+        (egui::Key::End, natural),
+        (egui::Key::PageUp, kept - PAGE * view),
+        (egui::Key::PageDown, kept + PAGE * view),
+    ]
+    .into_iter()
+    .find(|(key, _)| crate::keyboard::presses(keys, *key));
+    if let Some((_, to)) = to {
+        let to = to.clamp(0.0, (natural - view).max(0.0));
+        // egui counts down as the rows move
+        let by = egui::vec2(0.0, kept - to);
+        ui.scroll_with_delta_animation(by, egui::style::ScrollAnimation::none());
+    }
+}
+
 /// Records a row of a menu drawn in `ui`, at `rect`, `enabled` or not, where `ui` lies in the
 /// rows of a [`scrolled`] menu: the steps of its scrollers and keys go by them.
 pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: bool) {
-    let Some(key) = ui
-        .stack()
-        .iter()
-        .find_map(|frame| frame.tags().get_downcast::<egui::Id>(TAG).copied())
-    else {
+    let Some(key) = key_of(ui) else {
         return;
     };
     ui.ctx().data_mut(|d| {
@@ -216,8 +250,9 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// [`section`](super::section)), each of which records itself; where the last pass recorded
 /// none (a menu of egui's own buttons alone), the menu scrolls in egui's own `ScrollArea`, as
 /// where the theme states no such scrollers or no atlas is installed: a menu taller than the
-/// window is as high as it, its scroll bar shown beside the rows, in a room of its own. A menu
-/// that fits is laid as it is.
+/// window is as high as it, its scroll bar shown beside the rows, in a room of its own. Where the
+/// theme states `GtkPopoverMenu` Home, End and the page keys scroll it there, the current row left
+/// as it is (GN-89.15). A menu that fits is laid as it is.
 pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let look = atlas
@@ -269,7 +304,9 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
             ui.set_min_width(((out.content_size.x + bar) * scale).ceil() / scale);
         }
         let first = out.inner.response.rect.top();
+        kept.offset = out.state.clamped_offset().y;
         kept.natural = Some(out.content_size.y);
+        kept.view = Some(out.inner_rect);
         kept.rows = laid_rows(ui, key, first);
         ui.ctx().data_mut(|d| d.insert_temp(key, kept));
         return out.inner.inner;

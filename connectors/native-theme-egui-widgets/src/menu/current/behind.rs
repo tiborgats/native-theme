@@ -6,7 +6,7 @@
 
 use native_theme_egui::egui::{self, Id};
 
-use super::{Drawn, OpenMenus};
+use super::{Drawn, Model, OpenMenus};
 use crate::popups;
 
 /// What had the focus of a window before its menu.
@@ -50,6 +50,16 @@ impl Behind {
             d.insert_temp(key, self);
         });
     }
+
+    /// Keeps that `menu` shows, and that `before` gets the focus back from it.
+    fn opens(mut self, ctx: &egui::Context, menu: Id, before: Option<Id>) {
+        self.menu = Some(Open {
+            menu,
+            before,
+            held: egui::Popup::is_id_open(ctx, menu),
+        });
+        self.keep(ctx);
+    }
 }
 
 /// Has the focus of the window of `ctx` followed from the next pass on, for the menu that may
@@ -73,7 +83,11 @@ pub(super) fn begin(ctx: &egui::Context) {
         behind.context = context;
         behind.keep(ctx);
     }
-    if behind.menu.is_some() || popups::any_open(ctx) {
+    if let Some(open) = behind.menu {
+        closes_at_press(ctx, open);
+        return;
+    }
+    if popups::any_open(ctx) {
         return;
     }
     let before_a_click = ctx.input(|i| {
@@ -95,7 +109,7 @@ pub(in crate::menu) fn shows(
     menu: Id,
     from: impl FnOnce(&egui::Context) -> Option<Id>,
 ) {
-    let mut behind = Behind::of(ctx);
+    let behind = Behind::of(ctx);
     if behind.menu.is_some_and(|open| open.menu == menu) {
         return;
     }
@@ -107,12 +121,32 @@ pub(in crate::menu) fn shows(
         .or(behind.last.filter(own))
         .or_else(|| from(ctx))
         .or(behind.last);
-    behind.menu = Some(Open {
-        menu,
-        before,
-        held: egui::Popup::is_id_open(ctx, menu),
-    });
-    behind.keep(ctx);
+    behind.opens(ctx, menu, before);
+}
+
+/// [`shows`] for the menu of the title `title` of GTK's bar: the title gets the focus, whatever
+/// had it before (GN-89.24).
+pub(in crate::menu) fn shows_of_title(ctx: &egui::Context, menu: Id, title: Id) {
+    let behind = Behind::of(ctx);
+    if behind.menu.is_none_or(|open| open.menu != menu) {
+        behind.opens(ctx, menu, Some(title));
+    }
+}
+
+/// GTK's menu of a button closes at a press on that button, and the click the press becomes opens
+/// it no more (GN-89.20); asked at the start of a pass, before the application lays the button. A
+/// bar's title sees to its own.
+fn closes_at_press(ctx: &egui::Context, open: Open) {
+    let turns = ctx.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
+    if !turns || !open.held || Model::in_ctx(ctx) != Some(Model::Gtk) {
+        return;
+    }
+    let button = opener(ctx, open.menu)
+        .filter(|id| !Drawn::of(ctx).title(*id))
+        .and_then(|id| ctx.read_response(id));
+    if let Some(button) = button {
+        let _ = popups::close_at_press(ctx, open.menu, &button);
+    }
 }
 
 /// The focus goes from title to title with the keys (WinUI's, windows.md E116): the next menu of

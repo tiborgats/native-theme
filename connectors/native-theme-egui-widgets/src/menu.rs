@@ -151,7 +151,11 @@ impl<'a> Row<'a> {
 /// menu of its chain, and Space does nothing, as a `QMenu`'s (K577; egui clicks on both and keeps
 /// the menu open), and the menu has one highlighted row the pointer and the keys share (K225);
 /// where it states none, its keys and focus are egui's. Under `GtkPopoverMenu` and `NsMenu` the
-/// menu has that one row too: GTK's opens at its first one (GN-27); in AppKit's Down and Up stay
+/// menu has that one row too: GTK's opens at its first one (GN-27), moves it by Tab, Shift+Tab and
+/// Ctrl with Down or Up as by the arrows, keeps it for the keys without its highlight where the
+/// pointer leaves it, scrolls a menu longer than its window ([`scrolled`]) by Home, End and the
+/// page keys, and runs a row at the release of any button pressed on it (GN-89.15 to GN-89.20); in
+/// AppKit's Down and Up stay
 /// at an end and a letter goes to the first row that begins with it (F2I-11). Under
 /// `WinUiMenuFlyout` the pointer's highlight and the keys' focus are apart, a menu opens with the
 /// focus on its first row, and Enter and Space run a row at their release (windows.md E50 to E54).
@@ -240,7 +244,8 @@ impl<'a> Item<'a> {
 
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let response = draw(ui, self.row, false, false);
+        let mut response = draw(ui, self.row, false, false);
+        current::let_go(&mut response);
         scroll::record(ui, response.id, response.rect, response.enabled());
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
@@ -334,7 +339,11 @@ impl<'a> SubMenu<'a> {
         let sub = EguiSubMenu::id_from_widget_id(id);
         let closes = r.timings.menu_hover_close_ms.filter(|_| open);
         let waits = closes.is_some() && waits_to_close(ui, id, sub);
-        let response = draw(ui, self.row, true, open && !waits);
+        let mut response = draw(ui, self.row, true, open && !waits);
+        if !open {
+            // egui closes an open submenu at a click that is not the primary button's
+            current::let_go(&mut response);
+        }
         scroll::record(ui, response.id, response.rect, response.enabled());
         let mut config = MenuConfig::find(ui);
         let mut handed = response.clone();
@@ -671,7 +680,11 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// Under `WinUiMenuFlyout` its menu opens at the press of the button; on the focused title Down,
 /// Enter and Space open it, and Left and Right go to the title at that side, round the bar's
 /// ends; in its open menu Right, and Left on a row of the menu itself, open the next title's,
-/// except on a row that opens a submenu (windows.md E55).
+/// except on a row that opens a submenu (windows.md E55). Under `GtkPopoverMenu` so too
+/// (GN-89.22 to GN-89.24), but that a second press closes the menu, Up opens it as Down, F10 gives
+/// the focus to the bar's first title, Left on a submenu's row opens the title's before it, Right
+/// goes to the title after it from right to left too, and the title has the focus once its menu has
+/// closed, and keeps it at Escape.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -759,35 +772,45 @@ impl<'a> BarTitle<'a> {
                 ui.ctx()
                     .request_discard("a menu opened from a lit title with no entries");
             }
-            let win_ui = current::Model::of(r) == Some(current::Model::WinUi);
-            if let Some(last) = last.as_ref().filter(|_| win_ui && ui.is_enabled()) {
+            let model = current::Model::of(r);
+            let win_ui = model == Some(current::Model::WinUi);
+            let gtk = model == Some(current::Model::Gtk);
+            let mut shut = false;
+            if let Some(last) = last.as_ref().filter(|_| (win_ui || gtk) && ui.is_enabled()) {
                 let popup = egui::Popup::default_response_id(last);
-                popups::open_at_press(ui.ctx(), popup, last);
-                bar.win_ui_keys(ui, last, false);
+                shut = gtk && popups::close_at_press(ui.ctx(), popup, last);
+                if !shut {
+                    popups::open_at_press(ui.ctx(), popup, last);
+                }
+                bar.title_keys(ui, last, false);
             }
             let open = last.as_ref().is_some_and(|last| {
-                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
+                !shut && egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
             if open && lit.is_some() {
                 bar.set_lit(ui, None);
             }
-            if let Some(model) = current::Model::of(r) {
+            if model.is_some() {
                 current::watch(ui.ctx());
                 if let Some(last) = last.as_ref().filter(|_| open) {
                     let popup = egui::Popup::default_response_id(last);
-                    let title = Some(last.id).filter(|_| model != current::Model::AppKit);
-                    current::shows(ui.ctx(), popup, |_| title);
+                    if gtk {
+                        current::shows_of_title(ui.ctx(), popup, last.id);
+                    } else {
+                        let title = Some(last.id).filter(|_| win_ui);
+                        current::shows(ui.ctx(), popup, |_| title);
+                    }
                 }
             }
             let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
             let rtl = r.context.direction == Direction::Rtl;
             // Left and Right round the bar's titles and the right press on its empty part are
-            // `QMenuBar`'s ([`q_menu`]), the first WinUI's too
+            // `QMenuBar`'s ([`q_menu`]), the first GTK's and WinUI's too
             let qt = q_menu(r);
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
-                .filter(|_| open && (qt || win_ui))
+                .filter(|_| open && (qt || win_ui || gtk))
                 .and_then(|popup| Bar::way(ui, popup, rtl && qt, win_ui));
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
@@ -862,7 +885,7 @@ impl<'a> BarTitle<'a> {
                     let last = ui.ctx().read_response(ui.next_auto_id());
                     let bar = Bar::of(ui);
                     if let Some(last) = last.as_ref().filter(|_| ui.is_enabled()) {
-                        bar.win_ui_keys(ui, last, true);
+                        bar.title_keys(ui, last, true);
                     }
                     let (atoms, underlined) = self.laid(ui, Some(r));
                     let words = r

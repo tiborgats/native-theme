@@ -1287,13 +1287,13 @@ fn right_and_left_from_an_open_menu_stop_on_a_title_with_no_entries() -> TestRes
     Ok(())
 }
 
-/// Review AH, M2: under adwaita, which states no `menu.interaction`, the bar is egui's own in
+/// Review AH, M2: under ios-13, which states no `menu.interaction`, the bar is egui's own in
 /// its focus: a text field focused, a click on File and one on its row leave no widget focused,
 /// where QMenuBar's rule (K568) gives the field its focus back.
 #[test]
-fn under_adwaita_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
+fn without_an_interaction_a_chosen_row_gives_the_field_no_focus_back() -> TestResult {
     use std::rc::Rc;
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     let ctx = installed(&theme);
     let click = |at: egui::Pos2| [button(at, true), button(at, false)];
     let row = Rc::new(Cell::new(None));

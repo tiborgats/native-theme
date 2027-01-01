@@ -255,7 +255,8 @@ impl Window {
 }
 
 /// However a menu closes, by a row the pointer clicks, a row a key runs, a press outside it or
-/// Escape, the widget that had the focus before the click that opened it has it again. egui takes
+/// Escape, the widget that had the focus before the click that opened it has it again; under GTK's
+/// model the title of the bar the menu is of has it (GN-89.24). egui takes
 /// it from the widget at that click, and from the row at each of these: given back at the keys
 /// alone, a click on a row and a press outside leave it on nothing.
 #[test]
@@ -296,7 +297,12 @@ fn a_menu_gives_the_focus_back_however_it_closes() -> TestResult {
                 };
                 assert_eq!(*window.ran.borrow(), ran, "{case}");
                 assert_eq!(window.shown(), Vec::<&str>::new(), "{case}: closed");
-                assert_eq!(window.focused(), window.id(behind), "{case}");
+                let back = if name == GTK {
+                    Some(window.title(0).id)
+                } else {
+                    window.id(behind)
+                };
+                assert_eq!(window.focused(), back, "{case}");
             }
         }
     }
@@ -382,6 +388,38 @@ fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
             }
             assert_eq!(window.shown(), Vec::<&str>::new(), "{name}");
             assert_eq!(window.focused(), None, "{name}: egui's, a key: {by_key}");
+        }
+    }
+    Ok(())
+}
+
+/// GN-89.20: GTK's button opens its menu at the release, a press on it closes the open menu, and
+/// that press's release opens it no more; the next click opens it again. Under the other models the
+/// menu stays until the release. Were the click left to egui, it would open the menu anew.
+#[test]
+fn a_press_on_gtks_button_closes_its_menu() -> TestResult {
+    for name in MODELS {
+        let window = Window::new(name);
+        let button = window.button.borrow().clone().ok_or("no button")?;
+        let at = button.rect.center();
+        let _ = window.settle(vec![Event::PointerMoved(at)]);
+        let (none, rows): (Vec<&str>, _) = (vec![], vec!["Copy", "Paste"]);
+        let pressed = if name == GTK { &none } else { &rows };
+        for (down, shown) in [
+            (true, &none),
+            (false, &rows),
+            (true, pressed),
+            (false, &none),
+            (true, &none),
+            (false, &rows),
+        ] {
+            let _ = window.settle(vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: down,
+                modifiers: Modifiers::NONE,
+            }]);
+            assert_eq!(window.shown(), *shown, "{name}: down {down}");
         }
     }
     Ok(())
