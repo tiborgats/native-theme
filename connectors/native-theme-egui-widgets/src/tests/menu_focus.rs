@@ -47,6 +47,8 @@ struct Window {
     /// The point a key asks the label's menu at in the next pass alone.
     asked: Cell<Option<Pos2>>,
     words: RefCell<String>,
+    /// The row whose action gives the field the focus.
+    asks: Cell<Option<&'static str>>,
     /// The keys whose press is still in the input at the end of a pass, of the last step.
     left: RefCell<Vec<Key>>,
 }
@@ -88,6 +90,7 @@ impl Window {
             plain: Cell::new(egui::Rect::NOTHING),
             asked: Cell::default(),
             words: RefCell::default(),
+            asks: Cell::default(),
             left: RefCell::default(),
         };
         window.settle(vec![]);
@@ -98,6 +101,10 @@ impl Window {
         let row = ui.add(Item::new(words));
         if row.clicked() {
             self.ran.borrow_mut().push(words);
+            let field = self.id(Behind::Field);
+            if let Some(field) = field.filter(|_| self.asks.get() == Some(words)) {
+                ui.memory_mut(|m| m.request_focus(field));
+            }
         }
         self.rows.borrow_mut().push((words, row));
     }
@@ -304,6 +311,41 @@ fn a_menu_gives_the_focus_back_however_it_closes() -> TestResult {
                 };
                 assert_eq!(window.focused(), back, "{case}");
             }
+        }
+    }
+    Ok(())
+}
+
+/// A row whose action gives the focus to a field laid after the menu, as "Find" does, leaves it
+/// there, run by a click as by a key. egui takes it from the field again at that click: were the
+/// field not noted as the row ran, the slider, and GTK's title, would have it after the click.
+#[test]
+fn a_rows_action_gives_the_focus_to_a_field() -> TestResult {
+    for name in MODELS {
+        for by_key in [false, true] {
+            let window = Window::new(name);
+            let case = format!("{name}, by a key: {by_key}");
+            window.asks.set(Some("Cut"));
+            window.open_over(Some(Behind::Slider), 2);
+            if by_key {
+                let _ = window.key(Key::ArrowDown);
+                let _ = window.key(Key::Enter);
+            } else {
+                window.click(window.at("Cut")?, PointerButton::Primary);
+            }
+            assert_eq!(*window.ran.borrow(), ["Cut"], "{case}");
+            assert_eq!(window.shown(), Vec::<&str>::new(), "{case}: closed");
+            assert_eq!(window.focused(), window.id(Behind::Field), "{case}");
+            // and the next menu's row, which asks for nothing, gives it back as ever
+            window.asks.set(None);
+            window.open_over(Some(Behind::Slider), 2);
+            window.click(window.at("Cut")?, PointerButton::Primary);
+            let back = if name == GTK {
+                Some(window.title(2).id)
+            } else {
+                window.id(Behind::Slider)
+            };
+            assert_eq!(window.focused(), back, "{case}, the next menu");
         }
     }
     Ok(())

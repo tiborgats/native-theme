@@ -850,6 +850,7 @@ impl<'a> BarTitle<'a> {
             }
             if let Some(shown) = &inner {
                 current::use_keys(ui.ctx());
+                current::asked(ui.ctx(), popup, shown.response.layer_id);
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
                 // egui lays the menu at (under the title, or as `menu_bar.menu_offset` states), read
                 // after it is shown: from this pass's size, where egui's is the last pass's, so
@@ -1147,6 +1148,7 @@ impl<'a> ContextMenu<'a> {
         }
         let shown = popup.show(add)?;
         current::use_keys(ctx);
+        current::asked(ctx, id, shown.response.layer_id);
         let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
         Some(shown)
     }

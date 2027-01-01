@@ -19,7 +19,7 @@ mod behind;
 mod gtk;
 mod walked;
 
-pub(super) use behind::{shows, shows_of_title, watch};
+pub(super) use behind::{asked, shows, shows_of_title, watch};
 pub(super) use gtk::let_go;
 pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
 
