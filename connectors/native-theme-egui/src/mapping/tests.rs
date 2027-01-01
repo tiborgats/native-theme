@@ -2313,7 +2313,8 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
 /// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
-/// (ios-13's), on egui's popups; an inset layer alone casts no shadow.
+/// (ios-13's), on egui's popups; an inset layer alone casts no shadow. The card, another box, has
+/// a blur of its own: two boxes of one shadow are told apart by it (the 0.8.3 spec, E10).
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
     let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
@@ -2323,25 +2324,31 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
             .stated
             .contains(native_theme::PartStated::SHADOWS)
     );
-    let layers = "[{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }, \
-                  { offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = \"#00ff00\" }]";
-    let want = egui::Shadow {
+    let layers = |blur: u8| {
+        format!(
+            "[{{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }}, \
+              {{ offset_x = 2.0, offset_y = 4.0, blur = {blur}.0, spread = 3.0, color = \"#00ff00\" }}]"
+        )
+    };
+    let want = |blur: u8| egui::Shadow {
         offset: [2, 4],
-        blur: 18,
+        blur,
         spread: 3,
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
         Preset::Ios13,
         &format!(
-            "[widgets.popover]\npanel.shadows = {layers}\n\
-             [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
+            "[widgets.popover]\npanel.shadows = {}\n\
+             [[widgets.card.rules]]\ncontainer.shadows = {}\n",
+            layers(18),
+            layers(12)
         ),
     )?;
     let styles = atlas.scheme(egui::Theme::Light);
-    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want);
-    assert_eq!(styles.base.visuals.popup_shadow, want);
-    assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
+    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want(18));
+    assert_eq!(styles.base.visuals.popup_shadow, want(18));
+    assert_eq!(styles.frame(crate::Surface::Card).shadow, want(12));
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
         Preset::Ios13,
@@ -3731,14 +3738,14 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
     Ok(())
 }
 
-/// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
-/// 1 and 2 px wide, is one rectangle of the line's colour along the inside of that side, on
-/// whole pixels, whatever the stroke's alignment, and nothing is painted on the other three;
-/// `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
+/// `paint_edges` on a field of square corners (0.8.3 spec, the egui part, E8): a line on one side
+/// at a time, 1 and 2 px wide, is one rectangle of the line's colour along the inside of that
+/// side, on whole pixels, whatever the stroke's alignment, and nothing is painted on the other
+/// three; `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
 /// line's outer edge, its centre line or its inner edge, as the alignment says.
 #[test]
 fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::{InputRule, WidgetPatchMap};
+    use native_theme::{Corners, InputRule, WidgetPatchMap};
     let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
     let colour = super::to_color32(LINE);
     for side in 0..4 {
@@ -3749,14 +3756,13 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                 StrokeAlign::Outside,
             ] {
                 let at = format!("{width} px on side {side}, {align:?}");
-                let patch = ThemePatch::new().widget_rules(
-                    WidgetPatchMap::new().input(
-                        native_theme::InputPatch::new().rule(
-                            InputRule::new()
-                                .field(PartPatch::new().stroke(one_side(side, width, align))),
-                        ),
-                    ),
-                );
+                let stated = PartPatch::new()
+                    .stroke(one_side(side, width, align))
+                    .corners(Corners::uniform(0.0));
+                let patch =
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+                        native_theme::InputPatch::new().rule(InputRule::new().field(stated)),
+                    ));
                 let r = Theme::preset(Preset::KdeBreeze)
                     .with_patch(patch)
                     .resolve(&ThemeContext::light());
