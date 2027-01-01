@@ -683,7 +683,10 @@ let controls: Column<'_, Message> = column![
   `widgets::List`, `widgets::CheckRow`, `widgets::SideBar`, `widgets::Table`
   (in the row's first cell) and the open list of `widgets::DropDown` and
   `widgets::ComboBox` (on the field's choice, wherever the keys are), at the
-  right from right to left.
+  right from right to left. That choice's row in the open list is in
+  `combo_box.item`'s fill and `combo_box.item_label`'s colour asked with
+  `SELECTED`, at rest, current and pressed, but under `QComboBox`, whose
+  current row is the one asked with it.
 - `widgets::drop_down_rows_unmapped` — where the theme states
   `combo_box.list`, the rows of that list are `combo_box.item` and
   `combo_box.item_label` alone, no list view's (K862); this names what
