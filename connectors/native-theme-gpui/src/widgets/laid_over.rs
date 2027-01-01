@@ -141,9 +141,9 @@ pub(super) fn text(mut under: TextStyle, over: &TextStyle) -> TextStyle {
 }
 
 /// A mark of a row, `own` with the size and the stroke width of `check`, the
-/// check box's mark, where it states none (`menu.check`,
-/// `combo_box.item_check`). Never with its colour, which is made for the
-/// box's fill: a mark that states none has the row's text's.
+/// check box's mark, where it states none (`combo_box.item_check`). Never
+/// with its colour, which is made for the box's fill: a mark that states
+/// none has the row's text's.
 pub(super) fn mark(mut own: IconStyle, check: &IconStyle) -> IconStyle {
     if !own.stated.contains(IconStated::SIZE) && check.stated.contains(IconStated::SIZE) {
         own.size = check.size;

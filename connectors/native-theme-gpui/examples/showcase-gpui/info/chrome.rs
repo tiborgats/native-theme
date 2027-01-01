@@ -1094,13 +1094,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3449",
+                "native-theme-gpui/widgets/menu.rs:3473",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3456",
+                "native-theme-gpui/widgets/menu.rs:3480",
             ))
         } else {
             info
@@ -1117,9 +1117,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3453",
+                "native-theme-gpui/widgets/menu.rs:3477",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3457"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3481"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1162,13 +1162,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3208",
+                "native-theme-gpui/widgets/menu.rs:3232",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3292",
+                "native-theme-gpui/widgets/menu.rs:3316",
             ))
             .config(
                 "danger row",
@@ -1199,7 +1199,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow menu.submenu_arrow_shape, else marks.arrow, at menu.submenu_arrow(state), a checked item's mark menu.check_shape, else marks.check; a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow menu.submenu_arrow_shape, else marks.arrow, at menu.submenu_arrow(state), a checked item's mark menu.check_shape, else marks.check, a bare one at menu.check(state)'s size, stroke width and colour, else the check box's mark's size and stroke width in the text's colour; a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
     )
     .config(
         "font",
