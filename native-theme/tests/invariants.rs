@@ -63,6 +63,10 @@ const SIGNED: &[&str] = &[
 /// "Negative ones").
 const SIGNED_PADDING: &[&str] = &["combo_box.list."];
 
+/// The segments whose places, `from` and `to`, may be negative: outside the
+/// bar, before its start (`BusySegment`).
+const SIGNED_PLACES: &str = "progress_bar.busy_motion.segments[";
+
 /// One leaf of a theme's serialized form.
 #[derive(Debug)]
 enum Leaf {
@@ -390,7 +394,9 @@ fn leaf_violations(theme: &ResolvedTheme) -> Result<Vec<String>, WalkError> {
             Leaf::Number(n) => {
                 let signed = segments(&path).any(|s| SIGNED.iter().any(|w| s.contains(w)))
                     || (SIGNED_PADDING.iter().any(|p| path.starts_with(p))
-                        && segments(&path).any(|s| s == "padding" || s == "margin"));
+                        && segments(&path).any(|s| s == "padding" || s == "margin"))
+                    || (path.starts_with(SIGNED_PLACES)
+                        && matches!(segments(&path).last(), Some("from" | "to")));
                 let opacity = segments(&path).any(|s| s.contains("opacity") || s == "alpha");
                 if !n.is_finite() {
                     found.push(format!("{path}: {n} is not finite"));

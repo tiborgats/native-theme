@@ -161,6 +161,10 @@ pub struct SidebarWidget {
     /// leaves the keys to its toolkit's own sidebar, or, where the toolkit
     /// has none, binds no platform key, timer or pairing rule.
     pub interaction: Option<SidebarInteraction>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -207,6 +211,7 @@ impl SidebarWidget {
             icon_text_gap: None,
             icon_room: None,
             interaction: None,
+            selects_at_press: None,
             container,
             item,
             item_label,

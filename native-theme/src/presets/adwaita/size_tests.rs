@@ -5,6 +5,7 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery, MotionPreference, StyleQuery};
+use crate::style::{IconStated, PartStated};
 use crate::window::{CaptionButtonKind, WindowState};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -117,12 +118,13 @@ fn a_button_s_and_a_check_box_s_colours_change_in_200_ms() {
 
 /// The caret is int(line height x 0.04 + 1) wide, 1 on a line of 18 and 2 on one of 27, the text
 /// scale in the line (measured/gnome.md R12; GN-34, GN-74); a width of its own per font size would
-/// not follow the scale. It fades 300 ms of each 600, and typing leaves it alone.
+/// not follow the scale. At 1.4 the line of 24.85 is 25 in GTK, which the caret is 2 wide on: taken
+/// unrounded it was 1. It fades 300 ms of each 600, and typing leaves it alone.
 #[test]
 fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
     assert_eq!(caret_width(18.0), 1.0);
     assert_eq!(caret_width(27.0), 2.0);
-    for (scale, width) in [(1.0, 1.0), (1.5, 2.0)] {
+    for (scale, width) in [(1.0, 1.0), (1.4, 2.0), (1.5, 2.0)] {
         let theme = at(&ThemeContext::light().with_text_scale(scale));
         assert_eq!(theme.caret.width, Some(width), "{scale}");
     }
@@ -136,6 +138,11 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
         (Some(600), Some(600), Some(300))
     );
     assert_eq!(theme.input.caret_typing, Some(CaretTyping::Unaffected));
+    // A letter starts a text view's blink anew, an entry's not (GN-86.7).
+    assert_eq!(
+        theme.text_area.caret_typing,
+        Some(CaretTyping::RestartsAtPress)
+    );
 }
 
 /// An entry's ring is shown after a click too and has no time of its own (GN-32), a button's only
@@ -158,10 +165,15 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
 }
 
 /// A number field's step buttons stand in a row, 33 x 34, each with a line at its start, filled
-/// under the pointer and at 0.3 disabled, which answers no pointer (gnome.md E22; GN-39).
+/// under the pointer (gnome.md E22; GN-39). Disabled, which answers no pointer, the line is at 0.3
+/// in a field at half, 0.012 of the text light and 0.015 dark (the sheet's `spin__disabled`): at
+/// 0.3 alone it was twice as strong as the field round it.
 #[test]
 fn a_number_field_s_buttons_are_gn_39_s() {
-    for (theme, layer) in both_schemes().into_iter().zip([0x0000_0614, 0xffff_ff1a]) {
+    for (theme, [layer, faded]) in both_schemes()
+        .into_iter()
+        .zip([[0x0000_0614, 0x0000_0603], [0xffff_ff1a, 0xffff_ff04]])
+    {
         let input = &theme.input;
         assert_eq!(input.step_buttons, Some(StepButtons::Row));
         assert_eq!(input.step_column, Some([0.0, 33.0, 34.0]));
@@ -174,7 +186,7 @@ fn a_number_field_s_buttons_are_gn_39_s() {
             Paint::Solid(srgb8(layer))
         );
         let off = WidgetState::DISABLED;
-        assert_eq!(stated(off), line(strongly_disabled(srgb8(layer))));
+        assert_eq!(stated(off), line(srgb8(faded)));
         assert_eq!(
             input.step_button(off | WidgetState::HOVER),
             input.step_button(off)
@@ -185,7 +197,9 @@ fn a_number_field_s_buttons_are_gn_39_s() {
 
 /// The scroll bar over the content is 11 wide with a handle of 3 until the pointer is on it, then
 /// 24 and 8 with a groove painted 8 wide; a classic bar is 24 and 8 always (gnome.md 2.19, 2.20,
-/// E38; GN-45, GN-84.19). Disabled it stays narrow.
+/// E38; GN-45, GN-84.19), and the handle widens with the pointer on the groove beside it, its fill
+/// as at rest: asked with `HOVER` alone it stayed 3 wide in a groove of 24. Disabled it stays
+/// narrow.
 #[test]
 fn a_scroll_bar_widens_under_the_pointer() {
     let with = |overlay: bool| {
@@ -211,8 +225,16 @@ fn a_scroll_bar_widens_under_the_pointer() {
         [[Some(Some(11.0)), Some(Some(3.0))]; 2],
     );
     let (overlay, classic) = (with(true), with(false));
+    let bar = overlay.scrollbar.thumb(WidgetState::HOVER_WITHIN);
+    assert_eq!(bar.fill, overlay.scrollbar.thumb(WidgetState::NONE).fill);
+    assert_eq!(
+        overlay.scrollbar.track(WidgetState::HOVER_WITHIN).fill,
+        Paint::Solid(srgb8(0x0000_0614))
+    );
     for state in [
+        WidgetState::HOVER_WITHIN,
         WidgetState::HOVER,
+        WidgetState::HOVER | WidgetState::HOVER_WITHIN,
         WidgetState::PRESSED,
         WidgetState::HOVER | WidgetState::PRESSED,
     ] {
@@ -265,6 +287,28 @@ fn a_side_bar_s_width_follows_its_window_and_the_text() -> TestResult {
     Ok(())
 }
 
+/// A side bar's item is AdwSidebar's in everything: 42 high, its corners 9, 6 from the sides, 6
+/// from the top and 2 from the next, hovered fg 7 % (gnome.md E20; GN-50; the sheet's
+/// `adw_sidebar__rest`, a list of the class `.navigation-sidebar`).
+#[test]
+fn a_side_bar_s_item_is_adw_sidebar_s() {
+    for (theme, hover) in both_schemes().into_iter().zip([0x0000_060e, 0xffff_ff12]) {
+        let sidebar = &theme.sidebar;
+        let item = sidebar.item(WidgetState::NONE);
+        assert_eq!(item.min_size, [None, Some(42.0)]);
+        assert_eq!(item.corners, Corners::uniform(9.0));
+        assert_eq!(sidebar.item_gap, Some(2.0));
+        assert_eq!(
+            sidebar.container(WidgetState::NONE).padding,
+            Edges::new(6.0, 6.0, 4.0, 6.0)
+        );
+        assert_eq!(
+            sidebar.item(WidgetState::HOVER).fill,
+            Paint::Solid(srgb8(hover))
+        );
+    }
+}
+
 /// A tooltip is at most 50 digits of the font and its padding wide, 470 at 11 pt and 720 at 1.5
 /// (gnome.md E55); in another font, whose digits no source gives, it states no width.
 #[test]
@@ -315,6 +359,19 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     assert_eq!(dialog.exit_transition, Some(spring(133)));
     assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
     assert_eq!(dialog.button_icons, Some(false));
+    // Its responses are higher and rounder than a button, and its texts centred (E17, GN-56).
+    assert_eq!(dialog.button.min_size, [None, Some(44.0)]);
+    assert_eq!(dialog.button.corners, Corners::uniform(12.0));
+    assert_eq!(
+        dialog.button.stated,
+        PartStated::MIN_SIZE | PartStated::CORNERS
+    );
+    assert_eq!(
+        dialog.button_row_shares,
+        Some(DialogButtonShares::Equal { least: 1 })
+    );
+    assert_eq!(dialog.button_row_most, None);
+    assert_eq!(dialog.text_align, Some(DialogTextAlign::Center));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).dialog;
     assert_eq!(still.entrance_transition, Some(spring(0)));
     assert_eq!(still.exit_transition, Some(spring(0)));
@@ -365,8 +422,94 @@ fn a_drop_down_s_chosen_row_has_no_fill() {
     }
 }
 
+/// The chosen row's check is the check box's path in the text's colour at the row's end, and the
+/// list is at most 400 high (GN-83.6); a menu's check is that path too and states no colour
+/// (fits.md M1). Without the mark's place no row of the list would show which one is chosen.
+#[test]
+fn a_drop_down_s_chosen_row_and_a_menu_s_checked_item_have_a_check() {
+    for theme in both_schemes() {
+        let text = theme.combo_box.item_label(WidgetState::NONE).color;
+        let mark = theme.combo_box.item_check(WidgetState::SELECTED);
+        assert_eq!(mark.color, text);
+        let menu = theme.menu.check(WidgetState::CHECKED);
+        for icon in [&mark, &menu] {
+            assert_eq!((icon.size, icon.stroke_width), (20.0, Some(2.0)));
+        }
+        assert!(!menu.stated.contains(IconStated::COLOR));
+        // the mark's path at 12.9, labels at 34 (GN-47)
+        assert_eq!(theme.menu.check_column, Some([9.0, 22.0]));
+        assert_eq!(
+            theme.combo_box.item_check_place,
+            Some(RowCheckPlace::Trailing)
+        );
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!(list.max_size, [None, Some(400.0)]);
+    }
+}
+
+/// A calendar stands in a frame on the view's background, in a popover in neither; the chosen day
+/// is the accent in a box 37 x 24, today a line under a number in the text's colour, a day of
+/// another month at 30 % (gnome.md E31, E60; GN-61, GN-83.15). Before, the preset stated no day
+/// and a connector drew a list's selection.
+#[test]
+fn a_calendar_s_days_are_marked() {
+    for (theme, line, faint) in [
+        (light(), 0x0000_061f, 0x0000_063d),
+        (at(&ThemeContext::dark()), 0xffff_ff26, 0xffff_ff4d),
+    ] {
+        let calendar = &theme.calendar;
+        assert_eq!(
+            calendar.container.fill,
+            theme.list.container(WidgetState::NONE).fill
+        );
+        assert_eq!(calendar.container.stroke, Stroke::uniform(1.0, srgb8(line)));
+        assert_eq!(calendar.popup.stroke, Stroke::None);
+
+        let chosen = calendar.parts(WidgetState::SELECTED);
+        assert_eq!(chosen.day.fill, Paint::Solid(theme.colors.accent.fill));
+        // a least size: at a larger text a greatest one would cut the accent under the number
+        assert_eq!(chosen.day.min_size, [Some(37.0), Some(24.0)]);
+        assert_eq!(chosen.day.max_size, [None; 2]);
+        assert_eq!(chosen.day.corners, Corners::uniform(9.0));
+        assert_eq!(chosen.day_label.color, theme.colors.accent.foreground);
+
+        let today = calendar.parts(CalendarDay::Today);
+        assert!(!today.day.stated.contains(PartStated::FILL));
+        assert_eq!(
+            PartProp::Stroke(today.day.stroke),
+            bottom_line(2.0, srgb8(line))
+        );
+        assert_eq!(today.day.corners, Corners::NONE);
+        let plain = calendar.parts(WidgetState::NONE);
+        assert_eq!(today.day_label.color, plain.day_label.color);
+        assert!(!plain.day.stated.contains(PartStated::STROKE));
+        assert_eq!(
+            calendar.day_label(CalendarDay::OtherMonth).color,
+            srgb8(faint)
+        );
+    }
+}
+
+/// A spinner's stroke is an eighth of its diameter up to 64 (gnome.md E36; GN-57, GN-83.8), and a
+/// hidden scroll bar comes with a move of the pointer as with a scroll (GN-84.19).
+#[test]
+fn a_spinner_grows_to_64_and_a_motion_shows_the_scroll_bar() {
+    let theme = light();
+    assert_eq!(
+        [16.0, 32.0, 64.0].map(|diameter| theme.spinner.stroke_at(diameter)),
+        [2.0, 4.0, 8.0]
+    );
+    assert_eq!(theme.spinner.max_diameter, Some(64.0));
+    assert_eq!(
+        theme.scrollbar.reveal,
+        Some(ScrollbarReveal::ScrollOrPointer)
+    );
+}
+
 /// A selected toggle has its two shadows, a disabled one none; the toggles stand 3 apart round a
-/// line of 1 x 22 (gnome.md E6 to E8; GN-83.7).
+/// line of 1 x 22, which is not drawn beside a selected, a hovered or a pressed toggle
+/// (gnome.md E6 to E8; GN-83.7), nor beside a disabled selected one (the sheet's
+/// `toggle_group__disabled`): stated alike in every state it stood at a selected toggle's sides.
 #[test]
 fn a_disabled_toggle_has_no_shadow() {
     for theme in both_schemes() {
@@ -378,8 +521,19 @@ fn a_disabled_toggle_has_no_shadow() {
         );
         assert_eq!(segment(selected | WidgetState::DISABLED).shadows, None);
         assert_eq!(segment(WidgetState::NONE).shadows, None);
-        let line = theme.segmented_control.separator(WidgetState::NONE);
+        let separator = |state: WidgetState| theme.segmented_control.separator(state);
+        let line = separator(WidgetState::NONE);
         assert_eq!(line.min_size, [Some(1.0), Some(22.0)]);
+        assert_ne!(line.fill, Paint::None);
+        assert_eq!(separator(WidgetState::DISABLED), line);
+        for beside in [
+            selected,
+            selected | WidgetState::DISABLED,
+            WidgetState::HOVER,
+            WidgetState::HOVER | WidgetState::PRESSED,
+        ] {
+            assert_eq!(separator(beside).fill, Paint::None, "{beside:?}");
+        }
         assert_eq!(theme.segmented_control.segment_gap, Some(3.0));
     }
 }
@@ -418,6 +572,13 @@ fn a_window_s_frame_follows_its_state() {
             );
         }
         assert_eq!(active.frame(maximized).stroke, Stroke::None);
+        // The tiled window's one line lies round the frame; the inner line goes (GN-67).
+        let frame = active.frame(tiled);
+        assert_eq!(frame.stroke, Stroke::uniform(1.0, srgb8(0x0000_061f)));
+        assert_eq!(frame.stroke_inset, Some(-0.5));
+        for window in [active, inactive] {
+            assert_eq!(window.inactive_content_opacity, Some(0.5));
+        }
     }
 }
 
@@ -496,9 +657,20 @@ fn the_marks_are_the_fitted_ones() {
     );
 }
 
-/// GNOME's keys and presses are GTK's own widgets' (gnome.md E35), and a dialog and a calendar
-/// state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
-/// GN-83.16, GN-44). Unstated, a connector kept its own toolkit's.
+/// Text an input method is composing has no line, and the preset says so (gnome.md E70; GN-75):
+/// unstated, a connector kept its toolkit's own underline.
+#[test]
+fn text_being_composed_is_plain() {
+    for theme in both_schemes() {
+        let line = theme.typography.composition_underline;
+        assert_eq!(line.map(|line| line.kind), Some(DecorationKind::None));
+    }
+}
+
+/// GNOME's keys and presses are GTK's own widgets' (gnome.md E35; the entry's GN-23, GN-83.21),
+/// and a dialog and a calendar state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
+/// GN-83.16, GN-44), and a tool bar's buttons that take the focus by Tab and by a click
+/// (GN-83.18). Unstated, a connector kept its own toolkit's.
 #[test]
 fn the_widgets_answer_as_gtk_s() {
     let theme = light();
@@ -518,6 +690,7 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.input.interaction, Some(InputInteraction::GtkEntry));
     assert_eq!(theme.dialog.interaction, None);
     assert_eq!(theme.calendar.interaction, None);
+    assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::TabAndClick));
     assert_eq!(theme.menu.shortcut_gap, Some(12.0));
     assert_eq!(theme.dialog.title_close_gap, Some(6.0));
     assert_eq!(
@@ -527,13 +700,31 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.rich_text.block_spacing, Some(0.0));
 }
 
+/// Under a palette a message states no fill: no row says what libadwaita derives its banner's from,
+/// and the palette's surface, stated before, had no source.
+#[test]
+fn a_message_under_a_palette_states_no_fill() {
+    use crate::query::StatusQuery;
+    use crate::roles::StatusKind;
+    use crate::style::PartStated;
+    let query = StatusQuery::from(StatusKind::Error);
+    let own = light().message.container(query);
+    assert_eq!(own.fill, Paint::Solid(srgb8(0xd4d4_d7ff)));
+    let laid = Theme::preset(Preset::Adwaita)
+        .with_palette(Palette::nord())
+        .resolve(&ThemeContext::dark());
+    let container = laid.message.container(query);
+    assert!(!container.stated.contains(PartStated::FILL));
+}
+
 /// The group box, the message and the badge, which stated nothing: a round 1 px frame with its
 /// title inside at the start; a bar at least 46 high with neither line nor corners, alike for each
 /// kind; the accent, 13 high and fully round, its text 0.6 of the UI font's (gnome.md E67; the
 /// sheet's `frame__rest`; GN-60).
 #[test]
 fn the_group_box_the_message_and_the_badge_are_gnome_s() {
-    use crate::query::{StatusKind, StatusQuery};
+    use crate::query::StatusQuery;
+    use crate::roles::StatusKind;
     for theme in both_schemes() {
         let rest = WidgetState::NONE;
         let frame = theme.group_box.container(rest);
@@ -541,6 +732,7 @@ fn the_group_box_the_message_and_the_badge_are_gnome_s() {
         assert_eq!(frame.stroke, Stroke::uniform(1.0, theme.separator.color));
         assert_eq!(frame.corners, Corners::uniform(12.0));
         assert_eq!(theme.group_box.title_align, Some(TitleAlign::Start));
+        assert_eq!(theme.message.label_align, Some(TitleAlign::Center));
         for kind in [
             StatusKind::Error,
             StatusKind::Warning,

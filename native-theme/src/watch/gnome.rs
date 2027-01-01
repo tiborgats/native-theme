@@ -12,7 +12,9 @@ use super::ThemeChangeEvent;
 /// with them (xdg-desktop-portal-gnome 51.0 `src/settings.c:389-438`,
 /// `:444-455`; xdg-desktop-portal-gtk 1.15.3 `src/settings.c:266-297`,
 /// `:303-314`), and the portal passes each on (xdg-desktop-portal 1.22.1
-/// `src/settings.c:240-250`).
+/// `src/settings.c:240-250`). Whether they forward
+/// `org.gnome.desktop.peripherals.mouse` was not read or measured: where they
+/// do not, a change of its two keys shows at the next read.
 const WATCHED: &[(&str, &str)] = &[
     ("org.freedesktop.appearance", "color-scheme"),
     ("org.freedesktop.appearance", "accent-color"),
@@ -28,8 +30,16 @@ const WATCHED: &[(&str, &str)] = &[
     ("org.gnome.desktop.interface", "cursor-blink-time"),
     ("org.gnome.desktop.interface", "cursor-blink-timeout"),
     ("org.gnome.desktop.interface", "icon-theme"),
-    ("org.gnome.desktop.wm.preferences", "titlebar-font"),
+    ("org.gnome.desktop.interface", "accent-color"),
+    ("org.gnome.desktop.interface", "font-rendering"),
+    ("org.gnome.desktop.interface", "font-hinting"),
+    ("org.gnome.desktop.interface", "cursor-theme"),
+    ("org.gnome.desktop.interface", "cursor-size"),
+    ("org.gnome.desktop.wm.preferences", "button-layout"),
+    ("org.gnome.desktop.peripherals.mouse", "double-click"),
+    ("org.gnome.desktop.peripherals.mouse", "drag-threshold"),
     ("org.gnome.desktop.a11y.interface", "high-contrast"),
+    ("org.gnome.desktop.a11y.interface", "show-status-shapes"),
 ];
 
 /// Whether the watcher fires on the `SettingChanged` of `namespace` `key`.
@@ -67,6 +77,20 @@ fn is_watched(signal: &ashpd::zbus::Message) -> bool {
 pub(crate) fn watch_gnome(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
 ) -> crate::Result<super::ThemeSubscription> {
+    watch_portal(crate::reader_names::GNOME_WATCHER, |_| {}, callback)
+}
+
+/// Watch the portal as [`watch_gnome`] does, its errors under the name
+/// `reader`, and with it what `beside` starts: a source of its own that
+/// sends a message into the same debounce for each change it sees. What
+/// `beside` returns is kept until the watcher ends and is then dropped,
+/// which has to end that source. `beside` runs on the watcher thread, before
+/// this returns.
+pub(super) fn watch_portal<S>(
+    reader: &'static str,
+    beside: impl FnOnce(mpsc::Sender<()>) -> S + Send + 'static,
+    callback: impl Fn(ThemeChangeEvent) + Send + 'static,
+) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
 
     // The thread hands its bus connection back once it is subscribed, so
@@ -75,7 +99,7 @@ pub(crate) fn watch_gnome(
 
     let thread = std::thread::spawn(move || {
         let setup_failed = |step: &str, err: ashpd::zbus::Error| crate::Error::ReaderFailed {
-            reader: crate::reader_names::GNOME_WATCHER,
+            reader,
             message: format!("{step} failed: {err}"),
         };
 
@@ -102,7 +126,7 @@ pub(crate) fn watch_gnome(
             }
         };
 
-        // Subscribe to every SettingChanged: the watched settings span four
+        // Subscribe to every SettingChanged: the watched settings span five
         // namespaces, and `is_watched` picks them.
         let signals = match proxy.receive_signal("SettingChanged") {
             Ok(s) => s,
@@ -112,23 +136,23 @@ pub(crate) fn watch_gnome(
             }
         };
 
+        let (changed_tx, changed_rx) = mpsc::channel::<()>();
+        let beside = beside(changed_tx.clone());
+
         if ready_tx.send(Ok(conn.clone())).is_err() {
             return;
         }
 
-        let (changed_tx, changed_rx) = mpsc::channel::<()>();
         // Ends when the connection is closed from `ThemeSubscription::drop`:
         // the closed socket ends zbus's message stream, and the iterator
         // returns `None`.
         let signal_thread = std::thread::spawn(move || {
-            for signal in signals {
-                if is_watched(&signal) && changed_tx.send(()).is_err() {
-                    break;
-                }
-            }
+            pass_on(signals.map(|signal| is_watched(&signal)), &changed_tx);
         });
-        // Returns when the signal thread ends or the subscription is dropped.
+        // Returns when the signal thread and what `beside` started have both
+        // ended, or when the subscription is dropped.
         super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &callback);
+        drop(beside);
         drop(changed_rx);
         let _ = signal_thread.join();
     });
@@ -143,16 +167,20 @@ pub(crate) fn watch_gnome(
         Err(_) => {
             let _ = thread.join();
             return Err(crate::Error::ReaderFailed {
-                reader: crate::reader_names::GNOME_WATCHER,
-                message: "failed to start GNOME theme watcher thread".to_owned(),
+                reader,
+                message: "failed to start the theme watcher thread".to_owned(),
             });
         }
     };
 
     // Build the platform shutdown closure: closing the connection fails the
     // socket read the watcher thread is blocked in, so its signal iterator
-    // returns `None` and the thread exits before `Drop` joins it.
+    // returns `None` and the thread exits before `Drop` joins it. The
+    // shutdown is signalled before, so that the debounce finds it when the
+    // iterator's end wakes it ([`pass_on`]).
+    let shutdown = shutdown_tx.clone();
     let platform_shutdown = Box::new(move || {
+        let _ = shutdown.send(());
         let _ = conn.close();
     });
 
@@ -163,13 +191,71 @@ pub(crate) fn watch_gnome(
     ))
 }
 
+/// Send a message into `changed` for each signal that is `watched`, and one
+/// more when the signals end. The last wakes the debounce, which sees the
+/// shutdown then and not only at its next poll, 200ms later at most: the
+/// channel stays open while another source (`watch_portal`'s `beside`) holds
+/// a sender. Where the bus went away by itself it counts as a change, or as
+/// nothing where no other source is left.
+fn pass_on(watched: impl Iterator<Item = bool>, changed: &mpsc::Sender<()>) {
+    for is_watched in watched {
+        if is_watched && changed.send(()).is_err() {
+            return;
+        }
+    }
+    let _ = changed.send(());
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use ashpd::zbus::zvariant::Value;
+
+    /// The signals' end wakes the debounce though another source still holds a sender, as a monitor
+    /// does: with the shutdown signalled before, it returns at once, and fires nothing. Without the
+    /// last message it would wait out its poll of 200 ms, and with it the thread that drops the
+    /// subscription. The quickest of ten is taken, so that a loaded machine does not decide.
+    #[test]
+    fn the_end_of_the_signals_ends_the_debounce_beside_another_source() {
+        let quickest = (0..10)
+            .map(|_| {
+                let (changed_tx, changed_rx) = mpsc::channel::<()>();
+                let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
+                let (fired_tx, fired_rx) = mpsc::channel();
+                let other_source = changed_tx.clone();
+                let debounce = std::thread::spawn(move || {
+                    super::super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &|_| {
+                        let _ = fired_tx.send(());
+                    });
+                });
+                // The debounce waits for a message by now: 150 ms of its poll are left.
+                std::thread::sleep(Duration::from_millis(50));
+                let start = Instant::now();
+                shutdown_tx.send(()).unwrap();
+                super::pass_on([false].into_iter(), &changed_tx);
+                assert!(debounce.join().is_ok());
+                let elapsed = start.elapsed();
+                drop(other_source);
+                assert!(fired_rx.try_recv().is_err(), "the end fired");
+                elapsed
+            })
+            .min();
+        assert!(
+            quickest.is_some_and(|quickest| quickest < Duration::from_millis(50)),
+            "{quickest:?}"
+        );
+    }
+
+    /// One message for each watched signal, and one for their end.
+    #[test]
+    fn a_watched_signal_and_the_end_are_passed_on() {
+        let (changed_tx, changed_rx) = mpsc::channel();
+        super::pass_on([true, false, true].into_iter(), &changed_tx);
+        assert_eq!(changed_rx.try_iter().count(), 3);
+    }
 
     /// A `SettingChanged` signal for `namespace` `key`, as the portal sends it.
     fn setting_changed(namespace: &str, key: &str, value: Value<'_>) -> ashpd::zbus::Message {
