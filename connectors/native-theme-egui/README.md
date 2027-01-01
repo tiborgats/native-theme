@@ -1298,14 +1298,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `corner_radius`, with which egui draws none.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
-  row is filled and lettered as the list states (`combo_box.item(HOVER)`,
-  `combo_box.item_label(SELECTED)`), but with the pointer elsewhere it is
-  outlined in the resting `bg_stroke`, not the list's line: egui takes a
-  selected `Button`'s fill and text from `visuals.selection` and its outline
-  from its state (`Style::interact_selectable`), where KDE outlines the list's
-  one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
-  `combo_box::row` draws that row with its line, and keeps the row the pointer
-  was on last.
+  row is filled and lettered as the list states (`combo_box.item(SELECTED)`, or
+  `combo_box.item(HOVER)` where no rule states that fill, and
+  `combo_box.item_label(SELECTED)`), under the pointer too, but with the pointer
+  elsewhere it is outlined in the resting `bg_stroke`, not the list's line:
+  egui takes a selected `Button`'s fill and text from `visuals.selection` and
+  its outline from its state (`Style::interact_selectable`), where KDE outlines
+  the list's one current row (`combo_box.item(HOVER)`).
+  `native-theme-egui-widgets`' `combo_box::row` draws that row with its line,
+  and keeps the row the pointer was on last.
 - **Theme parts no egui widget draws:** `list.drop_indicator` (no list of
   egui's or of `native-theme-egui-widgets` takes a drag and drop of its rows),
   `toolbar.handle` (no toolbar moves) and `toolbar.extension_button` with

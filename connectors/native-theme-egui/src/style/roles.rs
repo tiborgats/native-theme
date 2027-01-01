@@ -1546,8 +1546,9 @@ fn stated_height(list: &ComboBoxListCell) -> bool {
 /// `button_padding` and, where its top or bottom is stated, the row's height ([`list_row`])
 /// into `interact_size.y`, which egui's `Button` floors a row at
 /// (egui-0.38.0/src/theme/default_style.rs, `StyleProvider<ButtonStyle>`); the current row's
-/// fill, line and corners into `hovered`, pressed into `active`, and the fill into
-/// `selection.bg_fill`, which a chosen row takes at rest; each where stated. The resting entry
+/// fill, line and corners into `hovered`, pressed into `active`, and the chosen row's fill, else
+/// the current one's, into `selection.bg_fill`, which egui's chosen row takes in every state;
+/// each where stated. The resting entry
 /// keeps its line: a check box or a button put in the list would be lined with the current
 /// row's. `combo_box::row` in the widgets crate draws the rest of a row's look.
 fn combo_box_list(
@@ -1590,7 +1591,7 @@ fn combo_box_list(
     for (entry, look) in [(&mut w.hovered, &c.hovered), (&mut w.active, &c.pressed)] {
         row_look(entry, look, notes);
     }
-    if let Some((fill, _)) = c.hovered.fill {
+    if let Some((fill, _)) = c.selection.or(c.hovered.fill) {
         s.visuals.selection.bg_fill = to_color32(fill);
     }
     // egui letters a chosen row in the selection's stroke (`Style::interact_selectable`)

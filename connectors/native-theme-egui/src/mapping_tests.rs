@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 544, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 545, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1196,
+        1197,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -538,7 +538,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 53, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
-        [3, 86, 63, 80],
+        [3, 87, 63, 80],
         [5, 36, 33, 68],
         [0, 98, 39, 50],
     ];
@@ -1600,8 +1600,8 @@ const HOMES: &[&str] = &[
 /// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
 /// and a segment's box is drawn by; and the six of a slider's handle's outline by state, scoped;
 /// and the six fills of a hovered, pressed and focused text field and text area, derived; and the
-/// four widths of a scroll bar and its handle under the pointer, derived.
-/// Each row has no `leaf` and notes why.
+/// four widths of a scroll bar and its handle under the pointer, derived; and the fill of a
+/// drop-down's chosen row, scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
@@ -1842,6 +1842,7 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(NONE).padding.left",
     "combo_box.item(NONE).padding.right",
     "combo_box.item(NONE).padding.top",
+    "combo_box.item(SELECTED).fill",
     "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",

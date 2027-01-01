@@ -987,7 +987,8 @@ const POPOVER_PANEL_HOMES: [&str; 8] = [
 /// The open list of a drop-down (the 0.8.3 spec's E3): `combo_box.list(NONE)` alone, and its
 /// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
 /// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
-/// property where a rule states it for the state (kde-more.md K132); the padding
+/// property where a rule states it for the state (kde-more.md K132); the chosen row's fill,
+/// `combo_box.item(SELECTED)`'s alike, and its text, `combo_box.item_label(SELECTED)`'s; the padding
 /// `combo_box.row_padding`, else the margin and padding `combo_box.item(NONE)` states, else
 /// `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
 fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
@@ -1073,7 +1074,12 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
         frame,
         hovered,
         pressed,
-        selection_text: state_text_color(&cb.item_label(S::SELECTED)),
+        selection: state_fill_at(
+            &cb.item(S::SELECTED),
+            "combo_box.item(SELECTED).fill",
+            notes,
+        ),
+        selection_text: text_color(&cb.item_label(S::SELECTED)),
         padding,
         max_rows: cb.max_rows,
     }

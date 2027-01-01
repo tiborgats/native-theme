@@ -700,9 +700,11 @@ fn selected_tab_in(
 /// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
 /// look at rest is its look there — the selected tab's outline and fill (`cell_source`, the table
 /// of homes' `tab.border` rows), the check mark of a checked box and the dot of a checked radio, the
-/// outline of either (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
+/// outline of either (`marked_box`, `line_of`), the text of an open list's chosen row
+/// (`combo_box_list`), and the scroll bar thumb of a view without the focus, where a theme
 /// with no rule for that state draws its plain thumb (`base_source`).
 const READ_WHOLE: &[&str] = &[
+    "combo_box.item_label(SELECTED).color",
     "tab.tab(SELECTED).corners",
     "tab.tab(SELECTED).fill",
     "tab.tab(SELECTED).stroke.color",
@@ -2765,7 +2767,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // where the list states them; its rows' padding, `combo_box.row_padding` else
         // `list.row(NONE)`'s, each side, by §5's pair rule, and their height where a vertical
         // padding is stated; the current row's look, `combo_box.item(HOVER)`, pressed
-        // `(HOVER|PRESSED)`, its fill also the chosen row's ----
+        // `(HOVER|PRESSED)`, its fill also the chosen row's where `combo_box.item(SELECTED)`
+        // states none ----
         (Some("combo_box.list"), "normal", None, "visuals.window_fill") => {
             colour_at(c, "combo_box.list(NONE).fill")?.map(c32)
         }
@@ -2844,6 +2847,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             let query = if p.starts_with("visuals.widgets.active.") {
                 "HOVER|PRESSED"
+            } else if p == "visuals.selection.bg_fill"
+                && colour_at(c, "combo_box.item(SELECTED).fill")?.is_some()
+            {
+                "SELECTED"
             } else {
                 "HOVER"
             };

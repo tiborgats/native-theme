@@ -4688,11 +4688,11 @@ sinks   = [
 
 ["combo_box.item(HOVER).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's fill in the open list, and a chosen row's at rest, which egui's selected Button takes from selection.bg_fill (egui-0.38.0 theme/default_style.rs, StyleProvider<ButtonStyle>; the 0.8.3 spec's E3)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's fill in the open list (the 0.8.3 spec's E3), and a chosen row's where combo_box.item(SELECTED) states none"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box.list" },
   { path = "visuals.widgets.hovered.bg_fill", scope = "combo_box.list" },
-  { path = "visuals.selection.bg_fill", scope = "combo_box.list" },
+  { path = "visuals.selection.bg_fill", scope = "combo_box.list", when = "no rule states the fill for SELECTED" },
   { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
   { path = "visuals.widgets.active.bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
 ]
@@ -4800,6 +4800,11 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
 ]
 
+["combo_box.item(SELECTED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; a chosen row's fill in the open list, which egui's selected Button takes from selection.bg_fill in every state (egui-0.38.0 theme/default_style.rs, StyleProvider<ButtonStyle>), so combo_box.item(HOVER|SELECTED) is drawn by native-theme-egui-widgets' combo_box::row alone; combo_box.item(HOVER)'s where no rule states it for SELECTED"
+sinks   = [{ path = "visuals.selection.bg_fill", scope = "combo_box.list" }]
+
 ["combo_box.item_check(NONE).color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; the chosen row's, at the row's state; unstated, the row's text's colour"
@@ -4850,7 +4855,7 @@ upstream = "native-theme-egui-widgets: combo_box::row; egui's Spacing::icon_spac
 
 ["combo_box.item_label(SELECTED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), the rows' resting colour where no rule states one for SELECTED, which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
 sinks   = [{ path = "visuals.selection.stroke.color", scope = "combo_box.list" }]
 
 ["combo_box.list(NONE).corners"]

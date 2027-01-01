@@ -8033,6 +8033,60 @@ fn a_chosen_row_of_an_open_list_is_lettered_as_the_list_states() -> TestResult {
     Ok(())
 }
 
+/// The chosen row of an open list in egui's own `ComboBox` is filled in
+/// `combo_box.item(SELECTED)`'s fill where a rule states one apart from the hovered row's, as
+/// windows-11 does under this patch (its own two are one colour), and in the hovered row's where
+/// none does (adwaita); its text is the row's own, not the base's text on a selection. Without the
+/// code it is the hovered row's fill in both, and adwaita's text the base's.
+#[test]
+fn a_chosen_row_of_an_open_list_is_filled_as_the_list_states() -> TestResult {
+    use native_theme::WidgetState as S;
+    let own = "[[widgets.combo_box.rules]]\n\
+               states = [\"selected\"]\n\
+               item.fill = \"#336699\"\n\
+               item_label.color = \"#fedcba\"\n";
+    for (preset, patch) in [
+        (Preset::Windows11, ""),
+        (Preset::Windows11, own),
+        (Preset::Adwaita, ""),
+        (Preset::KdeBreeze, ""),
+    ] {
+        let theme = patched(preset, patch)?;
+        let atlas = theme_atlas(&theme)?;
+        let [light, _, dark, _] = schemes(&theme);
+        for (scheme, r) in [(egui::Theme::Light, light), (egui::Theme::Dark, dark)] {
+            let at = format!("{preset:?} {scheme:?} {patch:?}");
+            let fill = |state| {
+                crate::state_fill_of(&r.combo_box.item(state), "combo_box.item.fill")
+                    .ok()
+                    .flatten()
+            };
+            let hovered = fill(S::HOVER).ok_or(format!("{at}: no hovered row's fill"))?;
+            let want = match fill(S::SELECTED) {
+                Some(selected) => selected,
+                None => {
+                    assert_eq!(preset, Preset::Adwaita, "{at}");
+                    hovered
+                }
+            };
+            let text = crate::text_color_of(&r.combo_box.item_label(S::SELECTED))
+                .ok_or(format!("{at}: no chosen row's text"))?;
+            if patch == own {
+                assert_eq!(want, egui::Color32::from_rgb(0x33, 0x66, 0x99), "{at}");
+                assert_eq!(text, egui::Color32::from_rgb(0xfe, 0xdc, 0xba), "{at}");
+                assert_ne!(want, hovered, "{at}");
+            }
+            let cell = atlas
+                .scheme(scheme)
+                .cell(Role::ComboBoxList, RoleVariant::Normal);
+            assert_eq!(cell.visuals.selection.bg_fill, want, "{at}");
+            assert_eq!(cell.visuals.selection.stroke.color, text, "{at}");
+            assert_eq!(cell.visuals.widgets.hovered.weak_bg_fill, hovered, "{at}");
+        }
+    }
+    Ok(())
+}
+
 /// The trial the fill-extent `[toolkit]` entry names (limits, design run 13; review S, should
 /// 6): a plugin's output hook after the install plugin's splits each rectangle drawn with
 /// `StrokeKind::Inside`, a fill and a line, into a fill out to the line's centre and the line
