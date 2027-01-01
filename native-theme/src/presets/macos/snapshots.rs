@@ -107,8 +107,8 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
 
     let cases = macos_cases();
     // The cases of `reader_parity_macos`, from 0.7.2's sample data to the two pinned presets, and
-    // macOS 27's.
-    assert_eq!(cases.len(), 21, "macOS' reader cases");
+    // macOS 27's and the user defaults'.
+    assert_eq!(cases.len(), 22, "macOS' reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
     for (case, settings, pinned) in &cases {

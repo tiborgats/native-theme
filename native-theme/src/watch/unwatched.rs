@@ -34,9 +34,13 @@
 /// the accent on title bars, a submenu's delay and the application's language;
 /// and whether scroll bars hide, for which Windows has an event, but one not
 /// verified to come.
+/// On macOS, with the feature `macos`, it holds full keyboard access, font
+/// smoothing and whether the shapes of toolbar buttons are shown.
 /// Everywhere else it holds nothing, and two of them are always equal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnwatchedSettings {
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    macos: crate::macos::UnwatchedMacosSettings,
     #[cfg(all(target_os = "windows", feature = "windows"))]
     windows: crate::windows::UnwatchedWindowsSettings,
 }
@@ -46,6 +50,8 @@ impl UnwatchedSettings {
     #[must_use]
     pub fn read() -> Self {
         Self {
+            #[cfg(all(target_os = "macos", feature = "macos"))]
+            macos: crate::macos::read_unwatched_settings(),
             #[cfg(all(target_os = "windows", feature = "windows"))]
             windows: crate::windows::read_unwatched_settings(),
         }
