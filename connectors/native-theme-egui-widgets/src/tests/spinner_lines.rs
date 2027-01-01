@@ -180,7 +180,17 @@ fn a_still_arc_is_where_it_is_longest() -> TestResult {
 fn ring_in(size: Option<f32>, more: &str) -> Result<(f32, [f32; 2]), Box<dyn std::error::Error>> {
     const RING: &str = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#ff0000\"\n\
         ring_color = \"#ff0000\"\ndiameter = 16.0\nstroke_width = 2.0\nmin_diameter = 10.0\n";
-    let ctx = installed(&patched_theme(Preset::Adwaita, &format!("{RING}{more}")));
+    // what `more` does not state no one does
+    let [most, scales] = ["max_diameter", "stroke_scales"].map(|field| more.contains(field));
+    let theme = patched_theme(Preset::Adwaita, &format!("{RING}{more}")).with_transform(move |r| {
+        if !most {
+            r.spinner.max_diameter = None;
+        }
+        if !scales {
+            r.spinner.stroke_scales = None;
+        }
+    });
+    let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| match size {
         Some(size) => ui.add(Spinner::new().size(size)),
         None => ui.add(Spinner::new()),

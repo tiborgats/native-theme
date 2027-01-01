@@ -1,15 +1,20 @@
 //! The mark of the chosen row of a drop-down's open list, and the list's stated greatest height.
 
-use super::combo_first_row::rows_of;
+use super::combo_first_row::rows_in;
 use super::*;
 
-use native_theme_egui::native_theme::{MarkShape, MotionPreference, WidgetState};
+use native_theme_egui::native_theme::{Direction, MarkShape, MotionPreference, WidgetState};
 
 const RED: &str = "[[widgets.combo_box.rules]]\nitem_check = { size = 8.0, color = \"#ff0000\" }\n";
 
-/// `preset` with `patch` and a check mark as wide and high as its square.
+/// `preset` with `patch` and a check mark as wide and high as its square, in no place but the
+/// patch's.
 fn theme(preset: Preset, patch: &str) -> NtTheme {
-    patched_theme(preset, patch).with_transform(|r| {
+    let placed = patch.contains("item_check_place");
+    patched_theme(preset, patch).with_transform(move |r| {
+        if !placed {
+            r.combo_box.item_check_place = None;
+        }
         r.marks.check = Some(MarkShape::Boxes {
             boxes: [[0.0, 0.0, 1.0, 1.0]].into(),
             corner_radius: 0.0,
@@ -23,7 +28,12 @@ fn theme(preset: Preset, patch: &str) -> NtTheme {
 type Shown = ([f32; 3], Vec<([f32; 3], egui::Color32)>);
 
 fn shown(theme: &NtTheme) -> Result<Shown, String> {
-    let (out, rows) = rows_of(theme, idle())?;
+    shown_in(theme, Direction::Ltr)
+}
+
+/// [`shown`] in the reading direction `direction`.
+fn shown_in(theme: &NtTheme, direction: Direction) -> Result<Shown, String> {
+    let (out, rows) = rows_in(theme, direction, idle())?;
     let mut lefts = [f32::NAN; 3];
     for shape in flat(&out.shapes) {
         if let egui::Shape::Text(text) = shape {
@@ -73,6 +83,30 @@ fn the_chosen_rows_mark_stands_before_every_rows_text() -> TestResult {
         assert!(off.abs() < 0.51, "{preset:?}: {off}");
         assert_eq!(color, egui::Color32::RED, "{preset:?}");
     }
+    Ok(())
+}
+
+/// Where the theme states neither the list nor its row (iOS 13), a row is laid as egui lays it,
+/// from the left from right to left too, and the mark stands in the room the row leaves it, not
+/// at the other edge.
+#[test]
+fn a_mark_stands_in_its_room_in_a_row_egui_lays() -> TestResult {
+    let place = format!(
+        "[widgets.combo_box]\nitem_check_place = {{ leading = {{ inset = 5.0, room = 20.0 }} }}\n{RED}"
+    );
+    let theme = theme(Preset::Ios13, &place);
+    let r = light(&theme);
+    let stated = [
+        r.combo_box.list(WidgetState::NONE).stated,
+        r.combo_box.item(WidgetState::HOVER).stated,
+    ];
+    assert!(stated.iter().all(|s| s.is_empty()), "the case: {stated:?}");
+    let want = shown(&theme)?;
+    let [([left, _, _], _)] = want.1[..] else {
+        return Err(format!("one mark, not {:?}", want.1).into());
+    };
+    assert!((left - 5.0).abs() < 0.51, "{left}");
+    assert_eq!(shown_in(&theme, Direction::Rtl)?, want);
     Ok(())
 }
 

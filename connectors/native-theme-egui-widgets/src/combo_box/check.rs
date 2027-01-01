@@ -2,7 +2,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStyle, MarkShape, ResolvedTheme as NtResolvedTheme, RowCheckPlace, WidgetState,
+    IconStyle, MarkShape, ResolvedTheme as NtResolvedTheme, RowCheckPlace, WidgetState,
 };
 
 use crate::{fade, menu, reads, scope};
@@ -54,11 +54,12 @@ impl<'t> Check<'t> {
 
     /// Draws the mark of the chosen row `row` at `state`, centred in its height, in its stated
     /// colour, else in the row's text's: `label` where the disabled text is shown in a colour
-    /// that takes no fade, `text` otherwise.
+    /// that takes no fade, `text` otherwise. `rtl`: the row's content is laid from its right edge,
+    /// which it is not in a row egui lays by itself.
     pub(super) fn paint(
         &self,
         ui: &mut egui::Ui,
-        row: egui::Rect,
+        (row, rtl): (egui::Rect, bool),
         state: WidgetState,
         (label, text): (Option<fade::Shown>, egui::Color32),
     ) {
@@ -69,9 +70,10 @@ impl<'t> Check<'t> {
             RowCheckPlace::Leading { inset, .. } => inset,
             _ => row.width() - ui.spacing().button_padding.x - side,
         };
-        let left = match self.r.context.direction {
-            Direction::Rtl => row.right() - from_left - side,
-            _ => row.left() + from_left,
+        let left = if rtl {
+            row.right() - from_left - side
+        } else {
+            row.left() + from_left
         };
         let top = row.center().y - 0.5 * side;
         let rect = egui::Rect::from_min_size(egui::pos2(left, top), egui::Vec2::splat(side));

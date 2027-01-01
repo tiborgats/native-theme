@@ -852,7 +852,7 @@ fn laid_row<'a>(
                 let look = ui.style().interact_selectable(response, current);
                 look.text_color()
             });
-            check.paint(ui, response.rect, state, (label, text));
+            check.paint(ui, (response.rect, false), state, (label, text));
         }
     };
     if r.is_none() && !keyed {
@@ -979,7 +979,7 @@ fn laid_row<'a>(
             None => whole(reveal(response)),
         };
         if let Some(check) = check.as_ref().filter(|_| selected) {
-            check.paint(ui, shared, state, (label, text));
+            check.paint(ui, (shared, rtl), state, (label, text));
         }
         (response, shared)
     })
