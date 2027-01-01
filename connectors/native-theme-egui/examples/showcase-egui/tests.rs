@@ -2253,7 +2253,7 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 }
 
 /// The side-panel toggle while the panel is open, under a theme that states no checked flat
-/// fill or label (macos-monterey light states neither), is egui's own selected button
+/// fill or label ([`unchecked`]), is egui's own selected button
 /// (`Button::selected`, 0.8.0 spec §10, rule 0a): its frame is filled as the suggested-action
 /// button beside the Basic page's toggle, egui's selected one too, not in the flat button's pressed
 /// fill, and its Widget Info names egui's own under *Not themeable*.
@@ -2261,19 +2261,15 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() -> Result<(), String>
 {
     use crate::pages::basic::{ToggleOn, toggle_on_at};
-    use native_theme::{ButtonQuery, WidgetState};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     harness.run_steps(SETTLE);
     assert!(
         harness.state().side_panel_visible,
         "the side panel opens shown"
     );
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     let flat = |state| ButtonQuery::flat().with_state(state);
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)),
@@ -2281,7 +2277,7 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
             fill: None,
             text: None
         },
-        "macos-monterey light states a checked flat colour, so this proves nothing"
+        "the theme states a checked flat colour, so this proves nothing"
     );
     let (selected, _) = button_paint(
         &harness,
@@ -2455,8 +2451,8 @@ fn toggle_on_takes_no_other_pen() -> Result<(), String> {
 /// The side-panel toggle while the panel is open letters its label in
 /// `button.label(CHECKED; variant=Flat).color` where a rule states it, and in egui's own selected
 /// button's text colour, the suggested-action button's, where none does, never the flat button's
-/// pressed label (0.8.0 spec §10, rule 0a): on macos-monterey light, which states no checked flat
-/// colour, unpatched and with that label patched to the theme's `colors.window.border`. A
+/// pressed label (0.8.0 spec §10, rule 0a): on a theme that states no checked flat colour
+/// ([`unchecked`]), and with that label patched to the theme's `colors.window.border`. A
 /// freedesktop icon theme no host has ([`ABSENT_ICON_THEME`]) has the toggle show its label.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
@@ -2479,9 +2475,7 @@ fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> 
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn open_toggle_letters_its_label() -> Result<(), String> {
     use crate::pages::basic::toggle_on_at;
-    use native_theme::{
-        ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonQuery, ButtonRule, ButtonVariant, TextPatch, WidgetState};
     const LABEL: &str = "Toggle Side Panel";
     const ID: &str = "chrome.status_bar.toggle";
     let flat = |state| ButtonQuery::flat().with_state(state);
@@ -2494,18 +2488,14 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
             "the side panel opens shown"
         );
     };
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
+        Some(unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()))
+    })?;
     labelled(&mut harness);
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .ok_or("no 0.8.0 theme is installed")?
-        .clone();
     assert_eq!(
         toggle_on_at(Some(&r), flat(WidgetState::CHECKED)).text,
         None,
-        "macos-monterey light states a checked flat label, so this proves nothing"
+        "the theme states a checked flat label, so this proves nothing"
     );
     let (_, selected) = button_paint(
         &harness,
@@ -2525,9 +2515,9 @@ fn open_toggle_letters_its_label() -> Result<(), String> {
         Some(selected),
         "unstated, the open toggle's label is not egui's selected button's"
     );
-    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-monterey", |r| {
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, UNCHECKED, |r| {
         Some(
-            ThemePatch::new().button(
+            unchecked(r, ButtonVariant::Flat, ButtonQuery::flat()).button(
                 ButtonRule::new()
                     .variant(ButtonVariant::Flat)
                     .states(WidgetState::CHECKED)
@@ -4555,46 +4545,68 @@ fn toggle_on(r: Option<&native_theme::ResolvedTheme>) -> crate::pages::basic::To
     crate::pages::basic::toggle_on_at(r, ButtonQuery::new(WidgetState::CHECKED))
 }
 
-/// The first bundled preset whose 0.8.0 theme, light, states neither checked colour of the
-/// toggle (`pages::basic::toggle_on_at`), with that theme.
-fn unchecked_preset() -> Result<(&'static str, native_theme::ResolvedTheme), String> {
-    use crate::pages::basic::ToggleOn;
-    use native_theme::{Preset, Theme, ThemeContext};
-    let none = ToggleOn {
-        fill: None,
-        text: None,
-    };
-    Preset::ALL
-        .iter()
-        .find_map(|preset| {
-            let r = Theme::preset(*preset).resolve(&ThemeContext::light());
-            (toggle_on(Some(&r)) == none).then_some((preset.as_str(), r))
-        })
-        .ok_or_else(|| "every preset offered here states a checked fill or label colour".to_owned())
+/// A patch under which `r` states no fill and no label colour for a button of `variant`, which
+/// `query` asks, while on; every bundled preset states both. The resting ones are stated again
+/// for every state, which takes the place of a rule for `CHECKED`
+/// (`PartStyle::from_state`), and then `r`'s own of the pointer over it, pressed and disabled.
+fn unchecked(
+    r: &native_theme::ResolvedTheme,
+    variant: native_theme::ButtonVariant,
+    query: native_theme::ButtonQuery,
+) -> native_theme::ThemePatch {
+    use native_theme::{ButtonRule, PartPatch, TextPatch, ThemePatch, WidgetState};
+    [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ]
+    .into_iter()
+    .fold(ThemePatch::new(), |patch, state| {
+        let query = query.with_state(state);
+        patch.button(
+            ButtonRule::new()
+                .variant(variant)
+                .states(state)
+                .body(PartPatch::new().fill(r.button.body(query).fill.clone()))
+                .label(TextPatch::new().color(r.button.label(query).color)),
+        )
+    })
 }
 
-/// Under a preset whose 0.8.0 theme states no checked colours (`button.body(CHECKED).fill`,
-/// `button.label(CHECKED).color`), the Basic page's "On" toggle is egui's own selected button
-/// (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
+/// [`unchecked`] for the Basic page's toggle, a push button.
+fn unchecked_push(r: &native_theme::ResolvedTheme) -> native_theme::ThemePatch {
+    use native_theme::{ButtonQuery, ButtonVariant, WidgetState};
+    unchecked(
+        r,
+        ButtonVariant::Standard,
+        ButtonQuery::new(WidgetState::NONE),
+    )
+}
+
+/// The preset the toggles' tests lay [`unchecked`] over: a primary button of one plain fill,
+/// another than every fill of the standard and of the flat button.
+const UNCHECKED: &str = "material-3";
+
+/// Under a theme that states no checked colours (`button.body(CHECKED).fill`,
+/// `button.label(CHECKED).color`; [`unchecked`]), the Basic page's "On" toggle is
+/// egui's own selected button (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
 /// colour of the suggested-action button beside it, egui's selected one too, not in another
 /// state's colours, and its Widget Info names egui's own under *Not themeable* (M9-111).
 #[test]
 fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
     use native_theme::WidgetState;
-    let (key, r) = unchecked_preset()?;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, key);
-    let installed = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Light)
-        .map(|r| toggle_on(Some(r)));
+    let key = UNCHECKED;
+    let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, |r| {
+        Some(unchecked_push(r))
+    })?;
     assert_eq!(
-        installed,
-        Some(ToggleOn {
+        toggle_on(Some(&r)),
+        ToggleOn {
             fill: None,
             text: None
-        }),
+        },
         "{key}: the installed theme's toggle"
     );
     let on = button_paint(
@@ -4658,8 +4670,8 @@ fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), Str
 /// `toggle_on_at` asks each home with the checked flag alone and takes no other state's colours:
 /// without a 0.8.0 theme, and under a theme stating no checked colour, nothing (egui's own
 /// selected button); under a patched `button.body(CHECKED).fill` and `button.label(CHECKED)
-/// .color`, magenta, on a preset stating no checked colour, the Basic page's "On" toggle is
-/// painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
+/// .color`, magenta, on a theme stating no checked colour ([`unchecked`]), the Basic page's "On"
+/// toggle is painted in them and its Widget Info names no fallback; with the fill alone patched, the fill is the
 /// patched one and the label egui's selected button's, the suggested-action button's beside it.
 #[test]
 fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
@@ -4680,7 +4692,7 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 /// [`the_toggle_takes_the_checked_colours_alone`]'s body.
 fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, WidgetState};
     assert_eq!(
         toggle_on(None),
         ToggleOn {
@@ -4690,9 +4702,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     );
     let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let want = egui::Color32::from_rgb(255, 0, 255);
-    let both = |_: &native_theme::ResolvedTheme| {
+    let both = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta)))
@@ -4700,7 +4712,7 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
             ),
         )
     };
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, key, both)?;
     assert_eq!(
         toggle_on(Some(&r)),
@@ -4725,9 +4737,9 @@ fn toggle_takes_the_checked_colours_alone() -> Result<(), String> {
         "a stated checked colour is named as unstated: {notes:?}"
     );
 
-    let fill_only = |_: &native_theme::ResolvedTheme| {
+    let fill_only = |r: &native_theme::ResolvedTheme| {
         Some(
-            ThemePatch::new().button(
+            unchecked_push(r).button(
                 ButtonRule::new()
                     .states(WidgetState::CHECKED)
                     .body(PartPatch::new().fill(Paint::Solid(magenta))),
@@ -27848,7 +27860,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
     use crate::pages::basic::{ToggleOn, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, TextPatch, Theme, ThemeContext,
-        ThemePatch, WidgetState as S,
+        WidgetState as S,
     };
     use native_theme_egui::to_color32;
     let [on, hover, press] = [
@@ -27862,15 +27874,17 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
             .body(PartPatch::new().fill(Paint::Solid(colour)))
             .label(TextPatch::new().color(colour))
     };
-    let patch = ThemePatch::new()
-        .button(rule(S::CHECKED, on))
-        .button(rule(S::CHECKED | S::HOVER, hover))
-        .button(rule(S::CHECKED | S::PRESSED, press));
-    let (key, _) = unchecked_preset()?;
+    let key = UNCHECKED;
     let preset = Preset::ALL
         .iter()
         .find(|p| p.as_str() == key)
         .ok_or("the preset is not bundled")?;
+    let unstated = unchecked_push(&Theme::preset(*preset).resolve(&ThemeContext::light()));
+    let patch = unstated
+        .clone()
+        .button(rule(S::CHECKED, on))
+        .button(rule(S::CHECKED | S::HOVER, hover))
+        .button(rule(S::CHECKED | S::PRESSED, press));
     let r = Theme::preset(*preset)
         .with_patch(patch.clone())
         .resolve(&ThemeContext::light());
@@ -27912,7 +27926,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
         let held = held_at(key, Some(&patch), point, down)?;
         assert_eq!(painted(&held, rect)?, pair(want), "{what}");
     }
-    let pressed_only = ThemePatch::new().button(rule(S::PRESSED, press));
+    let pressed_only = unstated.button(rule(S::PRESSED, press));
     for (point, down, what) in [
         (away, false, "at rest"),
         (rect.center(), false, "hovered"),
