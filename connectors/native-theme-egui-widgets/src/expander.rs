@@ -1,5 +1,6 @@
 //! [`Expander`]: a disclosure header and the body it reveals, laid out as `expander.*` states.
 
+use native_theme_egui::convert::{to_margin, u8_from_f32_saturating};
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{
@@ -77,8 +78,8 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// **Tier P.** egui's `CollapsingHeader` shares one `Spacing::indent` for
 /// arrow offset, title offset, and body indent, always places the arrow before
 /// the title, and frames only the header. When the theme states any of
-/// `expander.arrow_side`, `expander.arrow_gap`, `expander.content_indent`, or
-/// `expander.frame_enabled`, this widget lays out the expander directly:
+/// `expander.arrow_side`, `expander.arrow_gap`, `expander.content_indent`,
+/// `expander.content` or `expander.frame_enabled`, this widget lays out the expander directly:
 ///
 /// * **Header:** spans the available `Ui` width, padded by `expander.header(NONE)`'s
 ///   padding (the scope's `button_padding` on a side left unstated), filled with
@@ -106,7 +107,10 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 /// * **Spacing and indent:** `expander.arrow_gap` between the arrow and the
 ///   title (`Spacing::icon_spacing` where unstated); the body
 ///   `expander.content_indent` in (`Spacing::indent` where unstated), with no
-///   guide line.
+///   guide line. Where `expander.content` states a padding the body stands in that in place of
+///   the indent, straight under the header.
+/// * **Content:** `expander.content`'s fill from the header's foot to the frame's line, in the
+///   frame's lower corners, while the body shows.
 /// * **Container frame:** where `expander.frame_enabled` is `true`, one frame
 ///   holds the header and the body, filled with `expander.container(NONE)`'s
 ///   fill, outlined in its stroke colour (composited over that fill where the
@@ -196,7 +200,12 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
         unmapped,
     );
     let _ = reads::fill(&e.header(rest), "expander.header(NONE).fill", unmapped);
+    let _ = reads::fill(&e.content(rest), "expander.content(NONE).fill", unmapped);
     for (part, home) in [
+        (
+            e.content(WidgetState::DISABLED),
+            "expander.content(DISABLED).fill",
+        ),
         (
             e.container(WidgetState::DISABLED),
             "expander.container(DISABLED).fill",
@@ -222,6 +231,8 @@ pub(crate) struct Layout {
     pub(crate) arrow_gap: Option<f32>,
     /// `expander.content_indent`.
     pub(crate) content_indent: Option<f32>,
+    /// Whether `expander.content(NONE)` states a fill or a padding.
+    pub(crate) content: bool,
     /// `expander.frame_enabled`.
     pub(crate) frame_enabled: Option<bool>,
     /// `expander.header(NONE)`'s padding.
@@ -260,6 +271,7 @@ impl Layout {
         let arrow = e.arrow(WidgetState::NONE);
         let [top, right, bottom, left] = padding_of(&e.header(WidgetState::NONE));
         let button = e.arrow_button(WidgetState::NONE);
+        let content = e.content(WidgetState::NONE);
         let [width, height] = small_parts::size(&button);
         let [_, button_right, _, button_left] = small_parts::margin(&button);
         Self {
@@ -270,6 +282,8 @@ impl Layout {
             trailing: e.arrow_side.map(|side| side == NtArrowSide::Trailing),
             arrow_gap: e.arrow_gap,
             content_indent: e.content_indent,
+            content: small_parts::fill(&content).is_some()
+                || padding_of(&content).iter().any(Option::is_some),
             frame_enabled: e.frame_enabled,
             padding: Padding {
                 top,
@@ -286,10 +300,11 @@ impl Layout {
         }
     }
 
-    /// Whether the theme states any of the five the crate lays out itself: the arrow's side,
-    /// its gap, the box round it, the body's indent and the frame.
+    /// Whether the theme states any of the six the crate lays out itself: the arrow's side,
+    /// its gap, the box round it, the body's indent, its own box and the frame.
     pub(crate) fn lays_out(&self) -> bool {
         self.trailing.is_some()
+            || self.content
             || self.button.is_some()
             || self.arrow_gap.is_some()
             || self.content_indent.is_some()
@@ -622,19 +637,34 @@ fn painted<R>(
     let first = text::next_shape(ui);
     let under = framed.then(|| layers::Slot::take(ui));
     let mut over = None;
+    let content = &r.expander.content(view_state(ui));
+    let (content_fill, padded) = (
+        small_parts::fill(content),
+        padding_of(content).iter().any(Option::is_some),
+    );
+    let mut ground = None;
     let out = frame.show(ui, |ui| {
         over = framed.then(|| layers::Slot::take(ui));
+        if padded {
+            // the content's box begins at the header's foot
+            ui.spacing_mut().item_spacing.y = 0.0;
+        }
         let (header, mut parts, least) =
             header(ui, &mut state, id, open, title, (layout, r, arrow));
+        ground = content_fill.map(|fill| (ui.painter().add(egui::Shape::Noop), fill));
         let line = ui.painter().add(egui::Shape::Noop);
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
         let body = state.show_body_unindented(ui, |ui| {
             // `indent` is finite and at least 0 (`stated_or`); the cast saturates at `i8::MAX`,
             // rounded to a whole point as the connector's margins are.
-            let inset = egui::Margin {
-                left: indent.round() as i8,
-                ..egui::Margin::ZERO
+            let inset = if padded {
+                to_margin(egui::Margin::ZERO, padding_of(content))
+            } else {
+                egui::Margin {
+                    left: indent.round() as i8,
+                    ..egui::Margin::ZERO
+                }
             };
             egui::Frame::NONE
                 .inner_margin(inset)
@@ -649,6 +679,22 @@ fn painted<R>(
     let (header_response, body_returned, mut parts, (line, least)) = out.inner;
     let sides = frame.total_margin();
     let least = least + sides.left + sides.right;
+    if let Some((slot, fill)) = ground
+        && parts.get("body").is_some()
+    {
+        let mut room = out.response.rect - sides;
+        room.min.y = header_response.rect.bottom();
+        // the frame's lower corners, inside its line
+        let inside = |radius: u8| u8_from_f32_saturating(f32::from(radius) - frame.stroke.width);
+        let corners = egui::CornerRadius {
+            sw: inside(frame.corner_radius.sw),
+            se: inside(frame.corner_radius.se),
+            ..egui::CornerRadius::ZERO
+        };
+        ui.painter()
+            .set(slot, RectShape::filled(room, corners, fill));
+        parts.push("content", room);
+    }
     let drawn = layers::Drawn::framed(out.response.rect, &frame);
     if let Some(under) = under {
         under.fill(ui, container, drawn);

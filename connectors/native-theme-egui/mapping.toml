@@ -9115,10 +9115,11 @@ homes     = [
   "expander.header_label(*).color",
   "expander.arrow(*).*",
   "expander.arrow_button(*).*",
+  "expander.content(*).*",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: Expander: its header's fill, its label and its arrow in each state, and the box behind the arrow; egui's CollapsingHeader draws the scope's entries"
+upstream  = "native-theme-egui-widgets: Expander: its header's fill, its label and its arrow in each state, the box behind the arrow, and the open content's fill and padding; egui's CollapsingHeader draws the scope's entries"
 
 [[groups]]
 homes     = [

@@ -57,6 +57,7 @@ mod disabled_widgets;
 mod drawn;
 mod drawn_box;
 mod edges;
+mod expander_content;
 mod expander_fill;
 #[cfg(feature = "tables")]
 mod faded_labels;
