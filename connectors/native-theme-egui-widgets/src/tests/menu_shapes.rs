@@ -68,6 +68,46 @@ fn a_menus_check_mark_has_its_own_shape_where_stated() -> TestResult {
     Ok(())
 }
 
+/// The mark of a checked item that is a mark alone (`menu.check_style` `mark`), its check box's
+/// mark blue: in the item's text's colour and the check box's size where `menu.check` states
+/// nothing, in its own colour and size where it states them, a disabled item's too, of full
+/// colour where stated for it. Without its reader it is blue and 0.25 x the check box's size.
+#[test]
+fn a_mark_alone_has_the_items_text_colour_or_its_own() -> TestResult {
+    const ALONE: &str = "[widgets.menu]\ncheck_style = \"mark\"\n\
+        [[widgets.checkbox.rules]]\ncheckmark.color = \"#0000ff\"\n";
+    const OWN: &str = "[[widgets.menu.rules]]\ncheck = { size = 8.0, color = \"#ff0000\" }\n\
+        [[widgets.menu.rules]]\nstates = [\"disabled\"]\ncheck.color = \"#00ff00\"\n";
+    for (own, enabled) in [(false, true), (true, true), (true, false)] {
+        let patch = format!("{ALONE}{}", if own { OWN } else { "" });
+        let theme = patched_theme(Preset::KdeBreeze, &patch)
+            .with_transform(|r| r.marks.check = Some(mark(1.0)));
+        let r = light(&theme);
+        let text = crate::reads::text_color_of(&r.menu.item_label(WidgetState::NONE));
+        let box_s = r.checkbox.checkmark(WidgetState::CHECKED).size;
+        let (side, color) = match (own, enabled) {
+            (false, _) => (box_s, text.ok_or("an item's text")?),
+            (true, true) => (8.0, egui::Color32::RED),
+            (true, false) => (8.0, egui::Color32::GREEN),
+        };
+        let ctx = installed_still(&theme);
+        let row = Cell::new(egui::Rect::NOTHING);
+        let mut content = |ui: &mut egui::Ui| {
+            let item = Item::new("Wrap").checked(true).enabled(enabled);
+            row.set(ui.add(item).rect);
+        };
+        let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+        let drawn: Vec<(f32, egui::Color32)> = rects(&out)
+            .into_iter()
+            .filter(|s| row.get().contains_rect(s.rect) && (s.rect.height() - side).abs() < 0.01)
+            .filter(|s| (s.rect.width() - 0.25 * side).abs() < 0.01)
+            .map(|s| (s.rect.width() / side, s.fill))
+            .collect();
+        assert_eq!(drawn, [(0.25, color)], "own {own}, enabled {enabled}");
+    }
+    Ok(())
+}
+
 /// Without its reader a submenu would keep the drop-down's arrow; the shape points down and is
 /// turned to the trailing side, as `marks.arrow` is.
 #[test]
