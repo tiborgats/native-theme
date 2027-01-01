@@ -67,31 +67,36 @@ fn each_rule_has_its_keys() -> TestResult {
     Ok(())
 }
 
-/// AppKit's Right raises the value alone and with Option; with another
-/// modifier, and from right to left, where nothing was measured, no arrow
-/// is the slider's.
+/// AppKit's Right raises the value of a horizontal slider alone and with
+/// Option; with another modifier, from right to left and on a vertical
+/// slider, where nothing was measured, no arrow is the slider's. Without the
+/// check of its direction a vertical one would rise too.
 #[test]
 fn appkits_right_is_its_own_as_measured() -> TestResult {
     use keyboard::Modifiers;
-    let right = key::Named::ArrowRight;
-    for (direction, key, modifiers, want) in [
-        (native_theme::Direction::Ltr, right, Modifiers::empty(), 5.5),
-        (native_theme::Direction::Ltr, right, Modifiers::ALT, 5.5),
-        (native_theme::Direction::Ltr, right, Modifiers::SHIFT, 5.0),
-        (native_theme::Direction::Ltr, right, Modifiers::LOGO, 5.0),
-        (native_theme::Direction::Rtl, right, Modifiers::empty(), 5.0),
-        (
-            native_theme::Direction::Rtl,
-            key::Named::ArrowLeft,
-            Modifiers::empty(),
-            5.0,
-        ),
+    use native_theme::Direction::{Ltr, Rtl};
+    let (left, right) = (key::Named::ArrowLeft, key::Named::ArrowRight);
+    for (direction, vertical, key, modifiers, want) in [
+        (Ltr, false, right, Modifiers::empty(), 5.5),
+        (Ltr, false, right, Modifiers::ALT, 5.5),
+        (Ltr, false, right, Modifiers::SHIFT, 5.0),
+        (Ltr, false, right, Modifiers::LOGO, 5.0),
+        (Rtl, false, right, Modifiers::empty(), 5.0),
+        (Rtl, false, left, Modifiers::empty(), 5.0),
+        (Ltr, true, right, Modifiers::empty(), 5.0),
+        (Ltr, true, right, Modifiers::ALT, 5.0),
     ] {
         let context = ThemeContext::light().with_direction(direction);
         let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
         r.slider.interaction = Some(SliderInteraction::NsSlider);
         let seen = Rc::new(Cell::new(5.0));
-        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        let ours = slider(&r, 5.0, &seen)?;
+        let (ours, size) = if vertical {
+            (ours.vertical(), TALL)
+        } else {
+            (ours, WIDE)
+        };
+        let mut window = Window::new(framed(ours), size)?;
         window.operate_chained(focusable::focus_next());
         let event = crate::widgets::drop_down::tests::held_key(
             keyboard::Key::Named(key),
@@ -100,7 +105,8 @@ fn appkits_right_is_its_own_as_measured() -> TestResult {
             modifiers,
         );
         let _ = window.event(event, mouse::Cursor::Unavailable);
-        assert_eq!(seen.get(), want, "{direction:?}, {key:?}, {modifiers:?}");
+        let what = format!("{direction:?}, vertical {vertical}, {key:?}, {modifiers:?}");
+        assert_eq!(seen.get(), want, "{what}");
     }
     Ok(())
 }

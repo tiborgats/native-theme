@@ -375,9 +375,10 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// left), and Home and End to the range's ends; the page keys and the wheel
 /// do nothing. Under `NsSlider` it is iced's own slider that Tab focuses, a
 /// press giving it no focus, and Right, alone or with Option, raises the
-/// focused value by 5 % of the range, Page Up goes to the greatest value and
-/// Page Down to the least; Left, Right from right to left and another
-/// modifier, which were not measured, do nothing, as in iced's own.
+/// focused value of a horizontal one by 5 % of the range, Page Up goes to
+/// the greatest value and Page Down to the least; Left, Right from right to
+/// left and on a vertical one, and another modifier, which were not
+/// measured, do nothing, as in iced's own.
 ///
 /// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it,
 /// its ring shown for the press only where the last input before it was a key.
@@ -858,7 +859,8 @@ where
         if look.rule == Ns {
             let right = *named == Named::ArrowRight;
             let option = right && modifiers == keyboard::Modifiers::ALT;
-            if (right && look.keys_rtl) || !(modifiers.is_empty() || option) {
+            let elsewhere = look.keys_rtl || self.vertical;
+            if (right && elsewhere) || !(modifiers.is_empty() || option) {
                 return None;
             }
         }

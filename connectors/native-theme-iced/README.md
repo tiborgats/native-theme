@@ -1510,7 +1510,7 @@ let controls: Column<'_, Message> = column![
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
   wheel nothing. Under `NsSlider` Tab alone focuses it, Right, alone or with
-  Option, then raises it by 5 % of the range and Page Up and Page Down go to its ends; the
+  Option, then raises a horizontal one by 5 % of the range and Page Up and Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
   press of any of the three buttons focus it, the press's focus showing its
   ring only where a key was pressed last before it. The arrows, `+` and `-` move it
@@ -2999,7 +2999,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
   without `slider.interaction`, and under `NsSlider` in what was not measured
   of it: the wheel, a press and a drag, Left, Up and Down, Right from right
-  to left, and a key with a modifier but Option with Right. Under `GtkScale` a
+  to left and on a vertical slider, and a key with a modifier but Option with
+  Right. Under `GtkScale` a
   touchpad's smooth scrolling, not measured, goes on to the view round it.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
