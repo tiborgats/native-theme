@@ -1,0 +1,557 @@
+//! The schemes under Increase Contrast (`Contrast::Increased`): the colours
+//! AppKit reports then, `macos-golden-gate`'s being `macos-tahoe`'s
+//! (measured/macos-rows.md MAC-58.55), and the lines and fills read of its
+//! controls and panels. What it paints from the accent is
+//! [`super::accents`]'s.
+//!
+//! What was not read under it keeps the normal level's value; but a hovered
+//! or pressed look that would then be weaker than the new one at rest is the
+//! one at rest. Increase Contrast and Reduce Transparency were not read on
+//! together: in their opaque look a menu, a popover and an alert have the
+//! normal level's opaque fill and, on `macos-monterey` and `macos-tahoe`, the
+//! contrast line.
+//!
+//! "probe-ic" in the citations is the OS probe's report with Increase
+//! Contrast on, `docs/evidence/os-probe/2026-10-26-run-40348854007/`
+//! `os-probe-macos-15/increase-contrast-on/probe.toml` for `macos-monterey`
+//! and `os-probe-macos-26/`'s for `macos-tahoe`; a colour shared by the
+//! presets is the same in both.
+
+use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
+use super::{ContrastEdges, ControlEdge, FieldEdge, PanelRim, SchemeColors, panel_shadow, srgb8};
+use crate::geometry::StrokeAlign;
+
+/// What the three presets share in light, laid over `normal`.
+const fn light(normal: SchemeColors) -> SchemeColors {
+    SchemeColors {
+        // `roles.text`, `roles.selection_inactive.fg`: `labelColor` (probe-ic, `aqua`)
+        foreground: srgb8(0x0000_00ff),
+        selection_inactive_foreground: srgb8(0x0000_00ff),
+        // `secondaryLabelColor` (probe-ic, `aqua`)
+        muted: srgb8(0x0000_00c1),
+        // `separatorColor` (probe-ic, `aqua`); the table's grid is drawn in it: #a6a6a6 over white,
+        // #999999 over an alternate row (measured, measured/macos-rows.md MAC-CTC-4.1)
+        border: srgb8(0x0000_0059),
+        list_grid: srgb8(0x0000_0059),
+        // `controlAccentColor`, `selectedContentBackgroundColor`, `textInsertionPointColor`
+        // (probe-ic, `aqua`)
+        accent: srgb8(0x0040_ddff),
+        selection_background: srgb8(0x0040_ddff),
+        caret: srgb8(0x0040_ddff),
+        // `selectedTextBackgroundColor` (probe-ic, `aqua`)
+        text_selection_background: srgb8(0xb3c6_f5ff),
+        // `keyboardFocusIndicatorColor` (probe-ic, `aqua`)
+        focus_ring: srgb8(0x0022_afff),
+        // `disabledControlTextColor` (probe-ic, `aqua`)
+        disabled_text: srgb8(0x0000_00c1),
+        // the stripe, the line under the header and between its sections (measured,
+        // measured/macos-rows.md MAC-CTC-4.1)
+        list_alternate: srgb8(0xebeb_ebff),
+        list_header_line: srgb8(0x5959_59ff),
+        list_header_separator: srgb8(0x5959_59ff),
+        // `menu.separator.fill`: black at 0.65, which over the three menus gives the #404040eb,
+        // #545454fa and #484848e7 read (measured, measured/macos-rows.md RUNA-1.3, RUNA-1.7)
+        menu_separator: Some(srgb8(0x0000_00a6)),
+        ..normal
+    }
+}
+
+/// What the three presets share in dark, laid over `normal`; each value from
+/// [`light`]'s source, `darkAqua`.
+const fn dark(normal: SchemeColors) -> SchemeColors {
+    SchemeColors {
+        foreground: srgb8(0xffff_ffff),
+        selection_inactive_foreground: srgb8(0xffff_ffff),
+        muted: srgb8(0xffff_ffb2),
+        // the menu's separators too: over macOS 15's menu #797979cf (measured,
+        // measured/macos-rows.md RUNA-1.3)
+        border: srgb8(0xffff_ff4c),
+        list_grid: srgb8(0xffff_ff4c),
+        // `controlBackgroundColor`, `textBackgroundColor` (probe-ic, `darkAqua`;
+        // measured/macos-rows.md TEXTC-1.2)
+        surface: srgb8(0x2020_20ff),
+        list_background: srgb8(0x2020_20ff),
+        list_header_background: srgb8(0x2020_20ff),
+        text_area_background: srgb8(0x2020_20ff),
+        accent: srgb8(0x1774_daff),
+        selection_background: srgb8(0x1774_daff),
+        caret: srgb8(0x1774_daff),
+        text_selection_background: srgb8(0x4662_80ff),
+        focus_ring: srgb8(0x469a_f5ff),
+        disabled_text: srgb8(0xffff_ff7f),
+        // `controlTextColor` (probe-ic, `darkAqua`); light's is the normal level's
+        button_foreground: srgb8(0xffff_ffff),
+        combo_foreground: srgb8(0xffff_ffff),
+        // #313131 over #202020
+        list_alternate: srgb8(0xffff_ff19),
+        list_header_line: srgb8(0x8282_82ff),
+        list_header_separator: srgb8(0x6060_60ff),
+        ..normal
+    }
+}
+
+/// What `macos-tahoe` and `macos-golden-gate` share in light: the fills of
+/// the controls (measured, measured/macos-rows.md MAC-57.28).
+const fn glass_light(normal: SchemeColors) -> SchemeColors {
+    SchemeColors {
+        // `placeholderTextColor` (probe-ic, `aqua`)
+        placeholder: srgb8(0x0000_00c1),
+        // `systemRedColor`, `systemOrangeColor`, `systemGreenColor`, `systemBlueColor` (probe-ic,
+        // `aqua`)
+        error: srgb8(0xe915_2dff),
+        warning: srgb8(0xc553_00ff),
+        success: srgb8(0x0089_32ff),
+        info: srgb8(0x1e6e_f4ff),
+        button_background: srgb8(0x0000_002c),
+        button_pressed: Some(srgb8(0x0000_0076)),
+        button_disabled: srgb8(0x0000_0017),
+        combo_background: srgb8(0x0000_002c),
+        combo_pressed: srgb8(0x0000_0076),
+        combo_disabled: srgb8(0x0000_0017),
+        segmented_track: srgb8(0x0000_002c),
+        // the normal level's colours, `secondaryLabelColor`, `labelColor` and
+        // `disabledControlTextColor`, at this one (probe-ic, `aqua`)
+        button_flat_foreground: Some((
+            srgb8(0x0000_00c1),
+            srgb8(0x0000_00ff),
+            Some(srgb8(0x0000_00c1)),
+        )),
+        checkbox_unchecked: &[(0.0, 0x0000_0059)],
+        checkbox_pressed: srgb8(0x0000_0059),
+        checkbox_disabled: srgb8(0x0000_002d),
+        // `scrollbar.handle.fill` (measured, measured/macos-rows.md MAC-CTC-4.4), its one knob
+        // colour as on the normal level
+        scrollbar_thumb_legacy: srgb8(0x0000_00ca),
+        scrollbar_thumb_legacy_active: srgb8(0x0000_00ca),
+        // #d9d9d9 over white (measured, measured/macos-rows.md TEXTC-1.6)
+        scrollbar_track_legacy: srgb8(0x0000_0026),
+        ..light(normal)
+    }
+}
+
+/// What `macos-tahoe` and `macos-golden-gate` share in dark, each value from
+/// [`glass_light`]'s source.
+const fn glass_dark(normal: SchemeColors) -> SchemeColors {
+    SchemeColors {
+        // `windowBackgroundColor` (probe-ic, `darkAqua`); light's is the normal level's
+        background: srgb8(0x2020_20ff),
+        placeholder: srgb8(0xffff_ffb2),
+        error: srgb8(0xff61_65ff),
+        warning: srgb8(0xffa0_56ff),
+        success: srgb8(0x4ad9_68ff),
+        info: srgb8(0x5cb8_ffff),
+        button_background: srgb8(0xffff_ff2d),
+        button_pressed: Some(srgb8(0xffff_ff6c)),
+        button_disabled: srgb8(0xffff_ff17),
+        combo_background: srgb8(0xffff_ff2d),
+        combo_pressed: srgb8(0xffff_ff6c),
+        combo_disabled: srgb8(0xffff_ff17),
+        segmented_track: srgb8(0xffff_ff2d),
+        button_flat_foreground: Some((
+            srgb8(0xffff_ffb2),
+            srgb8(0xffff_ffff),
+            Some(srgb8(0xffff_ff7f)),
+        )),
+        checkbox_unchecked: &[(0.0, 0xffff_ff4c)],
+        checkbox_pressed: srgb8(0xffff_ff4c),
+        checkbox_disabled: srgb8(0xffff_ff26),
+        scrollbar_thumb_legacy: srgb8(0xffff_ffbe),
+        scrollbar_thumb_legacy_active: srgb8(0xffff_ffbe),
+        // #404040 over #1e1e1e
+        scrollbar_track_legacy: srgb8(0xffff_ff25),
+        ..dark(normal)
+    }
+}
+
+/// `macos-monterey`'s light scheme, read on macOS 15.
+pub(super) const MONTEREY_LIGHT: SchemeColors = {
+    // the contrast line inside the edge, the black one outside it in the shadow's first layer,
+    // whose alpha is fitted to the pixels outside the frame (measured, measured/macos-rows.md
+    // RUNA-1.2, RUNA-1.10, RUNA-1.11)
+    let menu_rim = lit_top(0xf4f4_f4ee, 0xf6f6_f6ed);
+    let popover_rim = lit_top(0xf8f8_f8e4, 0xf5f5_f5e5);
+    let dialog_rim = lit_top(0xf8f8_f8eb, 0xf6f6_f6e4);
+    // `menu.item(HIGHLIGHTED).fill` (measured, measured/macos-rows.md RUNA-1.3)
+    let menu_row = Some(srgb8(0x0b82_ffbf));
+    SchemeColors {
+        // `windowBackgroundColor`, `placeholderTextColor`, `systemRedColor`, `systemOrangeColor`,
+        // `systemGreenColor`, `systemBlueColor` (probe-ic, `aqua`)
+        background: srgb8(0xf6f6_f6ff),
+        placeholder: srgb8(0x0000_007f),
+        error: srgb8(0xd700_15ff),
+        warning: srgb8(0xc934_00ff),
+        success: srgb8(0x007d_1bff),
+        info: srgb8(0x0040_ddff),
+        // the normal level's `secondaryLabelColor` and `labelColor` at this one (probe-ic, `aqua`)
+        button_flat_foreground: Some((srgb8(0x0000_00c1), srgb8(0x0000_00ff), None)),
+        on_accent_pressed: None,
+        segmented_active_foreground: Some(srgb8(0x0000_00ff)),
+        tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x0000_00ff))),
+        // `tertiaryLabelColor`, pressed `secondaryLabelColor` (probe-ic, `aqua`)
+        expander_arrow: srgb8(0x0000_008e),
+        expander_arrow_pressed: Some(srgb8(0x0000_00c1)),
+        contrast_edges: ContrastEdges {
+            // the pop-up button's, whose bezel is the push button's (measured/macos.md 25); its
+            // lower line, not read, is the sides' (measured, measured/macos-rows.md MAC-CTC-2.1)
+            control: Some(ControlEdge {
+                rest: FieldEdge {
+                    top: srgb8(0x0000_007e),
+                    side: srgb8(0x0000_00a8),
+                    bottom: srgb8(0x0000_00a8),
+                },
+                disabled: None,
+                align: StrokeAlign::Outside,
+            }),
+            // (measured, measured/macos-rows.md MAC-CTC-2.3), the lower lines as above
+            switch: Some(FieldEdge {
+                top: srgb8(0x0000_00af),
+                side: srgb8(0x0000_00df),
+                bottom: srgb8(0x0000_00df),
+            }),
+            slider_thumb: Some(FieldEdge {
+                top: srgb8(0x0000_009f),
+                side: srgb8(0x0000_0073),
+                bottom: srgb8(0x0000_0073),
+            }),
+            // (measured, measured/macos-rows.md MAC-CTC-4.3)
+            progress_bar: Some(FieldEdge {
+                top: srgb8(0x0000_0046),
+                side: srgb8(0x0000_0000),
+                bottom: srgb8(0x0000_0046),
+            }),
+        },
+        progress_bar_track: srgb8(0x0000_0026),
+        // (measured, measured/macos-rows.md MAC-CTC-2.1), the lower line as above
+        input_edge: FieldEdge::all(srgb8(0x0000_00a6)),
+        // the box's; the circle's was read as #000000a1 (measured, measured/macos-rows.md
+        // MAC-CTC-2.2)
+        checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00a6)),
+        checkbox_pressed_border: None,
+        radio_pressed_border: None,
+        // (measured, measured/macos-rows.md MAC-CTC-2.4); the line of a tab, #414141, is on a side
+        // the row does not name
+        segmented_track: srgb8(0xbfbf_bfff),
+        segmented_rim: Some(FieldEdge::all(srgb8(0x4141_41ff))),
+        // (measured, measured/macos-rows.md MAC-CTC-4.2)
+        card_fill: srgb8(0x0000_0005),
+        card_border: Some(srgb8(0x0000_0069)),
+        // (measured, measured/macos-rows.md MAC-CTC-4.4); the track's fill stays (TEXTC-1.6)
+        scrollbar_thumb_legacy: srgb8(0x9090_90ff),
+        // the toolbar button's hover draws nothing (measured, measured/macos-rows.md MAC-CTC-5.2)
+        toolbar_button_hover: srgb8(0x0000_0000),
+        toolbar_icon: (srgb8(0x6767_67ff), srgb8(0x6767_67ff)),
+        // both were measured on the normal level's accent
+        sidebar_pressed: None,
+        tag_fill: None,
+        menu_row,
+        menu_rim,
+        popover_rim,
+        dialog_rim,
+        menu_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
+        popover_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
+        dialog_shadow: Some(panel_shadow(0.70, 0.4, 40.0, 18.0)),
+        // the three fills are the normal level's (the same rows, RUNA-1.1, RUNA-1.9)
+        translucent: TranslucentLook {
+            menu_row,
+            menu_rim,
+            popover_rim,
+            dialog_rim,
+            ..translucent::MONTEREY_LIGHT
+        },
+        ..light(super::MONTEREY_LIGHT)
+    }
+};
+
+/// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
+pub(super) const MONTEREY_DARK: SchemeColors = {
+    let menu_rim = lit_top(0xcbcb_cbeb, 0xcccc_ccea);
+    let popover_rim = lit_top(0xd2d2_d2e2, 0xd1d1_d1e3);
+    let dialog_rim = lit_top(0xdcdc_dceb, 0xd2d2_d2e2);
+    let menu_row = Some(srgb8(0x177b_e4bf));
+    SchemeColors {
+        background: srgb8(0x3232_32ff),
+        placeholder: srgb8(0xffff_ff7f),
+        error: srgb8(0xff69_61ff),
+        warning: srgb8(0xffb3_40ff),
+        success: srgb8(0x31de_4bff),
+        info: srgb8(0x409c_ffff),
+        button_flat_foreground: Some((srgb8(0xffff_ffb2), srgb8(0xffff_ffff), None)),
+        on_accent: Some(srgb8(0xffff_ffff)),
+        contrast_edges: ContrastEdges {
+            control: Some(ControlEdge {
+                rest: FieldEdge::all(srgb8(0xffff_ffa6)),
+                disabled: None,
+                align: StrokeAlign::Outside,
+            }),
+            // read at the top
+            switch: Some(FieldEdge::all(srgb8(0xffff_ff8d))),
+            slider_thumb: Some(FieldEdge {
+                top: srgb8(0xffff_ff9e),
+                side: srgb8(0xffff_ff6f),
+                bottom: srgb8(0xffff_ff6f),
+            }),
+            progress_bar: Some(FieldEdge {
+                top: srgb8(0xffff_ff46),
+                side: srgb8(0xffff_ff00),
+                bottom: srgb8(0xffff_ff46),
+            }),
+        },
+        progress_bar_track: srgb8(0xffff_ff26),
+        input_edge: FieldEdge {
+            top: srgb8(0xeeee_eed2),
+            side: srgb8(0xffff_ffcf),
+            bottom: srgb8(0xffff_ffcf),
+        },
+        checkbox_unchecked: &[(0.0, 0xffff_ff40)],
+        // the circle's was read as #ffffffb7
+        checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffbc)),
+        slider_thumb: Some(srgb8(0xffff_ff40)),
+        // the track's line was not read; the label on the white segment and the white tab neither:
+        // black, as an explicit accent's text on white is (`text_on_accent`)
+        segmented_track: srgb8(0xffff_ff40),
+        segmented_active: Some((srgb8(0xffff_ffff), srgb8(0xffff_ffff))),
+        segmented_active_foreground: Some(srgb8(0x0000_00ff)),
+        tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x0000_00ff))),
+        card_border: Some(srgb8(0xffff_ff80)),
+        scrollbar_thumb_legacy: srgb8(0xc8c8_c8ff),
+        scrollbar_thumb_legacy_active: srgb8(0xc8c8_c8ff),
+        // (measured, measured/macos-rows.md MAC-CTC-4.4, TEXTC-1.6)
+        scrollbar_track_legacy: srgb8(0x4646_46ff),
+        toolbar_button_hover: srgb8(0x0000_0000),
+        sidebar_pressed: None,
+        tag_fill: None,
+        menu_row,
+        menu_rim,
+        popover_rim,
+        dialog_rim,
+        menu_shadow: panel_shadow(0.70, 0.31, 16.0, 4.0),
+        popover_shadow: panel_shadow(0.70, 0.3, 16.0, 4.0),
+        dialog_shadow: Some(panel_shadow(0.67, 0.7, 40.0, 18.0)),
+        translucent: TranslucentLook {
+            menu_row,
+            menu_rim,
+            popover_rim,
+            dialog_rim,
+            ..translucent::MONTEREY_DARK
+        },
+        ..dark(super::MONTEREY_DARK)
+    }
+};
+
+/// `macos-tahoe`'s light scheme.
+pub(super) const TAHOE_LIGHT: SchemeColors = {
+    // as `macos-monterey`'s (measured, measured/macos-rows.md RUNA-1.6, RUNA-1.13, MAC-58.7)
+    let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
+    let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb9b9_b9ff)));
+    let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
+    SchemeColors {
+        contrast_edges: ContrastEdges {
+            // (measured, measured/macos-rows.md MAC-57.27)
+            control: Some(ControlEdge {
+                rest: FieldEdge::all(srgb8(0x0000_00d2)),
+                disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
+                align: StrokeAlign::Inside,
+            }),
+            // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides'
+            switch: Some(FieldEdge {
+                top: srgb8(0x0000_00ff),
+                side: srgb8(0x0000_00ee),
+                bottom: srgb8(0x0000_00ee),
+            }),
+            // (measured, measured/macos-rows.md MAC-58.53)
+            slider_thumb: Some(FieldEdge::all(srgb8(0x0000_00f4))),
+            // the groove is the normal level's (measured, measured/macos-rows.md MAC-CTC-4.3)
+            progress_bar: None,
+        },
+        segmented_rim: Some(FieldEdge::all(srgb8(0x0000_00d2))),
+        // (measured, measured/macos-rows.md MAC-57.27)
+        checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00f9)),
+        // (measured, measured/macos-rows.md MAC-57.29)
+        input_edge: FieldEdge::all(srgb8(0x0000_00a7)),
+        // (measured, measured/macos-rows.md MAC-57.30)
+        segment_separator: srgb8(0x0000_00b5),
+        // `slider.active_track(DISABLED).fill`: #979797 over the window's #ffffff (measured,
+        // measured/macos-rows.md MAC-58.51)
+        slider_disabled_fill: srgb8(0x0000_0068),
+        // the selected tab and the token, both on the default accent (measured,
+        // measured/macos-rows.md MAC-57.30, MAC-57.29)
+        tab_selected: Some(srgb8(0x003b_caff)),
+        tag_fill: Some(srgb8(0xbbd3_fbff)),
+        // both were measured on the normal level's accent
+        sidebar_pressed: None,
+        toolbar_checked_hover: None,
+        // `toolbar.button.fill`, `toolbar.button.stroke` at rest (measured, measured/macos-rows.md
+        // MAC-57.32)
+        toolbar_button_rest: Some(srgb8(0xf8f8_f8ff)),
+        toolbar_button_edge: Some(ControlEdge {
+            rest: FieldEdge::all(srgb8(0x0d0d_0dff)),
+            disabled: None,
+            align: StrokeAlign::Inside,
+        }),
+        menu_rim,
+        popover_rim,
+        dialog_rim,
+        menu_shadow: panel_shadow(0.68, 0.25, 16.0, 4.0),
+        popover_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
+        dialog_shadow: Some(panel_shadow(0.68, 0.4, 40.0, 18.0)),
+        translucent: TranslucentLook {
+            // (measured, measured/macos-rows.md RUNA-1.5, MAC-58.15)
+            menu_background: srgb8(0xf8f8_f8f1),
+            menu_rim,
+            // (measured, measured/macos-rows.md RUNA-1.7); in the opaque look the normal level's,
+            // as Increase Contrast leaves it alone here too
+            menu_row: Some(srgb8(0x0b82_ffbf)),
+            // (measured, measured/macos-rows.md RUNA-1.12, MAC-58.6)
+            popover_background: srgb8(0xf8f8_f8ef),
+            popover_rim,
+            dialog_background: srgb8(0xf7f7_f7ed),
+            dialog_rim,
+            ..translucent::TAHOE_LIGHT
+        },
+        ..glass_light(super::TAHOE_LIGHT)
+    }
+};
+
+/// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
+pub(super) const TAHOE_DARK: SchemeColors = {
+    let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff)));
+    let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf6f6_f6fe)));
+    let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xfafa_fafd)));
+    SchemeColors {
+        contrast_edges: ContrastEdges {
+            control: Some(ControlEdge {
+                rest: FieldEdge::all(srgb8(0xffff_ffd3)),
+                disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
+                align: StrokeAlign::Inside,
+            }),
+            switch: Some(FieldEdge::all(srgb8(0xf3f3_f3e2))),
+            slider_thumb: Some(FieldEdge::all(srgb8(0xffff_fff2))),
+            progress_bar: None,
+        },
+        segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
+        checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
+        input_edge: FieldEdge::all(srgb8(0xf2f2_f2af)),
+        segment_separator: srgb8(0xffff_ffb6),
+        // #6c6c6c over the window's #1b1b1b
+        slider_disabled_fill: srgb8(0xffff_ff5b),
+        tab_selected: Some(srgb8(0x297f_ddff)),
+        tag_fill: Some(srgb8(0x314c_62ff)),
+        sidebar_pressed: None,
+        toolbar_checked_hover: None,
+        toolbar_button_rest: Some(srgb8(0x1515_15ff)),
+        toolbar_button_edge: Some(ControlEdge {
+            rest: FieldEdge::all(srgb8(0xe8e8_e8ff)),
+            disabled: None,
+            align: StrokeAlign::Inside,
+        }),
+        menu_rim,
+        popover_rim,
+        dialog_rim,
+        menu_shadow: panel_shadow(0.68, 0.31, 16.0, 4.0),
+        popover_shadow: panel_shadow(0.70, 0.3, 16.0, 4.0),
+        dialog_shadow: Some(panel_shadow(0.68, 0.7, 40.0, 18.0)),
+        translucent: TranslucentLook {
+            menu_background: srgb8(0x1515_15f6),
+            menu_rim,
+            menu_row: Some(srgb8(0x1769_e6bf)),
+            popover_background: srgb8(0x1111_11db),
+            popover_rim,
+            dialog_background: srgb8(0x0b0b_0bbd),
+            dialog_rim,
+            ..translucent::TAHOE_DARK
+        },
+        ..glass_dark(super::TAHOE_DARK)
+    }
+};
+
+/// `macos-golden-gate`'s light scheme: macOS 27 draws no contrast line, its
+/// controls' fills alone change (measured/macos-rows.md MAC-57.27, MAC-58.7,
+/// MAC-58.53).
+pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
+    // (measured, measured/macos-rows.md MAC-57.29); the fill is the normal level's (MAC-58.42)
+    input_edge: FieldEdge::all(srgb8(0x0000_0026)),
+    // (measured, measured/macos-rows.md MAC-57.28)
+    checkbox_checked_disabled: Some(srgb8(0x0000_003d)),
+    segment_pressed: srgb8(0x0000_008d),
+    // (measured, measured/macos-rows.md MAC-57.30)
+    segment_separator: srgb8(0x0000_00ff),
+    tab_selected_off_accent: Some((srgb8(0xffff_ffeb), srgb8(0x0000_00ff))),
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0000_0073),
+        bottom: srgb8(0x0000_0000),
+    }),
+    // `slider.active_track(DISABLED).fill`: #878787 over the window's #ffffff (measured,
+    // measured/macos-rows.md MAC-58.51)
+    slider_disabled_fill: srgb8(0x0000_0078),
+    // the token (measured, measured/macos-rows.md MAC-57.29)
+    tag_fill: Some(srgb8(0xb2ce_fbe5)),
+    // measured on the normal level's accent
+    toolbar_checked_hover: None,
+    // `toolbar.button.fill` at rest and its side line, the other two the normal level's (measured,
+    // measured/macos-rows.md MAC-57.32)
+    toolbar_button_rest: Some(srgb8(0xfafa_faff)),
+    toolbar_button_edge: Some(ControlEdge {
+        rest: FieldEdge {
+            top: srgb8(0xeded_edff),
+            side: srgb8(0xc3c3_c3ff),
+            bottom: srgb8(0xeaea_eaff),
+        },
+        disabled: None,
+        align: StrokeAlign::Outside,
+    }),
+    translucent: TranslucentLook {
+        // (measured, measured/macos-rows.md MAC-58.15)
+        menu_background: srgb8(0xffff_ffb9),
+        menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfdfd_fdeb))),
+        // (measured, measured/macos-rows.md MAC-58.6, MAC-58.7)
+        popover_background: srgb8(0xffff_ffbc),
+        popover_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
+        dialog_background: srgb8(0xffff_ffbf),
+        dialog_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
+        ..translucent::GOLDEN_GATE_LIGHT
+    },
+    ..glass_light(super::GOLDEN_GATE_LIGHT)
+};
+
+/// `macos-golden-gate`'s dark scheme, each value from [`GOLDEN_GATE_LIGHT`]'s
+/// row.
+pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
+    input_background: srgb8(0x0d0d_0df9),
+    input_edge: FieldEdge::all(srgb8(0xffff_ff19)),
+    checkbox_checked_disabled: Some(srgb8(0xffff_ff36)),
+    segment_pressed: srgb8(0xffff_ff85),
+    segment_separator: srgb8(0xffff_ffff),
+    tab_selected_off_accent: Some((srgb8(0x4444_44c8), srgb8(0xffff_ffff))),
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x1111_11dc),
+        bottom: srgb8(0x0000_0000),
+    }),
+    // #767676 over the window's #1b1b1b
+    slider_disabled_fill: srgb8(0xffff_ff66),
+    tag_fill: Some(srgb8(0x2846_5fe5)),
+    toolbar_checked_hover: None,
+    // the line under the header, of whose two rows a line holds the first (measured,
+    // measured/macos-rows.md MAC-57.31)
+    list_header_line: srgb8(0x8686_86ff),
+    toolbar_button_rest: Some(srgb8(0x1f1f_1fff)),
+    // 20 levels above the one at rest, hovered and held alike
+    toolbar_button_hover: srgb8(0x3333_33ff),
+    toolbar_button_pressed: srgb8(0x3333_33ff),
+    // the black line outside the menu, the popover and the alert is fainter here than on the normal
+    // level, fitted to the pixels MAC-58.7 and MAC-58.15 give
+    menu_shadow: panel_shadow(0.10, 0.31, 16.0, 4.0),
+    popover_shadow: panel_shadow(0.11, 0.3, 16.0, 4.0),
+    dialog_shadow: Some(panel_shadow(0.11, 0.7, 40.0, 18.0)),
+    translucent: TranslucentLook {
+        menu_background: srgb8(0x1e1e_1eec),
+        menu_rim: lit_ends(0x7070_70f1, 0x4e4e_4ef0),
+        popover_background: srgb8(0x2020_20e4),
+        popover_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
+        dialog_background: srgb8(0x2424_24d3),
+        dialog_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
+        ..translucent::GOLDEN_GATE_DARK
+    },
+    ..glass_dark(super::GOLDEN_GATE_DARK)
+};

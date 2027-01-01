@@ -35,7 +35,8 @@ pub enum Error {
         /// What the feature is needed for.
         needed_for: &'static str,
     },
-    /// The current platform is not supported.
+    /// The current platform is not supported, or its version is not (macOS
+    /// below 11).
     PlatformUnsupported {
         /// The platform's identifier, as `std::env::consts::OS` gives it.
         platform: &'static str,

@@ -431,9 +431,13 @@ fn macos_font(family: &str, size: f32, weight: Option<u16>) -> OsFont {
 /// `#1E1E1E`, white text, the view `#2C2C2E` and the separator `#38383A`; no other colour; SF Pro and SF
 /// Mono at 13 pt without a weight, the menu's SF Pro 14 pt at 400, the tooltip's 11 pt at 400 and the
 /// title bar's 13 pt at 700; light, on macOS 15.7.9 (the version 0.7.2's tests give `macos-monterey`);
-/// no scroller and no accessibility flag read.
+/// no scroller and no accessibility flag read, and no user default of
+/// `UnwatchedMacosSettings` set.
 fn default_macos_settings() -> crate::macos::MacosSettings {
-    use crate::macos::{AppearanceColors, MacosSettings, WidgetFontData};
+    use crate::macos::{
+        AccessibilityOptions, AppearanceColors, MacosSettings, UnwatchedMacosSettings,
+        WidgetFontData,
+    };
     MacosSettings {
         light: Some(AppearanceColors {
             control_accent: Some(rgb(0, 122, 255)),
@@ -459,15 +463,14 @@ fn default_macos_settings() -> crate::macos::MacosSettings {
             title_bar_font: macos_font("SF Pro", 13.0, Some(700)),
         },
         scrollbar: None,
-        reduce_motion: None,
-        increase_contrast: None,
-        reduce_transparency: None,
+        accessibility: AccessibilityOptions::default(),
+        unwatched: UnwatchedMacosSettings::default(),
         is_dark: false,
         version: crate::detect::OsVersion::new(15, 7, 9),
     }
 }
 
-/// A distinct colour for each of the 24 colours the reader reads (spec §8, "The macOS part",
+/// A distinct colour for each of the 23 colours the reader reads (spec §8, "The macOS part",
 /// *Colours*), `(n, n + offset, 2n)` for the `n`th in the order of `macos::AppearanceColors`, as 0.7.2's
 /// Windows reader tests make a distinct value per system colour; no 0.7.2 test reads these colours, so
 /// they are test inputs.
@@ -496,8 +499,7 @@ fn every_macos_colour(offset: u8) -> crate::macos::AppearanceColors {
         text_insertion_point: c(20),
         alternate_row: c(21),
         header_text: c(22),
-        grid: c(23),
-        window_frame_text: c(24),
+        window_frame_text: c(23),
     }
 }
 
@@ -512,7 +514,10 @@ pub(crate) fn macos_cases() -> Vec<(
     Option<crate::preset::Preset>,
 )> {
     use crate::detect::OsVersion;
-    use crate::macos::{AppearanceColors, MacosSettings, WidgetFontData};
+    use crate::macos::{
+        AccessibilityOptions, AppearanceColors, MacosSettings, UnwatchedMacosSettings,
+        WidgetFontData,
+    };
     use crate::preset::Preset;
     let base = default_macos_settings;
     let every = || MacosSettings {
@@ -674,10 +679,25 @@ pub(crate) fn macos_cases() -> Vec<(
         (
             "the accessibility flags",
             MacosSettings {
-                reduce_motion: Some(true),
-                increase_contrast: Some(true),
-                reduce_transparency: Some(true),
+                accessibility: AccessibilityOptions {
+                    reduce_motion: Some(true),
+                    increase_contrast: Some(true),
+                    reduce_transparency: Some(true),
+                    differentiate_without_color: Some(true),
+                },
                 ..every()
+            },
+            None,
+        ),
+        (
+            "full keyboard access, no font smoothing, toolbar button shapes",
+            MacosSettings {
+                unwatched: UnwatchedMacosSettings {
+                    keyboard_ui_mode: Some(2),
+                    font_smoothing: Some(false),
+                    toolbar_button_shapes: Some(true),
+                },
+                ..base()
             },
             None,
         ),

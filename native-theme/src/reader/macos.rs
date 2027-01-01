@@ -1,11 +1,13 @@
 //! The macOS reader (spec §8, "The macOS part"): `read` reads what the 0.7.2
 //! reader reads, through its own reading function
 //! (`macos::read_macos_settings`: the semantic `NSColor`s under Aqua and Dark
-//! Aqua, the five `NSFont`s, the scroller's style and width, the three
-//! accessibility flags, `AppleInterfaceStyle` and the running version); the
+//! Aqua, the five `NSFont`s, the scroller's style and width, three
+//! accessibility flags, `AppleInterfaceStyle` and the running version), and
+//! the settings 0.8.4 added: differentiate without colour, full keyboard
+//! access, font smoothing and the shapes of toolbar buttons; the
 //! rest of this module takes the settings of such a read (`MacosSettings`, as
-//! 0.7.2's `reader_result` takes them), each as read and parsed by the 0.7.2
-//! reader's functions. Nothing but `read` calls AppKit, and nothing is
+//! 0.7.2's `reader_result` takes them), each as read.
+//! Nothing but `read` calls AppKit, and nothing is
 //! derived for a widget: what the 0.7.2 reader derives from these settings
 //! (the copies of `labelColor` and `alternateSelectedControlTextColor`, the
 //! disabled on switch's fade) the macOS builders derive.
@@ -13,7 +15,8 @@
 use std::sync::Arc;
 
 use super::{
-    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides, SystemSnapshot,
+    DiagnosticEntry, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    SystemSnapshot,
 };
 use crate::detect::OsVersion;
 #[cfg(all(target_os = "macos", feature = "macos"))]
@@ -22,25 +25,32 @@ use crate::macos::{AppearanceColors, MacosSettings};
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
+use crate::typography::TextRendering;
 
 /// The theme's name, as the 0.7.2 reader names it (`macos::build_theme`).
 const THEME_NAME: &str = "macOS";
 
 /// The source a diagnostic of this reader names.
-#[cfg(all(target_os = "macos", feature = "macos"))]
 const SOURCE: &str = "macos";
+
+/// `AppleKeyboardUIMode` while full keyboard access is on
+/// (measured/macos-rows.md MAC-21.1, MAC-30.1).
+const FULL_KEYBOARD_ACCESS: isize = 2;
 
 /// The macOS system's settings, read as 0.7.2's `MacosReader` reads them
 /// (`macos::read_macos_settings`), as [`snapshot_from_settings`] takes them;
-/// the read's error where neither appearance can be created, as 0.7.2's
-/// reader fails.
+/// `PlatformUnsupported` below macOS 11, and the read's error where neither
+/// appearance can be created, as 0.7.2's reader fails.
 #[cfg(all(target_os = "macos", feature = "macos"))]
 pub(crate) fn read() -> Result<SystemSnapshot, Error> {
     crate::macos::read_macos_settings()
         .map(|settings| snapshot_from_settings(&settings))
-        .map_err(|error| Error::ReaderFailed {
-            reader: SOURCE,
-            message: error.to_string(),
+        .map_err(|error| match error {
+            Error::PlatformUnsupported { .. } => error,
+            error => Error::ReaderFailed {
+                reader: SOURCE,
+                message: error.to_string(),
+            },
         })
 }
 
@@ -90,38 +100,48 @@ pub(crate) fn pinned_version_diagnostic(
 /// "The macOS part", *Context*): the scheme of `AppleInterfaceStyle`;
 /// `Contrast::Increased` where `accessibilityDisplayShouldIncreaseContrast`,
 /// `MotionPreference::Reduced` where `accessibilityDisplayShouldReduceMotion`,
-/// `reduced_transparency` from `accessibilityDisplayShouldReduceTransparency`;
-/// the text scale 1.0, as the 0.7.2 reader leaves it. A flag that was not
-/// read leaves its field at the default.
+/// `reduced_transparency` from `accessibilityDisplayShouldReduceTransparency`,
+/// `differentiate_without_color` from
+/// `accessibilityDisplayShouldDifferentiateWithoutColor`, `button_shapes`
+/// from `showToolbarButtonShapes`; the text scale 1.0, as the 0.7.2 reader
+/// leaves it, and no bold text, which macOS has no setting for. A flag that
+/// was not read leaves its field at the default.
 pub(crate) fn context_from_settings(settings: &MacosSettings) -> ThemeContext {
-    let mut context = ThemeContext::default().with_scheme(scheme(settings));
-    if settings.increase_contrast == Some(true) {
-        context.contrast = Contrast::Increased;
-    }
-    if settings.reduce_motion == Some(true) {
+    let flags = settings.accessibility;
+    let on = |flag: Option<bool>| flag == Some(true);
+    let mut context = ThemeContext::default()
+        .with_scheme(scheme(settings))
+        .with_contrast(contrast(settings))
+        .with_reduced_transparency(on(flags.reduce_transparency))
+        .with_differentiate_without_color(on(flags.differentiate_without_color))
+        .with_button_shapes(on(settings.unwatched.toolbar_button_shapes));
+    if on(flags.reduce_motion) {
         context.motion = MotionPreference::Reduced;
-    }
-    if settings.reduce_transparency == Some(true) {
-        context.reduced_transparency = true;
     }
     context
 }
 
 /// The settings `settings` states (spec §8, "The macOS part", *Colours* and
 /// *Scheme-independent*): each appearance read as its entry of
-/// `color_schemes` at `Contrast::Normal` ([`appearance_colors`]); the five
+/// `color_schemes` at the contrast level the system was in when its colours
+/// were read ([`appearance_colors`]); the five
 /// fonts; the scroller's style as `overlay_scrollbars` and its width as
-/// `scrollbar_width_px`, where read; and the three the 0.7.2 reader always
+/// `scrollbar_width_px`, where read; font smoothing as
+/// `text_rendering.smoothing`, where the user default is set; full keyboard
+/// access ([`full_keyboard_access`]); and the three the 0.7.2 reader always
 /// sets: `scheme`, `theme_name` ([`THEME_NAME`]) and `font_dpi`
 /// (`macos::FONT_DPI`).
 pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrides {
+    let contrast = contrast(settings);
+    let (full_keyboard_access, unknown_mode) =
+        full_keyboard_access(settings.unwatched.keyboard_ui_mode);
     let color_schemes = [
         (Scheme::Light, settings.light.as_ref()),
         (Scheme::Dark, settings.dark.as_ref()),
     ]
     .into_iter()
     .filter_map(|(scheme, colors)| {
-        colors.map(|colors| ((scheme, Contrast::Normal), appearance_colors(colors)))
+        colors.map(|colors| ((scheme, contrast), appearance_colors(colors)))
     })
     .collect();
     let scrollbar = settings.scrollbar;
@@ -137,7 +157,31 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         font_dpi: Some(crate::macos::FONT_DPI),
         overlay_scrollbars: scrollbar.map(|s| s.overlay_mode),
         scrollbar_width_px: scrollbar.map(|s| s.groove_width),
+        text_rendering: settings
+            .unwatched
+            .font_smoothing
+            .map(|smoothing| TextRendering::new(None, None, None, Some(smoothing))),
+        full_keyboard_access,
+        diagnostics: unknown_mode.into_iter().collect(),
         ..SystemOverrides::default()
+    }
+}
+
+/// Whether full keyboard access is on by the user default
+/// `AppleKeyboardUIMode`: on at 2, off at 0 and where the default is absent
+/// (measured/macos-rows.md MAC-21.1, MAC-30.1). Another value has no reading:
+/// it is not stated, and the diagnostic names it.
+fn full_keyboard_access(mode: Option<isize>) -> (Option<bool>, Option<DiagnosticEntry>) {
+    match mode {
+        Some(FULL_KEYBOARD_ACCESS) => (Some(true), None),
+        None | Some(0) => (Some(false), None),
+        Some(mode) => (
+            None,
+            Some(DiagnosticEntry::new(
+                SOURCE,
+                format!("AppleKeyboardUIMode: {mode} is neither 0 nor {FULL_KEYBOARD_ACCESS}"),
+            )),
+        ),
     }
 }
 
@@ -152,8 +196,9 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
 /// background, text and unfocused background; `selectedTextBackgroundColor`
 /// and `selectedTextColor` as the text selection's; `linkColor`,
 /// `keyboardFocusIndicatorColor`, the four system colours, the disabled
-/// text, the placeholder, the caret, the alternate row, the table header's
-/// text and the grid each in its slot.
+/// text, the placeholder, the caret, the alternate row and the table header's
+/// text each in its slot. `gridColor` is not read: a table draws another
+/// colour (`docs/todo_v0.8.4_desktops-spec.md` §5), which the presets state.
 fn appearance_colors(colors: &AppearanceColors) -> OsColors {
     OsColors {
         surfaces: Some(OsSurfaceOverrides {
@@ -205,7 +250,6 @@ fn appearance_colors(colors: &AppearanceColors) -> OsColors {
         placeholder: colors.placeholder_text,
         caret: colors.text_insertion_point,
         list_header_foreground: colors.header_text,
-        grid: colors.grid,
         alternate_row_background: colors.alternate_row,
         ..OsColors::default()
     }
@@ -218,6 +262,16 @@ fn scheme(settings: &MacosSettings) -> Scheme {
         Scheme::Dark
     } else {
         Scheme::Light
+    }
+}
+
+/// The contrast level of `settings`: increased where the user has Increase
+/// Contrast on, else normal.
+fn contrast(settings: &MacosSettings) -> Contrast {
+    if settings.accessibility.increase_contrast == Some(true) {
+        Contrast::Increased
+    } else {
+        Contrast::Normal
     }
 }
 
