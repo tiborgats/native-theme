@@ -10,7 +10,7 @@ use crate::layout::{
     DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
-use crate::style::{IconStyle, PartStyle, TextStyle};
+use crate::style::{IconStyle, PartStated, PartStyle, TextStyle};
 
 /// How a dialog answers the keyboard and the pointer
 /// ([`DialogWidget::interaction`]).
@@ -246,10 +246,13 @@ pub struct DialogWidget {
     pub button_icons: Option<bool>,
     /// The padding of the header, which holds the title, in logical pixels.
     /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
-    /// `panel.padding` is the content's alone, and above a footer its lower
-    /// side is not applied; where either is `None`, one `panel.padding` goes
-    /// round the whole dialog. Whether it counts from the panel's outer edge
-    /// or from its line's inner edge:
+    /// `panel.padding` is the content's alone, that of a dialog with a header
+    /// and a footer, each of its sides applied: its lower side and the
+    /// footer's upper one both stand between the content and the buttons. In
+    /// a dialog without one of the two areas the content ends the dialog
+    /// there ([`content_padding`](Self::content_padding)). Where either is
+    /// `None`, one `panel.padding` goes round the whole dialog. Whether it
+    /// counts from the panel's outer edge or from its line's inner edge:
     /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge).
     pub header_padding: Option<Edges>,
     /// The padding of the footer, which holds the button row, in logical
@@ -415,6 +418,42 @@ impl DialogWidget {
     #[must_use]
     pub fn is_native(&self) -> bool {
         self.origin == WidgetOrigin::Native
+    }
+
+    /// The stated sides of `panel.padding`, top, right, bottom and left, as
+    /// they go round the content of a dialog with or without a `header` and a
+    /// `footer`, in logical pixels from the panel's line.
+    ///
+    /// Where [`header_padding`](Self::header_padding) and
+    /// [`footer_padding`](Self::footer_padding) are both stated, they are the
+    /// content's own; in a dialog without a header the upper one is at least
+    /// the header's upper side, and without a footer the lower one at least
+    /// the footer's lower side, as the content then ends the dialog there.
+    /// Where either is `None`, they are the whole dialog's, whatever areas it
+    /// has.
+    #[must_use]
+    pub fn content_padding(&self, header: bool, footer: bool) -> [Option<f32>; 4] {
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.panel.padding;
+        let stated = |side, value| self.panel.stated.contains(side).then_some(value);
+        let (above, below) = match (self.header_padding, self.footer_padding) {
+            (Some(head), Some(foot)) => (
+                (!header).then_some(head.top),
+                (!footer).then_some(foot.bottom),
+            ),
+            _ => (None, None),
+        };
+        let least = |own: f32, end: Option<f32>| end.map_or(own, |end| own.max(end));
+        [
+            stated(PartStated::PADDING_TOP, least(top, above)),
+            stated(PartStated::PADDING_RIGHT, right),
+            stated(PartStated::PADDING_BOTTOM, least(bottom, below)),
+            stated(PartStated::PADDING_LEFT, left),
+        ]
     }
 
     /// Where an application's buttons stand in the button row, from `roles`,

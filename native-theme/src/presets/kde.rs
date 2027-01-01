@@ -4917,12 +4917,13 @@ const DIALOG_DEFAULT_BUTTON: DialogDefaultButton = DialogDefaultButton::None;
 // units into place (Dialog.qml:303, :306-311)
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::FadeRise;
 
-/// A dialog content's padding on every side, the header's and the footer's
-/// being their own (S §2.6).
+/// A dialog content's padding, the header's and the footer's being their own
+/// (S §2.6): none below it, where the buttons are.
 // `dialog.panel` padding: kde-more.md K136: the content of a text dialog (`PromptDialog`) 8 beside
-// the 1 px line (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0);
+// the 1 px line, 0 below where there are buttons (Dialog.qml `padding`, PromptDialog.qml at
+// kirigami v6.33.0);
 // `docs/archive/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
-const DIALOG_PADDING: f32 = 8.0;
+const DIALOG_PADDING: Edges = Edges::new(8.0, 8.0, 0.0, 8.0);
 
 /// A dialog header's padding: `largeSpacing` 8, and one row more below for
 /// its line.
@@ -14844,7 +14845,7 @@ fn dialog(
         .chain([
             quick_line(DIALOG_BORDER_WIDTH, c.card_border),
             PartProp::Corners(Corners::uniform(DIALOG_CORNER_RADIUS)),
-            PartProp::Padding(Edges::all(DIALOG_PADDING)),
+            PartProp::Padding(DIALOG_PADDING),
             shadows(&DIALOG_SHADOW),
         ])
     {

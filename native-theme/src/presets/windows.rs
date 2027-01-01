@@ -6605,7 +6605,8 @@ fn dialog(
         stroke(popup_border_width(hc, layout), c.surface_stroke),
         // `dialog.border.corner_radius`: platform-facts.md (§2.22, §2.1.6)
         corners(layout.corner_radius_lg),
-        // The title's padding holds the room above the content.
+        // The title's padding holds the room above the content; below it ContentDialogPadding's 24
+        // stand over the line (windows-rows.md W-16, W-39).
         PartProp::Padding(Edges::new(
             0.0,
             DIALOG_PADDING,

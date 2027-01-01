@@ -862,12 +862,6 @@ reason = "gone at once, which is what none stated says"
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["dialog.{header_padding,footer_padding}"]
-row = "measured/gnome-rows.md GN-56"
-reason = "an alert has one room round its texts and its buttons, panel.padding, and no header or footer"
-
-[[reason]]
-presets = ["adwaita"]
 properties = ["dialog.close_button"]
 row = "measured/gnome-rows.md GN-56; gnome.md E133"
 reason = "the preset's dialog is an alert, whose only buttons are its answers; the close button is an AdwDialog's"

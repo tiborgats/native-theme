@@ -405,6 +405,27 @@ fn a_column_s_title_is_filled_under_the_pointer() {
     }
 }
 
+/// An alert's title, text and buttons have their own room (GN-92.18): the title 32 from the
+/// panel's upper edge and 10 over the text, the text 9 over the buttons' area, the buttons 12 in it
+/// and 24 from the panel's other edges. With one padding round the whole, the room between the
+/// three was the toolkit's.
+#[test]
+fn an_alert_s_areas_have_their_own_room() {
+    for theme in both_schemes() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.header_padding,
+            Some(Edges::new(32.0, 24.0, 10.0, 24.0))
+        );
+        assert_eq!(dialog.panel.padding, Edges::new(0.0, 24.0, 9.0, 24.0));
+        assert_eq!(
+            dialog.footer_padding,
+            Some(Edges::new(12.0, 24.0, 24.0, 24.0))
+        );
+        assert_eq!(dialog.header_footer_from_outer_edge, Some(true));
+    }
+}
+
 /// An alert's line: 1 high, above its buttons while more of its text lies below, none under its
 /// title (GN-92.11).
 #[test]

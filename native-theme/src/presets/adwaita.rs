@@ -2121,17 +2121,29 @@ const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryRight;
 // → 1 (adw-floating-sheet.c:22, :34-35, :220-226)
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::ScaleFade;
 
-/// The dialog's padding above.
-// `dialog.border.padding.top`: gnome.md 2.48
+/// The dialog's padding above its title.
+// `dialog.border.padding.top`: gnome.md 2.48; gnome-rows.md GN-92.18 (measured): 32
 const DIALOG_PADDING_TOP: f32 = 32.0;
+
+/// The space between the dialog's title and its text.
+// `dialog.header_padding` below: gnome-rows.md GN-92.18 (measured): 10
+const DIALOG_TITLE_BODY_GAP: f32 = 10.0;
+
+/// The dialog's padding between its text and the buttons' area.
+// `dialog.panel` padding below: gnome-rows.md GN-92.18 (measured): 9
+const DIALOG_BODY_PADDING_BOTTOM: f32 = 9.0;
+
+/// The padding of the buttons' area above them.
+// `dialog.footer_padding` above: gnome-rows.md GN-92.18 (measured); platform-facts.md (§2.22): 12
+const DIALOG_FOOTER_PADDING_TOP: f32 = 12.0;
 
 /// The dialog's padding left and right.
 // `dialog.border.padding.left`, `dialog.border.padding.right`: platform-facts.md (§2.22): 24; 32
 // top / 24 bottom
 const DIALOG_PADDING_HORIZONTAL: f32 = 24.0;
 
-/// The dialog's padding below.
-// `dialog.border.padding.bottom`: gnome.md 2.48
+/// The dialog's padding below its buttons.
+// `dialog.border.padding.bottom`: gnome.md 2.48; gnome-rows.md GN-92.18 (measured): 24
 const DIALOG_PADDING_BOTTOM: f32 = 24.0;
 
 /// The dialog's corner radius.
@@ -6101,8 +6113,9 @@ fn dialog_body(typography: &Typography) -> TextStyle {
 }
 
 /// The dialog: its panel in the dialog's background with the line inside its
-/// edge and its shadows, its own corners, padding, a least width and a
-/// greatest one that grows with the text, as high as its content; its
+/// edge and its shadows, its own corners, a least width and a greatest one
+/// that grows with the text, as high as its content; the title's, the text's
+/// and the buttons' padding; its
 /// `title` ([`dialog_title`]), its body in the UI font (0.7.2:
 /// `dialog.body_font` is `defaults.font` where unstated); centred over its
 /// window, which it enters and leaves growing and fading on a spring; no
@@ -6125,11 +6138,12 @@ fn dialog(
         stroke(layout.border_width, c.window_inner_line),
         corners(DIALOG_CORNER_RADIUS),
         shadows(&outlined(DIALOG_SHADOWS, c.contrast.window_outline)),
+        // The title's padding holds the room above the text.
         PartProp::Padding(physical_edges(
             Edges::new(
-                DIALOG_PADDING_TOP,
+                0.0,
                 DIALOG_PADDING_HORIZONTAL,
-                DIALOG_PADDING_BOTTOM,
+                DIALOG_BODY_PADDING_BOTTOM,
                 DIALOG_PADDING_HORIZONTAL,
             ),
             direction,
@@ -6172,6 +6186,27 @@ fn dialog(
     dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
     dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
+    dialog.header_padding = Some(physical_edges(
+        Edges::new(
+            DIALOG_PADDING_TOP,
+            DIALOG_PADDING_HORIZONTAL,
+            DIALOG_TITLE_BODY_GAP,
+            DIALOG_PADDING_HORIZONTAL,
+        ),
+        direction,
+    ));
+    dialog.footer_padding = Some(physical_edges(
+        Edges::new(
+            DIALOG_FOOTER_PADDING_TOP,
+            DIALOG_PADDING_HORIZONTAL,
+            DIALOG_PADDING_BOTTOM,
+            DIALOG_PADDING_HORIZONTAL,
+        ),
+        direction,
+    ));
+    // `dialog.header_footer_from_outer_edge`: gnome-rows.md GN-56, GN-92.18 (measured): the title
+    // and the buttons stand 32 and 24 from the panel's own edge, its line inside that
+    dialog.header_footer_from_outer_edge = Some(true);
     // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): on the last row above the buttons'
     // area, as wide as the dialog, while text lies below; never under the title, which scrolls
     // away with the text. The shade over the line, 4 high, has no field

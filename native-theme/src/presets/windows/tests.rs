@@ -1831,6 +1831,21 @@ fn a_dialog_s_buttons_share_the_row() {
     }
 }
 
+/// The title, the content and the command area each have ContentDialogPadding's 24, the title 12
+/// over the content (windows-rows.md W-16, W-39): the content's 24 below stand over the line.
+#[test]
+fn a_dialog_s_areas_have_their_own_room() {
+    for theme in both_schemes() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.header_padding,
+            Some(Edges::new(24.0, 24.0, 12.0, 24.0))
+        );
+        assert_eq!(dialog.panel.padding, Edges::new(0.0, 24.0, 24.0, 24.0));
+        assert_eq!(dialog.footer_padding, Some(Edges::all(24.0)));
+    }
+}
+
 /// The line over the command area stands always, in a dialog that does not scroll too, and none is
 /// under the title (windows-rows.md W-16, W-39): unstated, a connector draws both, and while the
 /// content scrolls alone.

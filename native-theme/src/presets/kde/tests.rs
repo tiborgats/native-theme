@@ -7973,7 +7973,7 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
         let dialog = &theme.dialog;
         assert_eq!(dialog.header_padding, Some(Edges::new(8.0, 8.0, 9.0, 8.0)));
         assert_eq!(dialog.footer_padding, Some(Edges::all(8.0)));
-        assert_eq!(dialog.panel.padding, Edges::all(8.0));
+        assert_eq!(dialog.panel.padding, Edges::new(8.0, 8.0, 0.0, 8.0));
         assert_eq!(
             dialog.area_line,
             Some(Stroke::uniform(1.0, c.popover_border))
