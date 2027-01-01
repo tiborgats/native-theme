@@ -437,7 +437,10 @@ impl CheckboxWidget {
         self.label.eval(&query.into())
     }
 
-    /// The style of the box of the whole control for `query`.
+    /// The style of the box of the whole control for `query`. A
+    /// [`Ring`](crate::FocusKind::Ring) in its `focus` lies round this box,
+    /// the box and the label together; one on the
+    /// [`indicator`](Self::indicator) round the box alone.
     #[must_use]
     pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.container.eval(&query.into())
@@ -583,7 +586,10 @@ impl RadioWidget {
         self.label.eval(&query.into())
     }
 
-    /// The style of the box of the whole control for `query`.
+    /// The style of the box of the whole control for `query`. A
+    /// [`Ring`](crate::FocusKind::Ring) in its `focus` lies round this box,
+    /// the circle and the label together; one on the
+    /// [`indicator`](Self::indicator) round the circle alone.
     #[must_use]
     pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.container.eval(&query.into())

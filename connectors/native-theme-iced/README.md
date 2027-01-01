@@ -425,25 +425,25 @@ let controls: Column<'_, Message> = column![
   `list.interaction` `QtItemView` the right press that opens it reaches a
   `List` or `Table` under it first, which chooses the row under the
   pointer, as KDE's view does before it sends its context menu event
-  (K300, KQ-72.7); any other widget under the pointer takes that press too
+  (K300, K1224); any other widget under the pointer takes that press too
   (a slider takes the focus, an expander's header that acts at the press
   toggles): the press first, then the menu, is Qt's order of events
-  (KQ-65.4), while what each such widget of KDE's does with a right press
+  (K1185), while what each such widget of KDE's does with a right press
   was not measured.
   Over a focused `List` or `Table` under `QtItemView`
   the Menu key opens it at the current row's or cell's centre as Qt's
   `QRect::center()` takes it, also scrolled out of view, or at the view's
   middle (w / 2, (h − 1) / 2) with none current, wherever the pointer is,
-  the choice unchanged (K1185, KQ-72.1 to KQ-72.3), and once a menu opened
+  the choice unchanged (K1185, K1218 to K1220), and once a menu opened
   with none current closes, the first row (a table's first cell) is
-  current, nothing chosen (KQ-72.3, KQ-65.4); under KDE's placement
+  current, nothing chosen (K1220, K1185); under KDE's placement
   to the point's right, right to left too, unless the pointer was last
   seen from 3 px left or above to 2 px right or below of it, then to the
-  left of the pointer's x (K1186, KQ-72.6; its slide and flip at the
+  left of the pointer's x (K1186, K1223; its slide and flip at the
   window's edges not measured; a point above or below the window opens it
   inside the window, at its top or bottom edge, where KDE's opens on the
   screen outside it).
-  Shift+F10 opens nothing, as in KDE (KQ-72.4).
+  Shift+F10 opens nothing, as in KDE (K1221).
   A context menu taller than the window is cut to it, 1 px short where
   the theme states QMenu's scrollers (`menu.interaction` `QMenu` and
   `menu.scroller`), with a scroller at each end in `menu.scroller`'s
@@ -464,7 +464,7 @@ let controls: Column<'_, Message> = column![
   the theme states no mode, no line shows and no key reacts. A key an
   open menu does not take is used up: it reaches no shortcut of the
   application and no focused widget, as KDE hands it on as a plain key
-  that fires no shortcut (K605, K682, KQ-25.2); an application's own key
+  that fires no shortcut (K605, K682, K694); an application's own key
   handler, which KDE's window would reach, is not reached either.
   `mnemonic_bar_disabled` draws a disabled bar with marked titles: they
   take no key, the letter going on to the window, and their marks are
@@ -793,40 +793,40 @@ let controls: Column<'_, Message> = column![
   the rows a Control press or Ctrl+Space left, with no anchor from the
   current row, with none current from the row at the view's top (in a
   table, nothing where no cell lies at the view's top left corner, right
-  to left with the columns narrower than the view, KQ-77.9); a
+  to left with the columns narrower than the view, K1266); a
   Control press and Ctrl+Space turn one row over; Control with a key
   moves the current row alone; Space adds the current row and keeps it;
   Ctrl+A selects every row not disabled, making none current where none
   was; a table's Tab and Shift+Tab move and select as Right and Left,
   wrapping to the next and the previous row, and with Control move as
-  they do, wrapping round inside the table, the selection kept (KQ-78.2);
+  they do, wrapping round inside the table, the selection kept (K1274);
   Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End
-  (KQ-78.3); Space on a selected row changes nothing and Ctrl+Space turns
-  the current row alone over (KQ-78.1); a plain left or middle press on a
+  (K1275); Space on a selected row changes nothing and Ctrl+Space turns
+  the current row alone over (K1273); a plain left or middle press on a
   selected row keeps the selection, and its release on that row selects
   it alone (K446, K474, K1261); a right press on a selected
   row keeps the selection and is the anchor, on another selects it alone,
   and with Shift or Control moves the current row alone, the context menu
-  opening each time (K1224, KQ-72.7, KQ-77.6, KQ-77.10, KQ-77.13); the
-  middle button presses as the left (KQ-77.4); the current row removed
+  opening each time (K1224, K1263, K1267, K1270); the
+  middle button presses as the left (K1261); the current row removed
   makes the row above current, unselected, and hands over the rows then
   selected, the removed one dropped and the others followed by their keys
-  (KQ-77.5); each selected row is drawn as a lone one (see Limits for
+  (K1262); each selected row is drawn as a lone one (see Limits for
   what was not measured). `Table::column_selection` selects columns, one at
   most or several, as a KDE table under `SelectColumns` (K1182, K1183,
-  KQ-77.1: a row-selecting table with rows and columns traded, a header's
+  K1258: a row-selecting table with rows and columns traded, a header's
   press making row 0's cell in its column current, a disabled one too,
   and selecting the column, with Shift the columns from the anchor's and
-  with Control turning it over where several are selected, KQ-77.7,
-  KQ-77.8; a right press as on rows, but selecting its column alone,
-  with Shift or Control too, where one at most is selected, KQ-78.4; the
+  with Control turning it over where several are selected, K1264,
+  K1265; a right press as on rows, but selecting its column alone,
+  with Shift or Control too, where one at most is selected, K1276; the
   headers have no resize handle, whose press KDE leaves unchanged,
-  KQ-78.5), and `Table::no_selection` nothing, the current cell ringed
+  K1277), and `Table::no_selection` nothing, the current cell ringed
   while focused and a header's press moving it (K1184). Not measured, and
   kept as iced reads it: Ctrl+A on a layout of another script, read at
   the key in A's place as iced's own text widgets read their shortcuts
-  (KQ-77.14). Qt's right-to-left table clearing its selection on a row
-  header's press (KQ-77.15) does not apply: iced's table has no row
+  (K1271). Qt's right-to-left table clearing its selection on a row
+  header's press (K1272) does not apply: iced's table has no row
   header.
 - `widgets::CheckRow` — a list's row whose item can be checked, as a
   `QListView` draws one: the box `list.item_check`'s margin from the row's

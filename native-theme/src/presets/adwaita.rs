@@ -1826,6 +1826,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_timeout_ms: system
                 .and_then(|s| s.caret_blink_timeout_ms)
                 .or(Some(CARET_BLINK_TIMEOUT_MS)),
+            fade_ms: None,
             shape: None,
             shown_in_read_only: None,
             direction_mark: None,

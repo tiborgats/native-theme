@@ -1334,6 +1334,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_on_ms: Some(CARET_BLINK_ON_MS),
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
             blink_timeout_ms: None,
+            fade_ms: None,
             shape: None,
             shown_in_read_only: None,
             direction_mark: None,

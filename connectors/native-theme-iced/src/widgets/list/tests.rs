@@ -4888,7 +4888,7 @@ const NONE: keyboard::Modifiers = keyboard::Modifiers::empty();
 const SHIFT: keyboard::Modifiers = keyboard::Modifiers::SHIFT;
 const CTRL: keyboard::Modifiers = keyboard::Modifiers::CTRL;
 
-/// kde-more.md K1173 (probe Q63, KQ-63.3): in a list selecting several
+/// kde-more.md K1173 (probe Q63): in a list selecting several
 /// rows, from a click on row 5 Shift+Down and Shift+Up extend and shrink
 /// the selection from that row: 5-6, 5-7, 5-6, 5, 4-5, 3-5; Shift+End then
 /// selects from row 5 to the last, Shift+Home from the first to row 5.
@@ -5022,12 +5022,12 @@ fn a_disabled_row_is_never_selected() -> TestResult {
     Ok(())
 }
 
-/// K1224, KQ-72.7: a right press on a selected row keeps the selection; on
-/// an unselected one it selects that row alone. KQ-77.10: the row it
+/// K1224: a right press on a selected row keeps the selection; on
+/// an unselected one it selects that row alone. K1267: the row it
 /// pressed is the anchor, a Shift+click on row 1 then selecting rows 1-3
-/// alone. KQ-77.6: with Shift or Control held it moves the current row
+/// alone. K1263: with Shift or Control held it moves the current row
 /// alone, the selection as it was, on an unselected, a selected and the
-/// current row: Space then adds that row. KQ-77.4: the middle button
+/// current row: Space then adds that row. K1261: the middle button
 /// presses as a plain left one.
 #[test]
 fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
@@ -5063,7 +5063,7 @@ fn a_right_press_keeps_a_selection_it_lands_in() -> TestResult {
     Ok(())
 }
 
-/// K446, K474, K1261 (KQ-77.4): rows 3 and 5 selected, a plain press of
+/// K446, K474, K1261: rows 3 and 5 selected, a plain press of
 /// the left or the middle button on selected row 3 sends nothing; its
 /// release there selects row 3 alone. Released on row 7 instead it
 /// changes nothing (not measured).
@@ -5098,7 +5098,7 @@ fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResu
     Ok(())
 }
 
-/// KQ-77.5 in a list of keyed rows: rows 2, 8 and 5 selected in that
+/// K1262 in a list of keyed rows: rows 2, 8 and 5 selected in that
 /// order, 5 current, row 5 removed by an application that keeps the row
 /// numbers it held: the list sends one message, rows 2 and 7, and Down
 /// then selects row 5 alone, row 4 having been made current.
@@ -5153,7 +5153,7 @@ fn a_lost_finger_selects_nothing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 against the application's own selection: rows 2, 5 and 8
+/// K1262 against the application's own selection: rows 2, 5 and 8
 /// selected in a list of keyed rows, 5 current, row 5 removed by an
 /// application that in the same update clears its selection, selects row
 /// 0, or follows its rows by their keys (rows 2 and 7): the list sends
@@ -5175,7 +5175,7 @@ fn a_removal_leaves_the_applications_own_selection_standing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 with a press as the first event after the removal: rows 2, 5
+/// K1262 with a press as the first event after the removal: rows 2, 5
 /// and 8 selected in a list of keyed rows, 5 current, row 5 removed by an
 /// application that keeps the row numbers it held; a Ctrl+press on row 0
 /// then turns row 0 over among the rows the removal hands over, 2 and 7,
@@ -5217,7 +5217,7 @@ fn a_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.3: Space on an unselected current row adds it, a second Space
+/// K1260: Space on an unselected current row adds it, a second Space
 /// keeps it, and Ctrl+Space turns it over: row 3 clicked, Ctrl+Down to
 /// row 4, Space selects rows 3 and 4, Space again keeps them, Ctrl+Space
 /// leaves row 3, and again adds row 4.
@@ -5234,7 +5234,7 @@ fn space_adds_the_current_row_and_control_space_turns_it_over() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// K1266: with no row current a Shift+click selects from the row at the
 /// view's top: scrolled 200 px down a list of 40 rows, a Shift+click on
 /// the row at the view's middle selects from the first row the view shows,
 /// not from row 0.

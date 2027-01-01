@@ -1181,7 +1181,7 @@ fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
 /// once; Escape, or the focus leaving, while it is held lets it go
 /// unclicked (`QAbstractButton`, all-lanes item 8: Breeze draws the
 /// pressed fill from `State_Sunken`). The expander's header still toggles
-/// at the press (the `[measure 0.8.3] (KDE K243)` entry, item 8).
+/// at the press (kde-more.md K928).
 #[test]
 fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     let r = kde();
@@ -1560,9 +1560,8 @@ fn tabbed(window: &mut Window<'_>) {
     let _ = window.redraw_at(Instant::now());
 }
 
-/// The expander's header on kde-breeze, as KDE's expander header (not
-/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 8): Tab reaches
-/// it, Space and Enter each toggle it once.
+/// The expander's header on kde-breeze, as KDE's expander header
+/// (kde-more.md K928): Tab reaches it, Space and Enter each toggle it once.
 #[test]
 fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult {
     let r = kde();
@@ -1670,7 +1669,7 @@ fn the_expander_underline_is_keyboard_only() -> TestResult {
 
 /// The expander's header toggles at the pointer's press, the release
 /// doing nothing, and the press gives it no focus, as KDE's expander
-/// header (not measured: the `[measure 0.8.3] (KDE K243)` entry, item 8).
+/// header (kde-more.md K928).
 #[test]
 fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     let r = kde();
@@ -1692,8 +1691,8 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
-/// The expander's header toggles at a press of any button (the
-/// `[measure 0.8.3] (KDE K243)` entry, item 8).
+/// The expander's header toggles at a press of any button (kde-more.md
+/// K928).
 #[test]
 fn the_expander_header_toggles_at_any_buttons_press() -> TestResult {
     let r = kde();

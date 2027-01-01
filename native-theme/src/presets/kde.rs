@@ -7962,6 +7962,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.caret_blink_off_ms)
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
+            fade_ms: None,
             shape: Some(CaretShape::Bar),
             shown_in_read_only: Some(CARET_SHOWN_IN_READ_ONLY),
             // `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every
@@ -11324,13 +11325,13 @@ enum BottomBorder {
 const BOTTOM_BORDER_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=6;
 
 /// The small spacings probe Q55 read `Normal`, `Large` and `Oversized` at
-/// (kde-more.md K1134, KQ-55.11: the default font's s 2 and Noto Sans 14's
+/// (kde-more.md K1134: the default font's s 2 and Noto Sans 14's
 /// s 3).
 const TWO_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=3;
 
 /// The small spacing probe Q55 read `None`, `VeryLarge`, `Huge`,
 /// `VeryHuge` and `BorderSizeAuto` false with no size at (kde-more.md
-/// K1134, KQ-55.11: the default font's s 2 alone).
+/// K1134: the default font's s 2 alone).
 const DEFAULT_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=2;
 
 /// kwinrc's window border size: the side border's width in small spacings
