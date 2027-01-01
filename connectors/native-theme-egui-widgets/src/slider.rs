@@ -18,7 +18,7 @@ use native_theme_egui::{
 use crate::fade::OwnParts;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, reads, scope, text};
+use crate::{layers, motion, reads, scope, small_parts, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -1762,12 +1762,25 @@ fn paint_rail(
             (l.line, (l.under, l.inset))
         })
     };
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let parts = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .map(|r| {
+            let state = if ui.is_enabled() {
+                WidgetState::NONE
+            } else {
+                WidgetState::DISABLED
+            };
+            (r.slider.track(state), r.slider.active_track(state))
+        })
+        .unwrap_or_default();
     let (line_of_track, bed) = line(track_line);
-    Outline::Box(rail, radius).paint_at(painter, Some(track), line_of_track, bed);
+    Outline::Box(rail, radius).paint_part(painter, &parts.0, Some(track), line_of_track, bed);
     if let Some(fill) = fill {
         let (line_of_fill, bed) = line(fill_line);
         let filled = axis.rect(span, axis.across(rail));
-        Outline::Box(filled, radius).paint_at(painter, Some(fill), line_of_fill, bed);
+        Outline::Box(filled, radius).paint_part(painter, &parts.1, Some(fill), line_of_fill, bed);
     }
 }
 
@@ -1989,6 +2002,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     // Faded as one: the knob and its outline over the ground, where most of the knob lies
     // (the class doc), the outline over as much of the fill as lies under it; a stated outline
     // from its own colour, egui's from the `Disabled` cell's.
+    let whole = thumb;
     let thumb = match fade {
         Some(f) => {
             let under = f.ground.blend(thumb.gamma_multiply(1.0 - end));
@@ -2009,9 +2023,58 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    Outline::Circle(knob.centre, knob.radius).paint(ui.painter(), Some(thumb), outline, end);
+    let circle = Outline::Circle(knob.centre, knob.radius);
+    match &part {
+        Some(part) => circle.paint_part(ui.painter(), part, Some(thumb), outline, (end, None)),
+        None => circle.paint(ui.painter(), Some(thumb), outline, end),
+    }
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
+    }
+    if let Some(r) = resolved {
+        // on the handle before its fade, which the dot then takes with it; on a handle that takes
+        // none, by itself
+        let shown = |color| {
+            fade.map_or(color, |f| {
+                let handle = f.ground.blend(whole);
+                let ground = if f.own.holds(whole) { handle } else { f.ground };
+                crate::fade::faded(ground, handle.blend(color), f.alpha)
+            })
+        };
+        paint_dot(ui, (r, state), knob.centre, shown);
+    }
+}
+
+/// The dot `slider.thumb_dot` states in the middle of a handle at `centre`, over it: round, or
+/// with the corners it states, of its stated size (a width alone is its height too); none where
+/// it states no fill or no size. Its colour as `shown` gives it, in a slider faded as one mixed
+/// with the handle and the ground, or as stated where it is a disabled dot's own.
+fn paint_dot(
+    ui: &egui::Ui,
+    (r, state): (&NtResolvedTheme, WidgetState),
+    centre: egui::Pos2,
+    shown: impl Fn(egui::Color32) -> egui::Color32,
+) {
+    let mut dot = r.slider.thumb_dot(state);
+    let own = small_parts::own(state, |q| r.slider.thumb_dot(q));
+    let [width, height] = small_parts::size(&dot);
+    let (Some(width), Some(fill)) = (width.or(height), small_parts::fill(&dot)) else {
+        return;
+    };
+    let painter = ui.painter();
+    // its fill alone is its look
+    dot.stated = dot.stated.difference(PartStated::STROKE);
+    if dot.stated.contains(PartStated::CORNERS) {
+        let size = egui::vec2(width, height.unwrap_or(width));
+        let rect = egui::Rect::from_center_size(centre, size);
+        painter.extend(small_parts::shapes_shown(painter, rect, &dot, own, shown));
+    } else {
+        let fill = if own.fill { fill } else { shown(fill) };
+        let disc = Outline::Circle(centre, 0.5 * width);
+        match disc.part_shape(painter, &dot, Some(fill), egui::Stroke::NONE) {
+            Some(graded) => painter.add(graded),
+            None => painter.circle_filled(centre, 0.5 * width, fill),
+        };
     }
 }
 

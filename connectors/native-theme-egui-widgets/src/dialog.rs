@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher as _};
 
-use native_theme_egui::convert::{clamp_length, to_margin};
+use native_theme_egui::convert::{clamp_length, to_margin, u8_from_f32_saturating};
 use native_theme_egui::egui;
 use native_theme_egui::egui::AtomExt as _;
 use native_theme_egui::icons::{
@@ -14,8 +14,8 @@ use native_theme_egui::icons::{
 use native_theme_egui::native_theme::{
     DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
     DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
-    Edges, IconStated, IconStyle, OverlayDialogPlacement, ResolvedTheme, Stroke, TextStated,
-    WidgetState,
+    Edges, IconStated, IconStyle, OverlayDialogPlacement, PartStated, ResolvedTheme, Stroke,
+    TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
@@ -23,7 +23,8 @@ use native_theme_egui::{
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
-use crate::{keys, popups, reads, scope, text};
+use crate::indicator::Outline;
+use crate::{keys, popups, reads, scope, small_parts, text};
 
 mod stack;
 mod width;
@@ -1081,6 +1082,8 @@ impl<'a> Dialog<'a> {
                 title: title.as_deref(),
                 close,
                 close_button: &mut close_button,
+                row: r.and_then(|r| small_parts::fill(&r.dialog.button_row)),
+                under_row: None,
             };
             let mut place = egui::UiBuilder::new();
             if again {
@@ -1231,9 +1234,44 @@ struct Panel<'a> {
     close: Option<&'a str>,
     /// The close button of this pass, and whether it was clicked.
     close_button: &'a mut Option<(egui::Id, bool)>,
+    /// `dialog.button_row`'s fill, where stated.
+    row: Option<egui::Color32>,
+    /// The place under the footer's widgets where that fill is drawn, and the footer's top, in a
+    /// pass with a footer.
+    under_row: Option<(egui::layers::ShapeIdx, f32)>,
 }
 
 impl Panel<'_> {
+    /// Fills the button row of the panel `frame` drew in `panel` as the theme states it
+    /// ([`Self::row`]): from the footer's top to the panel's lower edge, as wide as the panel,
+    /// within its line and its corners.
+    fn fill_row(&self, ui: &egui::Ui, frame: &egui::Frame, panel: egui::Rect) {
+        let Some((fill, (at, top))) = self.row.zip(self.under_row) else {
+            return;
+        };
+        let line = frame.stroke.width;
+        let inside = (panel - frame.outer_margin).shrink(line);
+        let corners = frame.corner_radius - u8_from_f32_saturating(line);
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+        // the panel's corners alone, in the curve it states
+        let curve = resolved.map(|r| {
+            let mut curve = r.dialog.panel.clone();
+            let drawn = PartStated::FILL.union(PartStated::STROKE);
+            curve.stated = curve.stated.difference(drawn);
+            curve
+        });
+        let painter = ui.painter();
+        let curved = curve.and_then(|curve| {
+            let outline = Outline::Box(inside, corners);
+            outline.part_shape(painter, &curve, Some(fill), egui::Stroke::NONE)
+        });
+        let plain = || egui::Shape::rect_filled(inside, corners, fill);
+        let rows = inside.intersect(egui::Rect::everything_below(top));
+        let painter = painter.with_clip_rect(rows);
+        painter.set(at, curved.unwrap_or_else(plain));
+    }
+
     /// The panel, and whether the frame is drawn again as something stands out of it.
     fn show<R, F>(
         &mut self,
@@ -1298,6 +1336,7 @@ impl Panel<'_> {
             }
             answer
         });
+        self.fill_row(ui, &frame, shown.response.rect);
         (shown, grown)
     }
 
@@ -1383,6 +1422,7 @@ impl Panel<'_> {
         let place = egui::Rect::from_x_y_ranges(across, ui.available_rect_before_wrap().y_range());
         let place = egui::UiBuilder::new().max_rect(place);
         let foot_room = across.span() - footer_margin.sum().x;
+        let under_row = (self.row).map(|_| ui.painter().add(egui::Shape::Noop));
         let foot = ui.scope_builder(place, |ui| {
             let padded = egui::Frame::NONE.inner_margin(footer_margin);
             padded.show(ui, |ui| {
@@ -1395,6 +1435,7 @@ impl Panel<'_> {
         let foot_rect = foot.response.rect;
         let (footer, foot_size) = foot.inner;
         let has_footer = foot_size.y > 0.0;
+        self.under_row = (under_row.filter(|_| has_footer)).map(|at| (at, foot_rect.top()));
         let row = Within::row_key(self.key);
         let row = ui.ctx().data_mut(|d| d.remove_temp::<ButtonRow>(row));
         let foot_left = foot_rect.left() + footer_margin.leftf();

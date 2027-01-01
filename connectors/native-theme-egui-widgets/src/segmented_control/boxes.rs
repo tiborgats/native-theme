@@ -19,7 +19,7 @@ use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, motion, reads, scope, text};
 
-use super::{Look, margin_of};
+use super::{Look, lines, margin_of};
 
 /// What a segment draws in at one state and place, each `None` where the theme states none, or
 /// none egui can draw.
@@ -109,7 +109,7 @@ fn corners_of(part: &PartStyle) -> Option<egui::CornerRadius> {
 }
 
 /// The place of segment `i` of `count` in the whole control, wrapped or not.
-fn position(i: usize, count: usize) -> GroupPosition {
+pub(super) fn position(i: usize, count: usize) -> GroupPosition {
     match (i == 0, i.saturating_add(1) == count) {
         (true, true) => GroupPosition::Single,
         (true, false) => GroupPosition::First,
@@ -235,6 +235,10 @@ struct Segment {
     text: TextStyle,
     /// Whether it lies above its neighbours, its line whole (K25).
     on_top: bool,
+    /// The state it is drawn in.
+    state: WidgetState,
+    /// The line along its bottom, over its fill ([`lines::below`]).
+    foot: Vec<egui::Shape>,
 }
 
 /// The segments `labels` in the segmented control's scope `ui`, laid as `boxes` says, faded
@@ -398,8 +402,14 @@ pub(super) fn show(
             let on_segment = on_track.map(|track| track.on((fill, own_fill)));
             let own_line = own(&|look| look.line.map(|line| line.color));
             let own_label = own(&|look| look.label);
+            let segment = (response.rect, state, place);
+            let foot = lines::below(ui.painter(), r, segment, |color| {
+                shown(on_segment, (color, false))
+            });
             drawn.push(Segment {
                 rect: response.rect,
+                state,
+                foot,
                 corners,
                 fill: shown(on_track, (fill, own_fill)),
                 line: egui::Stroke::new(line.width, shown(on_segment, (line.color, own_line))),
@@ -418,13 +428,22 @@ pub(super) fn show(
 
         let own_line = own_disabled(off, |q| reads::stroke_color_of(&sc.track(q))).is_some();
         let track_line_color = shown(faded, (track_line.color, own_line));
-        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint(
+        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint_part(
             ui.painter(),
+            &track,
             Some(shown(faded, (track_fill, own_track))),
             egui::Stroke::new(track_line.width, track_line_color),
-            under_line(&track),
+            (under_line(&track), None),
         );
+        let places: Vec<_> = drawn.iter().map(|s| (s.rect, s.state)).collect();
+        let on_track = faded.map(|faded| faded.on((track_fill, own_track)));
+        let between = lines::between(ui.painter(), r, &places, |color| {
+            shown(on_track, (color, false))
+        });
         for on_top in [false, true] {
+            if on_top {
+                ui.painter().extend(between.iter().cloned());
+            }
             for segment in drawn.iter().filter(|segment| segment.on_top == on_top) {
                 paint(ui, segment, faded.map(|faded| faded.alpha));
             }
@@ -503,13 +522,15 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         .filled_to(under, crate::indicator::line_inset(&segment.part))
         .faded(alpha);
     layers::paint_outer(ui, &segment.part, drawn);
-    Outline::Box(segment.rect, segment.corners).paint(
+    Outline::Box(segment.rect, segment.corners).paint_part(
         ui.painter(),
+        &segment.part,
         Some(segment.fill),
         segment.line,
-        under,
+        (under, None),
     );
     layers::paint_inner(ui, &segment.part, drawn);
+    ui.painter().extend(segment.foot.iter().cloned());
     let middle = segment.rect.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
     // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)

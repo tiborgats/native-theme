@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 464, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 477, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1116,
+        1129,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -552,7 +552,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(247));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(260));
     assert_eq!(tags.get("egui-limited").copied(), Some(107));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1589,12 +1589,15 @@ const HOMES: &[&str] = &[
 /// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the eight widths of
 /// a check box's mark by state (backlog 6081), the checked box's and the hovered and pressed ones
 /// in its cells, the mixed box's laid by `mixed_checkbox`, which no bundled preset states; and
-/// those of 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll bar's
-/// groove is painted in, derived, and unmappable a drop-down row's icon, a number field's two
-/// buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
+/// those of 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll
+/// bar's groove is painted in, derived, and unmappable a drop-down row's icon, a number field's
+/// two buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
 /// marks (widgets-crate), where a window's title stands, a side bar's width, a search match, a
-/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited). Each
-/// row has no `leaf` and notes why.
+/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited); and the
+/// thirteen small parts of its unit K1, unmappable widgets-crate: the bar beside a selected row,
+/// item or entry, a slider's dot, a dialog's button row, a drop-down's own chevron and its box, an
+/// expander's own arrow and its box, the lines between two segments, under the chosen one, between
+/// two tabs and along a tab bar. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -2115,4 +2118,18 @@ const MODEL_ONLY: &[&str] = &[
     "splitter.grip(NONE).fill",
     "splitter.grip(NONE).min_size[0]",
     "splitter.grip(NONE).min_size[1]",
+    // the small parts a widget draws beside, in or under its box
+    "combo_box.arrow_area(NONE).fill",
+    "combo_box.chevron_shape",
+    "combo_box.selection_indicator(SELECTED).fill",
+    "dialog.button_row.fill",
+    "expander.arrow_button(NONE).fill",
+    "expander.arrow_shape",
+    "list.selection_indicator(SELECTED).fill",
+    "segmented_control.indicator(SELECTED).fill",
+    "segmented_control.separator(NONE).min_size[1]",
+    "sidebar.selection_indicator(SELECTED).fill",
+    "slider.thumb_dot(NONE).fill",
+    "tab.bar(NONE).stroke.color",
+    "tab.separator(NONE).fill",
 ];

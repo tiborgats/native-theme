@@ -4,13 +4,13 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Color, ColorSwatch, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Color, ColorSwatch, Direction, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
 use super::{Current, current_key, current_row, item_label, laid_row, list_row};
 use crate::highlight::Highlight;
-use crate::{fade, reads, text};
+use crate::{fade, reads, small_parts, text};
 
 /// A row of a colour's drop-down, `color` its colour and `selected` whether it is the chosen one
 /// ([`ComboBox::selected_color`](super::ComboBox::selected_color)).
@@ -132,7 +132,12 @@ fn swatch_row(
             egui::pos2(rect.right() - margin.right, rect.bottom() - margin.bottom),
         );
         let part = r.list.highlight(state);
-        Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+        let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+        lit.paint_part(ui, under, &part);
+        let rtl = r.context.direction == Direction::Rtl;
+        small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+            r.combo_box.selection_indicator(q)
+        });
     }
     let room = rect.shrink(swatch.row_inset);
     if let Some(color) = color {

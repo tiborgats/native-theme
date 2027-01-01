@@ -989,7 +989,7 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
 /// with a key's focus, and a row pressed under the pointer in a side bar without the focus.
 #[test]
 fn a_gradient_fill_of_a_combined_state_is_noted() {
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let fill = native_theme_egui::Note::unmapped("sidebar.item.fill");
     assert!(!crate::fills_unmapped(&resolved(egui::Theme::Light)).contains(&fill));
     for states in [

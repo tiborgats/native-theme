@@ -42,8 +42,8 @@ pub(crate) fn rgba(c: Color) -> Rgba {
 }
 
 /// A part's fill, where stated ([`reads::fill`]); `None` and a [`Note::Unmapped`] at `home`
-/// where it is stated as layers that are all gradients, which have no single colour for egui
-/// to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
+/// where it is stated as layers without one, a radial gradient's, which have no single colour
+/// for egui to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
 pub(crate) fn fill(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) -> Option<Rgba> {
     let fill = reads::fill(part);
     if fill.is_none() && part.stated.contains(PartStated::FILL) {
@@ -2882,6 +2882,7 @@ pub(crate) fn sources(
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
         edit_ring: edit_ring_source(r, notes),
+        area_rings: area_ring_sources(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
         frame_paths: crate::style::frame_paths::FramePathSource::of(r),
     })
@@ -3113,6 +3114,29 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
         }
     }
     rings
+}
+
+/// What `text_area.field` states of its own ring, asked at `FOCUSED` for a focus that followed no
+/// key press and at `FOCUS_VISIBLE` for one that did, as a role's part's ([`part_ring_sources`]).
+fn area_ring_sources(
+    r: &ResolvedTheme,
+    notes: &mut Vec<Note>,
+) -> [crate::plugin::PartRingSource; 2] {
+    use crate::plugin::PartRingSource;
+    const HOMES: [RingHomes; 2] = part_ring_homes!("text_area.field");
+    let [pointer, keyboard] = &HOMES;
+    [
+        (WidgetState::FOCUSED, pointer),
+        (WidgetState::FOCUS_VISIBLE, keyboard),
+    ]
+    .map(|(state, homes)| {
+        let part = r.text_area.field(state);
+        if !part.stated.contains(PartStated::FOCUS) {
+            return PartRingSource::Global;
+        }
+        own_ring_source(&part, homes, (false, None), notes)
+            .map_or(PartRingSource::None, PartRingSource::Ring)
+    })
 }
 
 /// The ring of an editable combo box's field where the theme states one,

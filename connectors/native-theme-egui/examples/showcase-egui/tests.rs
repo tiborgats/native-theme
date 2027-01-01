@@ -15886,6 +15886,78 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
     Ok(())
 }
 
+/// The lines a theme states at the tabs are drawn: `tab.separator`'s between the first two tabs of
+/// each of the three bars, one each, and `tab.bar`'s lower one along the Basic page's bar, which
+/// stands alone in a layout windows-11 does not state, beside the selected tab and its flare and
+/// not under them. Without the calls no rectangle has either colour there.
+#[test]
+fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
+    const BETWEEN: egui::Color32 = egui::Color32::from_rgb(255, 0, 254);
+    const UNDER: egui::Color32 = egui::Color32::from_rgb(0, 255, 254);
+    let patch = native_theme::ThemePatch::from_toml(
+        "[[widgets.tab.rules]]\nstates = []\nseparator.fill = \"#ff00fe\"\n\
+         separator.min_size = [1.0, 16.0]\nbar.stroke = { \
+         top = { width = 0.0, paint = \"none\" }, \
+         right = { width = 0.0, paint = \"none\" }, \
+         bottom = { width = 1.0, paint = \"#00fffe\" }, \
+         left = { width = 0.0, paint = \"none\" } }\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let harness = open_curving_out(egui::Theme::Light, Some(4.0), |r| r.apply_patch(&patch))?;
+    // what shows of each rectangle filled in `colour`
+    let filled = |colour: egui::Color32| -> Vec<egui::Rect> {
+        let shapes = harness.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if r.fill == colour => {
+                    Some(r.rect.intersect(clipped.clip_rect))
+                }
+                _ => None,
+            })
+            .filter(egui::Rect::is_positive)
+            .collect()
+    };
+    for [bar_id, one_id, two_id] in TAB_BARS {
+        let (one, two) = (
+            element_rect(&harness, one_id)?,
+            element_rect(&harness, two_id)?,
+        );
+        let between: Vec<_> = filled(BETWEEN)
+            .into_iter()
+            .filter(|line| {
+                one.y_range().contains(line.center().y)
+                    && line.center().x > one.center().x
+                    && line.center().x < two.center().x
+            })
+            .collect();
+        let [line] = between.as_slice() else {
+            return Err(format!("{bar_id}: {between:?} between {one:?} and {two:?}"));
+        };
+        assert!(
+            near(line.width(), 1.0) && near(line.height(), 16.0),
+            "{line:?}"
+        );
+    }
+    let (bar, one) = (
+        element_rect(&harness, "basic.tabs.bar")?,
+        element_rect(&harness, "basic.tabs.one")?,
+    );
+    let under: Vec<_> = filled(UNDER)
+        .into_iter()
+        .filter(|line| bar.expand(1.0).contains_rect(*line))
+        .collect();
+    assert!(
+        under.iter().any(|line| line.right() > one.right() + 4.0),
+        "{under:?} in {bar:?}"
+    );
+    let open = one.x_range().expand(3.0);
+    assert!(
+        under.iter().all(|line| !line.x_range().intersects(open)),
+        "{under:?} under {one:?}"
+    );
+    Ok(())
+}
+
 /// Without an outline (`tab.tab(SELECTED)`'s stroke none on the installed 0.8.0 theme), each
 /// flare is the fill alone, an annulus from the radius, 4, to `4 * sqrt(2) + 1`, in a square at
 /// the tab's outer edge, and no strip covers a bottom edge the tab does not have.

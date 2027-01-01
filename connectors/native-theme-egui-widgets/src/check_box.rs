@@ -6,14 +6,14 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, stroke_color_over};
+use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, states_more, stroke_color_over};
 
 use crate::contained::{self, Room};
 use crate::fade::OwnParts;
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
-use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
+use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -374,6 +374,15 @@ fn add_box(
         .is_some_and(|(at, width)| width > 0.0 && indicator::off_half(at, width));
     let own_box = indicator::stated(&rest, stated)
         || indicator::fractional_radius(&rest).is_some()
+        || indicator::past_eguis_corner(&rest, style.checkbox_frame.corner_radius)
+        || [
+            WidgetState::NONE,
+            WidgetState::CHECKED,
+            mixed_checkbox_state(painted.r),
+        ]
+        .into_iter()
+        .map(|check| checkbox.indicator(painted.state | check))
+        .any(|part| states_more(&part) || layers::stated(&part))
         || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
@@ -464,8 +473,23 @@ fn add_box(
             let part = checkbox.indicator(state);
             indicator::look_of(ui, &part, &own, painted.ground)
         };
-        let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
-        drawn.paint(ui.painter(), outline, look);
+        let corners = style.checkbox_frame.corner_radius;
+        let outline = Outline::stated_box(box_rect, &now, corners);
+        // the box's own layers, the outer ones under it, the inner ones over its fill
+        let (fill, line) = look(state);
+        let rounded = reads::radius_of(&now)
+            .map(|radius| native_theme_egui::convert::to_corner_radius(corners, radius));
+        let boxed = egui::style::WidgetVisuals {
+            weak_bg_fill: fill,
+            bg_stroke: line,
+            corner_radius: rounded.unwrap_or(corners),
+            ..own
+        };
+        let boxed = layers::Drawn::boxed(box_rect, &boxed);
+        let casting = indicator::casting(ui, &now, boxed, painted.ground);
+        layers::paint_outer(ui, &now, casting);
+        drawn.paint(ui.painter(), outline, &now, look);
+        layers::paint_inner(ui, &now, casting);
         on_its_way = drawn.check;
     }
     let mut pen = style.check_stroke;

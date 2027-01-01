@@ -1636,6 +1636,20 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             carried = crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
         let atlas = ThemeAtlas::from_ctx(ctx);
+        if let Some(atlas) = &atlas {
+            // as the thin lines' tables below, the pass's window state first
+            let active = self
+                .passes
+                .last()
+                .map_or_else(|| window_active(ctx), |&(_, _, _, focused)| focused);
+            let theme = ctx.theme();
+            let looks = [active, !active].map(|state| &atlas.scheme_in(theme, state).frame_looks);
+            let on = crate::Pixels {
+                pixels_per_point: output.pixels_per_point,
+                ..crate::Pixels::of(ctx)
+            };
+            crate::style::frame_looks::FrameLooks::redraw(&looks, &mut output.shapes, on);
+        }
         let qt_raster = atlas.as_ref().is_some_and(|atlas| {
             atlas
                 .resolved(ctx)
@@ -1918,7 +1932,8 @@ fn indicator_of(
 ///
 /// The ring is the innermost scope's role's part's own where that part states one
 /// ([`PartRing::Own`], none where it states none), else the scheme's; a widget in no scope takes
-/// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
+/// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring; a text area
+/// ([`mark_text_area`]) takes `text_area.field`'s in place of the single-line field's. Either is
 /// shown as its own trigger says, round the shape registered for the widget
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
 /// box and the circle of a radio button ([`indicator_of`]). The ring their `container` states
@@ -1958,6 +1973,13 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
         },
         |look| look.rings,
     );
+    let styles = atlas.scheme(theme);
+    let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);
+    let rings = if scope.is_some() && rings == field && is_text_area(ctx, id) {
+        styles.area_rings
+    } else {
+        rings
+    };
     let (ring, indicator) = match rings.get(by_key) {
         PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
         PartRing::Global => (atlas.focus_ring(theme).copied(), None),

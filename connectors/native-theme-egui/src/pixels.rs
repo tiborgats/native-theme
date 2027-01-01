@@ -8,6 +8,11 @@
 
 use egui::Rect;
 
+mod whole;
+
+pub(crate) use whole::whole_line;
+pub use whole::{whole_length, whole_rect};
+
 /// `pixels_per_point`, egui's device scale, as the double the platform states it: the shortest
 /// decimal that gives back egui's `f32` (0.9, not 0.89999997615814209), which Qt holds as a
 /// double. A rule of whole device pixels taken from KDE needs it: at a product such as 0.9 × 60
@@ -907,11 +912,11 @@ fn rect_fill(rect: &egui::epaint::RectShape, on: &Surface<'_>) -> egui::Shape {
 
 /// epaint's `extra_cr_tweak` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): what a
 /// rounded corner of a rectangle's outer edge grows by.
-const EPAINT_CORNER_TWEAK: f32 = 0.4;
+pub(crate) const EPAINT_CORNER_TWEAK: f32 = 0.4;
 
 /// epaint's `min_inside_cr` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): the least
 /// inner radius of a rounded corner under a line.
-const EPAINT_MIN_INSIDE_CORNER: f32 = 0.1;
+pub(crate) const EPAINT_MIN_INSIDE_CORNER: f32 = 0.1;
 
 /// The width one device pixel is at `pixels_per_point`, and the share of the colour a stroke
 /// `width` wide keeps on it, Qt's whole pass ([`ThinPen::share`]), where `width` is thinner

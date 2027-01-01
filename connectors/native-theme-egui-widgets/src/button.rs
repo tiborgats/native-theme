@@ -14,7 +14,7 @@ use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
 use crate::menu::mnemonic::{self, Keep, Marked};
-use crate::{dialog, fade, keys, layers, look, motion, reads, scope, text};
+use crate::{dialog, fade, keys, layers, look, motion, part_boxes, reads, scope, text};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -758,6 +758,7 @@ impl egui::Widget for Button<'_> {
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
                     slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+                    part_boxes::restate(ui, first, rect, &look.body);
                     let lines = text::next_shape(ui);
                     if let Some((marked, galley, true)) = &underlined {
                         if kind == ButtonKind::Tool {

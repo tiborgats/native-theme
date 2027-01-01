@@ -12,7 +12,7 @@ use crate::fade::OwnParts;
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
-use crate::{focus_line, keys, look, reads, scope, text};
+use crate::{focus_line, keys, layers, look, reads, scope, text};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -206,7 +206,12 @@ fn add_circle(
         };
         text::settled_round(ui, Some(&words), |own| own, add)
     };
-    if !indicator::stated(&rest, stated) {
+    // a gradient, sides of their own or layers, which egui's circle cannot hold
+    let more = [WidgetState::NONE, WidgetState::CHECKED]
+        .into_iter()
+        .map(|check| radio.indicator(state | check))
+        .any(|part| indicator::circle_states_more(&part) || layers::stated(&part));
+    if !indicator::stated(&rest, stated) && !more {
         let (response, down) = add(ui, text);
         let parts = radio_parts(ui, &response, (checked, room), (label, down));
         if let (Some(_), Some(circle)) = (room, parts.get("indicator")) {
@@ -241,7 +246,13 @@ fn add_circle(
     let radius = 0.5 * circle.width() + own.expansion + own.bg_stroke.width;
     let look = |state| indicator::look_of(ui, &radio.indicator(state), &own, ground);
     let outline = Outline::Circle(circle.center(), radius);
-    drawn.paint(ui.painter(), outline, look);
+    // the circle's own layers, the outer ones under it, the inner ones over its fill
+    let (fill, line) = look(state);
+    let whole = egui::Rect::from_center_size(circle.center(), egui::Vec2::splat(radius + radius));
+    let casting = indicator::casting(ui, &now, layers::Drawn::round(whole, fill, line), ground);
+    layers::paint_outer(ui, &now, casting);
+    drawn.paint(ui.painter(), outline, &now, look);
+    layers::paint_inner(ui, &now, casting);
     // where the theme states `radio.dot_reveal` `BreezeGrow`, both ways the dot grows and fades
     // together, `c` of its radius at opacity `c` (kde-more.md K179); unstated, it is there at
     // once, whole, as egui draws it

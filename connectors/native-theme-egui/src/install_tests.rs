@@ -18,6 +18,7 @@ mod escape;
 mod focus_ring;
 mod frames;
 mod own_widgets;
+mod part_boxes;
 mod search_match;
 mod side_panel;
 mod splitter;

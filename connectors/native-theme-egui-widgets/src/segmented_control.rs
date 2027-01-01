@@ -15,6 +15,7 @@ use crate::parts::Parts;
 use crate::{keys, look, motion, reads, text};
 
 pub(crate) mod boxes;
+mod lines;
 
 /// One control of joined segments, one of them selected (`segmented_control`).
 ///
@@ -32,8 +33,9 @@ pub(crate) mod boxes;
 ///   two on top, so its line is whole.
 /// * They are as high as the highest, and where `segmented_control.segment_at_least_square`
 ///   says so at least as wide as high.
-/// * `segmented_control.track` is painted round them where it states a fill or a line; there
-///   are no dividers.
+/// * `segmented_control.track` is painted round them where it states a fill or a line.
+/// * Where the theme states a `segmented_control.separator_width` above 0, a line that wide lies
+///   in the middle of the space between two, over those at rest and under the others.
 ///
 /// **Tier C: one frame.** Elsewhere it composes a horizontal row of `egui::Button`s inside a
 /// single `egui::Frame` in the `Role::SegmentedControl` scope:
@@ -45,8 +47,10 @@ pub(crate) mod boxes;
 /// * Wherever no segment covers the frame's inside (each `separator_width` gap
 ///   between two segments of a row, and, wrapped, the gaps between and beside
 ///   rows), the control paints a line in `segmented_control.separator(NONE).fill`,
-///   else in the border's colour: the one thing it paints itself. Where the theme
-///   states `segmented_control.segment_gap`, there is no such line.
+///   else in the border's colour: the one thing it paints itself, but for the two
+///   lines below. Where the theme states the separator's height
+///   (`min_size`) or a fill of it beside a selected, hovered or pressed segment,
+///   the gaps show the track and each line is drawn in its own.
 /// * A segment paints no stroke and, at rest, no fill, so a translucent track
 ///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
 ///   fill over the track where a rule for `HOVER` states it, and selected the
@@ -60,6 +64,11 @@ pub(crate) mod boxes;
 ///
 /// **Either way**
 ///
+/// * the line between two segments is asked once, `segmented_control.separator` with the
+///   selected, hovered and pressed flags either has, so a rule for one hides it on both sides of
+///   that segment; and where `segmented_control.indicator` states a fill and a height for a
+///   segment's state, a line of its size lies along the segment's bottom, over its fill. Both
+///   change at once with the state.
 /// * where the theme's `context.direction` is `Rtl` the first segment lies on the right, and Tab
 ///   still goes from the first to the last;
 /// * the row is a `RadioGroup` for AccessKit and each segment a `RadioButton` and a focus stop,
@@ -444,11 +453,16 @@ impl egui::Widget for SegmentedControl<'_> {
                         let disabled = look.disabled.lettered(ui, r, outline.group);
                         disabled.lay(&mut outline, ui.visuals_mut());
                     }
+                    // the group's own fill, and the fade of what is drawn over it ([`lines`])
+                    let group = outline.group;
+                    let mut faded = None;
                     if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();
                         if alpha < 1.0 {
                             let own = look.disabled.own(r);
                             fade_as_one(&mut outline, ui.visuals_mut(), (ground, alpha), own);
+                            let on_ground = crate::fade::Faded::over(ground, alpha);
+                            faded = Some(on_ground.on((group, own.track)));
                         }
                         ui.set_opacity(before);
                     }
@@ -477,7 +491,7 @@ impl egui::Widget for SegmentedControl<'_> {
                         let framed = outline
                             .frame()
                             .show(ui, |ui| row(ui, selected, segments, Some(joined)));
-                        let (changed, rects) = framed.inner;
+                        let (changed, rects, states) = framed.inner;
                         // The lines lie where no segment covers the row inside the track's padding.
                         let edge = framed.response.rect.shrink(f32::from(outline.inset()));
                         let p = outline.padding;
@@ -491,8 +505,20 @@ impl egui::Widget for SegmentedControl<'_> {
                                 edge.bottom() - f32::from(p.bottom),
                             ),
                         );
-                        if look.divided {
-                            outline.paint_lines(ui.painter(), inside, &rects);
+                        let segments: Vec<_> = rects.iter().copied().zip(states).collect();
+                        let shown = |color| match faded {
+                            Some(faded) => faded.shown((color, false)),
+                            None => color,
+                        };
+                        let painter = ui.painter();
+                        if look.divided && lines::stated(r) {
+                            painter.extend(lines::between(painter, r, &segments, shown));
+                        } else if look.divided {
+                            outline.paint_lines(painter, inside, &rects);
+                        }
+                        for (i, (rect, state)) in segments.into_iter().enumerate() {
+                            let segment = (rect, state, boxes::position(i, count));
+                            painter.extend(lines::below(painter, r, segment, shown));
                         }
                         // egui's way with a guess that layout proves wrong, as its `Grid` does it:
                         // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
@@ -516,8 +542,11 @@ impl egui::Widget for SegmentedControl<'_> {
                 (shown.inner, width)
             })
         } else {
-            ui.horizontal(|ui| row(ui, selected, segments, None))
-                .map_changed(true)
+            ui.horizontal(|ui| {
+                let (changed, rects, _) = row(ui, selected, segments, None);
+                (changed, rects)
+            })
+            .map_changed(true)
         }
     }
 }
@@ -642,7 +671,16 @@ impl Outline {
             sw: true,
             se: true,
         });
+        let pixels_per_point = painter.pixels_per_point();
         for line in uncovered(inside, rects) {
+            // a line between two segments is as wide wherever it stands; at a whole scale it is,
+            // its two edges rounding alike
+            let line = if pixels_per_point.fract() > 0.0 && line.width() < line.height() {
+                let whole = native_theme_egui::pixels::whole_rect(line, pixels_per_point);
+                egui::Rect::from_x_y_ranges(whole.x_range(), line.y_range())
+            } else {
+                line
+            };
             painter.rect_filled(line, on_corners(line, inside, inner), self.lines);
         }
     }
@@ -1012,15 +1050,17 @@ fn mirrored(
 
 /// The segments, laid in `ui`, which is the radio group, as it lays a row; joined inside the
 /// outline where one is given, each segment rounding the corners it shares with it. Returns
-/// whether a click moved the selection, and where each segment lies.
+/// whether a click moved the selection, where each segment lies, and the state each joined one is
+/// drawn in.
 fn row(
     ui: &mut egui::Ui,
     selected: &mut usize,
     segments: Vec<egui::WidgetText>,
     joined: Option<Joined<'_>>,
-) -> (bool, Vec<egui::Rect>) {
+) -> (bool, Vec<egui::Rect>, Vec<WidgetState>) {
     let mut changed = false;
     let mut rects = Vec::new();
+    let mut states = Vec::new();
     ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
         node.set_role(accesskit::Role::RadioGroup);
     });
@@ -1069,6 +1109,7 @@ fn row(
                 if i == *selected {
                     state |= WidgetState::SELECTED;
                 }
+                states.push(state);
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
                     let part = |state: WidgetState| r.segmented_control.segment(state);
@@ -1106,5 +1147,5 @@ fn row(
         }
         rects.push(response.rect);
     }
-    (changed, rects)
+    (changed, rects, states)
 }

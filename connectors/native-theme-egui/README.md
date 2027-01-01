@@ -936,8 +936,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   too.
 - **Strokes & borders:** egui draws one uniform stroke per rect and ends the
   fill at the stroke's inner edge. A per-side stroke whose four sides have one
-  width and solid colours, at least three of them one colour, is drawn as that
-  uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
+  width and solid colours, at least three of them one colour, is handed to egui
+  as that uniform stroke (`Stroke::prevailing`), and the install plugin draws
+  the fourth side in its own colour (`part_box`; what it can name is under
+  *Corners*). A line on one side of a panel, on the
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
   bar's right or left), is drawn as the panel's separator line. Any other
   stroke a toolbar or a status bar states is drawn by the bar's frame, which
@@ -955,9 +957,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   the tool bar separator's line, and an application's `Panel` that does not
   ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
   popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
-  whose corners between two differing sides are square, the install plugin
-  draws each side's line, held in the frame's inner margin. Any other
-  per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
+  the install plugin draws each side's line, held in the frame's inner margin,
+  and in a round corner from the one side's width to the other's, the colour
+  changing halfway. Any other per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
   the application paints itself, a text field in the frame of `input_frame`
   or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
   with `paint_edges`. A
@@ -1022,7 +1024,18 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   outer edge and draws the divider just inside that edge, so the strip of
   `splitter.grab_width` lies half the divider's width off the divider's middle
   (egui 0.38.1, `Panel::resize_panel`).
-- **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
+- **Corners:** epaint rounds a rectangle by circular arcs. A continuous
+  (squircle) corner, and a side or a gradient epaint's rectangle cannot hold,
+  are drawn by the install plugin in the rectangle's place (`part_box`), the
+  corner on the curve measured of macOS 26, at the radius the theme states: on
+  every surface and popup, and on a frame egui's own button, drop-down field,
+  text field, group or menu row draws, which the plugin knows by the line, the
+  corners and the fill the atlas wrote for it. Two parts that share those and
+  differ in such a box are drawn as egui's rectangles, and a
+  `Note::FramePathShared` says so; so is a frame an application gave a fill or
+  a line of its own (`DefaultButton`'s too). egui's own check box, radio
+  button, slider and progress bar are egui's: those of
+  `native-theme-egui-widgets` draw their boxes as stated. Uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. The scroll bar's handle and the boxes
   `native-theme-egui-widgets` paints on Qt's path cut an over-long radius to
@@ -1058,9 +1071,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   through and no bold there: another kind keeps egui's two lines and is
   reported as a `Note::Unmapped`. On Windows egui shows composed text as a
   selection (`ImeComposition::legacy_visuals`), without a line.
-- **Fills & shadows:** egui paints one solid colour per fill: a layered or
-  gradient fill is drawn in its fallback colour, and one of gradients only
-  keeps egui's own and is reported as a `Note::Unmapped`. A frame's shadows
+- **Fills & shadows:** egui paints one solid colour per fill. A fill with a
+  linear gradient is drawn by the install plugin where it can name the frame
+  (*Corners*), 0 degrees running to the top, 90 to the right and 180 to the
+  bottom, as CSS's; elsewhere it is the fill's fallback colour, or, where its
+  layers are gradients alone, the colour halfway along. It changes at once
+  with the state, where a fade would mix two colours. Another layered fill is
+  drawn in its fallback colour, and one of radial gradients only, or of
+  gradients blended otherwise than plainly, keeps egui's own and is reported as
+  a `Note::Unmapped`. A frame's shadows
   are drawn by the install plugin, every layer (`shadow_shape`); egui's own
   `Frame` shadow carries only the frame's place to it. The widgets of
   `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
@@ -1129,7 +1148,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
-  `native-theme-egui-widgets`' editable `ComboBox` does (K948).
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948). A field whose
+  frame `text_area_frame` gave takes `text_area.field`'s ring, the global one
+  where that states none.
 - **The caret's blink:** egui paints the caret or leaves it out, for ever. Where
   the theme states a fade (`caret.fade_ms`, read beside both blink times) or a
   time-out (`caret.blink_timeout_ms`), the plugin draws the blink of the
@@ -1213,7 +1234,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `Checkbox` and `RadioButton` fade apart from the fill under them, paler on it
   than where the platform fades the finished widget; no style changes it, the
   widgets of `native-theme-egui-widgets` fade the two as one. A disabled primary
-  button takes the push button's disabled outline. A flat button's hovered or pressed
+  `egui::Button` takes the push button's disabled outline: egui takes a
+  selected button's fill and letters from `visuals.selection`, its outline from
+  its state alone (egui 0.38.0 `src/theme/default_style.rs`,
+  `StyleProvider<ButtonStyle>`), and a provider of one's own is of egui's
+  experimental feature; the widgets crate's `Button` takes the outline the theme
+  states. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset
   states such a width). egui's style has no least width for a button: give
@@ -1227,8 +1253,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   and leaves egui's. The pointer finds the lowered handle as egui finds a
   widget near it, within `interaction.interact_radius`; in a popup, a modal
   dialog or a window that does not move, whose background takes a press that is
-  on no widget, a press on the few points of it below egui's own place for the
-  slider is the background's. What egui has no widget for, or paints otherwise,
+  on no widget, a press on the strip of it below egui's own place for the slider,
+  5 points high under material-3 and less than 3 under kde-breeze, is the
+  background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
   arc at the end of its filled part, which in a thin bar is a dot.

@@ -106,7 +106,10 @@ pub enum Note {
     /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by its line, and
     /// by its fill where the line is shared, to lay its line on the part's stated path; it cannot
     /// tell these two apart, so a frame drawn with them keeps egui's place, its line half its
-    /// width inside the box and egui's whole radius.
+    /// width inside the box and egui's whole radius. At every scale the same holds of two frames
+    /// whose parts differ in what the plugin draws of a box in egui's place (a linear gradient, a
+    /// continuous corner, sides of their own, [`part_box`](crate::part_box())): a frame drawn
+    /// with them keeps egui's rectangle.
     #[non_exhaustive]
     FramePathShared {
         /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
@@ -194,6 +197,9 @@ pub(crate) struct SchemeStyles {
     /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
     /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
     pub(crate) edit_rings: crate::plugin::PartRings,
+    /// The rings of a text area ([`crate::text_area_frame`]), `text_area.field`'s, in place of
+    /// the single-line field's its `Role::Input` scope holds.
+    pub(crate) area_rings: crate::plugin::PartRings,
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for
@@ -204,6 +210,10 @@ pub(crate) struct SchemeStyles {
     /// their thin lines on below scale 1 (`style::frame_paths`, audit 152); empty where the
     /// theme states no `layout.raster_rule` `QtRaster`.
     pub(crate) frame_paths: crate::pixels::FramePaths,
+    /// The same frames whose parts state a linear gradient, continuous corners or sides of their
+    /// own, which the install plugin draws in egui's rectangle's place (`style::frame_looks`);
+    /// empty where none does.
+    pub(crate) frame_looks: crate::style::frame_looks::FrameLooks,
 }
 
 impl SchemeStyles {

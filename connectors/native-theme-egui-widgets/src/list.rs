@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{ThemeAtlas, padding_of};
 
 use crate::highlight::Highlight;
-use crate::{fade, menu, reads, text};
+use crate::{fade, menu, reads, small_parts, text};
 
 /// A row of a list whose item can be checked: a check box before its text, as a `QListView`
 /// draws a checkable item.
@@ -236,7 +236,11 @@ impl CheckRow<'_> {
                     rect.bottom() - inset(PartStated::MARGIN_BOTTOM, margin.bottom),
                 ),
             );
-            Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+            let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+            lit.paint_part(ui, under, &part);
+            small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+                r.list.selection_indicator(query(q))
+            });
         }
         // the box as in an unselected row, unchanged by the pointer in a disabled one (K1007)
         let box_state = if !enabled {

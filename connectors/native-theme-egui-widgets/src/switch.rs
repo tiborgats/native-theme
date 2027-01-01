@@ -882,7 +882,8 @@ fn switch_ui(
     } else {
         Some(fill)
     };
-    Outline::Box(track, radius).paint(painter, fill, edge, track_end);
+    let body = resolved.map(|r| r.switch.track(state)).unwrap_or_default();
+    Outline::Box(track, radius).paint_part(painter, &body, fill, edge, (track_end, None));
     let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
     // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
     // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
@@ -896,7 +897,13 @@ fn switch_ui(
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    Outline::Circle(centre, 0.5 * diameter).paint(ui.painter(), Some(thumb), stroke, thumb_end);
+    let circle = Outline::Circle(centre, 0.5 * diameter);
+    match &part {
+        Some(part) => {
+            circle.paint_part(ui.painter(), part, Some(thumb), stroke, (thumb_end, None));
+        }
+        None => circle.paint(ui.painter(), Some(thumb), stroke, thumb_end),
+    }
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
     }

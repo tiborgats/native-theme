@@ -583,15 +583,15 @@ fn groove(
         Some((line, color)) => egui::Stroke::new(line, shown(on_track, (color, own.line))),
         None => egui::Stroke::NONE,
     };
-    Outline::Box(rect, bar.radius_in(rect).into()).paint_at(
-        painter,
-        Some(shown(under, (ground, own.track))),
-        outline,
-        (under_line(track), line_inset(track)),
-    );
+    let fill = Some(shown(under, (ground, own.track)));
+    let bed = (under_line(track), line_inset(track));
+    let edge = Outline::Box(rect, bar.radius_in(rect).into());
     if bar.outline.is_none() && sided(track) {
+        edge.paint_at(painter, fill, outline, bed);
         let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
         native_theme_egui::paint_edges(&painter, rect, track);
+    } else {
+        edge.paint_part(painter, track, fill, outline, bed);
     }
     on_track
 }
