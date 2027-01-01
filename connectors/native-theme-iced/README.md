@@ -1907,9 +1907,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `input.password_reveal_ms` is not read (kde-breeze's is 0, as iced's).
 - **A scrolled area's edge and end:** iced's `Scrollable`, which
   `widgets::scroll` wraps, holds the offset to the content (iced_widget
-  0.14.2 `src/scrollable.rs`, `State::scroll`) and has no layer over the
-  content's edge, so `layout.overscroll` and `layout.scroll_edge_fade` are
-  not read: nothing scrolls past its end, and no content fades at an edge.
+  0.14.2 `src/scrollable.rs`, `State::scroll`) and fades no edge, so
+  `layout.overscroll` and `layout.scroll_edge_fade` are not read: nothing
+  scrolls past its end, and no content fades at an edge. The theme states
+  whether an edge fades, not how far the fade reaches, and iced has no
+  such length of its own; no preset states a fade.
 - **Mnemonics:** the connector gives no automatic mnemonics: the
   application writes `&` in a label as in Qt. KDE applications get theirs
   from KXmlGui's automatic choice of letters, which is KDE's application
