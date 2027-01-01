@@ -804,24 +804,7 @@ pub(crate) fn load_all_icons(
     IconRole::ALL
         .iter()
         .map(|role| {
-            let data = match icon_set {
-                IconSet::Freedesktop => {
-                    let mut loader = FreedesktopLoader::new(*role).color_opt(fg_color);
-                    if let Some(colors) = scheme_colors {
-                        loader = loader.scheme_colors(colors);
-                    }
-                    match theme {
-                        Some(theme) => loader.theme(theme).load(),
-                        None => loader.load(),
-                    }
-                }
-                IconSet::Material => MaterialLoader::new(*role).load(),
-                IconSet::Lucide => LucideLoader::new(*role).load(),
-                IconSet::SfSymbols => SfSymbolsLoader::new(*role).color_opt(fg_color).load(),
-                IconSet::SegoeFluent => SegoeFluentLoader::new(*role).color_opt(fg_color).load(),
-                _ => None,
-            };
-
+            let data = role_icon(*role, icon_set, theme, fg_color, scheme_colors);
             let source = match (&data, is_system_set) {
                 (None, _) => IconSource::NotFound,
                 (Some(_), false) => IconSource::Bundled,
@@ -830,6 +813,69 @@ pub(crate) fn load_all_icons(
             (*role, data, source)
         })
         .collect()
+}
+
+/// `role`'s icon of `icon_set`, as [`load_all_icons`] loads it.
+fn role_icon(
+    role: IconRole,
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Option<IconData> {
+    match icon_set {
+        IconSet::Freedesktop => {
+            let mut loader = FreedesktopLoader::new(role).color_opt(fg_color);
+            if let Some(colors) = scheme_colors {
+                loader = loader.scheme_colors(colors);
+            }
+            match theme {
+                Some(theme) => loader.theme(theme).load(),
+                None => loader.load(),
+            }
+        }
+        IconSet::Material => MaterialLoader::new(role).load(),
+        IconSet::Lucide => LucideLoader::new(role).load(),
+        IconSet::SfSymbols => SfSymbolsLoader::new(role).color_opt(fg_color).load(),
+        IconSet::SegoeFluent => SegoeFluentLoader::new(role).color_opt(fg_color).load(),
+        _ => None,
+    }
+}
+
+/// What a mask makes of each of `icons`, [`load_all_icons`]' for the same
+/// set, theme and colours, in their order: judged as loaded in `fg_color`
+/// made opaque ([`for_a_mask`]), so loaded once more where it is translucent.
+pub(crate) fn role_icon_masks(
+    icons: &[(IconRole, Option<IconData>, IconSource)],
+    icon_set: IconSet,
+    theme: Option<&str>,
+    fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
+) -> Vec<IconMask> {
+    let opaque = for_a_mask(icon_set, fg_color);
+    icons
+        .iter()
+        .map(|(role, data, _)| match opaque {
+            Some(_) => role_icon(*role, icon_set, theme, opaque, scheme_colors)
+                .as_ref()
+                .map(IconMask::of),
+            None => data.as_ref().map(IconMask::of),
+        })
+        .map(Option::unwrap_or_default)
+        .collect()
+}
+
+/// `fg_color` made opaque, where a system set's loaders would lay its alpha
+/// in the icon: the text colour a mask is drawn in lays it, so an icon loaded
+/// for a mask holds none. `None` where the icon drawn as an image serves a
+/// mask too.
+pub(crate) fn for_a_mask(
+    icon_set: IconSet,
+    fg_color: Option<native_theme::Color>,
+) -> Option<native_theme::Color> {
+    fg_color
+        .filter(|color| is_system_set(icon_set) && color.a < 1.0)
+        .map(|color| color.with_alpha(1.0))
 }
 
 /// Check if the given icon set name matches the current platform.
@@ -1031,7 +1077,8 @@ const GLYPH_MASK_SIZE: u32 = 96;
 /// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
 /// connector's table, at the page's size (the loader's own), any icon the
 /// set has. An SF Symbol and a Segoe Fluent glyph, which are pixels, are
-/// looked up once more as a mask draws them.
+/// looked up once more as a mask draws them, and a system set's icon in a
+/// translucent `fg_color` in that colour made opaque ([`for_a_mask`]).
 /// `theme`: the freedesktop theme a freedesktop set loads from
 /// (`Showcase::freedesktop_theme`), the system's own where `None`, and
 /// `scheme_colors` the installed theme's colours for a freedesktop icon's
@@ -1080,12 +1127,13 @@ pub(crate) fn load_gpui_icons(
         None
     };
     let no_theme = icon_set == IconSet::Freedesktop && fd_theme.is_none();
+    let opaque = for_a_mask(icon_set, fg_color);
 
     GPUI_ICONS
         .iter()
         .map(|(name, icon)| {
             let role = role_for_gpui_icon(icon);
-            let look = |size: Option<u32>, usage| {
+            let look = |size: Option<u32>, color, usage| {
                 if no_theme {
                     return None;
                 }
@@ -1094,20 +1142,21 @@ pub(crate) fn load_gpui_icons(
                     icon_set,
                     fd_theme.as_deref(),
                     size,
-                    fg_color,
+                    color,
                     scheme_colors,
                     usage,
                 )
                 .map(|found| found.data)
             };
-            let data = look(None, IconUse::Any);
+            let data = look(None, fg_color, IconUse::Any);
             let mask_size = match icon_set {
                 IconSet::SfSymbols => Some(SYMBOL_MASK_SIZE),
                 IconSet::SegoeFluent => Some(GLYPH_MASK_SIZE),
                 _ => None,
             };
             let for_mask = match mask_size {
-                Some(_) => look(mask_size, IconUse::Mask),
+                Some(_) => look(mask_size, opaque.or(fg_color), IconUse::Mask),
+                None if opaque.is_some() => look(None, opaque, IconUse::Any),
                 None => data.clone(),
             };
             let mask = for_mask.as_ref().map(IconMask::of).unwrap_or_default();

@@ -56,7 +56,7 @@ use crate::support::{
     GRID_LAYOUT_ITEMS, IconEntry, IconMask, IconSource, PresetDelegate, SampleIcon,
     SampleListDelegate, SampleTableDelegate, SampleTableState, SharedDialogIcons,
     initial_chat_messages, load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources,
-    role_for_gpui_icon,
+    role_for_gpui_icon, role_icon_masks,
 };
 use crate::{
     CHROME_CLIENT_AREA, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, LEFT_PANEL_WIDTH, PAGE_ROOT,
@@ -1451,11 +1451,13 @@ impl Showcase {
         if self.icon_set_enum.is_some() {
             self.loaded_icons =
                 load_all_icons(effective, load.theme.as_deref(), fg_color, load.colors);
-            self.loaded_icon_masks = self
-                .loaded_icons
-                .iter()
-                .map(|(_, data, _)| data.as_ref().map(IconMask::of).unwrap_or_default())
-                .collect();
+            self.loaded_icon_masks = role_icon_masks(
+                &self.loaded_icons,
+                effective,
+                load.theme.as_deref(),
+                fg_color,
+                load.colors,
+            );
         }
         (self.gpui_icons, self.gpui_icon_masks) = load_gpui_icons(
             self.icon_set_enum,

@@ -2657,15 +2657,15 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 /// The helpers a claim's value may be built with in place of naming its
 /// field, each for a reason:
 ///
-/// - `opaque(` (info/icons.rs): a recoloured icon's colour is the
+/// - `recoloured(` (info/icons.rs): a recoloured icon's colour is the
 ///   foreground the icons were recoloured with when their set was loaded
-///   (`Showcase::icon_cache_fg`), with the alpha dropped as the SVG drops
-///   it; that copy is passed in, not read off the theme where it is used.
+///   (`Showcase::icon_cache_fg`); that copy is passed in, not read off the
+///   theme where it is used.
 ///
 /// The showcase's own `input_background(`, `disabled_input_background(` and
 /// `ghost_hover(` need no entry: they return claims whose own values name
 /// their fields.
-const VALUE_HELPERS: &[&str] = &["opaque("];
+const VALUE_HELPERS: &[&str] = &["recoloured("];
 
 /// Whether a claim's `value` reads the `field` it names -- `t.<field>`,
 /// `t.colors.<field>`, `base.tokens.colors.<field>`, or the field through
@@ -5463,7 +5463,7 @@ pub fn frame(r: &ResolvedTheme, t: &Theme) -> WidgetInfo {
     assert!(value_reads_field("t.popover", "popover"));
     assert!(value_reads_field("t.accent.opacity(0.5)", "accent"));
     assert!(value_reads_field("base.tokens.colors.border", "border"));
-    assert!(value_reads_field("opaque(fg)", "foreground"));
+    assert!(value_reads_field("recoloured(fg)", "foreground"));
     assert!(!value_reads_field("t.background", "popover"));
     assert!(!value_reads_field("t.popover_foreground", "popover"));
     assert!(!value_reads_field("red", "danger"));

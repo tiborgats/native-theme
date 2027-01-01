@@ -73,6 +73,9 @@ use native_theme::icons::IconSetChoice;
 /// The painted scene, read as the widget tests read it.
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
+
+mod icon_alpha;
+
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};
 use scene_read::{scene_quads, scene_underlines};

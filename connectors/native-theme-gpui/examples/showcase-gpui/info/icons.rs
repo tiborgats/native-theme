@@ -12,11 +12,11 @@ use super::{WidgetInfo, claim, px_text};
 use crate::demo::{ANIMATED_ICON_SIZE, AnimatedKind, ICON_CELL_SIZE, IconDrawn, IconSizeContext};
 use crate::support::ChromeIcon;
 
-/// `c` as the colour an SVG recoloured with it is painted in: the connector
-/// writes it into the SVG as `#rrggbb`, which has no alpha
-/// (native-theme-gpui icons.rs, `to_image_source` and `to_rgba`).
-fn opaque(c: Hsla) -> Hsla {
-    Hsla { a: 1., ..c }
+/// `c` as the colour an SVG recoloured with it is painted in: `c` itself, its
+/// red, green and blue written into the SVG and its alpha laid over the whole
+/// drawing (native-theme-gpui icons.rs, `to_image_source` and `to_rgba`).
+fn recoloured(c: Hsla) -> Hsla {
+    c
 }
 
 /// The name under an icon: a Label, text_xs.
@@ -52,10 +52,10 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
                 "Medium: size_4, a rem (icon.rs, Icon::into_svg)",
             ),
         IconDrawn::Bundled => info
-            .color(claim("icon", "foreground", opaque(fg), "showcase"))
+            .color(claim("icon", "foreground", recoloured(fg), "showcase"))
             .not_themeable(
                 "icon pixels",
-                "the set's own SVG, bundled with native-theme, recoloured by the showcase with foreground, opaque: the connector writes the colour over the SVG's currentColor or black with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
+                "the set's own SVG, bundled with native-theme, recoloured by the showcase with foreground: the connector writes the colour over the SVG's currentColor or black, and lays its alpha over the whole drawing, with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
             )
             .instance(
                 "size",
@@ -225,10 +225,10 @@ pub fn animated_icon(
         AnimatedKind::Frames { count, duration_ms } => {
             let info = info.variant(format!("{set}, frames"));
             let info = if bundled {
-                info.color(claim("frames", "foreground", opaque(fg), "showcase"))
+                info.color(claim("frames", "foreground", recoloured(fg), "showcase"))
                     .not_themeable(
                         "frame pixels",
-                        "the set's own spinner icon, bundled with native-theme and turned a step further in each frame, recoloured by the showcase with foreground, opaque: the connector writes the colour over the SVG's currentColor or black with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
+                        "the set's own spinner icon, bundled with native-theme and turned a step further in each frame, recoloured by the showcase with foreground: the connector writes the colour over the SVG's currentColor or black, and lays its alpha over the whole drawing, with native-theme's colouriser (native-theme/icons.rs, colorize_monochrome_svg)",
                     )
             } else {
                 info.not_themeable(
