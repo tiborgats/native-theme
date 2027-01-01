@@ -4370,16 +4370,24 @@ fn a_right_press_starts_the_wait() -> TestResult {
     Ok(())
 }
 
-/// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
+/// R1: under a theme that states no double-click interval (material-3) a press starts no wait,
 /// and a row pressed in part stays in part.
 #[test]
 fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
-    let r = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::dark());
-    assert_eq!(r.timings.double_click_ms, None, "windows-11 states none");
-    let mut window = Window::made_in(Preset::Windows11, |ctx| ctx, 16, false);
-    window.height.set(166.0);
-    window.settle(idle());
-    let (row, at) = part_shown(&window)?;
+    let r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, None, "material-3 states none");
+    let mut window = Window::made_in(Preset::Material3, |ctx| ctx, 16, false);
+    let mut part = Err("not laid".to_owned());
+    // one of the two heights cuts a row, whatever whole number of rows the other holds
+    for height in [166.0, 173.0] {
+        window.height.set(height);
+        window.settle(idle());
+        part = part_shown(&window);
+        if part.is_ok() {
+            break;
+        }
+    }
+    let (row, at) = part?;
     window.click_at(at, false);
     window.rest();
     window.rest();
@@ -4389,7 +4397,7 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
     Ok(())
 }
 
-/// N1 (`list.interaction`): adwaita states none, so its table is press-only: a click chooses
+/// N1 (`list.interaction`): ios-13 states none, so its table is press-only: a click chooses
 /// its row, Down chooses nothing, and a double click is egui's, told at the second click's
 /// release; with `QtItemView` stated by a patch, Down chooses the next row and the double click
 /// is told at the second press, as Qt pairs presses (K549, K552). Under Qt alone a Ctrl+click
@@ -4397,14 +4405,17 @@ fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
 /// the view counts toward pairing.
 #[test]
 fn a_tables_keys_and_pairing_are_qts_where_the_theme_states_the_interaction() -> TestResult {
-    let own = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(light(&own).list.interaction, None, "adwaita states none");
+    let own = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&own).list.interaction, None, "ios-13 states none");
     let qt = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[widgets.list]\ninteraction = \"qt_item_view\"\n",
     );
     for (theme, stated) in [(&own, false), (&qt, true)] {
         let mut window = Window::made_of(theme, |ctx| ctx, ROWS, false);
+        // room for every row, high ones too
+        window.height.set(400.0);
+        window.settle(idle());
         window.click_cell(1, 0, false)?;
         assert_eq!(window.selected(), Some(1), "{stated}: the click chooses");
         window.key(egui::Key::ArrowDown);

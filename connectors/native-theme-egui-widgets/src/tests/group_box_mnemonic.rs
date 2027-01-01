@@ -312,11 +312,13 @@ fn a_cut_title_has_its_line_where_its_letter_shows() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no mode, and with no atlas, the title is shown without its `&`, with no
-/// line, and the key goes on.
+/// Where the theme states no mode (ios-13), and with no atlas, the title is shown without its
+/// `&`, with no line, and the key goes on.
 #[test]
 fn with_no_mode_the_title_is_stripped_and_takes_no_key() {
-    for ctx in [installed(&NtTheme::preset(Preset::Adwaita)), bare()] {
+    let silent = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&silent).typography.mnemonic_underline, None);
+    for ctx in [installed(&silent), bare()] {
         let window = Window::new(ctx, "Gro&up", &[Child::Field]);
         window.quiet();
         let (held, _) = window.pass(true, Vec::new());

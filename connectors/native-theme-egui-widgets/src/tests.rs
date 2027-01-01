@@ -2610,11 +2610,12 @@ fn a_disabled_control_of_boxes_fades_as_one() -> TestResult {
             let parts = Parts::of(&control).ok_or("no parts")?;
             let fade = |c: egui::Color32| ground.lerp_to_gamma(c, opacity);
             let group = ground.blend(track);
-            // the fill painted in `within`'s middle, its edges no further in than a line's width
+            // the fill painted in `within`, put on whole pixels (`Outline::paint_part`), its edges
+            // no further in than a line's width
             let painted = |within: egui::Rect| {
                 let near = |s: &egui::epaint::RectShape| {
                     s.fill != egui::Color32::TRANSPARENT
-                        && within.expand(0.1).contains_rect(s.rect)
+                        && within.expand(0.51).contains_rect(s.rect)
                         && s.rect.expand(1.1).contains_rect(within)
                 };
                 rects(&out).into_iter().find(near).map(|s| s.fill)

@@ -10,10 +10,12 @@ use native_theme_egui::native_theme::{
 
 use crate::combo_box;
 
-/// An icon of a texture of its own, in egui's default fit: no size of the application's.
+/// An icon of a texture of its own, in egui's default fit, which a texture of a given size does not
+/// have by itself (`egui-0.38.1/src/widgets/image.rs`, `Image::new`): no size of the application's.
 fn icon() -> egui::Image<'static> {
     let texture = egui::TextureId::User(1);
     egui::Image::from_texture(egui::load::SizedTexture::new(texture, [16.0, 16.0]))
+        .fit_to_fraction(egui::Vec2::splat(1.0))
 }
 
 /// What a list of three rows drew, the second one without an icon and the third with `icon`.
@@ -206,7 +208,7 @@ fn a_disabled_rows_icon_is_the_drop_downs_own() -> TestResult {
 #[test]
 fn a_silent_theme_lays_the_icon_as_egui_does() -> TestResult {
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let theme = NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(list));
+    let theme = NtTheme::preset(Preset::Ios13).with_patch(ThemePatch::new().combo_box(list));
     let r = light(&theme);
     let combo = &r.combo_box;
     assert_eq!(
