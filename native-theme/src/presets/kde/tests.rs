@@ -6644,6 +6644,23 @@ fn a_palette_replaces_the_settings_its_slots_name() {
     );
 }
 
+/// Under a palette the close button is lit from its `error`, in an active window and in another;
+/// kept, Breeze's own #da4453 stood beside the palette's red.
+#[test]
+fn a_palette_s_error_lights_the_close_button() {
+    let p = distinct_palette();
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    for (active, lit) in [(true, close_hover_active(p.error)), (false, Some(p.error))] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_palette(p.clone())
+            .resolve(&ThemeContext::light().with_window_active(active));
+        let close = CaptionButtonKind::Close;
+        let fill = |state| solid(&theme.window.caption_button(close, state).fill);
+        assert_eq!(fill(hover), lit, "active: {active}");
+        assert_eq!(fill(pressed), close_pressed(p.error), "active: {active}");
+    }
+}
+
 /// S §3.3, backlog 5727 c: a palette's Button set is `surface_bg` with `foreground`, and the View
 /// and the Window set's alternate backgrounds are their background mixed 4 % towards
 /// `foreground` (a rule of the palette mapping, set on Breeze's own alternates); every colour

@@ -6078,7 +6078,8 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
 /// placeholder too), the selection's pair, DecorationFocus and
 /// DecorationHover from `accent`, the link of the View set (a palette has no
 /// colour of a visited link, so none is stated) and the four status
-/// colours of the Window set; `[WM]` from the Header set and the text, as Plasma writes it
+/// colours of the Window set, `error` the negative the close button is lit
+/// from too; `[WM]` from the Header set and the text, as Plasma writes it
 /// for a scheme that states none; the border, every line drawn in
 /// `defaults.border.color`; the caret its own slot. The Button set is
 /// `surface_bg` with the text, and the View and the Window set's alternate
@@ -6117,6 +6118,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.link = p.link;
     c.link_visited = None;
     c.error = p.error;
+    c.close_negative = Some(p.error);
     c.warning = p.warning;
     c.success = p.success;
     c.info = p.info;
