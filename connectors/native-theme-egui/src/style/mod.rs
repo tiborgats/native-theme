@@ -51,6 +51,9 @@ pub(crate) struct Sources {
     /// (`combo_box.edit_focus`, `mapping::build::edit_ring_source`); `None` where it states
     /// none, and the field takes the plain combo box's part's (`part_rings`, `Role::ComboBox`).
     pub edit_ring: Option<crate::plugin::PartRingSource>,
+    /// What `text_area.field` states of its own ring, for a focus that followed no key press and
+    /// for one that did (`mapping::build::area_ring_sources`).
+    pub area_rings: [crate::plugin::PartRingSource; 2],
     /// The parts whose shadows and sided lines the install plugin draws for the frames that
     /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
     pub carriers: crate::shadow::carrier::CarrierSource,
@@ -220,6 +223,12 @@ pub(crate) fn compile_from(
             .copied()
             .unwrap_or_default(),
     };
+    let [pointer, keyboard] = &src.area_rings;
+    let area_rings = crate::plugin::PartRings {
+        pointer: pointer.build(notes),
+        keyboard: keyboard.build(notes),
+        whole: [None; 2],
+    };
     let menu_bar = roles::MenuBarTitles::of(&src.cells.menu, &finished_base);
     SchemeStyles {
         base: Arc::new(finished_base),
@@ -230,6 +239,7 @@ pub(crate) fn compile_from(
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
         part_rings,
         edit_rings,
+        area_rings,
         menu_bar,
         carriers,
         frame_paths,

@@ -1024,7 +1024,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
-  `native-theme-egui-widgets`' editable `ComboBox` does (K948).
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948). A field whose
+  frame `text_area_frame` gave takes `text_area.field`'s ring, the global one
+  where that states none.
 - **The caret's blink:** egui paints the caret or leaves it out, for ever. Where
   the theme states a fade (`caret.fade_ms`, read beside both blink times) or a
   time-out (`caret.blink_timeout_ms`), the plugin draws the blink of the
@@ -1105,7 +1107,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `Checkbox` and `RadioButton` fade apart from the fill under them, paler on it
   than where the platform fades the finished widget; no style changes it, the
   widgets of `native-theme-egui-widgets` fade the two as one. A disabled primary
-  button takes the push button's disabled outline. A flat button's hovered or pressed
+  `egui::Button` takes the push button's disabled outline: egui takes a
+  selected button's fill and letters from `visuals.selection`, its outline from
+  its state alone (egui 0.38.0 `src/theme/default_style.rs`,
+  `StyleProvider<ButtonStyle>`), and a provider of one's own is of egui's
+  experimental feature; the widgets crate's `Button` takes the outline the theme
+  states. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset
   states such a width). egui's style has no least width for a button: give

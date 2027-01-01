@@ -195,6 +195,9 @@ pub(crate) struct SchemeStyles {
     /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
     /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
     pub(crate) edit_rings: crate::plugin::PartRings,
+    /// The rings of a text area ([`crate::text_area_frame`]), `text_area.field`'s, in place of
+    /// the single-line field's its `Role::Input` scope holds.
+    pub(crate) area_rings: crate::plugin::PartRings,
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
     /// The carrier of every frame and style of the scheme, and what the install plugin draws for

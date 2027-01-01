@@ -245,6 +245,76 @@ fn a_ring_goes_its_time_after_the_last_key_and_comes_back() -> TestResult {
     Ok(())
 }
 
+/// A field framed by `text_area_frame` has the ring `text_area.field` states, and the global one
+/// where that states none, in the same `Role::Input` scope in which a field without that frame
+/// has `input.field`'s (macOS: a text field's ring is 4 wide, a text area's the general 3,
+/// platform-facts.md §2.1.5). Drawn with the scope's, the text area would have the field's.
+#[test]
+fn a_text_area_has_its_own_ring() -> TestResult {
+    use super::{in_window, pass_ui, rings_on, seen, tab_press, watch};
+    use crate::NativeThemeUiExt as _;
+    use native_theme::InputRule;
+    let ringed = |width| {
+        InputRule::new()
+            .states(WidgetState::FOCUSED)
+            .field(PartPatch::new().focus(magenta_ring(FocusKind::Ring, width, 1.0)))
+    };
+    // what the text area states of its own, whether it is framed as one, and the width of the
+    // magenta ring it is drawn with, none for the global one
+    let cases = [
+        (None, false, Some(4.0)),
+        (None, true, None),
+        (Some(5.0), true, Some(5.0)),
+    ];
+    for (own, framed, want) in cases {
+        let mut patch = ThemePatch::new().input(ringed(4.0));
+        if let Some(width) = own {
+            patch = patch.text_area(ringed(width));
+        }
+        let (ctx, atlas, probe) = ring_harness_on(Preset::MacosTahoe, patch)?;
+        let global = atlas
+            .focus_ring(ctx.theme())
+            .ok_or("macos-tahoe states a ring")?
+            .stroke;
+        let id = egui::Id::unique("text area");
+        let mut text = String::from("text");
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    let mut edit = egui::TextEdit::multiline(&mut text).id(id);
+                    if framed {
+                        let r = atlas.resolved(ui.ctx()).expect("the installed theme");
+                        let frame = crate::text_area_frame(ui, id, r).expect("a plain frame");
+                        edit = edit.frame(frame.0);
+                    }
+                    ui.add(edit)
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        watch(&probe, &[first.layer_id]);
+        let focused = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(focused.has_focus(), "Tab focuses the field");
+        let seen = seen(&probe);
+        let magenta = egui::Color32::from_rgb(255, 0, 255);
+        for width in [4.0, 5.0] {
+            let rings = rings_on(&seen, first.layer_id, egui::Stroke::new(width, magenta));
+            assert_eq!(
+                rings.len(),
+                usize::from(want == Some(width)),
+                "{own:?}, framed {framed}: a ring {width} wide"
+            );
+        }
+        assert_eq!(
+            rings_on(&seen, first.layer_id, global).len(),
+            usize::from(want.is_none()),
+            "{own:?}, framed {framed}: the global ring"
+        );
+    }
+    Ok(())
+}
+
 /// A text field's ring after a click alone has had no key and stays past its 3000 ms
 /// (gnome-black-box.md GN-32); a key pressed then starts the time, and the next one brings the
 /// ring back. Were the time counted for a focus a key brought alone, the ring would be there 9 s

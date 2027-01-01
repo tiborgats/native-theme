@@ -108,6 +108,26 @@ fn a_parts_gradient_runs_over_its_box() -> Result<(), String> {
     Ok(())
 }
 
+/// A disabled primary button has the outline its own part states, none under windows-11, where a
+/// disabled push button has one: egui's own selected button takes the push button's.
+#[test]
+fn a_disabled_primary_button_has_its_own_outline() {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let lines = |kind| {
+        let ctx = installed(&theme);
+        let mut add = |ui: &mut egui::Ui| ui.add(Button::new("Button").kind(kind).enabled(false));
+        let _ = pass(&ctx, at(0.0), |ui| drop(add(ui)));
+        let out = pass(&ctx, at(1.0), |ui| drop(add(ui)));
+        flat(&out.shapes)
+            .iter()
+            .filter_map(as_rect)
+            .filter(|rect| !rect.stroke.is_empty())
+            .count()
+    };
+    assert_eq!(lines(ButtonKind::Primary), 0);
+    assert!(lines(ButtonKind::Push) > 0);
+}
+
 /// A check box of 16 with corners of 7, past the 5 egui cuts them to (0.3 of 16): a pixel 2 in
 /// from both sides of the corner lies outside the circle of 7 and is the ground, where egui's own
 /// corner of 5 covered it.

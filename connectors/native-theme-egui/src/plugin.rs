@@ -1893,7 +1893,8 @@ fn indicator_of(
 ///
 /// The ring is the innermost scope's role's part's own where that part states one
 /// ([`PartRing::Own`], none where it states none), else the scheme's; a widget in no scope takes
-/// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
+/// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring; a text area
+/// ([`mark_text_area`]) takes `text_area.field`'s in place of the single-line field's. Either is
 /// shown as its own trigger says, round the shape registered for the widget
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
 /// box and the circle of a radio button ([`indicator_of`]). The ring their `container` states
@@ -1929,6 +1930,13 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
         },
         |look| look.rings,
     );
+    let styles = atlas.scheme(theme);
+    let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);
+    let rings = if scope.is_some() && rings == field && is_text_area(ctx, id) {
+        styles.area_rings
+    } else {
+        rings
+    };
     let (ring, indicator) = match rings.get(by_key) {
         PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
         PartRing::Global => (atlas.focus_ring(theme).copied(), None),
