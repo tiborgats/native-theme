@@ -2239,7 +2239,7 @@ impl ListDelegate for SelectListDelegate {
 }
 
 #[cfg(feature = "widgets")]
-impl native_theme_gpui::widgets::ListSelection for SelectListDelegate {
+impl native_theme_gpui::widgets::SelectingListDelegate for SelectListDelegate {
     fn row_selection(&self) -> &native_theme_gpui::widgets::RowSelection {
         &self.rows
     }

@@ -249,9 +249,9 @@ pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects Nativ
 /// (gnome-rows.md GN-89.1 to GN-89.7).
 pub(super) const TABLE_GNOME: &str = "NativeTableKeys NativeGtkRows";
 
-/// What holds a list or a tree whose selection is a
-/// [`super::ListSelection`] ([`super::SelectingList`],
-/// [`super::SelectingTree`]): Qt's opens no menu at Shift+F10
+/// What holds a list over a [`super::SelectingListDelegate`]
+/// ([`super::SelectingList`]), or a tree that selects as one
+/// ([`super::SelectingTree`]): Qt's opens no menu at Shift+F10
 /// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
 /// gpui-component's; GNOME's keeps Tab, confirms nothing by Control with
 /// Enter, and hears Enter itself, whose repeats confirm nothing more

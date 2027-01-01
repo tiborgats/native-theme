@@ -94,7 +94,7 @@ impl ListDelegate for Rows {
     }
 }
 
-impl ListSelection for Rows {
+impl SelectingListDelegate for Rows {
     fn row_selection(&self) -> &RowSelection {
         &self.rows
     }

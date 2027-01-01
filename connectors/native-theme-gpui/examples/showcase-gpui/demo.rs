@@ -3270,7 +3270,7 @@ pub(crate) fn selection_tables(
             selection_sample(
                 "List",
                 "several rows (ExtendedSelection)",
-                "gpui_component::list::List through native_theme_gpui::widgets::SelectingList, its delegate keeping a RowSelection (ListSelection), its rows SelectRow over ListRow",
+                "gpui_component::list::List through native_theme_gpui::widgets::SelectingList, its delegate keeping a RowSelection (SelectingListDelegate), its rows SelectRow over ListRow",
                 "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279)",
             ),
         ),

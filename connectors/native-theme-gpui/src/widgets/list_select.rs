@@ -2,9 +2,10 @@
 //! tree, kept as a Qt item view keeps them under its selection mode
 //! (kde-more.md K1172, K1173, K1258 to K1279, the rules of
 //! [`ItemSelection`] and [`CurrentItem`]); [`SelectingList`], a
-//! gpui-component `List` whose delegate keeps one ([`ListSelection`]), its
-//! rows [`SelectRow`]s; and [`SelectingTree`], a gpui-component `Tree` whose
-//! rows a [`TreeSelection`] keeps, by item as its folders open and close.
+//! gpui-component `List` whose delegate keeps one
+//! ([`SelectingListDelegate`]), its rows [`SelectRow`]s; and
+//! [`SelectingTree`], a gpui-component `Tree` whose rows a [`TreeSelection`]
+//! keeps, by item as its folders open and close.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -1165,7 +1166,7 @@ fn off(disabled: &[bool]) -> impl Fn(usize) -> bool + '_ {
 /// first section's rows are the rows; a list of several sections is not
 /// handled.
 #[allow(unused_variables)]
-pub trait ListSelection: ListDelegate {
+pub trait SelectingListDelegate: ListDelegate {
     /// The list's current row and selection.
     fn row_selection(&self) -> &RowSelection;
 
@@ -1216,7 +1217,7 @@ type RowDrawn = Box<dyn FnOnce(Bounds<Pixels>, &mut App)>;
 
 /// Each of `list`'s rows' being disabled (`ListDelegate::is_item_disabled`),
 /// its first section's.
-fn list_disabled<D: ListSelection>(list: &ListState<D>, cx: &App) -> Vec<bool> {
+fn list_disabled<D: SelectingListDelegate>(list: &ListState<D>, cx: &App) -> Vec<bool> {
     let delegate = list.delegate();
     (0..delegate.items_count(0, cx))
         .map(|row| delegate.is_item_disabled(IndexPath::default().row(row), cx))
@@ -1227,9 +1228,9 @@ fn list_disabled<D: ListSelection>(list: &ListState<D>, cx: &App) -> Vec<bool> {
 /// disabled, how many are in view whole and which is at the view's top;
 /// then the List's own selected item set to the current row, which Enter
 /// confirms (`ListDelegate::confirm`), the delegate told where the
-/// selection changed ([`ListSelection::selection_changed`]), and the list
+/// selection changed ([`SelectingListDelegate::selection_changed`]), and the list
 /// redrawn.
-fn change_list<D: ListSelection, T>(
+fn change_list<D: SelectingListDelegate, T>(
     list: &mut ListState<D>,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
@@ -1250,7 +1251,7 @@ fn change_list<D: ListSelection, T>(
 }
 
 /// The List's own selected item set to the current row.
-fn follow_current<D: ListSelection>(
+fn follow_current<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
@@ -1290,7 +1291,7 @@ fn query_field(
 /// [`RowSelection`], by the application (`ListState::set_selected_index`) or
 /// by a search, is chosen there; with the focus and no current row the first
 /// enabled one is current ([`RowSelection::seen`]).
-fn list_drawn<D: ListSelection>(
+fn list_drawn<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     focused: Focused,
     field: Option<WeakEntity<InputState>>,
@@ -1348,7 +1349,7 @@ fn list_drawn<D: ListSelection>(
 /// `ask`, a key's, in `list` ([`RowSelection::asked`]): a row the current
 /// row moved to is scrolled into view, the least that shows it. Whether the
 /// list took the key.
-fn list_key<D: ListSelection>(
+fn list_key<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     ask: RowAsk,
     window: &mut Window,
@@ -1369,7 +1370,7 @@ fn list_key<D: ListSelection>(
 }
 
 /// `list`'s row `row` scrolled into view, the least that shows it.
-fn list_shows<D: ListSelection>(
+fn list_shows<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
     window: &mut Window,
@@ -1381,8 +1382,8 @@ fn list_shows<D: ListSelection>(
 
 /// `letter` typed in `list` ([`RowSelection::letter`]): the row it chose is
 /// scrolled into view. Whether the list knows its rows' texts
-/// ([`ListSelection::row_text`]), and so took it.
-fn list_letter<D: ListSelection>(
+/// ([`SelectingListDelegate::row_text`]), and so took it.
+fn list_letter<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     letter: &str,
     window: &mut Window,
@@ -1409,7 +1410,7 @@ fn list_letter<D: ListSelection>(
 /// windows.md E42), under `NSTableView` the
 /// theme's wait after the press (`UiTimings::row_reveal_wait_ms`;
 /// macos-rows.md MAC-48.1), and not where it states none.
-fn list_reveals<D: ListSelection>(
+fn list_reveals<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
     held: Duration,
@@ -1456,7 +1457,7 @@ pub(super) fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<
 }
 
 /// Ctrl+A in `list` ([`RowSelection::all`]): whether it took the key.
-fn list_all<D: ListSelection>(
+fn list_all<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     toolkit: Toolkit,
     window: &mut Window,
@@ -1467,9 +1468,9 @@ fn list_all<D: ListSelection>(
     })
 }
 
-/// The Menu key in `list` ([`ListSelection::menu_key`]): whether a menu
+/// The Menu key in `list` ([`SelectingListDelegate::menu_key`]): whether a menu
 /// opened.
-fn list_menu<D: ListSelection>(
+fn list_menu<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
@@ -1481,7 +1482,11 @@ fn list_menu<D: ListSelection>(
 }
 
 /// `list`'s row `row` drawn at `at` in the window ([`RowSelection::first`]).
-fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bounds<Pixels>) {
+fn list_row_drawn<D: SelectingListDelegate>(
+    list: &mut ListState<D>,
+    row: usize,
+    at: Bounds<Pixels>,
+) {
     let handle = list.scroll_handle();
     let mut first = at - handle.viewport_bounds().origin;
     first.origin.y -= handle.offset().y + at.size.height * row as f32;
@@ -1489,7 +1494,10 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
 }
 
 /// The focus of `list` shows as no key's from now on ([`RowFocus::cleared`]).
-fn list_focus_cleared<D: ListSelection>(list: &mut ListState<D>, cx: &mut Context<ListState<D>>) {
+fn list_focus_cleared<D: SelectingListDelegate>(
+    list: &mut ListState<D>,
+    cx: &mut Context<ListState<D>>,
+) {
     if list.delegate_mut().row_selection_mut().focus.cleared() {
         cx.notify();
     }
@@ -1509,7 +1517,7 @@ fn list_focus_cleared<D: ListSelection>(list: &mut ListState<D>, cx: &mut Contex
 /// the focus too (gnome-rows.md GN-89.9, GN-89.10); the focus comes to a list
 /// of one selectable row at the release, to one of several at the press, the
 /// row pressed current then (GN-89.8).
-fn list_pressed<D: ListSelection>(
+fn list_pressed<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
     event: &MouseDownEvent,
@@ -1570,7 +1578,7 @@ fn list_pressed<D: ListSelection>(
 /// A release of `button` over `list`'s row `row`, which chooses the row
 /// where the press waited for it ([`RowSelection::let_go`]), and gives the
 /// list the focus where the toolkit's list takes it then.
-fn list_released<D: ListSelection>(
+fn list_released<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
     button: MouseButton,
@@ -1610,7 +1618,7 @@ pub(super) fn releases(
     .size_0()
 }
 
-/// A row of a [`ListSelection`]'s list: a [`ListRow`] drawn selected,
+/// A row of a [`SelectingListDelegate`]'s list: a [`ListRow`] drawn selected,
 /// current and disabled as its delegate's [`RowSelection`] says, whatever
 /// the List marks it (`Selectable`), under a theme stating whose item view it
 /// is (`list.interaction`); a press on it and a release over it
@@ -1646,7 +1654,7 @@ impl SelectRow {
     /// disabled one, `ListDelegate::is_item_disabled`), ringed as current
     /// while the list has the focus, drawn as its view has the focus or not,
     /// and disabled where the delegate says.
-    pub fn new<D: ListSelection>(
+    pub fn new<D: SelectingListDelegate>(
         delegate: &D,
         ix: IndexPath,
         row: ListRow,
@@ -1806,7 +1814,7 @@ impl RenderOnce for SelectRow {
     }
 }
 
-/// A gpui-component `List` over a [`ListSelection`] delegate that selects
+/// A gpui-component `List` over a [`SelectingListDelegate`] that selects
 /// as a Qt list view under its selection mode, where the theme states Qt's
 /// item views (`list.interaction` `QtItemView`; kde-more.md K1172, K1173,
 /// K1258 to K1279): the delegate's [`RowSelection`] keeps the current row
@@ -1822,7 +1830,7 @@ impl RenderOnce for SelectRow {
 /// current, unselected. A key the current row moves by scrolls the least
 /// that shows it; a press scrolls nothing, and KDE's wait after a press
 /// before the current row is shown (kde-more.md K348) is not kept. The
-/// Menu key opens the delegate's menu ([`ListSelection::menu_key`]),
+/// Menu key opens the delegate's menu ([`SelectingListDelegate::menu_key`]),
 /// Shift+F10 none (K1221). While a searchable List's query has the focus,
 /// which a press on a row gives it, only Up, Down, Page Up and Page Down are
 /// the rows'; after a press beside the rows, which gives the List itself the
@@ -1853,7 +1861,7 @@ impl RenderOnce for SelectRow {
 /// ('a long press in GNOME's lists'). `NsTableView`
 /// (macos-rows.md F2I-3.1 to F2I-3.4): Up, Down and Home move and select,
 /// End scrolls to the end, the letters typed choose the first row that begins
-/// with them ([`ListSelection::row_text`]); the press chooses, as on macOS 15
+/// with them ([`SelectingListDelegate::row_text`]); the press chooses, as on macOS 15
 /// and 26, or the release over the same row where the theme says so, as on 27
 /// (`list.selects_at_press`, MAC-57.22, which goes before every toolkit's own
 /// moment), and a row in view in part is scrolled whole after the
@@ -1871,12 +1879,12 @@ impl RenderOnce for SelectRow {
 /// (E107), and given by code it stays on the row that had it last (E125).
 ///
 /// Under another theme, `list` as it is, the List selecting as it does.
-pub struct SelectingList<D: ListSelection> {
+pub struct SelectingList<D: SelectingListDelegate> {
     state: Entity<ListState<D>>,
     list: AnyElement,
 }
 
-impl<D: ListSelection> SelectingList<D> {
+impl<D: SelectingListDelegate> SelectingList<D> {
     /// `list`, the element drawing the List over `state` (`List::new`,
     /// with whatever round it).
     pub fn new(state: &Entity<ListState<D>>, list: impl IntoElement) -> Self {
@@ -1887,7 +1895,7 @@ impl<D: ListSelection> SelectingList<D> {
     }
 }
 
-impl<D: ListSelection> RenderOnce for SelectingList<D> {
+impl<D: SelectingListDelegate> RenderOnce for SelectingList<D> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { state, list } = self;
         let Some(toolkit) = view_of(cx) else {
@@ -2038,7 +2046,7 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
 }
 
 // As the crate's `into_element!` writes it, for a generic widget.
-impl<D: ListSelection> IntoElement for SelectingList<D> {
+impl<D: SelectingListDelegate> IntoElement for SelectingList<D> {
     type Element = gpui::ViewElement<Self>;
 
     #[track_caller]

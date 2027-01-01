@@ -1572,7 +1572,8 @@ pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
 pub use list_select::{
-    ListSelection, RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingTree, TreeSelection,
+    RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingListDelegate, SelectingTree,
+    TreeSelection,
 };
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
