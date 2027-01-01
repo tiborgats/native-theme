@@ -3072,7 +3072,8 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
             Some(ComboBoxInteraction::NsPopUpButton) => "NSPopUpButton's: closed, Space, Down and Alt+Down open and a letter does nothing; open, Down stops at the last row, a letter goes to the first row that begins with it, Escape closes (macos-rows.md F2I-5.1, F2I-11.1, F2I-11.2; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             Some(ComboBoxInteraction::WinUiComboBox) => "ComboBox's: closed, Up, Down, Home, End, letters and the wheel with the focus choose without opening, Space, Enter, F4, Alt+Up and Alt+Down open; open, the moving keys move, Enter and Space choose, letters choose at once, F4, Alt+Up, Alt+Down and Tab close and choose nothing, Control with Enter or Space on the chosen row clears the choice and closes nothing, Escape brings the old choice back (windows.md E56, E57, E59 to E61, E103, E105, E124; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             _ => "the theme states no combo_box.interaction: closed, Space and Enter open; open, the keys are gpui-component's List's (native-theme-gpui/widgets/drop_down.rs, DropDown)",
-        });
+        })
+        .config("after a click on a row", super::chrome::lingers(r));
     let info = if home == "combo_box.list" {
         info.colors(stated_claim(
             "list fill",

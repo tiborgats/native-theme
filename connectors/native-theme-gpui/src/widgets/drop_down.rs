@@ -40,7 +40,7 @@ use super::frame::{
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::list_select::{in_view, page_row};
-use super::popup::{Inert, QtPlaced};
+use super::popup::{Inert, Linger, QtPlaced};
 use super::unroll::{Unroll, Unrolling};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
@@ -583,6 +583,8 @@ pub struct DropDownState<D: SearchableListDelegate> {
     unrolling: Unrolling,
     /// Closed, the list still on its way out.
     leaving: bool,
+    /// How long it still stands first, closed by a click on a row.
+    linger: Linger,
     on_change: Option<ChangeHandler<D>>,
     takes: Option<TakesRow<D>>,
     /// What the items set anew take over from those before: a colour
@@ -724,6 +726,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             fade: Fade::default(),
             unrolling: Unrolling::default(),
             leaving: false,
+            linger: Linger::default(),
             on_change: None,
             takes: None,
             keeps: None,
@@ -937,6 +940,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return;
         }
         self.open = open;
+        self.linger = Linger::default();
         let left = std::mem::replace(&mut self.leaving, !open);
         if open {
             if !left {
@@ -997,12 +1001,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if !(self.open || self.leaving) {
             return None;
         }
+        let goes = self.leaving && !self.linger.lasts(cx);
         let (motion, unroll) = ThemeSource::of(cx)
             .and_then(|ThemeSource::Next(r)| {
                 let (part, home) = panel_part(r);
                 PartFrame::new(&part, home).ok()?;
                 let combo = &r.combo_box;
-                let (transition, unroll) = if self.leaving {
+                let (transition, unroll) = if goes {
                     (combo.list_exit_transition, &combo.list_exit_unroll)
                 } else {
                     (part.transition, &combo.list_unroll)
@@ -1010,12 +1015,12 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 Some((Motion::drawn(transition), Unroll::of(unroll.as_ref())))
             })
             .unwrap_or_default();
-        let (_, ended) = self.unrolling.sample(self.leaving, unroll, window, cx);
-        let rolls_up = self.leaving && !ended;
+        let (_, ended) = self.unrolling.sample(goes, unroll, window, cx);
+        let rolls_up = goes && !ended;
         let share = if rolls_up && motion.is_none() {
             Some(1.0)
         } else {
-            let share = self.fade.sample(self.leaving, motion, window, cx);
+            let share = self.fade.sample(goes, motion, window, cx);
             share.or(rolls_up.then_some(0.0))
         };
         if share.is_none() {
@@ -2573,10 +2578,14 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             return;
         }
         let owner = self.owner.clone();
+        let clicked = !window.last_input_was_keyboard();
         window.defer(cx, move |window, cx| {
             // The state is gone where its drop-down was dropped meanwhile.
             let _ = owner.update(cx, |state, cx| {
                 state.choose(ix, window, cx);
+                if clicked && state.leaving && state.edit.is_none() {
+                    state.linger = Linger::stated(cx);
+                }
             });
         });
     }

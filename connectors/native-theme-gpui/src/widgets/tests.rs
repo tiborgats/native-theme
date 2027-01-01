@@ -52,6 +52,7 @@ mod interaction;
 mod item_rows;
 mod keys;
 mod line_height;
+mod linger;
 mod link;
 mod list_keys;
 mod lists;

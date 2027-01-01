@@ -4,11 +4,12 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ContentMask, Element, ElementId, GlobalElementId,
+    AnyElement, App, Bounds, BoxShadow, ContentMask, Context, Element, ElementId, GlobalElementId,
     InspectorElementId, InteractiveElement as _, IntoElement as _, KeyDownEvent, LayoutId,
-    ParentElement as _, Pixels, Point, Styled as _, Window, deferred, div, px, rems,
+    ParentElement as _, Pixels, Point, Styled as _, Task, Window, deferred, div, px, rems,
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
@@ -60,6 +61,41 @@ pub(super) fn share_shown(
 ) -> Option<f32> {
     let policy = Motion::policy(if open { enter } else { leave });
     Fade::kept((id.clone(), "shown"), !open, policy, window, cx)
+}
+
+/// The time a menu or a drop-down's list, closed by a click on one of its
+/// rows, still stands before it goes (`timings.menu_linger_ms`); none by
+/// default.
+#[derive(Default)]
+pub(super) struct Linger {
+    until: Option<Instant>,
+    _wake: Option<Task<()>>,
+}
+
+impl Linger {
+    /// The time the installed theme states, from now on, and a frame of `cx`'s
+    /// view at its end.
+    pub(super) fn stated<T: 'static>(cx: &mut Context<T>) -> Self {
+        let stated = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.timings.menu_linger_ms);
+        let Some(stands) = stated.map(|ms| Duration::from_millis(u64::from(ms))) else {
+            return Self::default();
+        };
+        let Some(until) = cx.background_executor().now().checked_add(stands) else {
+            return Self::default();
+        };
+        Self {
+            until: Some(until),
+            _wake: Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(stands).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })),
+        }
+    }
+
+    /// Whether the panel still stands.
+    pub(super) fn lasts(&self, cx: &App) -> bool {
+        (self.until).is_some_and(|until| cx.background_executor().now() < until)
+    }
 }
 
 thread_local! {

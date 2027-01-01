@@ -1360,6 +1360,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `combo_box.list_exit_unroll`: cut off at the end away from its opener, its
   place, its width and what it covers the whole panel's from the first frame;
   rows that slide (`content_moves`) answer the pointer where they are drawn.
+  A menu or a list without a text field closed by a click on a row stands
+  `timings.menu_linger_ms` first, whole and hearing nothing, the row's item
+  run at once; a submenu, and one closed otherwise, goes without it.
   gpui-component removes its own menus and
   lists at once. A list that was searched goes at once too, as its other rows
   come back when the search ends.

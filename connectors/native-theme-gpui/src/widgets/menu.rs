@@ -43,7 +43,7 @@ use super::frame::{Fade, Motion, or_rounded, padding_inside};
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
-use super::popup::QtPlaced;
+use super::popup::{Linger, QtPlaced};
 use super::unroll::{Unroll, Unrolling};
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
@@ -1566,6 +1566,8 @@ pub struct Menu {
     above: Rc<Cell<bool>>,
     /// Closed: on its way out, or gone.
     closed: bool,
+    /// How long it still stands, closed by a click on an item.
+    linger: Linger,
     /// Closed and vanished: nothing is drawn of it any more.
     gone: bool,
     /// Its submenus closed and still on their way out, by their rows.
@@ -1695,6 +1697,7 @@ impl Menu {
             unrolling: Unrolling::default(),
             above: Rc::default(),
             closed: false,
+            linger: Linger::default(),
             gone: false,
             leaving: Leaving::default(),
             mnemonics: built.mnemonics.then(|| Rc::from([])),
@@ -1864,6 +1867,16 @@ impl Menu {
             at = parent;
         }
         Some(at)
+    }
+
+    /// [`Self::dismiss`] as an item runs: by a click the menu still stands
+    /// `timings.menu_linger_ms`, hearing nothing, before it goes, and its
+    /// submenu goes at once.
+    fn dismiss_by(&mut self, key: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !key && !self.closed {
+            self.linger = Linger::stated(cx);
+        }
+        self.dismiss(window, cx);
     }
 
     /// Closes the whole chain, hands the focus back and tells the opener.
@@ -2049,14 +2062,14 @@ impl Menu {
                 None
             }
             None => {
-                self.dismiss(window, cx);
+                self.dismiss_by(by_key, window, cx);
                 self.title_focus.clone()
             }
             Some(root) => root.update(cx, |root, cx| {
                 if root.inline {
                     root.close_submenu(window, cx);
                 } else {
-                    root.dismiss(window, cx);
+                    root.dismiss_by(by_key, window, cx);
                 }
                 root.title_focus.clone()
             }),
@@ -3147,17 +3160,18 @@ impl Render for Menu {
             let frame = frame.casting(&look.panel, look.shadow.clone());
             Some((frame, padding_inside(&look.panel, own, "menu.panel")))
         });
+        let goes = self.closed && !(themed_panel.is_some() && self.linger.lasts(cx));
         let motion = skin
             .look()
             .filter(|_| themed_panel.is_some())
             .and_then(|look| {
-                if self.closed {
+                if goes {
                     look.exit
                 } else {
                     Motion::drawn(look.panel.transition)
                 }
             });
-        let Some(shown) = self.fade.sample(self.closed, motion, window, cx) else {
+        let Some(shown) = self.fade.sample(goes, motion, window, cx) else {
             self.gone = true;
             self.leaving = Leaving::default();
             return div().into_any_element();
@@ -3165,12 +3179,12 @@ impl Render for Menu {
         // A menu laid in place unrolls from nothing.
         let unroll = skin
             .look()
-            .filter(|_| themed_panel.is_some() && !self.inline && !self.closed)
+            .filter(|_| themed_panel.is_some() && !self.inline && !goes)
             .and_then(|look| {
                 let [menu, submenu] = look.unrolls;
                 if self.depth == 0 { menu } else { submenu }
             });
-        let (cut, _) = self.unrolling.sample(self.closed, unroll, window, cx);
+        let (cut, _) = self.unrolling.sample(goes, unroll, window, cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
