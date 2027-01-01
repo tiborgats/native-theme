@@ -192,7 +192,8 @@ pub(super) fn row_bar(r: &ResolvedTheme, query: ListQuery) -> Mapped<Option<Spot
         })
     };
     let parts = if query.state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(query.state, r.list.interaction.is_some(), part)
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
+        FrameParts::inert(query.state, answers, part)
     } else {
         FrameParts::pointed(query.state, part)
     };

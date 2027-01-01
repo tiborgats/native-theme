@@ -228,7 +228,8 @@ fn on_area<E: Styled + ParentElement>(arrow: E, area: Spot, free: bool) -> E {
 fn row_bar(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Spot>> {
     let part = |s| Dim::of(r).part(s, |s| r.combo_box.selection_indicator(s));
     let parts = if state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(state, r.list.interaction.is_some(), part)
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
+        FrameParts::inert(state, answers, part)
     } else {
         FrameParts::pointed(state, part)
     };
