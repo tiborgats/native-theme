@@ -806,6 +806,38 @@ fn a_table_selecting_nothing_moves_its_current_cell_alone(base: &mut TestAppCont
     assert_eq!(own_selection(cx, &state), TableSelection::None);
 }
 
+/// K1184 in a table whose source names no selection mode and whose flags
+/// select nothing: a press on a column's header makes the column's first
+/// cell current and selects nothing, where component's table does nothing
+/// with it; one that selects rows keeps its current cell (K274 (3)).
+#[gpui::test]
+fn a_header_press_moves_the_current_cell_of_a_table_naming_no_mode(base: &mut TestAppContext) {
+    let (cx, state, _) = picks_window(base, None, false);
+    click(cx, (4, 1), Modifiers::none());
+    click_head(cx, 2, Modifiers::none());
+    assert_eq!(current_of(cx, &state), Some((4, 1)), "selecting rows");
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.row_selectable = false;
+            table.col_selectable = false;
+            table.cell_selectable = false;
+            table.clear_selection(cx);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    assert_eq!(current_of(cx, &state), Some((4, 1)), "kept");
+    click_head(cx, 2, Modifiers::none());
+    assert_eq!(
+        current_of(cx, &state),
+        Some((0, 2)),
+        "column 2's first cell"
+    );
+    assert_eq!(own_selection(cx, &state), TableSelection::None);
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((1, 2)), "Down from there");
+}
+
 /// Once the theme states no Qt item view the table has the flags its
 /// application set again: without the mirror keeping them the table would
 /// select nothing under every theme after kde-breeze.

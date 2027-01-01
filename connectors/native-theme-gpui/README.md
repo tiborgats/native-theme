@@ -1450,8 +1450,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   keys and presses are gpui-component's `DataTable`'s;
   Control with Home and End moves the current cell in a table that selects
   columns or nothing too, whose source names no selection mode (K256,
-  K1182, K1184), where a press on a column's header in one that selects
-  nothing moves it only under `SelectionMode::NoSelection`;
+  K1182, K1184), and a press on a column's header in one that selects
+  nothing makes the column's first cell current (K1184);
   `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
   `rows_removed` the table's selection too. Where the current row is

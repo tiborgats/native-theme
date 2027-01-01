@@ -502,6 +502,7 @@ impl TablePlace {
         });
         mirror.show_strip(strip);
         mirror.select_cells(cells);
+        TableMirror::hear_headers(table_state);
         let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();
         let area = parts.empty_area();

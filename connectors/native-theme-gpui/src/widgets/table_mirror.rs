@@ -571,6 +571,9 @@ pub struct TableMirror<S: TableSource> {
     strip: Cell<Option<Strip>>,
     /// Whether the table selects cells ([`TableMirror::select_cells`]).
     cells: Cell<bool>,
+    /// Whether a press on a column's header is the mirror's
+    /// ([`TableMirror::hear_headers`]).
+    headers: Cell<bool>,
     /// The selection mode and the unit of a selection the mirror keeps
     /// itself, set by the [`super::TablePlace`] holding the table
     /// ([`TableSource::selection_mode`]).
@@ -719,6 +722,7 @@ impl<S: TableSource> TableMirror<S> {
             presses: Cell::new(Presses::default()),
             strip: Cell::new(None),
             cells: Cell::new(false),
+            headers: Cell::new(false),
             owned: Cell::new(None),
             selection: Cell::default(),
             flags: Cell::new(None),
@@ -934,6 +938,20 @@ impl<S: TableSource> TableMirror<S> {
             (None, Some(flags)) => flags.cells,
             (None, None) => table.cell_selectable,
         }
+    }
+
+    /// Whether a press on a column's header of `table`, as its
+    /// [`super::TablePlace`] is about to draw it, is the mirror's
+    /// ([`TableMirror::header_pressed`]): where it keeps the selection
+    /// itself, and in a table that selects nothing (kde-more.md K1184); in
+    /// any other it is component's.
+    pub(super) fn hear_headers(table: &TableState<Self>) {
+        let mirror = table.delegate();
+        let nothing = match mirror.flags.get() {
+            Some(flags) => !(flags.rows || flags.columns || flags.cells),
+            None => Self::selects(table).is_none(),
+        };
+        mirror.headers.set(mirror.owned.get().is_some() || nothing);
     }
 
     /// What `table` selects where component keeps its selection, by its
@@ -1744,10 +1762,11 @@ impl<S: TableSource> TableMirror<S> {
         Self::selection_told(table, &before, cx);
     }
 
-    /// A left press `event` on a header's `section` where the mirror keeps
-    /// the selection itself: where the table takes it
+    /// A left press `event` on a header's `section` where it is the mirror's
+    /// ([`TableMirror::hear_headers`]): where the table takes it
     /// ([`ItemSelection::header_pressed`]; a table selecting rows takes no
-    /// column's section, one selecting columns no row's), the section's
+    /// column's section, one selecting columns no row's; one that selects
+    /// nothing and names no mode takes each), the section's
     /// first cell becomes current, a disabled one too, and the selection
     /// changes as that says (kde-more.md K1183, K1184, K1264, K1265); the
     /// body scrolls the least whole rows that show a row's section's row
@@ -1762,17 +1781,21 @@ impl<S: TableSource> TableMirror<S> {
     ) {
         let mirror = table.delegate();
         // GTK's column title selects nothing.
-        if mirror.owned.get().is_none() || mirror.gnome() {
+        if mirror.gnome() {
             return;
         }
         let rows = mirror.source.rows_count(cx);
         let columns = mirror.source.columns_count(cx);
         let (shift, control) = (event.modifiers.shift, event.modifiers.secondary(cx));
         let before = mirror.selection();
-        let taken = mirror.change_selection(|selection| {
-            let disabled = mirror.disabled(cx);
-            selection.header_pressed(section, shift, control, (rows, columns), &disabled)
-        });
+        let taken = if mirror.owned.get().is_some() {
+            mirror.change_selection(|selection| {
+                let disabled = mirror.disabled(cx);
+                selection.header_pressed(section, shift, control, (rows, columns), &disabled)
+            })
+        } else {
+            Self::selects(table).is_none()
+        };
         let first = match section {
             HeaderSection::Column(col) => (0, col),
             HeaderSection::Row(row) => (row, 0),
@@ -3181,12 +3204,12 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let column = self.source.column(col, cx);
         let size = self.source.size(cx);
         let pad = column.paddings.unwrap_or_else(|| size.table_cell_padding());
-        // Where the mirror keeps the selection itself, a press on the
-        // section is the mirror's, over the whole cell but the sort icon
-        // and the resize handles, which lie above it; it goes on to
-        // component, which then selects nothing (`TableMirror::owned_flags`)
-        // and still drags the column where it moves.
-        let content = if self.owned.get().is_some() && self.held.get() {
+        // Where a press on the section is the mirror's, it is heard over
+        // the whole cell but the sort icon and the resize handles, which
+        // lie above it; it goes on to component, which then selects nothing
+        // (`TableMirror::hear_headers`) and still drags the column where it
+        // moves.
+        let content = if self.headers.get() && self.held.get() {
             let table = cx.entity().downgrade();
             let press = div()
                 .absolute()
