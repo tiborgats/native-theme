@@ -3676,7 +3676,8 @@ fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ListWi
     list.rows_end_at_last_column = Some(true);
     // `list.ascending_arrow_up`: measured/gnome.md, the sheet's `columnview__sorted_asc`
     list.ascending_arrow_up = Some(true);
-    // `list.interaction`: gnome.md E35 (measured): GTK's list box
+    // `list.interaction`: gnome.md E35; gnome-rows.md GN-29 (measured): GTK's list box, which the
+    // variant says for lists alone: no row reads the keys of a table
     list.interaction = Some(ListInteraction::GtkListBox);
     list
 }

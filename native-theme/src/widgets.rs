@@ -1130,7 +1130,9 @@ pub enum ListInteraction {
     /// * **A click** selects its row at the release; while the button is
     ///   held the row selected before stays so.
     ///
-    /// Not measured: several selected rows, typed letters, a tree's keys.
+    /// Not measured: several selected rows, typed letters, a tree's keys, and
+    /// a table, a `GtkColumnView`: this model is a list's alone, and a
+    /// connector leaves a table's keys as it does where none is stated.
     GtkListBox,
     /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
     /// (macos-rows.md):
