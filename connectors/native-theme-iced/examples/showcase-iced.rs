@@ -10961,7 +10961,7 @@ fn ghost_route(
             }
             (false, false) => {
                 "styles::button_flat: the label's text_color at rest, and under the pointer and \
-                 pressed where the state's button.label(..;variant=Flat).color is unstated, \
+                 pressed where the theme states the flat label no colour for that state, \
                  button.label(NONE;variant=Flat).color"
             }
         },
@@ -11170,7 +11170,7 @@ fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
                 .to_owned()
         }
         "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color under \
-             the pointer and pressed, where the state's button.label(..;variant=Flat).color is unstated, \
+             the pointer and pressed, where the theme states the flat label no colour for that state, \
              button.label(NONE;variant=Flat).color; at rest copy_button letters it in \
              sidebar.item_label(NONE).color"
             .to_owned(),
@@ -16065,9 +16065,9 @@ fn outlined<'a>(
 /// The Basic segmented control's width as the page lays it out on the
 /// installed 0.8.0 theme: each label as iced shapes it in
 /// `segmented_control.label(NONE)` ([`LabelWidths`],
-/// [`measured_font`]), inside the segment's padding, the separators
-/// between neighbours and the track's padding and the outline at both ends
-/// ([`Segmented::frame`]).
+/// [`measured_font`]), inside the segment's padding, the gap or the
+/// separators between neighbours and the track's padding and the outline at
+/// both ends ([`Segmented::frame`]).
 fn basic_segmented_width(state: &State) -> f32 {
     let r = state.shown();
     let sc = Segmented::of(r);
@@ -16075,7 +16075,7 @@ fn basic_segmented_width(state: &State) -> f32 {
     let font = measured_font(&label);
     let gaps = BASIC_SEGMENTS.len().saturating_sub(1) as f32;
     if let Some(gap) = r.segmented_control.segment_gap {
-        return gapped_segments_width(state) + gap * gaps;
+        return gapped_segments_width(state) + gap * gaps + sc.frame().x();
     }
     let segments: f32 = BASIC_SEGMENTS
         .iter()
@@ -17815,7 +17815,9 @@ fn table_view_width(r: &native_theme::ResolvedTheme) -> f32 {
 /// The width an unsorted column of the Basic table needs to show its
 /// `title` whole, as `widgets::Table` lays it out: the title in
 /// `list.header_label`'s wider look, unselected or `SELECTED`, and the
-/// header's lines and padding, the rows' on a side it leaves unstated.
+/// header's lines and padding, the rows' on a side it leaves unstated,
+/// iced's own table's, 10, where they leave it too (iced_widget 0.14.2
+/// `src/table.rs`, `Table::new`).
 fn title_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
     let query = |state| native_theme::ListQuery::new(state).variant(list_kind(true));
     let width = |state| {
@@ -17827,7 +17829,8 @@ fn title_column_width(r: &native_theme::ResolvedTheme, title: &str) -> f32 {
     };
     let header = r.list.header(query(WidgetState::NONE));
     let [_, right, _, left] = line_widths(&header);
-    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), Padding::ZERO);
+    let own = Padding::ZERO.horizontal(10.0);
+    let rows = stated_sides(&r.list.row(query(WidgetState::NONE)), own);
     width(WidgetState::NONE).max(width(WidgetState::SELECTED))
         + left
         + right
@@ -36134,7 +36137,7 @@ mod tests {
     /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill` and
     /// `list.item_label(SELECTED|UNFOCUSED_VIEW).color` are its
     /// `SELECTED` ones, which kde-breeze and the
-    /// two macOS presets state apart among the presets (macOS's
+    /// three macOS presets state apart among the presets (macOS's
     /// unemphasized selection, platform-facts.md (§2.1.3)).
     #[test]
     fn the_unfocused_pairs_routes_say_where_it_is_not_drawn() {
@@ -36209,6 +36212,8 @@ mod tests {
             [
                 "kde-breeze/Dark",
                 "kde-breeze/Light",
+                "macos-golden-gate/Dark",
+                "macos-golden-gate/Light",
                 "macos-monterey/Dark",
                 "macos-monterey/Light",
                 "macos-tahoe/Dark",
@@ -36374,9 +36379,12 @@ mod tests {
                 let next = state.shown();
                 let l = &next.list;
                 let none = native_theme::ListQuery::new(WidgetState::NONE).variant(list_kind(true));
+                // iced's own, as high as the list's, on a side left unstated
+                // (material-3's).
+                let own = Padding::from(AW_LIST_PADDING);
                 let room = |part: &PartStyle| {
                     let [top, _, bottom, _] = native_theme_iced::padding_of(part);
-                    top.unwrap_or_default() + bottom.unwrap_or_default()
+                    top.unwrap_or(own.top) + bottom.unwrap_or(own.bottom)
                 };
                 let at_least = |part: &PartStyle, content: f32| {
                     part.min_size[1].map_or(content, |h| h.max(content))
@@ -36409,8 +36417,8 @@ mod tests {
                 // unstated, its least height theirs where it states neither.
                 let [top, _, bottom, _] = native_theme_iced::padding_of(&header_part);
                 let [row_top, _, row_bottom, _] = native_theme_iced::padding_of(&row_part);
-                let head_room =
-                    top.or(row_top).unwrap_or_default() + bottom.or(row_bottom).unwrap_or_default();
+                let head_room = top.or(row_top).unwrap_or(own.top)
+                    + bottom.or(row_bottom).unwrap_or(own.bottom);
                 let unpadded = native_theme_iced::padding_of(&header_part) == [None; 4];
                 let tall = if header_part.min_size[1].is_none() && unpadded {
                     &row_part
@@ -36599,6 +36607,23 @@ mod tests {
         })
     }
 
+    /// A fill of two gradients across each other, which come to no one
+    /// linear gradient, so that iced cannot paint it
+    /// (`native_theme_iced::fill_of`'s `Unmapped`).
+    fn unmapped_fill() -> native_theme::Paint {
+        use native_theme::{GradientStop, Paint, PaintLayer};
+        let stop = |offset, red, blue| GradientStop {
+            offset,
+            color: native_theme::Color::new(red, 0.0, blue, 0.5),
+        };
+        let across = |angle_deg| PaintLayer::LinearGradient {
+            angle_deg,
+            stops: std::sync::Arc::from(vec![stop(0.0, 1.0, 0.0), stop(1.0, 0.0, 1.0)]),
+            blend: Default::default(),
+        };
+        Paint::layers(vec![across(90.0), across(180.0)])
+    }
+
     /// A state showing `tab` under `preset` light, the side panel hidden, at
     /// a text scale of 1.
     fn page_state(preset: &str, tab: Tab) -> State {
@@ -36661,7 +36686,7 @@ mod tests {
         };
         for (preset, own) in [
             ("material-3", false),
-            ("adwaita", false),
+            ("ios-13", false),
             ("kde-breeze", true),
         ] {
             let mut state = loaded(preset, false);
@@ -36739,7 +36764,7 @@ mod tests {
             }
             held.push(preset);
         }
-        for preset in ["material-3", "adwaita"] {
+        for preset in ["material-3", "ios-13"] {
             assert!(held.contains(&preset), "{preset} rounds a table: {held:?}");
         }
     }
@@ -37428,8 +37453,9 @@ mod tests {
     /// `ICON_CELL_PADDING`, `rems(0.5)`), a half of the installed 0.8.0
     /// theme's `typography.body.size_px`, and their content is centred in
     /// them: under every bundled preset in both modes, the first cell's role
-    /// name lies the padding, the icon's box (`icons.sizes.large`) and the
-    /// cell's gap below the cell's top,
+    /// name lies the padding, the icon's box (`icons.sizes.large`, where
+    /// unstated the icon's own height) and the cell's gap below the cell's
+    /// top,
     /// its source the padding above the cell's bottom, and the role name and
     /// the source are centred across the cell.
     #[test]
@@ -37444,10 +37470,10 @@ mod tests {
                 panic!("{preset} (dark: {dark}): no icon role is listed");
             };
             let (role, source) = (format!("{:?}", first.role), first.source.label());
-            let box_px = r.icons.sizes.large;
+            let box_px = r.icons.sizes.large.or(r.icons.sizes.toolbar);
             assert!(
                 box_px.is_some(),
-                "{preset} (dark: {dark}): the theme states no icons.sizes.large"
+                "{preset} (dark: {dark}): the theme states no size of the icon"
             );
             let box_px = box_px.unwrap_or_default();
             let mut ui = interface(&state);
@@ -37886,22 +37912,12 @@ mod tests {
         Ok(())
     }
 
-    /// A Theme Map fill stated as layers that are all gradients, which iced
-    /// cannot paint (`native_theme_iced::fill_of`'s `Unmapped`), has no colour there
-    /// ([`theme_map_colours`]), so no swatch: kde-breeze's
+    /// A Theme Map fill iced cannot paint ([`unmapped_fill`]) has no colour
+    /// there ([`theme_map_colours`]), so no swatch: kde-breeze's
     /// `card.container(NONE).fill`, which it states, patched to one.
     #[test]
-    fn an_all_gradient_theme_map_fill_has_no_swatch() {
-        use native_theme::{CardRule, GradientStop, Paint, PaintLayer, PartPatch, ThemePatch};
-        let stop = |offset, color| GradientStop { offset, color };
-        let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-            angle_deg: 90.0,
-            stops: std::sync::Arc::from(vec![
-                stop(0.0, native_theme::Color::rgb(1.0, 0.0, 0.0)),
-                stop(1.0, native_theme::Color::rgb(0.0, 0.0, 1.0)),
-            ]),
-            blend: Default::default(),
-        }]);
+    fn an_unmapped_theme_map_fill_has_no_swatch() {
+        use native_theme::{CardRule, PartPatch, ThemePatch};
         let installed = page_state("kde-breeze", Tab::ThemeMap).resolved;
         let card_bg = |r: &native_theme::ResolvedTheme| {
             theme_map_colours(r)
@@ -37915,9 +37931,8 @@ mod tests {
             card_bg(&installed)
         );
         let mut patched = installed.clone();
-        patched.apply_patch(
-            &ThemePatch::new().card(CardRule::new().container(PartPatch::new().fill(gradient))),
-        );
+        let unmapped = PartPatch::new().fill(unmapped_fill());
+        patched.apply_patch(&ThemePatch::new().card(CardRule::new().container(unmapped)));
         assert_eq!(card_bg(&patched), Some(None));
     }
 
@@ -40020,8 +40035,8 @@ mod tests {
         let sc = Segmented::of(r);
         let label = r.segmented_control.label(WidgetState::NONE);
         // Where the theme states a `segment_gap`, each segment draws its
-        // own line, inside which its stated padding lies, and no track
-        // frames them (K28: kde-breeze's 18 px line + 2 x (5 + 1) = 30).
+        // own line, inside which its stated padding lies (K28: kde-breeze's
+        // 18 px line + 2 x (5 + 1) = 30, its track drawing nothing).
         let gapped = r.segmented_control.segment_gap.is_some();
         let segment_part = r.segmented_control.segment(WidgetState::NONE);
         let line = match native_theme_iced::stroke_width_of(&segment_part) {
@@ -40036,11 +40051,7 @@ mod tests {
             Some(min) => min.max(content),
             None => content,
         };
-        if gapped {
-            segment
-        } else {
-            segment + sc.frame().y()
-        }
+        segment + sc.frame().y()
     }
 
     /// adwaita's segmented control is drawn 34 px tall, its 28 px segments
@@ -41189,9 +41200,13 @@ mod tests {
             };
             let mut resolved = native_theme::Theme::preset(id).resolve(&ThemeContext::light());
             // Each is a first frame, at which a spinner with a fade is not
-            // seen yet; the arc alone, at no room of its own.
+            // seen yet; the arc alone, at no room of its own, and where the
+            // theme states no motion of its ends, which adwaita's brings
+            // close together.
             resolved.spinner.fade = None;
             resolved.spinner.room = None;
+            resolved.spinner.arc_motion = None;
+            resolved.spinner.ring_color = None;
             let s = &resolved.spinner;
             let fill = iced_colour(s.color).into_rgba8();
             let spinner = match native_theme_iced::spinner(&resolved, IconSet::SegoeFluent, None) {
@@ -41461,32 +41476,18 @@ mod tests {
         Ok(())
     }
 
-    /// A fill stated as layers that are all gradients, which iced cannot
-    /// paint (`native_theme_iced::fill_of`'s `Unmapped`), is routed as not drawn,
+    /// A fill iced cannot paint ([`unmapped_fill`]) is routed as not drawn,
     /// naming its home: the Basic list's hovered row's and its table's
     /// header's, each of which leaves its whole widget undrawn, a line
     /// naming the home in its place.
     #[test]
     fn an_unmapped_fill_is_routed_as_not_drawn_at_its_home() -> Result<(), String> {
-        use native_theme::{GradientStop, ListRule, Paint, PaintLayer, PartPatch, ThemePatch};
-        let gradient = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
-            angle_deg: 90.0,
-            stops: std::sync::Arc::from(vec![
-                GradientStop {
-                    offset: 0.0,
-                    color: native_theme::Color::rgb(1.0, 0.0, 0.0),
-                },
-                GradientStop {
-                    offset: 1.0,
-                    color: native_theme::Color::rgb(0.0, 0.0, 1.0),
-                },
-            ]),
-            blend: Default::default(),
-        }]));
+        use native_theme::{ListRule, PartPatch, ThemePatch};
+        let unmapped = PartPatch::new().fill(unmapped_fill());
         let hovered = ListRule::new()
             .states(WidgetState::HOVER)
-            .highlight(gradient.clone());
-        let header = ListRule::new().header(gradient);
+            .highlight(unmapped.clone());
+        let header = ListRule::new().header(unmapped);
         for (rule, id, home, at) in [
             (
                 hovered,
@@ -42751,6 +42752,19 @@ mod tests {
     /// (`FLAT_CHECKED_HOVER_ALPHA`, `FLAT_CHECKED_PRESSED_ALPHA`).
     #[test]
     fn a_selected_flat_button_is_drawn_checked() -> Result<(), String> {
+        use native_theme::{Paint, PaintLayer};
+        // The stops of a fill stated as a gradient.
+        let stated_stops = |fill: &Paint| match fill {
+            Paint::Complex(complex) => complex.layers.iter().rev().find_map(|layer| match layer {
+                PaintLayer::LinearGradient { stops, .. } => Some(
+                    (stops.iter())
+                        .map(|stop| (stop.offset, iced_colour(stop.color)))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            }),
+            _ => None,
+        };
         let mut failures = Vec::new();
         let (mut stated, mut primary, mut outlined, mut patched_strokes) = (0, 0, 0, 0);
         let (mut breeze_pressed, mut adwaita_hovered, mut adwaita_pressed) = (0, 0, 0);
@@ -42853,9 +42867,23 @@ mod tests {
                         }
                     };
                     let drawn = on(&theme, status);
-                    if (drawn.background, drawn.text_color) != expected {
+                    let gradient = (state_fill.is_some())
+                        .then(|| stated_stops(&b.body(flat(checked_in)).fill))
+                        .flatten();
+                    let filled = match (&gradient, drawn.background) {
+                        (
+                            Some(stated),
+                            Some(iced::Background::Gradient(iced::Gradient::Linear(shown))),
+                        ) => (shown.stops.iter().flatten())
+                            .map(|stop| (stop.offset, stop.color))
+                            .eq(stated.iter().copied()),
+                        (Some(_), _) => false,
+                        (None, shown) => shown == expected.0,
+                    };
+                    if !filled || drawn.text_color != expected.1 {
                         failures.push(format!(
-                            "{name} {status:?}: drawn {:?} in {:?}, expected {expected:?}",
+                            "{name} {status:?}: drawn {:?} in {:?}, expected {expected:?}, \
+                             the gradient {gradient:?}",
                             drawn.background, drawn.text_color
                         ));
                     }
@@ -44046,22 +44074,22 @@ mod tests {
     /// ([`focus_ring`]). Under macos-tahoe (the text field's own ring,
     /// `input.field(FOCUSED).focus`, 4 at -1, measured: os-probe runs
     /// 45231684209 and 45252258079, `native-theme/src/presets/macos.rs`)
-    /// and windows-11 (the global ring, 2 at +1), in both modes, with the
+    /// and material-3 (the global ring, 3 at +2), in both modes, with the
     /// field clicked into, a
     /// pixel left of the field on its middle row that lies wholly in the
     /// ring's band outside the field is the ring's colour over the ground,
-    /// the ground read past the ring, to 3 per channel. windows-11 says its
+    /// the ground read past the ring, to 3 per channel. material-3 says its
     /// ring shows for keyboard focus only, and a click is no key, so it runs
     /// twice: with `focus_ring.trigger` set to `None`, the
-    /// ring's geometry at +1 as above, and as the preset states it, where
+    /// ring's geometry at +2 as above, and as the preset states it, where
     /// the pixel in the band is the ground's, to the same 3 per channel.
-    /// Under windows-11 with `focus_ring.trigger` set to `None` and the
+    /// Under material-3 with `focus_ring.trigger` set to `None` and the
     /// indicator made a fill, which iced's ring cannot draw
     /// (`native_theme_iced::part_ring_look` is `Unmapped`), the field is drawn alone:
     /// it is laid out, and the pixel in the band is the ground's. Under adwaita (2 at -2, inset at the edge) the ring is the
     /// band over the field's outermost 2 px (spec §2, `FocusIndicator`): a
     /// pixel in it is the ring's colour over the field's fill, read past
-    /// the band. Under windows-11 with the text field patched to state a
+    /// the band. Under material-3 with the text field patched to state a
     /// ring of its own (FR4: `input.field`'s `focus`, 3 at +1 in a colour of
     /// no preset's, shown for any focus), that ring is drawn in place of
     /// the global one, which shows for keyboard focus only. The
@@ -44087,11 +44115,11 @@ mod tests {
         // field's own ring stated, the ring expected)
         let runs = [
             ("macos-tahoe", false, false, false, true),
-            ("windows-11", true, false, false, true),
-            ("windows-11", false, false, false, false),
-            ("windows-11", true, true, false, false),
+            ("material-3", true, false, false, true),
+            ("material-3", false, false, false, false),
+            ("material-3", true, true, false, false),
             ("adwaita", false, false, false, true),
-            ("windows-11", false, false, true, true),
+            ("material-3", false, false, true, true),
         ];
         for (preset, rule_off, unmapped, own_ring, ringed) in runs {
             for mode in [AppColorMode::Light, AppColorMode::Dark] {
@@ -44628,7 +44656,7 @@ mod tests {
 
     /// M9-147 (M9b T5 fix round 1): the layout dump records a check box's
     /// mark where it is drawn. Where the theme states no check mark
-    /// (windows-11), the connector's check box draws iced's own glyph,
+    /// (material-3), the connector's check box draws iced's own glyph,
     /// centred in the whole box at 0.7 of its height (iced_widget 0.14.2
     /// `src/checkbox.rs`, `draw`), so the mark is that glyph's square,
     /// centred on the box ([`ICED_CHECK_GLYPH`]). Where it states
@@ -44637,7 +44665,11 @@ mod tests {
     #[test]
     fn the_check_mark_is_laid_out_where_it_is_drawn() {
         recording(|| {
-            for (preset, stated) in [("windows-11", false), ("kde-breeze", true)] {
+            for (preset, stated) in [
+                ("material-3", false),
+                ("windows-11", true),
+                ("kde-breeze", true),
+            ] {
                 let mut state = State {
                     accessibility: native_theme_iced::AccessibilityPreferences::default(),
                     ..State::default()
@@ -45215,6 +45247,12 @@ mod tests {
                 let tab = listed(&rects, id);
                 let bottom = tab.y + tab.height - 0.25;
                 for x in [tab.x - 0.25, tab.x + tab.width + 0.25] {
+                    if x < 0.0 {
+                        // With no room for flares the first tab stands at
+                        // the frame's own edge.
+                        assert_eq!((open, radius), (0, None));
+                        continue;
+                    }
                     let at = ((x * scale).floor() as u32, (bottom * scale).floor() as u32);
                     let Some(pixel) = image.get_pixel_checked(at.0, at.1) else {
                         panic!("{id}: ({x}, {bottom}) is outside the frame");
@@ -45364,14 +45402,14 @@ mod tests {
     /// Where the theme states no `tab.layout`, the page tabs stand
     /// `layout.container_margin` in from the content panel's edge and the
     /// page menu as far in from the other, the rule under them edge to edge
-    /// ([`page_tabs_margin`]); material-3's and windows-11's margin is 6.
+    /// ([`page_tabs_margin`]); material-3's margin is 6, windows-11's 16.
     /// Where it states one, the bar begins at the panel's edge.
     #[test]
     fn the_page_tabs_keep_the_container_margin_without_a_tab_layout() {
         // windows-11's bar keeps 4 more for its open tab's flares.
         for (preset, margin, flares) in [
             ("material-3", 6.0, 0.0),
-            ("windows-11", 6.0, 4.0),
+            ("windows-11", 16.0, 4.0),
             ("macos-tahoe", 0.0, 0.0),
             ("kde-breeze", 0.0, 0.0),
             ("adwaita", 0.0, 0.0),
@@ -45444,23 +45482,15 @@ mod tests {
     }
 
     /// Where the connector cannot map the theme's tabs (kde-breeze's
-    /// `tab.tab` filled by a gradient), [`basic_tabs_width`] is its
+    /// `tab.tab` in an [`unmapped_fill`]), [`basic_tabs_width`] is its
     /// `Unmapped`, the page draws no tab bar and counts its columns as
     /// though it had none: no width of 0 stands in for the bar's.
     #[test]
     fn unmapped_tabs_count_no_width() {
-        use native_theme::{GradientStop, Paint, PaintLayer, PartPatch, TabRule, ThemePatch};
-        let stop = |offset, color| GradientStop { offset, color };
-        let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-            angle_deg: 90.0,
-            stops: std::sync::Arc::from(vec![
-                stop(0.0, native_theme::Color::rgb(1.0, 0.0, 0.0)),
-                stop(1.0, native_theme::Color::rgb(0.0, 0.0, 1.0)),
-            ]),
-            blend: Default::default(),
-        }]);
+        use native_theme::{PartPatch, TabRule, ThemePatch};
         let mut state = basic_installed("kde-breeze", false);
-        let patch = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().fill(gradient)));
+        let unmapped = PartPatch::new().fill(unmapped_fill());
+        let patch = ThemePatch::new().tab(TabRule::new().tab(unmapped));
         splice_next(&mut state, |r| r.apply_patch(&patch));
         let tabs = basic_tabs_width(&state);
         assert!(tabs.is_err(), "the patched tabs map: {tabs:?}");
@@ -45764,12 +45794,12 @@ mod tests {
     /// The Extra page's Recent row ends in the arrow of the submenu it opens,
     /// and the row above it, which opens none, in blank: under kde-breeze the
     /// theme's mark, in `menu.submenu_arrow(NONE)`'s colour, which a patch of
-    /// it moves; under adwaita iced's chevron. Without the arrow nothing told
+    /// it moves; under material-3 iced's chevron. Without the arrow nothing told
     /// Recent from a row that acts. The arrow's middle is where the theme puts
     /// it, as in the connector's menus: that of `menu.arrow_column`
     /// (kde-breeze's, over the row's trailing padding), with no room of its
     /// own in the menu's width, which a theme without the column gives it;
-    /// else right before the trailing padding (adwaita).
+    /// else right before the trailing padding (material-3).
     #[test]
     fn the_recent_row_ends_in_its_submenus_arrow() -> Result<(), String> {
         // The pixels of an arrow's box whose middle is `from_end` from the
@@ -45808,7 +45838,7 @@ mod tests {
         };
         let blank = |pixels: &[[u8; 4]]| pixels.windows(2).all(|pair| pair[0] == pair[1]);
         let mut faults = Vec::new();
-        for (preset, themed) in [("kde-breeze", true), ("adwaita", false)] {
+        for (preset, themed) in [("kde-breeze", true), ("material-3", false)] {
             let mut state = extra_state(preset, AppColorMode::Light);
             if state.shown().marks.arrow.is_some() != themed {
                 faults.push(format!(
@@ -48908,16 +48938,17 @@ mod tests {
     /// the installed 0.8.0 theme (M8 T16, M9-172, FR2):
     /// `native_theme_iced::focus_ring`, which paints it over the
     /// field, as a band over the field where the ring is inset at its edge
-    /// (adwaita), round it where it is not (macos-tahoe, windows-11), each
+    /// (adwaita), round it where it is not (macos-tahoe, material-3), each
     /// at the home `native_theme_iced::part_focus` picks: the global ring's
-    /// `focus_ring`, but macos-tahoe's, whose text field states its own,
+    /// `focus_ring` (material-3), but adwaita's and macos-tahoe's, whose
+    /// text fields state their own,
     /// `input.field(FOCUSED).focus` (measured: os-probe runs 45231684209 and
     /// 45252258079, `native-theme/src/presets/macos.rs`), and kde-breeze's,
     /// whose field states its own too, 2 wide from 1 inside its edge, so
     /// not a band (core round 67).
     /// The other branches, read directly ([`focus_ring_route`]) on
     /// kde-breeze patched: the field's own ring, named at
-    /// `input.field(FOCUSED).focus`; a field that states none; on windows-11
+    /// `input.field(FOCUSED).focus`; a field that states none; on material-3
     /// patched, whose field takes the global ring: a ring stated with no
     /// stroke; an indicator that is not a ring.
     #[test]
@@ -48935,9 +48966,9 @@ mod tests {
         ];
         let drawn_by = "iced: native_theme_iced::focus_ring: ";
         for (preset, band, ring) in [
-            ("adwaita", true, "focus_ring."),
+            ("adwaita", true, "input.field(FOCUSED).focus."),
             ("macos-tahoe", false, "input.field(FOCUSED).focus."),
-            ("windows-11", false, "focus_ring."),
+            ("material-3", false, "focus_ring."),
             ("kde-breeze", false, "input.field(FOCUSED).focus."),
         ] {
             let state = loaded(preset, false);
@@ -48970,9 +49001,9 @@ mod tests {
         ));
         let none =
             resolve(ThemePatch::new().input(InputRule::new().field(PartPatch::new().focus(None))));
-        // The global ring's branches on windows-11, whose focused field
+        // The global ring's branches on material-3, whose focused field
         // takes it.
-        let global = loaded("windows-11", false).shown().clone();
+        let global = loaded("material-3", false).shown().clone();
         let mut unstroked = global.clone();
         unstroked.focus_ring.stroke = Stroke::None;
         let mut fill = global;
@@ -49368,7 +49399,7 @@ mod tests {
     /// shortcut in `menu.shortcut(NONE).color` (the connector's
     /// `widgets::menu`): under kde-breeze light with the colour patched to
     /// #ff00ff, which no other text of the menu has, pixels of it lie inside
-    /// the shortcut's rectangle; under adwaita light, which states no
+    /// the shortcut's rectangle; under material-3 light, which states no
     /// shortcut, the rectangle holds the drawn text and none of it. A pixel
     /// counts as the colour where its green lies 60 below both its red and
     /// its blue, as the magenta's edge pixels blended over the menu's grey
@@ -49381,7 +49412,7 @@ mod tests {
             let [r, g, b, _] = p.map(i32::from);
             g + 60 < r && g + 60 < b
         };
-        for (preset, patched) in [("kde-breeze", true), ("adwaita", false)] {
+        for (preset, patched) in [("kde-breeze", true), ("material-3", false)] {
             let mut state = State {
                 accessibility: native_theme_iced::AccessibilityPreferences::default(),
                 held_menu: Some(theme_menu),
@@ -49445,9 +49476,10 @@ mod tests {
     /// the 0.8.0 theme to tell them apart: open, and pressed, #f0a014;
     /// hovered #3daee9; lettered #ffffff light and #fcfcfc dark in all three;
     /// never outlined; padded 10 at the sides and 6 above and below. With the
-    /// bar's own lit look unstated (adwaita) a lit title is the menu's hover
-    /// look, `menu.item(HOVER).fill` and `menu.item_label(HOVER).color`; its
-    /// padding `menu_bar.item(NONE).padding`'s, adwaita's 4 and 8 (GN-48).
+    /// bar's own lit look unstated (material-3) a lit title is the menu's
+    /// hover look, `menu.item(HOVER).fill` and `menu.item_label(HOVER).color`.
+    /// Its padding is `menu_bar.item(NONE).padding`'s, adwaita's 4 and 8
+    /// (GN-48).
     #[test]
     fn menu_titles_take_the_bar_fills_and_padding() -> Result<(), String> {
         let fill = |style: &button::Style| style.background.map(|b| format!("{b:?}"));
@@ -49508,8 +49540,8 @@ mod tests {
             }
         }
         for dark in [false, true] {
-            let label = format!("adwaita dark {dark}");
-            let state = loaded("adwaita", dark);
+            let label = format!("material-3 dark {dark}");
+            let state = loaded("material-3", dark);
             let (theme, next) = (&state.current_theme, state.shown());
             let b = &next.menu_bar;
             if [WidgetState::HOVER, WidgetState::OPEN].iter().any(|&s| {
@@ -49543,7 +49575,8 @@ mod tests {
                 failures.push(format!("{label}: a title at rest is {rest:?}"));
             }
             // GN-48 (core round 73): 4 above and below, 8 at the sides.
-            let padded = title_padding(next, rows);
+            let label = format!("adwaita dark {dark}");
+            let padded = title_padding(loaded("adwaita", dark).shown(), rows);
             if padded
                 != (Padding {
                     top: 4.0,
@@ -49750,8 +49783,8 @@ mod tests {
     /// which [`menu_frame`] takes over the popover's) stated in a colour of
     /// its own, is the first pixel and the panel's fill,
     /// `menu.panel(NONE).fill` stated too, the three after it, which the
-    /// panel's shadow, outside it, leaves alone. Under adwaita, which states
-    /// no panel padding, the padding is the popover's.
+    /// panel's shadow, outside it, leaves alone. Under material-3, which
+    /// states no panel padding, the padding is the popover's.
     #[test]
     fn menu_panels_take_the_panel_padding() {
         let [frame, panel] = ["#9b1357", "#579b13"].map(spliced_colour);
@@ -49813,17 +49846,17 @@ mod tests {
                 "the panel's fill: {inked} of {of} pixels above the first row"
             ));
         }
-        let adwaita = loaded("adwaita", false);
-        let adwaita = adwaita.shown();
-        if native_theme_iced::padding_of(&adwaita.menu.panel(WidgetState::NONE))
+        let material = loaded("material-3", false);
+        let material = material.shown();
+        if native_theme_iced::padding_of(&material.menu.panel(WidgetState::NONE))
             .iter()
             .any(Option::is_some)
         {
-            faults.push("adwaita states a panel padding".to_owned());
+            faults.push("material-3 states a panel padding".to_owned());
         }
-        let line = native_theme_iced::stroke_width_of(&adwaita.popover.panel)
+        let line = native_theme_iced::stroke_width_of(&material.popover.panel)
             .unwrap_or(iced_aw::style::menu_bar::Style::default().menu_border.width);
-        let [top, right, bottom, left] = native_theme_iced::padding_of(&adwaita.popover.panel)
+        let [top, right, bottom, left] = native_theme_iced::padding_of(&material.popover.panel)
             .map(|side| side.map_or(AW_MENU_PADDING, |side| side + line));
         let popover = Padding {
             top,
@@ -49831,10 +49864,10 @@ mod tests {
             bottom,
             left,
         };
-        if menu_popup_padding(adwaita) != popover {
+        if menu_popup_padding(material) != popover {
             faults.push(format!(
-                "adwaita's panel is padded {:?}, not the popover's {popover:?}",
-                menu_popup_padding(adwaita)
+                "material-3's panel is padded {:?}, not the popover's {popover:?}",
+                menu_popup_padding(material)
             ));
         }
         assert!(faults.is_empty(), "{faults:#?}");
@@ -50095,34 +50128,19 @@ mod tests {
 
     /// A page widget whose 0.8.0 style the connector cannot map is iced's
     /// own ([`Dressed::themed_style`]), and its Widget Info says so
-    /// ([`status_paints`]): on kde-breeze patched to a menu panel filled with
-    /// a gradient alone, which iced cannot paint, every colour row of the
+    /// ([`status_paints`]): on kde-breeze patched to a menu panel in a fill
+    /// iced cannot paint ([`unmapped_fill`]), every colour row of the
     /// drop-down's menu is what `iced::overlay::menu::default` paints,
     /// naming the home; the table's header, patched so too, is not filled,
     /// naming its home. The zero reasons ([`stroke_zero`]) and the corners
     /// row ([`corners_row`]) of each form, read directly.
     #[test]
     fn an_unmapped_style_is_shown_as_iced_s_own() -> Result<(), String> {
-        use native_theme::{
-            GradientStop, ListRule, MenuRule, Paint, PaintLayer, PartPatch, ThemePatch,
-        };
-        let gradient = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
-            angle_deg: 90.0,
-            stops: std::sync::Arc::from(vec![
-                GradientStop {
-                    offset: 0.0,
-                    color: native_theme::Color::rgb(1.0, 0.0, 0.0),
-                },
-                GradientStop {
-                    offset: 1.0,
-                    color: native_theme::Color::rgb(0.0, 0.0, 1.0),
-                },
-            ]),
-            blend: Default::default(),
-        }]));
+        use native_theme::{ListRule, MenuRule, PartPatch, ThemePatch};
+        let fill = PartPatch::new().fill(unmapped_fill());
         let patch = ThemePatch::new()
-            .menu(MenuRule::new().panel(gradient.clone()))
-            .list(ListRule::new().header(gradient));
+            .menu(MenuRule::new().panel(fill.clone()))
+            .list(ListRule::new().header(fill));
         let mut state = page_state("kde-breeze", Tab::Selection);
         splice_next(&mut state, |r| r.apply_patch(&patch));
         let unmapped = native_theme_iced::styles::menu(state.shown())
@@ -51202,7 +51220,12 @@ mod tests {
                             ("basic.table.frame", BASIC_WIDE),
                             ("basic.number_input.field", BASIC_WIDTH),
                             ("basic.slider.control", BASIC_WIDTH),
-                            ("basic.progress_bar.bar", BASIC_WIDTH),
+                            // At least the track's least width (adwaita's 150).
+                            (
+                                "basic.progress_bar.bar",
+                                (state.shown().progress_bar.track(WidgetState::NONE).min_size[0])
+                                    .map_or(BASIC_WIDTH, |least| least.max(BASIC_WIDTH)),
+                            ),
                             // Recorded as its frame, inside its margin.
                             (
                                 "basic.drop_down.trigger",
@@ -52185,11 +52208,11 @@ mod tests {
         );
     }
 
-    /// F rows 4 and 5, under macos-tahoe with its layout spliced to state no
-    /// `widget_gap`: the theme settings' rows, and each label and its
-    /// control, are [`THEME_SETTINGS_GAP`] apart, and the toolbar's items,
-    /// which macos-tahoe states no `toolbar.item_gap` for, [`TOOLBAR_GAP`]
-    /// apart, as gpui's are; the settings' Widget Info names the constant.
+    /// F rows 4 and 5, under macos-tahoe spliced to state no
+    /// `layout.widget_gap` and no `toolbar.item_gap`: the theme settings'
+    /// rows, and each label and its control, are [`THEME_SETTINGS_GAP`]
+    /// apart, and the toolbar's items [`TOOLBAR_GAP`] apart, as gpui's are;
+    /// the settings' Widget Info names the constant.
     #[test]
     fn the_settings_and_the_toolbar_keep_gpuis_gaps_where_the_theme_states_none() {
         let mut state = loaded("macos-tahoe", false);
@@ -52198,11 +52221,7 @@ mod tests {
             "macos-tahoe states no widget gap on the 0.8.0 model: the splice proves nothing"
         );
         state.resolved.layout.widget_gap = None;
-        assert_eq!(
-            state.resolved.toolbar.item_gap, None,
-            "macos-tahoe states a toolbar item gap on the 0.8.0 model: this test needs one that \
-             does not"
-        );
+        state.resolved.toolbar.item_gap = None;
         let (drawn, _) = drawn_frame(&state);
         let rect = |id: &str| match drawn.get(id) {
             Some(rect) => *rect,
@@ -54515,7 +54534,7 @@ mod tests {
     /// message and no focus.
     #[test]
     fn a_control_with_a_letter_takes_alt_and_it() {
-        for preset in ["kde-breeze", "adwaita"] {
+        for preset in ["kde-breeze", "macos-tahoe"] {
             let mut state = page_state(preset, Tab::Buttons);
             let marked = native_theme::fonts::mnemonic_keys_active(
                 state.shown().typography.mnemonic_underline,
