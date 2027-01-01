@@ -64477,7 +64477,7 @@ row = "GNOME E35"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = "trailing"
 source = "GN-28, GN-83.6: the check at the chosen row's end"
 
@@ -64486,7 +64486,7 @@ row = "GNOME E35"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = "trailing"
 source = "GN-28, GN-83.6: the check at the chosen row's end"
 
@@ -65561,7 +65561,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.74, room = 8.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
@@ -65570,7 +65570,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.74, room = 8.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
@@ -65579,7 +65579,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.0, room = 6.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
@@ -65588,7 +65588,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.0, room = 6.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
@@ -65760,7 +65760,7 @@ reason = "partly: the 16 before Cancel in macOS 15's column of three buttons (F2
 
 [[not_taken]]
 row = "macOS E11"
-reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_place is the pop-up button's (MENUS-5.1)"
+reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_placement is the pop-up button's (MENUS-5.1)"
 
 [[not_taken]]
 row = "macOS E16"

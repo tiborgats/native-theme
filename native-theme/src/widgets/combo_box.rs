@@ -267,7 +267,7 @@ pub enum ComboBoxInteraction {
 }
 
 /// Where the chosen row of a combo box's open list shows its mark
-/// ([`ComboBoxWidget::item_check_place`]), centred in the row's height.
+/// ([`ComboBoxWidget::item_check_placement`]), centred in the row's height.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -276,7 +276,7 @@ pub enum ComboBoxInteraction {
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case", deny_unknown_fields)
 )]
-pub enum RowCheckPlace {
+pub enum RowCheckPlacement {
     /// In a column before every row's icon and text, as a menu's
     /// [`check_column`](crate::MenuWidget::check_column), in logical pixels.
     Leading {
@@ -435,7 +435,7 @@ pub struct ComboBoxWidget {
     /// Where a row of the open list shows [`item_check`](Self::item_check),
     /// the chosen row's mark; `None` where no source states it, and then no
     /// row has a mark.
-    pub item_check_place: Option<RowCheckPlace>,
+    pub item_check_placement: Option<RowCheckPlacement>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -524,7 +524,7 @@ impl ComboBoxWidget {
             edit_arrow_focus: None,
             interaction: None,
             chevron_shape: None,
-            item_check_place: None,
+            item_check_placement: None,
             field,
             label,
             list: unstated_part(),
@@ -676,7 +676,7 @@ impl ComboBoxWidget {
     /// row whose choice the field shows, whichever row the pointer or the
     /// keys are on: its size, its colour and its stroke width, its shape
     /// [`Marks::check`](crate::Marks::check), its place
-    /// [`item_check_place`](Self::item_check_place). It is asked with the
+    /// [`item_check_placement`](Self::item_check_placement). It is asked with the
     /// row's flags. Where it states no colour the mark has the row's text
     /// colour; where it states no size or no stroke width, those are the
     /// check box's mark's

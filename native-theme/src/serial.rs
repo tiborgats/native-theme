@@ -1471,7 +1471,7 @@ ruled_widget! {
         list_exit_transition,
         list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
-        item_check_place;
+        item_check_placement;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_button,
         edit_arrow_button, item_icon, item_check, selection_indicator
     }

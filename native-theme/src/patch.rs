@@ -47,7 +47,7 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    ArcMotion, ButtonFocus, IndeterminateMotion, RowCheckPlace, ScrollbarReveal, SidebarWidth,
+    ArcMotion, ButtonFocus, IndeterminateMotion, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
     SpinnerSpokes, StepButtons,
 };
 use super::widgets::{
@@ -1597,7 +1597,7 @@ widget_patch! {
             edit_arrow_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
             chevron_shape: MarkShape => mark,
-            item_check_place: RowCheckPlace => check_place,
+            item_check_placement: RowCheckPlacement => check_placement,
         }
     }
 }
@@ -2206,7 +2206,7 @@ impl Finite for SidebarWidth {
     }
 }
 
-impl Finite for RowCheckPlace {
+impl Finite for RowCheckPlacement {
     fn all_finite(&self) -> bool {
         match self {
             Self::Leading { inset, room } => inset.is_finite() && room.is_finite(),
@@ -2854,7 +2854,8 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.first_row_padding);
         self.optional_gap(&mut theme.combo_box.item_icon_text_gap);
         self.optional_gap(&mut theme.combo_box.item_icon_room);
-        if let Some(RowCheckPlace::Leading { inset, room }) = &mut theme.combo_box.item_check_place
+        if let Some(RowCheckPlacement::Leading { inset, room }) =
+            &mut theme.combo_box.item_check_placement
         {
             self.gap(inset);
             self.gap(room);
@@ -3690,7 +3691,7 @@ pub(crate) mod check {
         ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole,
         DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
         IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
-        RowCheckPlace, SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons,
+        RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons,
         Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
@@ -3996,13 +3997,13 @@ pub(crate) mod check {
 
     /// The place of a row's check mark: a leading one's inset and room
     /// sizes.
-    pub(super) fn check_place(path: &str, value: &RowCheckPlace) -> Result<(), Error> {
+    pub(super) fn check_placement(path: &str, value: &RowCheckPlacement) -> Result<(), Error> {
         match value {
-            RowCheckPlace::Leading { inset, room } => {
+            RowCheckPlacement::Leading { inset, room } => {
                 size(&format!("{path}.leading.inset"), inset)?;
                 size(&format!("{path}.leading.room"), room)
             }
-            RowCheckPlace::Trailing => Ok(()),
+            RowCheckPlacement::Trailing => Ok(()),
         }
     }
 

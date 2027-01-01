@@ -221,7 +221,7 @@ use crate::typography::{
 use crate::widgets::{
     ArcMotion, ArcTurns, ButtonFocus, ButtonInteraction, CaretTyping, ComboBoxInteraction,
     IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
-    RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    RowCheckPlacement, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
     TooltipDismissal,
 };
 use crate::widgets::{
@@ -6411,13 +6411,13 @@ fn combo_box(
         .build();
     combo_box.item_label =
         RuleBuilder::new(self::label(&typography.body, Some(c.window_foreground))).build();
-    // `combo_box.item_check`, `combo_box.item_check_place`: gnome-rows.md GN-83.6 (measured): the
+    // `combo_box.item_check`, `combo_box.item_check_placement`: gnome-rows.md GN-83.6 (measured): the
     // chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the text's
     // colour
     combo_box.item_check = RuleBuilder::new(check_icon())
         .base([IconProp::Color(c.window_foreground)])
         .build();
-    combo_box.item_check_place = Some(RowCheckPlace::Trailing);
+    combo_box.item_check_placement = Some(RowCheckPlacement::Trailing);
     combo_box.row_padding = Some(COMBO_BOX_ROW_PADDING);
     combo_box.chevron_shape = Some(arrow_mark(&BUTTON_ARROW_MARK_LINE));
     // `combo_box.placeholder`: gnome-rows.md GN-92.14 (measured): GTK has no placeholder; the one

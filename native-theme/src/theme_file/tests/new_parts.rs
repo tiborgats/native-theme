@@ -18,7 +18,7 @@ use crate::style::{PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
     ArcMotion, ArcTurns, ButtonFocus, CaretTyping, IndeterminateMotion, IndeterminateSegment,
-    ProgressLabelLayout, ResolvedTheme, RowCheckPlace, ScrollbarReveal, SidebarWidth,
+    ProgressLabelLayout, ResolvedTheme, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
     SpinnerSpokes, StepButtons,
 };
 
@@ -329,8 +329,8 @@ fn the_new_numbers_out_of_range_are_refused() -> TestResult {
             "widgets.dialog.button_row_most",
         ),
         (
-            "[widgets.combo_box]\nitem_check_place = { leading = { inset = -1.0, room = 2.0 } }\n",
-            "widgets.combo_box.item_check_place.leading.inset",
+            "[widgets.combo_box]\nitem_check_placement = { leading = { inset = -1.0, room = 2.0 } }\n",
+            "widgets.combo_box.item_check_placement.leading.inset",
         ),
         (
             "[window]\ninactive_content_opacity = 1.5\n",
@@ -907,26 +907,26 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `combo_box.item_check_place` in a column; the menu's column states none.
+    /// `combo_box.item_check_placement` in a column; the menu's column states none.
     a_row_s_check_column_is_read_back:
-    combo_box.item_check_place = RowCheckPlace::Leading { inset: 10.0, room: 14.0 };
+    combo_box.item_check_placement = RowCheckPlacement::Leading { inset: 10.0, room: 14.0 };
     ThemePatch::new().widget_rules(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new()
-            .item_check_place(RowCheckPlace::Leading { inset: 10.0, room: 14.0 }),
+            .item_check_placement(RowCheckPlacement::Leading { inset: 10.0, room: 14.0 }),
     ));
-    "[widgets.combo_box]\nitem_check_place = { leading = { inset = 10.0, room = 14.0 } }\n";
+    "[widgets.combo_box]\nitem_check_placement = { leading = { inset = 10.0, room = 14.0 } }\n";
     "[widgets.menu]\ncheck_column = [10.0, 14.0]\n"
 }
 
 a_field_is_read_back! {
-    /// `combo_box.item_check_place` at the row's end; the row limit states none.
+    /// `combo_box.item_check_placement` at the row's end; the row limit states none.
     a_row_s_trailing_check_is_read_back:
-    combo_box.item_check_place = RowCheckPlace::Trailing;
+    combo_box.item_check_placement = RowCheckPlacement::Trailing;
     ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
-            .combo_box(ComboBoxPatch::new().item_check_place(RowCheckPlace::Trailing)),
+            .combo_box(ComboBoxPatch::new().item_check_placement(RowCheckPlacement::Trailing)),
     );
-    "[widgets.combo_box]\nitem_check_place = \"trailing\"\n";
+    "[widgets.combo_box]\nitem_check_placement = \"trailing\"\n";
     "[widgets.combo_box]\nmax_rows = 5\n"
 }
 

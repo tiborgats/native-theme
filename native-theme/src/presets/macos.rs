@@ -298,10 +298,10 @@ use crate::widgets::{
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlace, ScrollbarReveal, ScrollbarWidget,
-    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget,
-    SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
-    WidgetOrigin,
+    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlacement, ScrollbarReveal,
+    ScrollbarWidget, SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget,
+    SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
+    TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
@@ -8763,7 +8763,7 @@ fn combo_box(
     // (MENUS-5.2)
     combo.item_check = menu.check.clone();
     let [inset, room] = g.menu_check_column;
-    combo.item_check_place = Some(RowCheckPlace::Leading { inset, room });
+    combo.item_check_placement = Some(RowCheckPlacement::Leading { inset, room });
     // A row's icon is a menu item's, as the list is a menu.
     combo.item_icon = menu.icon.clone();
     combo.item_icon_text_gap = Some(g.menu_icon_text_gap);

@@ -501,8 +501,8 @@ fn a_drop_down_s_chosen_row_and_a_menu_s_checked_item_have_a_check() {
         // the mark's path at 12.9, labels at 34 (GN-47)
         assert_eq!(theme.menu.check_column, Some([9.0, 22.0]));
         assert_eq!(
-            theme.combo_box.item_check_place,
-            Some(RowCheckPlace::Trailing)
+            theme.combo_box.item_check_placement,
+            Some(RowCheckPlacement::Trailing)
         );
         let list = theme.combo_box.list(WidgetState::NONE);
         assert_eq!(list.max_size, [None, Some(400.0)]);

@@ -2454,8 +2454,8 @@ fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
             "{preset:?}: {ink:?}"
         );
         assert_eq!(column.map(|[_, room]| room), Some(room), "{preset:?}");
-        let place = column.map(|[inset, room]| RowCheckPlace::Leading { inset, room });
-        assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+        let place = column.map(|[inset, room]| RowCheckPlacement::Leading { inset, room });
+        assert_eq!(theme.combo_box.item_check_placement, place, "{preset:?}");
     }
 }
 
