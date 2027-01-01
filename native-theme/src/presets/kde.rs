@@ -4502,6 +4502,12 @@ const TAB_CORNER_RADIUS: f32 = FRAME_PATH_RADIUS + TAB_PATH_INSET;
 // parts keep what they state)
 const TAB_INDICATOR_CORNER_RADIUS: f32 = 5.0;
 
+/// The radius of an unselected end tab's outer upper corner, a fill without a
+/// pen.
+// `tab.tab` corners at `First` and `Last`: kde-more.md K1283 (read from K249's captures at scales
+// 1, 1.25 and 2)
+const TAB_END_CORNER_RADIUS: f32 = 5.0;
+
 /// The selected tab's corners: the two upper ones round, the two lower ones
 /// square, where the tab is open to its page.
 // `tab.tab` selected corners: kde-more.md K249 (measured 2026-12-16 at scales 1, 1.25 and 2, framed
@@ -13384,10 +13390,30 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
     menu_bar
 }
 
+/// An unselected end tab's corners: the upper one at the bar's end round, the
+/// left one where `left`, the others square.
+fn end_tab_corners(left: bool) -> PartProp {
+    let (top_left, top_right) = if left {
+        (TAB_END_CORNER_RADIUS, 0.0)
+    } else {
+        (0.0, TAB_END_CORNER_RADIUS)
+    };
+    PartProp::Corners(Corners {
+        radius: CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+        },
+        ..Corners::NONE
+    })
+}
+
 /// The tab bar: the bar in the window's background (0.7.2:
 /// `tab.bar_background` is `defaults.background_color` where unstated);
 /// tabs of a least size with Breeze's margins, no shadow and no outline, filled
-/// `Window.darker(120)`, hovered in DecorationHover at alpha 0.2, the
+/// `Window.darker(120)`, the outer upper corner of the first and the last one
+/// round (kde-more.md K1283), hovered in DecorationHover at alpha 0.2, the
 /// selected one in its own fill, outlined at its sides and its top, rounded
 /// at its top, open at its bottom (kde-more.md K249); the UI font in the
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
@@ -13518,6 +13544,21 @@ fn tab(
                 RuleSelector::on(WidgetState::PRESSED),
             ],
             [fill(c.tab_hover), PartProp::Stroke(Stroke::None)],
+        )
+        // `tab.tab` corners, unselected: kde-more.md K1283 (read from K249's captures): the first
+        // tab's and the last one's outer upper corner round, every other corner square; a tab
+        // alone in its bar and unselected was not read
+        .rule(
+            RuleSelector::on(WidgetState::NONE)
+                .except(WidgetState::SELECTED)
+                .position(GroupPosition::First),
+            [end_tab_corners(direction == Direction::Ltr)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE)
+                .except(WidgetState::SELECTED)
+                .position(GroupPosition::Last),
+            [end_tab_corners(direction == Direction::Rtl)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),

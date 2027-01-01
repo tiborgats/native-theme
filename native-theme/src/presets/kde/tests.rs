@@ -1857,6 +1857,43 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K1283 (read from K249's captures): an unselected first tab has its leading upper
+/// corner round at 5 and an unselected last one its trailing one, every other corner square, the
+/// pointer over it or not, and a selected end tab both upper ones, as every selected one.
+#[test]
+fn an_unselected_end_tab_is_round_at_the_bar_s_end() {
+    let corner = |left: f32, right: f32| CornerRadius::PerCorner {
+        top_left: left,
+        top_right: right,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let tab = |state: WidgetState, position| {
+            theme
+                .tab
+                .tab(TabQuery::new(state).position(position))
+                .corners
+        };
+        let (first, last) = match direction {
+            Direction::Ltr => (corner(5.0, 0.0), corner(0.0, 5.0)),
+            Direction::Rtl => (corner(0.0, 5.0), corner(5.0, 0.0)),
+        };
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            assert_eq!(tab(state, GroupPosition::First).radius, first, "{state:?}");
+            assert_eq!(tab(state, GroupPosition::Last).radius, last, "{state:?}");
+            let middle = tab(state, GroupPosition::Middle);
+            assert_eq!(middle, Corners::default(), "{state:?}");
+        }
+        let selected = tab(WidgetState::SELECTED, GroupPosition::Single);
+        for position in [GroupPosition::First, GroupPosition::Last] {
+            assert_eq!(tab(WidgetState::SELECTED, position), selected);
+        }
+    }
+}
+
 /// kde-more.md K152 (measured 2026-12-15, `kde-measure/lists-tables/`): a hovered header section,
 /// and one whose column (in the vertical header: whose row) holds a selected cell, is filled
 /// #d6ecf8 / #2d4655, its separator and bottom line #b2c5ce / #566a76; at rest #fcfcfc, the lines
