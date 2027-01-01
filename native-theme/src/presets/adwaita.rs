@@ -2102,6 +2102,10 @@ const DIALOG_TITLE_CLOSE_GAP: f32 = 6.0;
 // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): 1
 const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
 
+/// How far above that line its shade runs out.
+// `dialog.area_line_shade`: gnome-rows.md GN-92.11 (measured): 4
+const DIALOG_AREA_LINE_SHADE: f32 = 4.0;
+
 /// The part of its size a dialog enters from and leaves to.
 // `dialog.entrance_scale`: fits.md T1, T2 (fitted to gnome-rows.md GN-84.4's frames): 0.8
 const DIALOG_ENTRANCE_SCALE: f32 = 0.8;
@@ -6325,8 +6329,9 @@ fn dialog(
     dialog.header_footer_from_outer_edge = Some(true);
     // `dialog.area_line`: gnome-rows.md GN-92.11 (measured): on the last row above the buttons'
     // area, as wide as the dialog, while text lies below; never under the title, which scrolls
-    // away with the text. The shade over the line, 4 high, has no field
+    // away with the text
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.dialog_area_line));
+    dialog.area_line_shade = Some(DIALOG_AREA_LINE_SHADE);
     dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
     dialog
 }

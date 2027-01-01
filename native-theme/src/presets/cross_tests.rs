@@ -188,6 +188,18 @@ fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
 }
 
+/// The line above an alert's buttons has a shade over it on GNOME, 4 high (gnome-rows.md GN-92.11);
+/// the lines of the other platforms' dialogs have none.
+#[test]
+fn adwaitas_alert_line_has_a_shade() {
+    for (preset, theme) in every_theme() {
+        let adwaita = preset == Preset::Adwaita;
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.area_line_shade, adwaita.then_some(4.0), "{preset:?}");
+        assert!(!adwaita || dialog.area_line.is_some());
+    }
+}
+
 /// The busy bar of macOS rests at each end, its fill as long as an empty bar's (macos-rows.md
 /// MAC-49.1, MAC-CTL-9.4).
 #[test]

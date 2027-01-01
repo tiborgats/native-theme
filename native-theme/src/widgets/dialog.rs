@@ -292,6 +292,12 @@ pub struct DialogWidget {
     /// draws both, under the header and above the footer, while the content
     /// scrolls, as [`DialogAreaLinePlacement::HeaderAndFooter`] does.
     pub area_line_placement: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's [`area_line`](Self::area_line) its colour
+    /// runs out into nothing, in logical pixels: a shade over the content, as
+    /// wide as the line, from the line's own colour at the line to none this
+    /// far above it, drawn whenever that line is. Read only where `area_line`
+    /// is stated; `None` where no source states it: the line alone.
+    pub area_line_shade: Option<f32>,
     /// Whether a dialog that can be dismissed has a close button in its
     /// title; `None` where no source states it (what the toolkit's own
     /// dialog does).
@@ -402,6 +408,7 @@ impl DialogWidget {
             header_footer_from_outer_edge: None,
             area_line: None,
             area_line_placement: None,
+            area_line_shade: None,
             close_button: None,
             title_placement: None,
             title_close_gap: None,

@@ -94041,3 +94041,21 @@ scheme = "dark"
 at = "dialog.button_stack_cancel_gap"
 value = 16.0
 source = "measured/macos-rows.md F2D-2.4: 16 before 15's Cancel"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line_shade"
+value = 4.0
+source = "gnome-rows.md GN-92.11: a shade of the same colour that runs out in 4 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line_shade"
+value = 4.0
+source = "gnome-rows.md GN-92.11: a shade of the same colour that runs out in 4 px"

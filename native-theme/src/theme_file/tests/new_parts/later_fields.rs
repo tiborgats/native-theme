@@ -220,6 +220,16 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `dialog.area_line_shade`; the line itself states none.
+    a_dialog_s_shade_is_read_back:
+    dialog.area_line_shade = 4.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().area_line_shade(4.0)));
+    "[widgets.dialog]\narea_line_shade = 4.0\n";
+    "[widgets.dialog]\narea_line = { width = 1.0, color = \"#00ff00\" }\n"
+}
+
+a_field_is_read_back! {
     /// `dialog.button_stack_cancel_gap`; the gap of the other buttons states none.
     a_column_s_gap_before_cancel_is_read_back:
     dialog.button_stack_cancel_gap = 16.0;

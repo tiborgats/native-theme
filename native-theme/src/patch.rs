@@ -1840,6 +1840,7 @@ widget_patch! {
             header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
             area_line_placement: DialogAreaLinePlacement => none,
+            area_line_shade: f32 => size,
             close_button: bool => none,
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,

@@ -1935,3 +1935,21 @@ presets = ["adwaita", "windows-11"]
 properties = ["dialog.button_stack_cancel_gap"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.area_line_shade"]
+row = "kde-more.md K136"
+reason = "its lines are plain separators"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.area_line_shade"]
+row = "windows-rows.md W-16, W-39"
+reason = "the line above the buttons is the command space's border alone"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["dialog.area_line_shade"]
+row = "measured/macos-rows.md F2D-1.1, F2D-2.1"
+reason = "nothing in an alert scrolls: it grows with its text"
