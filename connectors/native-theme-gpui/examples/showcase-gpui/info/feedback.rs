@@ -241,12 +241,12 @@ pub fn native_progress(
     match ProgressBarLook::of(r) {
         // A loading bar's is the one stated for INDETERMINATE, none in any
         // bundled theme.
-        Ok(look) => progress_look(look, label, value, reduce_motion).colors(edge_claim(
+        Ok(look) => progress_look(r, look, label, value, reduce_motion).colors(edge_claim(
             "fill line",
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:638",
+            "native-theme-gpui/widgets/progress.rs:661",
         ))
         .config(
             "short fill",
@@ -282,6 +282,7 @@ pub(crate) fn progress_by_upstream(
 /// reads and cites the line that spells it.
 #[cfg(feature = "widgets")]
 fn progress_look(
+    r: &NtTheme,
     look: ProgressBarLook,
     label: &str,
     value: Option<f32>,
@@ -291,9 +292,9 @@ fn progress_look(
     let radius = px_text(f32::from(look.radius));
     let info = WidgetInfo::new("ProgressBar")
         .config("drawn by", "native_theme_gpui::widgets::ProgressBar, on gpui-base's headless Progress, every part from the theme (docs/archive/todo_gpui-widgets-spec.md)")
-        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:125"))
-        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:124"))
-        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:116"))
+        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:127"))
+        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:126"))
+        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:118"))
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
@@ -302,8 +303,18 @@ fn progress_look(
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })
         .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
+    let p = &r.progress_bar;
+    let busy = p.busy_spans(std::time::Duration::ZERO).is_some();
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
+        None if busy => info
+            .variant("loading")
+            .instance("value", "none: indeterminate, so a screen reader is given no value (gpui-base/progress.rs, Progress::indeterminate)")
+            .instance("motion", if reduce_motion && p.indeterminate_ignores_motion != Some(true) {
+                "none: reduced motion is on, so the fill stands still in the middle of the track, 0.325 of it in from either end"
+            } else {
+                "progress_bar.busy_motion over progress_bar.indeterminate_period_ms, in progress_bar.fill(INDETERMINATE) (widgets/progress/busy.rs, Busy)"
+            }),
         None => loading(
             info,
             reduce_motion,

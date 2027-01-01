@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use native_theme::icons::IconSet;
 use native_theme::{
-    ArcMotion, ArcTurns, Color, SpinnerKind, SpinnerPatch, SpinnerSpokes, ThemePatch,
-    WidgetPatchMap,
+    ArcMotion, ArcTurns, BusyMotion, BusySegment, Color, Corners, Paint, PartPatch,
+    ProgressBarPatch, ProgressBarRule, SpinnerKind, SpinnerPatch, SpinnerSpokes, ThemePatch,
+    Timing, WidgetPatchMap, WidgetState,
 };
 
 use super::*;
@@ -303,4 +304,189 @@ fn an_indicator_goes_on_under_reduced_motion_where_the_theme_says_so(cx: &mut Te
         assert_eq!(pass(cx, 100), ignores, "its next frame");
         assert_eq!(pass(cx, 100), ignores, "and the one after");
     }
+}
+
+const FILL: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const GROOVE: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+
+/// A busy bar 200 wide under Adwaita with `motion` and its cycle, its busy
+/// fill [`FILL`] with corners of 2, its groove [`GROOVE`] but, where `bare`,
+/// none while it is busy.
+fn busy_window(
+    cx: &mut TestAppContext,
+    motion: Option<(BusyMotion, u32)>,
+    ignores_motion: bool,
+    bare: bool,
+) -> &mut VisualTestContext {
+    let solid = |colour| PartPatch::new().fill(Paint::Solid(colour));
+    let busy = ProgressBarRule::new()
+        .states(WidgetState::INDETERMINATE)
+        .fill(solid(FILL).corners(Corners::uniform(2.)));
+    let busy = if bare {
+        busy.track(PartPatch::new().fill(Paint::None))
+    } else {
+        busy
+    };
+    let mut bar = ProgressBarPatch::new().indeterminate_ignores_motion(ignores_motion);
+    if let Some((motion, cycle)) = motion {
+        bar = bar.busy_motion(motion).indeterminate_period_ms(cycle);
+    }
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().progress_bar(bar))
+        .progress_bar(ProgressBarRule::new().track(solid(GROOVE)))
+        .progress_bar(busy);
+    window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |r| r.apply_patch(&patch),
+        Box::new(|_, _| {
+            div()
+                .w(px(200.))
+                .child(ProgressBar::new("p").loading(true))
+                .into_any_element()
+        }),
+    )
+}
+
+/// The pieces of the busy fill, each from its left to its right edge as
+/// parts of the bar's width.
+fn pieces(cx: &mut VisualTestContext) -> Vec<[f32; 2]> {
+    let bar = bounds(cx, "native-progress");
+    let width = f32::from(bar.size.width);
+    ["native-progress-busy-0", "native-progress-busy-1"]
+        .into_iter()
+        .filter_map(|piece| cx.debug_bounds(piece))
+        .map(|b| [b.left(), b.right()].map(|edge| f32::from(edge - bar.left()) / width))
+        .collect()
+}
+
+fn assert_pieces(cx: &mut VisualTestContext, want: &[[f32; 2]], what: &str) {
+    let got = pieces(cx);
+    assert_eq!(got.len(), want.len(), "{what}: {got:?}");
+    for (g, w) in got.iter().flatten().zip(want.iter().flatten()) {
+        assert!((g - w).abs() < 0.005, "{what}: {got:?}, want {want:?}");
+    }
+}
+
+/// The colours and the top left corner of the quads painted in `colour`.
+fn painted(cx: &mut VisualTestContext, colour: Color) -> Vec<f32> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(crate::hsla(colour)))
+            .map(|q| q.corner_radii.top_left.0)
+            .collect()
+    })
+}
+
+/// GTK's block goes there and back in a cycle (gnome.md E62: a fifth of the
+/// bar, about 3100 ms), in the busy fill's colour and corners over the
+/// groove, and from right to left it starts at the right. Without the field
+/// read gpui-component's sweep is drawn, in the known value's fill.
+#[gpui::test]
+fn a_busy_bar_slides_as_the_theme_states(cx: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let mut app = cx.clone();
+        if rtl {
+            app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        let slide = BusyMotion::Slide { length: 0.2 };
+        let cx = busy_window(&mut app, Some((slide, 3100)), false, false);
+        let at = |start: f32| {
+            if rtl {
+                [[1. - start - 0.2, 1. - start]]
+            } else {
+                [[start, start + 0.2]]
+            }
+        };
+        assert_pieces(cx, &at(0.), "as it starts");
+        let scale = cx.update(|window, _| window.scale_factor());
+        assert_eq!(painted(cx, FILL), [2. * scale], "its fill and corners");
+        assert_eq!(painted(cx, GROOVE).len(), 1, "the groove");
+        for (ms, start) in [(775, 0.4), (775, 0.8), (775, 0.4), (775, 0.)] {
+            assert!(pass(cx, ms), "its next frame");
+            assert_pieces(cx, &at(start), &format!("rtl {rtl}, {ms} on"));
+        }
+    }
+}
+
+/// macOS 26's fill grows from one end to the other, shrinks into it and
+/// comes back (macos.md E50, a cycle of 1900 ms).
+#[gpui::test]
+fn a_busy_fill_grows_and_shrinks_as_the_theme_states(cx: &mut TestAppContext) {
+    let cx = busy_window(cx, Some((BusyMotion::GrowShrink, 1900)), false, false);
+    assert_pieces(cx, &[], "nothing as it starts");
+    pass(cx, 237);
+    for want in [[0., 0.5], [0.5, 1.], [0.5, 1.], [0., 0.5]] {
+        assert_pieces(cx, &[want], "the middle of a quarter");
+        pass(cx, 475);
+    }
+}
+
+/// WinUI's two segments (windows.md E69), each in its own time; the groove
+/// only where the theme states a fill for the busy bar.
+#[gpui::test]
+fn a_busy_bars_segments_go_in_their_own_times(cx: &mut TestAppContext) {
+    let ease = Timing::CubicBezier(0.4, 0., 0.6, 1.);
+    let segments = BusyMotion::Segments(
+        [
+            BusySegment::new(0.4, -0.4, 1.2, 0, 1500, ease),
+            BusySegment::new(0.6, -0.9, 0.996, 750, 2000, ease),
+        ]
+        .into(),
+    );
+    for bare in [false, true] {
+        let mut app = cx.clone();
+        let motion = Some((segments.clone(), 2000));
+        let cx = busy_window(&mut app, motion, false, bare);
+        assert_pieces(cx, &[], "both out of sight as it starts");
+        assert_eq!(painted(cx, GROOVE).is_empty(), bare, "the groove");
+        pass(cx, 750);
+        assert_pieces(cx, &[[0.4, 0.8]], "the first half way");
+        pass(cx, 625);
+        assert_pieces(cx, &[[0.048, 0.648]], "the second half way");
+        assert_eq!(painted(cx, GROOVE).is_empty(), bare, "the groove");
+    }
+}
+
+/// Under reduced motion the busy fill stands in the middle and asks for no
+/// frame; where the theme states that it ignores the preference (gnome.md
+/// E74) it moves on.
+#[gpui::test]
+fn a_busy_fill_is_still_under_reduced_motion_unless_the_theme_says_otherwise(
+    cx: &mut TestAppContext,
+) {
+    for ignores in [false, true] {
+        let mut app = cx.clone();
+        let slide = BusyMotion::Slide { length: 0.2 };
+        let cx = busy_window(&mut app, Some((slide, 3100)), ignores, false);
+        cx.update(|window, cx| {
+            cx.set_reduce_motion(true);
+            window.refresh();
+        });
+        redraw(cx);
+        pass(cx, 0);
+        for start in [0.4, 0.8] {
+            assert_eq!(pass(cx, 775), ignores, "its next frame");
+            let want = if ignores {
+                [start, start + 0.2]
+            } else {
+                [0.325, 0.675]
+            };
+            assert_pieces(cx, &[want], "reduced motion");
+        }
+    }
+}
+
+/// Without `busy_motion` the bar is gpui-component's sweep over the groove,
+/// whatever else the busy bar's parts state, and the whole fill in the known
+/// value's colour, as before.
+#[gpui::test]
+fn a_silent_busy_bar_keeps_the_toolkits_sweep(cx: &mut TestAppContext) {
+    let cx = busy_window(cx, None, false, true);
+    assert_pieces(cx, &[], "no piece of its own");
+    bounds(cx, "native-progress-fill");
+    assert!(painted(cx, FILL).is_empty(), "the known value's fill");
+    assert_eq!(painted(cx, GROOVE).len(), 1, "the groove");
 }
