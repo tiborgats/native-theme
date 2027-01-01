@@ -1614,6 +1614,10 @@ const TAB_MIN_HEIGHT: f32 = 32.0;
 // `tab.item_gap`: platform-facts.md (§2.11): TabView stacks its items with no margin
 // (TabView.xaml:76-82, :292-300)
 const TAB_ITEM_GAP: f32 = 0.0;
+// `tab.separator`: TabViewItem's TabSeparator 1 wide, TabViewItemSeparatorMargin 0,8,0,8
+// (TabView_themeresources.xaml at microsoft-ui-xaml 2.7.2; backlog 118)
+const TAB_SEPARATOR_WIDTH: f32 = 1.0;
+const TAB_SEPARATOR_MARGIN: f32 = 8.0;
 // `tab.active_outward_corner_radius`: platform-facts.md (§2.11): the selected tab's bottom corners
 // curve out by 4 (TabViewItem.cpp:106 at microsoft-ui-xaml 8463f45)
 const TAB_OUTWARD_CORNER_RADIUS: f32 = 4.0;
@@ -1806,8 +1810,13 @@ const EXPANDER_ARROW_SIZE: f32 = 12.0;
 // `expander.arrow_side`: platform-facts.md (§2.27): the chevron at the row's end, its 12px glyph 20
 // + (32 - 12) / 2 from the content, the content padded 16, header and content framed
 const EXPANDER_ARROW_SIDE: ArrowSide = ArrowSide::Trailing;
-// `expander.arrow_gap`: 0.7.2 windows-11.toml (uncited)
-const EXPANDER_ARROW_GAP: f32 = 30.0;
+// `expander.arrow_gap`: ExpanderChevronMargin 20,0,8,0, from the text to the arrow's box
+// (windows.md E26)
+const EXPANDER_ARROW_GAP: f32 = 20.0;
+// ExpanderChevronButtonSize, and ExpanderChevronMargin's right side from the box to the header's
+// edge (windows.md E26)
+const EXPANDER_ARROW_BUTTON_SIZE: [Option<f32>; 2] = [Some(32.0); 2];
+const EXPANDER_ARROW_BUTTON_INSET: f32 = 8.0;
 // `expander.content_indent`: 0.7.2 windows-11.toml (uncited)
 const EXPANDER_CONTENT_INDENT: f32 = 16.0;
 // `expander.frame_enabled`: 0.7.2 windows-11.toml (uncited)
@@ -5106,7 +5115,7 @@ fn tab(
             [IconProp::Color(c.disabled_text)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -5117,7 +5126,24 @@ fn tab(
         Some(TAB_ITEM_GAP),
         None,
         Some(TAB_OUTWARD_CORNER_RADIUS),
-    )
+    );
+    // TabViewItemSeparator, hidden on both sides of the selected tab and of the hovered one
+    // (TabView_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    tabs.separator = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.divider_stroke),
+            PartProp::MinSize([Some(TAB_SEPARATOR_WIDTH), None]),
+            PartProp::Margin(Edges::symmetric(TAB_SEPARATOR_MARGIN, 0.0)),
+        ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER),
+            ],
+            [fill(SUBTLE_FILL_TRANSPARENT)],
+        )
+        .build();
+    tabs
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
@@ -6183,7 +6209,33 @@ fn expander(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    ExpanderWidget::new(
+    // ExpanderChevronBackground, …PointerOverBackground and …PressedBackground, no line; under high
+    // contrast the button face, hovered and pressed clear, in the outline of the header's colours
+    // (Expander_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        .base(hc.button_text.map(outline))
+        .base([
+            fill(hc.button_face.unwrap_or(SUBTLE_FILL_TRANSPARENT)),
+            PartProp::MinSize(EXPANDER_ARROW_BUTTON_SIZE),
+            PartProp::MaxSize(EXPANDER_ARROW_BUTTON_SIZE),
+            corners(layout.corner_radius),
+            PartProp::Margin(physical_edges(
+                Edges::new(0.0, EXPANDER_ARROW_BUTTON_INSET, 0.0, 0.0),
+                direction,
+            )),
+        ])
+        .rule(
+            on(WidgetState::HOVER),
+            std::iter::once(no_fill_in_high_contrast(hc, c.subtle_fill))
+                .chain(hc.highlight.map(outline)),
+        )
+        .rule(
+            on(WidgetState::PRESSED),
+            std::iter::once(no_fill_in_high_contrast(hc, c.subtle_fill_pressed))
+                .chain(hc.highlight.map(outline)),
+        )
+        .build();
+    let mut expander = ExpanderWidget::new(
         WidgetOrigin::Native,
         container,
         header,
@@ -6193,7 +6245,9 @@ fn expander(
         Some(EXPANDER_ARROW_GAP),
         Some(EXPANDER_CONTENT_INDENT),
         Some(EXPANDER_FRAME_ENABLED),
-    )
+    );
+    expander.arrow_button = arrow_button;
+    expander
 }
 
 /// The kinds a message and a badge come in.

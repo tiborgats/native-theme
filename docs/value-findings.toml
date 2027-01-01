@@ -37531,7 +37531,7 @@ value = [3.0, 10.0]
 source = "W-11: least scale 0.625"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37540,7 +37540,7 @@ value = "#0067c0"
 source = "W-14: AccentFillColorDefault"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -37549,7 +37549,7 @@ value = "#4cc2ff"
 source = "W-14: AccentFillColorDefault"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37558,7 +37558,7 @@ value = "#0067c0e6"
 source = "W-14: Secondary"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -37567,7 +37567,7 @@ value = "#4cc2ffe6"
 source = "W-14: Secondary"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37576,7 +37576,7 @@ value = "#0067c0cc"
 source = "W-14: Tertiary"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -37585,7 +37585,7 @@ value = "#4cc2ffcc"
 source = "W-14: Tertiary"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37594,7 +37594,7 @@ value = "#00000037"
 source = "W-14: AccentFillColorDisabled"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -37603,7 +37603,7 @@ value = "#ffffff28"
 source = "W-14: AccentFillColorDisabled"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37612,7 +37612,7 @@ value = [16.0, 3.0]
 source = "W-14: 4 x 3 scaled 4"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -37621,7 +37621,7 @@ value = [16.0, 3.0]
 source = "W-14: 4 x 3 scaled 4"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -37630,10 +37630,194 @@ value = [8.0, 3.0]
 source = "W-14: 4 x 3 scaled 2"
 
 [[entry]]
-row = "Windows E116"
+row = "limits L204"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
 value = [8.0, 3.0]
 source = "W-14: 4 x 3 scaled 2"
+
+# the line between two tabs
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).fill"
+value = "#0000000f"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).fill"
+value = "#ffffff15"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+# the box round an expander's arrow
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(HOVER).fill"
+value = "#00000009"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(HOVER).fill"
+value = "#ffffff0f"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#00000006"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#ffffff0a"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"

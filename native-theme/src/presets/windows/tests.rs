@@ -1475,6 +1475,24 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// The line between two tabs is hidden beside the selected tab and the
+/// hovered one (backlog 118); without the rule it would run down both sides of
+/// the selected tab's outline.
+#[test]
+fn no_line_between_tabs_beside_the_selected_or_hovered_one() {
+    for theme in both_schemes() {
+        let alpha = |state| {
+            look(&theme.tab.separator(state))
+                .0
+                .map(|color| color.to_srgb8()[3])
+        };
+        assert!(alpha(REST).is_some_and(|alpha| alpha > 0));
+        for state in [SELECTED, HOVER, SELECTED | HOVER] {
+            assert_eq!(alpha(state), Some(0), "{state:?}");
+        }
+    }
+}
+
 /// The colours a contrast theme gives.
 #[derive(Clone, Copy, Debug)]
 struct ContrastTheme {
@@ -1826,6 +1844,31 @@ fn contrast_themes_colour_tabs_links_and_fields() {
         t.check(&[
             ("tab", tab(REST), t.face),
             ("tab text", tab_text(REST), t.window_text),
+            (
+                "line between tabs",
+                look(&theme.tab.separator(REST)).0,
+                t.window_text,
+            ),
+            (
+                "expander arrow's box",
+                look(&expander.arrow_button(REST)).0,
+                t.face,
+            ),
+            (
+                "expander arrow's box's line",
+                look(&expander.arrow_button(REST)).1,
+                t.button_text,
+            ),
+            (
+                "expander arrow's box's line, hovered",
+                look(&expander.arrow_button(HOVER)).1,
+                t.highlight,
+            ),
+            (
+                "expander arrow's box's line, pressed",
+                look(&expander.arrow_button(PRESSED)).1,
+                t.highlight,
+            ),
             ("selected tab", tab(SELECTED), t.window),
             ("selected tab text", tab_text(SELECTED), t.highlight),
             ("expander header", look(&expander.header(REST)).0, t.face),
