@@ -2531,17 +2531,19 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (&ring.stroke, &ring.inner_stroke, ring.trigger)
         );
         // Round the whole control, 7 px out at the sides: a check box's and a radio button's 3 px
-        // out above and below, a slider's on its edge (windows.md E6, W-8).
-        for (part, offset) in [
-            (theme.checkbox.container(WidgetState::NONE), 1.0),
-            (theme.radio.container(WidgetState::NONE), 1.0),
-            (theme.slider.container(WidgetState::NONE), -2.0),
+        // out above and below, a slider's on its edge (windows.md E6, W-8); with the corners of the
+        // captures (windows-rows.md W-119), which the parts, without corners, do not give.
+        for (part, offset, radius) in [
+            (theme.checkbox.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.radio.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.slider.container(WidgetState::NONE), -2.0, 6.5),
         ] {
             let Some(control_ring) = part.focus.as_deref() else {
                 return Err("the control states no focus ring".into());
             };
             let mut want = ring.clone();
             (want.offset, want.offset_sides) = (offset, Some(5.0));
+            want.corners = Some(Corners::uniform(radius));
             assert_eq!(control_ring, &want);
         }
     }

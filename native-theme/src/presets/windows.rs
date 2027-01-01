@@ -1321,6 +1321,10 @@ const FOCUS_RING_OFFSET: f32 = 1.0;
 // slider, -7,0,-7,0: its outer edge 7 px out at the sides (windows.md E6, W-8)
 const CONTROL_FOCUS_RING_OFFSET_SIDES: f32 = 5.0;
 const SLIDER_FOCUS_RING_OFFSET: f32 = -2.0;
+// its corners where its two lines meet, round the check box and the radio button and round the
+// slider (windows-rows.md W-119)
+const CHECK_FOCUS_RING_CORNER_RADIUS: f32 = 8.0;
+const SLIDER_FOCUS_RING_CORNER_RADIUS: f32 = 6.5;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: the
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
@@ -3651,7 +3655,7 @@ fn check_row(c: &SchemeColors, roles: &ColorRoles) -> RuleSet<PartStyle, PartPro
     RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize(CHECKBOX_MIN_SIZE),
-            control_focus(c, roles, FOCUS_RING_OFFSET),
+            control_focus(c, roles, FOCUS_RING_OFFSET, CHECK_FOCUS_RING_CORNER_RADIUS),
         ])
         .build()
 }
@@ -4023,10 +4027,11 @@ fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicat
 }
 
 /// The focus visual round a whole control, `offset` above and below it and
-/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides.
-fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> PartProp {
+/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides, its corners of `radius`.
+fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
     let mut ring = focus_ring(c, roles, offset);
     ring.offset_sides = Some(CONTROL_FOCUS_RING_OFFSET_SIDES);
+    ring.corners = Some(Corners::uniform(radius));
     PartProp::Focus(Some(Arc::new(ring)))
 }
 
@@ -4660,7 +4665,12 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
         )
         .build();
     let container = RuleBuilder::new(PartStyle::default())
-        .base([control_focus(c, roles, SLIDER_FOCUS_RING_OFFSET)])
+        .base([control_focus(
+            c,
+            roles,
+            SLIDER_FOCUS_RING_OFFSET,
+            SLIDER_FOCUS_RING_CORNER_RADIUS,
+        )])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
             [PartProp::MinSize([Some(SLIDER_MIN_THICKNESS), None])],

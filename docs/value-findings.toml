@@ -39449,3 +39449,65 @@ reason = "known wrong, the check of a menu item: a menu draws marks.check, the m
 [[not_taken]]
 row = "Windows X5"
 reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
+
+# the corners of the focus ring round a whole control
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
