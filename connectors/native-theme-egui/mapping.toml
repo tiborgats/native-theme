@@ -6655,10 +6655,9 @@ sub_tag  = "egui-limited"
 upstream = "egui: one length per size (spacing); the 0.8.0 build reads slider.thumb(NONE).min_size[0] alone (mapping::build)"
 
 ["slider.thumb(NONE).shadows"]
-verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: the layers under the handle in each state that states them"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: Slider and RangeSlider (layers::paint_outer, paint_inner); egui's own Slider casts none, WidgetVisuals holding no shadow"
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: the layers round the handle in each state that states them, which native_scope(Role::Slider, ..) lays under egui's handle once its contents are added (own_slider), an inner layer over it, WidgetVisuals holding no shadow; no atlas cell holds them (install_tests::own_widgets::slider::shadows::eguis_own_handle_casts_the_stated_layers); native-theme-egui-widgets' Slider and RangeSlider draw their own"
 
 ["slider.thumb(NONE).stroke.color"]
 leaf      = "slider.thumb_border_color"

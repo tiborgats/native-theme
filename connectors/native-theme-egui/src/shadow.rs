@@ -166,6 +166,44 @@ pub fn shadow_shape_on(
     }
 }
 
+/// [`shadow_shape_on`] for a box that lies in `rect`, its corners `corners`, in a shape of `ctx`
+/// seen through `clip`, which draws `cover` over its own edge, at `opacity` as the box is; `None`
+/// where nothing is drawn.
+pub(crate) fn shadow_round(
+    ctx: &egui::Context,
+    (rect, corners): (egui::Rect, ([f32; 4], CornerCurve)),
+    (cover, clip): (f32, egui::Rect),
+    (layers, inset): (&[ShadowLayer], bool),
+    opacity: f32,
+) -> Option<egui::Shape> {
+    if opacity <= 0.0 {
+        return None;
+    }
+    let feather = ctx.tessellation_options(|options| {
+        if options.feathering {
+            options.feathering_size_in_pixels
+        } else {
+            0.0
+        }
+    });
+    let under = Under {
+        pixels_per_point: ctx.pixels_per_point(),
+        feather,
+        cover,
+        clip,
+    };
+    let mut shape = shadow_shape_on(rect, corners, layers, inset, under);
+    if matches!(shape, egui::Shape::Noop) {
+        return None;
+    }
+    if opacity < 1.0 {
+        egui::epaint::shape_transform::adjust_colors(&mut shape, move |color| {
+            *color = color.gamma_multiply(opacity);
+        });
+    }
+    Some(shape)
+}
+
 /// The alpha of what a box draws over the pixels of its own edge ([`Under::cover`]): its `fill`
 /// by the share of such a pixel it reaches, ending `fill_end` points in from the edge, under its
 /// `line`, which lies inside the box along the edge, `1 − (1 − f)(1 − s)`. A line narrower than

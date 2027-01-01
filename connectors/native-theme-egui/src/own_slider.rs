@@ -4,7 +4,8 @@
 //! the box of that number takes the rail's corners and the expansion that gives the handle its
 //! diameter, and its selected text the rail's filled part's colour; and the line of that box as a
 //! field takes the selected text's colour, not a field's. Each is laid over what egui
-//! painted, once the scope's contents are added.
+//! painted, once the scope's contents are added; and the handle, which has no shadow in egui,
+//! casts the layers `slider.thumb` states in its state.
 
 use std::sync::Arc;
 
@@ -14,9 +15,12 @@ use egui::layers::ShapeIdx;
 use egui::style::WidgetVisuals;
 use egui::widget_style::WidgetState as Entry;
 use egui::{Color32, Rect, Shape, Stroke, Ui, Vec2, WidgetRect};
-use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState as S};
+use native_theme::{
+    CornerCurve, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState as S,
+};
 
-use crate::{fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
+use crate::shadow::shadow_round;
+use crate::{edge_cover, fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
 
 /// How far two lengths egui computed apart may lie and still be one, in points.
 const SAME: f32 = 0.01;
@@ -145,18 +149,18 @@ impl OwnSliders {
             disabled,
             shown: [whole, whole * ui.visuals().disabled_alpha()],
         };
-        let painted: Vec<(usize, Shape)> = ctx.graphics(|g| {
+        let painted: Vec<(usize, Shape, Rect)> = ctx.graphics(|g| {
             let all = g.get(layer).map(|list| list.all_entries());
             all.into_iter()
                 .flatten()
                 .enumerate()
                 .skip(self.first.0)
-                .map(|(at, clipped)| (at, clipped.shape.clone()))
+                .map(|(at, clipped)| (at, clipped.shape.clone(), clipped.clip_rect))
                 .collect()
         });
         // outside the accessor: a widget's response is read from the context too
-        for (at, mut shape) in painted {
-            let laid_over = rails.iter().any(|rail| paint.rail(&mut shape, rail))
+        for (at, mut shape, clip) in painted {
+            let laid_over = rails.iter().any(|rail| paint.rail(&mut shape, clip, rail))
                 || boxes
                     .iter()
                     .any(|(w, entry)| paint.number(&mut shape, w, *entry));
@@ -328,17 +332,22 @@ impl Paint<'_> {
         state
     }
 
-    /// The handle's fill and outline in `state` at the whole opacity, `own` the entry of it: as
-    /// the theme states them for the state; a hovered or pressed fill no rule states for the
-    /// state egui's own (0.8.0 spec §10, rule 0), which the scope's entry holds.
-    fn thumb(&self, state: S, vertical: bool, own: &WidgetVisuals) -> (Color32, Stroke) {
+    /// `slider.thumb` in `state`, of a slider that runs up where `vertical`.
+    fn thumb_part(&self, state: S, vertical: bool) -> PartStyle {
         let orientation = if vertical {
             Orientation::Vertical
         } else {
             Orientation::Horizontal
         };
         let query = StyleQuery::new(state).orientation(orientation);
-        let part = self.r.slider.thumb(query);
+        self.r.slider.thumb(query)
+    }
+
+    /// The handle's fill and outline in `state` at the whole opacity, `own` the entry of it: as
+    /// the theme states them for the state; a hovered or pressed fill no rule states for the
+    /// state egui's own (0.8.0 spec §10, rule 0), which the scope's entry holds.
+    fn thumb(&self, state: S, vertical: bool, own: &WidgetVisuals) -> (Color32, Stroke) {
+        let part = self.thumb_part(state, vertical);
         let unstated =
             state.intersects(S::HOVER | S::PRESSED) && !part.from_state.contains(PartStated::FILL);
         let fill = fill_of(&part, "slider.thumb(NONE).fill")
@@ -356,11 +365,14 @@ impl Paint<'_> {
         (fill, stroke)
     }
 
-    /// Lays the part of `rail` that `shape` is over it: the handle in the theme's fill and
-    /// outline at the diameter it has, unless it has a look of the application's own, and each
-    /// part where [`Rail::down`] puts it. Whether `shape` is one of the rail's.
-    fn rail(&self, shape: &mut Shape, rail: &Rail) -> bool {
+    /// Lays the part of `rail` that `shape`, seen through `clip`, is over it: the handle in the
+    /// theme's fill and outline at the diameter it has, with its layers ([`Self::cast`]), unless it
+    /// has a look of the application's own, and each part where [`Rail::down`] puts it. Whether
+    /// `shape` is one of the rail's.
+    fn rail(&self, shape: &mut Shape, clip: Rect, rail: &Rail) -> bool {
         let place = rail.widget.rect;
+        // the state of a handle in the theme's look, and its opacity
+        let mut themed = None;
         let across = |rect: Rect| {
             if rail.vertical {
                 rect.width()
@@ -370,9 +382,11 @@ impl Paint<'_> {
         };
         // egui's handle (egui 0.38.1 `src/widgets/slider_core.rs`, `handle_radius`)
         let radius = across(place) / 2.5;
-        let look = |entry: Entry, center: egui::Pos2, shown: f32| {
+        let mut look = |entry: Entry, center: egui::Pos2, shown: f32| {
             let own = self.cell.visuals.widgets.state(entry);
-            let (fill, stroke) = self.thumb(self.state(rail, center, entry), rail.vertical, own);
+            let state = self.state(rail, center, entry);
+            themed = Some((state, shown));
+            let (fill, stroke) = self.thumb(state, rail.vertical, own);
             let line = Stroke::new(stroke.width, faded(stroke.color, shown));
             (faded(fill, shown), line)
         };
@@ -401,7 +415,53 @@ impl Paint<'_> {
         if let Some(down) = rail.down {
             shape.translate(Vec2::new(0.0, down));
         }
+        if let Some((state, shown)) = themed {
+            self.cast(shape, clip, &self.thumb_part(state, rail.vertical), shown);
+        }
         true
+    }
+
+    /// Gives `handle`, a handle where it is drawn, the layers `part`, its part in its state,
+    /// states, seen through `clip` at the opacity `shown`: the outer ones under it, over the rail,
+    /// the inner ones over it. It stays as it is where the part states none.
+    fn cast(&self, handle: &mut Shape, clip: Rect, part: &PartStyle, shown: f32) {
+        let Some(layers) = part.shadows.as_deref() else {
+            return;
+        };
+        if !part.stated.contains(PartStated::SHADOWS) || layers.is_empty() {
+            return;
+        }
+        let ctx = self.ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        let (place, fill, line) = match &*handle {
+            Shape::Circle(circle) => {
+                // epaint strokes a circle outside its radius
+                let across = 2.0 * (circle.radius + circle.stroke.width);
+                let rect = Rect::from_center_size(circle.center, Vec2::splat(across));
+                let round = ([f32::INFINITY; 4], CornerCurve::Circular);
+                ((rect, round), circle.fill, circle.stroke)
+            }
+            Shape::Rect(rect) => {
+                let snapped = ctx.tessellation_options(|o| o.round_rects_to_pixels);
+                let place = if snapped {
+                    rect.rect.round_to_pixels(ppp)
+                } else {
+                    rect.rect
+                };
+                let corners = crate::shadow_corners(rect.corner_radius, part);
+                ((place, corners), rect.fill, rect.stroke)
+            }
+            _ => return,
+        };
+        let seen = (edge_cover(fill, line.width, line, ppp), clip);
+        let round = |inset| shadow_round(ctx, place, seen, (layers, inset), shown);
+        let (under, over) = (round(false), round(true));
+        if under.is_none() && over.is_none() {
+            return;
+        }
+        let own = std::mem::replace(handle, Shape::Noop);
+        let all = under.into_iter().chain([own]).chain(over);
+        *handle = Shape::Vec(all.collect());
     }
 
     /// Gives the frame `rect` of `number` the line `input.field` states with the focus, where the

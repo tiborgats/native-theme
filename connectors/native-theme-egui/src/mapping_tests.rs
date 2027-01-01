@@ -505,7 +505,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// of its own, E2,
 /// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
-/// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
+/// shadows egui-limited, as egui's widgets cast none; the slider knob's scoped, as the slider's
+/// scope draws them round egui's; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
 /// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
@@ -539,7 +540,7 @@ fn verdict_totals_match_the_specification() {
         [8, 76, 53, 94],
         [15, 150, 46, 94],
         [3, 87, 63, 80],
-        [5, 38, 54, 69],
+        [5, 39, 54, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -552,7 +553,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(301));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(300));
     assert_eq!(tags.get("egui-limited").copied(), Some(104));
     assert_eq!(
         tags.get("source-void").copied(),

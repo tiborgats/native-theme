@@ -1153,9 +1153,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   a `Note::Unmapped`. A frame's shadows
   are drawn by the install plugin, every layer (`shadow_shape`); egui's own
   `Frame` shadow carries only the frame's place to it. The widgets of
-  `native-theme-egui-widgets` draw theirs, and `native_scroll` and
-  `ScrollBars` a scroll handle's; egui's own widgets, a `Slider`'s handle
-  included, cast none; an inner layer of a part whose label
+  `native-theme-egui-widgets` draw theirs, `native_scroll` and `ScrollBars` a
+  scroll handle's, and a slider's scope those of the handle of egui's own
+  `Slider` and `RangeSlider`, as `slider.thumb` states them in its state;
+  egui's other widgets, and a slider outside that scope, cast none; an inner
+  layer of a part whose label
   egui draws with its fill (a button's body, a drop-down's field, an
   expander's header) is not drawn and is reported as a `Note::Unmapped`. A
   shadow is drawn within the clip it is painted in. A shadow whose mesh would
@@ -1338,15 +1340,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   shows a text, not an icon alone; `native-theme-egui-widgets`' `Button` takes
   it itself.
 - **Widgets:** egui's `Slider` paints its handle in the rail's fill and the
-  text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill and
-  outline over it once its contents are added, and puts the rail in the middle
-  of the number beside it; `native_set_style(Role::Slider, ..)` has no such end
-  and leaves egui's. The pointer finds the lowered handle as egui finds a
-  widget near it, within `interaction.interact_radius`; in a popup, a modal
-  dialog or a window that does not move, whose background takes a press that is
-  on no widget, a press on the strip of it below egui's own place for the slider,
-  5 points high under material-3 and less than 3 under kde-breeze, is the
-  background's. What egui has no widget for, or paints otherwise,
+  text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill,
+  outline and shadows over it once its contents are added, and puts the rail in
+  the middle of the number beside it; `native_set_style(Role::Slider, ..)` has
+  no such end and leaves egui's. The pointer finds the lowered handle as egui
+  finds a widget near it, within `interaction.interact_radius`; in a popup, a
+  modal dialog or a window that does not move, whose background takes a press
+  that is on no widget, a press on the strip of it below egui's own place for
+  the slider, 5 points high under material-3 and less than 3 under kde-breeze,
+  is the background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
   arc at the end of its filled part, which in a thin bar is a dot.

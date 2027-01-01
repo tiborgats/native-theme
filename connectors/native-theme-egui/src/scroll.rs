@@ -20,9 +20,8 @@ use crate::mapping::{
     stroke_width_of,
 };
 use crate::plugin::window_active;
-use crate::{
-    FlagFades, Motion, ThemeAtlas, Under, edge_cover, fade, shadow_corners, shadow_shape_on,
-};
+use crate::shadow::shadow_round;
+use crate::{FlagFades, Motion, ThemeAtlas, edge_cover, fade, shadow_corners};
 use across::Across;
 use along::{Ends, Lane, within};
 
@@ -898,35 +897,19 @@ fn layers_shape(
     opacity: f32,
 ) -> Option<Shape> {
     use egui::emath::GuiRounding as _;
-    if !part.stated.contains(PartStated::SHADOWS) || opacity <= 0.0 {
+    if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }
     let layers = part.shadows.as_deref()?;
     let pixels_per_point = ui.pixels_per_point();
-    let feather = ui.ctx().tessellation_options(|options| {
-        if options.feathering {
-            options.feathering_size_in_pixels
-        } else {
-            0.0
-        }
-    });
     let [fill_end, ..] = fill_insets_of(part);
-    let under = Under {
-        pixels_per_point,
-        feather,
-        cover: edge_cover(fill, fill_end, line, pixels_per_point),
-        clip: ui.clip_rect(),
-    };
-    let rect = rect.round_to_pixels(pixels_per_point);
-    let corners = shadow_corners(corners, part);
-    let mut shape = shadow_shape_on(rect, corners, layers, inset, under);
-    if matches!(shape, Shape::Noop) {
-        return None;
-    }
-    egui::epaint::shape_transform::adjust_colors(&mut shape, move |color| {
-        *color = color.gamma_multiply(opacity);
-    });
-    Some(shape)
+    let cover = edge_cover(fill, fill_end, line, pixels_per_point);
+    let place = (
+        rect.round_to_pixels(pixels_per_point),
+        shadow_corners(corners, part),
+    );
+    let seen = (cover, ui.clip_rect());
+    shadow_round(ui.ctx(), place, seen, (layers, inset), opacity)
 }
 
 /// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line

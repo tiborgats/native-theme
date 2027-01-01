@@ -5,6 +5,7 @@ use egui::{Id, WidgetRect};
 
 use super::*;
 
+mod shadows;
 mod whole_ring;
 
 /// The widgets laid so far on `ui`'s layer.
