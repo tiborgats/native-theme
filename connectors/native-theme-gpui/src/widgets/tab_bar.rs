@@ -1358,9 +1358,10 @@ impl TabBar {
     /// moving to a tab, from a key or a press, asks the handle to scroll that
     /// tab into view too; where the press focuses the tab, the strip has
     /// scrolled to it by the time the handler runs, and on a click with no
-    /// handler. Under `tab.interaction` `QTabBar` a press on a bar that has no
-    /// focus focuses nothing (kde-more.md K1009), so there a click with no
-    /// handler reveals nothing. A
+    /// handler. Under `tab.interaction` `QTabBar` the handler runs at the press,
+    /// before any focus moves, and a press on a bar that has no focus focuses
+    /// nothing (kde-more.md K1009), so there a click with no handler reveals
+    /// nothing. A
     /// reveal the handler asks for itself still replaces the bar's, and a
     /// handler that reorders or removes tabs reveals whichever tab is then at
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
