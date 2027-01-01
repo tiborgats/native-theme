@@ -136,8 +136,7 @@ fn a_bar_is_as_wide_as_stated_for_the_pointer(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_held_bar_s_groove_is_asked_within_and_pressed(base: &mut TestAppContext) {
     for state in [WidgetState::HOVER_WITHIN, WidgetState::PRESSED] {
-        let mut cx = TestAppContext::build(base.dispatcher.clone(), None);
-        let cx = area(&mut cx, |r| {
+        let cx = area(base, |r| {
             let wide = |w: f32| PartPatch::new().min_size([Some(w), None]);
             let rest = ScrollbarRule::new().track(wide(11.)).thumb(wide(3.));
             let held = ScrollbarRule::new().states(state).track(wide(24.));
