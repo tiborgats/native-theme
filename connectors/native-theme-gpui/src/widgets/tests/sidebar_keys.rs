@@ -1,6 +1,6 @@
-//! The keys and presses of a `Sidebar` under GNOME's and macOS's
-//! `sidebar.interaction`, from gnome-rows.md and macos-rows.md. KDE's and a
-//! silent theme's are in `status`.
+//! The keys and presses of a `Sidebar` under GNOME's, macOS's and Windows'
+//! `sidebar.interaction`, from gnome-rows.md, macos-rows.md and windows.md
+//! (its rows E). KDE's and a silent theme's are in `status`.
 
 use gpui::{Modifiers, MouseButton};
 use native_theme::{ResolvedTheme, SidebarInteraction};
@@ -90,6 +90,7 @@ fn press(cx: &mut VisualTestContext, keys: &str) {
 
 const GTK: SidebarInteraction = SidebarInteraction::GtkListBox;
 const APPKIT: SidebarInteraction = SidebarInteraction::NsOutlineView;
+const WINUI: SidebarInteraction = SidebarInteraction::WinUiNavigationView;
 
 /// A key's case: whose side bar, the item chosen first, the keys, the item
 /// chosen after them, how often a handler was told, and the fact row.
@@ -103,7 +104,8 @@ type Case = (
 );
 
 /// Every key a row measured. Under the silent theme's keys no moving key
-/// tells a handler, so each case of a move would tell none.
+/// tells a handler, so each case of GNOME's or macOS's move would tell none;
+/// under either of theirs Windows' would tell one.
 const KEYS: &[Case] = &[
     (GTK, 2, "down", 3, 1, "GN-83.19"),
     (GTK, 2, "up", 1, 1, "GN-83.19"),
@@ -123,6 +125,14 @@ const KEYS: &[Case] = &[
     (APPKIT, 0, "b e", 2, 2, "F2I-3.3"),
     (APPKIT, 0, "z", 0, 0, "no item begins with it"),
     (APPKIT, 2, "pagedown", 2, 0, "not measured"),
+    (WINUI, 2, "down", 2, 0, "E45: the focus alone"),
+    (WINUI, 2, "down enter", 3, 1, "E45, E46"),
+    (WINUI, 2, "up space", 1, 1, "E45, E46"),
+    (WINUI, 2, "home enter", 0, 1, "E45"),
+    (WINUI, 2, "end enter", 11, 1, "E45"),
+    (WINUI, 11, "down enter", 11, 1, "E45: no wrap"),
+    (WINUI, 2, "pagedown enter", 2, 1, "E47"),
+    (WINUI, 2, "b enter", 2, 1, "E47"),
 ];
 
 #[gpui::test]
@@ -185,10 +195,38 @@ fn whole(cx: &mut VisualTestContext, ix: usize) -> bool {
     bounds(cx, ITEMS[ix]).bottom() <= bounds(cx, "side").bottom()
 }
 
-/// An item shown in part and clicked is chosen at the release, and scrolled
-/// whole at once in GNOME's side bar (GN-83.22), in macOS's after the
-/// theme's wait, counted from the press (MAC-48.1); under a silent theme not
-/// at all.
+/// E49: the focus coming back to Windows' side bar goes to the chosen item,
+/// not to the one the keys left. E48: a click takes the focus at its
+/// release, and a release off the item does nothing.
+#[gpui::test]
+fn windowss_focus_goes_to_the_chosen_item(base: &mut TestAppContext) {
+    let (cx, choice) = side_window(base, 2, |r| r.sidebar.interaction = Some(WINUI));
+    press(cx, "down down");
+    cx.update(|window, _| window.blur());
+    redraw(cx);
+    redraw(cx);
+    let focused = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focused(cx).is_some());
+    assert!(!focused(cx), "precondition");
+    focus_next(cx);
+    redraw(cx);
+    press(cx, "down enter");
+    assert_eq!(choice.at.get(), Some(3), "from the chosen item");
+    cx.update(|window, _| window.blur());
+    redraw(cx);
+    let (first, other) = (centre(bounds(cx, ITEMS[0])), centre(bounds(cx, ITEMS[1])));
+    cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());
+    assert!(!focused(cx), "held");
+    cx.simulate_mouse_up(other, MouseButton::Left, Modifiers::none());
+    assert_eq!(choice.at.get(), Some(3), "released off it");
+    cx.simulate_click(first, Modifiers::none());
+    assert!(focused(cx), "released on it");
+    assert_eq!(choice.at.get(), Some(0));
+}
+
+/// An item shown in part and clicked is chosen at the release, in macOS's
+/// side bar at the press (MAC-57.22), and scrolled whole at once in GNOME's
+/// (GN-83.22), in macOS's after the theme's wait, counted from the press
+/// (MAC-48.1); under a silent theme not at all.
 #[gpui::test]
 fn a_part_shown_item_is_shown_whole_when_its_toolkit_does(base: &mut TestAppContext) {
     for toolkit in [Some(GTK), Some(APPKIT), None] {
@@ -209,12 +247,14 @@ fn a_part_shown_item_is_shown_whole_when_its_toolkit_does(base: &mut TestAppCont
         cx.simulate_mouse_move(at, None, Modifiers::none());
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
         redraw(cx);
-        assert_eq!(choice.told.get(), 0, "{toolkit:?}: pressed");
+        let told = usize::from(toolkit == Some(APPKIT));
+        assert_eq!(choice.told.get(), told, "{toolkit:?}: pressed");
         pass(cx, 100);
         assert!(!whole(cx, ix), "{toolkit:?}: held");
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(choice.at.get(), Some(ix), "{toolkit:?}: released");
+        assert_eq!(choice.told.get(), 1, "{toolkit:?}: told once");
         assert_eq!(whole(cx, ix), toolkit == Some(GTK), "{toolkit:?}: at once");
         pass(cx, 399);
         assert_eq!(whole(cx, ix), toolkit == Some(GTK), "{toolkit:?}: 499 ms");

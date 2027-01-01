@@ -20,6 +20,8 @@ pub(super) enum Toolkit {
     Gtk,
     /// AppKit's.
     AppKit,
+    /// WinUI 3's.
+    WinUi,
 }
 
 impl Toolkit {
@@ -37,6 +39,7 @@ impl Toolkit {
             ListInteraction::QtItemView => Some(Self::Qt),
             ListInteraction::GtkListBox => Some(Self::Gtk),
             ListInteraction::NsTableView => Some(Self::AppKit),
+            ListInteraction::WinUiListView => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -47,6 +50,7 @@ impl Toolkit {
             SidebarInteraction::KPageView => Some(Self::Qt),
             SidebarInteraction::GtkListBox => Some(Self::Gtk),
             SidebarInteraction::NsOutlineView => Some(Self::AppKit),
+            SidebarInteraction::WinUiNavigationView => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -57,6 +61,7 @@ impl Toolkit {
             MenuInteraction::QMenu => Some(Self::Qt),
             MenuInteraction::GtkPopoverMenu => Some(Self::Gtk),
             MenuInteraction::NsMenu => Some(Self::AppKit),
+            MenuInteraction::WinUiMenuFlyout => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -67,6 +72,7 @@ impl Toolkit {
             ComboBoxInteraction::QComboBox => Some(Self::Qt),
             ComboBoxInteraction::GtkDropDown => Some(Self::Gtk),
             ComboBoxInteraction::NsPopUpButton => Some(Self::AppKit),
+            ComboBoxInteraction::WinUiComboBox => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -77,6 +83,7 @@ impl Toolkit {
             InputInteraction::QLineEdit => Some(Self::Qt),
             InputInteraction::GtkEntry => Some(Self::Gtk),
             InputInteraction::NsTextField => Some(Self::AppKit),
+            InputInteraction::WinUiTextBox => Some(Self::WinUi),
             _ => None,
         }
     }

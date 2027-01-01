@@ -162,10 +162,12 @@ struct Section {
 /// that is shown in part is scrolled whole at once. Where it states macOS's
 /// outline view Up and Down choose, End scrolls to the last item and
 /// chooses nothing, a letter chooses the first item that begins with the
-/// letters typed, and an item clicked that is shown in part is scrolled
-/// whole after the theme's wait (`timings.row_reveal_wait_ms()`). Every
-/// other key is gpui-component's in both, and a click chooses at its
-/// release. What follows is KDE's page list, where the theme states it
+/// letters typed, a press chooses, and an item pressed that is shown in part
+/// is scrolled whole after the theme's wait (`timings.row_reveal_wait_ms()`).
+/// Every other key is gpui-component's in both, and GNOME's click chooses at
+/// its release. Where it states WinUI 3's navigation view the keys are
+/// gpui-component's, a click gives the focus as it chooses, and the focus
+/// coming by another way goes to the chosen item. What follows is KDE's page list, where the theme states it
 /// (kde-breeze).
 ///
 /// Its current item is the chosen one, as
@@ -987,7 +989,10 @@ struct Walked {
 /// the item they reach, with Control and an arrow the focus moves alone, and
 /// Ctrl+Space and Enter choose the focused item; Shift changes nothing.
 /// macOS's (`NSOutlineView`, macos-rows.md F2I-3.1, F2I-3.2): Up and Down
-/// choose, End scrolls to the last item and chooses nothing.
+/// choose, End scrolls to the last item and chooses nothing. WinUI 3's
+/// (`NavigationView`, windows.md E45 to E47) takes none here: its keys are
+/// those of gpui-component's `SidebarMenu`, which move the focus alone and
+/// choose by Enter and Space.
 fn walked_by(
     toolkit: Toolkit,
     event: &KeyDownEvent,
@@ -997,14 +1002,18 @@ fn walked_by(
 ) -> Option<Walked> {
     let last = count.saturating_sub(1);
     let plain = !event.keystroke.modifiers.modified();
-    let ask = if toolkit.enter_selects() && plain && event.keystroke.key == "enter" {
-        RowAsk::Select
-    } else {
-        let (key, shift) = stroke_key(event, false, cx)?;
-        if shift && toolkit != Toolkit::Gtk {
-            return None;
+    let enter = toolkit
+        .enter_asks()
+        .filter(|_| plain && event.keystroke.key == "enter");
+    let ask = match enter {
+        Some(ask) => ask,
+        None => {
+            let (key, shift) = stroke_key(event, false, cx)?;
+            if shift && toolkit != Toolkit::Gtk {
+                return None;
+            }
+            toolkit.row_ask(key, shift)?
         }
-        toolkit.row_ask(key, shift)?
     };
     let reached = |key| match key {
         CurrentKey::Up => current.saturating_sub(1),
@@ -1039,6 +1048,7 @@ fn walked_by(
             moves: false,
             chooses: false,
         },
+        RowAsk::Go(..) | RowAsk::Choose | RowAsk::TurnOver => return None,
     })
 }
 
@@ -1152,6 +1162,10 @@ impl RenderOnce for Sidebar {
         }
         if !focused {
             at.shown = None;
+            // The focus comes back to WinUI 3's chosen item (windows.md E49).
+            if look.toolkit == Some(Toolkit::WinUi) && chosen.is_some() {
+                at.current = None;
+            }
         }
         if at != last {
             walk.update(cx, |walk, _| *walk = at);
@@ -1737,7 +1751,8 @@ impl RowContext<'_> {
                         if let Some(f) = &handler {
                             f(event, window, cx);
                         }
-                        if let Some(toolkit) = toolkit {
+                        // WinUI 3's is not measured.
+                        if let Some(toolkit) = toolkit.filter(|by| *by != Toolkit::WinUi) {
                             show_clicked(toolkit, &clicked, ix, window, cx);
                         }
                         window.refresh();
@@ -1748,11 +1763,9 @@ impl RowContext<'_> {
                 // release gives no click), and starts the wait as a left
                 // press (probe Q10, K537); the application is told a
                 // click of that button, released where it was pressed.
-                let other = {
-                    let (pressed, choose) = (pressed.clone(), choose.clone());
+                let at_press = {
+                    let choose = choose.clone();
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
-                        let (wait, scroll, places) = &pressed;
-                        press_on_item((wait, scroll, places), ix, event, window, cx);
                         let click = ClickEvent::Mouse(gpui::MouseClickEvent {
                             down: event.clone(),
                             up: gpui::MouseUpEvent {
@@ -1765,6 +1778,17 @@ impl RowContext<'_> {
                         choose(&click, window, cx);
                     }
                 };
+                let other = {
+                    let (pressed, at_press) = (pressed.clone(), at_press.clone());
+                    move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                        let (wait, scroll, places) = &pressed;
+                        press_on_item((wait, scroll, places), ix, event, window, cx);
+                        at_press(event, window, cx);
+                    }
+                };
+                // macOS 15 and 26 draw the item chosen at the press
+                // (macos-rows.md MAC-57.22).
+                let appkit = toolkit == Some(Toolkit::AppKit);
                 row.when(page_view, |row| {
                     row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
                         let (wait, scroll, places) = &pressed;
@@ -1773,7 +1797,21 @@ impl RowContext<'_> {
                     .on_mouse_down(gpui::MouseButton::Right, other.clone())
                     .on_mouse_down(gpui::MouseButton::Middle, other)
                 })
-                .on_click(move |event, window, cx| choose(event, window, cx))
+                .when(appkit, |row| {
+                    row.on_mouse_down(gpui::MouseButton::Left, at_press)
+                })
+                // WinUI 3's item takes the focus at the release, as the
+                // click chooses it (windows.md E48).
+                .when(toolkit == Some(Toolkit::WinUi), |row| {
+                    row.on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                        window.prevent_default();
+                    })
+                })
+                .on_click(move |event, window, cx| {
+                    if !(appkit && matches!(event, ClickEvent::Mouse(_))) {
+                        choose(event, window, cx);
+                    }
+                })
             })
             .child(place)
             .child(pointer_area(&pointer))

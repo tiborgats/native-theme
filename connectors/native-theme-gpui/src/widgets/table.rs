@@ -753,8 +753,13 @@ fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
 /// Whether `event` is the Menu key alone, which gpui names by its keysym,
 /// `menu`.
 pub(super) fn is_menu_key(event: &KeyDownEvent) -> bool {
-    let m = event.keystroke.modifiers;
-    event.keystroke.key == "menu" && !(m.shift || m.alt || m.control || m.platform)
+    is_menu_stroke(&event.keystroke)
+}
+
+/// [`is_menu_key`] of a key's stroke, pressed or released.
+pub(super) fn is_menu_stroke(stroke: &gpui::Keystroke) -> bool {
+    let m = stroke.modifiers;
+    stroke.key == "menu" && !(m.shift || m.alt || m.control || m.platform)
 }
 
 /// The key of the current cell's that `event` is, beside component's

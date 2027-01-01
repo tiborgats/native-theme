@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy, SharedString,
+    InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent,
+    MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy, SharedString,
     StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
     prelude::FluentBuilder as _, px,
 };
@@ -21,11 +21,12 @@ use gpui_base::actions::{Confirm, SelectLeft, SelectRight};
 use gpui_base::{LayoutDirection, ScrollbarHandle};
 use gpui_component::input::{AnyInputState, InputState};
 use gpui_component::list::{ListDelegate, ListItem, ListState};
+use gpui_component::menu::ShowContextMenu;
 use gpui_component::tree::{Tree, TreeEntry, TreeState};
 use gpui_component::{IndexPath, Selectable, WindowExt as _};
 
 use super::interaction::Toolkit;
-use super::list_keys::{RowAsk, TypedLetters, letter_of};
+use super::list_keys::{GoHow, RowAsk, TypedLetters, letter_of};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
     SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
@@ -66,6 +67,10 @@ pub struct RowSelection {
     /// Whether the view had the focus in the active window when it was last
     /// drawn ([`RowSelection::seen`]).
     focused: bool,
+    /// Whether the view had the focus then, in whatever window
+    /// ([`RowSelection::seen_under`]), or was given it since by a release
+    /// that made its row current.
+    holds: bool,
     /// The view's own selected row as it was last set to the current one;
     /// another is the application's or the view's own key's.
     own: Option<usize>,
@@ -118,6 +123,7 @@ impl RowSelection {
             current: CurrentItem::default(),
             selection: ItemSelection::new(mode, SelectionUnit::Rows),
             focused: false,
+            holds: false,
             own: None,
             first: None,
             press: None,
@@ -192,16 +198,28 @@ impl RowSelection {
 
     /// [`RowSelection::seen`] under `toolkit`'s rules: Qt's focus makes a row
     /// current, another's, which is not measured, makes none until a key
-    /// does, as in gpui-component's `List`. The letters typed are over where
-    /// the focus leaves.
+    /// does, as in gpui-component's `List`. The focus coming to WinUI 3's
+    /// goes to the selected row, else makes the first enabled one current and
+    /// selects nothing (windows.md E41); `holds` is whether the view has the
+    /// focus, in a window in the background too, which brings none back. The
+    /// letters typed are over where the focus leaves.
     fn seen_under(
         &mut self,
         toolkit: Toolkit,
-        focused: bool,
+        (focused, holds): (bool, bool),
         rows: usize,
         disabled: &dyn Fn(usize) -> bool,
     ) {
-        if toolkit == Toolkit::Qt {
+        let came = holds && !self.holds;
+        self.holds = holds;
+        if toolkit == Toolkit::WinUi && came {
+            let picked = self.rows().into_iter().find(|&row| row < rows);
+            let stands = self.current().is_some_and(|row| self.is_selected(row));
+            if let Some(row) = picked.filter(|_| !stands) {
+                self.current.chosen(row, 0);
+            }
+        }
+        if matches!(toolkit, Toolkit::Qt | Toolkit::WinUi) {
             self.seen(focused, rows, disabled);
             return;
         }
@@ -277,10 +295,12 @@ impl RowSelection {
     /// `ask`, what a key asks of the rows ([`Toolkit::row_ask`]), in a view
     /// as [`RowSelection::key`]'s: the letters typed before it are over, and
     /// so is a wait to scroll a row whole. A scroll to the end is the view's.
+    /// `page_row` is where a page key of [`RowAsk::Go`] goes.
     fn asked(
         &mut self,
         ask: RowAsk,
         view: (usize, usize),
+        page_row: Option<usize>,
         disabled: &dyn Fn(usize) -> bool,
     ) -> RowKeyAct {
         self.letters.clear();
@@ -298,7 +318,72 @@ impl RowSelection {
                 RowKeyAct::Stayed
             }
             RowAsk::ScrollToEnd => RowKeyAct::Stayed,
+            RowAsk::Go(key, how) => self.go(key, how, view, page_row, disabled),
+            RowAsk::Choose | RowAsk::TurnOver => {
+                let at = self
+                    .current()
+                    .filter(|&row| row < view.0 && !disabled(row))
+                    .map(|row| (row, 0));
+                if let Some(at) = at {
+                    if ask == RowAsk::TurnOver || self.mode() == SelectionMode::Multi {
+                        self.selection.space(at, true, disabled);
+                    } else {
+                        self.selection
+                            .moved(Some(at), at, SelectMove::Plain, disabled);
+                    }
+                }
+                RowKeyAct::Stayed
+            }
         }
+    }
+
+    /// Whether the view takes `ask`: Shift with a key where one row is
+    /// selected, which no row measured under WinUI 3, goes on, as from
+    /// gpui-component's `List`.
+    fn takes(&self, ask: RowAsk) -> bool {
+        !(self.mode() == SelectionMode::Single && matches!(ask, RowAsk::Go(_, GoHow::Range { .. })))
+    }
+
+    /// [`RowAsk::Go`]: `key` without Control moves the current row, a page
+    /// key to `page_row` ([`page_row`]) or the nearest enabled row past it,
+    /// else before it, and the selection does as `how` says (windows.md E36,
+    /// E37, E43).
+    fn go(
+        &mut self,
+        key: CurrentKey,
+        how: GoHow,
+        view: (usize, usize),
+        page_row: Option<usize>,
+        disabled: &dyn Fn(usize) -> bool,
+    ) -> RowKeyAct {
+        let before = self.current.get();
+        let on = |row: &usize| !disabled(*row);
+        let to = match (key, before, page_row) {
+            (CurrentKey::PageDown, Some((from, _)), Some(row)) => (row..view.0)
+                .find(on)
+                .or_else(|| (from.saturating_add(1)..row).rev().find(on)),
+            (CurrentKey::PageUp, Some((from, _)), Some(row)) => (0..=row)
+                .rev()
+                .find(on)
+                .or_else(|| (row.saturating_add(1)..from).find(on)),
+            _ => {
+                let mut moved = self.clone();
+                moved.key(key, false, view, disabled);
+                moved.current()
+            }
+        };
+        let Some(to) = to.filter(|&to| before != Some((to, 0))) else {
+            return RowKeyAct::Stayed;
+        };
+        self.current.chosen(to, 0);
+        match how {
+            GoHow::Select => self
+                .selection
+                .moved(before, (to, 0), SelectMove::Plain, disabled),
+            GoHow::Alone => {}
+            GoHow::Range { keep } => self.selection.ranged(before, (to, 0), keep, disabled),
+        }
+        RowKeyAct::Moved(to)
     }
 
     /// The current row of `rows` rows selected as Space selects it, where it
@@ -334,12 +419,15 @@ impl RowSelection {
     }
 
     /// A release of `button` over `row`: the row is chosen where the press
-    /// lay on it too, as [`RowSelection::pressed`] chooses it. How long the
-    /// button was held then.
+    /// lay on it too, as [`RowSelection::pressed`] chooses it; under WinUI 3's
+    /// rules the right button's row is current alone, and a range leaves what
+    /// was selected beside it only with Control and under
+    /// [`SelectionMode::Multi`] (windows.md E40, E43). How long the button was
+    /// held then.
     fn let_go(
         &mut self,
-        row: usize,
-        button: MouseButton,
+        toolkit: Toolkit,
+        (row, button): (usize, MouseButton),
         first: Option<usize>,
         now: Instant,
         disabled: &dyn Fn(usize) -> bool,
@@ -348,7 +436,18 @@ impl RowSelection {
         let chosen =
             held.filter(|held| held.row == row && held.press.button == button && !disabled(row));
         if let Some(held) = chosen {
-            self.pressed(row, held.press, first, disabled);
+            let SelectPress { shift, control, .. } = held.press;
+            let several = self.mode() != SelectionMode::Single;
+            if toolkit != Toolkit::WinUi || (button == MouseButton::Left && !(shift && several)) {
+                self.pressed(row, held.press, first, disabled);
+            } else {
+                let before = self.current.get();
+                self.current.chosen(row, 0);
+                if button == MouseButton::Left {
+                    let keep = control || self.mode() == SelectionMode::Multi;
+                    self.selection.ranged(before, (row, 0), keep, disabled);
+                }
+            }
         }
         self.released(row, button);
         chosen.map(|held| now.saturating_duration_since(held.at))
@@ -381,6 +480,22 @@ impl RowSelection {
     /// view took the key.
     pub fn all(&mut self, rows: usize, disabled: &dyn Fn(usize) -> bool) -> bool {
         self.selection.all(rows, 1, disabled)
+    }
+
+    /// [`RowSelection::all`] under `toolkit`'s rules: where every row is
+    /// selected already, WinUI 3's selects none (windows.md E43).
+    fn all_under(
+        &mut self,
+        toolkit: Toolkit,
+        rows: usize,
+        disabled: &dyn Fn(usize) -> bool,
+    ) -> bool {
+        let before = self.rows();
+        let taken = self.all(rows, disabled);
+        if toolkit == Toolkit::WinUi && taken && !before.is_empty() && self.rows() == before {
+            self.selection.clear();
+        }
+        taken
     }
 
     /// The view's own selected row is now `row`, by the application or by a
@@ -617,6 +732,76 @@ fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>)
     (whole as usize, Some(first as usize))
 }
 
+/// The row a page key goes to, `down` or up, from the row `from` of `rows`
+/// in a view that scrolls by `handle`, by WinUI 3's rule (windows.md E37):
+/// the last, or the first, row in view whole; where `from` is it or past it,
+/// the one that is so once the view has scrolled one page, and one row on at
+/// least. `None` where the view is not laid out.
+fn page_row(handle: &impl ScrollbarHandle, rows: usize, from: usize, down: bool) -> Option<usize> {
+    let content = f64::from(f32::from(handle.content_size().height));
+    let view = f64::from(f32::from(handle.viewport_bounds().size.height));
+    let last_row = rows.checked_sub(1)?;
+    if !(content > 0. && view > 0. && view.is_finite()) {
+        return None;
+    }
+    let high = content / rows as f64;
+    let top = -f64::from(f32::from(handle.offset().y));
+    // A thousandth of a row, as in `in_view`.
+    let last = |top: f64| {
+        let rows = ((top + view) / high + 1e-3).floor() - 1.;
+        (rows.max(0.) as usize).min(last_row)
+    };
+    let first = |top: f64| ((top / high - 1e-3).ceil().max(0.) as usize).min(last_row);
+    Some(if down {
+        let shown = last(top);
+        if from < shown {
+            shown
+        } else {
+            let paged = last((top + view).min((content - view).max(0.)));
+            paged.max(from.saturating_add(1)).min(last_row)
+        }
+    } else {
+        let shown = first(top);
+        if from > shown {
+            shown
+        } else {
+            let paged = first((top - view).max(0.));
+            paged.min(from.saturating_sub(1))
+        }
+    })
+}
+
+/// [`page_row`] of `ask` from the row `current`; `None` for another key.
+fn page_row_of(
+    ask: RowAsk,
+    handle: &impl ScrollbarHandle,
+    rows: usize,
+    current: Option<usize>,
+) -> Option<usize> {
+    let down = match ask {
+        RowAsk::Go(CurrentKey::PageDown, _) => true,
+        RowAsk::Go(CurrentKey::PageUp, _) => false,
+        _ => return None,
+    };
+    page_row(handle, rows, current?, down)
+}
+
+/// The row shown after the key `ask` did `act` in a view of `rows` rows:
+/// the one the current row moved to, or where the view alone scrolls the
+/// last one that way. Whether the view took the key.
+fn shown_after(ask: RowAsk, act: RowKeyAct, rows: usize) -> (Option<usize>, bool) {
+    let last = rows.checked_sub(1);
+    match (act, ask) {
+        (RowKeyAct::Moved(row), _) => (Some(row), true),
+        (RowKeyAct::Stayed, RowAsk::ScrollToEnd) => (last, true),
+        (RowKeyAct::Stayed, RowAsk::Go(key, _)) => {
+            let up = matches!(key, CurrentKey::Up | CurrentKey::Home | CurrentKey::PageUp);
+            (if up { last.map(|_| 0) } else { last }, false)
+        }
+        (RowKeyAct::Stayed, _) => (None, true),
+    }
+}
+
 /// Where the Menu key opens the context menu of a view that scrolls by
 /// `handle`, in the window (kde-more.md K1218 to K1220, K1223): at the
 /// centre of its current row `current`'s box by [`super::qt_centre`],
@@ -716,6 +901,10 @@ fn row_stroke(
     if super::table::is_menu_key(event) {
         return (!typed && toolkit == Toolkit::Qt).then_some(RowStroke::Menu);
     }
+    if let Some(key) = keeping_key(event, cx).filter(|_| toolkit == Toolkit::WinUi && !typed) {
+        let how = GoHow::Range { keep: true };
+        return Some(RowStroke::Ask(RowAsk::Go(key, how)));
+    }
     let Some((key, shift)) = stroke_key(event, list, cx) else {
         return letter_of(event)
             .filter(|_| !typed && toolkit.letters_choose())
@@ -766,6 +955,24 @@ pub(super) fn stroke_key(event: &KeyDownEvent, list: bool, cx: &App) -> Option<(
         _ => return None,
     };
     Some((key, shift))
+}
+
+/// The moving key that `event` is with both Shift and Control, by which
+/// WinUI 3's `ListView` adds a range (windows.md E43).
+fn keeping_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
+    let m = event.keystroke.modifiers;
+    if m.alt || !m.shift || !m.secondary(cx) {
+        return None;
+    }
+    match event.keystroke.key.as_str() {
+        "up" => Some(CurrentKey::Up),
+        "down" => Some(CurrentKey::Down),
+        "home" => Some(CurrentKey::Home),
+        "end" => Some(CurrentKey::End),
+        "pageup" => Some(CurrentKey::PageUp),
+        "pagedown" => Some(CurrentKey::PageDown),
+        _ => None,
+    }
 }
 
 /// Whether `event` is Ctrl+A (the platform's secondary modifier and A).
@@ -822,7 +1029,8 @@ pub trait ListSelection: ListDelegate {
     }
 
     /// The Menu key pressed while the list has the focus, under a theme
-    /// stating Qt's item views: where and for which row the application
+    /// stating Qt's item views, or under one stating WinUI 3's the Menu key
+    /// released or Shift+F10 pressed (windows.md E44): where and for which row the application
     /// opens its context menu ([`KeyMenu`]; kde-more.md K1218 to K1220,
     /// K1223), the row's own in both directions. Whether it opened one;
     /// else the key goes on to what holds the list. The default opens none.
@@ -912,7 +1120,7 @@ fn query_field(
 }
 
 /// `list` about to be drawn, `focused` whether it has the focus in the
-/// active window, `field` its query's field where it was found
+/// active window, then in whatever window, `field` its query's field where it was found
 /// ([`query_field`]). Where the query's text changed since the List was last
 /// drawn, or its count of rows did without its [`RowSelection`] being told,
 /// the rows are others: none is current nor selected
@@ -924,7 +1132,7 @@ fn query_field(
 /// enabled one is current ([`RowSelection::seen`]).
 fn list_drawn<D: ListSelection>(
     list: &mut ListState<D>,
-    focused: bool,
+    focused: (bool, bool),
     field: Option<WeakEntity<InputState>>,
     toolkit: Toolkit,
     window: &mut Window,
@@ -963,25 +1171,30 @@ fn list_drawn<D: ListSelection>(
 }
 
 /// `ask`, a key's, in `list` ([`RowSelection::asked`]): a row the current
-/// row moved to is scrolled into view, the least that shows it.
+/// row moved to is scrolled into view, the least that shows it. Whether the
+/// list took the key.
 fn list_key<D: ListSelection>(
     list: &mut ListState<D>,
     ask: RowAsk,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
-) {
+) -> bool {
+    let rows = list.delegate().row_selection();
+    if !rows.takes(ask) {
+        return false;
+    }
+    let current = rows.current();
+    let count = list.delegate().items_count(0, cx);
+    let page_row = page_row_of(ask, list.scroll_handle(), count, current);
     let (act, rows) = change_list(list, window, cx, |rows, disabled, (page, _)| {
-        let act = rows.asked(ask, (disabled.len(), page), &off(disabled));
+        let act = rows.asked(ask, (disabled.len(), page), page_row, &off(disabled));
         (act, disabled.len())
     });
-    let shown = match act {
-        RowKeyAct::Moved(row) => Some(row),
-        RowKeyAct::Stayed if ask == RowAsk::ScrollToEnd => rows.checked_sub(1),
-        RowKeyAct::Stayed => None,
-    };
+    let (shown, taken) = shown_after(ask, act, rows);
     if let Some(row) = shown {
         list_shows(list, row, window, cx);
     }
+    taken
 }
 
 /// `list`'s row `row` scrolled into view, the least that shows it.
@@ -1020,8 +1233,9 @@ fn list_letter<D: ListSelection>(
     true
 }
 
-/// `list`'s row `row`, chosen by a click `held` ago, shown whole: under
-/// `GtkListBox` at once (gnome-rows.md GN-83.22), under `NSTableView` the
+/// `list`'s row `row`, chosen by a press `held` ago, shown whole: under
+/// `GtkListBox` and WinUI 3's `ListView` at once (gnome-rows.md GN-83.22,
+/// windows.md E42), under `NSTableView` the
 /// theme's wait after the press (`UiTimings::row_reveal_wait_ms`;
 /// macos-rows.md MAC-48.1), and not where it states none.
 fn list_reveals<D: ListSelection>(
@@ -1053,12 +1267,12 @@ fn list_reveals<D: ListSelection>(
     .detach();
 }
 
-/// What is left of the wait before a row clicked `held` ago is scrolled
+/// What is left of the wait before a row pressed `held` ago is scrolled
 /// whole ([`list_reveals`]); `None` where none is.
 pub(super) fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<Duration> {
     match toolkit {
         Toolkit::Qt => None,
-        Toolkit::Gtk => Some(Duration::ZERO),
+        Toolkit::Gtk | Toolkit::WinUi => Some(Duration::ZERO),
         Toolkit::AppKit => {
             let wait = timings(cx).row_reveal_wait_ms()?;
             Some(Duration::from_millis(u64::from(wait)).saturating_sub(held))
@@ -1069,11 +1283,12 @@ pub(super) fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<
 /// Ctrl+A in `list` ([`RowSelection::all`]): whether it took the key.
 fn list_all<D: ListSelection>(
     list: &mut ListState<D>,
+    toolkit: Toolkit,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
 ) -> bool {
     change_list(list, window, cx, |rows, disabled, _| {
-        rows.all(disabled.len(), &off(disabled))
+        rows.all_under(toolkit, disabled.len(), &off(disabled))
     })
 }
 
@@ -1103,8 +1318,10 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
 /// ([`press_focuses`]), and an enabled row the press
 /// ([`RowSelection::pressed`]), which a double click's second is not
 /// ([`RowSelection::press_on`]). Where the release chooses
-/// ([`Toolkit::chooses_at_release`]) the left button alone is the row's, and
-/// the press waits for it.
+/// ([`Toolkit::chooses_at_release`]) the press waits for it. Under every
+/// toolkit but Qt the left button alone is the row's, under WinUI 3's the
+/// right one's too, and there a second click is one more click (windows.md
+/// E40), the focus coming at the release.
 fn list_pressed<D: ListSelection>(
     list: &mut ListState<D>,
     row: usize,
@@ -1114,25 +1331,29 @@ fn list_pressed<D: ListSelection>(
     cx: &mut Context<ListState<D>>,
 ) {
     let press = press_of(event, cx);
-    if press_focuses(cx) {
+    if press_focuses(cx) && !toolkit.focuses_at_release() {
         list.focus(window, cx);
     }
     // Else the List's own element, round its query and its rows, would take
     // the focus from the query as the press goes on to it.
     window.prevent_default();
     let rows = list.delegate_mut().row_selection_mut();
-    if rows.press_on(row, event, cx) {
+    if rows.press_on(row, event, cx) && toolkit != Toolkit::WinUi {
+        return;
+    }
+    if !toolkit.answers(event.button) {
         return;
     }
     if toolkit.chooses_at_release() {
-        if event.button == MouseButton::Left {
-            rows.held_on(row, event, cx);
-        }
+        rows.held_on(row, event, cx);
         return;
     }
     change_list(list, window, cx, |rows, disabled, (_, first)| {
         rows.pressed(row, press, first, &off(disabled));
     });
+    if list.delegate().row_selection().is_current(row) {
+        list_reveals(list, row, Duration::ZERO, toolkit, window, cx);
+    }
 }
 
 /// A release of `button` over `list`'s row `row`, which chooses the row
@@ -1147,9 +1368,13 @@ fn list_released<D: ListSelection>(
 ) {
     let now = cx.background_executor().now();
     let held = change_list(list, window, cx, |rows, disabled, (_, first)| {
-        rows.let_go(row, button, first, now, &off(disabled))
+        rows.let_go(toolkit, (row, button), first, now, &off(disabled))
     });
     if let Some(held) = held {
+        if toolkit.focuses_at_release() && press_focuses(cx) {
+            list.focus(window, cx);
+            list.delegate_mut().row_selection_mut().holds = true;
+        }
         list_reveals(list, row, held, toolkit, window, cx);
     }
 }
@@ -1347,10 +1572,18 @@ impl RenderOnce for SelectRow {
 /// shows a row in view in part whole at once (GN-83.22). `NsTableView`
 /// (macos-rows.md F2I-3.1 to F2I-3.4): Up, Down and Home move and select,
 /// End scrolls to the end, the letters typed choose the first row that begins
-/// with them ([`ListSelection::row_text`]); a row clicked that is in view in
-/// part is scrolled whole after the theme's wait (MAC-48.1). No focus makes a
-/// row current in either, and the right button, the Menu key and what no row
-/// measured stay the List's.
+/// with them ([`ListSelection::row_text`]); the press chooses, as on macOS 15
+/// and 26 (MAC-57.22), and a row in view in part is scrolled whole after the
+/// theme's wait (MAC-48.1). No focus makes a row current in either, and the
+/// right button, the Menu key and what no row measured stay the List's.
+/// `WinUiListView` (windows.md E36 to E44): Up, Down, Home, End and the page
+/// keys move and select, with Control move alone, with Shift where several
+/// rows are selected range from the anchor, with both beside what was
+/// selected; at an end the view alone scrolls and the key goes on; Space and
+/// Enter select the current row, Control with Space turns it over; Ctrl+A
+/// selects every row, and none where all are; a click chooses at its release
+/// and gives the focus then, the right button's the focus alone; the focus
+/// coming by another way goes to the selected row.
 ///
 /// Under another theme, `list` as it is, the List selecting as it does.
 pub struct SelectingList<D: ListSelection> {
@@ -1377,29 +1610,54 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         };
         super::keys::claim(cx);
         let focus = state.read(cx).focus_handle(cx);
-        let focused = window.is_window_active()
-            && (focus.contains_focused(window, cx) || list_has_focus(&focus, window, cx));
+        let holds = focus.contains_focused(window, cx) || list_has_focus(&focus, window, cx);
+        let focused = (window.is_window_active() && holds, holds);
         let field = query_field(&focus, window, cx);
         state.update(cx, |list, cx| {
             list_drawn(list, focused, field, toolkit, window, cx);
         });
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         let entered = toolkit
-            .enter_selects()
-            .then(|| (state.downgrade(), focus.clone()));
+            .enter_asks()
+            .map(|ask| (ask, state.downgrade(), focus.clone()));
+        let menus = (toolkit == Toolkit::WinUi)
+            .then(|| (state.downgrade(), state.downgrade(), focus.clone()));
         div()
             .key_context(super::keys::item_rows(toolkit == Toolkit::Qt))
             .size_full()
-            .when_some(entered, |rows, (entered, focus)| {
+            .when_some(menus, |rows, (shifted, menu, focus)| {
+                // windows.md E44: Shift+F10 at its press, the Menu key at
+                // its release.
+                let menu_focus = focus.clone();
+                rows.capture_action(move |_: &ShowContextMenu, window, cx| {
+                    if list_has_focus(&focus, window, cx)
+                        && shifted
+                            .update(cx, |list, cx| list_menu(list, window, cx))
+                            .unwrap_or(false)
+                    {
+                        cx.stop_propagation();
+                    }
+                })
+                .on_key_up(move |event: &KeyUpEvent, window, cx| {
+                    if super::table::is_menu_stroke(&event.keystroke)
+                        && list_has_focus(&menu_focus, window, cx)
+                        && !super::keys::within("Input", window)
+                        && menu
+                            .update(cx, |list, cx| list_menu(list, window, cx))
+                            .unwrap_or(false)
+                    {
+                        cx.stop_propagation();
+                    }
+                })
+            })
+            .when_some(entered, |rows, (ask, entered, focus)| {
                 // Before the List's own, which then confirms the row.
                 rows.capture_action(move |_: &Confirm, window, cx| {
                     if !list_has_focus(&focus, window, cx) {
                         return;
                     }
                     let _ = entered.update(cx, |list, cx| {
-                        change_list(list, window, cx, |rows, disabled, _| {
-                            rows.select_current(disabled.len(), &off(disabled));
-                        });
+                        list_key(list, ask, window, cx);
                     });
                 })
             })
@@ -1416,12 +1674,9 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                     return;
                 };
                 let taken = typed.update(cx, |list, cx| match stroke {
-                    RowStroke::Ask(ask) => {
-                        list_key(list, ask, window, cx);
-                        true
-                    }
+                    RowStroke::Ask(ask) => list_key(list, ask, window, cx),
                     RowStroke::Letter(letter) => list_letter(list, &letter, window, cx),
-                    RowStroke::All => list_all(list, window, cx),
+                    RowStroke::All => list_all(list, toolkit, window, cx),
                     RowStroke::Menu => list_menu(list, window, cx),
                 });
                 if taken.unwrap_or(false) {
@@ -1503,8 +1758,8 @@ impl TreeSelection {
     }
 
     /// The tree about to be drawn with the entries `ids`, its own selected
-    /// entry `own`, `focused` whether it has the focus in the active window:
-    /// the current row and the selection follow their items
+    /// entry `own`, `focused` whether it has the focus in the active window
+    /// and in whatever window ([`RowSelection::seen_under`]): the current row and the selection follow their items
     /// ([`TreeSelection::follow`], `gone`); an entry the
     /// tree selected since without them, by its own Left and Right among the
     /// same entries or by the application before the first frame, is chosen
@@ -1515,7 +1770,7 @@ impl TreeSelection {
         ids: Vec<SharedString>,
         gone: bool,
         own: Option<usize>,
-        (toolkit, focused): (Toolkit, bool),
+        (toolkit, focused): (Toolkit, (bool, bool)),
         disabled: &dyn Fn(usize) -> bool,
     ) {
         let stands = self.ids.is_empty() || ids == self.ids;
@@ -1635,9 +1890,10 @@ pub struct SelectingTree {
 
 /// What the Menu key opens in a [`SelectingTree`]
 /// ([`SelectingTree::menu_key`]).
+#[derive(Clone)]
 struct TreeMenu {
-    start: Box<dyn Fn(&TreeEntry) -> Pixels>,
-    open: Box<dyn Fn(KeyMenu, &mut Window, &mut App) -> bool>,
+    start: Rc<dyn Fn(&TreeEntry) -> Pixels>,
+    open: Rc<dyn Fn(KeyMenu, &mut Window, &mut App) -> bool>,
 }
 
 impl SelectingTree {
@@ -1657,7 +1913,8 @@ impl SelectingTree {
     }
 
     /// The Menu key pressed while the tree has the focus, under a theme
-    /// stating Qt's item views: `open` is given where and for which row the
+    /// stating Qt's item views, or under one stating WinUI 3's the Menu key
+    /// released or Shift+F10 pressed (windows.md E44): `open` is given where and for which row the
     /// application opens its context menu ([`KeyMenu`]; kde-more.md K1218
     /// to K1220, K1223), the centre of the current entry's cell, which
     /// starts `start` past the row's leading edge, its indentation as the
@@ -1670,8 +1927,8 @@ impl SelectingTree {
         open: impl Fn(KeyMenu, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
         self.menu = Some(TreeMenu {
-            start: Box::new(start),
-            open: Box::new(open),
+            start: Rc::new(start),
+            open: Rc::new(open),
         });
         self
     }
@@ -1708,28 +1965,33 @@ fn tree_menu(
 
 /// `ask`, a key's, in the tree over `tree` whose selection `selection`
 /// keeps ([`RowSelection::asked`]): a row the current row moved to is
-/// scrolled into view, the least that shows it.
+/// scrolled into view, the least that shows it. Whether the tree took the
+/// key.
 fn tree_key(
     selection: &WeakEntity<TreeSelection>,
     tree: &WeakEntity<TreeState>,
     ask: RowAsk,
     cx: &mut App,
-) {
+) -> bool {
     let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {
-        return;
+        return false;
     };
+    let rows = &selection.read(cx).rows;
+    if !rows.takes(ask) {
+        return false;
+    }
+    let (current, state) = (rows.current(), tree.read(cx));
+    let count = (0..).map_while(|row| state.entry(row)).count();
+    let page_row = page_row_of(ask, state.scroll_handle(), count, current);
     let (act, rows) = change_tree(&selection, &tree, cx, |rows, disabled, (page, _)| {
-        let act = rows.asked(ask, (disabled.len(), page), &off(disabled));
+        let act = rows.asked(ask, (disabled.len(), page), page_row, &off(disabled));
         (act, disabled.len())
     });
-    let shown = match act {
-        RowKeyAct::Moved(row) => Some(row),
-        RowKeyAct::Stayed if ask == RowAsk::ScrollToEnd => rows.checked_sub(1),
-        RowKeyAct::Stayed => None,
-    };
+    let (shown, taken) = shown_after(ask, act, rows);
     if let Some(row) = shown {
         tree_shows(&tree, row, cx);
     }
+    taken
 }
 
 /// `tree`'s row `row` scrolled into view, the least that shows it.
@@ -1772,7 +2034,7 @@ fn tree_released(
     tree: &WeakEntity<TreeState>,
     (row, button): (usize, MouseButton),
     toolkit: Toolkit,
-    window: &Window,
+    window: &mut Window,
     cx: &mut App,
 ) {
     let (Some(rows), Some(state)) = (selection.upgrade(), tree.upgrade()) else {
@@ -1780,17 +2042,38 @@ fn tree_released(
     };
     let now = cx.background_executor().now();
     let held = change_tree(&rows, &state, cx, |rows, disabled, (_, first)| {
-        rows.let_go(row, button, first, now, &off(disabled))
+        rows.let_go(toolkit, (row, button), first, now, &off(disabled))
     });
-    let Some(left) = held.and_then(|held| reveal_left(toolkit, held, cx)) else {
+    let Some(held) = held else {
+        return;
+    };
+    if toolkit.focuses_at_release() && press_focuses(cx) {
+        state.update(cx, |tree, cx| tree.focus(window, cx));
+        rows.update(cx, |selection, _| selection.rows.holds = true);
+    }
+    tree_reveals(&rows, &state, row, held, toolkit, window, cx);
+}
+
+/// The tree's row `row`, chosen by a press `held` ago, shown whole as a
+/// list's ([`list_reveals`]).
+fn tree_reveals(
+    rows: &Entity<TreeSelection>,
+    state: &Entity<TreeState>,
+    row: usize,
+    held: Duration,
+    toolkit: Toolkit,
+    window: &Window,
+    cx: &mut App,
+) {
+    let Some(left) = reveal_left(toolkit, held, cx) else {
         return;
     };
     if left.is_zero() {
-        tree_shows(&state, row, cx);
+        tree_shows(state, row, cx);
         return;
     }
     let wait = rows.update(cx, |selection, _| selection.rows.reveals(row));
-    let (selection, tree) = (selection.clone(), tree.clone());
+    let (selection, tree) = (rows.downgrade(), state.downgrade());
     window
         .spawn(cx, async move |cx| {
             cx.background_executor().timer(left).await;
@@ -1809,13 +2092,14 @@ fn tree_released(
 fn tree_all(
     selection: &WeakEntity<TreeSelection>,
     tree: &WeakEntity<TreeState>,
+    toolkit: Toolkit,
     cx: &mut App,
 ) -> bool {
     let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {
         return false;
     };
     change_tree(&selection, &tree, cx, |rows, disabled, _| {
-        rows.all(disabled.len(), &off(disabled))
+        rows.all_under(toolkit, disabled.len(), &off(disabled))
     })
 }
 
@@ -1889,7 +2173,8 @@ impl RenderOnce for SelectingTree {
         };
         super::keys::claim(cx);
         let focus = state.read(cx).focus_handle(cx);
-        let focused = window.is_window_active() && focus.contains_focused(window, cx);
+        let holds = focus.contains_focused(window, cx);
+        let focused = (window.is_window_active() && holds, holds);
         let (ids, disabled) = tree_rows(state.read(cx));
         let own = state.read(cx).selected_index();
         let gone = selection.read(cx).current_gone(&ids, state.read(cx));
@@ -1946,27 +2231,29 @@ impl RenderOnce for SelectingTree {
                         return;
                     };
                     let press = press_of(event, cx);
-                    if press_focuses(cx) {
+                    if press_focuses(cx) && !toolkit.focuses_at_release() {
                         tree.update(cx, |tree, cx| tree.focus(window, cx));
                     } else {
                         window.prevent_default();
                     }
                     let double = selection
                         .update(cx, |selection, cx| selection.rows.press_on(ix, event, cx));
-                    if double {
+                    if (double && toolkit != Toolkit::WinUi) || !toolkit.answers(event.button) {
                         return;
                     }
                     if toolkit.chooses_at_release() {
-                        if event.button == MouseButton::Left {
-                            selection.update(cx, |selection, cx| {
-                                selection.rows.held_on(ix, event, cx);
-                            });
-                        }
+                        selection.update(cx, |selection, cx| {
+                            selection.rows.held_on(ix, event, cx);
+                        });
                         return;
                     }
                     change_tree(&selection, &tree, cx, |rows, disabled, (_, first)| {
                         rows.pressed(ix, press, first, &off(disabled));
                     });
+                    if selection.read(cx).rows.is_current(ix) {
+                        let held = Duration::ZERO;
+                        tree_reveals(&selection, &tree, ix, held, toolkit, window, cx);
+                    }
                 })
                 .capture_any_mouse_up(move |event: &MouseUpEvent, window, cx| {
                     let (selection, tree) = (&released_selection, &released_tree);
@@ -1990,9 +2277,29 @@ impl RenderOnce for SelectingTree {
             }
         };
         let enter_left = enter.clone();
+        // windows.md E44: Shift+F10 at its press, the Menu key at its release.
+        let menus = menu.as_ref().filter(|_| toolkit == Toolkit::WinUi);
+        let menus = menus.map(|menu| {
+            let (menu, selection, tree) = (menu.clone(), selection.downgrade(), state.downgrade());
+            let focus = focus.clone();
+            move |window: &mut Window, cx: &mut App| {
+                if focus.is_focused(window) && tree_menu(&menu, &selection, &tree, window, cx) {
+                    cx.stop_propagation();
+                }
+            }
+        });
         div()
             .key_context(super::keys::item_rows(toolkit == Toolkit::Qt))
             .size_full()
+            .when_some(menus, |rows, opens| {
+                let released = opens.clone();
+                rows.capture_action(move |_: &ShowContextMenu, window, cx| opens(window, cx))
+                    .on_key_up(move |event: &KeyUpEvent, window, cx| {
+                        if super::table::is_menu_stroke(&event.keystroke) {
+                            released(window, cx);
+                        }
+                    })
+            })
             .capture_action(move |_: &SelectRight, window, cx| enter(true, window, cx))
             .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
@@ -2007,14 +2314,11 @@ impl RenderOnce for SelectingTree {
                     return;
                 }
                 let taken = match row_stroke(event, focused, false, toolkit, window, cx) {
-                    Some(RowStroke::Ask(ask)) => {
-                        tree_key(&typed_selection, &typed_tree, ask, cx);
-                        true
-                    }
+                    Some(RowStroke::Ask(ask)) => tree_key(&typed_selection, &typed_tree, ask, cx),
                     Some(RowStroke::Letter(letter)) => {
                         tree_letter(&typed_selection, &typed_tree, &letter, cx)
                     }
-                    Some(RowStroke::All) => tree_all(&typed_selection, &typed_tree, cx),
+                    Some(RowStroke::All) => tree_all(&typed_selection, &typed_tree, toolkit, cx),
                     Some(RowStroke::Menu) => menu.as_ref().is_some_and(|menu| {
                         tree_menu(menu, &typed_selection, &typed_tree, window, cx)
                     }),

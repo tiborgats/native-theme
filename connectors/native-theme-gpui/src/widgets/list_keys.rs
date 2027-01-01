@@ -2,7 +2,7 @@
 //! toolkit the theme states (`list.interaction`, `sidebar.interaction`), and
 //! the letters typed in one ([`TypedLetters`]).
 
-use gpui::{KeyDownEvent, SharedString};
+use gpui::{KeyDownEvent, MouseButton, SharedString};
 
 use super::CurrentKey;
 use super::interaction::Toolkit;
@@ -20,6 +20,27 @@ pub(super) enum RowAsk {
     /// The view scrolls to its last row; the current row and the selection
     /// stay.
     ScrollToEnd,
+    /// The current row goes where this key, one without Control, goes, a
+    /// page key to the last or the first row in view whole, and the selection
+    /// does as the second says (WinUI 3's `ListView`). Where there is no row
+    /// that way the view alone scrolls, and the key goes on.
+    Go(CurrentKey, GoHow),
+    /// The current row is selected as a click selects it.
+    Choose,
+    /// The current row's selection is turned over.
+    TurnOver,
+}
+
+/// What the selection does as a [`RowAsk::Go`] moves the current row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GoHow {
+    /// It follows, as the mode says.
+    Select,
+    /// It stays.
+    Alone,
+    /// It is the range from the anchor, beside what was selected where
+    /// `keep`.
+    Range { keep: bool },
 }
 
 impl Toolkit {
@@ -36,6 +57,10 @@ impl Toolkit {
     /// * `NSTableView`: Up and Down move and select (macos-rows.md F2I-3.1);
     ///   End scrolls to the end, the selection staying (F2I-3.2); Home, which
     ///   is not measured, as gpui-component's.
+    /// * WinUI 3's `ListView` (windows.md E36 to E38, E43): Up, Down, Home,
+    ///   End and the page keys move and select, with Control move alone, with
+    ///   Shift select the range; Space selects the focused row, with Control
+    ///   turns it over; Left and Right go on.
     pub(super) fn row_ask(self, key: CurrentKey, shift: bool) -> Option<RowAsk> {
         use CurrentKey as K;
         match self {
@@ -55,21 +80,66 @@ impl Toolkit {
                 K::End if !shift => Some(RowAsk::ScrollToEnd),
                 _ => None,
             },
+            Self::WinUi => {
+                let (key, control) = match key {
+                    K::Space => return Some(RowAsk::Choose),
+                    K::ControlSpace => return Some(RowAsk::TurnOver),
+                    K::Up | K::Down | K::Home | K::End | K::PageUp | K::PageDown => (key, false),
+                    K::ControlUp => (K::Up, true),
+                    K::ControlDown => (K::Down, true),
+                    K::ControlHome => (K::Home, true),
+                    K::ControlEnd => (K::End, true),
+                    K::ControlPageUp => (K::PageUp, true),
+                    K::ControlPageDown => (K::PageDown, true),
+                    _ => return None,
+                };
+                let how = match (control, shift) {
+                    (keep, true) => GoHow::Range { keep },
+                    (true, false) => GoHow::Alone,
+                    (false, false) => GoHow::Select,
+                };
+                Some(RowAsk::Go(key, how))
+            }
         }
     }
 
     /// Whether a click chooses its row at the release, the row chosen before
-    /// staying so while the button is held (gnome-rows.md GN-29; AppKit's
-    /// is not measured and is as gpui-component's `List`'s click); else the
-    /// press chooses.
+    /// staying so while the button is held (gnome-rows.md GN-29, windows.md
+    /// E40); else the press chooses, AppKit's as on macOS 15 and 26
+    /// (macos-rows.md MAC-57.22; 27's, which draws nothing until the click is
+    /// over, the theme does not state).
     pub(super) fn chooses_at_release(self) -> bool {
-        self != Self::Qt
+        matches!(self, Self::Gtk | Self::WinUi)
     }
 
-    /// Whether Enter selects the current row before it confirms it
-    /// (gnome-rows.md GN-83.19, read on a side bar's list box).
-    pub(super) fn enter_selects(self) -> bool {
-        self == Self::Gtk
+    /// Whether a press of `button` on a row is the row's: every button's
+    /// under Qt's rules, the left one's under every other, and the right
+    /// one's too under WinUI 3's ([`Toolkit::focuses_at_release`]); another's
+    /// stays gpui-component's.
+    pub(super) fn answers(self, button: MouseButton) -> bool {
+        match self {
+            Self::Qt => true,
+            Self::Gtk | Self::AppKit => button == MouseButton::Left,
+            Self::WinUi => matches!(button, MouseButton::Left | MouseButton::Right),
+        }
+    }
+
+    /// What Enter asks of the rows before it confirms the current one
+    /// (gnome-rows.md GN-83.19, read on a side bar's list box; windows.md
+    /// E38).
+    pub(super) fn enter_asks(self) -> Option<RowAsk> {
+        match self {
+            Self::Gtk => Some(RowAsk::Select),
+            Self::WinUi => Some(RowAsk::Choose),
+            Self::Qt | Self::AppKit => None,
+        }
+    }
+
+    /// Whether the focus comes to a list at the release of a press on a row,
+    /// not at the press, and the right button's goes to its row, which is
+    /// current then and not selected (windows.md E40).
+    pub(super) fn focuses_at_release(self) -> bool {
+        self == Self::WinUi
     }
 
     /// Whether letters typed in a list choose the first row that begins with

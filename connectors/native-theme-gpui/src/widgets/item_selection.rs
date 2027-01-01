@@ -313,6 +313,33 @@ impl ItemSelection {
         self.kept.clear();
     }
 
+    /// The range from the anchor to `to` as WinUI 3's `ListView` selects it
+    /// by Shift (windows.md E43): alone, beside what was selected where
+    /// `keep`; `from` the anchor where none is kept. Under
+    /// [`SelectionMode::Single`] `to` alone, under
+    /// [`SelectionMode::NoSelection`] nothing.
+    pub(super) fn ranged(
+        &mut self,
+        from: Option<(usize, usize)>,
+        to: (usize, usize),
+        keep: bool,
+        disabled: &dyn Fn(usize) -> bool,
+    ) {
+        self.pending = None;
+        match self.mode {
+            SelectionMode::NoSelection => {}
+            SelectionMode::Single => self.anchored_alone(to, disabled),
+            SelectionMode::Extended | SelectionMode::Multi | SelectionMode::Contiguous => {
+                if keep {
+                    self.kept = self.set.clone();
+                } else {
+                    self.kept.clear();
+                }
+                self.extend(from, to, disabled);
+            }
+        }
+    }
+
     /// A key moved the current item from `from` (none where none was
     /// current) to `to` by `how`; `disabled` says which rows are disabled.
     ///

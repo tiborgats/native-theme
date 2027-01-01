@@ -1,7 +1,7 @@
 //! The keys and presses of a `List` and a `Tree` under each toolkit's
 //! `list.interaction`: one table of a [`SelectingList`]'s keys, from
-//! gnome-rows.md and macos-rows.md, and its presses. Qt's own are in
-//! `lists_select`.
+//! gnome-rows.md, macos-rows.md and windows.md (its rows E), and its presses.
+//! Qt's own are in `lists_select`.
 
 use gpui::{Entity, FocusHandle, Modifiers, MouseButton};
 use gpui_base::ScrollbarHandle as _;
@@ -45,6 +45,7 @@ const OTHER: &str = "list-key-other";
 struct Rows {
     rows: RowSelection,
     confirmed: Rc<RefCell<Vec<Option<usize>>>>,
+    menus: Rc<Cell<usize>>,
 }
 
 impl ListDelegate for Rows {
@@ -92,13 +93,21 @@ impl ListSelection for Rows {
     fn row_text(&self, row: usize, _: &App) -> Option<SharedString> {
         TEXTS.get(row).map(|text| SharedString::from(*text))
     }
+
+    fn menu_key(&mut self, _: KeyMenu, _: &mut Window, _: &mut Context<ListState<Self>>) -> bool {
+        self.menus.set(self.menus.get() + 1);
+        true
+    }
 }
 
-/// A list drawn beside an element that can hold the focus.
+/// A list drawn beside an element that can hold the focus, `passed` the keys
+/// that went on past it and `menus` the context menus its keys asked for.
 struct Drawn {
     state: Entity<ListState<Rows>>,
     other: FocusHandle,
     confirmed: Rc<RefCell<Vec<Option<usize>>>>,
+    passed: Rc<Cell<usize>>,
+    menus: Rc<Cell<usize>>,
 }
 
 /// A list that selects in `mode` under kde-breeze light with `edit` made to
@@ -111,17 +120,20 @@ fn list_window(
     let held: Rc<RefCell<Option<(Entity<ListState<Rows>>, FocusHandle)>>> = Rc::default();
     let confirmed: Rc<RefCell<Vec<Option<usize>>>> = Rc::default();
     let (kept, told) = (held.clone(), confirmed.clone());
+    let (passed, menus): (Rc<Cell<usize>>, Rc<Cell<usize>>) = Default::default();
+    let (went, asked) = (passed.clone(), menus.clone());
     let cx = window_with_resolved(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
         edit,
         Box::new(move |window, cx| {
-            let told = told.clone();
+            let (told, asked, went) = (told.clone(), asked.clone(), went.clone());
             let state = window.use_keyed_state("list-keys", cx, |window, cx| {
                 let rows = Rows {
                     rows: RowSelection::new(mode),
                     confirmed: told,
+                    menus: asked,
                 };
                 ListState::new(rows, window, cx)
             });
@@ -131,6 +143,7 @@ fn list_window(
                 .clone();
             *kept.borrow_mut() = Some((state.clone(), other.clone()));
             div()
+                .on_key_down(move |_, _, _| went.set(went.get() + 1))
                 .child(
                     div()
                         .debug_selector(|| OTHER.into())
@@ -157,6 +170,8 @@ fn list_window(
             state,
             other,
             confirmed,
+            passed,
+            menus,
         },
     )
 }
@@ -205,6 +220,7 @@ fn page(cx: &mut VisualTestContext) -> usize {
 
 const GTK: ListInteraction = ListInteraction::GtkListBox;
 const APPKIT: ListInteraction = ListInteraction::NsTableView;
+const WINUI: ListInteraction = ListInteraction::WinUiListView;
 const CTRL_DOWN_SPACE: &str = "secondary-down secondary-space";
 
 /// A key's case: whose list, the row chosen first, the keys, then the
@@ -244,6 +260,25 @@ const KEYS: &[Case] = &[
     (APPKIT, 0, "b e", 2, &[2], "F2I-3.3"),
     (APPKIT, 0, "b down e", 5, &[5], "a key ends the letters"),
     (APPKIT, 2, "space", 2, &[2], "Space not measured"),
+    (WINUI, 2, "down", 3, &[3], "E36"),
+    (WINUI, 2, "up", 1, &[1], "E36"),
+    (WINUI, 2, "home", 0, &[0], "E36"),
+    (WINUI, 2, "end", 11, &[11], "E36"),
+    (WINUI, 11, "down", 11, &[11], "E36: no wrap"),
+    (WINUI, 2, "secondary-down", 3, &[2], "E36"),
+    (WINUI, 2, "secondary-up", 1, &[2], "E36"),
+    (WINUI, 2, "secondary-home", 0, &[2], "E36"),
+    (WINUI, 2, "secondary-end", 11, &[2], "E36"),
+    (WINUI, 2, "left", 2, &[2], "E36"),
+    (WINUI, 2, "right", 2, &[2], "E36"),
+    (WINUI, 2, "space", 2, &[2], "E38: nothing changes"),
+    (WINUI, 2, "secondary-down space", 3, &[3], "E38"),
+    (WINUI, 2, "secondary-down enter", 3, &[3], "E38"),
+    (WINUI, 2, "secondary-space", 2, &[], "E38: turned over"),
+    (WINUI, 2, CTRL_DOWN_SPACE, 3, &[3], "E38: turned over"),
+    (WINUI, 2, "b", 2, &[2], "E39"),
+    (WINUI, 2, "secondary-a", 2, &[2], "E43: one row, nothing"),
+    (WINUI, 2, "shift-down", 2, &[2], "Shift not read"),
 ];
 
 #[gpui::test]
@@ -313,12 +348,169 @@ fn macoss_end_scrolls_alone(base: &mut TestAppContext) {
     assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "nothing chosen");
 }
 
-/// GN-29: a click chooses its row at the release, the row chosen before
+/// E37: Page Down goes to the last row in view whole, wherever the current
+/// one is, and from there on by a page; Page Up the same way back. GNOME's
+/// page from row 2 would end two rows further.
+#[gpui::test]
+fn windowss_page_goes_to_the_last_whole_row(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    let last = page(cx) - 1;
+    click(cx, 2, Modifiers::none(), true);
+    press(cx, "pagedown");
+    assert_eq!(rows_of(cx, &list), (Some(last), vec![last]), "Page Down");
+    press(cx, "pagedown");
+    let further = rows_of(cx, &list).0;
+    assert!(further > Some(last), "a page on: {further:?}");
+    assert!(scrolled(cx, &list) > 0.5, "the list scrolled");
+    press(cx, "home");
+    press(cx, "down");
+    press(cx, "pageup");
+    assert_eq!(rows_of(cx, &list).0, Some(0), "Page Up");
+    press(cx, "down");
+    press(cx, "secondary-pagedown");
+    assert_eq!(rows_of(cx, &list), (Some(last), vec![1]), "with Control");
+}
+
+/// E36: at the end Down chooses nothing, scrolls the rest of the view and
+/// goes on to what holds the list; a key that moved went nowhere.
+#[gpui::test]
+fn windowss_key_at_an_end_scrolls_and_goes_on(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    click(cx, 1, Modifiers::none(), true);
+    press(cx, "end");
+    assert_eq!(list.passed.get(), 0, "End was taken");
+    cx.update(|window, cx| {
+        let list = list.state.read(cx);
+        list.scroll_handle().set_offset(point(px(0.), px(0.)));
+        window.refresh();
+    });
+    assert!(scrolled(cx, &list) < 0.5, "precondition: at the top");
+    press(cx, "down");
+    assert_eq!(rows_of(cx, &list), (Some(11), vec![11]));
+    assert!(scrolled(cx, &list) > 0.5, "the view scrolled");
+    assert_eq!(list.passed.get(), 1, "the key went on");
+}
+
+/// E40, E43: in a list of several rows Control turns a row over, Shift
+/// selects the range and clears the rest, and keeps it with Control held too;
+/// Ctrl+A selects all, then none. Under Qt's rules the first range would keep
+/// row 1.
+#[gpui::test]
+fn windowss_several_rows(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Extended, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    let control = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    let both = Modifiers {
+        shift: true,
+        ..control
+    };
+    click(cx, 1, Modifiers::none(), true);
+    press(cx, "shift-down shift-down");
+    assert_eq!(rows_of(cx, &list).1, [1, 2, 3], "Shift+Down");
+    click(cx, 1, Modifiers::none(), true);
+    click(cx, 3, control, true);
+    assert_eq!(rows_of(cx, &list).1, [1, 3], "Control and a click");
+    click(cx, 4, Modifiers::shift(), true);
+    assert_eq!(rows_of(cx, &list).1, [3, 4], "Shift clears the rest");
+    click(cx, 1, control, true);
+    click(cx, 2, both, true);
+    assert_eq!(rows_of(cx, &list).1, [1, 2, 3, 4], "with Control kept");
+    press(cx, "up");
+    assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "a plain key");
+    press(cx, "secondary-down secondary-down secondary-space");
+    assert_eq!(rows_of(cx, &list).1, [1, 3], "Control and Space");
+    press(cx, "secondary-shift-down");
+    assert_eq!(rows_of(cx, &list).1, [1, 3, 4], "Control, Shift and Down");
+    press(cx, "secondary-a");
+    assert_eq!(rows_of(cx, &list).1.len(), TEXTS.len(), "Ctrl+A");
+    press(cx, "secondary-a");
+    assert_eq!(rows_of(cx, &list).1, [0usize; 0], "again: none");
+}
+
+/// E43, the mode Multiple: a key moves the focus alone, a click and Space
+/// turn the row over, Shift adds the range.
+#[gpui::test]
+fn windowss_multiple_rows(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Multi, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    click(cx, 1, Modifiers::none(), true);
+    press(cx, "down");
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![1]), "Down");
+    press(cx, "space");
+    assert_eq!(rows_of(cx, &list).1, [1, 2], "Space");
+    press(cx, "shift-down");
+    assert_eq!(rows_of(cx, &list).1, [1, 2, 3], "Shift+Down");
+    click(cx, 1, Modifiers::none(), true);
+    assert_eq!(rows_of(cx, &list).1, [2, 3], "a click turns over");
+}
+
+/// E40: the focus comes at the release; the right button's goes to its row,
+/// which it does not select. E41: coming back another way it goes to the
+/// selected row.
+#[gpui::test]
+fn windowss_focus_comes_at_the_release(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    cx.update(|window, cx| list.other.focus(window, cx));
+    redraw(cx);
+    click(cx, 2, Modifiers::none(), false);
+    assert!(cx.update(|window, _| list.other.is_focused(window)), "held");
+    let at = centre(bounds(cx, NAMES[2]));
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    assert!(!cx.update(|window, _| list.other.is_focused(window)), "up");
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![2]));
+    let at = centre(bounds(cx, NAMES[4]));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![2]), "the right, held");
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+    assert_eq!(rows_of(cx, &list), (Some(4), vec![2]), "the right, up");
+    cx.update(|window, cx| list.other.focus(window, cx));
+    redraw(cx);
+    cx.update(|window, cx| list.state.update(cx, |list, cx| list.focus(window, cx)));
+    redraw(cx);
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![2]), "back by key");
+}
+
+/// E44: Shift+F10 asks for the context menu at its press, the Menu key at
+/// its release alone.
+#[gpui::test]
+fn windowss_menu_keys(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    click(cx, 1, Modifiers::none(), true);
+    press(cx, "shift-f10");
+    assert_eq!(list.menus.get(), 1, "Shift+F10");
+    press(cx, "menu");
+    assert_eq!(list.menus.get(), 1, "the Menu key pressed");
+    activate_key(cx, "menu");
+    assert_eq!(list.menus.get(), 2, "and released");
+}
+
+/// MAC-57.22: macOS's row is chosen at the press.
+#[gpui::test]
+fn macoss_press_chooses(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(APPKIT);
+    });
+    click(cx, 1, Modifiers::none(), true);
+    click(cx, 3, Modifiers::none(), false);
+    assert_eq!(rows_of(cx, &list), (Some(3), vec![3]));
+}
+
+/// GN-29, E40: a click chooses its row at the release, the row chosen before
 /// staying so while the button is held, and a release on another row chooses
 /// none. Under Qt's rules the press would have chosen row 3.
 #[gpui::test]
 fn a_click_chooses_at_the_release(base: &mut TestAppContext) {
-    for toolkit in [ListInteraction::GtkListBox, ListInteraction::NsTableView] {
+    for toolkit in [GTK, WINUI] {
         let mut base = base.clone();
         let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
             r.list.interaction = Some(toolkit);
@@ -403,14 +595,18 @@ fn click_half_row(cx: &mut VisualTestContext, list: &Drawn) -> f32 {
     down
 }
 
-/// GN-83.22: GNOME's list shows a row clicked in part whole at once.
+/// GN-83.22, E42: GNOME's and Windows' lists show a row clicked in part whole
+/// at once.
 #[gpui::test]
 fn gnomes_half_row_is_shown_at_once(base: &mut TestAppContext) {
-    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
-        r.list.interaction = Some(ListInteraction::GtkListBox);
-    });
-    click_half_row(cx, &list);
-    assert!(first_row_whole(cx));
+    for toolkit in [GTK, WINUI] {
+        let mut base = base.clone();
+        let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
+            r.list.interaction = Some(toolkit);
+        });
+        click_half_row(cx, &list);
+        assert!(first_row_whole(cx), "{toolkit:?}");
+    }
 }
 
 /// MAC-48.1: macOS's shows it after the theme's wait, and not where a key
@@ -457,6 +653,7 @@ fn a_press_leaves_the_focus_where_the_theme_says(base: &mut TestAppContext) {
         Some(ListInteraction::QtItemView),
         Some(ListInteraction::GtkListBox),
         Some(ListInteraction::NsTableView),
+        Some(ListInteraction::WinUiListView),
     ] {
         for takes in [None, Some(true), Some(false)] {
             let mut base = base.clone();
