@@ -5026,7 +5026,7 @@ fn button(
     };
     let primary = |state: WidgetState| variant(ButtonVariant::Primary, state);
     // Hovered, the two as at rest, as every push button is (below), stated after the rule at rest
-    // (spec §2, `from_state`); a pressed destructive button was not read.
+    // (spec §2, `from_state`); pressed, a destructive button was not read on the alert's tint.
     let primary_at_rest = || {
         [
             primary(WidgetState::NONE),

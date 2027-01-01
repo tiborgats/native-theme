@@ -450,8 +450,9 @@ fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
 
 /// The default button's look is stated for its states too, hovered as at
 /// rest, as hover draws nothing on a push button, and so is the hovered
-/// destructive button's; a pressed destructive button was not read, so what
-/// its preset states of it at rest is not stated for the press.
+/// destructive button's; a pressed destructive button was not read on the
+/// alert's tint, so what its preset states of it at rest is not stated for
+/// the press.
 #[test]
 fn the_accented_buttons_looks_are_stated_for_their_states() {
     for preset in PRESETS {
@@ -4419,7 +4420,8 @@ fn golden_gate_s_toolbar_button_has_a_line() {
 }
 
 /// The fills macOS 27 was read to draw otherwise than macOS 26 (macos-rows.md,
-/// MAC-57 and MAC-58), as they are written there.
+/// MAC-57 and MAC-58), as they are written there; the disabled slider's as it
+/// was read, over the offscreen sheet's #ffffff / #1e1e1e.
 #[test]
 fn golden_gate_s_fills_are_the_ones_read() {
     let (none, hover) = (WidgetState::NONE, WidgetState::HOVER);
@@ -4441,8 +4443,13 @@ fn golden_gate_s_fills_are_the_ones_read() {
             ),
             (
                 "MAC-58.51, slider disabled",
-                solid(&theme.slider.active_track(disabled).fill),
-                [0x0000_0027, 0xffff_ff22],
+                solid(&theme.slider.active_track(disabled).fill).map(|fill| {
+                    fill.composite_over(hex(match scheme {
+                        Scheme::Light => 0xffffff,
+                        Scheme::Dark => 0x1e1e1e,
+                    }))
+                }),
+                [0xd8d8_d8ff, 0x3c3c_3cff],
             ),
             (
                 "MAC-57.7, segment held",

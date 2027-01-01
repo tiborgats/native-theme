@@ -314,7 +314,7 @@ impl Palettes {
 ///
 /// A `Theme` layers its inputs from lowest to highest precedence:
 ///
-/// 1. Base [`Preset`] (one of the seven compiled platform presets)
+/// 1. Base [`Preset`] (one of the eight compiled platform presets)
 /// 2. Optional live OS settings ([`SystemOverrides`], populated by
 ///    [`Theme::from_system`])
 /// 3. Optional [`Palette`] (single or light/dark pair) and explicit accent
