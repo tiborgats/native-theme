@@ -73,13 +73,15 @@ mod tests;
 /// Up, with Alt or without, and F4 open it, and so does a click on the
 /// column, and typing does not: it completes the text with the first option
 /// that begins so, the added part selected. Enter takes the option the text
-/// is, Escape brings back the text there was before, and Tab takes the
-/// option and goes on, as does every other loss of the focus, the window's
-/// own aside; a text that is no option stays the application's,
-/// told by [`Self::on_input`] alone. While the list is open Down and Up, with
+/// is, Escape brings back the text last taken, or the one at the focus, and
+/// Tab takes the option and goes on, as does every other loss of the focus,
+/// the window's own aside; a text that is no option stays the application's,
+/// told by [`Self::on_input`] alone, and an empty one gives way to the one
+/// last taken. While the list is open Down and Up, with
 /// Alt or without, write the row they move to into the text, Enter, F4 and
 /// Tab close the list and take the option the text is, and Escape closes it
-/// and brings back the text of the opening. What is completed or moved to
+/// and brings back the text last taken. Another text written in the place of
+/// the one there is selected whole. What is completed or moved to
 /// stands in the field alone, the application hearing of what is typed and,
 /// by `on_select`, of the option taken. With the pointer over the closed
 /// box that has the focus the wheel chooses another option. Where it states
@@ -354,8 +356,7 @@ where
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
         let mut selected = self.selected;
-        if let Some(mut edit) = self.edit(&mut state.draft) {
-            edit.open();
+        if let Some(edit) = self.edit(&mut state.draft) {
             selected = edit.row();
         }
         state.list.open_on(
@@ -416,10 +417,10 @@ where
         } else if let Some(shell) = shell {
             edit.leave(shell);
         }
-        if std::mem::take(&mut state.list.wrote)
+        if state.draft.take_selects()
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
-            input.move_cursor_to_end();
+            input.select_all();
         }
     }
 
@@ -451,14 +452,11 @@ where
         };
         let changed = edit.is_changed();
         let plain = modifiers.is_empty();
-        match named {
+        let kept = match named {
             Named::Escape if plain => {
                 if changed {
-                    edit.bring_back_kept(shell);
+                    edit.bring_back(shell);
                     shell.capture_event();
-                    if let Some(input) = input_in::<Renderer::Paragraph>(tree) {
-                        input.move_cursor_to_end();
-                    }
                 }
                 true
             }
@@ -474,11 +472,13 @@ where
                 used
             }
             _ => false,
-        }
+        };
+        self.settle(tree, None);
+        kept
     }
 
     /// The row that completes `typed`, the text `event` typed into the field
-    /// in `field`, where the caret is left at the text's end.
+    /// in `field`, wherever its caret is (windows.md E123).
     fn completed(&self, field: &Tree, event: &Event, typed: &str) -> Option<Completed> {
         let Event::Keyboard(keyboard::Event::KeyPressed {
             text: Some(letters),
@@ -498,7 +498,7 @@ where
         let cursor::State::Index(at) = caret.state(&value) else {
             return None;
         };
-        let row = winui::completing(&self.texts, typed).filter(|_| at == value.len())?;
+        let row = winui::completing(&self.texts, typed)?;
         Some(Completed {
             row,
             from: at,
@@ -684,6 +684,18 @@ where
             shell.request_redraw();
             shell.capture_event();
             return;
+        }
+        let focused = field_focused::<Renderer::Paragraph>(tree);
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+            let over = cursor.is_over(bounds);
+            let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+            // With the list open the wheel over the box is used up, nothing
+            // chosen (E122).
+            let wheel = wheel && over && focused && state.list.open && rule == Some(Rule::Win);
+            if (state.list.keeps_escape(event, focused) || wheel) && !shell.is_event_captured() {
+                shell.capture_event();
+                return;
+            }
         }
         if self.text_key(tree, event, shell) {
             return;

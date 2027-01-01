@@ -26,12 +26,12 @@ pub(crate) struct Draft {
     /// The row last taken, which tells rows of one text apart.
     taken: Option<Written>,
     /// The text last taken, or the one at the focus, which Escape brings
-    /// back in a closed box; none while the field has no focus, once what was
-    /// typed is taken.
+    /// back, what was typed before the list opened not coming back (windows.md
+    /// E121); none while the field has no focus, once what was typed is taken.
     kept: Option<String>,
-    /// The text as the list opened, which Escape brings back in the open
-    /// one.
-    before: Option<String>,
+    /// Whether another text was written in the place of the one there, the
+    /// case not counted, all of which is then selected (E121).
+    selects: bool,
 }
 
 impl Draft {
@@ -41,6 +41,16 @@ impl Draft {
             Some(written) => &written.text,
             None => &self.last,
         }
+    }
+
+    /// Takes in that `text` is written in the place of the field's.
+    fn replaces(&mut self, text: &str) {
+        self.selects |= folded(self.text()) != folded(text);
+    }
+
+    /// Whether the whole text is to be selected since this was last asked.
+    pub(crate) fn take_selects(&mut self) -> bool {
+        std::mem::take(&mut self.selects)
     }
 }
 
@@ -110,25 +120,21 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
     pub(crate) fn type_in(&mut self, typed: String, completes: Option<usize>) {
         self.draft.last.clone_from(&typed);
         *self.value = typed;
-        self.draft.written = None;
-        if let Some(row) = completes {
-            self.write(row);
-        }
+        self.draft.written = completes.and_then(|row| self.written(row));
+    }
+
+    /// Row `row` as the field holds it once it is written there.
+    fn written(&self, row: usize) -> Option<Written> {
+        let text = self.texts.get(row)?.clone();
+        Some(Written { row, text })
     }
 
     /// Writes row `row` into the field.
     pub(crate) fn write(&mut self, row: usize) {
-        if let Some(text) = self.texts.get(row) {
-            self.draft.written = Some(Written {
-                row,
-                text: text.clone(),
-            });
+        if let Some(written) = self.written(row) {
+            self.draft.replaces(&written.text);
+            self.draft.written = Some(written);
         }
-    }
-
-    /// Keeps the text as the list opens on it.
-    pub(crate) fn open(&mut self) {
-        self.draft.before = Some(self.draft.text().to_owned());
     }
 
     /// Whether the field's text stands otherwise than it was last taken.
@@ -142,11 +148,16 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
     }
 
     /// Takes the option the field's text is, where that is not the one last
-    /// taken; a text that is no option stays the application's. Whether an
+    /// taken; a text that is no option stays the application's, and for an
+    /// empty one or spaces the text last taken comes back (E121). Whether an
     /// option was taken.
     pub(crate) fn take(&mut self, shell: &mut Shell<'_, Message>) -> bool {
         if !self.is_changed() {
             self.draft.written = None;
+            return false;
+        }
+        if self.draft.written.is_none() && self.value.trim().is_empty() {
+            self.bring_back(shell);
             return false;
         }
         if let Some(row) = self.row() {
@@ -172,6 +183,7 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
         if !known {
             shell.publish((self.on_select)(option.clone()));
         }
+        self.draft.replaces(text);
         self.draft.last.clone_from(text);
         self.value.clone_from(text);
         self.draft.written = None;
@@ -186,6 +198,7 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
 
     /// Shows `text`, telling the application where its own is another.
     fn tell(&mut self, text: &str, shell: &mut Shell<'_, Message>) {
+        self.draft.replaces(text);
         if self.value != text {
             shell.publish((self.on_input)(text.to_owned()));
             text.clone_into(self.value);
@@ -197,16 +210,9 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
     }
 
     /// Brings back the text last taken.
-    pub(crate) fn bring_back_kept(&mut self, shell: &mut Shell<'_, Message>) {
+    pub(crate) fn bring_back(&mut self, shell: &mut Shell<'_, Message>) {
         if let Some(kept) = self.draft.kept.clone() {
             self.tell(&kept, shell);
-        }
-    }
-
-    /// Brings back the text the list opened with.
-    pub(crate) fn bring_back_opening(&mut self, shell: &mut Shell<'_, Message>) {
-        if let Some(before) = self.draft.before.clone() {
-            self.tell(&before, shell);
         }
     }
 

@@ -266,7 +266,6 @@ where
                 // text (E104).
                 if let Some(edit) = &mut self.edit {
                     edit.write(row);
-                    *self.wrote = true;
                     shell.invalidate_layout();
                 }
             }
@@ -278,20 +277,20 @@ where
             Act::Stay => {}
             Act::Take(row) => self.take(row, shell),
             Act::Close => self.close(shell),
+            // The list stays open (E124).
             Act::Clear => {
                 if let Some(message) = self.on_clear {
                     *self.selected = None;
                     shell.publish(message.clone());
                 }
-                self.close(shell);
             }
             Act::Restore => {
                 if let Some(edit) = &mut self.edit {
-                    edit.bring_back_opening(shell);
-                    *self.wrote = true;
+                    edit.bring_back(shell);
                 } else if let Some(row) = self.opened_on {
                     self.select(row, shell);
                 }
+                *self.escaping = true;
                 self.close(shell);
             }
             Act::Commit => self.commit(shell),
@@ -333,7 +332,6 @@ where
     fn commit(&mut self, shell: &mut Shell<'_, Message>) {
         if let Some(edit) = &mut self.edit {
             edit.take(shell);
-            *self.wrote = true;
         }
         self.close(shell);
     }

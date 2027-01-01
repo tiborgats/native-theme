@@ -1056,9 +1056,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// Whether the open list took a row since its owner last looked
     /// ([`ListOverlay::take`]).
     pub(crate) taken: bool,
-    /// Whether the open list wrote an editable box's text since its owner
-    /// last looked, whose caret then stands at the text's end.
-    pub(crate) wrote: bool,
+    /// Whether the Escape that closed WinUI's list is still held
+    /// ([`Self::keeps_escape`]).
+    escaping: bool,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
     /// The panel's inside in the window, where the rows' corners round.
@@ -1090,7 +1090,7 @@ impl<P: text::Paragraph> ListState<P> {
             pressed: Cell::new(None),
             chosen: Cell::new(None),
             taken: false,
-            wrote: false,
+            escaping: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
@@ -1154,6 +1154,30 @@ impl<P: text::Paragraph> ListState<P> {
     pub(crate) fn close(&mut self) {
         self.open = false;
         self.pressed.set(None);
+    }
+
+    /// Whether `event` is of the Escape that closed WinUI's list, still held:
+    /// its repeats and its release go to nothing else, so that a dialog
+    /// round the box does not close with them (windows.md E120). A press
+    /// anew, or the focus or the window's lost, ends it.
+    pub(crate) fn keeps_escape(&mut self, event: &Event, focused: bool) -> bool {
+        if !self.escaping {
+            return false;
+        }
+        let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
+        let (kept, held) = match event {
+            _ if !focused => (false, false),
+            Event::Keyboard(keyboard::Event::KeyPressed { key, repeat, .. }) if *key == escape => {
+                (*repeat, *repeat)
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased { key, .. }) if *key == escape => {
+                (true, false)
+            }
+            Event::Window(window::Event::Unfocused) => (false, false),
+            _ => (false, true),
+        };
+        self.escaping = held;
+        kept
     }
 
     /// Runs the list's opacity by `event`, where it is a frame.
@@ -1588,7 +1612,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
-    wrote: &'b mut bool,
+    /// [`ListState::escaping`].
+    escaping: &'b mut bool,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     window: &'b Cell<Size>,
@@ -1675,7 +1700,7 @@ where
             pressed,
             chosen,
             taken,
-            wrote,
+            escaping,
             reveal,
             frame,
             scrolled,
@@ -1739,7 +1764,7 @@ where
             word,
             chosen,
             taken,
-            wrote,
+            escaping,
             frame,
             scrolled,
             window,
@@ -1799,7 +1824,6 @@ where
             && self.asks.get(row) != Some(&true);
         if let Some(edit) = &mut self.edit {
             edit.take_row(row, shell);
-            *self.wrote = true;
         } else if let Some(option) = self.options.get(row).filter(|_| !again) {
             *self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
@@ -2348,7 +2372,8 @@ impl<P: text::Paragraph> State<P> {
 /// Space take it, a letter chooses a row at once and leaves the list open,
 /// Escape brings back the option chosen at the opening, and F4, Alt+Up,
 /// Alt+Down and Tab close the list, Tab going on to the window; Ctrl with
-/// Enter or Space on the chosen row clears the choice ([`Self::on_clear`]).
+/// Enter or Space on the chosen row clears the choice ([`Self::on_clear`])
+/// and leaves the list open.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -2506,8 +2531,8 @@ where
     /// The message sent when Ctrl with Enter or Space on the chosen row of
     /// the open list clears the choice, as it does under
     /// `combo_box.interaction` `WinUiComboBox`: the application then shows
-    /// no option as selected. Without one those keys close the list and
-    /// leave the choice; no other interaction clears it.
+    /// no option as selected. The list stays open. Without one those keys do
+    /// nothing; no other interaction clears the choice.
     #[must_use]
     pub fn on_clear(mut self, message: Message) -> Self {
         self.on_clear = Some(message);
@@ -2784,6 +2809,10 @@ where
         }
         let over = cursor.is_over(bounds);
         let at_release = self.look.rule.is_some_and(Rule::opens_at_release);
+        if state.list.keeps_escape(event, state.focus.field) && !shell.is_event_captured() {
+            shell.capture_event();
+            return;
+        }
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -2856,11 +2885,13 @@ where
                 if self.enabled
                     && self.look.rule == Some(Rule::Win)
                     && state.focus.field
-                    && !state.list.open
                     && over
                     && !shell.is_event_captured() =>
             {
-                if let Some(to) = winui::wheeled(*delta, self.texts.len(), self.selected) {
+                // With the list open it is used up, nothing chosen (E122).
+                if state.list.open {
+                    shell.capture_event();
+                } else if let Some(to) = winui::wheeled(*delta, self.texts.len(), self.selected) {
                     if let Some(row) = to {
                         self.choose(row, shell);
                     }

@@ -161,9 +161,11 @@ fn run(cases: Vec<Case>) -> TestResult {
 /// Closed (E58): Down, Up, with Alt or without, and F4 open the list,
 /// typing completes the text and opens nothing, Enter and Tab take the
 /// option the text is, Tab going on, and Escape brings back the text there
-/// was. Without the rule no text would be completed and the list would show
-/// with the focus. That Backspace completes nothing, and that Enter on a
-/// text that is no option goes on, is the connector's choice.
+/// was, all of it selected, as an emptied text does as it is taken (E121).
+/// A letter typed inside the text completes it, and Backspace completes
+/// nothing (E123). Without the rule no text would be completed and the list
+/// would show with the focus. That Enter on a text that is no option goes
+/// on is the connector's choice.
 #[test]
 fn closed_keys_open_complete_take_and_bring_back() -> TestResult {
     run(vec![
@@ -272,7 +274,25 @@ fn closed_keys_open_complete_take_and_bring_back() -> TestResult {
             "Charlie",
             vec![typed("x"), plain(Escape)],
             "Charlie",
-            (7, 7),
+            (0, 7),
+            false,
+            &[],
+            true,
+        ),
+        (
+            "Charlie",
+            [vec![plain(Backspace); 7], vec![plain(Enter)]].concat(),
+            "Charlie",
+            (0, 7),
+            false,
+            &[],
+            false,
+        ),
+        (
+            "",
+            vec![typed("e"), plain(Home), typed("b")],
+            "Beta",
+            (1, 4),
             false,
             &[],
             true,
@@ -291,21 +311,22 @@ fn closed_keys_open_complete_take_and_bring_back() -> TestResult {
 
 /// In the list F4 opened (E104, E106): Up and Down, with Alt or without,
 /// write their row into the text, Enter, F4 and Tab take it, Escape brings
-/// back the text of the opening, a typed letter is completed and marks its
-/// row, and a text that is no option is the application's. As a plain box
-/// F4, Alt+Up and Tab would take nothing. That the caret then stands at the
-/// text's end is the connector's choice.
+/// back the text last taken, not one typed before the opening, a typed letter
+/// is completed and marks its row, and a text that is no option is the
+/// application's, Tab then going on too. Another text written in the place of
+/// the one there is selected whole (E121). As a plain box F4, Alt+Up and Tab
+/// would take nothing.
 #[test]
 fn open_keys_write_take_and_bring_back() -> TestResult {
     let open = |keys: Vec<Event>| [vec![plain(F4)], keys].concat();
     let up = || plain(ArrowUp);
     run(vec![
-        ("Charlie", open(vec![up()]), "Beta", (4, 4), true, &[], true),
+        ("Charlie", open(vec![up()]), "Beta", (0, 4), true, &[], true),
         (
             "Charlie",
             open(vec![key(ArrowUp, Modifiers::ALT)]),
             "Beta",
-            (4, 4),
+            (0, 4),
             true,
             &[],
             true,
@@ -323,7 +344,7 @@ fn open_keys_write_take_and_bring_back() -> TestResult {
             "Charlie",
             open(vec![up(), plain(Enter)]),
             "Beta",
-            (4, 4),
+            (0, 4),
             false,
             &["Beta"],
             true,
@@ -332,7 +353,7 @@ fn open_keys_write_take_and_bring_back() -> TestResult {
             "Charlie",
             open(vec![up(), plain(F4)]),
             "Beta",
-            (4, 4),
+            (0, 4),
             false,
             &["Beta"],
             true,
@@ -341,7 +362,7 @@ fn open_keys_write_take_and_bring_back() -> TestResult {
             "Charlie",
             open(vec![up(), plain(Tab)]),
             "Beta",
-            (4, 4),
+            (0, 4),
             false,
             &["Beta"],
             false,
@@ -350,7 +371,16 @@ fn open_keys_write_take_and_bring_back() -> TestResult {
             "Charlie",
             open(vec![up(), up(), plain(Escape)]),
             "Charlie",
-            (7, 7),
+            (0, 7),
+            false,
+            &[],
+            true,
+        ),
+        (
+            "Charlie",
+            vec![typed("x"), plain(F4), plain(Escape)],
+            "Charlie",
+            (0, 7),
             false,
             &[],
             true,
@@ -359,10 +389,28 @@ fn open_keys_write_take_and_bring_back() -> TestResult {
             "",
             open(vec![typed("b"), plain(Enter)]),
             "Bravo",
-            (5, 5),
+            (1, 5),
             false,
             &["Bravo"],
             true,
+        ),
+        (
+            "",
+            open(vec![typed("b"), plain(Tab)]),
+            "Bravo",
+            (1, 5),
+            false,
+            &["Bravo"],
+            false,
+        ),
+        (
+            "Charlie",
+            open(vec![typed("x"), plain(Tab)]),
+            "Charliex",
+            (8, 8),
+            false,
+            &[],
+            false,
         ),
         (
             "Charlie",

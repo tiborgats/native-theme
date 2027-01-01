@@ -237,9 +237,9 @@ fn escape_brings_back_the_row_of_the_opening() -> TestResult {
     Ok(())
 }
 
-/// Ctrl with Enter or Space on the chosen row clears the choice, on another
-/// row takes it (E59); without a message of it nothing is told, and the list
-/// closes all the same, the connector's choice.
+/// Ctrl with Enter or Space on the chosen row clears the choice and leaves
+/// the list open (E59, E124), on another row takes it; without a message of
+/// it nothing is told, the connector's choice.
 #[test]
 fn ctrl_with_enter_or_space_clears_the_chosen_row() -> TestResult {
     let (r, all) = (theme(), names());
@@ -267,9 +267,182 @@ fn ctrl_with_enter_or_space_clears_the_chosen_row() -> TestResult {
             );
             let what = format!("{named_key:?}, told: {told}, moved: {moves}");
             assert_eq!(sent, messages, "{what}");
-            assert!(!is_open(&window), "{what}: open");
+            assert_eq!(is_open(&window), !moves, "{what}: open");
             assert_eq!(*picked.borrow(), picks, "{what}");
         }
+    }
+    Ok(())
+}
+
+/// The Escape that closed the list is the box's until it is let go of, its
+/// repeats and its release (E120), and the next press goes on; so it does
+/// where the focus was lost meanwhile. Without it the first repeat would
+/// reach the dialog round the box.
+#[test]
+fn a_held_escape_closes_the_list_alone() -> TestResult {
+    let (r, all) = (theme(), names());
+    let none = mouse::Cursor::Unavailable;
+    let escape = || keyboard::Key::Named(Named::Escape);
+    let held = || held_key(escape(), None, true, Modifiers::empty());
+    let let_go = || {
+        Event::Keyboard(keyboard::Event::KeyReleased {
+            key: escape(),
+            modified_key: escape(),
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers: Modifiers::empty(),
+        })
+    };
+    let closed = || -> Result<Window<'_>, Box<dyn std::error::Error>> {
+        let ours = drop_down(&r, &all, all.get(2), &Picked::default())?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        assert!(named(&mut window, Named::F4) && named(&mut window, Named::Escape));
+        assert!(!is_open(&window));
+        Ok(window)
+    };
+    let mut window = closed()?;
+    for (event, kept) in [
+        (held(), true),
+        (held(), true),
+        (let_go(), true),
+        (held(), false),
+        (let_go(), false),
+    ] {
+        let what = format!("{event:?}");
+        assert_eq!(send(&mut window, event, none), kept, "{what}");
+    }
+    let mut window = closed()?;
+    let _ = send(&mut window, Event::Window(window::Event::Unfocused), none);
+    let _ = send(&mut window, Event::Window(window::Event::Focused), none);
+    assert!(!send(&mut window, held(), none), "the window's focus lost");
+    let mut window = closed()?;
+    assert!(!named(&mut window, Named::Escape), "a press anew");
+    Ok(())
+}
+
+/// A held Enter, Space or F4 opens the list once and its repeats do no more,
+/// and one that closed it opens it no more: the connector's choice, as
+/// WinUI's repeats would open and close it in turn (E119).
+#[test]
+fn a_held_key_opens_or_closes_the_list_once() -> TestResult {
+    let (r, all) = (theme(), names());
+    let none = mouse::Cursor::Unavailable;
+    for named_key in [Named::Enter, Named::Space, Named::F4] {
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let held = || {
+            let text = (named_key == Named::Space).then_some(" ");
+            let key = keyboard::Key::Named(named_key);
+            held_key(key, text, true, Modifiers::empty())
+        };
+        for open in [true, false] {
+            assert!(named(&mut window, named_key));
+            for _ in 0..3 {
+                assert!(send(&mut window, held(), none), "{named_key:?}: taken");
+                assert_eq!(is_open(&window), open, "{named_key:?}");
+            }
+        }
+        assert!(picked.borrow().is_empty(), "{named_key:?}");
+    }
+    Ok(())
+}
+
+/// A box's keys have no side: from right to left Left and Right do what
+/// they do from left to right, nothing closed and open, and Up and Down
+/// choose the row above and below (E56, E103).
+#[test]
+fn a_boxs_keys_have_no_side() -> TestResult {
+    let mut r = theme();
+    r.context.direction = Direction::Rtl;
+    let all = names();
+    let none = mouse::Cursor::Unavailable;
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, all.get(2), &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    for named_key in [Named::ArrowLeft, Named::ArrowRight] {
+        assert!(!send(&mut window, plain(named_key), none), "{named_key:?}");
+    }
+    assert!(picked.borrow().is_empty(), "closed");
+    assert!(named(&mut window, Named::F4));
+    for named_key in [Named::ArrowLeft, Named::ArrowRight] {
+        assert!(send(&mut window, plain(named_key), none), "{named_key:?}");
+        assert_eq!(current(&window), Some(2), "{named_key:?}");
+    }
+    assert!(named(&mut window, Named::ArrowDown) && named(&mut window, Named::Enter));
+    assert!(named(&mut window, Named::ArrowUp));
+    assert_eq!(*picked.borrow(), ["Delta", "Charlie"]);
+    Ok(())
+}
+
+/// Reads whether the window's scroll area is scrolled.
+struct Moved(Option<bool>);
+
+impl Operation for Moved {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrolled,
+    ) {
+        self.0 = Some(translation.y > 0.0);
+    }
+}
+
+/// In a scroll area the wheel over the focused box chooses and scrolls
+/// nothing round it, and with the list open it does neither, over the box
+/// and over the list (E61, E122); without the focus it scrolls the area. Not
+/// used up it would move the area under the box as it chooses.
+#[test]
+fn the_wheel_over_a_focused_box_scrolls_nothing_round_it() -> TestResult {
+    let (r, all) = (theme(), names());
+    let wheel = || {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        })
+    };
+    for (focused, open, over_list, picks, scrolls) in [
+        (false, false, false, vec![], true),
+        (true, false, false, vec!["Delta"], false),
+        (true, true, false, vec![], false),
+        (true, true, true, vec![], false),
+    ] {
+        let what = format!("focus: {focused}, open: {open}, over the list: {over_list}");
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?;
+        let rest = iced_widget::Space::new().height(2000.0);
+        let area = iced_widget::scrollable(iced_widget::column![ours, rest]);
+        let mut window = Window::new(area.into(), SIZE)?;
+        if focused {
+            window.focus(ID);
+        }
+        if open {
+            assert!(send(
+                &mut window,
+                plain(Named::F4),
+                mouse::Cursor::Unavailable
+            ));
+        }
+        // The box is the area's first, at its top left.
+        let mut at = Point::new(10.0, 10.0);
+        if over_list {
+            let (_, rows) = list(&mut window).ok_or("no list")?;
+            at = Point::new(rows.x + 5.0, rows.y + 5.0);
+        }
+        let _ = send(&mut window, wheel(), mouse::Cursor::Available(at));
+        assert_eq!(*picked.borrow(), picks, "{what}");
+        let mut moved = Moved(None);
+        window.operate(&mut moved);
+        assert_eq!(moved.0, Some(scrolls), "{what}");
     }
     Ok(())
 }
