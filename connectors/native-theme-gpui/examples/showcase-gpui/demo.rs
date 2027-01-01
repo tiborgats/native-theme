@@ -7438,7 +7438,6 @@ pub(crate) fn editable_select(
 
 /// What a drop-down trigger that is not disabled is drawn with under the
 /// installed 0.8.0 theme ([`combo_fill`], [`combo_surface`]).
-#[cfg(not(feature = "widgets"))]
 pub(crate) struct ComboLook {
     /// `geometry::combo_box_fill`'s fill, `combo_box.field(NONE).fill`.
     background: Hsla,
@@ -7460,7 +7459,6 @@ pub(crate) struct ComboLook {
     margin: [f32; 4],
 }
 
-#[cfg(not(feature = "widgets"))]
 impl ComboLook {
     /// The edge [`combo_surface`] draws under the trigger, which then has
     /// none of its own ([`combo_fill`]): at rest `combo_box.field(NONE)`'s,
@@ -7475,7 +7473,6 @@ impl ComboLook {
 
 /// The [`ComboLook`] `r` states, or the home it leaves without a value gpui
 /// can take, which the trigger then keeps upstream's fill and edge for.
-#[cfg(not(feature = "widgets"))]
 pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &'static str> {
     // The builder sets an enabled trigger's fill alone, the one read below
     // (geometry::field_fill); it applies where the theme states every home
@@ -7519,7 +7516,6 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// trigger paints `input_background()` and `input` first and refines itself
 /// with the caller's style after (select.rs, `Select::render`; combobox.rs,
 /// `Combobox::render`), so these land over them.
-#[cfg(not(feature = "widgets"))]
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
     // with (gpui-component select.rs:675).
@@ -7558,7 +7554,6 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
-#[cfg(not(feature = "widgets"))]
 ///
 /// The trigger takes no width of its own: its frame fills the surface less
 /// the margin, as a box of an automatic width fills its block. The surface
@@ -7612,7 +7607,6 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
 
 /// The group [`combo_surface`] names its surface by, whose hover the edge
 /// drawn under the trigger listens to.
-#[cfg(not(feature = "widgets"))]
 const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline

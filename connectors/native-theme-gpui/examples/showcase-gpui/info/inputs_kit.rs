@@ -2,16 +2,15 @@
 //! themselves.
 
 use gpui_component::theme::Theme;
-use native_theme::{ResolvedTheme as NtTheme, WidgetState};
-use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of};
+use native_theme::ResolvedTheme as NtTheme;
 
-use super::{WidgetInfo, claim, edge_claim, inputs::upstream_combo_fill, stated_claim};
+use super::{WidgetInfo, claim, inputs::combo_fill};
 
 /// gpui-component's own `Select` whose rows are each as tall as their text
 /// (`demo::inputs_kit::tall_select`). Its geometry line is recorded where the
 /// builder is applied.
 pub fn tall_select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = trigger(WidgetInfo::new("Select"), t, native, false);
+    let info = combo_fill(WidgetInfo::new("Select"), t, native, false);
     let refined = native.is_some_and(|r| native_theme_gpui::geometry::select(r).is_ok());
     let info = if refined {
         info.instance("trigger text", "combo_box.label(NONE).color, which geometry::select letters the trigger in over upstream's foreground: the trigger sets its text colour and then refines its style (gpui-component/select.rs, SelectState::render)")
@@ -46,62 +45,40 @@ pub fn tall_select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
 /// tall as their text (`demo::inputs_kit::tall_combobox`). Its geometry line
 /// is recorded where the builder is applied.
 pub fn tall_combobox(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = trigger(
+    let info = combo_fill(
         WidgetInfo::new("Combobox").variant("multiple"),
         t,
         native,
         true,
-    )
-    .color(claim(
-        "trigger text",
-        "foreground",
-        t.foreground,
-        "gpui-component/input/input.rs:214",
-    ))
-    .color(claim(
-        "focused border",
-        "ring",
-        t.ring,
-        "gpui-component/combobox.rs:1103",
-    ))
-    .color(claim(
-        "placeholder",
-        "muted_foreground",
-        t.muted_foreground,
-        "gpui-component/combobox.rs:623",
-    ));
+    );
+    let refined = native.is_some_and(|r| native_theme_gpui::geometry::combobox(r).is_ok());
+    let info = if refined {
+        info.instance("trigger text", "combo_box.label(NONE).color, which geometry::combobox letters the trigger in over upstream's foreground: the trigger sets its text colour and then refines its style (gpui-component/combobox.rs, render_trigger_container)")
+    } else {
+        info.color(claim(
+            "trigger text",
+            "foreground",
+            t.foreground,
+            "gpui-component/input/input.rs:214",
+        ))
+    };
+    let info = info
+        .color(claim(
+            "focused border",
+            "ring",
+            t.ring,
+            "gpui-component/combobox.rs:1103",
+        ))
+        .color(claim(
+            "placeholder",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/combobox.rs:623",
+        ));
     rows(info, t)
         .instance("row height", "each row's own: Combobox::variable_item_height(true) measures every item instead of giving all the first one's height, and a text wider than the menu wraps instead of being cut (gpui-component/combobox.rs, Combobox::variable_item_height)")
         .instance("several choices", "ComboboxState::multiple(true): a click or Enter checks a row or takes its check away and leaves the list open, and the trigger joins the chosen titles with commas (gpui-component/combobox.rs, ComboboxState::multiple)")
         .not_themeable("own icons", super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside each chosen row (searchable_list/item.rs, SearchableListItemElement)"))
-}
-
-/// `info` of a trigger of gpui-component's own, a `Combobox`'s where
-/// `combobox`, a `Select`'s where not: the fill and the line at rest
-/// `demo::inputs_kit` refines it with where the theme states them, upstream's
-/// otherwise.
-fn trigger(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>, combobox: bool) -> WidgetInfo {
-    let Some(r) = native else {
-        return upstream_combo_fill(info, t, combobox);
-    };
-    let rest = r.combo_box.field(WidgetState::NONE);
-    if !matches!(fill_of(&rest, "combo_box.field(NONE).fill"), Ok(Some(_))) {
-        return upstream_combo_fill(info, t, combobox).config("surface", "none: the theme states no value gpui can take at combo_box.field(NONE).fill, so the trigger keeps upstream's fill and edge");
-    }
-    info.colors(stated_claim(
-        "trigger fill",
-        "combo_box.field(NONE).fill",
-        fill_of(&rest, "combo_box.field(NONE).fill"),
-        "showcase",
-    ))
-    .colors(edge_claim(
-        "trigger border",
-        "combo_box.field(NONE).stroke.color",
-        stroke_color_of(&rest),
-        stroke_width_of(&rest),
-        "showcase",
-    ))
-    .not_themeable("hover", "the trigger sets no hover style, and neither the Select nor the Combobox takes one from a caller, so combo_box.field(HOVER) has no receiver here; the page's other drop-downs draw it")
 }
 
 /// `info` with what an open list of gpui-component's `Select` or `Combobox`

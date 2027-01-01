@@ -18002,6 +18002,81 @@ fn the_tall_rows_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
     }
 }
 
+/// The Inputs page's Select and Combobox of tall rows take the drop-down's
+/// hover (`demo::combo_surface`): under kde-breeze light with
+/// `combo_box.field(HOVER)` patched to a fill and an edge of other colours of
+/// the theme, each is painted in neither with the pointer away and in both
+/// under it, and its info claims both. gpui-component's trigger sets no hover
+/// of its own, so without the surface the pointer changes nothing.
+#[gpui::test]
+fn the_tall_drop_downs_take_the_hover_fill_and_edge(cx: &mut TestAppContext) {
+    use crate::demo::inputs_kit::{TALL_COMBOBOX, TALL_SELECT};
+    use crate::info::{state_stroke_color_of, stroke_width_of};
+    use native_theme::{ComboBoxRule, Paint, PartPatch, Stroke, ThemePatch, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Inputs, |r| {
+        let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE)).filter(|w| *w > 0.0)?;
+        Some(
+            ThemePatch::new().combo_box(
+                ComboBoxRule::new().states(WidgetState::HOVER).field(
+                    PartPatch::new()
+                        .fill(Paint::Solid(r.colors.window.border?))
+                        .stroke(Stroke::uniform(width, r.colors.window.foreground?)),
+                ),
+            ),
+        )
+    });
+    let Some(r) = r else { return };
+    let hovered = r.combo_box.field(WidgetState::HOVER);
+    let layer = drawn_state_fill(&hovered);
+    let edge = state_stroke_color_of(&hovered);
+    let rest = drawn_fill(&r.combo_box.field(WidgetState::NONE));
+    let filled = rest
+        .zip(layer)
+        .map(|(rest, layer)| native_theme_gpui::layer_over(rest, layer));
+    assert!(
+        filled.is_some() && filled != rest,
+        "the patched hover fill cannot be told from the one at rest: {rest:?} {filled:?}"
+    );
+    assert!(edge.is_some(), "the patched hover states no edge colour");
+    let Some(edge) = edge else { return };
+    for sample in [TALL_SELECT, TALL_COMBOBOX] {
+        hover(&mut cx, point(px(4.), px(4.)));
+        draw(&mut cx);
+        assert_eq!(painted_fill(&mut cx, sample), rest, "{sample}: at rest");
+        assert_eq!(
+            edges_inside(&mut cx, sample, edge),
+            0,
+            "{sample} at rest is edged in the hover colour"
+        );
+        let at = bounds_of(&mut cx, sample).center();
+        hover(&mut cx, at);
+        draw(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, sample),
+            filled,
+            "{sample}: under the pointer"
+        );
+        assert_eq!(
+            edges_inside(&mut cx, sample, edge),
+            1,
+            "{sample} under the pointer is not edged in the hover colour"
+        );
+        let info = settle_on(&mut cx, &showcase, sample);
+        let claimed = |home| info.as_ref().and_then(|info| claim_of(info, home));
+        assert_eq!(
+            claimed("combo_box.field(HOVER).fill"),
+            layer,
+            "{sample}: {info:?}"
+        );
+        assert_eq!(
+            claimed("combo_box.field(HOVER).stroke.color"),
+            Some(edge),
+            "{sample}: {info:?}"
+        );
+    }
+}
+
 /// The Inputs page's searchable Select draws the part of a row that matches
 /// what is typed in `list_highlight_foreground`, the resting text colour
 /// under a native theme (the 0.8.0 theme's `colors.window.foreground`, 0.7.2's
@@ -23908,7 +23983,8 @@ fn the_unstated_homes_fall_back_to_upstream_and_say_where(cx: &mut TestAppContex
         "the number field gpui-component draws does not say at which home or claims no upstream edge: {number:?}"
     );
     let home = "combo_box.field(NONE).corners";
-    let combo = unstated_combo_fill(WidgetInfo::new("Select"), &theme, false, home);
+    let needs = "which its look needs";
+    let combo = unstated_combo_fill(WidgetInfo::new("Select"), &theme, false, home, needs);
     assert!(
         note_of(&combo.config, "surface").is_some_and(|text| text.contains(home))
             && combo

@@ -6,15 +6,13 @@ use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
 use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
-#[cfg(not(feature = "widgets"))]
-use native_theme_gpui::state_fill_of;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
-use native_theme_gpui::{fill_of, radius_of, text_color_of};
+use native_theme_gpui::{fill_of, radius_of, state_fill_of, text_color_of};
 
 #[cfg(feature = "widgets")]
 use super::{
@@ -3048,7 +3046,13 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let (info, native) = match native.map(drop_down) {
         Some(Ok(info)) => return info,
         Some(Err(unmapped)) => (
-            unstated_combo_fill(WidgetInfo::new("Select"), t, false, unmapped.home()),
+            unstated_combo_fill(
+                WidgetInfo::new("Select"),
+                t,
+                false,
+                unmapped.home(),
+                "which widgets::DropDown needs to draw the trigger in the theme's look; it draws upstream's",
+            ),
             None::<&NtTheme>,
         ),
         None => (
@@ -3119,7 +3123,6 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
 /// trigger with over upstream's (`demo::combo_fill`); upstream's
 /// `input_background()` and `input` otherwise, the edge read by a
 /// `Combobox` where `combobox`, by a `Select` where not.
-#[cfg(not(feature = "widgets"))]
 pub fn combo_fill(
     info: WidgetInfo,
     t: &Theme,
@@ -3175,27 +3178,29 @@ pub fn combo_fill(
             };
             info.config("fill", "geometry::combo_box_fill's combo_box.field(NONE).fill, and combo_box.field(HOVER).fill over it under the pointer where a rule states it, which the showcase paints on the element under the trigger and leaves the trigger without a fill: upstream's trigger sets no hover and is not an InteractiveElement (gpui-component/select.rs, Select::render; gpui-component/combobox.rs, Combobox::render); the trigger's edge is combo_box.field(NONE)'s stroke, none where it is 0 wide, over the input edge it paints first, which the showcase sets: geometry::select and geometry::combobox carry no edge colour, since the trigger of a Select or Combobox built with appearance(false) keeps a transparent edge the refinement would colour (gpui-component/select.rs, Select::render; gpui-component/combobox.rs, Combobox::render); and, where a rule states it, combo_box.field(HOVER).stroke.color in place of that edge under the pointer, none where the rule states no stroke, for the same reason: the showcase then draws the edge on an element under the trigger, combo_box.field(NONE)'s at rest, and leaves the trigger's own transparent, so the focused trigger's ring edge stays over it")
         }
-        Some((_, Err(home))) => unstated_combo_fill(info, t, combobox, home),
+        Some((_, Err(home))) => unstated_combo_fill(
+            info,
+            t,
+            combobox,
+            home,
+            "which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's",
+        ),
         None => upstream_combo_fill(info, t, combobox),
     }
 }
 
 /// A drop-down whose installed 0.8.0 theme leaves `home` without a value
-/// gpui can take, which the trigger's own look needs (`demo::combo_look`
-/// without the theme-drawn widgets, `widgets::DropDownLook::of` with
-/// them): the trigger keeps upstream's fill and edge, and says at which
-/// home.
+/// gpui can take, which the trigger's own look needs (`demo::combo_look` for
+/// gpui-component's own, `widgets::DropDownLook::of` for the theme-drawn
+/// one): the trigger keeps upstream's fill and edge, and says at which home,
+/// and by `drawn` who needs it.
 pub(crate) fn unstated_combo_fill(
     info: WidgetInfo,
     t: &Theme,
     combobox: bool,
     home: &str,
+    drawn: &str,
 ) -> WidgetInfo {
-    #[cfg(feature = "widgets")]
-    let drawn = "which widgets::DropDown needs to draw the trigger in the theme's look; it draws upstream's";
-    #[cfg(not(feature = "widgets"))]
-    let drawn =
-        "which the trigger's fill and edge the showcase draws need; the trigger keeps upstream's";
     upstream_combo_fill(info, t, combobox).config(
         "surface",
         format!("none: the theme states no value gpui can take at {home}, {drawn}"),
