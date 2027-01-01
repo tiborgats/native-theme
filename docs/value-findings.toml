@@ -42425,7 +42425,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "window.frame(normal).stroke.top.paint"
 value = "#636363"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-59.1: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42434,7 +42434,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "window.frame(normal).stroke.right.paint"
 value = "#535353"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-59.1: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42443,7 +42443,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "window.frame(normal).stroke.bottom.paint"
 value = "#535353"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key, its bottom line too"
+source = "measured/macos-rows.md MAC-59.1: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42452,7 +42452,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "window.frame(normal).stroke.left.paint"
 value = "#535353"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-59.1: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42461,7 +42461,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "window.frame(normal).stroke.top.width"
 value = 1.0
-source = "measured/macos-rows.md F2W-6.3"
+source = "measured/macos-rows.md MAC-59.1: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42488,7 +42488,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).stroke.top.paint"
 value = "#5d5d5d"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-58.29: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42497,7 +42497,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).stroke.right.paint"
 value = "#4b4b4b"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-59.3: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42506,7 +42506,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).stroke.bottom.paint"
 value = "#4b4b4b"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key, its bottom line too"
+source = "measured/macos-rows.md MAC-59.3: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42515,7 +42515,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).stroke.left.paint"
 value = "#4b4b4b"
-source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+source = "measured/macos-rows.md MAC-58.29: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42524,7 +42524,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).stroke.top.width"
 value = 1.0
-source = "measured/macos-rows.md F2W-6.3"
+source = "measured/macos-rows.md MAC-58.29: Reduce Transparency on, as the fills are stated"
 
 [[entry]]
 row = "macOS 50"
@@ -42551,7 +42551,7 @@ preset = "macos-monterey"
 scheme = "light"
 at = "window.frame(normal).stroke"
 value = "none"
-source = "fits.md S9: the one line lies outside the panel. With Reduce Transparency on, which the fills are stated for, the edge rows lie within 2 of 255 of the fill (os-probe run 52053201519, window-rt-on, window-plain key); with it off a rim of #ededed is read (measured/macos-rows.md F2W-6.3)"
+source = "measured/macos-rows.md MAC-59.2: Reduce Transparency on, as the fills are stated, the edge rows lie within 4 of 255 of the fill; with it off a rim of #ededed is read (F2W-6.3); fits.md S9: the one line lies outside the panel"
 
 [[not_taken]]
 row = "macOS 50"

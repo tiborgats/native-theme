@@ -1075,8 +1075,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // none that shows with Reduce Transparency on, which the fills are stated for: the edge rows
     // lie within 4 of 255 of the fill, the top of a window that is not key and of the alert 6 and
     // 7 above it (os-probe run 52053201519, `window-plain`, `alert-buttons_3`, `popover-min_y`; run
-    // 53052267363, `tip-long`); with it off a window has a rim of #ededed (measured,
-    // measured/macos-rows.md F2W-6.3)
+    // 53052267363, `tip-long`; the window's measured/macos-rows.md MAC-59.2); with it off a window
+    // has a rim of #ededed (measured, measured/macos-rows.md F2W-6.3)
     window_rim: PanelRim::Absent,
     window_inactive_rim: PanelRim::Absent,
     tooltip_rim: PanelRim::Absent,
@@ -1541,9 +1541,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // line round the panel, then its shadow (fitted, fits.md S9, S10, S12 to S14)
     window_shadow: panel_shadow(0.94, 0.7, 40.0, 18.0),
     window_inactive_shadow: panel_shadow(0.85, 0.45, 24.0, 8.0),
-    // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom
-    // (measured, measured/macos-rows.md F2W-6.3; the values with Reduce Transparency on, as the
-    // fills are stated: os-probe run 52053201519, `window-plain`, key and not key)
+    // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom, with
+    // Reduce Transparency on, as the fills are stated (measured, measured/macos-rows.md MAC-59.1)
     window_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x6363_63ff),
         side: srgb8(0x5353_53ff),
@@ -1982,7 +1981,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     window_shadow: panel_shadow(0.15, 0.4, 40.0, 18.0),
     window_inactive_shadow: panel_shadow(0.14, 0.25, 24.0, 8.0),
     // `window.frame.stroke`, `tooltip.panel.stroke`: none that shows: the window's edge rows are
-    // its fill, the tooltip's 1 of 255 above it (os-probe runs 52053201519, `window-plain`, and
+    // its fill (measured/macos-rows.md MAC-59.3), the tooltip's 1 of 255 above it (os-probe run
     // 53052267363, `tip-long`, Reduce Transparency on)
     window_rim: PanelRim::Absent,
     window_inactive_rim: PanelRim::Absent,
@@ -2414,9 +2413,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // line round the panel, then its shadow (fitted, fits.md S15, S16, S18 to S20)
     window_shadow: panel_shadow(0.93, 0.7, 40.0, 18.0),
     window_inactive_shadow: panel_shadow(0.83, 0.45, 24.0, 8.0),
-    // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom
-    // (measured, measured/macos-rows.md F2W-6.3; the values with Reduce Transparency on, as the
-    // fills are stated: os-probe run 52053201519, `window-plain`, key and not key)
+    // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom, with
+    // Reduce Transparency on, as the fills are stated (measured, measured/macos-rows.md MAC-58.29,
+    // the right side and the bottom MAC-59.3)
     window_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x5d5d_5dff),
         side: srgb8(0x4b4b_4bff),

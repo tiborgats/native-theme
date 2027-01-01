@@ -2330,3 +2330,15 @@ The constants of the macOS preset's builder that would change for 27: `input_bac
   51618929382 and 52070988181, `controls_more/normal-layer.png`, rows 129 to 143 from column 190.
 - **MAC-CTC-3.1**: the rim's top, "#000000bd" and D "#ffffffbd", was read 6 px in, inside the corner's curve. In the straight
   part, from 12 px in, it is #000000d2 / #ffffffd3, as the sides. Run 51667813609, `controls/normal-layer.png`.
+
+## MAC-59: read while the macOS presets of 0.8.4 were written
+
+Added 2027-01-01, from captures of finished runs; no new run. Each line names the first opaque pixel inside the edge, in the middle of
+each side, in the `-layer` capture of the plain window with Reduce Transparency on, as the presets state the fills. 15 and 26 are run
+52053201519 (15.8.3, 26.7.3), 27 is run 53051111562, each `window-rt-on`, `window-plain-key` and `window-plain-not_key`.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-59.1 | G11.8 | window, 15, D | the light line inside the edge, RT on | top / left / right / bottom: key #636363 / #535353 / #535353 / #535353; not key #525252 / #4f4f4f / #4f4f4f / #4f4f4f. One pixel wide, the fill from the next | 2x | run 52053201519, macos-15, darkAqua | completes F2W-6.3, whose #6d6d6d and #505050 are RT off | `window.frame` stroke, active and not |
+| MAC-59.2 | G11.8 | window, 15, L | the same | no line of its own, the edge lies near the fill: key top #ffffff on #ffffff, left #fafafa, right #f8f8f8 and bottom #f5f5f5 to #f7f7f7 on #f6f6f6; not key the same three, the top #f2f2f2 on #ececec, 6 levels above | 2x | the same, aqua | F2W-6.3's #ededed is RT off | `window.frame` stroke: none |
+| MAC-59.3 | G11.8, RM10 | window, 26 and 27, D | the same | the right and the bottom line are the left one's: 26 key #4b4b4b, not key #474747; 27 key #353535, not key #303030. L: every edge pixel is the fill, #ffffff, key and not key, on both | 2x | runs 52053201519, macos-26, and 53051111562, xcode-27 | completes MAC-58.29, which read the top and the left | `window.frame` stroke |

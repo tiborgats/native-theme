@@ -545,7 +545,7 @@ fn the_one_pixel_line_is_the_controls_alone() {
 
 /// In dark the window and the tooltip have a light line just inside their
 /// edge, the window's lighter at the top and weaker in a window that is not
-/// key (macos-rows.md F2W-6.3, MAC-52.1); in light none shows. macOS 26's
+/// key (macos-rows.md MAC-58.29, MAC-59, MAC-52.1); in light none shows. macOS 26's
 /// menu, popover and alert have one in both schemes (MAC-58.5, MAC-58.14); up
 /// to macOS 15 no row gives the dark ones, nor the menu's in light: there it
 /// is not stated. Before, every theme claimed there was none.
