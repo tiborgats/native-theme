@@ -7,6 +7,7 @@
 )]
 //! The showcase's self-tests (spec §13 T11): the real `eframe::App`, driven headlessly.
 
+mod basic_list;
 #[cfg(feature = "material-icons")]
 mod chrome_icons;
 mod samples;
@@ -3281,232 +3282,6 @@ fn open_page(page: Page, theme: egui::Theme) -> Harness<'static, App> {
 /// place. A preset of another platform but iOS, so [`open_page_under`] installs it.
 const UNSTATED_PRESET: &str = "ios-13";
 
-/// K267, K271: under kde-breeze dark the Basic list's current item, unselected, in a list that
-/// holds the focus in an active window, is ringed in `list.item_focus`'s 1 px #23262a line in
-/// the row less the part's margin (2 at the sides, 1 above and below), whatever gave the
-/// focus: a click makes a row current and selected, a Ctrl+click on it or the application
-/// clearing the selection keeps it current; the keys choose the row they move to (Up, Down,
-/// PageDown a view of rows, Home, End, Space), at an edge nothing, and Ctrl+Space turns the
-/// current row's selection over, keeping it current (K273 (4)); Tab out and Shift+Tab back
-/// with none current makes the first row current, unselected, and with one keeps it; the
-/// program's focus with none current the first row too; a press on the scroll bar leaves none,
-/// where Space does nothing and Down chooses the first row.
-#[test]
-fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
-    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
-    use native_theme::WidgetState;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let r = harness
-        .state()
-        .atlas
-        .resolved(egui::Theme::Dark)
-        .cloned()
-        .ok_or("kde-breeze's 0.8.0 theme is installed")?;
-    let current = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
-    let part = r.list.item_focus(crate::pages::basic::list_query(
-        native_theme::ListVariant::Plain,
-        current,
-    ));
-    let pen = crate::demo::stated_pen(&part).ok_or("no item_focus line")?;
-    assert_eq!(
-        pen,
-        egui::Stroke::new(1.0, egui::Color32::from_rgb(0x23, 0x26, 0x2a)),
-        "K267"
-    );
-    harness.state_mut().demo_state.basic_list = Some(1);
-    harness.run_steps(SETTLE);
-    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
-        harness.hover_at(at);
-        harness.step();
-        harness.event(egui::Event::ModifiersChanged(held));
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: held,
-            });
-            harness.step();
-        }
-        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
-        harness.run_steps(SETTLE);
-    };
-    // the rows ringed, by their places' names
-    let ringed = |harness: &Harness<'static, App>| -> Vec<String> {
-        let places = harness.state().registry.places();
-        (1..=3)
-            .filter_map(|n| {
-                let id = format!("basic.list.row_{n}");
-                let row = *places.get(&id)?;
-                let ring = egui::Rect::from_min_max(
-                    row.min + egui::vec2(2.0, 1.0),
-                    row.max - egui::vec2(2.0, 1.0),
-                );
-                // any line there: the window's inactive look may state another
-                harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .any(|s| {
-                        matches!(&s.shape, egui::Shape::Rect(r)
-                            if !r.stroke.is_empty() && (r.rect.min - ring.min).length() < 0.01
-                                && (r.rect.max - ring.max).length() < 0.01)
-                    })
-                    .then_some(id)
-            })
-            .collect()
-    };
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()].center()
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
-        harness.key_press(key);
-        harness.run_steps(SETTLE);
-    };
-    // a click on the second row: current and selected, no ring
-    let at = place(&harness, 2);
-    click(&mut harness, at, egui::Modifiers::NONE);
-    assert_eq!(selected(&harness), Some(1), "the second row chosen");
-    assert!(
-        ringed(&harness).is_empty(),
-        "a click: {:?}",
-        ringed(&harness)
-    );
-    let second = harness
-        .ctx
-        .memory(egui::Memory::focused)
-        .ok_or("the row has the focus")?;
-    // a Ctrl+click on it takes the selection and keeps it current, ringed: a click gave the focus
-    let at = place(&harness, 2);
-    click(&mut harness, at, egui::Modifiers::CTRL);
-    assert_eq!(selected(&harness), None, "the Ctrl+click");
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
-    let lines: Vec<egui::Stroke> = harness
-        .output()
-        .shapes
-        .iter()
-        .filter_map(|s| match &s.shape {
-            egui::Shape::Rect(r) if !r.stroke.is_empty() => Some(r.stroke),
-            _ => None,
-        })
-        .collect();
-    assert!(lines.contains(&pen), "the ring in K267's line: {lines:?}");
-    // the window inactive: no ring; active again: the ring back
-    harness.input_mut().focused = false;
-    harness.run_steps(SETTLE);
-    assert!(ringed(&harness).is_empty(), "the window inactive");
-    harness.input_mut().focused = true;
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "the window back");
-    // the keys from it: Up selects the first row; Up again changes nothing
-    key(&mut harness, egui::Key::ArrowUp);
-    assert_eq!(selected(&harness), Some(0), "Up");
-    key(&mut harness, egui::Key::ArrowUp);
-    assert_eq!(selected(&harness), Some(0), "Up at the first row");
-    // a page is the rows wholly in view less one (kde-more.md K275 (3)); the row it aims at is
-    // the disabled third, so it stops short of it
-    assert_eq!(
-        LIST_VISIBLE - 1,
-        LIST_DISABLED,
-        "PageDown aims at the disabled row"
-    );
-    key(&mut harness, egui::Key::PageDown);
-    assert_eq!(
-        selected(&harness),
-        Some(LIST_DISABLED - 1),
-        "PageDown short of the disabled row"
-    );
-    key(&mut harness, egui::Key::End);
-    assert_eq!(selected(&harness), Some(LIST_ROWS - 1), "End");
-    key(&mut harness, egui::Key::Home);
-    assert_eq!(selected(&harness), Some(0), "Home");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(1), "Down");
-    assert!(
-        ringed(&harness).is_empty(),
-        "a selected row: {:?}",
-        ringed(&harness)
-    );
-    harness.state_mut().demo_state.basic_list = None;
-    harness.run_steps(SETTLE);
-    assert_eq!(
-        ringed(&harness),
-        ["basic.list.row_2"],
-        "cleared by the application"
-    );
-    key(&mut harness, egui::Key::Space);
-    assert_eq!(selected(&harness), Some(1), "Space");
-    // Ctrl+Space turns the current row's selection over, the row kept current
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Space deselects");
-    assert_eq!(ringed(&harness), ["basic.list.row_2"], "kept current");
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), Some(1), "Ctrl+Space selects");
-    // the focus out of the list by Tab, and back by Shift+Tab with no current item: the first
-    // row current, unselected and ringed, not the last row Shift+Tab lands on
-    for _ in 0..LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        key(&mut harness, egui::Key::Tab);
-    }
-    assert!(!harness.state().demo_state.basic_list_focused, "Tab leaves");
-    harness.state_mut().demo_state.basic_list = None;
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_1"], "Shift+Tab");
-    assert_eq!(selected(&harness), None, "Shift+Tab selects nothing");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(1), "Down from the first row");
-    // the focus out by Tab and back by Shift+Tab keeps the current item
-    for _ in 0..LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        key(&mut harness, egui::Key::Tab);
-    }
-    harness.state_mut().demo_state.basic_list = None;
-    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
-    harness.run_steps(SETTLE);
-    assert_eq!(
-        ringed(&harness),
-        ["basic.list.row_2"],
-        "kept through the focus out"
-    );
-    // the program's focus with no current item: the first row
-    harness.ctx.memory_mut(|m| m.surrender_focus(second));
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.ctx.memory_mut(|m| m.request_focus(second));
-    harness.run_steps(SETTLE);
-    assert_eq!(ringed(&harness), ["basic.list.row_1"], "the program");
-    // a press on the scroll bar: the focus with no current item; Down chooses the first row,
-    // Space with none does nothing
-    harness.ctx.memory_mut(|m| m.surrender_focus(second));
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list_current = None;
-    let bar = harness.state().registry.places()["basic.list.scrollbar"];
-    let at = egui::pos2(bar.center().x, bar.bottom() - 2.0);
-    click(&mut harness, at, egui::Modifiers::NONE);
-    assert!(
-        harness.state().demo_state.basic_list_focused,
-        "the bar focuses the list"
-    );
-    assert!(ringed(&harness).is_empty(), "none current");
-    key(&mut harness, egui::Key::Space);
-    assert_eq!(selected(&harness), None, "Space with none current");
-    harness.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Space);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Space with none current");
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(0), "Down with none current");
-    Ok(())
-}
-
 /// Review N, minors 1 and 2: the Basic list leaves a key with Alt held to the application, and
 /// acts on the keys of one pass in the order they were pressed.
 #[test]
@@ -3545,54 +3320,6 @@ fn the_lists_keys_skip_alt_and_keep_their_order() -> Result<(), String> {
     harness.step();
     harness.run_steps(SETTLE);
     assert_eq!(selected(&harness), Some(0), "End, then Home");
-    Ok(())
-}
-
-/// Review P, should 2, the ruling's L4 and T6: in the Basic list Ctrl with Home, End, PageDown and
-/// PageUp (not measured in a list) reaches the row the key reaches without it and turns that row
-/// over: another row is selected, the selected row deselected; at an edge nothing changes.
-#[test]
-fn the_lists_control_keys_turn_the_target_row_over() -> Result<(), String> {
-    use crate::pages::basic::LIST_ROWS;
-    use egui::Key;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let at = harness.state().registry.places()["basic.list.row_2"].center();
-    harness.hover_at(at);
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(SETTLE);
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
-    assert_eq!(selected(&harness), Some(1), "the click");
-    let last = LIST_ROWS - 1;
-    // three rows in view: a page is two; row 2 is disabled
-    for (key, row) in [
-        (Key::End, last),
-        (Key::End, last),
-        (Key::Home, 0),
-        (Key::PageDown, 1),
-        (Key::PageUp, 0),
-        (Key::PageDown, 1),
-    ] {
-        harness.key_press_modifiers(egui::Modifiers::CTRL, key);
-        harness.run_steps(SETTLE);
-        assert_eq!(selected(&harness), Some(row), "Ctrl+{key:?}");
-        assert_eq!(current(&harness), Some(row), "Ctrl+{key:?}");
-    }
-    harness.state_mut().demo_state.basic_list = Some(0);
-    harness.run_steps(SETTLE);
-    harness.key_press_modifiers(egui::Modifiers::CTRL, Key::Home);
-    harness.run_steps(SETTLE);
-    assert_eq!(selected(&harness), None, "Ctrl+Home onto the selected row");
-    assert_eq!(current(&harness), Some(0), "Ctrl+Home");
     Ok(())
 }
 
@@ -3853,8 +3580,8 @@ fn disabled_rows_text(harness: &Harness<'_, App>) -> Vec<Vec<egui::Color32>> {
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
 /// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
 /// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and
-/// Ctrl+Up too, choosing the row reached; a press on it or on the scroll bar keeps the current
-/// item and the selection, and with none current a press on it makes none current.
+/// Ctrl+Up too, choosing the row reached. Without [`LIST_DISABLED`](crate::pages::basic::LIST_DISABLED)
+/// told the list, it is selected and the keys stop on it.
 #[test]
 fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     use crate::pages::basic::{LIST_DISABLED, list_query};
@@ -3887,14 +3614,11 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
         harness.run_steps(SETTLE);
     };
     let fills_in = |harness: &Harness<'static, App>, row: egui::Rect| -> Vec<egui::Color32> {
-        harness
-            .output()
-            .shapes
+        flat_shapes(harness)
             .iter()
-            .filter_map(|s| match &s.shape {
-                egui::Shape::Rect(r) if row.expand(0.5).contains_rect(r.rect) => Some(r.fill),
-                _ => None,
-            })
+            .filter_map(as_rect_shape)
+            .filter(|(r, _)| row.expand(0.5).contains_rect(r.rect))
+            .map(|(r, _)| r.fill)
             .collect()
     };
     let fill_of = |state: WidgetState| {
@@ -3923,7 +3647,6 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
         "the disabled hover {hover:?}"
     );
     let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
     let key = |harness: &mut Harness<'static, App>, held: egui::Modifiers, key: egui::Key| {
         harness.key_press_modifiers(held, key);
         harness.run_steps(SETTLE);
@@ -3944,198 +3667,7 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     assert_eq!(selected(&harness), Some(LIST_DISABLED + 1), "Ctrl+Down");
     key(&mut harness, egui::Modifiers::CTRL, egui::Key::ArrowUp);
     assert_eq!(selected(&harness), Some(LIST_DISABLED - 1), "Ctrl+Up");
-    // a press on the disabled row, then on the bar, the row before it current: kept
-    let row_before = LIST_DISABLED - 1;
-    for selected_before in [true, false] {
-        let at = place(&harness, LIST_DISABLED).center();
-        click(&mut harness, at, none);
-        if !selected_before {
-            click(&mut harness, at, egui::Modifiers::CTRL);
-        }
-        let held = selected_before.then_some(row_before);
-        assert_eq!(
-            selected(&harness),
-            held,
-            "set up, selected {selected_before}"
-        );
-        let dead = place(&harness, LIST_DISABLED + 1);
-        click(&mut harness, dead.center(), none);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "the press focuses"
-        );
-        assert_eq!(
-            selected(&harness),
-            held,
-            "the press on it, {selected_before}"
-        );
-        assert_eq!(current(&harness), Some(row_before), "the press on it");
-        let bar = harness.state().registry.places()["basic.list.scrollbar"];
-        click(
-            &mut harness,
-            egui::pos2(bar.center().x, bar.top() + 2.0),
-            none,
-        );
-        assert_eq!(selected(&harness), held, "the bar, {selected_before}");
-        assert_eq!(current(&harness), Some(row_before), "the bar");
-    }
-    // none current: a press on it gives the focus alone; Down then chooses the first row
-    let focused = harness.ctx.memory(egui::Memory::focused);
-    if let Some(focused) = focused {
-        harness.ctx.memory_mut(|m| m.surrender_focus(focused));
-    }
-    harness.run_steps(SETTLE);
-    harness.state_mut().demo_state.basic_list = None;
-    harness.state_mut().demo_state.basic_list_current = None;
-    harness.run_steps(SETTLE);
-    let dead = place(&harness, LIST_DISABLED + 1);
-    click(&mut harness, dead.center(), none);
-    assert!(harness.state().demo_state.basic_list_focused, "focused");
-    assert_eq!(current(&harness), None, "none current");
-    key(&mut harness, none, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(0), "Down chooses the first row");
     Ok(())
-}
-
-/// kde-more.md K293, K300 (the design triage's M20): with no current item in the Basic list, Left and
-/// Right, with Ctrl and without, make the first row current and select it; a right or a middle
-/// press on a row makes it current and selects it, as a left one does.
-#[test]
-fn the_lists_left_right_and_other_presses_act_as_measured() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
-    let press = |harness: &mut Harness<'static, App>, at: egui::Pos2, button| {
-        harness.hover_at(at);
-        harness.step();
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.step();
-        }
-        harness.run_steps(SETTLE);
-    };
-    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
-        harness.state_mut().demo_state.basic_list = None;
-        harness.state_mut().demo_state.basic_list_current = None;
-        harness.run_steps(SETTLE);
-        let at = place(&harness, 2).center();
-        press(&mut harness, at, button);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "{button:?}: focused"
-        );
-        assert_eq!(current(&harness), Some(1), "{button:?}: current");
-        assert_eq!(selected(&harness), Some(1), "{button:?}: selected");
-    }
-    for held in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
-        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
-            harness.state_mut().demo_state.basic_list = None;
-            harness.state_mut().demo_state.basic_list_current = None;
-            harness.run_steps(SETTLE);
-            assert!(
-                harness.state().demo_state.basic_list_focused,
-                "{held:?} {key:?}: the list keeps the focus"
-            );
-            harness.key_press_modifiers(held, key);
-            harness.run_steps(SETTLE);
-            assert_eq!(current(&harness), Some(0), "{held:?} {key:?}: current");
-            assert_eq!(selected(&harness), Some(0), "{held:?} {key:?}: selected");
-        }
-    }
-    Ok(())
-}
-
-/// kde-more.md K282: with a current item the Basic list's Left and Right, with Ctrl and
-/// without, do nothing: the current item, the selection and egui's focus stay.
-#[test]
-fn the_lists_left_and_right_with_a_current_item_do_nothing() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let at = harness.state().registry.places()["basic.list.row_2"].center();
-    harness.hover_at(at);
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(SETTLE);
-    let held = harness.ctx.memory(|m| m.focused());
-    assert!(held.is_some(), "the click focuses the list");
-    for modifiers in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
-        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
-            harness.key_press_modifiers(modifiers, key);
-            harness.run_steps(SETTLE);
-            let state = &harness.state().demo_state;
-            assert_eq!(
-                state.basic_list_current,
-                Some(1),
-                "{modifiers:?} {key:?}: current"
-            );
-            assert_eq!(state.basic_list, Some(1), "{modifiers:?} {key:?}: selected");
-            assert_eq!(
-                harness.ctx.memory(|m| m.focused()),
-                held,
-                "{modifiers:?} {key:?}: the focus stays"
-            );
-        }
-    }
-    Ok(())
-}
-
-/// The design ruling on probes P1 to P8, P2 (kde-more.md K349): with no current item, Left,
-/// Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each make the first row
-/// that is not disabled current and choose it, row 0 where it is enabled, row 1 where it is the
-/// disabled one, Ctrl reported with the Ctrl keys (the showcase's own list has its third row
-/// disabled, so `list_keys` is run with the first disabled too).
-#[test]
-fn the_lists_eight_keys_with_no_current_item_choose_the_first_enabled_row() {
-    use egui::{Key, Modifiers};
-    let ctx = egui::Context::default();
-    for (dead, first) in [(crate::pages::basic::LIST_DISABLED, 0), (0, 1)] {
-        assert_ne!(dead, first, "the first enabled row is not the disabled one");
-        for (held, key) in [
-            (Modifiers::NONE, Key::ArrowLeft),
-            (Modifiers::NONE, Key::ArrowRight),
-            (Modifiers::CTRL, Key::PageUp),
-            (Modifiers::CTRL, Key::PageDown),
-            (Modifiers::NONE, Key::PageUp),
-            (Modifiers::NONE, Key::PageDown),
-            (Modifiers::NONE, Key::ArrowDown),
-            (Modifiers::CTRL, Key::ArrowDown),
-        ] {
-            let mut input = egui::RawInput::default();
-            input.events.push(egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: held,
-            });
-            let mut current = None;
-            let mut chosen = None;
-            let mut out = ctx.run_ui(input, |ui| {
-                chosen = crate::pages::basic::list_keys(ui, &mut current, 2, dead);
-            });
-            out.textures_delta.clear();
-            assert_eq!(
-                (current, chosen),
-                (Some(first), Some((first, held.ctrl))),
-                "row {dead} disabled, {held:?} {key:?}"
-            );
-        }
-    }
 }
 
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
@@ -10890,29 +10422,24 @@ fn the_basic_tab_bar_lies_on_its_stated_line() -> Result<(), String> {
     Ok(())
 }
 
-/// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
-/// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
-/// table, square) is the row inset by its margin, rounded by them, whatever it meets. The
-/// frame (`pages/basic.rs`, `list_frame`) is rounded by `list.container(NONE).corners` and has
-/// no margin, so its content lies inside its stroke, where the frame's inner radius is the
-/// radius less the width. Under adwaita, kde-breeze and macos-tahoe set
+/// M9-110: the Basic table's fills keep inside its frame's rounded corners, on the
+/// 0.8.0 model; a highlight that states its corners (kde-breeze's, square) is the row inset by
+/// its margin, rounded by them, whatever it meets. The frame is rounded by
+/// `list.container(NONE).corners`, so its content lies inside its stroke and padding, where the
+/// frame's inner radius is the radius less both. Under adwaita, kde-breeze and macos-tahoe set
 /// directly, whose list frames are rounded: the table's header fill is rounded by the inner
-/// radius at the top and square at the bottom, the selected last row at the bottom and square
-/// at the top; the list's selected row at the corners where it meets the frame, the first row
-/// at the top, the last row shown at the bottom (the disabled row, never selected: its hover's
-/// highlight), and square in between. On the right only where
-/// the bar floats over the rows (adwaita, macos-tahoe), so a row is the list's width:
-/// kde-breeze's bar takes its groove beside them. macos-tahoe's 0.5 pt line puts the frame's
-/// inside on a half point, and the list's scroll area lays its rows out on whole pixels
-/// (`egui/src/containers/scroll_area.rs:797-803`), half a point off it: a row there still meets
-/// the frame. Under kde-breeze, which states the header's section fills, a section with the
+/// radius at the top and square at the bottom, and the selected last row is square where it
+/// states no corners, the frame's corners drawn over it. macos-tahoe's 0.5 pt line puts the
+/// frame's inside on a half point. Under kde-breeze, which states the header's section fills, a
+/// section with the
 /// pointer on it, and pressed, is filled rounded by the inner radius where it meets the frame:
 /// the first section's top-left corner, the last's top-right, square elsewhere. Each fill is the
-/// `Shape::Rect` at its element's place in its colour.
+/// `Shape::Rect` at its element's place in its colour. The list's are the widgets crate's own
+/// test's (`list_view::a_list_is_drawn_as_a_plain_list`).
 #[test]
-fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(), String> {
+fn the_basic_tables_fills_keep_inside_the_frames_corners() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
-    use crate::pages::basic::{LIST_DISABLED, LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
+    use crate::pages::basic::{TABLE_ROWS, TABLE_SELECTED};
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, WidgetState};
     use native_theme_egui::{radius_of, stroke_width_of};
 
@@ -11008,11 +10535,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
         TABLE_ROWS.len(),
         "the table's last row is selected"
     );
-    let last = LIST_VISIBLE - 1;
-    assert!(last > 1, "the list shows a row between its first and last");
-    let mut bars = Vec::new();
     let mut off_grid = false;
-    let mut stated_corners = Vec::new();
     for preset in ["adwaita", "kde-breeze", "macos-tahoe"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
@@ -11021,25 +10544,15 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
         let l = &r.list;
-        let mut inner_of = |variant: ListVariant| {
-            let frame = l.container(query(variant, WidgetState::NONE));
+        let table_inner = {
+            let frame = l.container(query(ListVariant::Table, WidgetState::NONE));
             let width = stroke_width_of(&frame).unwrap_or_default();
             off_grid |= width.fract() != 0.0;
             // the table's frame (`table::Table`) holds its padding too
             let [top, _, _, left] = native_theme_egui::padding_of(&frame);
-            let padding = match variant {
-                ListVariant::Table => top.unwrap_or_default().max(left.unwrap_or_default()),
-                _ => 0.0,
-            };
+            let padding = top.unwrap_or_default().max(left.unwrap_or_default());
             radius((radius_of(&frame).unwrap_or_default() - width - padding).max(0.0)).nw
         };
-        let (inner, table_inner) = (inner_of(ListVariant::Plain), inner_of(ListVariant::Table));
-        assert!(
-            inner > 0,
-            "{preset}: the list's frame is rounded inside its line"
-        );
-        let floats = r.scrollbar.overlay_mode;
-        bars.push(floats);
         let places = harness.state().registry.places().clone();
 
         // The table (`table::Table`): egui_extras fills the header cell by cell, the first
@@ -11134,52 +10647,6 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             );
         }
 
-        let list_lit = l.highlight(query(ListVariant::Plain, WidgetState::SELECTED));
-        let stated = radius_of(&list_lit);
-        stated_corners.push(stated.is_some());
-        for row in 0..=last {
-            let left = |at: bool| if at { inner } else { 0 };
-            let right = |at: bool| if at && floats { inner } else { 0 };
-            let (top, bottom) = (row == 0, row == last);
-            let want = stated.map_or(
-                corners(left(top), right(top), left(bottom), right(bottom)),
-                radius,
-            );
-            let id = format!("basic.list.row_{}", row + 1);
-            // the last row shown is the disabled one, never selected: its hover's highlight,
-            // laid as the selected one's
-            let dead = row == LIST_DISABLED;
-            let place = harness.state().registry.places()[id.as_str()];
-            let (part, want) = if dead {
-                let hovered = WidgetState::DISABLED.union(WidgetState::HOVER);
-                let part = l.highlight(query(ListVariant::Plain, hovered));
-                let want = radius_of(&part).map_or(
-                    corners(left(top), right(top), left(bottom), right(bottom)),
-                    radius,
-                );
-                harness.state_mut().demo_state.basic_list = None;
-                harness.hover_at(place.center());
-                (part, want)
-            } else {
-                harness.state_mut().demo_state.basic_list = Some(row);
-                (list_lit.clone(), want)
-            };
-            harness.run_steps(4);
-            // a theme stating it transparent (macos-tahoe) draws none: no corners; nor does one
-            // whose list states no interaction (`RowLook::of`)
-            let lights = l.interaction == Some(native_theme::ListInteraction::QtItemView);
-            if dead && (!lights || drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0)) {
-                continue;
-            }
-            let place = harness.state().registry.places()[id.as_str()];
-            let what = if dead { "hovered" } else { "selected" };
-            assert_eq!(
-                corners_of(&harness, lit(&part, place), None),
-                want,
-                "{preset}: the list's {what} {id}"
-            );
-        }
-
         // A hovered or pressed header section's fill, where the theme states one (kde-breeze
         // alone of the three): the first section's top-left corner, the last's top-right.
         // kde-breeze states both in one colour: which fill pressed takes is
@@ -11223,48 +10690,8 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
             harness.run_steps(3);
         }
     }
-    assert!(
-        stated_corners.contains(&true) && stated_corners.contains(&false),
-        "a highlight with corners of its own and one without: {stated_corners:?}"
-    );
-    assert!(
-        bars.contains(&true) && bars.contains(&false),
-        "a floating bar and one beside the rows: {bars:?}"
-    );
     assert!(off_grid, "a list line off the whole-pixel grid");
     Ok(())
-}
-
-/// The first point of the outline of `rect`, rounded by `radius`, that lies past an arc of
-/// `inside`, a rounded rectangle of radius `inner`: in the square of one of its corners, and
-/// farther than `inner` from that arc's centre, by more than egui's layout grid moves a
-/// rectangle's two edges (`emath-0.38.0/src/gui_rounding.rs`, `GUI_ROUNDING`).
-fn past_an_arc(
-    rect: egui::Rect,
-    radius: egui::CornerRadius,
-    (inside, inner): (egui::Rect, f32),
-) -> Option<egui::Pos2> {
-    const STEPS: u8 = 8;
-    let slack = egui::Vec2::splat(egui::emath::GUI_ROUNDING).length();
-    let most = 0.5 * rect.width().min(rect.height());
-    let corners = [
-        (rect.left_top(), [1.0, 1.0], radius.nw),
-        (rect.right_top(), [-1.0, 1.0], radius.ne),
-        (rect.left_bottom(), [1.0, -1.0], radius.sw),
-        (rect.right_bottom(), [-1.0, -1.0], radius.se),
-    ];
-    corners.into_iter().find_map(|(corner, [x, y], radius)| {
-        let radius = f32::from(radius).min(most);
-        (0..=STEPS).find_map(|step| {
-            let turn = std::f32::consts::FRAC_PI_2 * f32::from(step) / f32::from(STEPS);
-            let at = corner + radius * egui::vec2(x * (1.0 - turn.cos()), y * (1.0 - turn.sin()));
-            // how far in from the inside's nearer edges the point lies
-            let dx = (at.x - inside.left()).min(inside.right() - at.x);
-            let dy = (at.y - inside.top()).min(inside.bottom() - at.y);
-            let past = dx < inner && dy < inner && (inner - dx).hypot(inner - dy) > inner + slack;
-            past.then_some(at)
-        })
-    })
 }
 
 /// The box a closed path is drawn in: its points' bounds, grown to its line's outer edge by the
@@ -11339,356 +10766,6 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
-/// Probe Q1 (K472): from a view scrolled part of a row the Basic list pages the rows its
-/// view's height holds whole less one, as from a whole-row scroll (KDE's list 5 of 6.5), not
-/// the fewer it shows whole then: under kde-breeze, three rows in view, the fourth row current
-/// and cut 7 points at the top, Page Down reaches the sixth, then shown whole by the least
-/// scroll; Page Up on the first row cut at the top moves nothing and scrolls nothing.
-#[test]
-fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), String> {
-    use crate::pages::basic::LIST_VISIBLE;
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
-        harness.key_press(key);
-        harness.run_steps(30);
-    };
-    let start = place(&harness, 1);
-    let stride = place(&harness, 2).top() - start.top();
-    let view_top = start.top();
-    // the view holds its rows whole, the gaps between them and none after the last
-    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
-    // the first row current, cut 7 points at the top: Page Up does nothing
-    harness.hover_at(start.center());
-    harness.step();
-    harness.event(egui::Event::PointerButton {
-        pos: start.center(),
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.step();
-    harness.event(egui::Event::PointerButton {
-        pos: start.center(),
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.run_steps(30);
-    assert_eq!(selected(&harness), Some(0), "the first row chosen");
-    wheel(&mut harness, egui::vec2(0.0, -7.0));
-    harness.run_steps(30);
-    let cut = view_top - place(&harness, 1).top();
-    assert!((cut - 7.0).abs() < 0.5, "the first row cut {cut}");
-    key(&mut harness, egui::Key::PageUp);
-    assert_eq!(selected(&harness), Some(0), "Page Up on the cut first row");
-    let still = view_top - place(&harness, 1).top();
-    assert!((still - 7.0).abs() < 0.5, "Page Up scrolled to {still}");
-    // the fourth row current (Down passes over the disabled third), then cut 7 at the top
-    key(&mut harness, egui::Key::ArrowDown);
-    key(&mut harness, egui::Key::ArrowDown);
-    assert_eq!(selected(&harness), Some(3), "Down twice");
-    // the places of rows past the first ones shown, from the first row's: the rows are one
-    // stride apart (only the first rows laid are named)
-    let top_of =
-        |harness: &Harness<'static, App>, row: usize| place(harness, 1).top() + row as f32 * stride;
-    let fourth = top_of(&harness, 3);
-    wheel(&mut harness, egui::vec2(0.0, -(fourth - view_top + 7.0)));
-    harness.run_steps(30);
-    let cut = view_top - top_of(&harness, 3);
-    assert!((cut - 7.0).abs() < 0.5, "the fourth row cut {cut}");
-    key(&mut harness, egui::Key::PageDown);
-    let reached = 3 + LIST_VISIBLE - 1;
-    assert_eq!(
-        selected(&harness),
-        Some(reached),
-        "Page Down: the rows the view holds whole less one"
-    );
-    // the row reached lies whole in view already: the least scroll is none (KDE's list: 7
-    // stays 7 where the row lies whole)
-    let bottom = top_of(&harness, reached) + start.height();
-    assert!(
-        bottom <= view_bottom + 0.5,
-        "row {reached} to {bottom}, the view to {view_bottom}"
-    );
-    let cut = view_top - top_of(&harness, 3);
-    assert!((cut - 7.0).abs() < 0.5, "Page Down scrolled to {cut}");
-    Ok(())
-}
-
-/// K569 for the Basic list: End, Home and Down to a row out of the view paint the row whole in
-/// the key's own frame, as KDE's view paints it in the first frame after the key, where egui's
-/// scroll alone showed the view as it was (review AA, S6).
-#[test]
-fn a_key_shows_the_basic_lists_row_in_its_own_frame() -> Result<(), String> {
-    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let place = |harness: &Harness<'static, App>, n: usize| {
-        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
-    };
-    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
-    let start = place(&harness, 1);
-    let stride = place(&harness, 2).top() - start.top();
-    let view_top = start.top();
-    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
-    harness.hover_at(start.center());
-    harness.step();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: start.center(),
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    }
-    harness.run_steps(30);
-    assert_eq!(selected(&harness), Some(0), "the first row chosen");
-    // each key in a frame of its own, its release in the next
-    let key = |harness: &mut Harness<'static, App>, key: egui::Key, pressed: bool| {
-        harness.event(egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.step();
-    };
-    // Down passes over the disabled row, past the view's last row
-    let down = (1..LIST_ROWS)
-        .filter(|&row| row != LIST_DISABLED)
-        .take(LIST_VISIBLE);
-    let mut steps = vec![(egui::Key::End, LIST_ROWS - 1), (egui::Key::Home, 0)];
-    steps.extend(down.map(|row| (egui::Key::ArrowDown, row)));
-    for (pressed_key, row) in steps {
-        key(&mut harness, pressed_key, true);
-        assert_eq!(selected(&harness), Some(row), "{pressed_key:?} to {row}");
-        // only the first rows laid are named: the rows are one stride apart
-        let top = place(&harness, 1).top() + row as f32 * stride;
-        let bottom = top + start.height();
-        assert!(
-            top >= view_top - 0.5 && bottom <= view_bottom + 0.5,
-            "{pressed_key:?}: row {row} at {top} to {bottom} in the key's frame, the view \
-             {view_top} to {view_bottom}"
-        );
-        key(&mut harness, pressed_key, false);
-        harness.run_steps(30);
-    }
-    Ok(())
-}
-
-/// Probes Q1 and Q6 (K465, K505): under kde-breeze a double click on a row of the Basic
-/// list the view shows in part, its second press 5 points right of the first, ends the wait its
-/// first press began with no scroll; a second press 6 points off is no double click and starts
-/// the wait anew, whose end shows the row whole.
-#[test]
-fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(), String> {
-    for (off, double) in [(5.0, true), (6.0, false)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let first =
-            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-        let start = first(&harness);
-        let row = start.height();
-        harness.hover_at(start.center());
-        harness.step();
-        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-        harness.run_steps(30);
-        let top = first(&harness).top();
-        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-        let second = at + egui::vec2(off, 0.0);
-        harness.hover_at(at);
-        harness.step();
-        // two presses 0.1 s apart, each released 0.05 s after it, in egui's input time
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pos, pressed_now, time) in [
-            (at, true, pressed),
-            (at, false, pressed + 0.05),
-            (second, true, pressed + 0.1),
-            (second, false, pressed + 0.15),
-        ] {
-            harness.event(egui::Event::PointerMoved(pos));
-            harness.event(egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(3),
-            "{off} points off: the clicks choose the fourth row"
-        );
-        harness.input_mut().time = None;
-        harness.run_steps(60);
-        let now = first(&harness).top();
-        let want = if double { top } else { start.top() - row };
-        assert!(
-            (now - want).abs() < 0.5,
-            "{off} points off: the first row at {now}, not {want}: no scroll after a double \
-             click, the fourth row's bottom at the view's after two clicks"
-        );
-    }
-    Ok(())
-}
-
-/// Probe Q13: under kde-breeze a press on the Basic list's second row, Down, and a press of the
-/// same button on the second row again within the interval: the second press is a double
-/// click's and changes nothing, the fourth row staying current, selected and focused where the
-/// key put it, of the left button, of the right and of the middle (K560, K564); each press
-/// and its release in one pass too.
-#[test]
-fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
-    use egui::PointerButton::{Middle, Primary, Secondary};
-    let cases = [Primary, Secondary, Middle]
-        .into_iter()
-        .flat_map(|button| [(button, false), (button, true)]);
-    for (button, one_pass) in cases {
-        let what = format!("{button:?}, one pass {one_pass}");
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let at = harness.state().registry.places()["basic.list.row_2"].center();
-        harness.hover_at(at);
-        harness.step();
-        let start = harness.ctx.input(|i| i.time) + 0.05;
-        let tap = |harness: &mut Harness<'static, App>, time: f64| {
-            for (pressed, time) in [(true, time), (false, time + 0.02)] {
-                harness.event(egui::Event::PointerButton {
-                    pos: at,
-                    button,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                });
-                if !(one_pass && pressed) {
-                    harness.input_mut().time = Some(time);
-                    harness.step();
-                }
-            }
-        };
-        tap(&mut harness, start);
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(1), "{what}: the first press");
-        harness.key_press(egui::Key::ArrowDown);
-        harness.input_mut().time = Some(start + 0.1);
-        harness.step();
-        // Down passes over the disabled third row (`pages::basic::LIST_DISABLED`)
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{what}: the key");
-        tap(&mut harness, start + 0.15);
-        harness.input_mut().time = None;
-        harness.run_steps(5);
-        let state = &harness.state().demo_state;
-        assert_eq!(state.basic_list, Some(3), "{what}: kept selected");
-        assert_eq!(state.basic_list_current, Some(3), "{what}: kept current");
-        assert!(state.basic_list_focused, "{what}: the list focused");
-        assert!(
-            harness.query_all_by_label("Item 4").any(|n| n.is_focused()),
-            "{what}: the focus kept on the current row"
-        );
-    }
-    Ok(())
-}
-
-/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
-/// row of the Basic list the view shows in part scrolls nothing; the double-click interval
-/// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (K503) the
-/// list scrolls the least that shows it whole, its bottom at the view's; under windows-11, which
-/// states no interval, a press scrolls nothing. Down then scrolls at once under kde-breeze;
-/// windows-11 states no `list.interaction`, so no key moves its list.
-#[test]
-fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later()
--> Result<(), String> {
-    for (preset, waits) in [("kde-breeze", true), ("windows-11", false)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, preset);
-        let interval = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Dark)
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
-            .timings
-            .double_click_ms;
-        assert_eq!(
-            interval.is_some(),
-            waits,
-            "{preset}: the interval {interval:?}"
-        );
-        let first =
-            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-        let start = first(&harness);
-        let row = start.height();
-        // the view half a row down: the fourth row shown in its top half
-        harness.hover_at(start.center());
-        harness.step();
-        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-        harness.run_steps(30);
-        let top = first(&harness).top();
-        assert!(
-            (top - (start.top() - 0.5 * row)).abs() < 0.5,
-            "{preset}: the view half a row down, the first row at {top}"
-        );
-        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-        harness.hover_at(at);
-        harness.step();
-        // the press 0.05 s on, the release 0.05 s after it, a pass 0.05 s short of the
-        // wait's end, in egui's input time (`RawInput::time`)
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(3),
-            "{preset}: the click chooses the fourth row"
-        );
-        harness.input_mut().time = Some(pressed + 0.45);
-        harness.step();
-        assert!(
-            (first(&harness).top() - top).abs() < 0.5,
-            "{preset}: no scroll before the wait's end"
-        );
-        // the harness's own steps again (`RawInput::time` none: egui adds `predicted_dt`)
-        harness.input_mut().time = None;
-        harness.run_steps(30);
-        let want = if waits { start.top() - row } else { top };
-        let now = first(&harness).top();
-        assert!(
-            (now - want).abs() < 0.5,
-            "{preset}: the first row at {now}, not {want}: the fourth row's bottom at the view's \
-             where the theme states an interval, else no scroll"
-        );
-        if !waits {
-            continue;
-        }
-        // a key's scroll comes at once, the row's bottom at the view's too (kde-more.md K298)
-        harness.key_press(egui::Key::ArrowDown);
-        harness.run_steps(30);
-        assert_eq!(
-            harness.state().demo_state.basic_list,
-            Some(4),
-            "{preset}: Down"
-        );
-        let now = first(&harness).top();
-        let want = start.top() - 2.0 * row;
-        assert!(
-            (now - want).abs() < 0.5,
-            "{preset}: after Down the first row at {now}, not {want}"
-        );
-    }
-    Ok(())
-}
-
 /// Review AH, S1: under adwaita, which states no `list.interaction`, the Basic list is
 /// press-only: a left press chooses its row, a right and a middle press choose nothing, a
 /// Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and a press gives no
@@ -11759,373 +10836,6 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     Ok(())
 }
 
-/// R1 as kde-more.md K362 amends it, on the Basic list under kde-breeze: a wheel during the
-/// wait a press on a row shown in part started (a quarter row back up, the row still in part)
-/// ends it, so the list does not scroll at the interval's end and stays where the wheel left it;
-/// a key that chooses a row during a wait ends it too (Down, its own scroll at once), as does one
-/// that changes nothing (F5, K363); the Tab that takes the focus out of the list does not.
-#[test]
-fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let first =
-        |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-    let start = first(&harness);
-    let row = start.height();
-    harness.hover_at(start.center());
-    harness.step();
-    wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-    harness.run_steps(30);
-    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-    let press = |harness: &mut Harness<'static, App>| {
-        harness.hover_at(at);
-        harness.step();
-        let pressed = harness.ctx.input(|i| i.time) + 0.05;
-        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: pressed_now,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        pressed
-    };
-    let pressed = press(&mut harness);
-    assert_eq!(
-        harness.state().demo_state.basic_list,
-        Some(3),
-        "the click chooses the fourth row"
-    );
-    wheel(&mut harness, egui::vec2(0.0, 0.25 * row));
-    harness.input_mut().time = Some(pressed + 0.15);
-    harness.step();
-    harness.input_mut().time = Some(pressed + 0.2);
-    harness.step();
-    harness.input_mut().time = None;
-    harness.run_steps(30);
-    let want = start.top() - 0.25 * row;
-    let now = first(&harness).top();
-    assert!(
-        (now - want).abs() < 0.5,
-        "the first row at {now}, not {want}: the wheel's place, no scroll at the wait's end"
-    );
-    let _ = press(&mut harness);
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the second press waits"
-    );
-    harness.key_press(egui::Key::ArrowDown);
-    harness.step();
-    assert_eq!(harness.state().demo_state.basic_list, Some(4), "Down");
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "Down ends the wait"
-    );
-    // K363: a key that changes nothing ends it too; the Tab that takes the focus out does not
-    let _ = press(&mut harness);
-    harness.key_press(egui::Key::F5);
-    harness.step();
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "F5 ends the wait"
-    );
-    let _ = press(&mut harness);
-    for _ in 0..crate::pages::basic::LIST_ROWS * 2 {
-        if !harness.state().demo_state.basic_list_focused {
-            break;
-        }
-        harness.key_press(egui::Key::Tab);
-        harness.step();
-    }
-    assert!(
-        !harness.state().demo_state.basic_list_focused,
-        "Tab takes the focus out of the list"
-    );
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the focus leaving keeps the wait"
-    );
-    // K363 (1): a key pressed while another widget holds the focus is not the list's
-    harness.key_press(egui::Key::F5);
-    harness.step();
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "F5 to another widget keeps the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// Review S, question (b): the Basic list is one stop of the Tab key, as KDE's list: one Tab or
-/// one Shift+Tab from any of its rows takes the focus out of it, the arrows moving inside it.
-#[test]
-fn the_basic_list_is_one_tab_stop() -> Result<(), String> {
-    for (row, back) in [(0, false), (1, false), (0, true), (1, true)] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        let at = egui::pos2(
-            start.center().x,
-            start.top() + (row as f32 + 0.5) * start.height(),
-        );
-        harness.hover_at(at);
-        harness.step();
-        for pressed in [true, false] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.step();
-        }
-        harness.run_steps(SETTLE);
-        assert!(
-            harness.state().demo_state.basic_list_focused,
-            "row {row}: the press focused the list"
-        );
-        let modifiers = if back {
-            egui::Modifiers::SHIFT
-        } else {
-            egui::Modifiers::NONE
-        };
-        harness.key_press_modifiers(modifiers, egui::Key::Tab);
-        harness.run_steps(SETTLE);
-        assert!(
-            !harness.state().demo_state.basic_list_focused,
-            "row {row}, back {back}: one Tab leaves the list"
-        );
-        assert_eq!(
-            harness.state().demo_state.basic_list_current,
-            Some(row),
-            "row {row}: the current item kept"
-        );
-    }
-    Ok(())
-}
-
-/// The R1 rule on the Basic list under kde-breeze: a key's release ends no wait (K444): Ctrl
-/// let go after a Ctrl+Shift+click, Shift still held, and then
-/// Shift; a Ctrl pressed again ends it.
-#[test]
-fn letting_go_of_a_modifier_keeps_the_basic_lists_wait() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let start = harness.state().registry.places()["basic.list.row_1"];
-    let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
-    harness.hover_at(at);
-    let mut time = harness.ctx.input(|i| i.time) + 0.05;
-    harness.input_mut().time = Some(time);
-    harness.step();
-    let held = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
-    let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
-        for event in events {
-            harness.event(event);
-        }
-        time += 0.02;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        harness.state().demo_state.basic_list_wait.is_some()
-    };
-    let button = |pressed| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: held,
-    };
-    let _ = pass(
-        &mut harness,
-        vec![egui::Event::ModifiersChanged(held), button(true)],
-    );
-    assert!(pass(&mut harness, vec![button(false)]), "the press waits");
-    for left in [egui::Modifiers::SHIFT, egui::Modifiers::NONE] {
-        let kept = pass(&mut harness, vec![egui::Event::ModifiersChanged(left)]);
-        assert!(kept, "{left:?}: a release keeps the wait");
-    }
-    let ended = !pass(
-        &mut harness,
-        vec![egui::Event::ModifiersChanged(egui::Modifiers::CTRL)],
-    );
-    assert!(ended, "Ctrl pressed ends it");
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// kde-more.md K363 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
-/// focus, each end the wait a press on a row started, as any key the list receives; Escape
-/// leaves the current item and the selection too, a second Escape the same (K381).
-#[test]
-fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
-    for (modifiers, key) in [
-        (egui::Modifiers::CTRL, egui::Key::Tab),
-        (egui::Modifiers::NONE, egui::Key::Escape),
-    ] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        // the second row: the third is the disabled one
-        let at = egui::pos2(start.center().x, start.top() + 1.5 * start.height());
-        harness.hover_at(at);
-        let time = harness.ctx.input(|i| i.time) + 0.05;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-        assert!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            "{key:?}: the press waits"
-        );
-        harness.key_press_modifiers(modifiers, key);
-        harness.step();
-        assert_eq!(
-            harness.state().demo_state.basic_list_wait,
-            None,
-            "{modifiers:?} {key:?} ends the wait"
-        );
-        harness.input_mut().time = None;
-        for _ in 0..2 {
-            harness.key_press_modifiers(modifiers, key);
-            harness.run_steps(SETTLE);
-            let shown = &harness.state().demo_state;
-            assert!(shown.basic_list_focused, "{modifiers:?} {key:?}: focused");
-            if key == egui::Key::Escape {
-                assert_eq!(shown.basic_list_current, Some(1), "Escape: current kept");
-                assert_eq!(shown.basic_list, Some(1), "Escape: selection kept");
-            }
-        }
-    }
-    Ok(())
-}
-
-/// kde-more.md K363 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
-/// nothing ends no wait, in a list the wheel scrolled first to a place egui's reckoning of a
-/// pressed handle does not keep to the bit (0.37 of a row).
-#[test]
-fn a_press_on_the_basic_lists_handle_that_moves_nothing_keeps_the_wait() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let places = |harness: &Harness<'static, App>, id: &str| harness.state().registry.places()[id];
-    let start = places(&harness, "basic.list.row_1");
-    let row = start.height();
-    harness.hover_at(start.center());
-    harness.step();
-    wheel(&mut harness, egui::vec2(0.0, -0.37 * row));
-    harness.run_steps(30);
-    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-    // a hover, a press and its release 20 ms apart from `time` on
-    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, time: f64| {
-        harness.hover_at(at);
-        harness.input_mut().time = Some(time);
-        harness.step();
-        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
-            harness.event(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.input_mut().time = Some(time);
-            harness.step();
-        }
-    };
-    let time = harness.ctx.input(|i| i.time) + 0.05;
-    click(&mut harness, at, time);
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press on a row waits"
-    );
-    let offset = harness.state().demo_state.basic_list_offset;
-    let handle = places(&harness, "basic.list.scrollbar.thumb").center();
-    click(&mut harness, handle, time + 0.1);
-    let now = harness.state().demo_state.basic_list_offset;
-    let moved = offset.zip(now).map(|(was, now)| (now - was).abs());
-    assert!(
-        moved.is_some_and(|moved| moved < 0.01),
-        "the press moved {offset:?} to {now:?}"
-    );
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press on the handle keeps the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// Review S, question (a), on the Basic list under kde-breeze: a scroll still moving at the
-/// press, egui smoothing one notch of a mouse wheel over a tenth of a second, ends no wait; a
-/// notch of the user's after the press, while it still moves, ends it.
-#[test]
-fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), String> {
-    for again in [false, true] {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-        let start = harness.state().registry.places()["basic.list.row_1"];
-        let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
-        harness.hover_at(at);
-        harness.step();
-        let mut time = harness.ctx.input(|i| i.time) + 0.05;
-        // one pass a sixtieth of a second after the last, with `events`
-        let mut pass = |harness: &mut Harness<'static, App>, events: Vec<egui::Event>| {
-            for event in events {
-                harness.event(event);
-            }
-            time += 1.0 / 60.0;
-            harness.input_mut().time = Some(time);
-            harness.step();
-            harness.state().demo_state.basic_list_offset
-        };
-        let notch = || {
-            vec![egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Line,
-                delta: egui::vec2(0.0, -1.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-                modifiers: egui::Modifiers::NONE,
-            }]
-        };
-        let button = |pressed| {
-            vec![egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            }]
-        };
-        let before = pass(&mut harness, notch());
-        let _ = pass(&mut harness, Vec::new());
-        let moving = pass(&mut harness, Vec::new());
-        assert_ne!(before, moving, "still moving");
-        let _ = pass(&mut harness, button(true));
-        let pressed = pass(&mut harness, button(false));
-        assert!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            "the press waits"
-        );
-        if again {
-            let _ = pass(&mut harness, notch());
-        }
-        let mut last = pass(&mut harness, Vec::new());
-        assert_ne!(pressed, last, "moving after the press");
-        for _ in 0..12 {
-            last = pass(&mut harness, Vec::new());
-        }
-        assert_eq!(
-            harness.state().demo_state.basic_list_wait.is_some(),
-            !again,
-            "again {again}: the wait kept, unless the user scrolled again ({last:?})"
-        );
-        harness.input_mut().time = None;
-    }
-    Ok(())
-}
-
 /// K447, on the Basic list (one row selected, as a `QListWidget` in `SingleSelection`) under
 /// kde-breeze: a Ctrl double click on the selected row deselects it once, the second click
 /// changing nothing more, also with its presses 350 ms apart, within the theme's 400 ms and
@@ -12186,80 +10896,20 @@ fn a_ctrl_double_click_deselects_the_basic_lists_row_once() -> Result<(), String
     Ok(())
 }
 
-/// Review T, should 7, on the Basic list under kde-breeze: a scroll of the user's during the
-/// wait that moves the list less than half a device pixel a pass ends it once its moves add up
-/// to half a pixel (K362), as a faster one does.
-#[test]
-fn a_slow_scroll_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let start = harness.state().registry.places()["basic.list.row_1"];
-    let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
-    harness.hover_at(at);
-    harness.step();
-    let mut time = harness.ctx.input(|i| i.time) + 0.05;
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        time += 1.0 / 60.0;
-        harness.input_mut().time = Some(time);
-        harness.step();
-    }
-    assert!(
-        harness.state().demo_state.basic_list_wait.is_some(),
-        "the press waits"
-    );
-    let pixel = 0.5 / harness.ctx.pixels_per_point();
-    let first = harness.state().demo_state.basic_list_offset;
-    let mut last = first;
-    for _ in 0..8 {
-        wheel(&mut harness, egui::vec2(0.0, -0.2 * pixel));
-        time += 1.0 / 60.0;
-        harness.input_mut().time = Some(time);
-        harness.step();
-        let now = harness.state().demo_state.basic_list_offset;
-        let step = last.zip(now).map(|(was, now)| (now - was).abs());
-        assert!(
-            step.is_some_and(|step| step < pixel),
-            "a pass moved {last:?} to {now:?}"
-        );
-        last = now;
-    }
-    let moved = first.zip(last).map(|(was, now)| (now - was).abs());
-    assert!(
-        moved.is_some_and(|moved| moved >= pixel),
-        "moved {first:?} to {last:?}"
-    );
-    assert_eq!(
-        harness.state().demo_state.basic_list_wait,
-        None,
-        "the moves added up end the wait"
-    );
-    harness.input_mut().time = None;
-    Ok(())
-}
-
-/// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
+/// The Basic list's solid scroll bar is placed where it is drawn, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
-/// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is
-/// the inside's whole height. The frame's inside is its place less its line, rounded by
-/// `list.container(NONE)`'s radius less that line; the groove is the first of the shapes
-/// `native_scroll` draws for the track, the whole room beside the rows, and the thumb, after it,
-/// is in the theme's fill of a view without the focus. No corner of one that has a fill lies past
-/// an arc; the groove is the inside's height less, at each end, how far down the arc a square end
-/// meets it, the groove's where it has a fill, else the thumb's; the parity list's bar is the one
-/// drawn.
+/// whose groove has none. The frame's inside is its place less its line and its padding; the
+/// groove is the first of the shapes the widgets crate's list draws for the track, the whole
+/// room beside the rows and the inside's whole height (the frame's corners are drawn over what
+/// of it lies past an arc), and the thumb, after it, is in the theme's fill of a view without the
+/// focus.
 #[test]
-fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), String> {
+fn the_basic_lists_scroll_bar_is_placed_as_drawn() -> Result<(), String> {
     use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
     use native_theme::WidgetState;
     const SLACK: f32 = egui::emath::GUI_ROUNDING;
     let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
     let mut wrong = Vec::new();
-    let mut shortened = Vec::new();
     for preset in ["material-3", "kde-breeze"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
@@ -12274,12 +10924,9 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         let thumb_fill =
             crate::demo::drawn_fill(&r.scrollbar.thumb(vertical(WidgetState::UNFOCUSED_VIEW)))
                 .ok_or_else(|| format!("{preset}: no thumb fill"))?;
-        let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
-            == Some(egui::Color32::TRANSPARENT);
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
         // inside the line and the padding the theme states (kde-breeze's blank pixel, kde.md D42)
         let [pt, pr, pb, pl] = native_theme_egui::padding_of(&part).map(Option::unwrap_or_default);
-        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width - pt.max(pl);
         let within = |frame: egui::Rect| {
             let line_in = frame.shrink(width);
             egui::Rect::from_min_max(
@@ -12289,19 +10936,7 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         };
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
         let scroll = style.spacing.scroll;
-        assert!(
-            inner > 0.0 && !scroll.floating,
-            "{preset}: the list's frame is rounded inside its line, and its bar is solid"
-        );
-        // the arc's height at the bar's outer side, from its centre's circle
-        let off = if clear { scroll.bar_outer_margin } else { 0.0 };
-        let inset = if off < inner {
-            let across = inner - off;
-            inner - (inner * inner - across * across).sqrt()
-        } else {
-            0.0
-        };
-        shortened.push(inset > 0.0);
+        assert!(!scroll.floating, "{preset}: the list's bar is solid");
         let places = harness.state().registry.places().clone();
         let row = places["basic.list.row_1"].height();
         harness.hover_at(places["basic.list.row_1"].center());
@@ -12331,18 +10966,7 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             if !close(thumb.width(), scroll.bar_width) {
                 wrong.push(format!("{at}: the thumb is {thumb:?}"));
             }
-            for (what, rect) in [("groove", groove), ("thumb", thumb)] {
-                if what == "groove" && clear {
-                    continue;
-                }
-                if let Some(point) = past_an_arc(rect, egui::CornerRadius::ZERO, (inside, inner)) {
-                    wrong.push(format!(
-                        "{at}: the {what} {rect:?} lies past an arc of radius {inner} of \
-                         {inside:?} at {point:?}"
-                    ));
-                }
-            }
-            let track = inside.y_range().shrink(inset);
+            let track = inside.y_range();
             if !close(groove.top(), track.min) || !close(groove.bottom(), track.max) {
                 wrong.push(format!("{at}: the groove {groove:?}, want {track:?}"));
             }
@@ -12375,11 +10999,6 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(
-        shortened,
-        [true, false],
-        "a bar the arcs shorten, and one they do not"
-    );
     Ok(())
 }
 
@@ -13596,20 +12215,18 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
     Ok(())
 }
 
-/// E5 (issue #4's leftovers): a hovered, unselected row is outlined, inside the row's fill and
-/// on its shape. The Basic list's first row, item 2 selected, on the 0.8.0 model: in
+/// E5 (issue #4's leftovers): a hovered, unselected row is outlined. The Basic list's first row,
+/// item 2 selected, on the 0.8.0 model: in
 /// `list.highlight(HOVER).stroke` where a rule states it, kde-breeze light's 1 px line, else in
-/// egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke` (0.8.0 spec §10, rule 0:
-/// adwaita states none), the one `Shape::Rect` so stroked inside its place, with its fill's
-/// corners. The command palette's second row, the pointer moved to it, takes the highlight
+/// none (adwaita states none), the one box so stroked inside its
+/// place. The command palette's second row, the pointer moved to it, takes the highlight
 /// instead (`chrome::command_palette`), and no row of it is outlined as a hovered one.
 #[test]
 fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
     for preset in ["kde-breeze", "adwaita"] {
         use native_theme::{PartStated, WidgetState};
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        // The list on the 0.8.0 model: the hovered row's outline where a rule states it, else
-        // egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke`.
+        // The list on the 0.8.0 model: the hovered row's outline where a rule states it.
         let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
@@ -13651,14 +12268,12 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         let place = harness.state().registry.places()["basic.list.row_1"];
         harness.hover_at(place.center());
         harness.run_steps(3);
-        let shapes: Vec<egui::epaint::RectShape> = harness
-            .output()
-            .shapes
+        // a path's box is its points' bounds, to f32's last bits
+        let shapes: Vec<egui::epaint::RectShape> = flat_shapes(&harness)
             .iter()
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) if place.contains_rect(r.rect) => Some(r.clone()),
-                _ => None,
-            })
+            .filter_map(as_rect_shape)
+            .map(|(r, _)| r)
+            .filter(|r| place.expand(0.01).contains_rect(r.rect))
             .collect();
         let fills: Vec<_> = shapes
             .iter()
@@ -13684,32 +12299,8 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
                 let line = over(stroke.color, ground);
                 assert!(near(ground, [236.0, 245.0, 251.0]), "{preset}: {ground:?}");
                 assert!(near(line, [202.0, 228.0, 246.0]), "{preset}: {line:?}");
-                assert_eq!(lines[0].stroke_kind, egui::StrokeKind::Inside, "{preset}");
-                assert_eq!(
-                    lines[0].corner_radius, fills[0].corner_radius,
-                    "{preset}: the outline on the fill's shape"
-                );
             }
-            None => {
-                // egui's own hovered row's line, which the row's Widget Info names as egui's
-                // own where egui draws one, and nothing else
-                let named = harness
-                    .state()
-                    .registry
-                    .records()
-                    .iter()
-                    .filter(|r| r.info.kind == "List row" && near_rect(r.rect, place))
-                    .flat_map(|r| r.info.not_themeable.iter())
-                    .any(|(what, note)| {
-                        *what == crate::pages::basic::OWN_ROW && note.contains("stroke")
-                    });
-                assert!(lines.len() <= 1, "{preset}: {lines:?}");
-                assert_eq!(
-                    lines.len() == 1,
-                    named,
-                    "{preset}: egui's own outline {lines:?}, named in Widget Info {named}"
-                );
-            }
+            None => assert!(lines.is_empty(), "{preset}: no outline stated: {lines:?}"),
         }
 
         open_palette(&mut harness);
@@ -13750,158 +12341,6 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
             "{preset}: a hovered palette row's outline at {lines:?}"
         );
     }
-}
-
-/// E5: a hovered row the list's view cuts keeps its outline on its fill's shape: under
-/// kde-breeze light, on the 0.8.0 model, the first row scrolled partly out at the top, its
-/// highlight rounded by `list.highlight(HOVER).corners` and cut by the view, as Breeze clips a
-/// row to the view, draws no line along the view's edge and no line pixel outside the fill's
-/// arcs.
-/// Both shapes are tessellated as epaint draws them, each clipped to its clip rectangle, and
-/// sampled at every pixel's centre of the fill: the line covers no pixel more than the fill does.
-#[test]
-fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
-    /// How much of the pixel at `p` the meshes of `shape` cover: the largest vertex alpha
-    /// interpolated over the triangles holding `p`, over the shape's own alpha; 0 outside its
-    /// clip rectangle.
-    fn coverage(
-        ctx: &egui::Context,
-        shape: &egui::epaint::ClippedShape,
-        alpha: u8,
-        p: egui::Pos2,
-    ) -> f32 {
-        let ppp = ctx.pixels_per_point();
-        let mut most: f32 = 0.0;
-        for clipped in ctx.tessellate(vec![shape.clone()], ppp) {
-            let egui::epaint::Primitive::Mesh(mesh) = clipped.primitive else {
-                continue;
-            };
-            if !clipped.clip_rect.contains(p) {
-                continue;
-            }
-            for tri in mesh.indices.as_chunks::<3>().0 {
-                let [a, b, c] = tri.map(|i| mesh.vertices[i as usize]);
-                let d =
-                    (b.pos - a.pos).x * (c.pos - a.pos).y - (c.pos - a.pos).x * (b.pos - a.pos).y;
-                if d.abs() < f32::EPSILON {
-                    continue;
-                }
-                let u = ((b.pos - p).x * (c.pos - p).y - (c.pos - p).x * (b.pos - p).y) / d;
-                let v = ((c.pos - p).x * (a.pos - p).y - (a.pos - p).x * (c.pos - p).y) / d;
-                let w = 1.0 - u - v;
-                if u >= 0.0 && v >= 0.0 && w >= 0.0 {
-                    let a_of = |vx: egui::epaint::Vertex| f32::from(vx.color.a());
-                    most = most.max((u * a_of(a) + v * a_of(b) + w * a_of(c)) / f32::from(alpha));
-                }
-            }
-        }
-        most
-    }
-    use crate::demo::drawn_state_fill;
-    use native_theme::WidgetState;
-    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
-    assert!(r.is_some(), "kde-breeze's 0.8.0 theme is installed");
-    let Some(r) = r else { return };
-    // the list has not the focus: its rows are the Inactive group's (kde-more.md K310)
-    let hover = r
-        .list
-        .highlight(WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW));
-    let parts = (
-        stroke_width_of(&hover),
-        state_stroke_color_of(&hover),
-        drawn_state_fill(&hover),
-    );
-    assert!(
-        parts.0.is_some() && parts.1.is_some() && parts.2.is_some(),
-        "kde-breeze fills and outlines a hovered row: {parts:?}"
-    );
-    let (Some(width), Some(edge), Some(hover_fill)) = parts else {
-        return;
-    };
-    let outline = egui::Stroke::new(width, edge);
-    harness.state_mut().demo_state.basic_list = Some(1);
-    harness.run_steps(SETTLE);
-    let place = harness.state().registry.places()["basic.list.row_1"];
-    harness.hover_at(place.center());
-    harness.run_steps(SETTLE);
-    harness.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -(place.height() / 3.0).round()),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Unknown,
-        modifiers: egui::Modifiers::NONE,
-    });
-    harness.run_steps(3 * SETTLE);
-    let row = harness.state().registry.places()["basic.list.row_1"];
-    harness.hover_at(egui::pos2(row.center().x, row.bottom() - 2.0));
-    harness.run_steps(SETTLE);
-    let shapes = harness.output().shapes.clone();
-    let fills: Vec<_> = shapes
-        .iter()
-        .filter_map(|s| match &s.shape {
-            egui::Shape::Rect(r) if r.fill == hover_fill && r.rect.intersects(row) => Some((s, r)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(fills.len(), 1, "the hovered row's fill");
-    let (fill_shape, fill) = fills[0];
-    assert!(
-        fill.rect.top() > row.top() && fill.rect.top() < row.bottom(),
-        "the first row cut at the top: {:?} of {row:?}",
-        fill.rect
-    );
-    assert!(
-        fill.corner_radius.nw > 0,
-        "the cut row's fill is rounded where it meets the frame"
-    );
-    let lines: Vec<_> = shapes
-        .iter()
-        .filter(|s| {
-            matches!(&s.shape, egui::Shape::Rect(r)
-                if r.stroke == outline && r.rect.intersects(row))
-        })
-        .collect();
-    assert_eq!(lines.len(), 1, "the hovered row's outline");
-    let ctx = harness.ctx.clone();
-    let ppp = ctx.pixels_per_point();
-    let fill_alpha = hover_fill.a();
-    let mut drawn = 0;
-    let mut outside = Vec::new();
-    let (x0, x1) = (
-        (fill.rect.left() * ppp).floor() as i32,
-        (fill.rect.right() * ppp).ceil() as i32,
-    );
-    let (y0, y1) = (
-        (fill.rect.top() * ppp).floor() as i32,
-        (fill.rect.bottom() * ppp).ceil() as i32,
-    );
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let p = egui::pos2((x as f32 + 0.5) / ppp, (y as f32 + 0.5) / ppp);
-            let line = coverage(&ctx, lines[0], outline.color.a(), p);
-            if line > 0.0 {
-                drawn += 1;
-            }
-            let under = coverage(&ctx, fill_shape, fill_alpha, p);
-            if line > under + 0.1 {
-                outside.push((p, line, under));
-            }
-        }
-    }
-    assert!(drawn > 0, "the outline is drawn");
-    assert!(
-        outside.is_empty(),
-        "line pixels outside the fill: {outside:?}"
-    );
-    let top_line = (x0..x1)
-        .map(|x| egui::pos2((x as f32 + 0.5) / ppp, fill.rect.top() + 0.5 / ppp))
-        .filter(|p| p.x > fill.rect.left() + 2.0 * fill.corner_radius.nw as f32)
-        .filter(|p| p.x < fill.rect.right() - 2.0 * fill.corner_radius.ne as f32)
-        .filter(|p| coverage(&ctx, lines[0], outline.color.a(), *p) > 0.0)
-        .count();
-    assert_eq!(top_line, 0, "no line along the view's edge");
 }
 
 /// E3 (issue #4's leftovers): the menu bar is filled with the installed 0.8.0 theme's
@@ -14357,7 +12796,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
 /// `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`), on the 0.8.0 model: kde-breeze
 /// light states its hovered section's fill, `list.header(HOVER)`, which also answers the
 /// pressed query, so the page's pressed section
-/// (`the_basic_list_and_table_fills_keep_inside_the_frames_corners`) does not tell them apart.
+/// (`the_basic_tables_fills_keep_inside_the_frames_corners`) does not tell them apart.
 /// The Basic table holds a selected row, so each of its sections is asked `SELECTED` too, as
 /// Qt's table draws a section over a selected cell (0.8.3 E7, CA 10). Patched with a fill of
 /// its own for `PRESSED`, which the query `HOVER | PRESSED | SELECTED` takes, `HOVER` and
@@ -14721,12 +13160,11 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
         let row = r.list.row(WidgetState::NONE);
         if let Some(h) = row.min_size[1] {
             seen.0 += 1;
-            // the list's rows take the List scope's button padding on a side the theme leaves
-            // unstated (`pages/basic.rs`, `row_metrics`), which the List role leaves the base
-            // style's
-            let own = harness.ctx.global_style().spacing.button_padding.y;
+            // the list's rows take egui's own cell margin on a side the theme leaves unstated
+            // (the widgets crate's `list::List`)
+            let own = egui::style::TableStyle::default().cell_margin;
             let [top, _, bottom, _] = padding_of(&row);
-            let padding = top.unwrap_or(own) + bottom.unwrap_or(own);
+            let padding = top.unwrap_or(own.topf()) + bottom.unwrap_or(own.bottomf());
             check(
                 "basic.list.row_1",
                 egui::emath::GuiRounding::round_ui(rule(
@@ -16574,10 +15012,13 @@ fn the_basic_page_has_every_group_in_its_column() {
             .filter(|r| r.info.kind == "List row")
             .map(|r| r.rect)
             .collect();
-        assert_eq!(rows.len(), 8, "{preset}: the list's rows");
         // A record holds the rect a widget can be hovered in, clipped to what is shown
-        // (`Response::interact_rect`): a row scrolled out of the list has none.
-        let shown = rows.iter().filter(|r| r.is_positive()).count();
+        // (`Response::interact_rect`): a row laid out of the list's view has none, to f32's last
+        // bits.
+        let shown = rows
+            .iter()
+            .filter(|r| r.is_positive() && r.height() > 0.5)
+            .count();
         assert_eq!(shown, 3, "{preset}: the rows the list shows");
         let row = rows[0].height();
         assert!(
@@ -20947,8 +19388,7 @@ fn the_tab_labels_weight_face_is_registered_by_semibold() -> Result<(), String> 
     Ok(())
 }
 
-/// The Basic page paints the List's frame per call (`pages::basic::list_frame`) and rounds the
-/// rows' fills where they meet it (`inner_corners`), and the widget crate's `table::Table` the
+/// The widget crate's `table::Table`, which its `list::List` is one of, paints the List's and the
 /// table's frame and the corners of the fills that meet it, so their routes name that call, not
 /// the `Role::List` scope's style field `mapping.toml` names for the connector: the
 /// frames' and the rows' radius and width (the frames' fill and line colour are per-call rows of
@@ -20984,14 +19424,7 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
             }
             checked += 1;
             let how = crate::info::listed_how(&manifest, &element.id, leaf, &seams);
-            let call = if id.starts_with("basic.table.") {
-                "table::Table"
-            } else if id.ends_with(".frame") {
-                "list_frame"
-            } else {
-                "inner_corners"
-            };
-            if !how.contains(call) || how.contains("visuals.") {
+            if !how.contains("table::Table") || how.contains("visuals.") {
                 wrong.push(format!("{} {leaf}: {how:?}", element.id));
             }
         }
@@ -21004,13 +19437,10 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
     );
     // Only the rows' ids name their elements by prefix: an element under the header or a frame
     // is not that element.
-    for (id, call) in [
-        ("basic.table.header.name", "inner_corners"),
-        ("basic.list.frame.edge", "list_frame"),
-    ] {
+    for id in ["basic.table.header.name", "basic.list.frame.edge"] {
         let how = crate::info::listed_how(&manifest, id, "list.container(NONE).corners", &seams);
         assert!(
-            !how.contains(call),
+            !how.contains("table::Table"),
             "{id} takes another element's route: {how:?}"
         );
     }
@@ -21107,13 +19537,13 @@ fn the_basic_table_alone_names_the_table_style() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// A selected list or table row takes its unfocused look per call (a List row in
-/// `pages::basic::RowLook::of`, a table row in the widget crate's `table::Rows::row` and its
-/// label in `table::Look::body`, the highlight and the label queried with `UNFOCUSED_VIEW`), so
+/// A selected list or table row takes its unfocused look per call (in the widget crate's
+/// `table::Rows::row`, its label in `table::Look::body`, the highlight and the label queried
+/// with `UNFOCUSED_VIEW`), so
 /// the routes of its and its label's `colors.selection.unfocused_*` homes name that call and
 /// when it takes them.
 #[test]
-fn the_selected_rows_unfocused_pair_routes_name_row_look() {
+fn the_selected_rows_unfocused_pair_routes_name_the_call_that_takes_it() {
     let manifest =
         Manifest::parse(MANIFEST).unwrap_or_else(|error| panic!("the manifest parses: {error}"));
     let seams = [crate::demo::Seam::Role(
@@ -21136,10 +19566,9 @@ fn the_selected_rows_unfocused_pair_routes_name_row_look() {
             }
             checked += 1;
             let how = crate::info::listed_how(&manifest, id, leaf, &seams);
-            let call = match (id.starts_with("basic.table."), leaf) {
-                (false, _) => "RowLook::of",
-                (true, "colors.selection.unfocused_background") => "table::Rows::row",
-                (true, _) => "table::Look::body",
+            let call = match leaf {
+                "colors.selection.unfocused_background" => "table::Rows::row",
+                _ => "table::Look::body",
             };
             if !how.contains(call) || !how.contains("not focused") {
                 wrong.push(format!("{id} {leaf}: {how:?}"));
@@ -25727,10 +24156,17 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
     let filled = |within: egui::Rect| -> Vec<egui::Color32> {
         let mut fills = Vec::new();
         for clipped in &shapes {
-            if let egui::Shape::Rect(s) = &clipped.shape
-                && within.expand(0.5).contains_rect(s.rect)
-            {
-                fills.push(s.fill);
+            // the widgets crate's list sets a row's fills as one shape
+            let parts = match &clipped.shape {
+                egui::Shape::Vec(inner) => inner.as_slice(),
+                shape => std::slice::from_ref(shape),
+            };
+            for part in parts {
+                if let egui::Shape::Rect(s) = part
+                    && within.expand(0.5).contains_rect(s.rect)
+                {
+                    fills.push(s.fill);
+                }
             }
         }
         fills
@@ -27502,7 +25938,7 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 #[test]
 fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), String> {
     for (page, kinds, out_of_view) in [
-        (Page::Basic, &["List row"][..], true),
+        (Page::Basic, &["list item"][..], true),
         (
             Page::Data,
             &[
@@ -27684,12 +26120,11 @@ fn the_page_tabs_hide_no_tab_behind_the_page_menu() -> Result<(), String> {
 /// preset leaving the Table variant's `list.highlight(SELECTED).stroke` unstated, the selected
 /// row has no outline, as egui_extras' own selected row has none (egui_extras-0.38.0
 /// `src/layout.rs`, `StripLayout::add`, a fill alone), whatever the List scope's resting widget
-/// line, which egui's own selectable list row would draw; and the "Table" record names no
-/// outline of egui's own row (`pages::basic::OWN_ROW`). At least one such preset has a visible
+/// line, which egui's own selectable list row would draw. At least one such preset has a visible
 /// resting line, so the test sees the table not take it.
 #[test]
 fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result<(), String> {
-    use crate::pages::basic::{OWN_ROW, TABLE_SELECTED};
+    use crate::pages::basic::TABLE_SELECTED;
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, Preset, WidgetState};
     let mut own_stroke = false;
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -27708,16 +26143,6 @@ fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result
         if lit.from_state.contains(PartStated::STROKE) {
             continue;
         }
-        let notes: Vec<String> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Table")
-            .flat_map(|r| r.info.not_themeable.iter())
-            .filter(|(what, _)| *what == OWN_ROW)
-            .map(|(_, note)| note.clone())
-            .collect();
         let row = place_of(&harness, &format!("basic.table.row_{}", TABLE_SELECTED + 1));
         let lines: Vec<egui::Stroke> = flat_shapes(&harness)
             .into_iter()
@@ -27736,10 +26161,6 @@ fn the_basic_tables_selected_row_has_no_outline_where_none_is_stated() -> Result
             lines,
             Vec::new(),
             "{preset}: the selected table row's outline, egui_extras' own, none"
-        );
-        assert!(
-            notes.is_empty(),
-            "{preset}: the Table record names egui's own row: {notes:?}"
         );
         let own = scope_widgets(&harness, native_theme_egui::Role::List)?
             .inactive

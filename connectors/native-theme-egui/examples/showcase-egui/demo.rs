@@ -428,6 +428,7 @@ pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
 /// `from_state` bit set), one stroke of one colour; none where its width is not positive;
 /// `None` where no rule states one, or in a form egui cannot draw (`native_theme_egui::stroke_width_of`,
 /// `native_theme_egui::state_stroke_color_of`).
+#[cfg(test)]
 pub(crate) fn state_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke> {
     if !part.from_state.contains(native_theme::PartStated::STROKE) {
         return None;
@@ -2160,10 +2161,10 @@ type DrawnPart = (
 /// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
 /// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's checked one
 /// (`chrome::toggle_checked`), the Basic
-/// list's and the table's frames (`list_frame`), their rows and
-/// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
-/// selected or not, and the list's hovered or not; the table's rows are never hovered), the
-/// Basic list's current item (`pages::basic::list_row`, hovered or not), and the
+/// list's and the table's frames, their rows and
+/// highlights in each state the page shows them in (the widgets crate's `table::Rows::row`: the
+/// window focused or not, selected or not, and the list's hovered or not; the table's rows are
+/// never hovered), the Basic list's current item (hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
 /// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
 /// scroll buttons' in each state ([`notebook_button`]).
