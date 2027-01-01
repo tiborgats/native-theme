@@ -27,6 +27,8 @@ use gpui_component::{IndexPath, Selectable, WindowExt as _};
 
 mod gtk;
 
+pub(super) use gtk::watched;
+
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
 use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of};

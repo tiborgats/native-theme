@@ -400,23 +400,29 @@ impl Stray {
 
     /// Laid over the row, what hears the pointer leave it.
     pub(super) fn watched(self) -> impl IntoElement {
-        canvas(
-            |_, _, _| {},
-            move |place, (), window, _| {
-                let shown = place.intersect(&window.content_mask().bounds);
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase.capture()
-                        && event.pressed_button == Some(MouseButton::Left)
-                        && !shown.contains(&event.position)
-                    {
-                        (self.left)(cx);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
+        watched(move |cx| (self.left)(cx))
     }
+}
+
+/// Laid over a row: `left` told of each move of the pointer outside it with
+/// the left button held.
+pub(in super::super) fn watched(left: impl Fn(&mut App) + 'static) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |place, (), window, _| {
+            let shown = place.intersect(&window.content_mask().bounds);
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase.capture()
+                    && event.pressed_button == Some(MouseButton::Left)
+                    && !shown.contains(&event.position)
+                {
+                    left(cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
