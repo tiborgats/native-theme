@@ -32,18 +32,24 @@ pub(crate) fn watch_readerless(
     super::gnome::watch_portal(
         crate::reader_names::DESKTOP_WATCHER,
         move |changed| {
-            text_scale_setting(desktop).and_then(|setting| monitor(&setting.source, changed))
+            let config_home = crate::detect::xdg_config_home();
+            text_scale_setting(desktop)
+                .and_then(|setting| monitor(&setting.source, config_home, changed))
         },
         callback,
     )
 }
 
-/// Send a message into `changed` for every change of `source`, until what
-/// this returns is dropped. Where the tool is not installed no message comes,
-/// and `None` is returned where the watch cannot start (the file's folder
-/// does not exist): the portal's settings are watched all the same, and a
-/// read reports what is missing.
-fn monitor(source: &Source, changed: mpsc::Sender<()>) -> Option<Box<dyn Any>> {
+/// Send a message into `changed` for every change of `source`, a file of
+/// which lies in `config_home`, until what this returns is dropped. Where the
+/// tool is not installed no message comes, and `None` is returned where the
+/// watch cannot start (the file's folder does not exist): the portal's
+/// settings are watched all the same, and a read reports what is missing.
+fn monitor(
+    source: &Source,
+    config_home: Option<PathBuf>,
+    changed: mpsc::Sender<()>,
+) -> Option<Box<dyn Any>> {
     match source {
         Source::Command {
             program,
@@ -55,8 +61,8 @@ fn monitor(source: &Source, changed: mpsc::Sender<()>) -> Option<Box<dyn Any>> {
             Some(Box::new(monitor))
         }
         Source::File { path, .. } => {
-            let path = crate::detect::xdg_config_home()?.join(path);
-            Some(Box::new(watch_file(path, changed).ok()?))
+            let watcher = watch_file(config_home?.join(path), changed).ok()?;
+            Some(Box::new(watcher))
         }
     }
 }

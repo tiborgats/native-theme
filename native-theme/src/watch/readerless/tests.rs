@@ -184,6 +184,49 @@ fn a_missing_tool_is_silent() {
     drop(monitor);
 }
 
+/// A setting a tool keeps is watched by its monitor arguments, for the lines that name it: with the
+/// arguments of a read, which print another name here, or with no monitor, no message would come.
+#[test]
+fn a_command_s_setting_is_watched_by_its_monitor() {
+    let (changed_tx, changed_rx) = mpsc::channel();
+    let source = Source::Command {
+        program: "sh",
+        get: &["-c", "echo read; exit 1"],
+        monitor: &["-c", "echo 'dpi: 120.0'; exec sleep 30"],
+        named: "dpi",
+    };
+    let watch = monitor(&source, None, changed_tx);
+    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
+    assert!(watch.is_some());
+}
+
+/// A setting a file keeps is watched in the config directory, and dropping the watch ends it; without
+/// that directory, or without the file's folder in it, there is no watch.
+#[test]
+fn a_file_s_setting_is_watched_in_the_config_directory() -> io::Result<()> {
+    let config_home = Folder::new("config")?;
+    let source = Source::File {
+        path: "lxqt/session.conf",
+        section: "Font",
+        key: "dpi",
+    };
+    for home in [None, Some(config_home.0.clone())] {
+        let (changed_tx, _changed_rx) = mpsc::channel();
+        assert!(monitor(&source, home, changed_tx).is_none());
+    }
+    std::fs::create_dir(config_home.0.join("lxqt"))?;
+    let (changed_tx, changed_rx) = mpsc::channel();
+    let watch = monitor(&source, Some(config_home.0.clone()), changed_tx);
+    assert!(watch.is_some());
+    std::fs::write(config_home.0.join("lxqt/session.conf"), "[Font]\ndpi=120\n")?;
+    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
+    drop(watch);
+    // The sender goes with the watch: what is left of the write's messages comes, and then the end.
+    while changed_rx.recv_timeout(TIMEOUT).is_ok() {}
+    assert_eq!(changed_rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    Ok(())
+}
+
 /// A write to the file, its replacement by a rename and its removal are changes; a write to its
 /// neighbour and a read are not. A folder that does not exist is an error.
 #[test]
