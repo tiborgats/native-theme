@@ -1115,6 +1115,9 @@ impl RenderOnce for TextField {
                 let apart = states_font(input.style());
                 let side = own_side(&state, apart, cx);
                 let appkit = Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::AppKit);
+                if appkit {
+                    super::keys::claim(cx);
+                }
                 layered(&state, Kind::Line, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
@@ -1305,11 +1308,10 @@ fn with_placeholder_apart(
 /// by where gpui-base's are other ones (macos-rows.md F2I-1.1, F2I-1.5): Home
 /// and End do nothing, Up and Down go to the text's start and end.
 fn moving_as_macos(input: AnyElement) -> AnyElement {
-    use gpui_component::input::{MoveDown, MoveEnd, MoveHome, MoveToEnd, MoveToStart, MoveUp};
+    use gpui_component::input::{MoveDown, MoveToEnd, MoveToStart, MoveUp};
     div()
         .w_full()
-        .capture_action(|_: &MoveHome, _, cx| cx.stop_propagation())
-        .capture_action(|_: &MoveEnd, _, cx| cx.stop_propagation())
+        .key_context(super::keys::MAC_FIELD)
         .capture_action(|_: &MoveUp, window, cx| {
             cx.stop_propagation();
             window.dispatch_action(Box::new(MoveToStart), cx);

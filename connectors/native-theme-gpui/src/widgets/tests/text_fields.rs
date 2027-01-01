@@ -2080,7 +2080,9 @@ fn the_text_field_keeps_the_insert_and_delete_clipboard_keys(cx: &mut TestAppCon
 
 /// A text field's keys by `input.interaction`, the caret in "quick" before:
 /// macOS's Home and End do nothing and its Up and Down go to the text's ends
-/// (macos-rows.md F2I-1.1, F2I-1.5); Escape keeps the text and the focus in
+/// (macos-rows.md F2I-1.1, F2I-1.5), and Command with Left and Right, which
+/// gpui-base binds on macOS alone, to the line's (F2I-1.2); Escape keeps the
+/// text and the focus in
 /// macOS's and GNOME's (F2I-1.7; gnome-rows.md GN-23). Under a silent theme
 /// Home and End go to the ends.
 #[gpui::test]
@@ -2093,6 +2095,10 @@ fn a_text_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
         (Some(NsTextField), "up", 0),
         (Some(NsTextField), "down", TEXT.len()),
         (Some(NsTextField), "escape", 4),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-left", 0),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-right", TEXT.len()),
         (Some(GtkEntry), "escape", 4),
         (None, "home", 0),
         (None, "end", TEXT.len()),

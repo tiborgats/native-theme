@@ -110,6 +110,11 @@ pub(super) const SPIN: &str = "NativeSpin";
 /// steps.
 pub(super) const SPIN_STEPS: &str = "NativeSpin NativeSpinKeys";
 
+/// What holds a text field of one line under macOS's rules, whose Home and
+/// End move no caret (macos-rows.md F2I-1.1), while the other keys bound to
+/// gpui-base's actions for the line's ends do (F2I-1.2).
+pub(super) const MAC_FIELD: &str = "NativeMacField";
+
 /// The keys of each name in the contexts.
 const CLAIMED: [(&str, &[&str]); 21] = [
     (
@@ -238,7 +243,9 @@ pub(super) fn item_rows(qt: bool) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 4] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 5] = [
+    // No view, but macOS's text field ([`MAC_FIELD`]).
+    ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
     (
         "NativeSpinKeys > Input",
