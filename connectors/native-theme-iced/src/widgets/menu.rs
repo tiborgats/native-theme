@@ -3067,6 +3067,10 @@ struct Wait {
     alt: AltHeld,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
+    /// The row pressed to open its submenu, until that is open or the
+    /// pointer off the row, where the pointer alone opens none
+    /// ([`lit::is_rule`]).
+    opening: Option<Rectangle>,
     left: Option<Closing>,
     pressed: Option<usize>,
     press: Press,
@@ -4041,6 +4045,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         self.wait.resting = None;
         self.wait.left = None;
         self.wait.released = None;
+        self.wait.opening = None;
         shell.invalidate_layout();
         shell.request_redraw();
     }
