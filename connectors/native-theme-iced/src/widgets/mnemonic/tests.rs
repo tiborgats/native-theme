@@ -520,13 +520,13 @@ fn a_tabs_letter_chooses_its_tab() -> TestResult {
 }
 
 /// Review 42, S4: under a theme whose mnemonics take no keys
-/// (`typography.mnemonic_underline` `Off`), a push button's Alt and letter
-/// is nothing to it: nothing published, the key not taken.
+/// (`typography.mnemonic_underline` `NoMnemonics`), a push button's Alt and
+/// letter is nothing to it: nothing published, the key not taken.
 #[test]
 fn a_buttons_letter_is_not_taken_where_mnemonics_take_no_keys() -> TestResult {
     let mut r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
         .resolve(&native_theme::ThemeContext::light());
-    r.typography.mnemonic_underline = Some(native_theme::MnemonicUnderline::Off);
+    r.typography.mnemonic_underline = Some(native_theme::MnemonicUnderline::NoMnemonics);
     assert!(!fonts::mnemonic_keys_active(
         r.typography.mnemonic_underline
     ));

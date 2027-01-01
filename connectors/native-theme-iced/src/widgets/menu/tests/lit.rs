@@ -10,7 +10,7 @@ use super::*;
 /// kde-breeze with GTK's menus, whose submenu opens `wait` ms after the
 /// pointer came and closes at once.
 fn ruled(wait: Option<u32>) -> ResolvedTheme {
-    let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+    let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
     r.menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
     r.timings.menu_hover_open_ms = wait;
     r.timings.menu_hover_close_ms = None;

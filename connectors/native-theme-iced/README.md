@@ -568,7 +568,7 @@ let controls: Column<'_, Message> = column![
   Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
   held (from `typography.mnemonic_delay_ms` after it went down, where
   stated), always or never as it says, and the keys work under each mode
-  but `Off`:
+  but `NoMnemonics`:
   Alt and a title's letter opens its menu with its first row current, and
   in an open menu a row's letter triggers it or opens its submenu. Where
   the theme states no mode, no line shows and no key reacts. A key an

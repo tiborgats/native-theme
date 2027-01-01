@@ -14,7 +14,7 @@ const NS: MenuInteraction = MenuInteraction::NsMenu;
 
 /// kde-breeze with the menus' model `rule` and no mnemonics.
 fn ruled(rule: MenuInteraction) -> ResolvedTheme {
-    let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+    let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
     r.menu.interaction = Some(rule);
     r
 }
@@ -340,14 +340,14 @@ fn escape_in_a_submenu_closes_the_whole_menu() -> TestResult {
 
 /// A bar's title takes Alt and its letter under GTK's model where the theme
 /// has mnemonics, as under KDE's, and neither takes it under the mode
-/// `Off`, whose line shows with Alt held no more than at rest.
+/// `NoMnemonics`, whose line shows with Alt held no more than at rest.
 #[test]
 fn a_titles_letter_follows_the_mnemonic_mode() -> TestResult {
     let off = Point::new(300.0, 300.0);
     for rule in [MenuInteraction::QMenu, GTK] {
         for (mode, opens) in [
             (MnemonicUnderline::WhileAltHeld, Some(0)),
-            (MnemonicUnderline::Off, None),
+            (MnemonicUnderline::NoMnemonics, None),
         ] {
             let mut r = in_mode(kde(), Some(mode));
             r.menu.interaction = Some(rule);

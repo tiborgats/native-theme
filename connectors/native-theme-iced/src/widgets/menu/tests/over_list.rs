@@ -9,7 +9,7 @@ use super::*;
 
 /// kde-breeze with the menus and the lists of one platform.
 fn ruled(menu: MenuInteraction, list: ListInteraction) -> ResolvedTheme {
-    let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+    let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
     r.menu.interaction = Some(menu);
     r.list.interaction = Some(list);
     r

@@ -1,4 +1,4 @@
-//! A control's letter under the mode `Off` and with
+//! A control's letter under the mode `NoMnemonics` and with
 //! `typography.mnemonic_delay_ms`.
 
 use std::time::Duration;
@@ -15,13 +15,13 @@ fn frame(now: Instant) -> Event {
     Event::Window(iced_core::window::Event::RedrawRequested(now))
 }
 
-/// Under `Off` a push button's letter has no line with Alt held and Alt
-/// with it clicks nothing, the key going on. Were `Off` read as `Never`,
+/// Under `NoMnemonics` a push button's letter has no line with Alt held and
+/// Alt with it clicks nothing, the key going on. Were it read as `Never`,
 /// the key would click it.
 #[test]
-fn off_shows_no_line_and_takes_no_key() -> TestResult {
+fn no_mnemonics_shows_no_line_and_takes_no_key() -> TestResult {
     let mut r = kde();
-    r.typography.mnemonic_underline = Some(MnemonicUnderline::Off);
+    r.typography.mnemonic_underline = Some(MnemonicUnderline::NoMnemonics);
     let none = mouse::Cursor::Unavailable;
     let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
     let bare = window.shot(1.0);
