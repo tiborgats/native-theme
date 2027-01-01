@@ -743,6 +743,14 @@ let controls: Column<'_, Message> = column![
   theme states none. Each slides out from its opening edge where
   `content_moves` says so, else only the cut moves; its place and what the
   pointer and the keys meet are the whole panel's from the first frame.
+- Where the theme states `timings.menu_linger_ms`, the menus of
+  `widgets::menu::bar` and `widgets::menu::context` and the list of
+  `widgets::DropDown` stay that long after a click ran a row, from the next
+  frame on, and take no key, no second click and no move of the pointer
+  until they go. The row runs at the release. A key that runs a row closes
+  them at once, as does every other closing; the list of
+  `widgets::ComboBox`, a text field's, and the menu of `panel` in an
+  application's own bar do not wait.
 - The bar at the start of a chosen row, where the theme states one
   (`list.selection_indicator`, `sidebar.selection_indicator`,
   `combo_box.selection_indicator`), is drawn over the row's highlight by

@@ -270,7 +270,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             shell,
         );
         if let Some(row) = row {
-            let _ran = self.trigger(row, layout, cursor, renderer, clipboard, shell);
+            let _ran = self.click(row, layout, cursor, renderer, clipboard, shell);
         }
         shell.request_redraw();
         shell.capture_event();
@@ -295,7 +295,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             return false;
         };
         if let Some(row) = row {
-            let _ran = self.trigger(row, layout, cursor, renderer, clipboard, shell);
+            let _ran = self.click(row, layout, cursor, renderer, clipboard, shell);
         }
         shell.request_redraw();
         shell.capture_event();

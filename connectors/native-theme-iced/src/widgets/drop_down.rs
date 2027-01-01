@@ -3,6 +3,7 @@
 //! [`super::ComboBox`].
 
 use std::cell::Cell;
+use std::time::Duration;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
@@ -25,6 +26,7 @@ use self::icons::{IconLook, RowIcons};
 use super::appear::{Appear, Comings, overlay_index, unroll};
 use super::baseline::{Baseline, line_top};
 use super::button::Icon;
+use super::linger::{Linger, Lingers};
 use super::mark::{MarkPaint, Turn, Written};
 use super::paint_margin::PaintMargin;
 use super::row::{Label, RowLook, inside, menu_row_height, off_the_line, paint_row};
@@ -183,6 +185,9 @@ pub(crate) struct ListLook {
     pub(crate) scroll: ScrollLook,
     /// What the list comes and goes by.
     pub(crate) comings: Comings,
+    /// `timings.menu_linger_ms`: how long the list of a drop-down that is no
+    /// text field stays after a click took a row; none where unstated.
+    linger: Option<Duration>,
     /// The context's direction is right to left: the rows' texts stand at
     /// the right.
     pub(crate) rtl: bool,
@@ -882,6 +887,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
+        linger: (r.timings.menu_linger_ms).map(|ms| Duration::from_millis(ms.into())),
         rtl: r.context.direction == Direction::Rtl,
         popup_placement: r.layout.popup_placement,
     })
@@ -1258,6 +1264,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
     chosen: Cell<Option<usize>>,
+    /// A click took a row, and the list stays a while
+    /// ([`ListLook::linger`]).
+    linger: Linger,
     /// Whether the open list took a row since its owner last looked
     /// ([`ListOverlay::take`]).
     pub(crate) taken: bool,
@@ -1298,6 +1307,7 @@ impl<P: text::Paragraph> ListState<P> {
             word: winui::Word::default(),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
+            linger: Linger::default(),
             taken: false,
             last_key: LastKey::default(),
             escaping: false,
@@ -1364,6 +1374,7 @@ impl<P: text::Paragraph> ListState<P> {
     /// Closes the list, which its next frame sets on its way out.
     pub(crate) fn close(&mut self) {
         self.open = false;
+        self.linger = Linger::default();
         self.pressed.set(None);
     }
 
@@ -1912,6 +1923,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     opened_on: Option<&'b (usize, String)>,
     word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
+    /// [`ListState::linger`].
+    linger: &'b mut Linger,
     taken: &'b mut bool,
     last_key: &'b mut LastKey,
     /// [`ListState::escaping`].
@@ -2005,6 +2018,7 @@ where
             word,
             pressed,
             chosen,
+            linger,
             taken,
             last_key,
             escaping,
@@ -2099,6 +2113,7 @@ where
             opened_on: opened_on.as_ref(),
             word,
             chosen,
+            linger,
             taken,
             last_key,
             escaping,
@@ -2165,6 +2180,13 @@ where
     /// of its choice, so the chosen row taken again publishes nothing there,
     /// but where it asks the application for something.
     fn take(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
+        self.publish(row, shell);
+        self.close(shell);
+    }
+
+    /// Publishes row `row`'s option, as [`Self::take`] says, the list still
+    /// open.
+    fn publish(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
         let again = self.rule == Some(Rule::Win)
             && *self.selected == Some(row)
             && self.asks.get(row) != Some(&true);
@@ -2176,7 +2198,6 @@ where
         }
         self.marked.set(Some(row));
         *self.taken = true;
-        self.close(shell);
     }
 
     /// The open list laid out at `layout` as a key finds it.
@@ -2244,6 +2265,7 @@ where
     /// told.
     fn close(&mut self, shell: &mut Shell<'_, Message>) {
         *self.open = false;
+        *self.linger = Linger::default();
         if *self.reported {
             *self.reported = false;
             if let Some(message) = self.on_close {
@@ -2485,6 +2507,24 @@ where
         }
         self.last_key.hear(event);
         let bounds = layout.bounds();
+        match self.linger.see(event, self.look.linger, shell) {
+            Lingers::Not => {}
+            Lingers::Stays => {
+                if let Event::Window(window::Event::RedrawRequested(_)) = event
+                    && let Some(area) = layout.children().next()
+                {
+                    let none = mouse::Cursor::Unavailable;
+                    self.element.as_widget_mut().update(
+                        self.tree, event, area, none, renderer, clipboard, shell, &bounds,
+                    );
+                }
+                return;
+            }
+            Lingers::Ends => {
+                self.close(shell);
+                return;
+            }
+        }
         let keyed = match self.rule {
             Some(Rule::Win) => self.key_by_winui(event, layout, renderer, shell),
             Some(rule) => self.key_by(rule, event, layout, renderer, shell),
@@ -2565,7 +2605,12 @@ where
             );
         }
         if let Some(row) = self.chosen.take() {
-            self.take(row, shell);
+            if self.look.linger.is_some() && self.keys == ListKeys::All {
+                self.publish(row, shell);
+                self.linger.begin(shell);
+            } else {
+                self.take(row, shell);
+            }
             shell.capture_event();
             return;
         }

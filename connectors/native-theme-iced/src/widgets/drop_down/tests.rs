@@ -16,6 +16,7 @@ use crate::widgets::{Button, ButtonKind, Dialog};
 mod chosen;
 mod frame;
 mod icons;
+mod linger;
 mod rule;
 mod unroll;
 mod winui;

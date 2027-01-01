@@ -32,6 +32,7 @@ mod frames;
 mod gray;
 mod group_box;
 mod least;
+mod linger;
 mod list;
 mod main_window;
 mod mark;

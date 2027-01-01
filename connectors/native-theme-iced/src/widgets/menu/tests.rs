@@ -11,6 +11,7 @@ use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 mod gtk;
 mod keys;
+mod linger;
 mod lit;
 mod margin;
 mod over_list;
