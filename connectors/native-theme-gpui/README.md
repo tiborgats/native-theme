@@ -747,7 +747,9 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   A ring comes over the transition its theme states for it
   (`focus_ring.transition`, or a part's own `focus.transition`) and goes over
   the other (`focus_ring.exit_transition`, `focus.exit_transition`), by its
-  colours, and turns back from where it stands; under reduced motion, and
+  colours and, where the theme states how far outside its place it begins
+  (`focus_ring.travel`, `focus.travel`), by its edges' places too, and turns
+  back from where it stands; under reduced motion, and
   where the one or the other is not stated or lasts 0 ms, it is there or gone
   at once. A line under a label follows the transition of its part.
 

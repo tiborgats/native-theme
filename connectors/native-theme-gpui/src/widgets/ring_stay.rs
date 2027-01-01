@@ -11,6 +11,7 @@ use gpui::{
 };
 use native_theme::FocusIndicator;
 
+use super::FocusRing;
 use super::frame::{Fade, Motion};
 
 /// When a key was pressed last in each open window, and how many were, a
@@ -87,29 +88,30 @@ impl Stay {
     }
 }
 
-/// The `bands` of one ring as the children of the element it lies round:
-/// themselves where it stays, else inside a box over the element that holds
-/// them while the ring is shown, which comes back and goes over `motion`, the
-/// first and the second.
-pub(super) fn staying(
-    stay: Option<Stay>,
-    motion: [Option<Motion>; 2],
-    bands: impl IntoIterator<Item = Div>,
+/// The bands `bands` gives `ring` as the children of the element it lies
+/// round: themselves where it stays, else inside a box over the element that
+/// holds them while the ring is shown, which comes back and goes over the
+/// ring's motion, by its opacity and its edges' way in.
+pub(super) fn staying<I: IntoIterator<Item = Div>>(
+    ring: FocusRing,
+    bands: impl FnOnce(FocusRing) -> I + 'static,
 ) -> Vec<AnyElement> {
-    let bands: Vec<_> = bands
-        .into_iter()
-        .map(IntoElement::into_any_element)
-        .collect();
-    match stay {
-        Some(stay) if !bands.is_empty() => vec![
+    let bands = move |share| {
+        bands(ring.moved(share))
+            .into_iter()
+            .map(IntoElement::into_any_element)
+            .collect::<Vec<_>>()
+    };
+    match ring.stay {
+        Some(stay) => vec![
             Staying {
                 stay,
-                motion,
-                bands,
+                motion: ring.motion,
+                bands: Box::new(bands),
             }
             .into_any_element(),
         ],
-        _ => bands,
+        None => bands(1.0),
     }
 }
 
@@ -121,7 +123,7 @@ pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyEle
         Some(stay) => Staying {
             stay,
             motion: [None; 2],
-            bands: vec![line],
+            bands: Box::new(move |_| vec![line]),
         }
         .into_any_element(),
         None => line,
@@ -134,7 +136,8 @@ struct Staying {
     stay: Stay,
     /// How they come back and how they go; `None`: at once.
     motion: [Option<Motion>; 2],
-    bands: Vec<AnyElement>,
+    /// Them at a share of their way in.
+    bands: Box<dyn FnOnce(f32) -> Vec<AnyElement>>,
 }
 
 into_element!(Staying);
@@ -179,7 +182,7 @@ impl RenderOnce for Staying {
             .bottom_0()
             .left_0()
             .when_some(share, |over, share| {
-                over.opacity(share.clamp(0.0, 1.0)).children(bands)
+                over.opacity(share.clamp(0.0, 1.0)).children(bands(share))
             })
     }
 }

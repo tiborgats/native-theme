@@ -207,6 +207,90 @@ fn a_ring_comes_and_goes_over_its_transition(cx: &mut TestAppContext) {
     }
 }
 
+/// Each edge of a ring that travels in stands its own length out as the ring
+/// begins to come, half of it half way and nothing once it is there, and the
+/// outer one never inside the inner: GNOME's line of 2 comes in from nothing,
+/// macOS' inner edge stays. Without the travel read every share has the last
+/// places.
+#[test]
+fn a_rings_edges_travel_in() {
+    let at = |[outer, inner]: [f32; 2], share| {
+        let mut ring = FocusIndicator::new(
+            FocusKind::Ring,
+            Stroke::uniform(2.0, OUTER),
+            Stroke::None,
+            1.0,
+            None,
+            None,
+        );
+        ring.travel = Some(native_theme::FocusTravel { outer, inner });
+        let ring = FocusRing::indicator(&ring, &RingHomes::GLOBAL)
+            .ok()
+            .flatten();
+        let ([line, _], width) = ring.expect("a ring").at(share).placed();
+        [line + width, line]
+    };
+    let gnome = |share| at([4.0, 6.0], share);
+    assert_eq!(gnome(0.0), [7.0, 7.0]);
+    assert_eq!(gnome(0.5), [5.0, 4.0]);
+    assert_eq!(gnome(1.0), [3.0, 1.0]);
+    let mac = |share| at([10.0, 0.0], share);
+    assert_eq!(mac(0.0), [13.0, 1.0]);
+    assert_eq!(mac(0.5), [8.0, 1.0]);
+    assert_eq!(mac(1.0), [3.0, 1.0]);
+}
+
+/// The ring drawn round a control, a part of one and a tab stands out half
+/// way in by half its travel, goes back out as the focus leaves, and as its
+/// time passes too. Without the travel drawn it lies at its place all along.
+#[gpui::test]
+fn a_ring_on_its_way_is_drawn_outside_its_place(cx: &mut TestAppContext) {
+    let mut ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::None,
+        -2.0,
+        None,
+        None,
+    );
+    (ring.transition, ring.exit_transition) = (linear(), linear());
+    ring.timeout_ms = Some(STAYS);
+    ring.travel = Some(native_theme::FocusTravel {
+        outer: 8.0,
+        inner: 0.0,
+    });
+    let part = PartPatch::new().focus(Some(Arc::new(ring)));
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new()
+            .button(ButtonRule::new().body(part.clone()))
+            .tab(TabRule::new().tab(part)),
+    );
+    for (what, build) in controls()
+        .into_iter()
+        .filter(|(what, _)| ["a button", "a tab"].contains(what))
+    {
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, build);
+        let wide = |cx: &mut VisualTestContext| bounds(cx, FOCUS_RING_SELECTOR).size.width;
+        enters(cx);
+        pass(cx, LASTS);
+        let whole = wide(cx);
+        leaves(cx);
+        pass(cx, LASTS / 2);
+        assert_eq!(wide(cx), whole + px(8.), "{what}: half way out");
+        pass(cx, LASTS);
+        enters(cx);
+        pass(cx, LASTS / 2);
+        assert_eq!(wide(cx), whole + px(8.), "{what}: half way in");
+        pass(cx, LASTS / 2);
+        assert_eq!(wide(cx), whole, "{what}: in");
+        pass(cx, u64::from(STAYS) - LASTS);
+        pass(cx, LASTS / 2);
+        assert_eq!(wide(cx), whole + px(8.), "{what}: its time has passed");
+    }
+}
+
 /// A ring that has arrived, and one that has gone, ask for no frame; on its
 /// way it asks for each. Without the end read the check box would be drawn
 /// again for as long as it is shown.
