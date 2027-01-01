@@ -5991,6 +5991,59 @@ fn a_context_menus_submenu_opens_and_closes_under_the_pointer() -> TestResult {
     Ok(())
 }
 
+/// Under a theme that states no time a left submenu stays (adwaita) the
+/// pointer on its way to a context menu's submenu crosses a row with a
+/// submenu of its own and the one it left stays, as `iced_aw`'s
+/// `SafeTriangle` keeps a bar's; straight down on that row it is not on its
+/// way, and that row's submenu opens, and on a row with none it closes.
+/// Without the triangle the row crossed opens its submenu in place of the
+/// one the pointer goes to.
+#[test]
+fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        (r.timings.menu_hover_open_ms, r.timings.menu_hover_close_ms),
+        (None, None)
+    );
+    let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    let four = ["1", "2", "3", "4"].map(row).into();
+    let entries = vec![
+        Entry::new(&r, "Recent documents").submenu(four),
+        Entry::new(&r, "Old").submenu(vec![row("1")]),
+        row("Copy"),
+    ];
+    let mut window = context_window_of(&r, entries)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let &[recent, old, copy] = rows.as_slice() else {
+        return Err("not three rows".into());
+    };
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let start = iced_core::time::Instant::now();
+    // The pointer moved to `point`: how many rows the open submenu has.
+    let go = |window: &mut Window<'_>, point: Point| {
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+        let _ = send(window, moved, at(point));
+        let _ = context_frame(window, start, 0, point);
+        context_menus(window).get(1).map(|(_, rows)| rows.len())
+    };
+    let from = Point::new(recent.x + 10.0, recent.center_y());
+    assert_eq!(go(&mut window, from), Some(4), "Recent's");
+    let menus = context_menus(&mut window);
+    let (_, rows) = menus.get(1).ok_or("no submenu")?;
+    let to = rows.last().ok_or("no row")?.center();
+    let part = (old.center_y() - from.y) / (to.y - from.y);
+    let crossed = Point::new(from.x + (to.x - from.x) * part, old.center_y());
+    assert!(old.contains(crossed), "{crossed:?} on {old:?}");
+    assert_eq!(go(&mut window, crossed), Some(4), "on its way over Old");
+    assert_eq!(go(&mut window, to), Some(4), "in Recent's submenu");
+    assert_eq!(go(&mut window, from), Some(4), "back on Recent");
+    let below = |row: Rectangle| Point::new(from.x, row.center_y());
+    assert_eq!(go(&mut window, below(old)), Some(1), "straight down on Old");
+    assert_eq!(go(&mut window, below(copy)), None, "on Copy");
+    Ok(())
+}
+
 /// A press on a context menu's submenu row opens the submenu at once, the
 /// release keeping it, and one on a row of a submenu, however deep,
 /// publishes once and closes every menu; a press outside them closes them
