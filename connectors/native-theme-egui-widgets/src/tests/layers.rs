@@ -270,7 +270,8 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
 
 /// The slider's and the switch's knobs cast their shadows at rest, hovered and held, off and on,
 /// where macOS' are stated, and none where its theme states none: disabled, and macOS 15's switch
-/// in light (MAC-60.42 to MAC-60.44). Without the code no mesh reaches past a knob.
+/// in light (MAC-60.42 to MAC-60.44). The widgets cast what a knob states since the 0.8.3 spec's
+/// E10; without that no mesh reaches past a knob.
 #[test]
 fn macos_knobs_cast_their_stated_shadows() -> TestResult {
     use super::motion::{Scene, enter, press};

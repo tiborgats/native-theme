@@ -570,7 +570,7 @@ fn the_switch_is_mirrored_from_right_to_left() -> TestResult {
 /// within its alpha. A switch's thumb passes its ends by such a curve, as macOS's does (MAC-60.40),
 /// and stands at them once it is over; without the code it stops at them.
 #[test]
-fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
+fn an_overshooting_curve_takes_a_thumb_past_its_ends_and_no_size_or_alpha() -> TestResult {
     let on = std::cell::Cell::new(false);
     for bezier in ["[0.5, 2.0, 0.5, 1.0]", "[0.5, -1.0, 0.5, 1.0]"] {
         let way = format!(
