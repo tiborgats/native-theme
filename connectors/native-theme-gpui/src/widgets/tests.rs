@@ -55,6 +55,7 @@ mod dimmed;
 mod disabled;
 mod disabled_icons;
 mod part_frame;
+mod part_shadows;
 mod progress;
 mod radio_ring;
 mod ring_corners;

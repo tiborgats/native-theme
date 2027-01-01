@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod desktops;
 mod measured;
 
 use std::sync::Arc;
@@ -364,6 +365,12 @@ fn trial(case: &Case, scale: f32, setting: Setting) -> Steps {
 /// prints each case's worst step (`--no-capture`).
 #[test]
 fn kde_shadows_within_one_step_of_the_formula() {
+    assert_within_one_step(cases());
+}
+
+/// Each of `cases` within one step of 255 of the formula, as
+/// [`kde_shadows_within_one_step_of_the_formula`] says.
+fn assert_within_one_step(cases: Vec<Case>) {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
         eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
         return;
@@ -382,7 +389,7 @@ fn kde_shadows_within_one_step_of_the_formula() {
         .into_iter()
         .chain([(OFF_GRID_SCALE, off_grid)]);
     let mut failed = Vec::new();
-    for case in cases() {
+    for case in cases {
         for (scale, setting) in runs.clone() {
             let steps = trial(&case, scale, setting);
             eprintln!(

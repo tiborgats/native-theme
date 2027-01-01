@@ -836,7 +836,7 @@ fn thumb_part(
 /// answering the pointer over the part's `transition`; disabled, the part
 /// at `DISABLED`, its fill and line in what `fade` makes of them, the
 /// slider's fade over its filled rail ([`SliderLook::faded_over`]). `None`
-/// where the theme states no line at rest, the thumb
+/// where the theme states neither a line nor a shadow at rest, the thumb
 /// then taking gpui-component's ring ([`SliderLook::outline`]).
 fn framed_thumb(
     r: &native_theme::ResolvedTheme,
@@ -849,12 +849,12 @@ fn framed_thumb(
     if !disabled && let Some(frame) = fading_thumb(r, state, size) {
         return Some(frame);
     }
-    if !r
-        .slider
-        .thumb(WidgetState::NONE)
-        .stated
-        .contains(PartStated::STROKE)
-    {
+    let rest = r.slider.thumb(WidgetState::NONE);
+    let shadowed = rest
+        .shadows
+        .as_deref()
+        .is_some_and(|layers| !layers.is_empty());
+    if !rest.stated.contains(PartStated::STROKE) && !shadowed {
         return None;
     }
     if disabled {
