@@ -6044,6 +6044,42 @@ fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
     Ok(())
 }
 
+/// The wheel turned over an open context menu, on whichever of its entries,
+/// reaches nothing under it, and off the menu it does. Without the menu's
+/// own pointer the area below took it over a submenu's row, a separator and
+/// a disabled row.
+#[test]
+fn a_context_menu_covers_what_lies_under_it() -> TestResult {
+    let r = kde();
+    let entries = vec![
+        Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        separator(&r),
+        Entry::new(&r, "Gone"),
+        Entry::new(&r, "Copy").on_press_maybe(Some(())),
+    ];
+    let space = iced_widget::Space::new()
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let underlay = iced_widget::mouse_area(space).on_scroll(|_| ());
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    right_click(&mut window, Point::new(100.0, 80.0));
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+    });
+    assert_eq!(rows.len(), 4);
+    for (index, row) in rows.iter().enumerate() {
+        let (_, told) = send_told(&mut window, wheel.clone(), at(row.center()));
+        assert_eq!(told, 0, "over entry {index}");
+    }
+    let (_, told) = send_told(&mut window, wheel, at(Point::new(20.0, 20.0)));
+    assert_eq!(told, 1, "off the menu");
+    assert!(context_open(&mut window).is_some(), "open still");
+    Ok(())
+}
+
 /// A press on a context menu's submenu row opens the submenu at once, the
 /// release keeping it, and one on a row of a submenu, however deep,
 /// publishes once and closes every menu; a press outside them closes them

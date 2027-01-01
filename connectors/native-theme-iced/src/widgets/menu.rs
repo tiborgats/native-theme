@@ -6437,7 +6437,8 @@ where
     ) -> mouse::Interaction {
         let handed = self.spots.borrow().back(cursor);
         let viewport = layout.bounds();
-        let branch = (self.pointed(layout, cursor))
+        let pointed = self.pointed(layout, cursor);
+        let branch = pointed
             .and_then(|depth| depth.checked_sub(1))
             .and_then(|depth| {
                 let (_, rows) = self.branches.get(depth)?;
@@ -6446,13 +6447,16 @@ where
                 let rows = rows.as_widget();
                 Some(rows.mouse_interaction(tree, menu, handed, &viewport, renderer))
             });
-        match branch {
-            // What lies under a submenu is not under the pointer there.
-            Some(interaction) => interaction.max(mouse::Interaction::Idle),
-            None => self
-                .inner
+        let interaction = branch.unwrap_or_else(|| {
+            self.inner
                 .as_overlay()
-                .mouse_interaction(layout, handed, renderer),
+                .mouse_interaction(layout, handed, renderer)
+        });
+        // What lies under an open menu is not under the pointer there.
+        if pointed.is_some() {
+            interaction.max(mouse::Interaction::Idle)
+        } else {
+            interaction
         }
     }
 
