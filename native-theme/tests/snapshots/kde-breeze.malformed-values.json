@@ -3252,6 +3252,24 @@
               }
             }
           }
+        },
+        {
+          "orientation": "vertical",
+          "track": {
+            "padding": {
+              "top": 3.0,
+              "bottom": 3.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "track": {
+            "padding": {
+              "right": 3.0,
+              "left": 3.0
+            }
+          }
         }
       ]
     },
@@ -7140,6 +7158,7 @@
       "transition": null,
       "exit_transition": null
     },
+    "edit_arrow_focus": null,
     "interaction": "q_combo_box",
     "chevron_shape": null,
     "item_check_place": null,
@@ -7577,6 +7596,9 @@
       ]
     },
     "arrow_area": {
+      "base": {}
+    },
+    "edit_arrow_area": {
       "base": {}
     },
     "item_icon": {

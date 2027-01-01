@@ -36,6 +36,18 @@ fn a_tag_and_the_exits_without_a_source_are_unstated() {
     }
 }
 
+/// The left button's press, Ctrl alone, the control moved and the focus leaving it close a tooltip
+/// (W-125, W-126). Unstated, each connector closed it by a rule of its own.
+#[test]
+fn a_tooltip_closes_by_winui_s_rule() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.tooltip.dismissal,
+            Some(crate::widgets::TooltipDismissal::WinUiToolTip)
+        );
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
@@ -4310,9 +4322,85 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
         }
         assert_eq!(combo.label(focused_pressed).color, srgb8(label));
         assert_eq!(combo.chevron(focused_pressed).color, srgb8(arrow));
-        assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
     }
     Ok(())
+}
+
+/// An editable combo box's arrow is the plain one's glyph in TextFillColorSecondary, hovered and
+/// pressed, with the focus in its text or without, and has no colour of FocusedPressed; disabled it
+/// is the plain one's (windows-rows.md W-128).
+#[test]
+fn an_editable_combo_box_s_arrow_keeps_its_colour_as_it_is_pressed() {
+    let focus = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let [light, dark] = both_schemes();
+    for (theme, arrow, disabled) in [
+        (light, 0x0000_009e, 0x0000_005c),
+        (dark, 0xffff_ffc5, 0xffff_ff5d),
+    ] {
+        let combo = &theme.combo_box;
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            HOVER | PRESSED,
+            WidgetState::FOCUSED,
+            WidgetState::FOCUSED | HOVER | PRESSED,
+            focus,
+            focus | HOVER,
+            focus | PRESSED,
+            focus | HOVER | PRESSED,
+        ] {
+            assert_eq!(combo.edit_chevron(state).color, srgb8(arrow), "{state:?}");
+        }
+        for state in [DISABLED, focus | PRESSED | DISABLED] {
+            assert_eq!(
+                combo.edit_chevron(state).color,
+                srgb8(disabled),
+                "{state:?}"
+            );
+        }
+        assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
+    }
+}
+
+/// The box behind an editable combo box's arrow (DropDownOverlay) is clear at rest and disabled,
+/// SubtleFillColorSecondary hovered, SubtleFillColorTertiary pressed and, with the focus in the
+/// text, ControlAltFillColorQuarternary; 30 wide, 4 from the field's edges, its corners 4, without
+/// a line; a plain box has none (windows-rows.md W-129). Without the part neither state would fill
+/// anything.
+#[test]
+fn an_editable_combo_box_has_a_box_behind_its_arrow() {
+    const FOCUSED: WidgetState = WidgetState::FOCUSED;
+    let [light, dark] = both_schemes();
+    for (theme, [hovered, pressed, focused_pressed]) in [
+        (light, [0x0000_0009, 0x0000_0006, 0x0000_0018]),
+        (dark, [0xffff_ff0f, 0xffff_ff0a, 0xffff_ff12]),
+    ] {
+        let combo = &theme.combo_box;
+        for (state, fill) in [
+            (REST, None),
+            (FOCUSED, None),
+            (HOVER, Some(hovered)),
+            (HOVER | FOCUSED, Some(hovered)),
+            (HOVER | PRESSED, Some(pressed)),
+            (HOVER | PRESSED | FOCUSED, Some(focused_pressed)),
+            (DISABLED, None),
+            (DISABLED | HOVER | PRESSED, None),
+        ] {
+            let area = combo.edit_arrow_area(state);
+            assert_eq!(
+                area.fill,
+                fill.map_or(Paint::None, |fill| Paint::Solid(srgb8(fill))),
+                "{state:?}"
+            );
+            assert_eq!(area.stroke, Stroke::None, "{state:?}");
+            assert_eq!(area.corners, Corners::uniform(4.0), "{state:?}");
+            assert_eq!(area.margin, Edges::all(4.0), "{state:?}");
+            assert_eq!(area.min_size, [Some(30.0), None], "{state:?}");
+            assert_eq!(area.max_size, [Some(30.0), None], "{state:?}");
+            assert_eq!(combo.arrow_area(state), PartStyle::default(), "{state:?}");
+        }
+    }
 }
 
 /// The text below a field is SystemBaseMediumColor in every state, in the field's 14 px; the caret

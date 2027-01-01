@@ -42,7 +42,7 @@ reason = "a part or a rule of Windows or macOS: the table names who fills each, 
 [[reason]]
 presets = ["windows-11"]
 properties = [
-  "{combo_box.arrow_area,combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
+  "{combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,input.step_buttons}",
 ]
@@ -59,6 +59,24 @@ properties = [
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of GNOME or Windows: the table names who fills each, and macOS is not among them"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.arrow_area"]
+row = "measured/windows-rows.md W-129"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_arrow_area"]
+row = "kde-more.md K160"
+reason = "what a state changes at the editable box's arrow is the arrow's own ink"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_area"]
+row = "measured/macos-rows.md MAC-RTL-2.4"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
 
 [[reason]]
 presets = ["macos-*"]
@@ -587,7 +605,7 @@ presets = ["adwaita", "windows-11", "macos-*"]
 properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
-  "combo_box.{arrow_inset,edit_arrow_inset,edit_focus,edit_height,edit_list_as_plain,first_row_padding}",
+  "combo_box.{arrow_inset,edit_arrow_inset,edit_height,edit_list_as_plain,first_row_padding}",
   "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
@@ -600,11 +618,22 @@ properties = [
   "switch.{slide_fill,thumb_inset}",
   "timings.tab_slide",
   "toolbar.{button_label_spaces,extension_arrow,extension_button,handle,layout,menu_arrow_room}",
-  "tooltip.dismissal",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["windows-11", "macos-*"]
+properties = ["combo_box.edit_focus"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE and GNOME alone: no row of this platform names it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["tooltip.dismissal"]
+row = "measured/macos-rows.md EVENTS-1.1 to EVENTS-1.4"
+reason = "the runs moved the pointer alone: no press, key, wheel or loss of the focus was tried on a shown tooltip"
 
 [[reason]]
 presets = ["macos-*"]
@@ -890,6 +919,36 @@ presets = ["adwaita"]
 properties = ["combo_box.edit_chevron"]
 row = "gnome.md E35; measured/gnome-rows.md GN-83.6"
 reason = "the control measured is GtkDropDown, a button whose text cannot be edited"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_focus.{transition,exit_transition}"]
+row = "kde-more.md K51, K948"
+reason = "the frame comes and goes at once, which is what a ring that states no transition does"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_focus.corners"]
+row = "measured/gnome-rows.md GN-92.28"
+reason = "the ring has the entry's own corners: 9 at its start, square at the arrow"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "kde-more.md K948"
+reason = "one ring, the QFocusFrame, stands round the whole box"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "measured/windows-rows.md W-127"
+reason = "the focus is in the box's text or on the box, never on the arrow"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_focus"]
+row = "measured/macos-rows.md F2I-5.2"
+reason = "the focus is in the field's editor, from where Down opens the list; the button takes none"
 
 [[reason]]
 presets = ["adwaita"]

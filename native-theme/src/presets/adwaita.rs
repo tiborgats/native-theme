@@ -176,7 +176,9 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonOrder,
@@ -220,6 +222,7 @@ use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
     RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    TooltipDismissal,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -2218,6 +2221,10 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 // `combo_box.arrow_icon_size`: gnome.md 2.51
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
 
+/// The width of an editable combo box's arrow, a button beside its entry.
+// `combo_box.edit_arrow_area` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
+const COMBO_BOX_EDIT_ARROW_WIDTH: f32 = 36.0;
+
 /// The combo box's outline width.
 // `combo_box.border.line_width`: platform-facts.md §2.24 border.line_width: 0 at rest, the
 // button's (§2.3); the inset 1px line only under prefers-contrast: more (_buttons.scss:28-33)
@@ -3431,6 +3438,16 @@ fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndica
     ring
 }
 
+/// An entry's focus ring, which the pointer brings too.
+fn entry_ring(roles: &ColorRoles, motion: Motion) -> FocusIndicator {
+    // `input.field` focus: gnome-rows.md GN-32 (measured): a click into an entry shows its ring,
+    // which stays 4 s and more; how long it stays after the last key was not read.
+    let mut ring = keyboard_ring(roles, FOCUS_RING_OFFSET, motion);
+    ring.trigger = Some(FocusTrigger::Always);
+    ring.timeout_ms = None;
+    ring
+}
+
 /// A part's own focus ring, [`keyboard_ring`] at the part's `offset`, where
 /// libadwaita includes `focus-ring` with an `$offset` of its own (the global
 /// ring is the mixin's default, `-$width`, _drawing.scss:12 at libadwaita
@@ -4511,6 +4528,9 @@ fn tooltip(
     // `tooltip.glides`: gnome.md E65; gnome-rows.md GN-84.3 (measured): one goes, the next appears
     // in its own place
     tooltip.glides = Some(false);
+    // `tooltip.dismissal`: gnome.md E147; gnome-rows.md GN-92.19 to GN-92.21 (measured): a press,
+    // any key and the wheel close it, the window's focus does not
+    tooltip.dismissal = Some(TooltipDismissal::GtkTooltip);
     tooltip
 }
 
@@ -4687,11 +4707,7 @@ fn input_field(
     // _buttons.scss:1 at libadwaita 1.10.0), the window text at BUTTON_ALPHA, translucent over
     // what lies behind as libadwaita's `background-color` is, where 0.7.2 stated it laid over the
     // window.
-    // `input.field` focus: gnome-rows.md GN-32 (measured): a click into an entry shows its ring,
-    // which stays 4 s and more; how long it stays after the last key was not read.
-    let mut ring = keyboard_ring(roles, FOCUS_RING_OFFSET, motion);
-    ring.trigger = Some(FocusTrigger::Always);
-    ring.timeout_ms = None;
+    let ring = entry_ring(roles, motion);
     let outline = || control_outline(c, roles, INPUT_BORDER_WIDTH);
     RuleBuilder::new(PartStyle::default())
         .base([
@@ -6411,6 +6427,60 @@ fn combo_box(
             RuleSelector::on(WidgetState::DISABLED),
             // `combo_box.disabled_text_color`: platform-facts.md (§2.24, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
+        )
+        .build();
+    // `combo_box.edit_focus`, `combo_box.edit_arrow_focus`: gnome-rows.md GN-92.28 (measured): 2 px
+    // inside the entry's own edge whenever it has the focus, and inside the arrow's where the
+    // keyboard shows it
+    combo_box.edit_focus = Some(entry_ring(roles, motion));
+    combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
+    // `combo_box.edit_arrow_area`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
+    // the entry, square where the two meet, with a button's corners at its end. At rest both have
+    // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
+    // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
+    // this part, so each is the layer that makes the button's fill over it.
+    let text = c.window_foreground;
+    let over_field = |alpha: f32| {
+        let (field, button) = (text.a * BUTTON_ALPHA, text.a * alpha);
+        fill(layer_of(
+            text.with_alpha(1.0),
+            (button - field) / (1.0 - field),
+        ))
+    };
+    // `combo_box.edit_arrow_area` corners: gnome-rows.md GN-92.28 (measured): a button's 9
+    let round = layout.corner_radius;
+    let (left, right) = match direction {
+        Direction::Ltr => (0.0, round),
+        Direction::Rtl => (round, 0.0),
+    };
+    combo_box.edit_arrow_area = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners {
+                radius: CornerRadius::PerCorner {
+                    top_left: left,
+                    top_right: right,
+                    bottom_right: right,
+                    bottom_left: left,
+                },
+                curve: CornerCurve::Circular,
+            }),
+            PartProp::Margin(Edges::ZERO),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
+            // `combo_box.edit_arrow_area` transition: gnome-rows.md GN-30, GN-73, GN-92.16
+            // (measured on a push button): a raised button
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [over_field(BUTTON_HOVER_ALPHA)],
+        )
+        .rules(
+            [WidgetState::PRESSED, WidgetState::OPEN]
+                .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
+            [over_field(BUTTON_PRESSED_ALPHA)],
         )
         .build();
     // `combo_box.interaction`: gnome.md E35 (measured): GTK's drop-down

@@ -3344,24 +3344,28 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.window.divider, Some(p.divider));
         assert_eq!(colors.accent.fill, p.accent);
         assert_eq!(colors.accent.foreground, p.accent_fg);
-        assert_eq!(
-            colors.selection,
-            SelectionColors::new(
-                p.selection_bg,
-                p.selection_fg,
-                Some(c.selection_inactive_background),
-                Some(c.selection_inactive_foreground)
-            )
-        );
-        assert_eq!(
-            colors.text_selection,
-            SelectionColors::new(
-                p.selection_bg,
-                p.selection_fg,
-                Some(c.text_selection_inactive_background),
-                Some(c.text_selection_inactive_foreground)
-            )
-        );
+        // Without the focus a selection is the view's background as far towards the text as AppKit's
+        // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]), under the text.
+        let unfocused: u32 = match scheme {
+            Scheme::Light => 0xd7d1_ccff,
+            Scheme::Dark => 0xccc7_c1ff,
+        };
+        for selection in [colors.selection, colors.text_selection] {
+            let background = selection.unfocused_background;
+            assert!(
+                within(background, unfocused, 1),
+                "{preset:?} {scheme:?} {background:?}"
+            );
+            assert_eq!(
+                selection,
+                SelectionColors::new(
+                    p.selection_bg,
+                    p.selection_fg,
+                    background,
+                    Some(p.foreground)
+                )
+            );
+        }
         let ring: u32 = match scheme {
             Scheme::Light => 0x6d07_b17f,
             Scheme::Dark => 0xb241_fe7f,
@@ -3409,6 +3413,11 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.link_visited, None);
         assert_eq!(colors.osd, SurfaceColors::default());
         for (name, got, want) in accent_fills(preset, scheme, &theme, p.accent) {
+            // A fill without the accent is the palette's view's
+            // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]).
+            if name == "check box, disabled" && c.checkbox_checked_disabled.is_some() {
+                continue;
+            }
             assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         for (name, got) in on_accent(preset, scheme, &theme) {
@@ -4309,6 +4318,11 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         assert_eq!(colors.tooltip, palette_only.colors.tooltip);
         assert_eq!(colors.error, palette_only.colors.error);
         for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            // A fill without the accent is the palette's view's
+            // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]).
+            if name == "check box, disabled" && c.checkbox_checked_disabled.is_some() {
+                continue;
+            }
             assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         assert_eq!(

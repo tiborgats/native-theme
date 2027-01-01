@@ -2861,6 +2861,42 @@
               "color": "#040404"
             }
           }
+        },
+        {
+          "orientation": "vertical",
+          "track": {
+            "margin": {
+              "top": 0.0,
+              "bottom": 0.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "track": {
+            "margin": {
+              "right": 0.0,
+              "left": 0.0
+            }
+          }
+        },
+        {
+          "orientation": "vertical",
+          "track": {
+            "padding": {
+              "top": 12.0,
+              "bottom": 12.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "track": {
+            "padding": {
+              "right": 12.0,
+              "left": 12.0
+            }
+          }
         }
       ]
     },
@@ -2923,6 +2959,24 @@
           "thumb": {
             "margin": {
               "bottom": 3.0
+            }
+          }
+        },
+        {
+          "orientation": "vertical",
+          "thumb": {
+            "margin": {
+              "top": 3.0,
+              "bottom": 3.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "thumb": {
+            "margin": {
+              "right": 3.0,
+              "left": 3.0
             }
           }
         },
@@ -3185,7 +3239,9 @@
     "close_button": {
       "base": {
         "fill": "#030303",
+        "stroke": "none",
         "corners": 4.0,
+        "shadows": "none",
         "margin": {
           "top": 0.0,
           "right": 0.0,
@@ -3199,7 +3255,8 @@
         "max_size": [
           32.0,
           24.0
-        ]
+        ],
+        "focus": "none"
       },
       "rules": [
         {
@@ -4872,6 +4929,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": "win_ui_combo_box",
     "chevron_shape": null,
     "item_check_place": null,
@@ -5211,6 +5269,14 @@
       "rules": [
         {
           "states": [
+            "disabled"
+          ],
+          "chevron": {
+            "color": "#070707"
+          }
+        },
+        {
+          "states": [
             "pressed",
             "focus_visible"
           ],
@@ -5219,14 +5285,6 @@
           ],
           "chevron": {
             "color": "#040404"
-          }
-        },
-        {
-          "states": [
-            "disabled"
-          ],
-          "chevron": {
-            "color": "#070707"
           }
         }
       ]
@@ -5238,18 +5296,6 @@
         "stroke_width": 1.0
       },
       "rules": [
-        {
-          "states": [
-            "pressed",
-            "focus_visible"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "edit_chevron": {
-            "color": "#040404"
-          }
-        },
         {
           "states": [
             "disabled"
@@ -5301,6 +5347,68 @@
     },
     "arrow_area": {
       "base": {}
+    },
+    "edit_arrow_area": {
+      "base": {
+        "fill": "none",
+        "stroke": "none",
+        "corners": 4.0,
+        "margin": {
+          "top": 4.0,
+          "right": 4.0,
+          "bottom": 4.0,
+          "left": 4.0
+        },
+        "min_size": [
+          30.0,
+          "none"
+        ],
+        "max_size": [
+          30.0,
+          "none"
+        ],
+        "transition": {
+          "duration_ms": 0,
+          "delay_ms": 0,
+          "timing": "linear"
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#010101"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#030303"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "focused"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#030303"
+          }
+        }
+      ]
     },
     "item_icon": {
       "base": {}
@@ -6051,7 +6159,7 @@
     "origin": "native",
     "glides": false,
     "exit_transition": null,
-    "dismissal": null,
+    "dismissal": "win_ui_tool_tip",
     "panel": {
       "fill": "#010101",
       "stroke": {

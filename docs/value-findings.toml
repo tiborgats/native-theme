@@ -91937,3 +91937,409 @@ scheme = "dark"
 at = "tooltip.panel.max_size[0]"
 value = 255.0
 source = "measured/macos-rows.md MAC-42.1, MAC-58.39: the long tip and the one-letter words as wide on 27 as on 26, 253 and 263, so the text wraps at 247 there too; the padding beside it is 4 (MAC-60.13)"
+
+# 0.8.4, unit N4: what closes a tooltip
+
+[[entry]]
+row = "GNOME E147"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.dismissal"
+value = "gtk_tooltip"
+source = "gnome.md E147: measured/gnome-rows.md GN-92.19, GN-92.20, GN-92.21: a press of either button, any key and the wheel close it at once, the window's loss of the focus does not; the pointer's next move on the same control brings it back; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "GNOME E147"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.dismissal"
+value = "gtk_tooltip"
+source = "gnome.md E147: measured/gnome-rows.md GN-92.19, GN-92.20, GN-92.21: a press of either button, any key and the wheel close it at once, the window's loss of the focus does not; the pointer's next move on the same control brings it back; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.dismissal"
+value = "win_ui_tool_tip"
+source = "measured/windows-rows.md W-125, W-126: the left button's press, Ctrl alone at its release, the control moved by a scroll, and the focus leaving the control close it; not again before the pointer has left the control; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.dismissal"
+value = "win_ui_tool_tip"
+source = "measured/windows-rows.md W-125, W-126: the left button's press, Ctrl alone at its release, the control moved by a scroll, and the focus leaving the control close it; not again before the pointer has left the control; a behaviour of the toolkit, the same datum in both schemes"
+
+# 0.8.4, unit N4: the arrow of an editable combo box, pressed
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_chevron(FOCUS_VISIBLE|PRESSED).color"
+value = "#0000009e"
+source = "measured/windows-rows.md W-128: TextBoxFocusedOverlayPressed sets ComboBoxEditableDropDownGlyphForeground = TextFillColorSecondary; the plain box's FocusedPressed is asked by the ComboBox's own focus, which its text box has"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_chevron(FOCUS_VISIBLE|PRESSED).color"
+value = "#ffffffc5"
+source = "measured/windows-rows.md W-128: TextBoxFocusedOverlayPressed sets ComboBoxEditableDropDownGlyphForeground = TextFillColorSecondary; the plain box's FocusedPressed is asked by the ComboBox's own focus, which its text box has"
+
+# 0.8.4, unit N5: the box behind the arrow of an editable combo box
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "measured/windows-rows.md W-129: DropDownOverlay, Background Transparent at rest"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "measured/windows-rows.md W-129: DropDownOverlay, Background Transparent at rest"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#00000009"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerOver = SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#ffffff0f"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerOver = SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#00000006"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerPressed = SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#ffffff0a"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerPressed = SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(FOCUSED|PRESSED).fill"
+value = "#00000018"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxFocusedDropDownBackgroundPointerPressed = ControlAltFillColorQuarternary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(FOCUSED|PRESSED).fill"
+value = "#ffffff12"
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxFocusedDropDownBackgroundPointerPressed = ControlAltFillColorQuarternary"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 30.0
+source = "measured/windows-rows.md W-129: DropDownOverlay, Width 30"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 30.0
+source = "measured/windows-rows.md W-129: DropDownOverlay, Width 30"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = 4.0
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownButtonBackgroundCornerRadius"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = 4.0
+source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownButtonBackgroundCornerRadius"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).margin"
+value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
+source = "measured/windows-rows.md W-129: DropDownOverlay, Margin 4,4,4,4"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).margin"
+value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
+source = "measured/windows-rows.md W-129: DropDownOverlay, Margin 4,4,4,4"
+
+# 0.8.4, unit N5: the two rings of GNOME's editable combo box
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the entry alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the entry alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the entry's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the entry's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.trigger"
+value = "always"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: by the pointer as by the keyboard"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.trigger"
+value = "always"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: by the pointer as by the keyboard"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the arrow alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the arrow alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the arrow's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the arrow's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.trigger"
+value = "keyboard_only"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: only where focus-visible is true: none as the pointer presses the arrow"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.trigger"
+value = "keyboard_only"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: only where focus-visible is true: none as the pointer presses the arrow"
+
+# 0.8.4, unit N6: the fills of the arrow of GNOME's editable combo box
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#0000060b"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#ffffff0e"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#0000062c"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#ffffff39"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(OPEN).fill"
+value = "#0000062c"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(OPEN).fill"
+value = "#ffffff39"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"

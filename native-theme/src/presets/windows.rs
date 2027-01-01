@@ -278,7 +278,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
-    SidebarInteraction,
+    SidebarInteraction, TooltipDismissal,
 };
 use crate::window::WindowChrome;
 
@@ -2014,6 +2014,11 @@ const COMBO_BOX_LIST_EXIT: Transition = Transition {
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 38.0;
+// `combo_box.edit_arrow_area`: DropDownOverlay's Width, its CornerRadius
+// (ComboBoxDropDownButtonBackgroundCornerRadius) and its Margin (windows-rows.md W-129)
+const COMBO_BOX_EDIT_ARROW_AREA_WIDTH: f32 = 30.0;
+const COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS: f32 = 4.0;
+const COMBO_BOX_EDIT_ARROW_AREA_MARGIN: Edges = Edges::all(4.0);
 // `combo_box.border.padding.top`: windows.md U41
 const COMBO_BOX_PADDING_TOP: f32 = 5.0;
 // `combo_box.border.padding.right`: windows.md U41
@@ -4873,6 +4878,9 @@ fn tooltip(
         ),
     );
     tooltip.glides = Some(TOOLTIP_GLIDES);
+    // `tooltip.dismissal`: windows-rows.md W-125, W-126: the service closes it at the press that
+    // captures the pointer, at Ctrl alone, as the control moves and as the focus leaves it
+    tooltip.dismissal = Some(TooltipDismissal::WinUiToolTip);
     tooltip
 }
 
@@ -6905,22 +6913,57 @@ fn combo_box(
         )
         .build();
     // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11), …FocusedPressed a
-    // colour of its own (windows.md E137).
-    let chevron = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(COMBO_BOX_ARROW_SIZE),
-            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
-            IconProp::Color(muted),
-        ])
+    // colour of its own (windows.md E137). An editable box's glyph is the same one in the same
+    // brush, ComboBoxEditableDropDownGlyphForeground, pressed with the focus in its text too: it
+    // has no FocusedPressed (windows-rows.md W-128).
+    let glyph = || {
+        RuleBuilder::new(IconStyle::default())
+            .base([
+                IconProp::Size(COMBO_BOX_ARROW_SIZE),
+                IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
+                IconProp::Color(muted),
+            ])
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [IconProp::Color(c.disabled_text)],
+            )
+    };
+    let edit_chevron = glyph().build();
+    let chevron = glyph()
         .rule(
             focused_pressed(),
             [IconProp::Color(
                 hc.button_text.unwrap_or(c.arrow_focused_pressed),
             )],
         )
+        .build();
+    // DropDownOverlay, an editable box's alone: clear at rest, ComboBoxDropDownBackgroundPointerOver
+    // = SubtleFillColorSecondary hovered, …PointerPressed = SubtleFillColorTertiary pressed and, with
+    // the focus in the text, ComboBoxFocusedDropDownBackgroundPointerPressed =
+    // ControlAltFillColorQuarternary, each set without a fade; under high contrast the window's
+    // colour hovered and the button face pressed (windows-rows.md W-129).
+    let overlay = |states| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let edit_arrow_area = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            corners(COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS),
+            PartProp::Margin(COMBO_BOX_EDIT_ARROW_AREA_MARGIN),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::Transition(Some(AT_ONCE)),
+        ])
         .rule(
-            RuleSelector::on(WidgetState::DISABLED),
-            [IconProp::Color(c.disabled_text)],
+            overlay(WidgetState::HOVER),
+            [fill(hc.window.unwrap_or(c.subtle_fill))],
+        )
+        .rule(
+            overlay(WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.subtle_fill_pressed))],
+        )
+        .rule(
+            overlay(WidgetState::FOCUSED | WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.alt_fill_quarternary))],
         )
         .build();
     let list = RuleBuilder::new(PartStyle::default())
@@ -6970,9 +7013,6 @@ fn combo_box(
         c.disabled_text,
     )
     .build();
-    // ComboBoxEditableDropDownGlyphForeground is the plain box's brush, on the same glyph
-    // (windows.md E137).
-    let edit_chevron = chevron.clone();
     let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
@@ -6983,6 +7023,7 @@ fn combo_box(
         Some(roles.disabled_opacity),
     );
     combo_box.edit_chevron = edit_chevron;
+    combo_box.edit_arrow_area = edit_arrow_area;
     combo_box.placeholder = placeholder;
     combo_box.list = list;
     combo_box.item = item;
