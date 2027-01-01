@@ -12,6 +12,8 @@ struct TwoTitles {
     ctx: egui::Context,
     time: f64,
     titles: Vec<egui::Response>,
+    /// The two stand in no `egui::MenuBar`.
+    loose: bool,
 }
 
 impl TwoTitles {
@@ -21,6 +23,7 @@ impl TwoTitles {
             ctx: installed_atlas(&atlas),
             time: 0.0,
             titles: Vec::new(),
+            loose: false,
         };
         bar.pass(vec![], direction);
         bar
@@ -41,18 +44,23 @@ impl TwoTitles {
             titles.clear();
             let style =
                 native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+            let mut row = |ui: &mut egui::Ui| {
+                ui.with_layout(layout, |ui| {
+                    for name in ["File", "Edit"] {
+                        let (title, _) = BarTitle::new(name).show(ui, |ui| {
+                            ui.add(Item::new("A longer row than its title"));
+                        });
+                        titles.push(title);
+                    }
+                });
+            };
+            if self.loose {
+                row(ui);
+                return;
+            }
             egui::MenuBar::new()
                 .config(MenuConfig::new().style(style))
-                .ui(ui, |ui| {
-                    ui.with_layout(layout, |ui| {
-                        for name in ["File", "Edit"] {
-                            let (title, _) = BarTitle::new(name).show(ui, |ui| {
-                                ui.add(Item::new("A longer row than its title"));
-                            });
-                            titles.push(title);
-                        }
-                    });
-                });
+                .ui(ui, row);
         });
         self.titles = titles;
     }
@@ -130,6 +138,29 @@ fn an_unstated_offset_is_eguis_place() -> TestResult {
         "{title:?} {menu:?}"
     );
     Ok(())
+}
+
+/// Two titles in no bar open at a click alone, as egui's menu buttons; taken for a bar's, the
+/// second would open under the pointer while the first one's menu is open.
+#[test]
+fn titles_in_no_bar_do_not_open_at_the_pointer() {
+    for offset in ["[5.0, 3.0]", "[0.0, 0.0]"] {
+        let theme = patched_theme(
+            Preset::Adwaita,
+            &format!("[widgets.menu_bar]\nmenu_offset = {offset}\n"),
+        );
+        let mut bar = TwoTitles::of(&theme, Direction::Ltr);
+        bar.loose = true;
+        bar.pass(vec![], Direction::Ltr);
+        bar.open(Direction::Ltr);
+        assert!(bar.menu(0).is_some() && bar.menu(1).is_none(), "{offset}");
+        let next = bar.titles[1].rect.center();
+        bar.pass(vec![egui::Event::PointerMoved(next)], Direction::Ltr);
+        for _ in 0..3 {
+            bar.pass(vec![], Direction::Ltr);
+        }
+        assert!(bar.menu(0).is_some() && bar.menu(1).is_none(), "{offset}");
+    }
 }
 
 /// A menu at a stated offset is still one of its bar: without the bar's record of its open menu

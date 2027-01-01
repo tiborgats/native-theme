@@ -1,6 +1,8 @@
 //! Where a bar title's menu opens against its title (`menu_bar.menu_offset`).
 
-use native_theme_egui::egui::containers::menu::{MenuButton, MenuConfig, find_menu_root};
+use native_theme_egui::egui::containers::menu::{
+    MenuButton, MenuConfig, find_menu_root, is_in_menu,
+};
 use native_theme_egui::egui::{self, Id, Widget as _};
 use native_theme_egui::native_theme::{Direction, ResolvedTheme};
 
@@ -28,6 +30,13 @@ pub(super) fn popup(title: &egui::Response, r: &ResolvedTheme) -> egui::Popup<'s
     }
 }
 
+/// The id of the `egui::MenuBar` `ui` is directly in, if any.
+fn bar_of(ui: &egui::Ui) -> Option<Id> {
+    let root = find_menu_root(ui);
+    let tagged = root.info.tags.contains(MenuConfig::MENU_CONFIG_TAG);
+    (tagged && !is_in_menu(ui)).then_some(root.unique_id)
+}
+
 /// The title showing `atoms` and, while it is open, its menu of `add`, as egui's `MenuButton`
 /// shows the two; the menu at the place the theme states, which that takes none of.
 pub(super) fn show<R>(
@@ -49,8 +58,11 @@ pub(super) fn show<R>(
     // the bar's open menu, which egui keeps at this id: the pointer on another title opens that
     // one's (`egui-0.38.0/src/containers/menu.rs`, `MenuButton::ui`)
     let this = menu.get_id();
-    let open = find_menu_root(ui).unique_id.with("egui_menu_bar_open_menu");
-    if response.hovered() && !response.clicked() {
+    let open = bar_of(ui).map(|bar| bar.with("egui_menu_bar_open_menu"));
+    if let Some(open) = open
+        && response.hovered()
+        && !response.clicked()
+    {
         let other = ui.data(|d| d.get_temp::<Id>(open));
         if other.is_some_and(|other| other != this && egui::Popup::is_id_open(ui.ctx(), other)) {
             menu = menu.open_memory(Some(egui::SetOpenCommand::Bool(true)));
@@ -64,7 +76,9 @@ pub(super) fn show<R>(
                 .with_tag_value(MenuConfig::MENU_CONFIG_TAG, config),
         )
         .show(add);
-    if inner.is_some() {
+    if let Some(open) = open
+        && inner.is_some()
+    {
         ui.data_mut(|d| d.insert_temp(open, this));
     }
     (response, inner)
