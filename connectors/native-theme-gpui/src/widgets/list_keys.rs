@@ -234,6 +234,16 @@ pub(super) fn hear_keys(
     });
 }
 
+/// Whether `stroke` is Tab, by which the focus may come to a view under
+/// `toolkit`'s rules, and whether backwards, with Shift. GNOME's Control with
+/// Tab leaves a list for the next control as Tab leaves any other
+/// (gnome-rows.md GN-89.7), so it comes as Tab.
+pub(super) fn tab_in(stroke: &Keystroke, toolkit: Toolkit, cx: &App) -> Option<bool> {
+    let m = stroke.modifiers;
+    let control = (m.control || m.platform) && !(toolkit == Toolkit::Gtk && m.secondary(cx));
+    (stroke.key == "tab" && !(control || m.alt || m.function)).then_some(m.shift)
+}
+
 /// [`letter_in`] the key of `event`.
 pub(super) fn letter_of(event: &KeyDownEvent) -> Option<String> {
     letter_in(&event.keystroke)

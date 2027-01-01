@@ -31,7 +31,7 @@ pub(super) use gtk::{losses, watched};
 
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
-use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of};
+use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of, tab_in};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
     SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
@@ -463,15 +463,14 @@ impl RowSelection {
 
     /// `stroke` pressed in the view's window, before anything acts on it
     /// ([`hear_keys`]): one that types no letter ends the letters typed, and
-    /// Tab may bring the focus. Whether the view is to be drawn for it.
-    fn key_heard(&mut self, stroke: &Keystroke) -> bool {
+    /// `toolkit`'s Tab may bring the focus ([`tab_in`]). Whether the view is to
+    /// be drawn for it.
+    fn key_heard(&mut self, stroke: &Keystroke, toolkit: Toolkit, cx: &App) -> bool {
         if letter_in(stroke).is_none() {
             self.letters.clear();
         }
-        let m = stroke.modifiers;
-        let tab = stroke.key == "tab" && !(m.control || m.alt || m.platform || m.function);
-        self.tabbed = tab.then_some(m.shift);
-        tab
+        self.tabbed = tab_in(stroke, toolkit, cx);
+        self.tabbed.is_some()
     }
 
     /// A press of the right button on `row` under WinUI 3's rules: an enabled
@@ -1864,7 +1863,8 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
             let (id, rows) = (state.entity_id(), state.downgrade());
             hear_keys(("native-list-heard", id), window, cx, move |stroke, cx| {
                 let _ = rows.update(cx, |list, cx| {
-                    if list.delegate_mut().row_selection_mut().key_heard(stroke) {
+                    let rows = list.delegate_mut().row_selection_mut();
+                    if rows.key_heard(stroke, toolkit, cx) {
                         cx.notify();
                     }
                 });
@@ -2619,7 +2619,7 @@ impl RenderOnce for SelectingTree {
             let (id, rows) = (selection.entity_id(), selection.downgrade());
             hear_keys(("native-tree-heard", id), window, cx, move |stroke, cx| {
                 let _ = rows.update(cx, |selection, cx| {
-                    if selection.rows.key_heard(stroke) {
+                    if selection.rows.key_heard(stroke, toolkit, cx) {
                         cx.notify();
                     }
                 });

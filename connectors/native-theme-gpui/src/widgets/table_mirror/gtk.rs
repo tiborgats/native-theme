@@ -8,7 +8,7 @@ use gpui::{KeyDownEvent, Keystroke, WeakEntity};
 
 use super::super::interaction::Toolkit;
 use super::super::item_selection::RowPick;
-use super::super::list_keys::{RowAsk, hear_keys, leave, view_ask};
+use super::super::list_keys::{RowAsk, hear_keys, leave, tab_in, view_ask};
 use super::super::list_select::{
     adds_row, keeping_key, losses, press_focuses, releases, stroke_key,
 };
@@ -344,11 +344,10 @@ impl GnomeRoom {
                     .unwrap_or(false)
             }),
             heard: Rc::new(move |stroke, cx| {
-                let m = stroke.modifiers;
-                let tab = stroke.key == "tab" && !(m.control || m.alt || m.platform || m.function);
+                let tab = tab_in(stroke, Toolkit::Gtk, cx);
                 let _ = heard.update(cx, |table, cx| {
-                    table.delegate().rows.tabbed.set(tab.then_some(m.shift));
-                    if tab {
+                    table.delegate().rows.tabbed.set(tab);
+                    if tab.is_some() {
                         cx.notify();
                     }
                 });

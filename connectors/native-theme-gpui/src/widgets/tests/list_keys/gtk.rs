@@ -15,6 +15,8 @@ fn gnome(
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToList, Some(OTHER_KEYS)),
             gpui::KeyBinding::new("shift-tab", ToList, Some(OTHER_KEYS)),
+            gpui::KeyBinding::new("secondary-tab", ToList, Some(OTHER_KEYS)),
+            gpui::KeyBinding::new("secondary-shift-tab", ToList, Some(OTHER_KEYS)),
         ]);
     });
     list_window_in(cx, mode, Some(With::Disabled(off)), |r| {
@@ -133,12 +135,18 @@ fn gnomes_tab_leaves_at_an_end(base: &mut TestAppContext) {
 /// GN-89.7: Tab into a list of one goes to the selected row, else selects the
 /// first, Shift+Tab the last; into one of several to the first, whatever is
 /// selected, and Shift+Tab to the last where the focus was in it before, and
-/// nothing is selected by either. Given by code the focus changes neither.
+/// nothing is selected by either. Control with Tab, which leaves another
+/// list, comes as Tab does; taken for no Tab it would change neither. Given by
+/// code the focus changes neither.
 #[gpui::test]
 fn gnomes_tab_into_a_list(base: &mut TestAppContext) {
     use SelectionMode::{Extended, Single};
     type Case = (SelectionMode, bool, &'static str, usize, &'static [usize]);
-    let cases: [Case; 8] = [
+    let cases: [Case; 12] = [
+        (Single, false, "secondary-tab", 0, &[0]),
+        (Single, false, "secondary-shift-tab", 11, &[11]),
+        (Extended, true, "secondary-tab", 0, &[2]),
+        (Extended, true, "secondary-shift-tab", 11, &[2]),
         (Single, false, "tab", 0, &[0]),
         (Single, false, "shift-tab", 11, &[11]),
         (Single, true, "tab", 2, &[2]),

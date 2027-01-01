@@ -43,6 +43,8 @@ pub(super) fn rows_window_with(
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
             gpui::KeyBinding::new("shift-tab", ToTable, Some(OTHER)),
+            gpui::KeyBinding::new("secondary-tab", ToTable, Some(OTHER)),
+            gpui::KeyBinding::new("secondary-shift-tab", ToTable, Some(OTHER)),
         ]);
     });
     let held: Rc<RefCell<Option<(PicksState, FocusHandle)>>> = Rc::default();
@@ -335,7 +337,8 @@ fn gnomes_enter_in_a_table(base: &mut TestAppContext) {
 
 /// GN-89.7: Tab leaves off the last row, Shift+Tab off the first, Control
 /// with Tab from any; Tab into the table goes to its first row whatever is
-/// selected, Shift+Tab to its last where the focus was in it before.
+/// selected, Shift+Tab to its last where the focus was in it before, with
+/// Control too, which taken for no Tab would leave row 2 current.
 #[gpui::test]
 fn gnomes_tab_in_a_table(base: &mut TestAppContext) {
     let (cx, table) = gnome_window(base, SEVERAL, &[]);
@@ -349,7 +352,12 @@ fn gnomes_tab_in_a_table(base: &mut TestAppContext) {
         key(cx, keys);
         assert_eq!(other_focused(cx, &table), leaves, "{keys}");
     }
-    for (stroke, current) in [("tab", 0), ("shift-tab", 11)] {
+    for (stroke, current) in [
+        ("tab", 0),
+        ("shift-tab", 11),
+        ("secondary-tab", 0),
+        ("secondary-shift-tab", 11),
+    ] {
         click(cx, (2, 0), Modifiers::none());
         focus_other(cx, &table);
         key(cx, stroke);
