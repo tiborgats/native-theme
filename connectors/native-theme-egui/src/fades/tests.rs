@@ -366,6 +366,27 @@ const HOVER: WidgetState = WidgetState::HOVER;
 const NONE: WidgetState = WidgetState::NONE;
 const PRESSED: WidgetState = WidgetState::PRESSED;
 
+/// A line that fades to none, and back, is the look it goes to once it is there. Were it the end
+/// of its way, a transparent line 2 wide, the part would stand on its way for good (the widgets'
+/// `motion::shown` compares the two).
+#[test]
+fn a_line_faded_to_none_is_none_at_its_end() {
+    let ctx = context();
+    let motion = motion(100, 0, Timing::Linear);
+    let red = Stroke::new(2.0, Color32::RED);
+    let id = Id::unique("line");
+    for (ms, look, want) in [
+        (100.0, red, red),
+        (200.0, Stroke::NONE, red),
+        (300.0, Stroke::NONE, Stroke::NONE),
+        (400.0, red, Stroke::new(2.0, Color32::TRANSPARENT)),
+        (500.0, red, red),
+    ] {
+        let (shown, _) = at(&ctx, ms, |ctx| fade(ctx, id, look, motion));
+        assert_eq!(shown, want, "at {ms}");
+    }
+}
+
 fn line_fade(drawn: FadeDrawn, transition: Transition) -> FlagFade {
     FlagFade::new(HOVER, NONE, PartStated::STROKE, drawn, transition)
 }
