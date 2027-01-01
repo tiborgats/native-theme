@@ -1581,8 +1581,9 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
     marked: &'b Cell<Option<usize>>,
-    /// The box's chosen row.
-    selected: Option<usize>,
+    /// The box's chosen row, which a row chosen here is at once: the
+    /// application's answer is the next view.
+    selected: &'b mut Option<usize>,
     /// [`ListState::opened_on`].
     opened_on: Option<usize>,
     word: &'b mut winui::Word,
@@ -1646,7 +1647,7 @@ where
         field: Rectangle,
         options: &'b [T],
         texts: &'b [String],
-        selected: Option<usize>,
+        selected: &'b mut Option<usize>,
         swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
@@ -1790,12 +1791,18 @@ where
             .operate(self.tree, area, renderer, &mut reveal);
     }
 
-    /// Publishes row `row`'s option and closes.
+    /// Publishes row `row`'s option and closes. WinUI's box tells a change
+    /// of its choice, so the chosen row taken again publishes nothing there,
+    /// but where it asks the application for something.
     fn take(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
+        let again = self.rule == Some(Rule::Win)
+            && *self.selected == Some(row)
+            && self.asks.get(row) != Some(&true);
         if let Some(edit) = &mut self.edit {
             edit.take_row(row, shell);
             *self.wrote = true;
-        } else if let Some(option) = self.options.get(row) {
+        } else if let Some(option) = self.options.get(row).filter(|_| !again) {
+            *self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
         }
         *self.taken = true;
@@ -1813,7 +1820,7 @@ where
             texts: self.texts,
             current: self.current.get(),
             marked: self.marked.get(),
-            selected: self.selected,
+            selected: *self.selected,
             page: page.unwrap_or_default().max(1),
             keys: self.keys,
         }
@@ -2589,14 +2596,16 @@ where
         }
     }
 
-    /// Chooses the option of row `row`, where another is chosen.
-    fn choose(&self, row: usize, shell: &mut Shell<'_, Message>)
+    /// Chooses the option of row `row`, where another is chosen. Another
+    /// event before the application's next view goes on from it.
+    fn choose(&mut self, row: usize, shell: &mut Shell<'_, Message>)
     where
         T: Clone,
     {
         if self.selected != Some(row)
             && let Some(option) = self.options.get(row)
         {
+            self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
         }
     }
@@ -2886,11 +2895,7 @@ where
                     )
                 {
                     // A held key moves on every repeat, as Qt's does.
-                    if self.selected != Some(row)
-                        && let Some(option) = self.options.get(row)
-                    {
-                        shell.publish((self.on_select)(option.clone()));
-                    }
+                    self.choose(row, shell);
                     shell.capture_event();
                 }
             }
@@ -3061,7 +3066,7 @@ where
             moved(field_in(layout.bounds(), self.look.margin), translation),
             self.options,
             &self.texts,
-            self.selected,
+            &mut self.selected,
             Swatches {
                 colours: &self.swatches,
                 texted: &self.texted,

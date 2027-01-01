@@ -453,6 +453,42 @@ fn an_application_that_filters_hears_what_is_typed() -> TestResult {
     Ok(())
 }
 
+/// Closing the list takes the row moved to (E104) also where another has its
+/// text and where the application has shown nothing since, and the row
+/// taken is the one the list opens on next; taken again it tells nothing.
+/// Found by its text the second Beta would be the first, and found in the
+/// view before the keys the row taken would be Charlie.
+#[test]
+fn the_row_moved_to_is_taken() -> TestResult {
+    let (r, away) = (theme(), mouse::Cursor::Unavailable);
+    let all = ["Alpha", "Beta", "Beta", "Charlie"]
+        .map(str::to_owned)
+        .to_vec();
+    let current = |app: &App<'_>| state(&app.window).and_then(|s| s.list.current.get());
+    let mut app = App::new(&r, &all, "Beta")?;
+    app.window.focus(ID);
+    for (named, picks) in [
+        (F4, 0),
+        (ArrowDown, 0),
+        (Enter, 1),
+        (F4, 1),
+        (Enter, 1),
+        (F4, 1),
+    ] {
+        let _ = app.send(plain(named), away)?;
+        assert_eq!(app.picked.borrow().len(), picks, "{named:?}");
+    }
+    assert_eq!(current(&app), Some(2), "the second Beta");
+
+    let mut app = App::new(&r, &all, "Charlie")?;
+    app.window.focus(ID);
+    for named in [F4, ArrowUp, Enter] {
+        let _ = send(&mut app.window, plain(named), away);
+    }
+    assert_eq!(*app.picked.borrow(), ["Beta"]);
+    Ok(())
+}
+
 /// The operation that selects the field's whole text.
 fn select_all() -> impl Operation {
     widget::operation::text_input::select_all::<()>(widget::Id::new(ID))

@@ -280,6 +280,7 @@ where
             Act::Close => self.close(shell),
             Act::Clear => {
                 if let Some(message) = self.on_clear {
+                    *self.selected = None;
                     shell.publish(message.clone());
                 }
                 self.close(shell);
@@ -318,10 +319,11 @@ where
     }
 
     /// Chooses row `row`, where another is chosen, the list as it is.
-    fn select(&self, row: usize, shell: &mut Shell<'_, Message>) {
-        if self.selected != Some(row)
+    fn select(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
+        if *self.selected != Some(row)
             && let Some(option) = self.options.get(row)
         {
+            *self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
         }
     }

@@ -316,8 +316,54 @@ fn the_pointer_lights_a_second_row() -> TestResult {
             "the pointer on a row: {cursor_there}"
         );
     }
+    assert!(named(&mut window, Named::ArrowDown));
     assert!(named(&mut window, Named::Enter));
-    assert_eq!(*picked.borrow(), ["Charlie"]);
+    assert_eq!(*picked.borrow(), ["Delta"]);
+    Ok(())
+}
+
+/// Events that reach one view, before the application shows what it was
+/// told, go on from the row the one before them chose, and the chosen row
+/// taken again tells nothing (the connector's choice: the box tells a change
+/// of its choice), but where it asks the application for something. From the
+/// view's row two notches would choose Delta twice, and Enter after a letter
+/// Bravo twice.
+#[test]
+fn events_of_one_view_go_on_from_the_row_chosen() -> TestResult {
+    use Named::{ArrowDown, Enter, F4};
+    let (r, all) = (theme(), names());
+    let notch = || {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        })
+    };
+    for (events, asks, want) in [
+        (vec![notch(), notch()], false, vec!["Delta", "Echo"]),
+        (
+            vec![plain(ArrowDown), plain(ArrowDown)],
+            false,
+            vec!["Delta", "Echo"],
+        ),
+        (
+            vec![plain(F4), typed("b"), plain(Enter)],
+            false,
+            vec!["Bravo"],
+        ),
+        (vec![plain(F4), plain(Enter)], false, vec![]),
+        (vec![plain(F4), plain(Enter)], true, vec!["Charlie"]),
+    ] {
+        let what = format!("{events:?}, asks: {asks}");
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?.asks(move |_| asks);
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let over = mouse::Cursor::Available(field(&window).ok_or("no field")?.center());
+        for event in events {
+            assert!(send(&mut window, event, over), "{what}: captured");
+        }
+        assert!(!is_open(&window), "{what}: open");
+        assert_eq!(*picked.borrow(), want, "{what}");
+    }
     Ok(())
 }
 

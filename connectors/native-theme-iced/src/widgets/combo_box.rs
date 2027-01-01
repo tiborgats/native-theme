@@ -791,6 +791,7 @@ where
                     if self.selected != Some(row)
                         && let Some(option) = self.options.get(row)
                     {
+                        self.selected = Some(row);
                         shell.publish((self.on_select)(option.clone()));
                     }
                     shell.capture_event();
@@ -964,7 +965,7 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
-            self.selected,
+            &mut self.selected,
             Swatches::default(),
             &*self.on_select,
             None,
