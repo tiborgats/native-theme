@@ -53325,9 +53325,273 @@ at = "scrollbar.track_painted_width"
 value = 8.0
 source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
 
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+# a row of the combo box's open list, read from its capture
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+# known wrong: the two glyphs of a menu
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the check of a menu item: a menu draws marks.check, the mark of the check box (fits.md M5); WinUI draws a thinner and smaller one (the glyph E73E at 12, W-4; fits.md M6), whose stroke the kept capture does not settle, 0.57 or 0.84. menu.check_shape stays unstated until the next Windows run has read the glyph"
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
+
+# the corners of the focus ring round a whole control
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+# what the model has no field for
+
+[[not_taken]]
+row = "Windows E5"
+reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
+
+[[not_taken]]
+row = "Windows E16"
+reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
+
+[[not_taken]]
+row = "Windows E93"
+reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
+
 # 0.8.4, unit G3: GNOME's accent, high contrast and reader (gnome.md 1.3, 1.6, 1.7, 1.37, 3.6, 3.7, 3.10,
 # 3.18, 4.1 to 4.3, E25, E29; measured/gnome-rows.md GN-46; measured/gnome.md GN-64). 3.10's spinner has
 # E61's entries.
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_control_has_a_line_inside_its_edge_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_control_keeps_its_size_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::the_outlines_round_panels_and_cards_are_stronger_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_window_and_a_dialog_have_gn_64_s_lines_under_high_contrast"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_suggested_a_flat_and_a_destructive_button_have_lines_of_their_own"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_slider_s_filled_part_answers_the_pointer"
+
+[[entry]]
+row = "backlog 5777"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::high_contrast_is_of_the_palette_s_text"
+
+[[entry]]
+row = "backlog 5777"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_status_s_text_is_readable_on_a_palette_s_fill"
 
 [[entry]]
 row = "GNOME 1.3"
@@ -53854,225 +54118,857 @@ value = 24.0
 source = "measured/gnome-rows.md GN-1: the schema's default"
 
 [[entry]]
-row = "GNOME E38"
+row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
-value = 8.0
-source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "GNOME E38"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "light"
-at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
-value = 8.0
-source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
-
-[[entry]]
-row = "GNOME E38"
+row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
-value = 8.0
-source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "GNOME E38"
+row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
-scheme = "dark"
-at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
-value = 8.0
-source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
-
-# a row of the combo box's open list, read from its capture
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
 scheme = "light"
-at = "combo_box.item(NONE).padding.top"
-value = 6.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "combo_box.item(NONE).padding.top"
-value = 6.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "combo_box.item(NONE).padding.right"
-value = 12.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "combo_box.item(NONE).padding.right"
-value = 12.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "combo_box.item(NONE).padding.bottom"
-value = 8.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "combo_box.item(NONE).padding.bottom"
-value = 8.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "combo_box.item(NONE).padding.left"
-value = 12.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "dark"
-at = "combo_box.item(NONE).padding.left"
-value = 12.0
-source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-[[entry]]
-row = "Windows E15"
-release = "0.8.4"
-preset = "windows-11"
-scheme = "light"
-at = "combo_box.selection_indicator(SELECTED).margin.left"
+at = "button.body(NONE).stroke.width"
+context = { contrast = "high" }
 value = 1.0
-source = "W-118: inside the line of the row"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E15"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "dark"
-at = "combo_box.selection_indicator(SELECTED).margin.left"
+at = "button.body(NONE).stroke.width"
+context = { contrast = "high" }
 value = 1.0
-source = "W-118: inside the line of the row"
-test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
-
-# known wrong: the two glyphs of a menu
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the check of a menu item: a menu draws marks.check, the mark of the check box (fits.md M5); WinUI draws a thinner and smaller one (the glyph E73E at 12, W-4; fits.md M6), whose stroke the kept capture does not settle, 0.57 or 0.84. menu.check_shape stays unstated until the next Windows run has read the glyph"
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
-
-# the corners of the focus ring round a whole control
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E92"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "light"
-at = "checkbox.container(NONE).focus.corners"
-value = 8.0
-source = "W-119: fitted to the captures, 10 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "button.body(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E92"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "dark"
-at = "checkbox.container(NONE).focus.corners"
-value = 8.0
-source = "W-119: fitted to the captures, 10 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "button.body(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E92"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "light"
-at = "radio.container(NONE).focus.corners"
-value = 8.0
-source = "W-119: fitted to the captures, 10 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "button.body(HOVER).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E92"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "dark"
-at = "radio.container(NONE).focus.corners"
-value = 8.0
-source = "W-119: fitted to the captures, 10 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "button.body(HOVER).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E6"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "light"
-at = "slider.container(NONE).focus.corners"
-value = 6.5
-source = "W-119: fitted to the captures, 8.5 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
-row = "Windows E6"
+row = "GNOME 1.37"
 release = "0.8.4"
-preset = "windows-11"
+preset = "adwaita"
 scheme = "dark"
-at = "slider.container(NONE).focus.corners"
-value = 6.5
-source = "W-119: fitted to the captures, 8.5 at the outer edge"
-test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
-# what the model has no field for
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
-[[not_taken]]
-row = "Windows E5"
-reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
-[[not_taken]]
-row = "Windows E16"
-reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
-[[not_taken]]
-row = "Windows E93"
-reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check pressed 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check pressed 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(PRESSED).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: the trough pressed 50 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: the trough pressed 50 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the scroll handle 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the scroll handle 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the scroll handle hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the scroll handle hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+context = { contrast = "high" }
+value = "#000006cc"
+source = "gnome.md 1.37: the scroll handle pressed 100 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff"
+source = "gnome.md 1.37: the scroll handle pressed 100 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: a column title 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: a column title 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.foreground_muted"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.shortcut(NONE).color"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.shortcut(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(PRESSED; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(SELECTED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(SELECTED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(CHECKED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(CHECKED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#c3000080"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a destructive button's line in its own text's colour at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#ff938c80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a destructive button's line in its own text's colour at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.paint"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a number field's inner lines at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.paint"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a number field's inner lines at 50 %"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(PRESSED).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(PRESSED).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
