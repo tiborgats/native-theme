@@ -206,7 +206,8 @@ fn a_drop_downs_keys_are_its_toolkits(base: &mut TestAppContext) {
 
 /// GN-86.3: GNOME's searched list opens with the focus in its search field,
 /// where Escape and Return do nothing; Down goes to its first row, Shift+Tab
-/// back; the row a search leaves is taken from there.
+/// back; the row a search leaves is taken from there, unlit until then, and
+/// not one the pointer was on before.
 #[gpui::test]
 fn gnomes_searched_list_begins_in_its_field(cx: &mut TestAppContext) {
     let setup = Setup {
@@ -231,17 +232,30 @@ fn gnomes_searched_list_begins_in_its_field(cx: &mut TestAppContext) {
     assert_eq!(now(cx, &opened), (Some(0), Some(4)), "on the first row");
     press(cx, "shift-tab");
     assert_eq!(now(cx, &opened), (None, Some(4)), "back in the field");
+    let under_pointer = |cx: &mut VisualTestContext, name: &'static str| {
+        let row = centre(bounds(cx, name));
+        cx.simulate_mouse_move(row, None, Modifiers::default());
+        settle(cx);
+    };
+    under_pointer(cx, "native-drop-row-0-5");
     cx.simulate_input("mo");
     settle(cx);
+    assert!(!lit(cx, "native-drop-row-0-0"), "the focus is in the field");
     press(cx, "enter");
     assert!(is_open(cx), "Return in the field");
     press(cx, "down");
+    assert!(lit(cx, "native-drop-row-0-0"), "on the row left");
     press(cx, "enter");
     assert_eq!(now(cx, &opened), (None, Some(7)), "Moka");
     press(cx, "space");
     press(cx, "down");
     press(cx, "escape");
     assert_eq!(now(cx, &opened), (None, Some(7)), "Escape on a row");
+    press(cx, "space");
+    under_pointer(cx, "native-drop-row-0-2");
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(now(cx, &opened), (None, Some(7)), "the marked row");
 }
 
 /// GN-86.1: Up and Down on GNOME's closed one give the focus to what stands

@@ -438,6 +438,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             highlight: false,
             swatch: false,
             unlit: false,
+            searched: false,
             pointed: None,
             marked: None,
         };
@@ -1451,6 +1452,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if self.searchable && !self.rows_focus.is_focused(window) {
             let first = Self::neighbour(&rows, None, true);
             if let (Some(ix), "down" | "tab") = (first, key) {
+                self.list
+                    .update(cx, |list, _| list.delegate_mut().pointed = None);
                 self.go_to(ix, window, cx);
                 self.rows_focus.focus(window, cx);
             }
@@ -1810,6 +1813,9 @@ struct Rows<D: SearchableListDelegate> {
     /// key or the pointer is on a row (gnome-rows.md GN-83.6), and once the
     /// pointer has left the list (GN-28), where Enter still chooses it.
     unlit: bool,
+    /// Whether a search of GNOME's list is about to make its first row the
+    /// current one ([`ListDelegate::perform_search`]).
+    searched: bool,
     /// The row WinUI 3's pointer lights, or lit last, which leaves the
     /// current one (windows.md E60); in GNOME's list the one the pointer was
     /// on last since a key moved there, which Return takes (gnome-rows.md
@@ -1852,6 +1858,11 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         cx: &mut Context<ListState<Self>>,
     ) -> gpui::Task<()> {
         query.clone_into(&mut self.query);
+        // Other rows come, and component's list makes the first of them its
+        // current one right after this; GNOME's focus is in the field still,
+        // and no row is drawn for it (gnome-rows.md GN-86.3).
+        self.pointed = None;
+        self.searched = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
         self.delegate.perform_search(query, window, cx)
     }
 
@@ -1941,7 +1952,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         _: &mut Context<ListState<Self>>,
     ) {
         self.cursor = ix;
-        self.unlit = false;
+        self.unlit = std::mem::take(&mut self.searched);
     }
 
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
