@@ -241,12 +241,12 @@ pub fn native_progress(
     match ProgressBarLook::of(r) {
         // A loading bar's is the one stated for INDETERMINATE, none in any
         // bundled theme.
-        Ok(look) => progress_look(look, label, value, reduce_motion).colors(edge_claim(
+        Ok(look) => progress_look(r, look, label, value, reduce_motion).colors(edge_claim(
             "fill line",
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:668",
+            "native-theme-gpui/widgets/progress.rs:691",
         ))
         .config(
             "short fill",
@@ -282,6 +282,7 @@ pub(crate) fn progress_by_upstream(
 /// reads and cites the line that spells it.
 #[cfg(feature = "widgets")]
 fn progress_look(
+    r: &NtTheme,
     look: ProgressBarLook,
     label: &str,
     value: Option<f32>,
@@ -291,9 +292,9 @@ fn progress_look(
     let radius = px_text(f32::from(look.radius));
     let info = WidgetInfo::new("ProgressBar")
         .config("drawn by", "native_theme_gpui::widgets::ProgressBar, on gpui-base's headless Progress, every part from the theme (docs/archive/todo_gpui-widgets-spec.md)")
-        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:125"))
-        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:124"))
-        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:116"))
+        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:127"))
+        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:126"))
+        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:118"))
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
@@ -302,8 +303,21 @@ fn progress_look(
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })
         .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
+    let p = &r.progress_bar;
+    let halted = p.busy_motion.is_some() && p.indeterminate_period_ms == Some(0);
+    let busy = halted || p.busy_spans(std::time::Duration::ZERO).is_some();
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
+        None if busy => info
+            .variant("loading")
+            .instance("value", "none: indeterminate, so a screen reader is given no value (gpui-base/progress.rs, Progress::indeterminate)")
+            .instance("motion", if halted {
+                "none: progress_bar.indeterminate_period_ms is 0, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
+            } else if reduce_motion && p.indeterminate_ignores_motion != Some(true) {
+                "none: reduced motion is on, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
+            } else {
+                "progress_bar.busy_motion over progress_bar.indeterminate_period_ms, in progress_bar.fill(INDETERMINATE) (widgets/progress/busy.rs, Busy)"
+            }),
         None => loading(
             info,
             reduce_motion,
@@ -400,6 +414,35 @@ fn spinner_look(
         ),
         None => info,
     };
+    let own = match look.kind {
+        Some(native_theme::SpinnerKind::Arc) => Some((
+            "spinner.kind is Arc, so an arc with round ends, as spinner.arc_motion moves it, over spinner.ring_color's ring where stated",
+            format!(
+                "spinner.stroke_width: {}px",
+                px_text(f32::from(look.stroke))
+            ),
+        )),
+        Some(native_theme::SpinnerKind::Spokes) if s.spokes.is_some() => Some((
+            "spinner.kind is Spokes, so spinner.spokes, each at its opacity",
+            "spinner.spokes' width, a part of the diameter".to_owned(),
+        )),
+        _ => None,
+    };
+    if let Some((drawn_by, stroke)) = own {
+        return info
+            .config("drawn by", format!("native_theme_gpui::widgets::Spinner: {drawn_by} (widgets/spinner/own.rs), on gpui-base's headless Progress"))
+            .color(claim("mark", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
+            .config("stroke", stroke)
+            .config("turn", match look.period {
+                Some(period) => format!("spinner.period_ms: a turn every {} ms at an even speed", px_text(period.as_secs_f32() * 1000.)),
+                None => "a turn a second, gpui-component's indeterminate period: the theme states none".to_owned(),
+            })
+            .instance("animation", match (reduce_motion, s.ignores_motion == Some(true)) {
+                (true, false) => "none: reduced motion is on, so it stands still",
+                (true, true) => "it turns on under reduced motion (spinner.ignores_motion)",
+                (false, _) => "it turns",
+            });
+    }
     if matches!(look.kind, Some(native_theme::SpinnerKind::Icon))
         && let Some(set) = icons.set
     {
@@ -412,20 +455,20 @@ fn spinner_look(
                 "icon",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:563",
+                "native-theme-gpui/widgets/spinner.rs:615",
             ))
         } else {
             info.colors(stated_claim(
                 "icon",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:565",
+                "native-theme-gpui/widgets/spinner.rs:617",
             ))
         };
         let turn = match look.period {
             Some(period) => format!(
                 "spinner.period_ms: a turn every {} ms at an even speed",
-                period.as_millis()
+                px_text(period.as_secs_f32() * 1000.)
             ),
             None => "a turn every 0.8 s with ease_in_out, gpui-component's own spinner's (spinner.rs, Spinner::new): the theme states no period".to_owned(),
         };
@@ -448,7 +491,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:563",
+                "native-theme-gpui/widgets/spinner.rs:615",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -458,7 +501,7 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:565",
+                "native-theme-gpui/widgets/spinner.rs:617",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
@@ -473,7 +516,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:798"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
         .config("stroke", format!("spinner.stroke_at({}px): {}px, spinner.stroke_width{}", f32::from(look.diameter), px_text(f32::from(look.stroke)), if s.stroke_scales == Some(true) { " grown with the diameter (spinner.stroke_scales)" } else { " at every size" }))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {

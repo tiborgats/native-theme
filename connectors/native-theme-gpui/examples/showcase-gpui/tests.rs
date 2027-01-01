@@ -5033,9 +5033,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
 /// The disabled Basic checkbox under adwaita, which fades a disabled control
 /// by `checkbox.disabled_opacity`, paints the fill its info claims
 /// (M9-053): the swatch is the faded fill `CheckboxLook::faded_over` gives,
-/// not the stated colour (adwaita states no fill for `DISABLED`, so the
-/// checked box's is gpui-component's own, the checked fill at half alpha,
-/// under a role that says so).
+/// not the stated colour.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext) {
@@ -5061,6 +5059,73 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
         claimed,
         "the disabled checkbox does not paint the fill its info claims: {info:?}"
     );
+}
+
+/// The Typography page's disabled Link opens nothing on a click, where the
+/// Link beside it opens its target, and its info says it is disabled
+/// (GPUI Kit 1.0.0, D29).
+#[gpui::test]
+fn the_disabled_link_opens_nothing_and_says_so(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let info = settle_on(&mut cx, &showcase, "typography-link-disabled");
+    assert_eq!(
+        info.as_ref().map(WidgetInfo::title).as_deref(),
+        Some("Link · disabled")
+    );
+    click(&mut cx, "typography-link-disabled");
+    assert_eq!(cx.opened_url(), None, "a disabled Link opened its target");
+    click(&mut cx, "typography-link-other");
+    assert_eq!(cx.opened_url().as_deref(), Some("https://gpui.rs"));
+}
+
+/// The Inputs page's disabled Slider keeps its value under a press on its
+/// rail, which moves the enabled one, and paints its rail in the colour its
+/// info claims for a disabled one, adwaita's faded by
+/// `slider.disabled_opacity`; the enabled Slider's is another
+/// (GPUI Kit 1.0.0, D30).
+#[gpui::test]
+fn the_disabled_slider_stays_and_paints_what_it_claims(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Inputs);
+    let values = |cx: &mut VisualTestContext| {
+        cx.update(|_w, cx| {
+            let this = showcase.read(cx);
+            [&this.disabled_slider_state, &this.slider_state]
+                .map(|state| state.read(cx).value().end())
+        })
+    };
+    let before = values(&mut cx);
+    for slider in ["inputs-slider-disabled", "inputs-slider"] {
+        let bounds = bounds_of(&mut cx, slider);
+        let at = point(bounds.left() + px(20.), bounds.center().y);
+        cx.simulate_click(at, Modifiers::default());
+        draw(&mut cx);
+    }
+    let after = values(&mut cx);
+    assert_eq!(after[0], before[0], "the disabled Slider moved");
+    assert_ne!(after[1], before[1], "the press moves no Slider");
+
+    let info = settle_on(&mut cx, &showcase, "inputs-slider-disabled");
+    assert_eq!(
+        info.as_ref().map(WidgetInfo::title).as_deref(),
+        Some("Slider · disabled")
+    );
+    let role = if cfg!(feature = "widgets") {
+        "rail"
+    } else {
+        "track, at 10%"
+    };
+    let claimed = info
+        .as_ref()
+        .and_then(|info| info.colors.iter().find(|c| c.role == role))
+        .map(|c| as_rgba(c.value));
+    assert!(claimed.is_some(), "no {role} is claimed: {info:?}");
+    let painted = painted_fill(&mut cx, "inputs-slider-disabled").map(as_rgba);
+    assert_eq!(painted, claimed, "{info:?}");
+    let enabled = painted_fill(&mut cx, "inputs-slider").map(as_rgba);
+    assert_ne!(enabled, claimed, "the disabled rail is the enabled one's");
 }
 
 /// A Link is underlined at rest only where the theme says so (M9-061):
@@ -10959,6 +11024,37 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
     assert!(height(false).is_some_and(|t| t.starts_with("upstream's own")));
 }
 
+/// Under a native theme `geometry::combobox` letters the preset Combobox's
+/// trigger in `combo_box.label(NONE).color`, which iOS states of its own, so
+/// its info names that home and claims no upstream `foreground`; without a
+/// native theme it claims upstream's. The info would name upstream's token
+/// under a theme that displaces it otherwise.
+#[cfg(not(feature = "widgets"))]
+#[gpui::test]
+fn the_preset_comboboxs_info_names_the_trigger_text_it_is_lettered_in(cx: &mut TestAppContext) {
+    use crate::info::chrome;
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    let r = NtTheme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let t = cx.update(|cx| {
+        gpui_kit::init(cx);
+        assert_eq!(native_theme_gpui::apply(&r, cx), Ok(()), "ios-13 maps");
+        Theme::global(cx).clone()
+    });
+    let named = |info: &WidgetInfo| {
+        info.instance.iter().any(|n| {
+            n.what == "trigger text"
+                && n.text.contains("combo_box.label(NONE).color")
+                && n.text.contains("geometry::combobox")
+        })
+    };
+    let native = chrome::preset_combobox(&t, Some(&r));
+    assert!(named(&native), "{native:?}");
+    assert_eq!(claim_of(&native, "foreground"), None, "{native:?}");
+    let plain = chrome::preset_combobox(&t, None);
+    assert!(!named(&plain), "{plain:?}");
+    assert_eq!(claim_of(&plain, "foreground"), Some(t.foreground));
+}
+
 /// The preset Combobox's swatches are the colours it paints: its fill is
 /// `combo_box.field(NONE).fill`, which the showcase paints under the
 /// trigger over upstream's `input_background()`, and a hovered row is
@@ -15359,6 +15455,123 @@ fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext)
         draw(&mut cx);
         assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
     }
+}
+
+/// The Overlays page's Popover is the connector's: opened by its button it
+/// draws the theme's panel, with the arrow where the theme states its size,
+/// here by a patch over kde-breeze, which states none, and its trigger and its
+/// content report it, the arrow and the panel's 200 ms (kde-more.md K60) among
+/// its lines. With gpui-component's popover in its place neither the panel nor
+/// the arrow's strip is laid out.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_overlays_popover_is_the_themes_and_reports_itself(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, PopoverPatch, ThemePatch, WidgetPatchMap};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    let line = |info: &Option<WidgetInfo>, what: &str| {
+        let info = info.as_ref()?;
+        let note = info.config.iter().find(|note| note.what == what)?;
+        Some(note.text.clone())
+    };
+    for (size, arrow) in [
+        ([None, None], "none: "),
+        (
+            [Some(24.), Some(12.)],
+            "24px wide at the panel and 12px high",
+        ),
+    ] {
+        let installed = install_patched_breeze(&mut cx, &showcase, Page::Overlays, |_| {
+            let arrow = PopoverPatch::new().arrow(PartPatch::new().min_size(size));
+            Some(ThemePatch::new().widgets(WidgetPatchMap::new().popover(arrow)))
+        });
+        assert!(installed.is_some(), "the patched theme did not install");
+        draw(&mut cx);
+        click(&mut cx, "overlays-popover");
+        draw(&mut cx);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds("native-popover-panel").is_some(),
+            "the connector's Popover did not open"
+        );
+        assert_eq!(
+            cx.debug_bounds("native-popover-host").is_some(),
+            size != [None, None],
+            "the arrow's strip with {size:?}"
+        );
+        let content = settle_on(&mut cx, &showcase, "overlays-popover-content");
+        assert_eq!(
+            content.as_ref().map(|info| info.title()).as_deref(),
+            Some("Popover")
+        );
+        assert!(
+            line(&content, "arrow").is_some_and(|text| text.starts_with(arrow)),
+            "{size:?}: {content:?}"
+        );
+        assert!(
+            line(&content, "motion").is_some_and(|text| text.matches("200ms").count() == 2),
+            "{content:?}"
+        );
+        press(&mut cx, "escape");
+        assert!(
+            cx.debug_bounds("native-popover-panel").is_none(),
+            "Escape did not close it"
+        );
+    }
+}
+
+/// The Popover's info names a fade only where one is drawn, and an arrow only
+/// where it has a colour: a transition of 0 ms and one whose curve is none are
+/// played at once, and an arrow with a size takes the panel's fill where it
+/// states none, or is not drawn where the panel states none either. Each was
+/// reported as a fade, and as an arrow.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_popovers_info_names_what_is_drawn() {
+    use native_theme::{PartStated, Timing, Transition};
+    let t = Theme::default();
+    let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let info_of = |r: &native_theme::ResolvedTheme| crate::info::overlays::popover(&t, Some(r));
+    let line = |info: &WidgetInfo, what: &str| {
+        let note = info.config.iter().find(|note| note.what == what);
+        note.map(|note| note.text.clone()).unwrap_or_default()
+    };
+    let over = |duration_ms, timing| {
+        let mut r = kde.clone();
+        r.popover.exit_transition = Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        });
+        line(&info_of(&r), "motion")
+    };
+    for (text, want) in [
+        (over(150, Timing::Linear), "out: a fade over 150ms"),
+        (over(0, Timing::Linear), "out: at once, as the theme states"),
+        (over(150, Timing::Steps(0)), "out: at once, as the theme's"),
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+
+    let mut r = kde.clone();
+    r.popover.arrow.min_size = [Some(24.), Some(12.)];
+    r.popover.arrow.stated = r.popover.arrow.stated.difference(PartStated::FILL);
+    let info = info_of(&r);
+    let arrow = info.colors.iter().find(|claim| claim.role == "arrow");
+    assert_eq!(
+        arrow.map(|claim| claim.field),
+        Some("popover.panel.fill"),
+        "the panel's fill"
+    );
+    r.popover.panel.stated = r.popover.panel.stated.difference(PartStated::FILL);
+    let info = info_of(&r);
+    assert!(
+        !info.colors.iter().any(|claim| claim.role == "arrow"),
+        "an arrow without a colour: {info:?}"
+    );
+    let text = line(&info, "arrow");
+    assert!(text.starts_with("none: "), "{text}");
 }
 
 /// K66's demo: the Overlays page's dialog of four roles, open under
@@ -31911,7 +32124,11 @@ fn a_styled_toggle_says_what_its_text_takes(cx: &mut TestAppContext) {
         Some(true),
         "kde-breeze's 0.8.0 theme no longer maps geometry::toggle, so this test reads no styled Toggle"
     );
-    for id in ["buttons-toggle-star", "buttons-toggle-group"] {
+    for id in [
+        "buttons-toggle-star",
+        "buttons-toggle-group",
+        "buttons-toggle-segmented",
+    ] {
         let info = settle_on(&mut cx, &showcase, id);
         let text = info
             .as_ref()
@@ -31930,6 +32147,35 @@ fn a_styled_toggle_says_what_its_text_takes(cx: &mut TestAppContext) {
             "{id}: the styled Toggle records no geometry::toggle line: {info:?}"
         );
     }
+}
+
+/// The Buttons page's segmented ToggleGroup holds one choice: a click on
+/// another toggle checks it alone, one on the checked toggle clears it, and
+/// one on the last, disabled, does nothing; its info says which is checked.
+#[gpui::test]
+fn the_segmented_toggle_group_holds_one_choice(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Buttons);
+    let period = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.toggle_period);
+    let group = bounds_of(&mut cx, "buttons-toggle-segmented");
+    let middle = group.center().y;
+    let first = point(group.left() + px(8.), middle);
+    let last = point(group.right() - px(8.), middle);
+    assert_eq!(period(&mut cx), Some(1), "Week at the start");
+    click_at(&mut cx, first);
+    assert_eq!(period(&mut cx), Some(0), "a click on Day");
+    click_at(&mut cx, last);
+    assert_eq!(period(&mut cx), Some(0), "a click on Year, disabled");
+    let info = settle_on(&mut cx, &showcase, "buttons-toggle-segmented");
+    assert!(
+        info.as_ref().is_some_and(|info| info
+            .instance
+            .iter()
+            .any(|n| n.what == "toggles" && n.text.contains("Day checked, Year disabled"))),
+        "the info does not say which toggle is checked: {info:?}"
+    );
+    click_at(&mut cx, first);
+    assert_eq!(period(&mut cx), None, "a second click on Day");
 }
 
 /// The Inputs page's bars waveform and its liquid one show different infos:
@@ -32776,22 +33022,21 @@ type Leaf = (&'static str, &'static str);
 /// them, with the line of widgets/checkbox.rs that names it: the fill at
 /// `indicator(DISABLED)` (at the checked state too where checked) where a
 /// rule states a disabled fill (:272-275), else `indicator(CHECKED)` checked
-/// (:330-331), else `indicator(NONE)` (:323-324), at half alpha where
-/// disabled, checked or a radio's; the hover
+/// (:330-331), else `indicator(NONE)` (:323-324), dimmed once where
+/// disabled; the hover
 /// `indicator(HOVER).fill` where a rule states it (:820, :822), else the fill
 /// at rest, checked `indicator(HOVER|CHECKED).fill` (:821, :823) where it is
 /// not the checked fill; the hover edge `indicator(HOVER)`'s (:288-291), at the checked
 /// state where checked; the border disabled `indicator(DISABLED)`'s (at the
 /// checked state too where checked) where a rule states a disabled stroke
 /// (:422-427), else `indicator(CHECKED)`'s checked (:345-346), else
-/// `indicator(NONE)`'s (:352-353), at half alpha where disabled; the mark
+/// `indicator(NONE)`'s (:352-353), dimmed once where disabled; the mark
 /// disabled `checkbox.checkmark(DISABLED|CHECKED).color` (:769) or
 /// `radio.dot(DISABLED|CHECKED).fill` (:403) where a rule states it for
 /// `DISABLED`, else `checkbox.checkmark(CHECKED).color` (:305) or
-/// `radio.dot(CHECKED).fill` (:300), at half alpha where disabled; the label
-/// disabled `label(DISABLED).color` where a rule states it (:365-366), else
-/// gpui-component's own, `colors.window.foreground_muted` (:800), enabled
-/// `label(NONE).color` (:360) -- as (fill, hover, hover edge, border, mark,
+/// `radio.dot(CHECKED).fill` (:300), dimmed once where disabled; the label
+/// disabled `label(DISABLED).color` where a rule states it, else, as
+/// enabled, `label(NONE).color` -- as (fill, hover, hover edge, border, mark,
 /// label).
 #[cfg(feature = "widgets")]
 fn checkbox_homes(
@@ -32870,22 +33115,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:966",
+                "native-theme-gpui/widgets/checkbox.rs:946",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:968",
+                "native-theme-gpui/widgets/checkbox.rs:948",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:965",
+                "native-theme-gpui/widgets/checkbox.rs:945",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:967",
+                "native-theme-gpui/widgets/checkbox.rs:947",
             ),
         )
     } else {
@@ -32919,22 +33164,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:330",
+                "native-theme-gpui/widgets/checkbox.rs:322",
             ),
             (
                 "radio.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:333",
+                "native-theme-gpui/widgets/checkbox.rs:325",
             ),
         )
     } else if stroked_disabled {
         at(
             (
                 "checkbox.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:328",
+                "native-theme-gpui/widgets/checkbox.rs:320",
             ),
             (
                 "radio.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:332",
+                "native-theme-gpui/widgets/checkbox.rs:324",
             ),
         )
     } else if checked {
@@ -32975,28 +33220,34 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:272",
+                "native-theme-gpui/widgets/checkbox.rs:268",
             ),
             (
                 "radio.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:274",
+                "native-theme-gpui/widgets/checkbox.rs:270",
             ),
         )
     } else if label_ruled {
         at(
             (
                 "checkbox.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:271",
+                "native-theme-gpui/widgets/checkbox.rs:267",
             ),
             (
                 "radio.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:273",
+                "native-theme-gpui/widgets/checkbox.rs:269",
             ),
         )
     } else {
-        (
-            "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:866",
+        at(
+            (
+                "checkbox.label(NONE).color",
+                "native-theme-gpui/widgets/checkbox.rs:258",
+            ),
+            (
+                "radio.label(NONE).color",
+                "native-theme-gpui/widgets/checkbox.rs:258",
+            ),
         )
     };
     let mark_ruled = two_queries(
@@ -33018,11 +33269,11 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:908",
+                "native-theme-gpui/widgets/checkbox.rs:893",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:311",
+                "native-theme-gpui/widgets/checkbox.rs:304",
             ),
         )
     } else {
@@ -33147,8 +33398,8 @@ fn switch_hover_stated_decides_as_the_switch_look_does() {
 /// `disabled` or not, as `SwitchLook::of` reads them, with the line of
 /// widgets/switch.rs that spells it: the track `switch.track(<state>).fill`
 /// (:263-266) at the switch's state, disabled where a rule states the
-/// track's fill for `DISABLED`, else the enabled one's (:263-264), which
-/// gpui-component draws at half alpha; the hover
+/// track's fill for `DISABLED`, else the enabled one's (:263-264), dimmed
+/// once; the hover
 /// `switch.track(HOVER).fill` (:247), or `switch.track(HOVER|CHECKED).fill`
 /// (:241) checked, over the track, where a rule states the hovered track's
 /// fill (`switch.track(HOVER).from_state`), else the track at rest (:232);
@@ -33156,10 +33407,10 @@ fn switch_hover_stated_decides_as_the_switch_look_does() {
 /// `switch.track(<state>).stroke.color` (:282-285); the thumb's outline
 /// `switch.thumb(NONE)` or `(CHECKED).stroke.color` (:292, :293); the thumb
 /// `switch.thumb(<state>).fill` (:273-276); the label
-/// `switch.label(<state>).color` where the theme states it (:437-440), else
-/// gpui-component's own, `colors.window.foreground_muted` disabled (:488),
-/// `colors.window.foreground` enabled (:484), as `SwitchLabelHome` names
-/// them -- as (track, hover, track outline, thumb outline, thumb, label).
+/// `switch.label(<state>).color` where the theme states it, else
+/// gpui-component's own, `colors.window.foreground`, as `SwitchLabelHome`
+/// names them, disabled the enabled one's where no rule states it -- as
+/// (track, hover, track outline, thumb outline, thumb, label).
 #[cfg(feature = "widgets")]
 fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> [Leaf; 6] {
     use native_theme_gpui::widgets::SwitchLabelHome;
@@ -33310,27 +33561,23 @@ fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) 
     let label = match native_theme_gpui::widgets::SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:351",
         ),
         Ok(SwitchLabelHome::Checked) => (
             "switch.label(CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:355",
+            "native-theme-gpui/widgets/switch.rs:352",
         ),
         Ok(SwitchLabelHome::Disabled) => (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:356",
+            "native-theme-gpui/widgets/switch.rs:353",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => (
             "switch.label(DISABLED|CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:357",
-        ),
-        Ok(SwitchLabelHome::WindowForegroundMuted) => (
-            "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/switch.rs:411",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         _ => (
             "colors.window.foreground",
-            "native-theme-gpui/widgets/switch.rs:405",
+            "native-theme-gpui/widgets/switch.rs:413",
         ),
     };
     [track, hover, track_outline, thumb_outline, thumb, label]
@@ -34221,11 +34468,11 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
     let stated_homes = [
         (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:351",
         ),
         (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:356",
+            "native-theme-gpui/widgets/switch.rs:353",
         ),
     ];
     for (r, homes, gap, size) in [
@@ -40683,9 +40930,8 @@ fn a_preference_resolves_the_08_theme_again(cx: &mut TestAppContext) {
 }
 
 /// A disabled Checkbox's info claims the border the widget draws: under
-/// adwaita light, which states no stroke for `DISABLED`, gpui-component's own
-/// disabled border, the enabled home at half alpha
-/// (gpui-component 0.10.0 checkbox.rs:286-290), under a role that says so;
+/// adwaita light, which states no stroke for `DISABLED`, the enabled home's,
+/// dimmed once by adwaita's opacity, under a role that says so;
 /// under kde-breeze light the frame it states for `DISABLED` and
 /// `DISABLED|CHECKED`; kde-breeze patched to state
 /// a sentinel stroke at the rest width for `DISABLED`, that stroke under
@@ -40722,7 +40968,7 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
             .map(|look| as_rgba(look.faded_over(ground).border))
     };
     let drawn = |r: &native_theme::ResolvedTheme, checked| drawn_over(r, checked, ground);
-    // adwaita states no disabled stroke: gpui-component's own disabled border.
+    // adwaita states no disabled stroke: the enabled border, dimmed once.
     let enabled = CheckboxLook::of(&own, false, false)
         .ok()
         .map(|look| look.border);
@@ -40734,14 +40980,14 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
         CheckboxLook::of(&own, false, true)
             .ok()
             .map(|look| look.border),
-        enabled.map(|e| gpui::Hsla { a: e.a * 0.5, ..e }),
-        "unchecked"
+        enabled,
+        "unchecked: adwaita's own opacity dims the whole box"
     );
     assert_eq!(
         claimed(&own, false),
         drawn_over(&own, false, own_ground).map(|value| {
             (
-                "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
+                "border, disabled, none stated: the enabled border, dimmed once",
                 "checkbox.indicator(NONE).stroke.color",
                 value,
             )
@@ -40810,10 +41056,8 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
 /// `DISABLED` (every bundled preset states one: a rule of no required
 /// state, forbidding every state but `DISABLED` a rest query's look depends
 /// on, restates the rest fill, which clears the `from_state` bit queried at
-/// `DISABLED`, 0.8.0 spec §2, `from_state`), gpui-component's own disabled fill
-/// (gpui-component 0.10.0 checkbox.rs:286-290, :359-362): a checked box's
-/// the enabled home at half alpha, under a role that says so, an unchecked
-/// box's the enabled home under "fill". The showcase shows no disabled
+/// `DISABLED`, 0.8.0 spec §2, `from_state`), the enabled home's, dimmed once,
+/// under a role that says so, checked or not. The showcase shows no disabled
 /// radio.
 #[cfg(feature = "widgets")]
 #[test]
@@ -40849,13 +41093,10 @@ fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
         "adwaita light states no colors.window.background, or the patch leaves a disabled checkbox fill stated, which this test needs unstated"
     );
     let Some(ground) = ground else { return };
-    for (checked, role, home) in [
-        (false, "fill", "checkbox.indicator(NONE).fill"),
-        (
-            true,
-            "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
-            "checkbox.indicator(CHECKED).fill",
-        ),
+    let role = "fill, disabled, none stated: the enabled fill, dimmed once";
+    for (checked, home) in [
+        (false, "checkbox.indicator(NONE).fill"),
+        (true, "checkbox.indicator(CHECKED).fill"),
     ] {
         let info = inputs::native_checkbox(&r, "label", checked, true);
         let look = CheckboxLook::of(&r, checked, true);

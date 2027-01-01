@@ -401,9 +401,8 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// option, where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the fill at rest stands in as on the 0.7.2 path. A disabled
 /// field fades by `input.disabled_opacity`, an opaque fill and the text on it
-/// as one ([`faded_field`]); the text is halved by gpui-base on top of that,
-/// as every disabled field's is (gpui-base `input/base/element.rs`,
-/// `TextElement::prepaint`).
+/// as one ([`faded_field`]), its line too ([`disabled_field_line`]); gpui-base
+/// halves the text again (`input/base/element.rs`, `TextElement::prepaint`).
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let i = &r.input;
     let field = geometry::FieldFill {
@@ -412,10 +411,10 @@ pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefin
             &i.field(WidgetState::DISABLED),
             "input.field(DISABLED).fill",
         )?,
+        disabled_line: disabled_field_line(r),
         disabled_text: text_color(&i.text(WidgetState::DISABLED), "input.text(DISABLED).color")?,
         disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
     };
-
     Ok(geometry::field_fill(&faded_field(r, field), disabled))
 }
 
@@ -453,7 +452,7 @@ pub(crate) fn select(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::combobox_from(
         &combo_frame(r)?,
-        &uncoloured_font(
+        &font(
             &r.combo_box.label(WidgetState::NONE),
             "combo_box.label(NONE)",
         )?,
@@ -464,7 +463,7 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
 /// [`input_fill`] reads the input's, an opaque fill and the text on it
-/// faded as one too.
+/// faded as one too; upstream's line stands, faded by that opacity alone.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
     let field = geometry::FieldFill {
@@ -473,6 +472,7 @@ pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleR
             &c.field(WidgetState::DISABLED),
             "combo_box.field(DISABLED).fill",
         )?,
+        disabled_line: None,
         disabled_text: text_color(
             &c.label(WidgetState::DISABLED),
             "combo_box.label(DISABLED).color",
@@ -1362,24 +1362,34 @@ fn lettered(
 
 /// [`super::geometry::group_box`].
 pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxStyles> {
+    let g = &r.group_box;
+    group_box_of(
+        r,
+        &g.container(WidgetState::NONE),
+        &g.title(WidgetState::NONE),
+        [
+            "group_box.container(NONE).fill",
+            "group_box.container(NONE).stroke.color",
+            "group_box.title(NONE)",
+        ],
+    )
+}
+
+/// [`super::geometry::group_box`] of the frame `container` and the title
+/// `title`, `homes` the frame's fill's, its line's and the title's.
+pub(crate) fn group_box_of(
+    r: &ResolvedTheme,
+    container: &PartStyle,
+    title: &TextStyle,
+    homes: [&'static str; 3],
+) -> Mapped<super::geometry::GroupBoxStyles> {
     use super::geometry::GroupBoxStyles;
     use native_theme::{Direction, TitleAlign};
     let g = &r.group_box;
-    let container = g.container(WidgetState::NONE);
-    let title = g.title(WidgetState::NONE);
-    let padding = padding_of(&container);
-    let root = boxed(
-        StyleRefinement::default(),
-        &container,
-        "group_box.container(NONE).fill",
-        "group_box.container(NONE).stroke.color",
-    )?;
-    let lettering = lettered(
-        r,
-        StyleRefinement::default(),
-        &title,
-        "group_box.title(NONE)",
-    )?;
+    let [fill, line, letters] = homes;
+    let padding = padding_of(container);
+    let root = boxed(StyleRefinement::default(), container, fill, line)?;
+    let lettering = lettered(r, StyleRefinement::default(), title, letters)?;
     let rtl = r.context.direction == Direction::Rtl;
     let lettering = match g.title_align {
         None => lettering,
@@ -1790,6 +1800,19 @@ pub(crate) fn calendar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         "calendar.container.fill",
         "calendar.container.stroke.color",
     )
+}
+
+/// A disabled text field's line: `input.field(DISABLED).stroke.color`, the
+/// one at rest where no rule states it for `DISABLED`, or the `input` token's
+/// `colors.window.border` where gpui cannot draw it. Upstream's own is halved
+/// already, and `input.disabled_opacity` would fade it again.
+fn disabled_field_line(r: &ResolvedTheme) -> Option<Hsla> {
+    line_of(
+        &r.input.field(WidgetState::DISABLED),
+        "input.field(DISABLED).stroke.color",
+    )
+    .map(|(_, line)| line)
+    .or_else(|| r.colors.window.border.map(hsla))
 }
 
 #[cfg(test)]

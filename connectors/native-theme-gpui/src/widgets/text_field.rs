@@ -61,8 +61,9 @@ use step_box::StepBox;
 ///   `input.caret_typing` is `SolidUntilRelease`, a single-line field's
 ///   blink starts again, shown, at each key's press and release (K806).
 ///   Where the theme states another width than gpui-base's 1 px
-///   (`caret.width`), a fade (`caret.fade_ms`) or unequal times
-///   (`caret.blink_on_ms`, `caret.blink_off_ms`), a caret of the field's own
+///   (`caret.width`), a fade (`caret.fade_ms`), unequal times
+///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that typing
+///   leaves alone (`Unaffected`), a caret of the field's own
 ///   in gpui-base's place: as wide as stated, on whole device pixels, shown
 ///   and hidden for the stated times, fading at the end of each, and shown
 ///   for good `caret.blink_timeout_ms` after the last key, edit, movement or
@@ -70,7 +71,9 @@ use step_box::StepBox;
 ///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
 ///   `SolidUntilRelease`, it starts again at a key's release too; where it
 ///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
-///   the blink's next turn. A text area with several carets keeps
+///   the blink's next turn; where it is `Unaffected`, at the focus, at a
+///   press in the field and at a key after the blink's end, and every other
+///   key leaves the blink as it is, its time-out counted anew. A text area with several carets keeps
 ///   gpui-base's, and so does an application that set `Theme::cursor_blink`
 ///   itself, but for the width. Elsewhere gpui-base's own.
 /// * **The text's row** in a single-line, a number and a time field: where
@@ -138,6 +141,8 @@ struct Own {
     /// trailing end: a combo box's arrow, a number's steps, a text area's
     /// scroll bar.
     controls: bool,
+    /// Whether the text is invalid ([`TextField::invalid`]).
+    invalid: bool,
 }
 
 /// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
@@ -285,6 +290,15 @@ impl TextField {
         self
     }
 
+    /// Whether the text is invalid: the frame's line is then drawn in
+    /// gpui-component's `danger`, as its search panel draws the field of an
+    /// invalid regular expression (`input/search.rs`, `Render for
+    /// SearchPanel`).
+    pub(super) fn invalid(mut self, invalid: bool) -> Self {
+        self.own.invalid = invalid;
+        self
+    }
+
     /// The application's own decorations of the text, kept beside the
     /// selected text's.
     #[must_use]
@@ -315,7 +329,7 @@ impl TextField {
 
 /// What the layer reads and sets of a field's state: gpui-component's
 /// single-line and multi-line states, which share gpui-base's engine.
-trait FieldState: 'static + Sized {
+trait FieldState: gpui::Focusable + Sized {
     fn is_off(&self) -> bool;
     fn is_read_only(&self) -> bool;
     /// Starts the caret's blink again, shown, where the field has the
@@ -611,16 +625,26 @@ impl Kind {
     /// The frame's looks at `state` and the fades between them; a disabled
     /// field's stays at rest but where the theme states how fields behave
     /// (`input.interaction`), as gpui-component's `Input` has no hovered
-    /// look.
-    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
-        let part = |s| self.drawn(r, s);
+    /// look. In each the line is in `line`, where given, in place of its
+    /// own.
+    fn looks(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        line: Option<Hsla>,
+    ) -> (FrameParts, Option<Fading>) {
+        let drawn = move |r: &ResolvedTheme, s: WidgetState| {
+            let part = self.drawn(r, s);
+            match line {
+                Some(colour) => super::frame::lined_in(part, colour),
+                None => part,
+            }
+        };
+        let part = |s| drawn(r, s);
         if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
             return (FrameParts::inert(state, false, part), None);
         }
-        (
-            FrameParts::of(state, part),
-            Fading::of(r, state, move |r, s| self.drawn(r, s)),
-        )
+        (FrameParts::of(state, part), Fading::of(r, state, drawn))
     }
 
     /// `dim` for what stands on the field's fill at `state`, over the window's
@@ -1279,7 +1303,7 @@ fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> Option<gpui::T
 
 /// Whether the theme states a single-line field as Qt's line edit
 /// (`input.interaction` `QLineEdit`, kde-breeze's; K246, K264).
-fn line_edit(cx: &App) -> bool {
+pub(super) fn line_edit(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
     })
@@ -1450,7 +1474,7 @@ fn number_field(
                 let count = NumberFieldState::steps_with(&window.modifiers(), cx);
                 spin.update(cx, |spin, cx| {
                     let up = action == gpui_base::StepAction::Increment;
-                    spin.step_by(up, count, window, cx);
+                    spin.step_asked(up, count, window, cx);
                 });
             }
         });
@@ -1807,7 +1831,7 @@ mod field_menu {
     };
 
     use super::super::menu::{Leaving, popup_at, vanishing_at};
-    use super::super::{Menu, MenuBuilder, MenuItem};
+    use super::super::{Menu, MenuBuilder, MenuItem, popup};
     use super::{InputMenuLabels, MenuRows};
 
     /// The rows component's field menu holds, in its order and enabled as
@@ -1938,7 +1962,16 @@ mod field_menu {
     }
 
     /// The layers of the menus that vanish and of the open one.
-    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Vec<gpui::AnyElement> {
+    pub(super) fn drawn(open: &Entity<Open>, cx: &mut App) -> Vec<gpui::AnyElement> {
+        if popup::leaving() {
+            open.update(cx, |open, cx| {
+                if let Some((menu, at, _)) = open.menu.take() {
+                    menu.update(cx, |menu, cx| menu.leave(cx));
+                    open.leaving.add(menu, at, cx);
+                }
+            });
+        }
+        let cx = &*cx;
         let open = open.read(cx);
         let mut layers = vanishing_at(&open.leaving, cx);
         if let Some((menu, at, _)) = &open.menu {
@@ -1975,6 +2008,9 @@ fn layered<S: press::Pressed>(
     let masked_all = selecting && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
+    let focus = state.focus_handle(cx);
+    super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
         let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
@@ -2015,7 +2051,8 @@ fn layered<S: press::Pressed>(
     if !kind.frames(r) {
         return build(None);
     }
-    let (parts, fading) = kind.looks(r, at);
+    let wrong = own.invalid.then(|| cx.theme().danger);
+    let (parts, fading) = kind.looks(r, at, wrong);
     let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
@@ -2040,6 +2077,7 @@ fn layered<S: press::Pressed>(
             kind.rings(),
         ),
     });
+    let ring = fade.drawn(ring, window, cx);
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
         letters.text = Some(letters.selected_drawn);
@@ -2093,6 +2131,11 @@ fn layered<S: press::Pressed>(
     // A key's release starts a line's blink again, and that of a caret drawn
     // here in a text area too.
     let typing = typing || (solid && clock.is_some());
+    // A press places the caret, which is then shown, also where keys leave
+    // its blink alone.
+    let placed = clock
+        .clone()
+        .filter(|_| caret_typing == Some(native_theme::CaretTyping::Unaffected));
     let restart = move |window: &mut Window, cx: &mut App| {
         restart_blink(&released, window, cx);
         if let Some(clock) = &clock {
@@ -2128,6 +2171,13 @@ fn layered<S: press::Pressed>(
             div()
                 .flex_1()
                 .min_w_0()
+                .when_some(placed, |field, clock| {
+                    field.capture_any_mouse_down(move |event, _, cx| {
+                        if event.button == gpui::MouseButton::Left {
+                            caret::restart(&clock, cx);
+                        }
+                    })
+                })
                 .when(typing, |field| {
                     let (lifted, held) = (restart.clone(), Rc::new(Cell::new(window.modifiers())));
                     field
@@ -2200,6 +2250,7 @@ fn time_field(
     let id = ElementId::from(("native-time-field", state.entity_id()));
     let focused = !disabled && state.read(cx).focus_handle(cx).is_focused(window);
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
     let upstream = |state| {
         gpui_component::time_field::TimeField::new(state)
             .disabled(disabled)
@@ -2214,7 +2265,7 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let (parts, fading) = kind.looks(r, at);
+    let (parts, fading) = kind.looks(r, at, None);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
         .map(|frame| frame.fading(fading));
@@ -2231,6 +2282,7 @@ fn time_field(
             kind.rings(),
         )
     });
+    let ring = fade.drawn(ring, window, cx);
     let selection = &r.colors.text_selection;
     let chosen = colour_at(crate::hsla(selection.background), kind.dim(r).at(at));
     let chosen_text = kind

@@ -35,7 +35,7 @@ use gpui_component::{
     bubble::{Bubble, BubbleVariant},
     button::{
         Button, ButtonCustomVariant, ButtonGroup, ButtonVariant, ButtonVariants, DropdownButton,
-        Toggle, ToggleGroup,
+        Toggle, ToggleGroup, ToggleVariants as _,
     },
     calendar::{Calendar, CalendarState},
     carousel::{
@@ -82,7 +82,6 @@ use gpui_component::{
     message_scroller::{MessageScroller, MessageScrollerState},
     pagination::Pagination,
     plot::shape::SankeyLink,
-    popover::Popover,
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
@@ -118,6 +117,7 @@ use gpui_component::{
     dialog::{DialogClose, DialogFooter},
     menu::ContextMenuExt as _,
     notification::Notification,
+    popover::Popover,
 };
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
@@ -5829,6 +5829,42 @@ pub(crate) fn toggle_group(
         .debug_selector(move || id.into())
 }
 
+/// A segmented `ToggleGroup` of outlined Toggles reading `labels`, each
+/// refined by `geometry::toggle`, at most one checked: the one at `checked`;
+/// the last is disabled. A click hands `on_click` the checks it asks for.
+pub(crate) fn segmented_toggle_group(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    labels: &[&'static str],
+    checked: Option<usize>,
+    on_click: impl Fn(&Vec<bool>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let mut group_info = info::buttons::segmented_toggle_group(cx.theme(), labels, checked);
+    let style = info::native_value(
+        cx,
+        native_theme_gpui::geometry::toggle,
+        "toggle",
+        &mut group_info,
+    );
+    if style.is_some() {
+        group_info = info::buttons::styled_toggle(group_info);
+    }
+    let last = labels.len().saturating_sub(1);
+    ToggleGroup::new(id)
+        .outline()
+        .segmented()
+        .single()
+        .children(labels.iter().enumerate().map(|(ix, &label)| {
+            refined(Toggle::new(label).label(label), style.as_ref())
+                .checked(Some(ix) == checked)
+                .disabled(ix == last)
+        }))
+        .on_click(on_click)
+        .info(ui, id, group_info)
+        .debug_selector(move || id.into())
+}
+
 /// A `Clipboard` copying `value`, reading `label` beside its icon where one
 /// is given.
 pub(crate) fn clipboard(
@@ -6357,7 +6393,7 @@ fn text_field(
 
 /// The "surface" line of a refined field `widgets::TextField` does not
 /// frame, though `geometry::input_fill` applies.
-const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and keeps upstream's edge colour";
+const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and enabled keeps upstream's edge colour, disabled taking the one the refinement carries";
 
 /// The "surface" line of a text area `widgets::TextField::area` does not
 /// frame under an installed 0.8.0 theme.
@@ -7160,6 +7196,33 @@ pub(crate) fn slider(
             }
         })
         .info(ui, id, info::inputs::slider(cx.theme(), vertical, range))
+        .debug_selector(move || id.into())
+}
+
+/// A disabled `Slider` over `state`, `width` wide, which a screen reader
+/// names `label`.
+pub(crate) fn disabled_slider(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    state: &Entity<SliderState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        return widgets::Slider::new(state)
+            .accessibility_label(label)
+            .disabled(true)
+            .w(width)
+            .info(ui, id, info::disabled::native_slider(r))
+            .debug_selector(move || id.into());
+    }
+    Slider::new(state)
+        .accessibility_label(label)
+        .disabled(true)
+        .w(width)
+        .info(ui, id, info::disabled::slider(cx.theme()))
         .debug_selector(move || id.into())
 }
 
@@ -11117,13 +11180,14 @@ pub(crate) fn text_in(
     Some(label)
 }
 
-/// A `Link` reading `text` that opens `href`.
+/// A `Link` reading `text` that opens `href`, or, `disabled`, does not.
 pub(crate) fn link(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     text: &'static str,
     href: &'static str,
+    disabled: bool,
 ) -> Stateful<Div> {
     // Under a native theme, the connector's theme-drawn link: its states'
     // texts and underlines and its focus ring are the theme's there.
@@ -11131,12 +11195,17 @@ pub(crate) fn link(
     if let Some((r, look)) =
         resolved(cx).and_then(|r| widgets::LinkLook::of(r).ok().map(|look| (r, look)))
     {
-        let link_info = info::typography::native_link(r, &look)
-            .instance("text", text)
-            .instance("target", href);
+        let link_info = if disabled {
+            info::disabled::native_link(r, &look)
+        } else {
+            info::typography::native_link(r, &look)
+        }
+        .instance("text", text)
+        .instance("target", href);
         return widgets::Link::new(id)
             .child(text)
             .href(href)
+            .disabled(disabled)
             .info(ui, id, link_info)
             .debug_selector(move || id.into());
     }
@@ -11152,11 +11221,16 @@ pub(crate) fn link(
         })
     })
     .flatten();
-    let mut link_info = info::typography::link(cx.theme(), refined.map(|(u, _)| u))
-        .instance("text", text)
-        .instance("target", href);
+    let underline = refined.map(|(u, _)| u);
+    let mut link_info = if disabled {
+        info::disabled::link(cx.theme(), underline)
+    } else {
+        info::typography::link(cx.theme(), underline)
+    }
+    .instance("text", text)
+    .instance("target", href);
     native_info(
-        Link::new(id).child(text).href(href),
+        Link::new(id).child(text).href(href).disabled(disabled),
         cx,
         native_theme_gpui::geometry::link,
         "link",
@@ -12953,9 +13027,10 @@ pub(crate) fn sheet(
 }
 
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::popover` applies to it:
-/// one that states every value the builder reads. What a Popover's and a
-/// HoverCard's info is given as the theme that refines it; under any other
-/// theme the surface keeps upstream's (0.8.0 spec §10, rule 0).
+/// one that states every value the builder reads. What a HoverCard's info,
+/// and gpui-component's Popover's, is given as the theme that refines it;
+/// under any other theme the surface keeps upstream's (0.8.0 spec §10,
+/// rule 0).
 fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx).filter(|_| applies(cx, native_theme_gpui::geometry::popover))
 }
@@ -12964,17 +13039,23 @@ fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
 /// as the model states no popover width.
 const POPOVER_WIDTH: Pixels = px(200.);
 
-/// A `Popover` refined by `geometry::popover`, opened by a Default Button
-/// refined by `geometry::button`, holding a title over a muted line, `gap`
-/// apart. The trigger and the content report the Popover: the surface
-/// around the content is upstream's.
+/// The page's popover, opened by a Default Button refined by
+/// `geometry::button`, holding a title over a muted line, `gap` apart:
+/// `widgets::Popover`, which draws the theme's panel and its arrow, or
+/// without `widgets` gpui-component's, refined by `geometry::popover`. The
+/// trigger and the content report the Popover: the surface around the
+/// content is the popover's own.
 pub(crate) fn popover(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     gap: Option<Pixels>,
 ) -> Stateful<Div> {
-    let mut popover_info = info::overlays::popover(cx.theme(), popover_theme(cx));
+    #[cfg(feature = "widgets")]
+    let theme = resolved(cx);
+    #[cfg(not(feature = "widgets"))]
+    let theme = popover_theme(cx);
+    let mut popover_info = info::overlays::popover(cx.theme(), theme);
     let trigger = labelled(
         ui,
         cx,
@@ -12988,14 +13069,17 @@ pub(crate) fn popover(
         "overlays-popover-trigger",
         "Click for Popover",
     );
+    #[cfg(feature = "widgets")]
+    let popover = widgets::Popover::new(id);
+    #[cfg(not(feature = "widgets"))]
     let popover = native_info(
         Popover::new(id),
         cx,
         native_theme_gpui::geometry::popover,
         "popover",
         &mut popover_info,
-    )
-    .trigger(trigger);
+    );
+    let popover = popover.trigger(trigger);
     if gap.is_some() {
         popover_info = popover_info.geometry("widget_gap");
     }

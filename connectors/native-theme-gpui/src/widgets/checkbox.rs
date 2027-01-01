@@ -15,7 +15,7 @@ use gpui_component::{
     ActiveTheme as _, Disableable as _, IconName, IconNamed as _, StyledExt as _,
 };
 
-use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
+use super::{KitDisabled, Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
 use crate::Mapped;
 
 /// The group name the indicator's hover style listens to: the whole row
@@ -91,7 +91,7 @@ impl CheckboxLook {
     /// stroke, an unchecked one in its stroke at rest; a stated hover stroke
     /// recolours the border under the pointer; a disabled control is faded by
     /// `checkbox.disabled_opacity` where the theme states one
-    /// (docs/platform-facts.md §2.1.6).
+    /// (docs/platform-facts.md §2.1.6), else its unruled parts upstream's way.
     ///
     /// # Errors
     ///
@@ -258,14 +258,10 @@ impl CheckboxLook {
                         at("checkbox.label(NONE).color", "radio.label(NONE).color"),
                     )?,
                     disabled_text: disabled_label(
-                        (
-                            r,
-                            disabled,
-                            &label(WidgetState::DISABLED.into()),
-                            &label(
-                                StyleQuery::new(WidgetState::DISABLED | shown)
-                                    .asking(WidgetState::DISABLED),
-                            ),
+                        &label(WidgetState::DISABLED.into()),
+                        &label(
+                            StyleQuery::new(WidgetState::DISABLED | shown)
+                                .asking(WidgetState::DISABLED),
                         ),
                         match (radio, checked) {
                             (false, false) => "checkbox.label(DISABLED).color",
@@ -274,11 +270,8 @@ impl CheckboxLook {
                             (true, true) => "radio.label(DISABLED|CHECKED).color",
                         },
                     )?,
-                    disabled_opacity: if radio {
-                        r.radio.disabled_opacity
-                    } else {
-                        r.checkbox.disabled_opacity
-                    },
+                    disabled_opacity: own_opacity(r, radio),
+                    kit: KitDisabled::of(r, own_opacity(r, radio)),
                     border_widths: control_line(
                         &rest,
                         at(
@@ -308,9 +301,9 @@ impl CheckboxLook {
                             .into_iter()
                             .any(|query| dot(query).from_state.contains(PartStated::FILL))
                         {
-                            part_fill(&dot(asked), "radio.dot(DISABLED|CHECKED).fill")?
+                            Some(part_fill(&dot(asked), "radio.dot(DISABLED|CHECKED).fill")?)
                         } else {
-                            mark.opacity(DISABLED_INDICATOR_ALPHA)
+                            None
                         }
                     } else {
                         checked_disabled_mark(
@@ -319,7 +312,6 @@ impl CheckboxLook {
                                 StyleQuery::new(DISABLED_CHECKED).asking(WidgetState::DISABLED),
                             ),
                         )?
-                        .unwrap_or(mark.opacity(DISABLED_INDICATOR_ALPHA))
                     },
                     disabled_border: if ruled(WidgetState::DISABLED, PartStated::STROKE) {
                         Some(stroke_color(
@@ -336,7 +328,6 @@ impl CheckboxLook {
                     } else {
                         None
                     },
-                    radio,
                 },
                 checked,
                 disabled,
@@ -348,13 +339,11 @@ impl CheckboxLook {
     fn from_reads(c: &CheckboxReads, checked: bool, disabled: bool) -> Option<Self> {
         let enabled_fill = if checked { c.checked } else { c.unchecked };
         // Disabled, the fill a rule states for `DISABLED`; else
-        // gpui-component's own disabled fill (0.8.0 spec §10, rule 0): a checked
-        // box's and a radio's, checked or not, the enabled one at
-        // `DISABLED_INDICATOR_ALPHA`; an unchecked box keeps its fill.
+        // gpui-component's own disabled fill ([`KitDisabled`]).
         let fill = match (disabled, c.disabled_fill) {
             (true, Some(fill)) => fill,
-            (true, None) if checked || c.radio => enabled_fill.opacity(DISABLED_INDICATOR_ALPHA),
-            _ => enabled_fill,
+            (true, None) => c.kit.part(enabled_fill),
+            (false, _) => enabled_fill,
         };
         let hover_fill = c.hover.or((!checked && !disabled).then_some(c.unchecked));
         let enabled_border = if checked {
@@ -363,15 +352,22 @@ impl CheckboxLook {
             c.unchecked_border
         };
         // Disabled, the stroke a rule states for `DISABLED`; else
-        // gpui-component's own disabled border, the enabled one at
-        // `DISABLED_INDICATOR_ALPHA` (0.8.0 spec §10, rule 0).
+        // gpui-component's own disabled border: none round a checked box in
+        // its own colour.
         let border = match (disabled, c.disabled_border) {
             (true, Some(border)) => border,
-            (true, None) => enabled_border.opacity(DISABLED_INDICATOR_ALPHA),
+            (true, None) if checked => c.kit.line(enabled_fill, enabled_border),
+            (true, None) => c.kit.part(enabled_border),
             (false, _) => enabled_border,
         };
+        // And the mark and the label a rule states for it, else
+        // gpui-component's own.
         let (mark, label) = if disabled {
-            (c.disabled_mark, c.disabled_text)
+            (
+                c.disabled_mark
+                    .unwrap_or_else(|| c.kit.on_fill(c.checked, c.mark)),
+                c.disabled_text.unwrap_or_else(|| c.kit.part(c.label)),
+            )
         } else {
             (c.mark, c.label)
         };
@@ -434,17 +430,6 @@ impl CheckboxLook {
     }
 }
 
-/// The alpha factor gpui-component dims a disabled indicator by, which a
-/// 0.8.0 theme takes where no rule states the stroke or the fill for
-/// `DISABLED`: the check box's `disabled_indicator_color`, the enabled
-/// border's colour at `opacity(0.5)`, checked or not, and a checked
-/// (filled) box's fill too (gpui-component 0.10.0 checkbox.rs:286-290,
-/// :359-362: `.when(filled, ..)`, an unchecked box keeping its
-/// `input_background`), and the radio's `border_color.opacity(0.5)` and
-/// `bg.opacity(0.5)`, checked or not (gpui-component 0.10.0
-/// radio.rs:193-200).
-pub(super) const DISABLED_INDICATOR_ALPHA: f32 = 0.5;
-
 /// The values a 0.8.0 constructor of [`CheckboxLook`] builds the look from: the
 /// indicator's fills (the disabled one at the control's checked state, where
 /// stated), its strokes, the mark's and the label's colours, and the sizes;
@@ -461,13 +446,14 @@ struct CheckboxReads {
     /// The stroke disabled (at the control's checked state), where a rule
     /// states it for `DISABLED`.
     disabled_border: Option<Hsla>,
-    /// Whether the look is a radio's, which gpui-component dims disabled
-    /// checked or not, where it dims a check box's fill only checked.
-    radio: bool,
     mark: Hsla,
     label: Hsla,
-    disabled_text: Hsla,
+    /// The label disabled, where a rule states it for `DISABLED`.
+    disabled_text: Option<Hsla>,
     disabled_opacity: Option<f32>,
+    /// gpui-component's own treatment of the parts disabled that no rule
+    /// states.
+    kit: KitDisabled,
     /// The line's width on each side, top, right, bottom, left.
     border_widths: [f32; 4],
     padding: [Option<f32>; 4],
@@ -475,9 +461,8 @@ struct CheckboxReads {
     radius: f32,
     mark_stroke: Option<f32>,
     label_gap: f32,
-    /// The mark disabled (checked): where a rule states it for `DISABLED`,
-    /// that one, else gpui-component's own treatment of the enabled mark.
-    disabled_mark: Hsla,
+    /// The mark disabled (checked), where a rule states it for `DISABLED`.
+    disabled_mark: Option<Hsla>,
 }
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -571,8 +556,9 @@ impl Parts {
     ) {
         use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 
+        let id = (self.id.clone(), "mnemonic");
         if mark.is_none() {
-            return;
+            return super::mnemonic::offer_in_box(id, !self.disabled, focus, window, cx);
         }
         let kind = if round {
             MnemonicControlKind::Radio {
@@ -597,7 +583,6 @@ impl Parts {
                 change(&value, window, cx);
             }
         });
-        let id = (self.id.clone(), "mnemonic");
         super::mnemonic::offer(id, control, Some(focus), act, window, cx);
     }
 
@@ -676,12 +661,12 @@ impl Parts {
         } else {
             super::RingHomes::CHECKBOX
         };
-        // Read again: the keyed states took `cx` mutably.
+        let (indicator_ring, row_ring) =
+            rings_drawn((&self.id, seen), part, homes, (round, at), window, cx);
+        // Read again, and once more below for the line: the keyed states, of
+        // the focus, of the two rings and of the line's clocks, each take `cx`
+        // mutably.
         let theme = ThemeSource::of(cx);
-        let (indicator_ring, row_ring) = match (theme, seen) {
-            (Some(theme), Some(by_key)) => rings(theme, by_key, part, homes, (round, at)),
-            _ => (None, None),
-        };
         let corners = theme.and_then(|theme| container_corners(theme, round, at));
         let around = match theme {
             Some(ThemeSource::Next(r)) => Around::of(r, round, at),
@@ -915,36 +900,31 @@ pub(super) fn checked_disabled_mark(
 const DISABLED_CHECKED: native_theme::WidgetState =
     native_theme::WidgetState::DISABLED.union(native_theme::WidgetState::CHECKED);
 
-/// A disabled check box's or radio's label, `label` the label of the theme
-/// `r` at the disabled control's state asking `DISABLED`, `alone` the one at
-/// `DISABLED` alone, its home `home`: where a rule states its colour for
-/// `DISABLED` by 0.8.0 spec §2's two queries (`from_state`), `label`'s; else
-/// gpui-component's own disabled label,
-/// `muted_foreground` (gpui-component 0.10.0 checkbox.rs:292, :391-393;
-/// radio.rs:268-270), which the connector colours from
-/// `colors.window.foreground_muted` (0.8.0 spec §10, rule 0). An enabled control
-/// (`disabled` false) does not draw it, and gets the label as queried.
-fn disabled_label(
-    (r, disabled, alone, label): (
-        &native_theme::ResolvedTheme,
-        bool,
-        &native_theme::TextStyle,
-        &native_theme::TextStyle,
-    ),
-    home: &'static str,
-) -> Mapped<Hsla> {
-    use native_theme::TextStated;
-    let ruled = [alone, label]
-        .iter()
-        .any(|text| text.from_state.contains(TextStated::COLOR));
-    if ruled || !disabled {
-        return crate::text_color(label, home);
+/// The opacity the theme `r` fades a disabled check box by, or a `radio`.
+fn own_opacity(r: &native_theme::ResolvedTheme, radio: bool) -> Option<f32> {
+    if radio {
+        r.radio.disabled_opacity
+    } else {
+        r.checkbox.disabled_opacity
     }
-    crate::stated(
-        r.colors.window.foreground_muted,
-        "colors.window.foreground_muted",
-    )
-    .map(crate::hsla)
+}
+
+/// A disabled check box's or radio's label, `label` the label at the
+/// disabled control's state asking `DISABLED`, `alone` the one at `DISABLED`
+/// alone, its home `home`: `label`'s where a rule states its colour for
+/// `DISABLED` by 0.8.0 spec §2's two queries (`from_state`); `None` where none
+/// does.
+fn disabled_label(
+    alone: &native_theme::TextStyle,
+    label: &native_theme::TextStyle,
+    home: &'static str,
+) -> Mapped<Option<Hsla>> {
+    use native_theme::TextStated;
+    [alone, label]
+        .iter()
+        .any(|text| text.from_state.contains(TextStated::COLOR))
+        .then(|| crate::text_color(label, home))
+        .transpose()
 }
 
 /// The fill an enabled check box or radio, `checked` or not, draws under the
@@ -1007,6 +987,29 @@ pub(super) fn mixed_state(
                 .contains(PartStated::FOCUS)
         });
     if mixed && ruled { state } else { at }
+}
+
+/// The rings the check box `id`, or a radio where `round`, draws in this
+/// frame, `seen` its focus: [`rings`]'s, each on its way in or out where the
+/// theme states a transition for it.
+fn rings_drawn(
+    (id, seen): (&gpui::ElementId, Option<bool>),
+    part: impl Fn(&native_theme::ResolvedTheme, native_theme::WidgetState) -> native_theme::PartStyle,
+    homes: super::RingHomes,
+    at: (bool, native_theme::WidgetState),
+    window: &mut Window,
+    cx: &mut App,
+) -> (Option<super::FocusRing>, Option<super::FocusRing>) {
+    let [own, row] = ["focus-ring", "row-focus-ring"]
+        .map(|ring| super::ring_fade::RingFade::of((id.clone(), ring), window, cx));
+    let (own_ring, row_ring) = match (ThemeSource::of(cx), seen) {
+        (Some(theme), Some(by_key)) => rings(theme, by_key, part, homes, at),
+        _ => (None, None),
+    };
+    (
+        own.drawn(own_ring, window, cx),
+        row.drawn(row_ring, window, cx),
+    )
 }
 
 /// The rings a focused check box, or a radio where `round`, draws at the
@@ -2525,9 +2528,17 @@ impl CheckboxLook {
                 .into_iter()
                 .any(|query| c.indicator(query).from_state.contains(bit))
         };
-        let dim = |colour: Hsla| colour.opacity(DISABLED_INDICATOR_ALPHA);
         // Disabled, the one a rule states for `DISABLED`; else the enabled one
         // dimmed, as gpui-component dims a disabled checked box's.
+        let kit = KitDisabled::of(r, c.disabled_opacity);
+        let enabled_fill = if ruled(MIXED, MIXED, PartStated::FILL) {
+            fill(&indicator(MIXED), "checkbox.indicator(INDETERMINATE).fill")?
+        } else {
+            fill(
+                &indicator(WidgetState::CHECKED),
+                "checkbox.indicator(CHECKED).fill",
+            )?
+        };
         if ruled(MIXED, shown, PartStated::FILL) {
             look.fill = match (
                 disabled,
@@ -2538,10 +2549,7 @@ impl CheckboxLook {
                     &indicator(off),
                     "checkbox.indicator(DISABLED|INDETERMINATE).fill",
                 )?,
-                (true, false) => dim(fill(
-                    &indicator(MIXED),
-                    "checkbox.indicator(INDETERMINATE).fill",
-                )?),
+                (true, false) => kit.part(enabled_fill),
             };
         }
         if ruled(MIXED, hover, PartStated::FILL) {
@@ -2562,7 +2570,7 @@ impl CheckboxLook {
                     &indicator(off),
                     "checkbox.indicator(DISABLED|INDETERMINATE).stroke.color",
                 )?,
-                (true, false) => dim(stroke_color(&indicator(MIXED), on)?),
+                (true, false) => kit.line(enabled_fill, stroke_color(&indicator(MIXED), on)?),
             };
         }
         if ruled(MIXED, hover, PartStated::STROKE) {
@@ -2597,7 +2605,7 @@ impl CheckboxLook {
                     &mark(off),
                     "checkbox.checkmark(DISABLED|INDETERMINATE).color",
                 )?,
-                (true, false) => dim(colour(&mark(MIXED), on)?),
+                (true, false) => kit.on_fill(enabled_fill, colour(&mark(MIXED), on)?),
             };
         }
         Ok(look)

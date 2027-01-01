@@ -4,9 +4,10 @@
 
 use gpui::{App, BorrowAppContext as _, FocusHandle, Global, WeakFocusHandle, Window};
 
-/// The handles of the views drawn disabled. gpui-component's `List`, `Tree`
-/// and `DataTable` keep their handles Tab stops, so a disabled one still
-/// gets the focus, which goes on past every other disabled one.
+/// The handles of the views drawn disabled, and of the popovers on their way
+/// out. gpui-component's `List`, `Tree` and `DataTable` keep their handles Tab
+/// stops, so a disabled one still gets the focus, which goes on past every
+/// other disabled one.
 #[derive(Default)]
 struct Inert(Vec<WeakFocusHandle>);
 

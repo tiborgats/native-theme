@@ -542,6 +542,8 @@ impl RenderOnce for ViewFrame {
                 .then(|| theme.ring(by_key, OwnTrigger::KeyboardOnly, container, RingHomes::VIEW))
                 .flatten()
         });
+        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         let name = self.id.clone();
         // Qt's item view (`list.interaction` `QtItemView`): a disabled view
         // keeps its place under the wheel (K470) and hands the focus on to

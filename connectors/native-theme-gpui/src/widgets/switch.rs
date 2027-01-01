@@ -14,7 +14,8 @@ use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, Styl
 use super::frame::FramePointer;
 
 use super::{
-    FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over, part_bounds,
+    FrameParts, KitDisabled, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over,
+    part_bounds,
 };
 use crate::{
     Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
@@ -82,8 +83,8 @@ pub struct SwitchLook {
     /// `thumb_border_width` is every side's.
     pub thumb_border_sides: Option<[Pixels; 4]>,
     /// The label's colour: `switch.label`'s at the switch's state, else the
-    /// window's text, `colors.window.foreground`, and disabled
-    /// `colors.window.foreground_muted`, as gpui-component letters it
+    /// window's text, `colors.window.foreground`; where no rule states a
+    /// disabled one, the enabled one dimmed once, as gpui-component letters it
     /// ([`SwitchLook::label_home`]).
     pub label: Hsla,
     /// The space between the track and the label: `switch.label_gap` where
@@ -100,14 +101,13 @@ impl SwitchLook {
     /// The look of a switch of a 0.8.0 theme, `checked` or not, `disabled` or
     /// not, each field read at its home: the track and the thumb at the
     /// switch's state (`switch.track` and `switch.thumb` at `CHECKED` where
-    /// checked and `DISABLED` where disabled; a track with no fill ruled for
-    /// `DISABLED` is gpui-component's own disabled one, the enabled one at half
-    /// its alpha), the hovered track's fill where a rule states it, the track's
-    /// and the thumb's strokes (the colour at the state, the width at rest; no
-    /// stroke is no outline), the track's minimum size and corners, the
-    /// thumb's minimum width at the checked state, the label's colour
-    /// ([`SwitchLook::label_home`]), `switch.label_gap` where stated
-    /// and `switch.disabled_opacity`.
+    /// checked and `DISABLED` where disabled; where no rule states the track's
+    /// for `DISABLED`, the enabled switch dimmed once, as gpui-component's),
+    /// the hovered track's fill where a rule states it, the track's and the
+    /// thumb's strokes (the colour at the state, the width at rest; no stroke
+    /// is no outline), the track's minimum size and corners, the thumb's
+    /// minimum width at the checked state, the label's colour
+    /// (`label_home`), `switch.label_gap` and `switch.disabled_opacity`.
     ///
     /// A checked track's hover is read at `HOVER|CHECKED` where a rule states
     /// the hovered track's fill, as 0.8.0 spec §2's two queries say (`from_state`:
@@ -171,8 +171,8 @@ impl SwitchLook {
             Self::from_reads(
                 &SwitchReads {
                     base,
-                    track: track_at(
-                        (s, state, base),
+                    track: fill(
+                        &s.track(state),
                         at([
                             "switch.track(NONE).fill",
                             "switch.track(CHECKED).fill",
@@ -220,7 +220,8 @@ impl SwitchLook {
                     track_radius: radius(&track, "switch.track(NONE).corners")?,
                     thumb_diameter: thumb.min_size[0],
                     disabled_opacity: s.disabled_opacity,
-                },
+                }
+                .dimmed(r, checked, disabled),
                 disabled,
             ),
             "switch.track(NONE).min_size",
@@ -309,9 +310,8 @@ impl SwitchLook {
     /// as the query with that flag alone says, 0.8.0 spec §2); else
     /// gpui-component's own label colour (0.8.0 spec §10, rule 0), the window's
     /// text its switch inherits, `foreground`, which [`crate::apply`]
-    /// fills from `colors.window.foreground`, and disabled
-    /// `muted_foreground` (gpui-component 0.10.0 switch.rs,
-    /// `Switch::render`), filled from `colors.window.foreground_muted`.
+    /// fills from `colors.window.foreground`; disabled where no rule states
+    /// it, the enabled label's home, whose colour is then dimmed once.
     ///
     /// # Errors
     ///
@@ -341,9 +341,6 @@ pub enum SwitchLabelHome {
     DisabledChecked,
     /// gpui-component's own, `foreground`, from `colors.window.foreground`.
     WindowForeground,
-    /// gpui-component's own disabled, `muted_foreground`, from
-    /// `colors.window.foreground_muted`.
-    WindowForegroundMuted,
 }
 
 impl SwitchLabelHome {
@@ -356,8 +353,13 @@ impl SwitchLabelHome {
             Self::Disabled => "switch.label(DISABLED).color",
             Self::DisabledChecked => "switch.label(DISABLED|CHECKED).color",
             Self::WindowForeground => "colors.window.foreground",
-            Self::WindowForegroundMuted => "colors.window.foreground_muted",
         }
+    }
+
+    /// Whether it is the home of a colour a rule states for `DISABLED`.
+    #[must_use]
+    pub fn is_disabled(self) -> bool {
+        matches!(self, Self::Disabled | Self::DisabledChecked)
     }
 }
 
@@ -366,8 +368,8 @@ impl SwitchLabelHome {
 /// `DISABLED` is asked by 0.8.0 spec §2's two queries, as
 /// [`CheckboxLook::sized`](super::CheckboxLook::sized) asks the
 /// disabled fill: with that flag alone and at the switch's state asking it;
-/// a colour stated for `CHECKED` alone is not a disabled colour, and
-/// gpui-component's own `muted_foreground` stands.
+/// a colour stated for `CHECKED` alone is not a disabled colour, and is
+/// dimmed as gpui-component dims the label ([`KitDisabled`]).
 fn label(
     r: &native_theme::ResolvedTheme,
     checked: bool,
@@ -390,7 +392,13 @@ fn label(
         checked,
         disabled,
     );
-    Ok((label_colour(r, home)?, home))
+    let colour = label_colour(r, home)?;
+    let colour = if disabled && !home.is_disabled() {
+        KitDisabled::of(r, r.switch.disabled_opacity).part(colour)
+    } else {
+        colour
+    };
+    Ok((colour, home))
 }
 
 /// The colour at a switch label's `home` ([`label`]): the switch's own
@@ -405,12 +413,6 @@ fn label_colour(r: &native_theme::ResolvedTheme, home: SwitchLabelHome) -> Mappe
                 "colors.window.foreground",
             )?));
         }
-        SwitchLabelHome::WindowForegroundMuted => {
-            return Ok(hsla(stated(
-                r.colors.window.foreground_muted,
-                "colors.window.foreground_muted",
-            )?));
-        }
         SwitchLabelHome::Rest => WidgetState::NONE,
         SwitchLabelHome::Checked => WidgetState::CHECKED,
         SwitchLabelHome::Disabled => WidgetState::DISABLED,
@@ -423,9 +425,8 @@ fn label_colour(r: &native_theme::ResolvedTheme, home: SwitchLabelHome) -> Mappe
 /// theme gives the switch as shown (`shown`, at `CHECKED` where `checked`,
 /// else at rest) and for `DISABLED` by 0.8.0 spec §2's two queries (`asked`: at
 /// `DISABLED` alone, and at the disabled switch's state asking it):
-/// disabled, the rule's colour where one for `DISABLED` states it, else
-/// gpui-component's `muted_foreground`; enabled, the stated colour, else
-/// its `foreground`.
+/// disabled, the rule's colour where one for `DISABLED` states it; else the
+/// stated colour, else gpui-component's `foreground`.
 fn label_home(
     shown: &native_theme::TextStyle,
     asked: [&native_theme::TextStyle; 2],
@@ -433,53 +434,46 @@ fn label_home(
     disabled: bool,
 ) -> SwitchLabelHome {
     use native_theme::TextStated;
-    if disabled {
-        match (
-            asked
-                .iter()
-                .any(|label| label.from_state.contains(TextStated::COLOR)),
-            checked,
-        ) {
-            (true, false) => SwitchLabelHome::Disabled,
-            (true, true) => SwitchLabelHome::DisabledChecked,
-            (false, _) => SwitchLabelHome::WindowForegroundMuted,
-        }
-    } else {
-        match (text_color_of(shown).is_some(), checked) {
-            (true, false) => SwitchLabelHome::Rest,
-            (true, true) => SwitchLabelHome::Checked,
-            (false, _) => SwitchLabelHome::WindowForeground,
-        }
+    let ruled = asked
+        .iter()
+        .any(|label| label.from_state.contains(TextStated::COLOR));
+    match (disabled && ruled, text_color_of(shown).is_some(), checked) {
+        (true, _, false) => SwitchLabelHome::Disabled,
+        (true, _, true) => SwitchLabelHome::DisabledChecked,
+        (false, true, false) => SwitchLabelHome::Rest,
+        (false, true, true) => SwitchLabelHome::Checked,
+        (false, false, _) => SwitchLabelHome::WindowForeground,
     }
 }
 
-/// The alpha gpui-component draws a disabled switch's track at, the enabled
-/// track's, checked or not (gpui-component 0.10.0 switch.rs:192, :285): what
-/// a 0.8.0 theme's disabled track is where no rule states its fill for
-/// `DISABLED` (0.8.0 spec §10, rule 0).
-pub(super) const DISABLED_TRACK_ALPHA: f32 = 0.5;
-
-/// The track's fill of the switch `s` at `state`, its home `home`, `base` the
-/// enabled track at the switch's checked state: disabled, where no rule
-/// states the track's fill for `DISABLED` by 0.8.0 spec §2's two queries (at
-/// `DISABLED` alone, and at `state` asking it), gpui-component's own
-/// disabled track, `base` at [`DISABLED_TRACK_ALPHA`]; else the fill at
-/// `state`.
-fn track_at(
-    (s, state, base): (&native_theme::SwitchWidget, native_theme::WidgetState, Hsla),
-    home: &'static str,
-) -> Mapped<Hsla> {
-    use native_theme::{PartStated, StyleQuery, WidgetState};
-    let ruled = [
+/// Whether a rule states `bit` of a switch's `part` for `DISABLED`, by 0.8.0
+/// spec §2's two queries: at `DISABLED` alone, and at the disabled switch's
+/// state asking it, `rest` its enabled one.
+fn states_disabled(
+    part: impl Fn(native_theme::StyleQuery) -> native_theme::PartStyle,
+    rest: native_theme::WidgetState,
+    bit: native_theme::PartStated,
+) -> bool {
+    use native_theme::{StyleQuery, WidgetState};
+    [
         WidgetState::DISABLED.into(),
-        StyleQuery::new(state).asking(WidgetState::DISABLED),
+        StyleQuery::new(WidgetState::DISABLED | rest).asking(WidgetState::DISABLED),
     ]
     .into_iter()
-    .any(|query| s.track(query).from_state.contains(PartStated::FILL));
-    if state.contains(WidgetState::DISABLED) && !ruled {
-        return Ok(base.opacity(DISABLED_TRACK_ALPHA));
-    }
-    fill(&s.track(state), home)
+    .any(|query| part(query).from_state.contains(bit))
+}
+
+/// Whether the disabled switch `s`, `checked` or not, is gpui-component's
+/// own: no rule states its track's fill for `DISABLED`. Its thumb and its
+/// outlines are then gpui-component's too, where no rule states them.
+fn kit_disabled(s: &native_theme::SwitchWidget, checked: bool) -> bool {
+    use native_theme::{PartStated, WidgetState};
+    let rest = if checked {
+        WidgetState::CHECKED
+    } else {
+        WidgetState::NONE
+    };
+    !states_disabled(|query| s.track(query), rest, PartStated::FILL)
 }
 
 impl SwitchLook {
@@ -618,6 +612,47 @@ struct SwitchReads {
     /// [`UPSTREAM_THUMB`].
     thumb_diameter: Option<f32>,
     disabled_opacity: Option<f32>,
+}
+
+impl SwitchReads {
+    /// These values of the switch of `r`, `checked` and `disabled` or not:
+    /// disabled with no rule for its track ([`kit_disabled`]),
+    /// gpui-component's own disabled switch, the enabled one at half strength
+    /// or as `switch.disabled_opacity` is to fade it ([`KitDisabled`]), but
+    /// for a part a rule states for `DISABLED`.
+    fn dimmed(self, r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> Self {
+        use native_theme::{PartStated, WidgetState};
+        let s = &r.switch;
+        if !disabled || !kit_disabled(s, checked) {
+            return self;
+        }
+        let rest = if checked {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
+        let kit = KitDisabled::of(r, s.disabled_opacity);
+        let thumb_states = |bit| states_disabled(|query| s.thumb(query), rest, bit);
+        let track_lined = states_disabled(|query| s.track(query), rest, PartStated::STROKE);
+        let line = |stated: bool, under, line: Option<Hsla>| {
+            line.map(|line| if stated { line } else { kit.line(under, line) })
+        };
+        Self {
+            track: kit.part(self.base),
+            thumb: if thumb_states(PartStated::FILL) {
+                self.thumb
+            } else {
+                kit.on_fill(self.base, self.thumb)
+            },
+            track_border: line(track_lined, self.base, self.track_border),
+            thumb_border: line(
+                thumb_states(PartStated::STROKE),
+                self.thumb,
+                self.thumb_border,
+            ),
+            ..self
+        }
+    }
 }
 
 /// gpui-component's own track, width and height, at its default
@@ -854,7 +889,7 @@ impl Switch {
         let (Some(look), Some(ground), Some((text, line_gap))) = (looks, ground, text) else {
             return Err(Box::new(self));
         };
-        let fades = look.opacity < 1.;
+        let fades = look.opacity < 1. || (disabled && kit_disabled(&r.switch, checked));
         let look = look.faded_over(ground);
         let observer = self.observer.as_ref();
         // The thumb slides over `switch.thumb`'s transition at the state it
@@ -908,6 +943,8 @@ impl Switch {
                     super::RingHomes::SWITCH,
                 )
             });
+        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
         let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
@@ -979,7 +1016,8 @@ pub(super) struct Frames {
 
 impl Frames {
     /// The frames of a switch at `state`, filled as `look` says and, where
-    /// it `fades` over its ground, lined so too; else in the lines the parts
+    /// it `fades`, by the theme's opacity or as gpui-component's own disabled
+    /// switch ([`kit_disabled`]), lined so too; else in the lines the parts
     /// state, hovered with the pointer over `pointer`'s hitbox. The thumb is
     /// round, the track rounded as `look` says. No colour is mixed on its
     /// way: `switch.thumb`'s transition moves the thumb and nothing else
@@ -1177,21 +1215,19 @@ mod tests {
     }
 
     /// Where the theme states no label, its colour is gpui-component's own:
-    /// the window's text, disabled `muted_foreground`; no font property is
+    /// the window's text, disabled too; no font property is
     /// taken. Every bundled preset states its switch label (M2.FS4), so the
     /// choice is checked on a label that states nothing.
     #[test]
     fn an_unstated_switch_label_is_gpui_components_own() -> Mapped<()> {
         let unstated = native_theme::TextStyle::default();
         for checked in [false, true] {
-            assert_eq!(
-                label_home(&unstated, [&unstated, &unstated], checked, false),
-                SwitchLabelHome::WindowForeground
-            );
-            assert_eq!(
-                label_home(&unstated, [&unstated, &unstated], checked, true),
-                SwitchLabelHome::WindowForegroundMuted
-            );
+            for disabled in [false, true] {
+                assert_eq!(
+                    label_home(&unstated, [&unstated, &unstated], checked, disabled),
+                    SwitchLabelHome::WindowForeground
+                );
+            }
         }
         let font = SwitchLabelFont::from_text(&unstated, 1.25)?;
         assert_eq!(
@@ -1212,34 +1248,23 @@ mod tests {
         Ok(())
     }
 
-    /// gpui-component's own label colours, which no bundled preset reaches
-    /// (each states its switch label), are read at the window's text:
-    /// `foreground` at `colors.window.foreground`, `muted_foreground` at
-    /// `colors.window.foreground_muted`; a theme stating neither lacks them.
+    /// gpui-component's own label colour, which no bundled preset reaches
+    /// (each states its switch label), is read at the window's text:
+    /// `foreground` at `colors.window.foreground`; a theme not stating it
+    /// lacks it.
     #[test]
-    fn gpui_components_own_label_colours_are_the_window_text() -> Mapped<()> {
+    fn gpui_components_own_label_colour_is_the_window_text() -> Mapped<()> {
         let red = Color::rgb(1.0, 0.0, 0.0);
-        let blue = Color::rgb(0.0, 0.0, 1.0);
         let mut r = unlabelled(&ThemePatch::new());
         r.colors.window.foreground = Some(red);
-        r.colors.window.foreground_muted = Some(blue);
         assert_eq!(
             label_colour(&r, SwitchLabelHome::WindowForeground)?,
             hsla(red)
         );
-        assert_eq!(
-            label_colour(&r, SwitchLabelHome::WindowForegroundMuted)?,
-            hsla(blue)
-        );
         r.colors.window.foreground = None;
-        r.colors.window.foreground_muted = None;
         assert_eq!(
             label_colour(&r, SwitchLabelHome::WindowForeground),
             Err(Unmapped("colors.window.foreground"))
-        );
-        assert_eq!(
-            label_colour(&r, SwitchLabelHome::WindowForegroundMuted),
-            Err(Unmapped("colors.window.foreground_muted"))
         );
         Ok(())
     }
@@ -1282,8 +1307,9 @@ mod tests {
 
     /// A theme stating the label's colour for `CHECKED` alone: the checked
     /// switch takes it, and the disabled checked one, which no rule for
-    /// `DISABLED` colours, gpui-component's own `muted_foreground`, not the
-    /// checked colour the `DISABLED|CHECKED` query also returns.
+    /// `DISABLED` colours, has its home, so that it is drawn dimmed, and not
+    /// the disabled home, whose colour the `DISABLED|CHECKED` query also
+    /// returns.
     #[test]
     fn a_checked_label_colour_is_not_the_disabled_checked_one() -> Mapped<()> {
         let red = Color::rgb(1.0, 0.0, 0.0);
@@ -1309,7 +1335,11 @@ mod tests {
         let unstated = native_theme::TextStyle::default();
         assert_eq!(
             label_home(&checked_alone, [&unstated, &unstated], true, true),
-            SwitchLabelHome::WindowForegroundMuted
+            SwitchLabelHome::Checked
+        );
+        assert!(
+            !SwitchLabelHome::Checked.is_disabled(),
+            "the disabled switch dims the checked colour"
         );
         Ok(())
     }

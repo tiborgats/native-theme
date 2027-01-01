@@ -29,6 +29,10 @@ use super::{ThemeSource, color, finite, length, rgba};
 use crate::NativeTheme;
 use crate::icons::{animated_frames_to_image_sources_for, with_spin_animation};
 
+mod own;
+
+use own::Own;
+
 /// gpui-component's spinner sizes its icon `size_3`, `size_3p5`, `size_4`
 /// and `size_6` for XSmall, Small, Medium and Large: 0.75, 0.875, 1 and 1.5
 /// rem (gpui-component 0.9.1 `src/icon.rs:226-230`, `Icon::with_size`). A
@@ -75,8 +79,8 @@ pub struct SpinnerLook {
     /// The size an icon spinner draws its icon at:
     /// `spinner.icon_size(diameter)`.
     pub icon: Pixels,
-    /// `spinner.period_ms`: one turn of an icon spinner, at an even speed;
-    /// `None` where the theme states none.
+    /// `spinner.period_ms`: one turn, at an even speed; `None` where the
+    /// theme states none.
     pub period: Option<Duration>,
 }
 
@@ -326,23 +330,55 @@ fn busy_icon(key: IndicatorKey, cx: &mut App) -> Option<Rc<[u8]>> {
 /// 1.0.0 `src/spinner.rs`, `Spinner::new`).
 const COMPONENT_TURN: Duration = Duration::from_millis(800);
 
+/// How what a spinner draws moves.
+#[derive(Clone, Copy, Debug)]
+enum Pace {
+    /// It stands still, as under reduced motion.
+    Still,
+    /// By gpui's own animation.
+    Animated,
+    /// By the clock, this long after its start: gpui's animations stand
+    /// still under reduced motion, where the theme may state that the
+    /// spinner goes on (`spinner.ignores_motion`).
+    Clocked(Duration),
+}
+
+impl Pace {
+    /// The pace of the spinner `id` of the theme's `own`; the next frame is
+    /// asked for where it moves by the clock.
+    fn of(own: &Own, id: &ElementId, window: &mut Window, cx: &mut App) -> Self {
+        match (cx.reduce_motion(), own.ignores_motion()) {
+            (false, _) => Self::Animated,
+            (true, false) => Self::Still,
+            (true, true) => Self::Clocked(own::elapsed(id, window, cx)),
+        }
+    }
+}
+
 /// `icon` (`size` square) turning a turn every `period`, at an even speed,
 /// or, where the theme states no period, as gpui-component's spinner turns
-/// ([`COMPONENT_TURN`]); still under reduced motion.
-fn turning(icon: gpui::Svg, period: Option<Duration>, reduce: bool) -> gpui::AnyElement {
+/// ([`COMPONENT_TURN`]), at `pace`.
+fn turning(icon: gpui::Svg, period: Option<Duration>, pace: Pace) -> gpui::AnyElement {
     let turn = |icon: gpui::Svg, delta: f32| {
         icon.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta)))
     };
-    match (reduce, period) {
-        (true, _) => icon.into_any_element(),
-        (false, Some(period)) => icon
+    match (pace, period) {
+        (Pace::Still, _) => icon.into_any_element(),
+        (Pace::Clocked(elapsed), Some(period)) => {
+            turn(icon, own::gone(elapsed, period)).into_any_element()
+        }
+        (Pace::Clocked(elapsed), None) => {
+            let delta = gpui::ease_in_out(own::gone(elapsed, COMPONENT_TURN));
+            turn(icon, delta).into_any_element()
+        }
+        (Pace::Animated, Some(period)) => icon
             .with_animation(
                 "native-theme-spinner-turn",
                 Animation::new(period).repeat(),
                 turn,
             )
             .into_any_element(),
-        (false, None) => icon
+        (Pace::Animated, None) => icon
             .with_animation(
                 "native-theme-spinner-turn",
                 Animation::new(COMPONENT_TURN)
@@ -354,8 +390,9 @@ fn turning(icon: gpui::Svg, period: Option<Duration>, reduce: bool) -> gpui::Any
     }
 }
 
-/// The arc of `look` from `start` to `end` (fractions of the circle).
-fn ring(look: SpinnerLook, start: f32, end: f32) -> impl IntoElement {
+/// The arc of `look` from `start` to `end` (fractions of the circle), its
+/// two ends round beyond them where `round`, else cut straight.
+fn ring(look: SpinnerLook, start: f32, end: f32, round: bool) -> impl IntoElement {
     div()
         .absolute()
         .size_full()
@@ -364,6 +401,10 @@ fn ring(look: SpinnerLook, start: f32, end: f32) -> impl IntoElement {
             canvas(
                 move |bounds: Bounds<Pixels>, _, _| bounds,
                 move |_, bounds, window, _| {
+                    if round {
+                        own::round_arc(look, start, end, bounds, window);
+                        return;
+                    }
                     let outer = f32::from(look.diameter) / 2.;
                     let inner = outer - f32::from(look.stroke);
                     Arc::new()
@@ -451,6 +492,17 @@ enum IconChoice {
 /// period is stated, gpui-component's own spinner's 0.8 s with
 /// `ease_in_out`); under reduced motion it stands still. A set without the
 /// icon, or one whose icon is no SVG, draws the arc.
+///
+/// **The theme's own arc and wheel.** Where `spinner.kind` is `Arc`, an arc
+/// with round ends is drawn whatever the icon set: as `spinner.arc_motion`
+/// grows, shrinks and turns it (`SpinnerWidget::arc_ends`), over a full ring
+/// in `spinner.ring_color` where the theme states one. Where it is `Spokes`,
+/// `spinner.spokes` are drawn, each in `spinner.color` at its opacity, turned
+/// evenly a turn every `spinner.period_ms`. Under reduced motion the arc
+/// stands still where it is longest and the wheel as it starts.
+///
+/// **Under reduced motion** whatever is drawn goes on where the theme states
+/// `spinner.ignores_motion`.
 ///
 /// **The room.** At `Size::Medium`, where `spinner.room` is stated (KDE's
 /// 36, K69, K134), the spinner takes that square with what it draws
@@ -556,8 +608,8 @@ impl Sizable for Spinner {
 
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some((mut fill, mut text, mut look, scheme, fade)) =
-            ThemeSource::of(cx).and_then(|t| {
+        let Some((mut fill, mut text, mut look, scheme, fade, mut own)) = ThemeSource::of(cx)
+            .and_then(|t| {
                 t.look(|r| {
                     Ok((
                         rgba(r.spinner.color),
@@ -568,6 +620,7 @@ impl RenderOnce for Spinner {
                         SpinnerLook::of_size(r, self.size)?,
                         IconColors::from_theme(r),
                         r.spinner.fade,
+                        Own::of(r),
                     ))
                 })
             })
@@ -578,6 +631,7 @@ impl RenderOnce for Spinner {
         };
         if let Some(tint) = self.tint {
             look.color = tint;
+            own.tint(tint);
             fill = super::drop_down::eight_bits(tint);
             text = fill;
         }
@@ -591,7 +645,6 @@ impl RenderOnce for Spinner {
                 None => own,
             }
         };
-        let reduce = cx.reduce_motion();
         let (set, icon_theme) = match self.icons {
             IconChoice::System => (Some(system_icon_set()), None),
             IconChoice::Set(set, theme) => (set, theme),
@@ -599,7 +652,9 @@ impl RenderOnce for Spinner {
         // Rasterized for the window's pixels: the size is finite and
         // non-negative (`SpinnerLook::of_size`), and the cast saturates.
         let shown = presence(&self.id, self.running, fade, window, cx);
-        let raster = |side: Pixels| (f32::from(side) * window.scale_factor()).ceil().max(1.) as u32;
+        let scale = window.scale_factor();
+        let raster = move |side: Pixels| (f32::from(side) * scale).ceil().max(1.) as u32;
+        let id = self.id.clone();
         let root = BaseProgress::new(self.id)
             .indeterminate(true)
             .when_some(self.label, |spinner, label| {
@@ -621,6 +676,19 @@ impl RenderOnce for Spinner {
             .flex_none()
             .size(look.diameter)
             .debug_selector(|| "native-spinner-stage".into());
+        if own.is_wheel(look) {
+            let turned = match Pace::of(&own, &id, window, cx) {
+                Pace::Still => 0.,
+                Pace::Clocked(elapsed) => own::gone(elapsed, own.period(&look)),
+                Pace::Animated => own::gone(own::elapsed(&id, window, cx), own.period(&look)),
+            };
+            return root
+                .child(stage.children(own.wheel(look, turned)))
+                .into_any_element();
+        }
+        if look.kind == Some(SpinnerKind::Arc) {
+            return arc(root, stage, look, &own, &id, window, cx);
+        }
         if matches!(look.kind, Some(SpinnerKind::Icon)) {
             let busy = set.and_then(|set| {
                 let colour = indicator_colour(set, fill, text);
@@ -639,6 +707,7 @@ impl RenderOnce for Spinner {
                     .data(&bytes)
                     .size_full()
                     .text_color(one_colour(colour));
+                let pace = Pace::of(&own, &id, window, cx);
                 return root
                     .child(
                         div()
@@ -646,11 +715,11 @@ impl RenderOnce for Spinner {
                             .flex_none()
                             .size(look.icon)
                             .debug_selector(|| "native-spinner-indicator".into())
-                            .child(turning(icon, look.period, reduce)),
+                            .child(turning(icon, look.period, pace)),
                     )
                     .into_any_element();
             }
-            return arc(root, stage, look, reduce);
+            return arc(root, stage, look, &own, &id, window, cx);
         }
         let found = set.and_then(|set| {
             let colour = indicator_colour(set, fill, text);
@@ -667,14 +736,27 @@ impl RenderOnce for Spinner {
         match found.as_ref().map(|(ind, colour)| (ind.as_ref(), *colour)) {
             Some((Indicator::Frames { frames, frame_ms }, _)) => {
                 let count = frames.len();
-                if reduce || count < 2 {
-                    return root.child(stage.child(frame(frames, 0))).into_any_element();
+                let cycle =
+                    Duration::from_millis(u64::from(*frame_ms).saturating_mul(count as u64));
+                let pace = if count < 2 {
+                    Pace::Still
+                } else {
+                    Pace::of(&own, &id, window, cx)
+                };
+                let ix = match pace {
+                    Pace::Animated => None,
+                    Pace::Still => Some(0),
+                    Pace::Clocked(elapsed) => Some(frame_at(own::gone(elapsed, cycle), count)),
+                };
+                if let Some(ix) = ix {
+                    return root
+                        .child(stage.child(frame(frames, ix)))
+                        .into_any_element();
                 }
                 let frames = Rc::clone(frames);
-                let cycle = u64::from(*frame_ms).saturating_mul(count as u64);
                 root.child(stage.with_animation(
                     "native-theme-spinner-frames",
-                    Animation::new(Duration::from_millis(cycle)).repeat(),
+                    Animation::new(cycle).repeat(),
                     move |stage, delta| stage.child(frame(&frames, frame_at(delta, count))),
                 ))
                 .into_any_element()
@@ -691,19 +773,21 @@ impl RenderOnce for Spinner {
                     .absolute()
                     .size_full()
                     .debug_selector(|| "native-spinner-indicator".into());
-                if reduce {
+                let pace = Pace::of(&own, &id, window, cx);
+                if matches!(pace, Pace::Animated) {
                     return root
-                        .child(stage.child(holder.child(icon)))
+                        .child(stage.child(holder.child(with_spin_animation(
+                            icon,
+                            "native-theme-spinner-spin",
+                            *duration_ms,
+                        ))))
                         .into_any_element();
                 }
-                root.child(stage.child(holder.child(with_spin_animation(
-                    icon,
-                    "native-theme-spinner-spin",
-                    *duration_ms,
-                ))))
-                .into_any_element()
+                let turn = Duration::from_millis(u64::from(duration_ms.get()));
+                root.child(stage.child(holder.child(turning(icon, Some(turn), pace))))
+                    .into_any_element()
             }
-            None => arc(root, stage, look, reduce),
+            None => arc(root, stage, look, &own, &id, window, cx),
         }
     }
 }
@@ -730,29 +814,46 @@ fn presence(
         .sample(window, cx)
 }
 
-/// The arc in `stage`, in `root`: turning a turn every [`ARC_PERIOD`], still
-/// under reduced motion.
+/// The arc of the spinner `id` in `stage`, in `root`: as `own` moves it
+/// where the theme states its motion, else one length turning a turn every
+/// [`Own::period`]; over the theme's ring where it states one. Under reduced
+/// motion it stands still unless the theme states that it goes on.
 fn arc(
     root: impl ParentElement + IntoElement,
     stage: gpui::Div,
     look: SpinnerLook,
-    reduce: bool,
+    own: &Own,
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
 ) -> gpui::AnyElement {
-    if reduce {
-        let (start, end) = arc_at(0.);
-        return root
-            .child(stage.child(ring(look, start, end)))
-            .into_any_element();
-    }
-    root.child(stage.with_animation(
-        "native-theme-spinner",
-        Animation::new(ARC_PERIOD).repeat(),
-        move |stage, delta| {
-            let (start, end) = arc_at(delta);
-            stage.child(ring(look, start, end))
-        },
-    ))
-    .into_any_element()
+    let (round, period) = (own.arc(), own.period(&look));
+    let stage = stage.children(own.ring(look));
+    let (start, end) = match Pace::of(own, id, window, cx) {
+        Pace::Still => own.still_ends().unwrap_or_else(|| arc_at(0.)),
+        Pace::Animated if !round => {
+            return root
+                .child(stage.with_animation(
+                    "native-theme-spinner",
+                    Animation::new(period).repeat(),
+                    move |stage, delta| {
+                        let (start, end) = arc_at(delta);
+                        stage.child(ring(look, start, end, false))
+                    },
+                ))
+                .into_any_element();
+        }
+        pace => {
+            let elapsed = match pace {
+                Pace::Clocked(elapsed) => elapsed,
+                _ => own::elapsed(id, window, cx),
+            };
+            own.ends(elapsed)
+                .unwrap_or_else(|| arc_at(own::gone(elapsed, period)))
+        }
+    };
+    root.child(stage.child(ring(look, start, end, round)))
+        .into_any_element()
 }
 
 impl SpinnerLook {

@@ -16,6 +16,7 @@ mod mesh;
 mod motion;
 pub(super) mod off_place;
 mod passes;
+mod sized;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -29,7 +30,7 @@ use gpui::{
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{
     Paint, PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign,
-    WidgetState,
+    StrokeSide, WidgetState,
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
@@ -37,6 +38,7 @@ use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
+pub(super) use sized::cover;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 
@@ -179,6 +181,8 @@ pub struct PartFrame {
     share: Option<f32>,
     /// [`PartFrame::casting`]'s.
     cast: Vec<BoxShadow>,
+    /// [`PartFrame::sized`]'s.
+    size: Option<f32>,
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
@@ -434,6 +438,14 @@ impl PartFrame {
         if !part.stated.contains(PartStated::SHADOWS) {
             self.cast = shadows;
         }
+        self
+    }
+
+    /// Painted at `size` of its size about its middle, its content laid as
+    /// ever and cut off at the box ([`sized`]); at its full size where `None`.
+    #[must_use]
+    pub(super) fn sized(mut self, size: Option<f32>) -> Self {
+        self.size = size;
         self
     }
 
@@ -737,6 +749,7 @@ impl PartFrame {
             appear: None,
             share: None,
             cast: Vec::new(),
+            size: None,
             content,
             hitbox: None,
             pressed: None,
@@ -793,6 +806,36 @@ pub(super) fn or_filled(mut part: PartStyle, colour: Hsla) -> PartStyle {
         part.fill = Paint::solid(native_theme::Color::new(r, g, b, a));
         part.stated |= PartStated::FILL;
     }
+    part
+}
+
+/// `part` with its line in `colour` on every side it draws one on, as wide
+/// as it is; where it draws none, a line 1 px wide all round, as
+/// gpui-component's fields have (`input/input.rs`, `Input::render`).
+pub(super) fn lined_in(mut part: PartStyle, colour: Hsla) -> PartStyle {
+    let gpui::Rgba { r, g, b, a } = colour.into();
+    let colour = native_theme::Color::new(r, g, b, a);
+    let side = |own: &StrokeSide| StrokeSide {
+        width: own.width,
+        paint: match own.paint {
+            Paint::None => Paint::None,
+            _ => Paint::solid(colour),
+        },
+    };
+    part.stroke = match &part.stroke {
+        Stroke::Uniform { width, align, .. } if *width > 0.0 => {
+            Stroke::uniform_aligned(*width, colour, *align)
+        }
+        Stroke::Complex(own) => Stroke::sides(
+            side(&own.top),
+            side(&own.right),
+            side(&own.bottom),
+            side(&own.left),
+            own.align,
+        ),
+        _ => Stroke::uniform(1.0, colour),
+    };
+    part.stated |= PartStated::STROKE;
     part
 }
 
@@ -944,7 +987,8 @@ impl Element for PartFrame {
             }
             _ => None,
         };
-        laid.content.prepaint(window, cx);
+        let mask = sized::mask(bounds, self.size, window);
+        window.with_content_mask(mask, |window| laid.content.prepaint(window, cx));
         Colours(colours)
     }
 
@@ -1010,6 +1054,9 @@ impl Element for PartFrame {
             }
             None => vec![look],
         };
+        let mask = sized::mask(bounds, self.size, window);
+        let bounds = sized::painted(bounds, self.size, window);
+        let looks: Vec<Look> = looks.into_iter().map(|l| l.sized(self.size)).collect();
         let (bounds, top) = match self.within.as_ref().and_then(|within| within()) {
             Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
             None => (bounds, None),
@@ -1054,7 +1101,9 @@ impl Element for PartFrame {
             color: Some(colour),
             ..Default::default()
         });
-        window.with_text_style(lettered, |window| laid.content.paint(window, cx));
+        window.with_text_style(lettered, |window| {
+            window.with_content_mask(mask, |window| laid.content.paint(window, cx));
+        });
     }
 }
 
@@ -1841,6 +1890,7 @@ pub(crate) fn paint_fill_under(
         fine: false,
         qt_corners: false,
         inset: None,
+        margin: None,
         home: "paint_fill_under",
     };
     let round = RoundBox::new(bounds, radii, false).circular();

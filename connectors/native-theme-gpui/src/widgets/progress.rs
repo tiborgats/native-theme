@@ -22,6 +22,8 @@ use super::{
 };
 use crate::{Mapped, control_line, fill, radius};
 
+mod busy;
+
 /// The bar's height where the theme states none: gpui-component's own at
 /// its default `Size::Medium`, 8 (progress/progress.rs:114).
 const UPSTREAM_HEIGHT: f32 = 8.;
@@ -251,9 +253,12 @@ struct ProgressBarReads {
 /// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
 /// `transition` where the theme states one (on KDE none: it jumps, K55),
 /// else on gpui-component's eased transition (progress/progress.rs:126-133).
-/// A [`loading`](Self::loading) bar is indeterminate: where the theme
-/// states `indeterminate_stripes`, the stripes fill the bar and move
-/// (`Stripes`, K56); else its fill sweeps across the track on
+/// A [`loading`](Self::loading) bar is indeterminate: where the theme states
+/// `progress_bar.busy_motion`, its fill in `progress_bar.fill(INDETERMINATE)`
+/// moves as that says (`ProgressBarWidget::busy_spans`), over no groove where
+/// its motion is `Segments` and `progress_bar.track(INDETERMINATE)` shows no
+/// fill; else where it states `indeterminate_stripes`, the stripes fill the
+/// bar and move (`Stripes`, K56); else its fill sweeps across the track on
 /// gpui-component's motion.
 ///
 /// The fill runs from the start edge of the layout direction
@@ -352,11 +357,12 @@ impl ProgressBar {
         self
     }
 
-    /// Whether the bar is indeterminate. The value is then ignored: the
-    /// theme's stripes move over the bar where it states them, and stand
-    /// still where the theme's period is 0, and under reduced motion unless
-    /// the theme states `indeterminate_ignores_motion` (kde-breeze's, K56,
-    /// K110); else the fill, in the theme's colours and
+    /// Whether the bar is indeterminate. The value is then ignored: the fill
+    /// moves as the theme's `busy_motion` states, or its stripes move over
+    /// the bar where it states them; both stand still, the former as the
+    /// whole bar, where the theme's period is 0, and under reduced motion
+    /// unless the theme states `indeterminate_ignores_motion`
+    /// (kde-breeze's, K56, K110); else the fill, in the theme's colours and
     /// radius, sweeps across the track once a second on gpui-component's own
     /// motion (progress/progress.rs:166-181), and stands still in the middle
     /// of the track under reduced motion (`App::reduce_motion`, :182-185). It
@@ -433,6 +439,20 @@ impl RenderOnce for ProgressBar {
         let Ok(frames) = Frames::of(r, &look, (state, ground(r)), self.loading) else {
             return self.fallback();
         };
+        let on = ground(r);
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let busy = if self.loading {
+            busy::Busy::now(&self.id, &look, (state, on), window, cx)
+        } else {
+            None
+        };
+        let drawn = |busy: busy::Busy| -> Mapped<_> {
+            let indicator = busy.indicator(rtl, self.observer.as_ref())?;
+            Ok((indicator, busy.groove()?))
+        };
+        let Ok(busy) = busy.map(drawn).transpose() else {
+            return self.fallback();
+        };
         let motion = cx.theme().motion_tokens();
         let policy = match stated {
             Some(stated) => super::frame::Motion::policy(stated),
@@ -446,7 +466,6 @@ impl RenderOnce for ProgressBar {
             cx,
         );
         let loading = self.loading;
-        let rtl = LayoutDirection::global(cx).is_rtl();
         let stripes = stripes.filter(|_| loading);
         // Breeze's cut (`progress_bar.short_fill`, kde-more.md K924): a fill
         // no longer than the groove is thick is the fill as long as the
@@ -484,7 +503,10 @@ impl RenderOnce for ProgressBar {
         // As gpui-component lays its indicator out (progress/progress.rs:165-190):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
-        let indicator = if let Some(stripes) = stripes {
+        let (busy, own_groove) = busy.unzip();
+        let indicator = if let Some(busy) = busy {
+            busy
+        } else if let Some(stripes) = stripes {
             let radius = look.radius;
             let reduced = cx.reduce_motion();
             let still = reduced && !stripes.ignores_motion;
@@ -579,19 +601,20 @@ impl RenderOnce for ProgressBar {
         // The groove's frame lies beside the rounded clip of the fill, not
         // in it: GPUI Fast lays a clip's coverage over its children's own
         // antialiased edges, which would thin the groove's round ends.
-        let groove = frames.track.absolute().size_full();
+        let [groove, edge] = own_groove.unwrap_or([Some(frames.track), frames.edge]);
+        let groove = groove.map(|groove| groove.absolute().size_full());
         let track = ProgressTrack::new()
             .absolute()
             .size_full()
             .rounded(look.radius)
             .overflow_hidden()
             .child(indicator);
-        let edge = frames.edge.map(|edge| edge.absolute().size_full());
+        let edge = edge.map(|edge| edge.absolute().size_full());
         let bar = match text {
             None => bar
                 .h(look.height)
                 .refine_style(&self.style)
-                .child(groove)
+                .children(groove)
                 .child(track)
                 .children(edge),
             Some((text, above)) => {
@@ -599,7 +622,7 @@ impl RenderOnce for ProgressBar {
                     .relative()
                     .h(look.height)
                     .debug_selector(|| "native-progress-groove".into())
-                    .child(groove)
+                    .children(groove)
                     .child(track)
                     .children(edge);
                 if above {

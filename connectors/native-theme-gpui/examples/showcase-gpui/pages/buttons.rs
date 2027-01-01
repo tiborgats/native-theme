@@ -115,6 +115,10 @@ impl Showcase {
             this.toggle_italic = *checked;
             cx.notify();
         });
+        let on_period = cx.listener(|this, checks: &Vec<bool>, _w, cx| {
+            this.toggle_period = checks.iter().position(|checked| *checked);
+            cx.notify();
+        });
         page_root(cx)
             .flex_1()
             .child(demo::heading(ui, cx, BUTTONS_HEADING_VARIANTS, "Button Variants: native-theme's, drawn by the theme"))
@@ -292,6 +296,14 @@ impl Showcase {
                         cx,
                         "buttons-toggle-group",
                         &["Left", "Center", "Right"],
+                    ))
+                    .child(demo::segmented_toggle_group(
+                        ui,
+                        cx,
+                        "buttons-toggle-segmented",
+                        &["Day", "Week", "Month", "Year"],
+                        self.toggle_period,
+                        on_period,
                     )),
             )
             .child(demo::heading(ui, cx, "buttons-heading-clipboard", "Clipboard"))

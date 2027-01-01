@@ -1,14 +1,16 @@
 //! `SegmentedControl` (0.8.3 spec, the gpui part, G13): a row of segments,
-//! one of them chosen, on gpui-base's headless `ToggleGroup` and `Toggle`,
-//! each segment a [`PartFrame`] that answers the pointer, drawn as
-//! `segmented_control` states it.
+//! one of them chosen, on gpui-base's headless `Toggle`, in its
+//! `ToggleGroup` where the theme states no keys of its own, each segment a
+//! [`PartFrame`] that answers the pointer, drawn as `segmented_control`
+//! states it.
 
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, LayoutId, ParentElement, Pixels, RenderOnce,
-    SharedString, Style, Styled, Window, div, prelude::FluentBuilder as _, px,
+    InteractiveElement, IntoElement, LayoutId, Orientation, ParentElement, Pixels, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, Style, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_base::{Toggle, ToggleGroup};
 use gpui_component::ActiveTheme as _;
@@ -84,20 +86,24 @@ impl From<String> for Segment {
 type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// A segmented control: a row of segments, one of them chosen, drawn as the
-/// theme's `segmented_control` states it, on gpui-base's headless
-/// `ToggleGroup`, one `Toggle` per segment.
+/// theme's `segmented_control` states it, one of gpui-base's headless
+/// `Toggle`s per segment.
 ///
-/// **Keys.** Every enabled segment is a Tab stop of its own, in index order,
-/// as Kirigami Addons' `SegmentedButton` is one button per action; Space
-/// chooses the focused segment on its release, as a QQC2 `AbstractButton`
-/// acts on the platform's press keys (Space and Select; gpui names no
-/// Select), and Enter and Return go on to the dialog
-/// (`super::checkbox::space_only`), where the theme states
-/// `button.interaction`; elsewhere gpui-base's `Toggle` acts on Enter and
-/// Space by gpui's click at the key's release and draws no press from a
-/// key. The arrow keys are
-/// not taken. A
-/// disabled segment, or every segment of a disabled control, is no Tab stop.
+/// **Keys.** Where the theme states `button.interaction`, every enabled
+/// segment is a Tab stop of its own, in index order, as Kirigami Addons'
+/// `SegmentedButton` is one button per action; Space chooses the focused
+/// segment on its release, as a QQC2 `AbstractButton` acts on the platform's
+/// press keys (Space and Select; gpui names no Select), Enter and Return go
+/// on to the dialog (`super::checkbox::space_only`), and the arrow keys are
+/// not taken. Elsewhere the segments stand in gpui-base's `ToggleGroup`:
+/// the control is one Tab stop, the chosen segment or else the first
+/// enabled one; Left and Right move the focus to the enabled segment before
+/// and after, wrapping at the ends (swapped where
+/// `gpui_base::LayoutDirection` is right to left), and Home and End to the
+/// first and the last, choosing none; Enter and Space choose the focused
+/// one by gpui's click at the key's release, and no press is drawn from a
+/// key. A disabled segment, or every segment of a disabled control, is no
+/// Tab stop.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
 /// `segmented_control.segment` at its state (`SELECTED` for the chosen one,
@@ -289,6 +295,12 @@ impl RenderOnce for SegmentedControl {
                 )
             })
             .collect();
+        let fades: Vec<super::ring_fade::RingFade> = (0..count)
+            .map(|ix| {
+                let id = format!("{}-segment-{ix}-focus-ring", self.id);
+                super::ring_fade::RingFade::of(id, window, cx)
+            })
+            .collect();
         let states: Vec<WidgetState> = self
             .segments
             .iter()
@@ -417,6 +429,8 @@ impl RenderOnce for SegmentedControl {
                     SEGMENT_RING,
                 )
             })
+            .zip(&fades)
+            .map(|(ring, fade)| fade.drawn(ring, window, cx))
             .collect();
         let frames: Vec<Mapped<PartFrame>> = drawn
             .iter()
@@ -577,7 +591,9 @@ impl RenderOnce for SegmentedControl {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,
             });
-            let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+            // A ring on its way out stays over the neighbours it reaches.
+            let lifted = ring.is_some()
+                || state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
             row.push(toggle.into_any_element(), Some(pointer), lifted);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);
@@ -585,30 +601,56 @@ impl RenderOnce for SegmentedControl {
         // order, not the order the row paints them in.
         let line = look.frame.map_or(px(0.), |(_, width)| px(width.max(0.0)));
         let outside = px(-f32::from(line));
-        ToggleGroup::new(self.id)
-            .relative()
-            .tab_group()
-            .flex()
-            .flex_none()
-            .pt(px(track_top))
-            .pr(px(track_right))
-            .pb(px(track_bottom))
-            .pl(px(track_left))
-            // The line's room; the frame under the segments draws it.
-            .border(line)
-            .border_color(gpui::transparent_black())
-            .child(
-                track
-                    .absolute()
-                    .top(outside)
-                    .right(outside)
-                    .bottom(outside)
-                    .left(outside),
-            )
-            .debug_selector(|| "native-segmented".into())
-            .child(row)
-            .into_any_element()
+        let track = track
+            .absolute()
+            .top(outside)
+            .right(outside)
+            .bottom(outside)
+            .left(outside);
+        let padding = [track_top, track_right, track_bottom, track_left].map(px);
+        // A `ToggleGroup` is one Tab stop and takes the arrow keys; a
+        // `Toggle` outside of one keeps a stop of its own.
+        if qt {
+            let group = div()
+                .id(self.id)
+                .role(Role::Toolbar)
+                .aria_orientation(Orientation::Horizontal);
+            in_track(group, padding, line, track, row)
+        } else {
+            in_track(ToggleGroup::new(self.id), padding, line, track, row)
+        }
     }
+}
+
+/// `row` in `group`, the control's root, inside `padding` (top, right,
+/// bottom, left) and the track's `line`, over the `track` itself.
+fn in_track<E>(
+    group: E,
+    padding: [Pixels; 4],
+    line: Pixels,
+    track: PartFrame,
+    row: SegmentRow,
+) -> AnyElement
+where
+    E: InteractiveElement + ParentElement + Styled + IntoElement,
+{
+    let [top, right, bottom, left] = padding;
+    group
+        .relative()
+        .tab_group()
+        .flex()
+        .flex_none()
+        .pt(top)
+        .pr(right)
+        .pb(bottom)
+        .pl(left)
+        // The line's room; the frame under the segments draws it.
+        .border(line)
+        .border_color(gpui::transparent_black())
+        .child(track)
+        .debug_selector(|| "native-segmented".into())
+        .child(row)
+        .into_any_element()
 }
 
 /// The homes of a segment's own ring, `segmented_control.segment`.

@@ -36,7 +36,7 @@ impl Render for Page {
 }
 
 /// A window with a `Root`, its page focused.
-struct Opened {
+pub(super) struct Opened {
     focus: FocusHandle,
     around: FocusHandle,
     clicks: Rc<Cell<usize>>,
@@ -68,7 +68,7 @@ fn root_window(cx: &mut TestAppContext, area: Size<Pixels>) -> (VisualTestContex
 }
 
 /// A 1000 by 800 window under `r`, opened after `apply`.
-fn themed(cx: &mut TestAppContext, r: &ResolvedTheme) -> (VisualTestContext, Opened) {
+pub(super) fn themed(cx: &mut TestAppContext, r: &ResolvedTheme) -> (VisualTestContext, Opened) {
     install(cx, r);
     root_window(cx, size(px(1000.), px(800.)))
 }
@@ -111,14 +111,14 @@ fn body(height: f32) -> AnyElement {
 }
 
 /// A dialog titled, with a body `height` high and two buttons.
-fn sample(dialog: Dialog, height: f32) -> Dialog {
+pub(super) fn sample(dialog: Dialog, height: f32) -> Dialog {
     dialog
         .title("Title")
         .child(body(height))
         .buttons(DialogButton::new("OK"), DialogButton::new("Cancel"))
 }
 
-fn open(cx: &mut VisualTestContext, f: impl Fn(Dialog) -> Dialog + 'static) {
+pub(super) fn open(cx: &mut VisualTestContext, f: impl Fn(Dialog) -> Dialog + 'static) {
     let shown = cx.update(|window, cx| open_dialog(window, cx, move |dialog, _, _| f(dialog)));
     assert_ne!(shown, Shown::Nowhere);
     cx.run_until_parked();

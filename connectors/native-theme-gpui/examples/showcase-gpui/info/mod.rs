@@ -17,6 +17,7 @@ pub mod chrome;
 pub mod code;
 pub mod data;
 pub mod data_kit;
+pub mod disabled;
 pub mod dock_kit;
 pub mod feedback;
 pub mod icons;
