@@ -67,6 +67,7 @@ mod tab_scroll;
 mod tab_underline;
 mod tables;
 mod tables_mirror;
+mod tables_select;
 mod text_fields;
 mod toggles;
 mod toolkit_trials;

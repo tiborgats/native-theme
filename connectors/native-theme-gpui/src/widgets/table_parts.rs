@@ -38,6 +38,9 @@ thread_local! {
     /// What its [`super::TableMirror`] tells of the cell being rendered
     /// ([`with_current_cell`]).
     static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
+    /// Whether the header cell being rendered is drawn selected, where its
+    /// [`super::TableMirror`] keeps the selection itself ([`with_head`]).
+    static HEAD: Cell<Option<bool>> = const { Cell::new(None) };
     /// Whether the row being rendered is disabled, whether its table draws
     /// it selected, and its window's scale ([`with_row`]).
     static ROW: RefCell<RowState> = const {
@@ -45,6 +48,7 @@ thread_local! {
             disabled: false,
             chosen: false,
             cells: false,
+            owned: None,
             scale: None,
             place: None,
         })
@@ -60,6 +64,10 @@ pub(super) struct RowState {
     pub(super) chosen: bool,
     /// Whether its table selects cells (`TableState::cell_selectable`).
     pub(super) cells: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]): it stands over what
+    /// the application tells [`TableParts::row`].
+    pub(super) owned: Option<bool>,
     /// The scale of the window it is drawn in, where known.
     pub(super) scale: Option<f32>,
     /// Where it lies in its table's body, where known.
@@ -113,6 +121,12 @@ pub(super) struct CurrentCell {
     pub(super) chosen: bool,
     /// Whether its table selects cells (`TableState::cell_selectable`).
     pub(super) cells: bool,
+    /// Whether it is drawn selected, where its mirror keeps the selection
+    /// itself ([`super::TableSource::selection_mode`]), and whether it
+    /// fills itself then, as a cell or a column selected, which component
+    /// does not fill: it stands over what the application tells
+    /// [`TableParts::cell`].
+    pub(super) owned: Option<OwnedCell>,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
     /// What a press on it tells its table before its content hears it, the
@@ -120,6 +134,17 @@ pub(super) struct CurrentCell {
     pub(super) reach: Option<CellPress>,
     /// What a release over it tells its table.
     pub(super) release: Option<CellRelease>,
+}
+
+/// A cell whose [`super::TableMirror`] keeps the selection itself
+/// ([`CurrentCell::owned`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OwnedCell {
+    /// Whether it is selected: itself, its row or its column.
+    pub(super) selected: bool,
+    /// Whether it draws the selected fill itself: a selected cell or column,
+    /// where no row's fill lies under it.
+    pub(super) fills: bool,
 }
 
 /// `render`, the rendering of a table's cell, of which `cell` tells: the
@@ -139,6 +164,18 @@ pub(super) fn with_row<T>(row: RowState, render: impl FnOnce() -> T) -> T {
     let outer = ROW.replace(row);
     let rendered = render();
     ROW.set(outer);
+    rendered
+}
+
+/// `render`, the rendering of a table's header cell (`render_th`), where its
+/// [`super::TableMirror`] keeps the selection itself, `selected` whether its
+/// column holds a selected item: the [`HeadCell`] made in it is then drawn
+/// so, whatever the application tells [`HeadCell::selected`] (kde-more.md
+/// K1172, K1182).
+pub(super) fn with_head<T>(selected: Option<bool>, render: impl FnOnce() -> T) -> T {
+    let outer = HEAD.replace(selected);
+    let rendered = render();
+    HEAD.set(outer);
     rendered
 }
 
@@ -1215,6 +1252,7 @@ impl TableParts {
     /// The header cell of column `col_ix`, for `render_th`, holding
     /// `content`.
     pub fn head_cell(&self, col_ix: usize, content: impl IntoElement) -> HeadCell {
+        let owned = HEAD.with(Cell::get);
         HeadCell {
             look: self.look().cloned(),
             place: self.place.clone(),
@@ -1226,7 +1264,8 @@ impl TableParts {
             paddings: None,
             header_row_height: self.header_row_height.is_some(),
             last: false,
-            selected: false,
+            selected: owned.unwrap_or(false),
+            owned,
         }
     }
 
@@ -1275,6 +1314,10 @@ impl TableParts {
     /// that device row to it, its first at the top edge and its last at the
     /// bottom; at a tie, and where gpui lays the row off its unrounded
     /// place, it draws none (`EdgeTints`).
+    ///
+    /// Where the [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), whether it selects the row
+    /// stands over `selected`.
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
@@ -1302,6 +1345,7 @@ impl TableParts {
                     })
                 });
         }
+        let selected = state.owned.unwrap_or(selected);
         let focus = usize::from(self.unfocused || self.disabled);
         // Where the theme states `list.interaction` the cells draw their
         // hover, the hovered cell alone (kde-more.md K217; probe Q2, K478,
@@ -1448,14 +1492,23 @@ impl TableParts {
     /// that colour is another than the resting one it is all that dims the
     /// cell: a picture in colours of its own in `content` is the
     /// application's to dim, by [`crate::disabled_opacity`].
+    ///
+    /// Where its [`super::TableMirror`] keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]), the mirror's selection
+    /// stands over `selected`, and a cell selected by itself or by its
+    /// column, which component fills not, is filled by `list.highlight`'s
+    /// selected fill at its state, as a selected row is
+    /// ([`TableParts::row`]; kde-more.md K1172, K1182).
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
+        let selected = cell.owned.map_or(selected, |owned| owned.selected);
         TableCell {
             look: self.look().cloned(),
             unfocused: self.unfocused || self.disabled,
             content: content.into_any_element(),
             selected: selected && !off,
+            fills: selected && !off && cell.owned.is_some_and(|owned| owned.fills),
             off,
             off_column: selected && off && cell.column,
             chosen: cell.chosen,
@@ -1604,6 +1657,9 @@ pub struct TableCell {
     unfocused: bool,
     content: AnyElement,
     selected: bool,
+    /// Whether it draws `list.highlight`'s selected fill itself, as a cell
+    /// or a column its [`super::TableMirror`] keeps selected.
+    fills: bool,
     /// Whether its row is disabled in an enabled view.
     off: bool,
     /// Whether that row's cell lies in the view's selected column.
@@ -1713,8 +1769,17 @@ impl RenderOnce for TableCell {
             let hover = look
                 .hover(self.unfocused, self.selected || self.chosen)
                 .filter(|_| look.lights_cells(self.cells));
+            let fill = look
+                .selected
+                .get(focus)
+                .and_then(|at| at.fill)
+                .filter(|_| self.fills);
             cell.when_some(text, |cell, text| cell.text_color(text))
-                .child(whole.children(hover.map(|hover| hovered(hover, scale))))
+                .child(
+                    whole
+                        .when_some(fill, |whole, fill| whole.bg(fill))
+                        .children(hover.map(|hover| hovered(hover, scale))),
+                )
                 .child(content)
         };
         let colour = look.grid_colour;
@@ -2027,6 +2092,10 @@ pub struct HeadCell {
     header_row_height: bool,
     last: bool,
     selected: bool,
+    /// Whether its [`super::TableMirror`], keeping the selection itself,
+    /// draws it selected ([`with_head`]): it stands over
+    /// [`HeadCell::selected`].
+    owned: Option<bool>,
 }
 
 impl HeadCell {
@@ -2079,11 +2148,22 @@ impl HeadCell {
 
     /// Whether the column holds a selected cell, which draws its section at
     /// `list.header(SELECTED)`, as a `QTableView` highlights its sections
-    /// (`highlightSections`); with rows selected, every section.
+    /// (`highlightSections`); with rows selected, every section. In a
+    /// [`super::TableMirror`] that keeps the selection itself
+    /// ([`super::TableSource::selection_mode`]) the mirror's selection stands
+    /// over `selected` (kde-more.md K248, K1172, K1182: a selected column's
+    /// section in `list.header`'s selected fill, the others at rest; with a
+    /// row selected every section).
     #[must_use]
     pub fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = self.owned.unwrap_or(selected);
         self
+    }
+
+    /// Whether the cell is drawn selected ([`HeadCell::selected`]).
+    #[cfg(test)]
+    pub(super) fn is_selected(&self) -> bool {
+        self.selected
     }
 
     /// Which way the theme's arrow points for the column's sort: `None` for

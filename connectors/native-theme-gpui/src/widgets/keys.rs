@@ -15,7 +15,7 @@ use gpui::{
     Action as _, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate,
     NoAction, Unbind, Window,
 };
-use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
+use gpui_base::actions::Confirm;
 use gpui_component::menu::ShowContextMenu;
 
 /// A closed drop-down's trigger.
@@ -90,7 +90,7 @@ pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Windo
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 15] = [
+const CLAIMED: [(&str, &[&str]); 16] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -155,6 +155,10 @@ const CLAIMED: [(&str, &[&str]); 15] = [
             "secondary-pagedown",
         ],
     ),
+    (
+        "NativeTableSelects",
+        &["secondary-shift-home", "secondary-shift-end"],
+    ),
 ];
 
 /// What holds a table whose current cell the keys move
@@ -162,6 +166,40 @@ const CLAIMED: [(&str, &[&str]); 15] = [
 /// Control, as Qt's table view does (kde-more.md K256, K271 (2), (5), K274,
 /// K277).
 pub(super) const TABLE_KEYS: &str = "NativeTableKeys NativeItemView";
+
+/// What holds such a table whose mirror keeps the selection itself
+/// ([`super::TableSource::selection_mode`]): it keeps Home and End with
+/// Control and Shift too (kde-more.md K1275).
+pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects NativeItemView";
+
+/// What holds a list or a tree whose selection is a
+/// [`super::ListSelection`] ([`super::SelectingList`],
+/// [`super::SelectingTree`]).
+pub(super) const ITEM_ROWS: &str = "NativeItemRows NativeItemView";
+
+/// The views in them and the keys taken from gpui-component's own bindings
+/// there, which then reach the room round the view: the keys a table's
+/// cells extend to the side by (`table/data_table.rs`, `init`, bound since
+/// 1.2.0), and those that move a list's or a tree's one selected row or
+/// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
+/// `init`).
+const SELECTING_VIEWS: [(&str, &[&str]); 3] = [
+    (
+        "NativeTableSelects > DataTable",
+        &["shift-left", "shift-right"],
+    ),
+    ("NativeItemRows > List", ROW_KEYS),
+    ("NativeItemRows > Tree", ROW_KEYS),
+];
+const ROW_KEYS: &[&str] = &[
+    "up",
+    "down",
+    "home",
+    "end",
+    "shift-up",
+    "shift-down",
+    "secondary-a",
+];
 
 /// What holds a list, a tree or a table drawn as Qt's item view
 /// (`list.interaction` `QtItemView`), whose Shift+F10 opens no context menu
@@ -194,27 +232,6 @@ gpui::actions!(
 /// bound to the number field's own steps in the text field itself.
 const SPIN_INPUT: &str = "NativeSpin > Input";
 
-/// What holds a right-to-left table whose current column or cell Home and
-/// End move ([`super::TablePlace`]).
-pub(super) const TABLE_ENDS: &str = "NativeTableEnds NativeItemView";
-
-/// Its table, whose Home goes to the application's first column, laid
-/// last, and End to its last, laid first (kde-more.md K256), where
-/// gpui-component's `DataTable` binds them to its own first and last
-/// (`table/data_table.rs`, `init`).
-const TABLE_ENDS_TABLE: &str = "NativeTableEnds > DataTable";
-
-/// What holds a table with a row selected ([`super::TablePlace`]).
-pub(super) const TABLE_ROW: &str = "NativeTableRow NativeItemView";
-
-/// Its table, where Left, Right, Home and End move the current cell along
-/// the row and keep the row selected (kde-more.md K256, "The same with
-/// `SelectRows`"), where gpui-component's `DataTable` selects a column with
-/// Left and Right and the first or the last row with Home and End
-/// (`TableState::action_select_prev_col`, `action_select_first_column`):
-/// unbound, the keys keep the row.
-const TABLE_ROW_TABLE: &str = "NativeTableRow > DataTable";
-
 struct Claimed;
 
 impl Global for Claimed {}
@@ -230,8 +247,7 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps, the table's ends and row, the views' and the
-    // dialog's key.
+    // counts the steps, the views' keys and the dialog's.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -249,31 +265,17 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
                 KeyBinding::load(key, action, Some(spin.clone()), false, None, cx)
             })
         });
-    let ends = KeyBindingContextPredicate::parse(TABLE_ENDS_TABLE)
-        .ok()
-        .map(Rc::new)
-        .into_iter()
-        .flat_map(|table| {
-            [
-                ("home", Box::new(SelectLast) as Box<dyn gpui::Action>),
-                ("end", Box::new(SelectFirst)),
-            ]
-            .into_iter()
-            .map(move |(key, action)| {
-                KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
+    let selecting = SELECTING_VIEWS
+        .iter()
+        .filter_map(|(view, keys)| {
+            let view = KeyBindingContextPredicate::parse(view).ok()?;
+            Some((Rc::new(view), keys))
+        })
+        .flat_map(|(view, keys)| {
+            keys.iter().map(move |key| {
+                let action = Box::new(NoAction);
+                KeyBinding::load(key, action, Some(view.clone()), false, None, cx)
             })
-        });
-    let row = KeyBindingContextPredicate::parse(TABLE_ROW_TABLE)
-        .ok()
-        .map(Rc::new)
-        .into_iter()
-        .flat_map(|table| {
-            ["left", "right", "home", "end"]
-                .into_iter()
-                .map(move |key| {
-                    let action = Box::new(NoAction);
-                    KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
-                })
         });
     let views = ITEM_VIEWS
         .iter()
@@ -294,8 +296,7 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     claimed
         .chain(steps)
-        .chain(ends)
-        .chain(row)
+        .chain(selecting)
         .chain(views)
         .chain(dialog)
         .collect()
@@ -358,6 +359,7 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys + 12));
+        let selecting: usize = SELECTING_VIEWS.iter().map(|(_, keys)| keys.len()).sum();
+        assert!(matches!(bound, Ok(n) if n == keys + selecting + 6));
     }
 }

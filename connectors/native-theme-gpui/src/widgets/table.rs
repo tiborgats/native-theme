@@ -17,7 +17,7 @@ use gpui_component::{ActiveTheme as _, h_flex};
 use super::frame::round_half_toward_zero;
 use super::table_mirror::{Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
-use super::{CurrentAct, CurrentKey, PartFrame};
+use super::{CurrentAct, CurrentKey, PartFrame, SelectMove};
 
 /// How many [`TableLayer`]s are painting round the element being painted:
 /// a [`Layered`] part paints in a layer of its own only inside one.
@@ -274,28 +274,24 @@ impl Element for Layered {
 /// key that goes to a disabled row, which goes on to the next enabled one,
 /// and a press on one, which gives the table the focus alone.
 ///
-/// Right to left, with a column or a cell selected, or nothing in a table
-/// that selects columns and not rows, Home moves to the application's
-/// first column, at the right, and End to its last, at the left
-/// (kde-more.md K256); component's Left and Right already move to the
-/// column at that side on the screen, and stop at the row's ends
-/// ([`TableMirror::state`]). In both directions, with a row selected, Left,
-/// Right, Home and End keep it, as they keep the row in Qt.
-///
-/// In a table that selects cells or rows the keys move the mirror's
-/// current cell ([`TableMirror::current`]) as Qt's table view moves its
-/// current index (kde-more.md K271, K273 to K277), while the table itself
-/// has the focus, and select the cell, or its row, they move to, scrolled
-/// into view as far as needed: Up and Down by rows, Page Up and Page Down
+/// The keys move the mirror's current cell ([`TableMirror::current`]) as
+/// Qt's table view moves its current index (kde-more.md K271, K273 to
+/// K277), while the table itself has the focus, and select the cell they
+/// move to, or its row, or its column in a table that selects columns alone
+/// (K1182), or nothing in one that selects nothing (K1184), scrolled into
+/// view as far as needed: Up and Down by rows, Page Up and Page Down
 /// by the rows wholly in view, over the rows
 /// [`super::TableSource::row_disabled`] names, Left and Right along the row
 /// as they lie on the screen, Home and End to the application's first and
-/// last column, Tab and Shift+Tab along the row and on to the next or the
+/// last column, right to left at the right and the left (K256), Tab and
+/// Shift+Tab along the row and on to the next or the
 /// last enabled row, selecting, the focus passing on where the wrap would
-/// land on a disabled row (K277); with Control the keys move without
-/// selecting in a table that selects cells (K256, K271 (5)), and in one
-/// that selects rows turn the row they reach over, unselected where it was
-/// selected, else selected (K274, K277). Space selects the current cell and
+/// land on a disabled row (K277), Control with Home and End to the first
+/// row's first cell and the last row's last; with Control the keys move and
+/// select in a table that selects cells as without (K294), and in one
+/// that selects rows or columns turn the one they reach over, unselected
+/// where it was selected, else selected (K274, K277, K1182). Space selects
+/// the current cell and
 /// Control and Space toggles it. With no current cell each of them but
 /// Space and Control with Space makes the first enabled row's first cell
 /// current and selected. A press in the room on no enabled cell, on the
@@ -314,10 +310,6 @@ pub struct TablePlace {
     qt: bool,
     /// Whether the box ends at the last column.
     placed: bool,
-    /// Whether Home and End move the current column or cell.
-    ends: bool,
-    /// Whether a row is selected.
-    row: bool,
     /// The columns' widths, in the application's order.
     columns: Vec<Pixels>,
     /// The cell padding of a cell-selecting table's row headers, where it
@@ -335,8 +327,8 @@ pub struct TablePlace {
     corner: Rc<Cell<Option<Pixels>>>,
     /// The table's, which a press on the room beside it gives the focus.
     focus: FocusHandle,
-    /// What a key and a press do to the current cell, in a table that
-    /// selects cells or rows.
+    /// What a key and a press do to the current cell, where it is a Qt item
+    /// view's.
     current: Option<OnCurrent>,
     /// What a key does before component's table takes it, where that takes
     /// the keys itself.
@@ -348,6 +340,16 @@ pub struct TablePlace {
 #[derive(Clone)]
 struct OnCurrent {
     key: OnKey,
+    /// Ctrl+A: whether the table took it ([`TableMirror::select_all`]).
+    all: Rc<dyn Fn(&mut App) -> bool>,
+    /// The Menu key: whether a menu opened ([`TableMirror::menu_pressed`]).
+    menu: Rc<dyn Fn(&mut Window, &mut App) -> bool>,
+    /// Whether the mirror keeps the selection itself, which then takes the
+    /// keys with Shift.
+    owned: bool,
+    /// Where the table's box is recorded as it is painted
+    /// ([`TableMirror::key_menu`]).
+    view: Rc<Cell<Option<Bounds<Pixels>>>>,
     pressed: OnPress,
     /// The table drawn at a scale, its place painted
     /// ([`TableMirror::drawn_scrolled`]).
@@ -365,9 +367,9 @@ struct OnCurrent {
 /// A [`TablePlace`]'s table drawn at a scale.
 type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
 
-/// A key pressed in a [`TablePlace`]'s room, to its table: what the table
-/// made of it.
-type OnKey = Rc<dyn Fn(CurrentKey, &mut App) -> CurrentAct>;
+/// A key pressed in a [`TablePlace`]'s room, to its table, with Shift where
+/// it says so: what the table made of it.
+type OnKey = Rc<dyn Fn(CurrentKey, SelectMove, &mut App) -> CurrentAct>;
 
 /// A press in a [`TablePlace`]'s room, to its table, before a cell takes
 /// it.
@@ -378,9 +380,9 @@ type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
 /// it did.
 type OnStep = Rc<dyn Fn(CurrentKey, &mut App) -> bool>;
 
-/// A key pressed in a [`TablePlace`]'s room, taken where its table has the
-/// focus.
-type KeyIn = Rc<dyn Fn(CurrentKey, &mut Window, &mut App)>;
+/// A key pressed in a [`TablePlace`]'s room, with Shift where it says so,
+/// taken where its table has the focus.
+type KeyIn = Rc<dyn Fn(CurrentKey, SelectMove, &mut Window, &mut App)>;
 
 impl TablePlace {
     /// The place of `table`, the `DataTable` of `state`
@@ -392,34 +394,41 @@ impl TablePlace {
         cx: &App,
     ) -> Self {
         let table_state = state.read(cx);
-        // component's Home and End move a column or a cell where one is
-        // selected, else a row where the table selects rows, else a column
-        // (`TableState::action_select_first_column`).
-        let selection = table_state.selection();
-        let ends = match selection {
-            TableSelection::Column(_) | TableSelection::Cell(..) => true,
-            TableSelection::None => !table_state.row_selectable && table_state.col_selectable,
-            TableSelection::Row(_) => false,
-        };
         // Qt's table view's keys only where the theme states them
         // (`list.interaction`); elsewhere component's `DataTable` takes
         // every key itself.
         let qt = parts.qt_item_view();
-        let ends = qt && ends;
-        let row_selected = qt && matches!(selection, TableSelection::Row(_));
-        // The current cell's keys stand in for component's and for the
-        // ends' and the row's above where the table selects cells or rows.
-        let moves = qt && (table_state.cell_selectable || table_state.row_selectable);
-        let current = moves.then(|| {
+        // The selection the mirror keeps itself, under Qt's item views alone
+        // (`TableSource::selection_mode`).
+        let owned = if qt {
+            table_state.delegate().source().selection_mode(cx)
+        } else {
+            None
+        };
+        table_state.delegate().own(owned);
+        // The current cell's keys stand in for component's, whatever the
+        // table selects.
+        let current = qt.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
             let (drawn, typed, chosen) = (state.downgrade(), state.downgrade(), state.downgrade());
+            let (all, menu) = (state.downgrade(), state.downgrade());
             OnCurrent {
-                key: Rc::new(move |key, cx: &mut App| {
+                key: Rc::new(move |key, how, cx: &mut App| {
                     // A table that is gone takes no key.
                     keyed
-                        .update(cx, |table, cx| TableMirror::key(table, key, cx))
+                        .update(cx, |table, cx| TableMirror::key(table, key, how, cx))
                         .unwrap_or(CurrentAct::Nothing)
                 }),
+                all: Rc::new(move |cx: &mut App| {
+                    all.update(cx, |table, cx| TableMirror::select_all(table, cx))
+                        .unwrap_or(false)
+                }),
+                menu: Rc::new(move |window: &mut Window, cx: &mut App| {
+                    menu.update(cx, |table, cx| TableMirror::menu_pressed(table, window, cx))
+                        .unwrap_or(false)
+                }),
+                owned: owned.is_some(),
+                view: table_state.delegate().view(),
                 pressed: Rc::new(move |event: &MouseDownEvent, cx: &mut App| {
                     let _ = pressed.update(cx, |table, cx| {
                         table.delegate().pressed(event, cx);
@@ -438,34 +447,31 @@ impl TablePlace {
                     let _ = typed.update(cx, |table, _| TableMirror::key_received(table));
                 }),
                 chosen: Rc::new(move |cx: &App| {
-                    chosen
-                        .upgrade()
-                        .is_some_and(|table| table.read(cx).selection() != TableSelection::None)
+                    chosen.upgrade().is_some_and(|table| {
+                        let table = table.read(cx);
+                        table.selection() != TableSelection::None
+                            || !table.delegate().selection().is_empty()
+                    })
                 }),
                 focus: table_state.focus_handle(cx),
                 beside: cx.focus_handle(),
             }
         });
-        let (ends, row_selected) = if moves {
-            (false, false)
-        } else {
-            (ends, row_selected)
-        };
-        if moves {
+        if qt {
             TableMirror::follow_selection(table_state, cx);
         } else {
             TableMirror::let_go(table_state);
         }
         let mirror = table_state.delegate();
         let size = mirror.source().size(cx);
-        let strip =
-            (table_state.cell_selectable && mirror.source().row_headers(cx)).then(|| Strip {
-                pad: size.table_cell_padding(),
-                look: parts.strip(),
-                selection: table_state.selection(),
-            });
+        let cells = TableMirror::cells_drawn(table_state);
+        let strip = (cells && mirror.source().row_headers(cx)).then(|| Strip {
+            pad: size.table_cell_padding(),
+            look: parts.strip(),
+            selection: table_state.selection(),
+        });
         mirror.show_strip(strip);
-        mirror.select_cells(table_state.cell_selectable);
+        mirror.select_cells(cells);
         let unstripped = state.downgrade();
         let rtl = mirror.right_to_left();
         let area = parts.empty_area();
@@ -492,12 +498,13 @@ impl TablePlace {
             rtl,
             qt,
             placed,
-            ends: rtl && ends,
-            row: row_selected,
             columns,
             row_header: strip.map(|strip| strip.pad),
             unstripped: Box::new(move |cx| {
-                let _ = unstripped.update(cx, |table, _| table.row_header = false);
+                let _ = unstripped.update(cx, |table, cx| {
+                    table.row_header = false;
+                    TableMirror::owned_flags(table, cx);
+                });
             }),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area,
@@ -552,13 +559,25 @@ impl TablePlace {
 /// holds the room from a node beside the table, so a dialog round it
 /// closes (probe G5, K445: 27 of 27); with nothing selected it goes on as
 /// component lets it.
+///
+/// The Menu key opens the source's menu where the
+/// mirror says ([`TableMirror::menu_pressed`]). Where the mirror keeps the
+/// selection itself ([`TableSource::selection_mode`]), the room also takes
+/// the moving keys with Shift (component's `ExtendSelection` actions, and
+/// Shift with Left and Right), Ctrl+Shift+Home and Ctrl+Shift+End as
+/// Control's, and Ctrl+A, before component's table.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     use gpui_base::actions::{
-        Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown,
-        SelectPageUp, SelectPrevColumn, SelectUp,
+        Cancel, ExtendSelectionDown, ExtendSelectionPageDown, ExtendSelectionPageUp,
+        ExtendSelectionToFirst, ExtendSelectionToLast, ExtendSelectionUp, SelectDown, SelectFirst,
+        SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp, SelectPrevColumn, SelectUp,
     };
+    use gpui_component::input::SelectAll;
     let OnCurrent {
         key: keyed,
+        all,
+        menu,
+        owned,
         pressed,
         focus,
         typed,
@@ -568,6 +587,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     } = current;
     let pressed_focus = focus.clone();
     let cancel_focus = focus.clone();
+    let (menu_focus, all_focus) = (focus.clone(), focus.clone());
     // Escape passed on from beside the table, which the room lets go.
     let (passing, pass_from) = (Rc::new(Cell::new(false)), beside.clone());
     // Any key the table receives with the focus, a lone modifier pressed
@@ -578,21 +598,31 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     let changed_focus = focus.clone();
     let held = Rc::new(Cell::new(gpui::Modifiers::none()));
     let pressed_held = held.clone();
-    let act: KeyIn = Rc::new(move |key, window, cx| {
+    let act: KeyIn = Rc::new(move |key, how, window, cx| {
         if !focus.is_focused(window) {
             return;
         }
-        match keyed(key, cx) {
+        match keyed(key, how, cx) {
             CurrentAct::Leave { back: true } => window.focus_prev(cx),
             CurrentAct::Leave { back: false } => window.focus_next(cx),
             _ => {}
         }
         cx.stop_propagation();
     });
-    let on = |key: CurrentKey| {
+    let on_with = |key: CurrentKey, how: SelectMove| {
         let act = act.clone();
-        move |window: &mut Window, cx: &mut App| act(key, window, cx)
+        move |window: &mut Window, cx: &mut App| act(key, how, window, cx)
     };
+    let on = |key: CurrentKey| on_with(key, SelectMove::Plain);
+    let shifted = |key: CurrentKey| on_with(key, SelectMove::Shift);
+    let (shift_up, shift_down, shift_first, shift_last) = (
+        shifted(CurrentKey::Up),
+        shifted(CurrentKey::Down),
+        shifted(CurrentKey::Home),
+        shifted(CurrentKey::End),
+    );
+    let (shift_page_up, shift_page_down) =
+        (shifted(CurrentKey::PageUp), shifted(CurrentKey::PageDown));
     let (up, down, left, right) = (
         on(CurrentKey::Up),
         on(CurrentKey::Down),
@@ -605,7 +635,12 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         on(CurrentKey::PageUp),
         on(CurrentKey::PageDown),
     );
-    room.key_context(super::keys::TABLE_KEYS)
+    let context = if owned {
+        super::keys::TABLE_SELECTS
+    } else {
+        super::keys::TABLE_KEYS
+    };
+    room.key_context(context)
         .capture_action(move |_: &SelectUp, window, cx| up(window, cx))
         .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
         .capture_action(move |_: &SelectPrevColumn, window, cx| left(window, cx))
@@ -624,6 +659,27 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
             // After the dispatch, which starts with the propagation on.
             cx.stop_propagation();
         })
+        .when(owned, |room| {
+            room.capture_action(move |_: &ExtendSelectionUp, window, cx| shift_up(window, cx))
+                .capture_action(move |_: &ExtendSelectionDown, window, cx| shift_down(window, cx))
+                .capture_action(move |_: &ExtendSelectionToFirst, window, cx| {
+                    shift_first(window, cx);
+                })
+                .capture_action(move |_: &ExtendSelectionToLast, window, cx| {
+                    shift_last(window, cx);
+                })
+                .capture_action(move |_: &ExtendSelectionPageUp, window, cx| {
+                    shift_page_up(window, cx);
+                })
+                .capture_action(move |_: &ExtendSelectionPageDown, window, cx| {
+                    shift_page_down(window, cx);
+                })
+                .capture_action(move |_: &SelectAll, window, cx| {
+                    if all_focus.is_focused(window) && all(cx) {
+                        cx.stop_propagation();
+                    }
+                })
+        })
         .capture_key_down(move |event: &KeyDownEvent, window, cx| {
             // A Tab ends the wait where the table keeps the focus
             // (`TableMirror::key`).
@@ -639,8 +695,14 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
             }
         })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if let Some(key) = control_key(event, cx) {
-                act(key, window, cx);
+            if is_menu_key(event) {
+                if menu_focus.is_focused(window) && menu(window, cx) {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            if let Some((key, how)) = control_key(event, owned, cx) {
+                act(key, how, window, cx);
             }
         })
         .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
@@ -691,14 +753,36 @@ fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
         || (now.function && !before.function)
 }
 
+/// Whether `event` is the Menu key alone, which gpui names by its keysym,
+/// `menu`.
+pub(super) fn is_menu_key(event: &KeyDownEvent) -> bool {
+    let m = event.keystroke.modifiers;
+    event.keystroke.key == "menu" && !(m.shift || m.alt || m.control || m.platform)
+}
+
 /// The key of the current cell's that `event` is, beside component's
-/// actions: Space, Tab, and the moving keys with Control.
-fn control_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
+/// actions: Space, Tab, and the moving keys with Control; where the mirror
+/// keeps the selection itself (`owned`), Left and Right with Shift, and Home
+/// and End with Control and Shift, as with Control alone (kde-more.md
+/// K1275).
+fn control_key(event: &KeyDownEvent, owned: bool, cx: &App) -> Option<(CurrentKey, SelectMove)> {
     let stroke = &event.keystroke;
     let m = stroke.modifiers;
     let control = m.secondary(cx);
     let plain = !m.shift && !m.alt;
-    Some(match stroke.key.as_str() {
+    if owned && m.shift && !m.alt {
+        let key = match (stroke.key.as_str(), control) {
+            ("left", false) => Some((CurrentKey::Left, SelectMove::Shift)),
+            ("right", false) => Some((CurrentKey::Right, SelectMove::Shift)),
+            ("home", true) => Some((CurrentKey::ControlHome, SelectMove::Control)),
+            ("end", true) => Some((CurrentKey::ControlEnd, SelectMove::Control)),
+            _ => None,
+        };
+        if key.is_some() {
+            return key;
+        }
+    }
+    let key = match stroke.key.as_str() {
         "space" if plain && control => CurrentKey::ControlSpace,
         "space" if plain => CurrentKey::Space,
         "tab" if !m.alt => CurrentKey::Tab {
@@ -715,7 +799,8 @@ fn control_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
         "pageup" => CurrentKey::ControlPageUp,
         "pagedown" => CurrentKey::ControlPageDown,
         _ => return None,
-    })
+    };
+    Some((key, SelectMove::Plain))
 }
 
 impl RenderOnce for TablePlace {
@@ -724,8 +809,6 @@ impl RenderOnce for TablePlace {
             rtl,
             qt,
             placed,
-            ends,
-            row,
             columns,
             row_header,
             unstripped,
@@ -876,12 +959,17 @@ impl RenderOnce for TablePlace {
                 )
                 .absolute()
                 .size_0()
+            }))
+            .children(current.as_ref().map(|current| {
+                // The box, the view whose middle the Menu key opens at with
+                // no current cell.
+                let view = current.view.clone();
+                canvas(move |bounds, _, _| view.set(Some(bounds)), |_, (), _, _| {})
+                    .absolute()
+                    .inset_0()
             }));
         h_flex()
             .debug_selector(|| "native-table-place".into())
-            .when(qt, |room| room.key_context(super::keys::ITEM_VIEW))
-            .when(ends, |room| room.key_context(super::keys::TABLE_ENDS))
-            .when(row, |room| room.key_context(super::keys::TABLE_ROW))
             .when_some(current, current_keys)
             .when_some(stepped, stepping_keys)
             .size_full()
