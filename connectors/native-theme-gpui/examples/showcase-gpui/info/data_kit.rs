@@ -6,36 +6,30 @@ use native_theme::ResolvedTheme as NtTheme;
 
 use super::{
     WidgetInfo, claim,
-    data::{list_fill, list_item, scrollbar_room, tree},
+    data::{list_fill, list_item, scrollbar_room, table_bars, table_frame, tree},
 };
 use crate::demo::{ListRowState, selected_row_shaped};
 
 /// What either of `demo::data_kit`'s `DataTable`s paints of `columns`
 /// columns and `rows` rows, whatever is selected in it; `striped` as
-/// `support::data_table_stripes` says, `styled` where a native theme gives
-/// it its Size and its text. Its geometry lines are recorded where the
-/// builders are applied.
+/// `support::data_table_stripes` says, its Size, its text, its frame and its
+/// scroll bars by the installed theme `native`. Its geometry lines are
+/// recorded where the builders are applied.
 fn kit_table(
     t: &Theme,
     [columns, rows]: [usize; 2],
     striped: bool,
-    styled: bool,
+    native: Option<&NtTheme>,
     variant: &'static str,
 ) -> WidgetInfo {
-    let info = WidgetInfo::new("DataTable")
-        .variant(variant)
-        .color(claim(
-            "frame",
-            "border",
-            t.border,
-            "gpui-component/table/data_table.rs:315",
-        ))
-        .color(claim(
-            "bg",
-            "table",
-            t.table,
-            "gpui-component/table/data_table.rs:311",
-        ))
+    let styled = native.is_some();
+    let (info, framed) = table_frame(WidgetInfo::new("DataTable").variant(variant), t, native);
+    let info = if framed {
+        info
+    } else {
+        info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
+    };
+    let info = table_bars(info, styled, framed)
         .color(claim(
             "header bg",
             "table_head",
@@ -60,8 +54,6 @@ fn kit_table(
             t.table_hover,
             "gpui-component/table/state.rs:4323",
         ))
-        .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-        .config("keyboard focus", "`ring` round the table while the last input was a key press (gpui-component/table/data_table.rs, DataTable)")
         .config("fill column", "the last one, by TableDelegate::fill_column: as wide as the others leave, never narrower than its min_width, until the user drags it to a width of its own; the table then draws no empty column after it (gpui-component/table/state.rs, apply_fill_columns)")
         .instance("rows", format!("{rows} rows of {columns} columns"));
     let info = if striped {
@@ -83,8 +75,13 @@ fn kit_table(
 
 /// gpui-component's own `DataTable` whose cells are selected, a range of
 /// them at a time (`demo::data_kit::cell_table`).
-pub fn cell_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> WidgetInfo {
-    kit_table(t, size, striped, styled, "cells selectable, a range at a time")
+pub fn cell_table(
+    t: &Theme,
+    size: [usize; 2],
+    striped: bool,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    kit_table(t, size, striped, native, "cells selectable, a range at a time")
         .color(claim(
             "selected cells",
             "table_active",
@@ -117,8 +114,13 @@ pub fn cell_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> W
 
 /// gpui-component's own `DataTable` with several rows selected
 /// (`demo::data_kit::rows_table`).
-pub fn rows_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> WidgetInfo {
-    kit_table(t, size, striped, styled, "several rows selectable")
+pub fn rows_table(
+    t: &Theme,
+    size: [usize; 2],
+    striped: bool,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    kit_table(t, size, striped, native, "several rows selectable")
         .color(claim(
             "selected rows",
             "table_active",

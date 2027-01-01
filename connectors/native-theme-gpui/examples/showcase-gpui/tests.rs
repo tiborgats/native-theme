@@ -778,6 +778,41 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's tables of selected cells and of selected rows stand in
+/// the theme's frame as its `DataTable` does, `list.container`'s line and
+/// padding round them, which their info claims in place of gpui-component's
+/// border. In gpui-component's own frame the table would begin where its box
+/// does.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_tables_that_select_several_stand_in_the_themes_frame(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::{CELL_TABLE, ROWS_TABLE};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let [top, _, _, left] = view_insets(&mut cx, &showcase);
+    assert!(top > px(0.) && left > px(0.), "the theme states no frame");
+    for (id, frame) in [
+        (CELL_TABLE, "data-cell-table-bars"),
+        (ROWS_TABLE, "data-rows-table-bars"),
+    ] {
+        let frame = bounds_of(&mut cx, frame);
+        let table = bounds_of(&mut cx, id);
+        assert_eq!(
+            (table.left() - left, table.top() - top),
+            (frame.left(), frame.top()),
+            "{id}: the table {table:?} in its box {frame:?}"
+        );
+        let info = settle_on(&mut cx, &showcase, id);
+        let claims = |field| info.as_ref().and_then(|info| claim_of(info, field));
+        assert!(
+            claims("list.container(NONE).stroke.color").is_some() && claims("border").is_none(),
+            "{id}: {info:?}"
+        );
+    }
+}
+
 /// The Data page's `DataTable` is in a `widgets::TableLayer` and without
 /// gpui-component's border: its header's separator is drawn over
 /// gpui-component's resize line at the first column's right edge, as the

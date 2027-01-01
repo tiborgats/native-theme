@@ -75,26 +75,7 @@ pub fn data_table(
     } else {
         "bordered"
     });
-    #[cfg(feature = "widgets")]
-    let framed = framed_view(native);
-    #[cfg(not(feature = "widgets"))]
-    let framed: Option<&NtTheme> = None;
-    let info = match framed {
-        #[cfg(feature = "widgets")]
-        Some(r) => view_frame(info, r, false),
-        _ => info.color(claim(
-            "frame",
-            "border",
-            t.border,
-            "gpui-component/table/data_table.rs:315",
-        )),
-    }
-    .color(claim(
-        "bg",
-        "table",
-        t.table,
-        "gpui-component/table/data_table.rs:311",
-    ));
+    let (info, framed) = table_frame(info, t, native);
     // Below the last row a striped table fills its height with a decoration
     // of its body, which takes no pointer and so reports nothing itself.
     let info = if striped {
@@ -121,7 +102,7 @@ pub fn data_table(
             [rows, columns],
             styled,
             header,
-            framed.is_some(),
+            framed,
         );
     }
     let info = info
@@ -158,7 +139,41 @@ pub fn data_table(
         .not_themeable("sort priority", "the sort key's place, 1 for the first, beside the button's icon while its column is sorted: text_xs, a literal, in the header cell's own text colour (table/state.rs, render_sort_icon)")
         .not_themeable("own icons", super::own_icons("the sort button's ChevronsUpDown, SortAscending and SortDescending (table/state.rs, render_sort_icon)"))
         .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)");
-    data_table_rest(info, [rows, columns], styled, header, framed.is_some())
+    data_table_rest(info, [rows, columns], styled, header, framed)
+}
+
+/// `info` with the frame round a `DataTable` and the table's fill, and
+/// whether the frame is `native_theme_gpui::widgets::ViewFrame`'s under
+/// `native` (`demo::framed_table`) and not gpui-component's own line.
+pub(super) fn table_frame(
+    info: WidgetInfo,
+    t: &Theme,
+    native: Option<&NtTheme>,
+) -> (WidgetInfo, bool) {
+    #[cfg(feature = "widgets")]
+    let framed = framed_view(native);
+    #[cfg(not(feature = "widgets"))]
+    let framed: Option<&NtTheme> = {
+        let _ = native;
+        None
+    };
+    let info = match framed {
+        #[cfg(feature = "widgets")]
+        Some(r) => view_frame(info, r, false),
+        _ => info.color(claim(
+            "frame",
+            "border",
+            t.border,
+            "gpui-component/table/data_table.rs:315",
+        )),
+    }
+    .color(claim(
+        "bg",
+        "table",
+        t.table,
+        "gpui-component/table/data_table.rs:311",
+    ));
+    (info, framed.is_some())
 }
 
 /// What [`data_table`] says of every `DataTable`, its sort as it may be:
@@ -186,20 +201,29 @@ fn data_table_rest(
         info.not_themeable("row height", "upstream's Medium 32px: with no native theme installed nothing states list.row(NONE).min_size[1] (sizing.rs, table_row_height)")
             .not_themeable("text", "text_sm, which a Medium cell sets on itself (sizing.rs, table_cell_size)")
     };
+    table_bars(info, styled, framed)
+        .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
+        .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
+        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 4237), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 620) because selecting cells instead of rows would change the row panels")
+}
+
+/// `info` with the scroll bars of a `DataTable` and what shows its keyboard
+/// focus: `styled` where a native theme is installed, `framed` as
+/// [`table_frame`] says.
+pub(super) fn table_bars(info: WidgetInfo, styled: bool, framed: bool) -> WidgetInfo {
+    #[cfg(not(feature = "widgets"))]
+    let _ = styled;
     #[cfg(feature = "widgets")]
     let info = info.config("scroll bars", if styled {
         "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(NONE; orientation=…), with UNFOCUSED_VIEW while the table has not the focus, which a press on the bar gives it, HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (as Qt lays out a scroll area; not measured), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     } else {
         "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     });
-    let info = if framed {
+    if framed {
         info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
     } else {
         info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:395-455, focus_style); DataTable::new turns it on (table/data_table.rs:138, 318-325)")
-    };
-    info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
-        .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
-        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 4237), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 620) because selecting cells instead of rows would change the row panels")
+    }
 }
 
 /// The theme `native` where the Data page's `DataTable` draws its parts
