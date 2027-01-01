@@ -2017,8 +2017,8 @@ pub(crate) fn list_frame(
 /// its current item, its keys and the selection it keeps, one row at a time. The row
 /// `DemoState::basic_list` holds is told the list where it is not the one the list kept in the
 /// pass before, and read back; where the list keeps no selection, the row a left press goes down
-/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so it is read from the first rows laid, as
-/// the last pass laid them, and a pass it changed in is laid again.
+/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so it is read from the first rows laid,
+/// and a pass it changed in is laid again.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
@@ -2087,12 +2087,25 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     // from the first row's top to the last one's foot, as a row whose text is laid
                     // higher than its line (a line on whole pixels) puts the next one lower
-                    let last = LIST_VISIBLE.saturating_sub(1);
-                    if let (Some((_, first)), Some((_, last))) = (rows.first(), rows.get(last)) {
-                        let want = last.bottom() - first.top();
-                        // egui lays each row's edges out on its grid
-                        let grid = egui::emath::GUI_ROUNDING * LIST_VISIBLE as f32;
-                        if height.is_none_or(|height| (height - want).abs() > grid) {
+                    // where this pass laid a row: its response, taken before its cell was done, has
+                    // the last pass's place, and none in the first (egui 0.38.1 `Ui::response`)
+                    let laid = |at: usize| {
+                        let (_, row) = out.rows.get(at)?;
+                        let rect = ui.ctx().read_response(row.id)?.rect;
+                        rect.is_finite().then_some(rect)
+                    };
+                    if let Some(first) = laid(0) {
+                        let (want, off) = match laid(LIST_VISIBLE.saturating_sub(1)) {
+                            // egui lays each row's edges out on its grid
+                            Some(last) => (
+                                last.bottom() - first.top(),
+                                egui::emath::GUI_ROUNDING * LIST_VISIBLE as f32,
+                            ),
+                            // fewer rows laid, where the page's view cuts the list or the rows
+                            // have grown: their height is near enough, but for a whole row
+                            None => (first.height() * LIST_VISIBLE as f32, first.height()),
+                        };
+                        if height.is_none_or(|height| (height - want).abs() > off) {
                             ui.data_mut(|d| d.insert_temp(height_id, want));
                             ui.ctx().request_discard("the Basic list's rows' height");
                         }
