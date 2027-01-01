@@ -43699,15 +43699,23 @@ fn a_rating_star_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppCont
 /// theme's `Theme::focus_ring` names, read after the key, since the
 /// connector's `Root` plugin sets it as the focus moves -- the band where it
 /// is on, the line where it is off ([`focus_marks`]); after a pointer move
-/// none. The two presets give both: the focus arrived by a click, so
+/// none. The two themes give both: the focus arrived by a click, so
 /// kde-breeze, which shows its ring for keyboard focus only, has the band
-/// off, and macos-tahoe, which states no such rule, has it on.
+/// off, and macos-tahoe without its `focus_ring.trigger`, which says the same
+/// (macos-rows.md F2F-2.1), has it on.
 #[gpui::test]
 fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut marked = [false; 2];
-    for preset in ["kde-breeze", "macos-tahoe"] {
+    for (preset, triggerless) in [("kde-breeze", false), ("macos-tahoe", true)] {
         use_preset(&mut cx, &showcase, preset);
+        if triggerless {
+            let r = theme(&mut cx, &showcase);
+            assert!(r.is_some(), "no 0.8.0 theme is installed");
+            let Some(mut r) = r else { return };
+            r.focus_ring.trigger = None;
+            install_next(&mut cx, &r);
+        }
         show(&mut cx, &showcase, Page::Buttons);
         click(&mut cx, BUTTONS_TOGGLE_STAR);
         let toggle = bounds_of(&mut cx, BUTTONS_TOGGLE_STAR);
