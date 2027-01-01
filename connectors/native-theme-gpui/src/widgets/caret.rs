@@ -16,7 +16,7 @@ use gpui::{
 };
 use gpui_base::input::CursorBlink;
 use gpui_component::ActiveTheme as _;
-use native_theme::{CaretSpec, ResolvedTheme};
+use native_theme::{CaretSpec, CaretTyping, ResolvedTheme};
 
 /// The width of gpui-base's caret, in logical pixels (`CURSOR_WIDTH`,
 /// gpui-base 1.1.0 `src/input/base/blink_cursor.rs`), which a caret of an
@@ -66,9 +66,9 @@ impl Blink {
     }
 
     /// How long until the caret hides or shows whole, and whether it is in
-    /// its shown time; `None` where it no longer blinks.
+    /// its shown time; `None` where it does not blink.
     fn phase(&self, since: Duration) -> Option<(Duration, bool)> {
-        if self.off.is_zero() || self.stop.is_some_and(|stop| since >= stop) {
+        if self.off.is_zero() {
             return None;
         }
         let cycle = self.on + self.off;
@@ -85,9 +85,29 @@ impl Blink {
         self.fade.min(if shown { self.on } else { self.off })
     }
 
-    /// The share of its colour the caret is drawn at, `since` its start.
-    pub(super) fn opacity(&self, since: Duration) -> f32 {
-        let Some((left, shown)) = self.phase(since) else {
+    /// Whether the blink has ended, `quiet` after what last kept it going.
+    fn ended(&self, quiet: Duration) -> bool {
+        self.stop.is_some_and(|stop| quiet >= stop)
+    }
+
+    /// How much later the blink has to have started for the caret to be
+    /// shown `since` its start, its next turn as far off as it was: the
+    /// hidden time in its shown one's place, a shorter shown one from its
+    /// beginning; nothing where it is shown already.
+    fn shown_by(&self, since: Duration) -> Duration {
+        match self.phase(since) {
+            Some((left, false)) => {
+                let at = (self.on + self.off).saturating_sub(left);
+                self.off.min(at)
+            }
+            _ => Duration::ZERO,
+        }
+    }
+
+    /// The share of its colour the caret is drawn at, `since` its start and
+    /// `quiet` after what last kept the blink going.
+    fn opacity(&self, since: Duration, quiet: Duration) -> f32 {
+        let Some((left, shown)) = self.phase(since).filter(|_| !self.ended(quiet)) else {
             return 1.0;
         };
         let fade = self.fade_of(shown);
@@ -99,13 +119,13 @@ impl Blink {
         if shown { to_go } else { 1.0 - to_go }
     }
 
-    /// How long the caret stays as it is, `since` its start: zero while it
-    /// fades, `None` where it changes no more.
-    pub(super) fn steady_for(&self, since: Duration) -> Option<Duration> {
-        let (left, shown) = self.phase(since)?;
+    /// How long the caret stays as it is, from then on: zero while it fades,
+    /// `None` where it changes no more.
+    fn steady_for(&self, since: Duration, quiet: Duration) -> Option<Duration> {
+        let (left, shown) = self.phase(since).filter(|_| !self.ended(quiet))?;
         let steady = left.saturating_sub(self.fade_of(shown));
         Some(match self.stop {
-            Some(stop) => steady.min(stop.saturating_sub(since)),
+            Some(stop) => steady.min(stop.saturating_sub(quiet)),
             None => steady,
         })
     }
@@ -117,14 +137,18 @@ pub(super) struct Look {
     /// Its width, in logical pixels: positive and finite.
     width: f32,
     blink: Blink,
+    /// What typing does to the blink (`input.caret_typing`,
+    /// `text_area.caret_typing`).
+    typing: Option<CaretTyping>,
 }
 
 impl Look {
-    /// The caret of `r`; `None` where gpui-base draws it as stated. The
-    /// blink is the application's own where it installed another
-    /// (`Theme::cursor_blink`) than the one [`apply`](crate::apply) did, and
-    /// gpui-base's where the theme states none.
-    pub(super) fn of(r: &ResolvedTheme, cx: &App) -> Option<Self> {
+    /// The caret of `r` in a field it states `typing` for; `None` where
+    /// gpui-base draws it as stated. The blink is the application's own
+    /// where it installed another (`Theme::cursor_blink`) than the one
+    /// [`apply`](crate::apply) did, and gpui-base's where the theme states
+    /// none.
+    pub(super) fn of(r: &ResolvedTheme, typing: Option<CaretTyping>, cx: &App) -> Option<Self> {
         let caret = &r.caret;
         let width = caret.width.filter(|w| w.is_finite() && *w > 0.0);
         let installed = cx.theme().cursor_blink;
@@ -138,12 +162,17 @@ impl Look {
             None => Blink::of(installed),
         };
         let width = width.unwrap_or(BASE_WIDTH);
-        (width != BASE_WIDTH || !blink.is_base()).then_some(Self { width, blink })
+        (width != BASE_WIDTH || !blink.is_base()).then_some(Self {
+            width,
+            blink,
+            typing,
+        })
     }
 }
 
-/// What starts a caret's blink anew: the focus coming or going, the caret
-/// moving, the text changing.
+/// What a caret's blink answers to: the focus coming or going starts it
+/// anew, and the caret moving or the text changing does what a key does
+/// ([`Clock::answer`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Seen {
     /// Whether the field has the focus in an active window, and is enabled.
@@ -161,8 +190,11 @@ pub(super) type CaretBox = (Bounds<Pixels>, Bounds<Pixels>);
 
 /// The time a field's caret blinks by.
 pub(super) struct Clock {
-    /// When the blink started last.
+    /// When the blink started, as its phase counts.
     since: Instant,
+    /// What kept it going last, as its time-out counts.
+    kept: Instant,
+    look: Look,
     seen: Seen,
     /// The caret's next change and the wait for it.
     next: Option<(Instant, Task<()>)>,
@@ -170,24 +202,54 @@ pub(super) struct Clock {
 }
 
 impl Clock {
-    fn new(seen: Seen, window: &Window, cx: &mut Context<Self>) -> Self {
+    fn new(look: Look, seen: Seen, window: &Window, cx: &mut Context<Self>) -> Self {
         let (clock, of) = (cx.weak_entity(), window.window_handle());
         let keys = cx.intercept_keystrokes(move |event, window, cx| {
             if window.window_handle() == of && !event.keystroke.is_modifier_key() {
-                restart(&clock, cx);
+                focused(&clock, cx, Self::answer);
             }
         });
+        let now = cx.background_executor().now();
         Self {
-            since: cx.background_executor().now(),
+            since: now,
+            kept: now,
+            look,
             seen,
             next: None,
             _keys: keys,
         }
     }
 
+    /// Starts the blink again, shown.
     fn start(&mut self, cx: &mut Context<Self>) {
         self.since = cx.background_executor().now();
+        self.kept = self.since;
         self.next = None;
+    }
+
+    /// Shows the caret, the blink keeping its phase: it hides at the next
+    /// turn.
+    fn show(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let later = self
+            .look
+            .blink
+            .shown_by(now.saturating_duration_since(self.since));
+        if let Some(since) = self.since.checked_add(later) {
+            self.since = since;
+        }
+        self.kept = now;
+        self.next = None;
+    }
+
+    /// Does what a key's press does to the blink, each repeat a press too,
+    /// and what it does to the text and the caret: as the theme states it,
+    /// else as gpui-base's own, which starts again.
+    fn answer(&mut self, cx: &mut Context<Self>) {
+        match self.look.typing {
+            Some(CaretTyping::ShownAtPress) => self.show(cx),
+            _ => self.start(cx),
+        }
     }
 
     /// Has the field drawn anew in `wait`.
@@ -204,10 +266,15 @@ impl Clock {
 
 /// Starts the blink of `clock` again, shown, where its field has the focus.
 pub(super) fn restart(clock: &WeakEntity<Clock>, cx: &mut App) {
+    focused(clock, cx, Clock::start);
+}
+
+/// Does `what` to `clock` where its field has the focus, and has it drawn.
+fn focused(clock: &WeakEntity<Clock>, cx: &mut App, what: fn(&mut Clock, &mut Context<Clock>)) {
     // An error is a field no longer drawn.
     let _ = clock.update(cx, |clock, cx| {
         if clock.seen.focused {
-            clock.start(cx);
+            what(clock, cx);
             cx.notify();
         }
     });
@@ -227,21 +294,33 @@ pub(super) fn own(
     cx: &mut App,
 ) -> (Entity<Clock>, Option<AnyElement>) {
     let clock = window.use_keyed_state((id.clone(), "caret"), cx, |window, cx| {
-        Clock::new(seen.clone(), window, cx)
+        Clock::new(look, seen.clone(), window, cx)
     });
     let focused = seen.focused;
+    if clock.read(cx).look != look {
+        clock.update(cx, |clock, _| clock.look = look);
+    }
     if clock.read(cx).seen != seen {
         clock.update(cx, |clock, cx| {
+            let refocused = clock.seen.focused != seen.focused;
             clock.seen = seen;
-            clock.start(cx);
+            if refocused {
+                clock.start(cx);
+            } else {
+                clock.answer(cx);
+            }
         });
     }
     if !focused {
         return (clock, None);
     }
     let now = cx.background_executor().now();
-    let since = now.saturating_duration_since(clock.read(cx).since);
-    match look.blink.steady_for(since) {
+    let (since, quiet) = {
+        let clock = clock.read(cx);
+        let past = |then: Instant| now.saturating_duration_since(then);
+        (past(clock.since), past(clock.kept))
+    };
+    match look.blink.steady_for(since, quiet) {
         Some(wait) if wait.is_zero() => window.request_animation_frame(),
         Some(wait) => {
             let due = clock.read(cx).next.as_ref().map(|(due, _)| *due);
@@ -251,7 +330,7 @@ pub(super) fn own(
         }
         None => {}
     }
-    let colour = colour.opacity(look.blink.opacity(since));
+    let colour = colour.opacity(look.blink.opacity(since, quiet));
     let drawn = (colour.a > 0.0).then(|| {
         canvas(
             move |_, _, cx| caret_box(cx),
@@ -295,7 +374,12 @@ mod tests {
 
     /// The blink's share at each time, in milliseconds since its start.
     fn shares<const N: usize>(blink: Blink, at: [u64; N]) -> [f32; N] {
-        at.map(|at| blink.opacity(ms(at)))
+        at.map(|at| blink.opacity(ms(at), ms(at)))
+    }
+
+    /// How long the blink changes nothing, `at` milliseconds after its start.
+    fn steady(blink: Blink, at: u64) -> Option<Duration> {
+        blink.steady_for(ms(at), ms(at))
     }
 
     fn near(a: &[f32], b: &[f32]) -> bool {
@@ -364,14 +448,35 @@ mod tests {
         // The ninth cycle starts at 9,600: 375, 400 and 700 into it.
         let ends = shares(blink, [9_975, 10_000, 10_300]);
         assert!(near(&ends, &[0.75, 1.0, 1.0]), "{ends:?}");
-        assert_eq!(blink.steady_for(ms(9_950)), Some(Duration::ZERO));
-        assert_eq!(blink.steady_for(ms(10_000)), None);
-        let steady = Blink {
+        assert_eq!(steady(blink, 9_950), Some(Duration::ZERO));
+        assert_eq!(steady(blink, 10_000), None);
+        let unblinking = Blink {
             off: Duration::ZERO,
             ..blink
         };
-        assert!(near(&shares(steady, [0, 700, 5_000]), &[1.0; 3]));
-        assert_eq!(steady.steady_for(ms(700)), None);
+        assert!(near(&shares(unblinking, [0, 700, 5_000]), &[1.0; 3]));
+        assert_eq!(steady(unblinking, 700), None);
+    }
+
+    /// A caret shown in its hidden time hides at the turn that would have
+    /// shown it: at 700 of 600 and 600 it has 500 left, as at 100. In its
+    /// shown time nothing moves. Of a shown time shorter than what is left,
+    /// 350 of 650, it is shown from its beginning.
+    #[test]
+    fn a_caret_shown_at_a_press_keeps_its_turn() {
+        let blink = |on, off| Blink {
+            on: ms(on),
+            off: ms(off),
+            fade: Duration::ZERO,
+            stop: None,
+        };
+        let late = |blink: Blink, at| blink.shown_by(ms(at));
+        assert_eq!(late(blink(600, 600), 100), ms(0));
+        assert_eq!(late(blink(600, 600), 700), ms(600));
+        assert_eq!(late(blink(600, 600), 1_900), ms(600));
+        assert_eq!(late(blink(650, 350), 700), ms(350));
+        assert_eq!(late(blink(350, 650), 400), ms(400));
+        assert_eq!(late(blink(600, 0), 700), ms(0));
     }
 
     /// How long nothing changes: to the fade, to the end of the hidden time
@@ -384,7 +489,7 @@ mod tests {
             fade: ms(200),
             stop: Some(ms(1_300)),
         };
-        let waits = [0, 100, 400, 500, 600, 1_000, 1_250].map(|at| blink.steady_for(ms(at)));
+        let waits = [0, 100, 400, 500, 600, 1_000, 1_250].map(|at| steady(blink, at));
         assert_eq!(
             waits,
             [400, 300, 0, 0, 400, 0, 50].map(|wait| Some(ms(wait)))

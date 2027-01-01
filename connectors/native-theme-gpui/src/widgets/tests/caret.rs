@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui_base::input::CursorBlink;
 use gpui_component::input::{Input, InputState, Textarea, TextareaState};
-use native_theme::{CaretPatch, ResolvedTheme, ThemePatch};
+use native_theme::{CaretPatch, CaretTyping, ResolvedTheme, ThemePatch};
 
 use super::*;
 
@@ -211,29 +211,61 @@ fn a_caret_stays_after_the_blinks_time_out(cx: &mut TestAppContext) {
     assert_share(cx, 0.0, "700 after the key: it blinks again");
 }
 
-/// A key's press starts the blink again, shown; under kde-breeze's
-/// `SolidUntilRelease` so does its release, and where the theme states no
-/// rule the release leaves it.
+/// A key's press starts the blink again, shown; under `SolidUntilRelease`,
+/// kde-breeze's in a single line, so does its release, in a text area too,
+/// and where the theme states no rule the release leaves it.
 #[gpui::test]
 fn a_key_starts_the_blink_again(cx: &mut TestAppContext) {
-    for release_starts in [true, false] {
-        let cx = caret_field(cx, (false, false), move |r| {
+    for (area, release_starts) in [(false, true), (false, false), (true, true), (true, false)] {
+        let typing = release_starts.then_some(CaretTyping::SolidUntilRelease);
+        let cx = caret_field(cx, (area, false), move |r| {
             blink(r, 600, 600, Some(100), None);
-            if !release_starts {
-                r.input.caret_typing = None;
-            }
+            r.input.caret_typing = typing;
+            r.text_area.caret_typing = typing;
         });
+        let what = format!("text area {area}, {typing:?}");
         pass(cx, 700);
-        assert_share(cx, 0.0, "hidden");
+        assert_share(cx, 0.0, &format!("{what}: hidden"));
         super::button::key_down(cx, "a", false);
         cx.run_until_parked();
         pass(cx, 400);
-        assert_share(cx, 1.0, "400 after the press");
+        assert_share(cx, 1.0, &format!("{what}: 400 after the press"));
         super::button::key_up(cx, "a");
         cx.run_until_parked();
         pass(cx, 300);
         let want = if release_starts { 1.0 } else { 0.0 };
-        assert_share(cx, want, "700 after the press, 300 after the release");
+        assert_share(cx, want, &format!("{what}: 300 after the release"));
+    }
+}
+
+/// Under `ShownAtPress`, kde-breeze's in a text area, a key's press in the
+/// hidden time shows the caret and the blink keeps its turns: pressed at 700
+/// of 600 and 600 it hides at 1200, and its release does nothing. Started
+/// again at the press, it is still shown at 1250.
+#[gpui::test]
+fn a_key_shows_the_caret_until_the_blinks_next_turn(cx: &mut TestAppContext) {
+    for area in [false, true] {
+        let cx = caret_field(cx, (area, false), |r| {
+            blink(r, 600, 600, None, None);
+            r.caret.width = Some(2.0);
+            r.input.caret_typing = Some(CaretTyping::ShownAtPress);
+            r.text_area.caret_typing = Some(CaretTyping::ShownAtPress);
+        });
+        let at = |what: &str| format!("text area {area}: {what}");
+        pass(cx, 700);
+        assert_share(cx, 0.0, &at("hidden"));
+        super::button::key_down(cx, "a", false);
+        cx.run_until_parked();
+        pass(cx, 0);
+        assert_share(cx, 1.0, &at("the press"));
+        pass(cx, 400);
+        assert_share(cx, 1.0, &at("1100"));
+        super::button::key_up(cx, "a");
+        cx.run_until_parked();
+        pass(cx, 150);
+        assert_share(cx, 0.0, &at("1250: past the turn"));
+        pass(cx, 600);
+        assert_share(cx, 1.0, &at("1850: past the next"));
     }
 }
 
@@ -277,7 +309,7 @@ fn gpui_bases_caret_stays_where_it_is_the_themes(cx: &mut TestAppContext) {
         let r = preset_resolved(preset, &ThemeContext::light());
         let look = cx.update(|cx| {
             assert_eq!(crate::apply(&r, cx), Ok(()), "{preset:?}");
-            crate::widgets::caret::Look::of(&r, cx)
+            crate::widgets::caret::Look::of(&r, r.input.caret_typing, cx)
         });
         assert_eq!(look, None, "{preset:?}");
     }
