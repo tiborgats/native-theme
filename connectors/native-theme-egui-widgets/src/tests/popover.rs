@@ -196,6 +196,50 @@ fn at_the_windows_edge_the_popup_turns_or_has_no_arrow() -> TestResult {
     Ok(())
 }
 
+/// A panel that fits below its anchor only without the arrow, and not above it, stands at the
+/// anchor's right in every pass, as far off as the popup's own gap and the arrow are. Without the
+/// rule it would stand below it in every second pass: beside the anchor its size has no arrow's
+/// room in its height, and egui would find it to fit there.
+#[test]
+fn the_side_does_not_hang_on_the_last_passes() -> TestResult {
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, ARROW));
+    let anchored = egui::Rect::from_min_max(egui::pos2(100.0, 150.0), egui::pos2(160.0, 180.0));
+    for gap in [0.0, 4.0] {
+        for step in 1..=8_u8 {
+            let mut shown = None;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 360.0),
+                )),
+                ..at(f64::from(step) + 10.0 * f64::from(gap))
+            };
+            let _ = pass(&ctx, input, |ui| {
+                let anchor = ui.allocate_rect(anchored, egui::Sense::click());
+                let frame = ui.native_frame(Surface::Popover);
+                let popup = egui::Popup::from_response(&anchor)
+                    .id(egui::Id::unique(("sides", gap as u8)))
+                    .align(egui::RectAlign::BOTTOM)
+                    .gap(gap);
+                let size = egui::vec2(120.0, 170.0 - gap - frame.total_margin().sum().y);
+                shown = popover::show(popup, frame, |ui| ui.allocate_space(size).1);
+            });
+            // egui measures it in the first
+            if step == 1 {
+                continue;
+            }
+            let popup = shown.ok_or("the popup is open")?.response;
+            let parts = Parts::of(&popup).ok_or("no parts")?;
+            let panel = parts.get("panel").ok_or("no panel")?;
+            assert!((panel.height() - 170.0 + gap).abs() <= 1.0, "{panel:?}");
+            let apart = panel.left() - anchored.right();
+            assert!((apart - 12.0 - gap).abs() <= 0.5, "{step}: {panel:?}");
+            assert!(parts.get("arrow").is_some(), "{step}: no arrow");
+        }
+    }
+    Ok(())
+}
+
 /// An arrow with a line of its own has it along its two free sides, inside them, and none at the
 /// panel; one whose fill is unstated has the panel's. Without the code neither is drawn.
 #[test]

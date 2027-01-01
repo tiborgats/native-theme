@@ -19,7 +19,8 @@ const FILL_HOME: &str = "popover.arrow.fill";
 /// as high as it stands out of it, and a fill, its own or `popover.panel`'s, the panel stands that
 /// far from the anchor and the arrow, a triangle, from the panel to the anchor: at the anchor's
 /// middle, or as near to it as the panel's round corners leave room, on whichever side of the
-/// anchor egui lays the popup (`egui::Popup::get_best_align`). It is painted over the panel's
+/// anchor egui lays the popup: the first of its alignments (`egui::Popup::align`,
+/// `align_alternatives`) at which the panel and the arrow fit. It is painted over the panel's
 /// line at its foot; its own line, where the theme states one, runs along its two free sides. The
 /// pointer over the arrow is over the popup.
 ///
@@ -43,17 +44,22 @@ pub fn show<R>(
         .as_ref()
         .and_then(|a| a.resolved(popup.ctx()))
         .and_then(|r| Arrow::of(r, &mut Vec::new()));
-    let side = Side::of(popup.get_best_align());
-    let anchor = popup.get_anchor_rect();
-    let Some(((arrow, side), anchor)) = arrow.zip(side).zip(anchor) else {
+    let Some((arrow, anchor)) = arrow.zip(popup.get_anchor_rect()) else {
+        return popup.frame(frame).show(content);
+    };
+    let (popup, align) = laid(popup, arrow.height);
+    let Some(side) = Side::of(align) else {
         return popup.frame(frame).show(content);
     };
     let room = side.margin(frame.outer_margin, arrow.height);
+    let (ctx, id) = (popup.ctx().clone(), popup.get_id());
     let mut painter = None;
     let shown = popup.frame(frame.outer_margin(room)).show(|ui| {
         painter = Some(ui.painter().clone());
         content(ui)
     })?;
+    let [with, without] = [room, frame.outer_margin].map(egui::Margin::sum);
+    Size::store(&ctx, id, [with.x - without.x, with.y - without.y]);
     if let Some(painter) = painter {
         let panel = inside(shown.response.rect, room.into());
         let panel = panel.round_to_pixels(painter.pixels_per_point());
@@ -68,6 +74,80 @@ pub fn show<R>(
         parts.store(painter.ctx(), shown.response.id);
     }
     Some(shown)
+}
+
+/// A popup's size in its last pass, which egui lays it by in the next.
+#[derive(Clone, Copy, Debug)]
+struct Size {
+    /// With the arrow's room, as egui keeps it.
+    whole: egui::Vec2,
+    /// Without it.
+    bare: egui::Vec2,
+}
+
+impl Size {
+    fn key(ctx: &egui::Context, id: egui::Id) -> egui::Id {
+        id.with(("native_theme_egui_widgets::popover", ctx.viewport_id()))
+    }
+
+    /// Keeps the size of the popup `id`, just shown with `room` for its arrow, across and down.
+    fn store(ctx: &egui::Context, id: egui::Id, [across, down]: [f32; 2]) {
+        let Some(whole) = egui::AreaState::load(ctx, id).and_then(|state| state.size) else {
+            return;
+        };
+        let bare = egui::vec2(whole.x - across, whole.y - down);
+        ctx.data_mut(|data| data.insert_temp(Self::key(ctx, id), Self { whole, bare }));
+    }
+
+    /// The size of the popup `id` without an arrow's room: egui's where it was last shown without
+    /// one. `None` where it was not shown yet.
+    fn bare(ctx: &egui::Context, id: egui::Id) -> Option<egui::Vec2> {
+        let whole = egui::AreaState::load(ctx, id)?.size?;
+        let last = ctx.data(|data| data.get_temp::<Self>(Self::key(ctx, id)));
+        let bare = last.filter(|last| last.whole == whole);
+        Some(bare.map_or(whole, |last| last.bare))
+    }
+}
+
+/// `popup` fixed where egui would lay it with an arrow `height` high between its anchor and it,
+/// and that alignment: of those it may have, the first at which both fit, whichever side they
+/// stood on in the last pass.
+///
+/// The popup's own size has the arrow's room on that side, so egui, asked by it, could change the
+/// side in every pass. It is asked about a popup of the bare size, that much farther from the
+/// anchor.
+fn laid(popup: egui::Popup<'_>, height: f32) -> (egui::Popup<'_>, egui::RectAlign) {
+    let ctx = popup.ctx().clone();
+    let (id, anchor) = (popup.get_id(), popup.get_anchor());
+    let Some((rect, size)) = popup.get_anchor_rect().zip(Size::bare(&ctx, id)) else {
+        let align = popup.get_best_align();
+        return (popup, align);
+    };
+    // egui reads a popup's size from its area's state: one that nothing is drawn in and the
+    // pointer goes through
+    let asked = id.with("native_theme_egui_widgets::popover::asked");
+    let state = egui::AreaState {
+        size: Some(size),
+        interactable: false,
+        ..Default::default()
+    };
+    let layer = egui::LayerId::new(egui::Order::Background, asked);
+    ctx.memory_mut(|memory| memory.areas_mut().set_state(layer, state));
+    let popup = popup.id(asked).anchor(rect);
+    // the popup's own gap, which egui does not tell: how far from the anchor it would be laid
+    let align = popup.get_best_align();
+    let away = align.gap_vector();
+    let touching = align.align_rect(&rect, size, 0.0);
+    let place = popup.get_popup_rect().unwrap_or(touching);
+    let gap = if away.x == 0.0 {
+        (place.min.y - touching.min.y) * away.y
+    } else {
+        (place.min.x - touching.min.x) * away.x
+    };
+    let popup = popup.gap(gap + height);
+    let align = popup.get_best_align();
+    let popup = popup.id(id).anchor(anchor).gap(gap);
+    (popup.align(align).align_alternatives(&[]), align)
 }
 
 /// The side of the panel the arrow stands on.
