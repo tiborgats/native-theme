@@ -56,6 +56,12 @@
 // GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
+#[cfg(all(
+    any(target_os = "linux", target_os = "freebsd"),
+    feature = "system-fonts",
+    not(feature = "gpui-fast")
+))]
+mod bold_faces;
 pub(crate) mod colors;
 #[cfg(test)]
 mod compat;

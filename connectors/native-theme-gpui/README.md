@@ -618,7 +618,7 @@ What the handle leaves as it is:
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
-| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux) |
+| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux); the bold faces of a variable interface font for official GPUI on Linux |
 | `gpui-pre` | yes | Builds on official GPUI (`gpui` 0.3.0); the feature keeps the name gpui-kit gives it |
 | `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.25) is the engine; with the default features off here and on gpui-kit, a desktop build holds no official GPUI engine crate |
 | `native` | no | OS theme readers (`Theme::from_system`) |
@@ -677,6 +677,14 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   Text", DirectWrite's name of the text design, for "Segoe UI Variable"; and
   with feature `system-fonts` the family the platform substitutes for one the
   system lacks. Name a family to GPUI yourself through it.
+- **Bold text in a variable font on Linux:** official GPUI draws a font file
+  with a weight axis, as GNOME's Adwaita Sans is, at its default weight alone.
+  With feature `system-fonts`, `apply` makes the weights 500, 600 and 700 and
+  those the theme's typography states from the file of the interface's family,
+  once each, and hands them to GPUI (`TextSystem::add_fonts`), where the
+  system has no face of that weight. Their outlines carry no hints, their
+  kerning is the default weight's, and italic text and other families are
+  drawn as GPUI draws them. GPUI Fast draws the weights itself.
 - **X11 or Wayland:** `display_backend(cx)` names what GPUI draws its windows
   through on Linux, for the context's `display_backend`, as the quick start
   sets it. GNOME gives a program on X11, Xwayland in a Wayland session too, a

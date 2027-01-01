@@ -1460,6 +1460,12 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// told one scheme, the handle keeps the other scheme's icon theme while the
 /// set stays the same.
 ///
+/// On Linux and FreeBSD, with feature `system-fonts` and official GPUI,
+/// which draws a variable font file at its default weight alone: where the
+/// system has the interface's family as such a file, its medium, semibold and
+/// bold weights and the theme's own are made from it and handed to gpui
+/// (`TextSystem::add_fonts`), once for each in the application's life.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme leaves a value the connector installs
@@ -1473,6 +1479,12 @@ pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
     } else {
         (Some(installed), None)
     };
+    #[cfg(all(
+        any(target_os = "linux", target_os = "freebsd"),
+        feature = "system-fonts",
+        not(feature = "gpui-fast")
+    ))]
+    crate::bold_faces::provide(r, cx);
     crate::apply_inner(theme, light, dark, &accessibility_of(r), cx);
     #[cfg(feature = "svg-rasterize")]
     crate::icons::tell_installed(r, cx);

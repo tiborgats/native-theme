@@ -47,8 +47,10 @@ svg-rasterize = ["native-theme/svg-rasterize", "image/png"]
 # the platform substitutes for it (`native_theme::fonts::substitute_family_cached`,
 # fontconfig on Linux), not in gpui's own fallback list; on Linux and
 # FreeBSD a drop-down sized to its rows measures them as KDE's Qt does
-# (K251), from the system's face.
-system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust"]
+# (K251), from the system's face, and official GPUI is given the bold faces of
+# an interface family the system has as a variable font file
+# (src/bold_faces.rs).
+system-fonts = ["native-theme/system-fonts", "native-theme/text-width", "dep:harfrust", "dep:ttf-parser"]
 # `gpui-pre`: the default engine, official GPUI 0.3.0 (the feature keeps the
 # name gpui-kit gives it). Turn the default features off and enable `gpui-fast`
 # to build without it; with both on, GPUI Fast is the engine (gpui-kit 1.2.0
@@ -152,6 +154,10 @@ serde_json = "1.0.151"
 # in the system's face of its family: the version both engines' cosmic-text
 # 0.19 shapes with, so the lock holds no other copy for it.
 harfrust = { version = "0.5.2", optional = true }
+# The outlines of a variable font file at one weight (src/bold_faces.rs): the
+# version and features native-theme reads a face's tables with, so the lock
+# holds one copy.
+ttf-parser = { version = "0.25", optional = true, default-features = false, features = ["std", "variable-fonts"] }
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process
