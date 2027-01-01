@@ -994,12 +994,12 @@ struct State {
     /// from the area's edge on their way to the pointer's
     /// ([`BarLook::widths`]), the vertical bar's first.
     glides: [Option<[Fade<f32>; 3]>; 2],
-    /// What the glides go between, of the look at the last frame, and the
-    /// view that look is for ([`ScrollLook::glided`]).
-    glided: Option<(WidgetState, bool, [Thicknesses; 2])>,
     /// Those three at the last frame: what the bars are drawn in and answer
     /// the pointer by.
     widths: Option<[[f32; 3]; 2]>,
+    /// What the glides go between, of the look at the last frame, and the
+    /// view that look is for ([`ScrollLook::glided`]).
+    glided: Option<(WidgetState, bool, [Thicknesses; 2])>,
     /// Each floating bar's groove's look on its way to the pointer's, and
     /// that look at the last frame, the vertical bar's first.
     tracks: [Option<(Fade<Look>, Look)>; 2],
