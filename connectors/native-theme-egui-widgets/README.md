@@ -622,8 +622,10 @@ egui_extras' own `TableBuilder::striped`.
   here: a press on an arrow takes the focus from the field as any press outside it does; Shift
   with the keys steps as without. Under `gtk_entry` the page keys do not grow while held, which
   was not measured, nor how a text with a decimal separator or an exponent is read: the longest
-  beginning of it that the field reads as a number counts there. Under `ns_text_field` the keys, the arrows and the
-  wheel are egui's.
+  beginning of it that the field reads as a number counts there. A group separator ends that
+  number: with `,` as the group separator "1,234" is read as 1, unless the application parses
+  the text (`SpinBox::parse`). Under `ns_text_field` the keys, the arrows and the wheel are
+  egui's.
 - A list and a table under GTK's and AppKit's models (`list.interaction`
   `gtk_list_box`, GN-29, and `ns_table_view`, F2I-3)
   have one current row. GTK's: Down, Up, Home, End, Page Down and Page Up (the
