@@ -17,7 +17,7 @@ use crate::mapping::ramp::Ramp;
 use crate::opacity::ink;
 use crate::scale::device_scale;
 use crate::shadow::{self, Cells, Formed, Over, Shade, Shape};
-use crate::toolkit::styles::Line;
+use crate::toolkit::styles::{Line, faded_as_one};
 
 /// The form of a part's line and corners ([`Form::of`]), for a look a style
 /// function gives, whose border holds neither.
@@ -129,6 +129,29 @@ impl Look {
             ..self
         }
         .held()
+    }
+
+    /// This look, drawn over other parts of the same widget, faded by
+    /// `opacity` as one with them over `backdrop`, the opaque colour under
+    /// them all: each colour mixed towards the backdrop, its alpha kept, so
+    /// that what is faded so under it shows through it as it does through
+    /// the part at full strength. Where `opacity` is not below 1, the look
+    /// as it is.
+    pub(crate) fn faded_in_group(self, backdrop: Color, opacity: f32) -> Self {
+        if !(opacity.is_finite() && opacity < 1.0) {
+            return self;
+        }
+        let mixed = |color: Color| Color {
+            a: color.a,
+            ..faded_as_one(backdrop, backdrop, Color { a: 1.0, ..color }, opacity)
+        };
+        let (fill, ramp) = (self.fill, self.ramp.clone());
+        let faded = self.faded_over(backdrop, opacity);
+        Self {
+            fill: fill.map(mixed),
+            ramp: ramp.map(|ramp| ramp.mapped(mixed)),
+            ..faded
+        }
     }
 
     /// The line as stated: each side's own where the line iced's border

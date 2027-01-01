@@ -26,6 +26,7 @@ use crate::shadow::{self, Cells, Over, Shape};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
+pub(crate) mod bar;
 pub(crate) mod form;
 
 /// What [`paint_part`] draws of a part, read from its style

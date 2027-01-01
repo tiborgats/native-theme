@@ -624,6 +624,44 @@ fn without_a_gap_the_control_is_as_today() -> TestResult {
     Ok(())
 }
 
+/// A theme that states a gap and a track (GNOME's, Windows') has the
+/// segments the gap apart inside the track's padding, the track behind them,
+/// faded with them where disabled; kde-breeze's, which draws nothing, stays
+/// undrawn. Without it a stated gap lost the track.
+#[test]
+fn a_stated_gap_keeps_the_track() -> TestResult {
+    assert_eq!(
+        segmented_look(&kde())?.own.and_then(|own| own.track),
+        None,
+        "kde-breeze draws no track"
+    );
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.segmented_control.segment_gap = Some(3.0);
+    let look = segmented_look(&r)?;
+    let [track, off] = (look.own.as_ref())
+        .and_then(|own| own.track.clone())
+        .ok_or("no track")?;
+    assert!(track.draws());
+    let opacity = (r.segmented_control.disabled_opacity).ok_or("no opacity")?;
+    let window = crate::to_color(r.colors.window.background.ok_or("no window")?);
+    assert_eq!(off, track.clone().faded_over(window, opacity));
+    let (window, _) = window_of(&r, 0, true)?;
+    let s = segments(&window);
+    let control = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    let (Some(first), Some(second)) = (s.first(), s.get(1)) else {
+        return Err("no segments".into());
+    };
+    let frame = look.track.frame;
+    assert!(frame.left > 0.0);
+    assert_eq!(first.x, control.x + frame.left);
+    assert_eq!(second.x, first.x + first.width + 3.0);
+    Ok(())
+}
+
 /// Today's separators at a scale below 1, where one is narrower than a
 /// pixel, are one physical pixel each in their whole colour, wherever the
 /// control lies, whichever segment is chosen, in both directions: no

@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
-use iced_core::renderer::{self, Quad};
+use iced_core::renderer;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Background, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme,
-    Widget, keyboard, mouse, touch, window,
+    Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Widget,
+    keyboard, mouse, touch, window,
 };
 use iced_widget::button::{self, Status};
 use iced_widget::container;
@@ -20,17 +20,19 @@ use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
 use crate::paint::form::Form;
-use crate::paint::{Look, PenAt, paint_part, pen_drawn};
+use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::{SegmentPosition, painted};
 use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
 
+mod lines;
 mod parts;
+use lines::Lines;
 use parts::Parts;
 
 /// A style function of a segment drawn as today's control draws it.
 type SegmentStyle<'a> = Box<dyn Fn(&Theme, Status) -> button::Style + 'a>;
 
-/// A style function of the track or a separator of today's control.
+/// A style function of the track of today's control.
 type BoxStyle<'a> = Box<dyn Fn(&Theme) -> container::Style + 'a>;
 
 /// The positions a segment is asked at, in the order of a look's tables.
@@ -130,19 +132,22 @@ pub(crate) struct SegmentLook {
     pub(crate) label: Option<Color>,
 }
 
-/// The segments a theme that states `segment_gap` draws on their own, with
-/// no track and no separator: each its part in each state, by position.
+/// The segments a theme that states `segment_gap` draws on their own: each
+/// its part in each state, by position, over the track where there is one.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OwnSegments {
     /// `segmented_control.segment_gap`: the space between neighbours,
     /// negative where they overlap.
     pub(crate) gap: f32,
+    /// `segmented_control.track`, enabled and disabled, where it draws
+    /// anything.
+    pub(crate) track: Option<[Look; 2]>,
     /// By [`POSITIONS`], each in the order of [`table_states`].
     pub(crate) states: [Vec<SegmentLook>; 4],
 }
 
-/// The track round the segments of a theme that states no `segment_gap`,
-/// as today's control lays it out.
+/// The room the track takes round the segments and today's control between
+/// them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Track {
     /// The track's padding round the segments inside its outline.
@@ -155,11 +160,12 @@ pub(crate) struct Track {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SegmentedLook {
     /// The segments on their own where the theme states a gap; else
-    /// `None`, and the control is today's: a track, separators and the
-    /// segments `styles::segment` draws.
+    /// `None`, and the control is today's: a track and the segments
+    /// `styles::segment` draws.
     pub(crate) own: Option<OwnSegments>,
-    /// Where `own` is `None`, the track.
     pub(crate) track: Track,
+    /// The separators and the segments' indicators.
+    pub(crate) lines: Lines,
     /// A segment's padding round its label.
     pub(crate) padding: Padding,
     /// A segment's least width and height, where stated.
@@ -215,6 +221,15 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                 )?)),
                 None => None,
             };
+            let home = "segmented_control.track(..)";
+            let track = Look::of(&sc.track(WidgetState::NONE), home, None)?;
+            let off = Look::of(&sc.track(WidgetState::DISABLED), home, None)?;
+            let off = match (opacity, backdrop) {
+                (Some(opacity), Some(backdrop)) => off.dimmed_over(&track, backdrop, opacity),
+                _ => off,
+            };
+            let track = (track.draws() || off.draws()).then_some([track, off]);
+            let tracked = track.is_some();
             let table = |position: GroupPosition| -> Mapped<Vec<SegmentLook>> {
                 table_states()
                     .into_iter()
@@ -242,7 +257,11 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                                     )
                                 });
                             }
-                            look = look.dimmed_over(&rest, backdrop, opacity);
+                            look = if tracked && look == rest {
+                                look.faded_in_group(backdrop, opacity)
+                            } else {
+                                look.dimmed_over(&rest, backdrop, opacity)
+                            };
                         }
                         Ok(SegmentLook { look, label })
                     })
@@ -250,6 +269,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             };
             Some(OwnSegments {
                 gap,
+                track,
                 states: [
                     table(GroupPosition::Single)?,
                     table(GroupPosition::First)?,
@@ -288,6 +308,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             frame,
             separator: sc.separator_width,
         },
+        lines: Lines::of(r)?,
         padding,
         min: rest.min_size,
         square: sc.segment_at_least_square == Some(true),
@@ -353,10 +374,14 @@ fn track_look(
 /// in `segmented_control.label`'s colour, the neighbours the gap apart (at
 /// -1 they share one line), the highlighted ones (hovered, pressed,
 /// selected, focused by key) drawn after the others so their line lies
-/// whole on top. Where it states none, the control is today's:
+/// whole on top, over `segmented_control.track` where that draws anything.
+/// Where it states none, the control is today's:
 /// [`crate::styles::segmented_control`]'s track round the segments of
-/// [`crate::styles::segment`], [`crate::styles::segment_separator`]'s lines
-/// between them. A segment is at least `segment(NONE).min_size`, and, where
+/// [`crate::styles::segment`]. Between two segments lies
+/// `segmented_control.separator` as the two's states together state it,
+/// `separator_width` wide, as high as its `min_size` says or as the
+/// segments, and along a segment's bottom the
+/// `segmented_control.indicator` of its state. A segment is at least `segment(NONE).min_size`, and, where
 /// `segment_at_least_square` is `Some(true)`, at least as wide as it is
 /// high; every segment is as high as the highest. A focused segment shows
 /// the ring of `segmented_control.segment(FOCUSED)`'s focus indicator,
@@ -375,16 +400,14 @@ pub struct Segmented<'a, Message, Renderer> {
     today: Option<Today<'a>>,
 }
 
-/// The style functions of today's control: the track and the separators,
-/// enabled and disabled, and each segment's; what of the track and the
-/// segments these do not hold.
+/// The style functions of today's control: the track, enabled and disabled,
+/// and each segment's; what of the two these do not hold.
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
     /// What the track's line and corners are where iced's border has no
     /// form for them.
     form: Form,
     parts: Parts,
-    separator: [BoxStyle<'a>; 2],
     segments: Vec<SegmentStyle<'a>>,
 }
 
@@ -430,10 +453,6 @@ where
                 ],
                 form: Form::of(&r.segmented_control.track(WidgetState::NONE)),
                 parts: Parts::of(r)?,
-                separator: [
-                    boxed(crate::styles::segment_separator(r, false)?),
-                    boxed(crate::styles::segment_separator(r, true)?),
-                ],
                 segments,
             })
         } else {
@@ -530,14 +549,14 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
     /// segment its label inside the padding, at least the least size and,
     /// where the theme says so, as wide as high; all as high as the
     /// highest; the gap (today's: the separator) between neighbours, from
-    /// the right where right to left; today's track's padding round them.
+    /// the right where right to left; the track's padding round them.
     /// The control's size, and each segment's box.
     fn arrange(&self, labels: &[Size]) -> (Size, Vec<Rectangle>) {
         let look = &*self.look;
         let pad = look.padding;
         let [min_w, min_h] = look.min;
         let (gap, frame) = match &look.own {
-            Some(own) => (own.gap, Padding::ZERO),
+            Some(own) => (own.gap, look.track.frame),
             None => (look.track.separator, look.track.frame),
         };
         let height = labels
@@ -896,8 +915,26 @@ where
                 );
             }
         };
+        let lines = &self.look.lines;
+        let thin = lines.are_thin();
+        let separators = |renderer: &mut Renderer| {
+            lines.paint_separators(renderer, &segments, &flags, self.look.rtl);
+        };
+        let indicator = |renderer: &mut Renderer, i: usize| {
+            if let (Some(bounds), Some(flags)) = (segments.get(i), flags.get(i)) {
+                lines.paint_indicator(renderer, *bounds, *flags);
+            }
+        };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
+                if let Some(track) = own.track.as_ref().and_then(|track| track.get(disabled)) {
+                    crate::scale::with_widget(layout.bounds(), || {
+                        paint_part(renderer, layout.bounds(), track);
+                    });
+                }
+                if !thin {
+                    separators(renderer);
+                }
                 let highlighted = |i: &usize| {
                     flags.get(*i).is_some_and(|f| {
                         f.intersects(HIGHLIGHTED) && !f.contains(WidgetState::DISABLED)
@@ -923,7 +960,11 @@ where
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.look.radii();
                     }
+                    indicator(renderer, i);
                     draw_label(renderer, i, look.label.map_or(style.text_color, ink));
+                }
+                if thin {
+                    separators(renderer);
                 }
             }
             (None, Some(today)) => {
@@ -934,39 +975,6 @@ where
                         paint_part(renderer, layout.bounds(), &look);
                     });
                 }
-                let line = today.separator.get(disabled).map(|line| line(theme));
-                let line = line.and_then(|l| l.background);
-                let width = self.look.track.separator;
-                // One narrower than a pixel has none of its own between two
-                // segments: it is drawn over their fills, not under them.
-                let thin = width * crate::scale::current() < 1.0 && !crate::scale::qt_raster();
-                let separators = |renderer: &mut Renderer| {
-                    let Some(Background::Color(color)) = line.filter(|_| width > 0.0) else {
-                        return;
-                    };
-                    for pair in segments.windows(2) {
-                        let [a, b] = pair else { continue };
-                        let x = if self.look.rtl {
-                            b.x + b.width
-                        } else {
-                            a.x + a.width
-                        };
-                        let line = Rectangle {
-                            x,
-                            y: a.y,
-                            width,
-                            height: a.height,
-                        };
-                        let (bounds, color) = pen_drawn(line, true, PenAt::Drawn, color);
-                        renderer.fill_quad(
-                            Quad {
-                                bounds,
-                                ..Quad::default()
-                            },
-                            ink(color),
-                        );
-                    }
-                };
                 if !thin {
                     separators(renderer);
                 }
@@ -994,6 +1002,7 @@ where
                         *r = look.radii();
                     }
                     paint_part(renderer, *bounds, &look);
+                    indicator(renderer, i);
                     draw_label(renderer, i, ink(drawn.text_color));
                 }
                 if thin {

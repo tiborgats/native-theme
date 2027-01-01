@@ -2456,6 +2456,43 @@ pub fn segment_separator(
     Ok(old::segment_separator_from(&segmented_source(r)?, disabled))
 }
 
+/// The separators' colour in each of `states`, the flags of the two segments
+/// beside one and the control's `DISABLED`, as [`segment_separator`] draws
+/// it at rest; `None` where there is none. A disabled one that is the
+/// enabled one's is faded with the control, another is as stated.
+///
+/// # Errors
+///
+/// As [`segment_separator`].
+pub(crate) fn segment_separators(
+    r: &ResolvedTheme,
+    states: &[WidgetState],
+) -> Mapped<Vec<Option<iced_core::Color>>> {
+    let mut source = segmented_source(r)?;
+    let unstated = source.separator;
+    let own = |state: WidgetState| {
+        let part = r.segmented_control.separator(state);
+        if part.stated.contains(PartStated::FILL) {
+            fill(&part, "segmented_control.separator(..).fill").map(Some)
+        } else {
+            Ok(unstated)
+        }
+    };
+    (states.iter())
+        .map(|state| {
+            let color = own(*state)?;
+            let enabled = state.difference(WidgetState::DISABLED);
+            let fades = state.contains(WidgetState::DISABLED) && color == own(enabled)?;
+            source.separator = color;
+            let drawn = old::segment_separator_from(&source, fades)(&Theme::Light).background;
+            Ok(drawn.and_then(|background| match background {
+                Background::Color(color) => Some(color).filter(|color| color.a > 0.0),
+                Background::Gradient(_) => None,
+            }))
+        })
+        .collect()
+}
+
 /// One segment of the platform's own segmented control, for
 /// `button(..).style(..)` inside the container [`segmented_control`] styles.
 ///

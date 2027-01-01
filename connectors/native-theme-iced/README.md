@@ -289,9 +289,12 @@ let controls: Column<'_, Message> = column![
   each segment draws `segmented_control.segment` at its position and
   state, the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
-  `segment_at_least_square` says so; else it is the control
-  `segmented_control`, `segment` and `segment_separator` style. Only this
-  widget draws a segment's own line, its shadow and its focused look.
+  `segment_at_least_square` says so, over the track where one is stated;
+  else it is the control `segmented_control` and `segment` style. Only this
+  widget draws a segment's own line, its shadow and its focused look, the
+  separator as the states of the two segments beside it state it, in its own
+  height, and the line along a segment's bottom
+  (`segmented_control.indicator`).
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
   points, sharp at every scale; the expander's disclosure arrow, turned by
