@@ -670,6 +670,9 @@ pub(crate) struct Showcase {
     pub(crate) table_state: Entity<SampleTableState>,
     pub(crate) list_state: Entity<ListState<SampleListDelegate>>,
     pub(crate) tree_state: Entity<TreeState>,
+    /// The Data page's tables, List and Tree of several selected cells and
+    /// rows.
+    pub(crate) data_kit: demo::data_kit::DataKit,
     /// The page the `Pagination` is on, written by its `on_click`.
     pub(crate) page: usize,
     /// The chat thread the `MessageScroller` renders. The data stays with the
@@ -2146,6 +2149,8 @@ impl Showcase {
             ])
         });
 
+        let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
         let grid_layout_state = cx.new(|cx| {
             GridLayoutState::new(cx).default_areas(GRID_LAYOUT_ITEMS.map(|card| {
@@ -2347,6 +2352,7 @@ impl Showcase {
             table_state,
             list_state,
             tree_state,
+            data_kit,
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,

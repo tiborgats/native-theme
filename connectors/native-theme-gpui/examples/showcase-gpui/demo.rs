@@ -154,6 +154,7 @@ use crate::{
     STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod data_kit;
 pub(crate) mod inputs_kit;
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -8843,7 +8844,8 @@ pub(crate) fn tree(
     let rows = ui.clone();
     let focus = state.focus_handle(cx);
     let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
-        tree_row(&rows, cx, ix, entry.item().label.clone(), selected)
+        let id = format!("data-tree-row-{ix}");
+        tree_row(&rows, cx, id, entry.item().label.clone(), selected)
     });
     framed_rows(
         cx,
@@ -8858,9 +8860,29 @@ pub(crate) fn tree(
     .debug_selector(|| TREE_DEMO.into())
 }
 
-/// Row `ix` of the Tree, reading `label`, `selected` or not: a `ListItem`
-/// refined by `geometry::list_item` and laid out as a List's row is
-/// (`list_row_item`, `row_label`).
+/// The Tree's row `id`, reading `label`, `selected` or not (`kit_row`).
+///
+/// The Tree marks a row right-clicked only after its closure built it
+/// (tree.rs, `RenderOnce for Tree`), and gives the closure no way to learn
+/// it, so unlike a List row's this label and outline cannot leave out a
+/// right-clicked row, which does not hover.
+fn tree_row(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: String,
+    label: SharedString,
+    selected: bool,
+) -> ListItem {
+    let styled = applies(cx, native_theme_gpui::geometry::list_item);
+    let row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let state = ListRowState::of(selected, false);
+    kit_row(ui, cx, id, row_info, label, state)
+}
+
+/// The row `id` of gpui-component's own Tree or List, holding `label`,
+/// marked `state`, which reports `row_info`: a `ListItem` refined by
+/// `geometry::list_item` and laid out as a List's row is (`list_row_item`,
+/// `row_label`).
 ///
 /// `Tree::new` takes a closure that returns the `ListItem` itself and wraps
 /// it in a box of its own (tree.rs:42-45, 98-104), so nothing can be put
@@ -8870,16 +8892,19 @@ pub(crate) fn tree(
 /// item's box, and reaching out by the highlight's margin ([`RowBox`])
 /// the row's rectangle. It takes no pointer from the row: an ordinary hitbox blocks
 /// nothing under it.
-fn tree_row(
+fn kit_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    ix: usize,
-    label: SharedString,
-    selected: bool,
+    id: String,
+    mut row_info: WidgetInfo,
+    label: impl IntoElement,
+    state: ListRowState,
 ) -> ListItem {
-    let id = format!("data-tree-row-{ix}");
-    let styled = applies(cx, native_theme_gpui::geometry::list_item);
-    let mut row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
+    let selected = matches!(
+        state,
+        ListRowState::Selected | ListRowState::SelectedRightClicked
+    );
+    let hovers = state == ListRowState::Idle;
     // As a List row's: a selected row's text in
     // `list.item_label(SELECTED).color`, a hovered one's in
     // `list.item_label(HOVER).color`.
@@ -8893,12 +8918,8 @@ fn tree_row(
     } else {
         None
     };
-    // The Tree marks a row right-clicked only after this closure built it
-    // (tree.rs, `RenderOnce for Tree`), and gives the closure no way to
-    // learn it, so unlike a List row's this label and outline cannot leave
-    // out a right-clicked row, which does not hover.
-    let hover_text = list_hover_text(cx, selected, &mut row_info);
-    let edge = list_hover_edge(cx, !selected, &mut row_info);
+    let hover_text = list_hover_text(cx, !hovers, &mut row_info);
+    let edge = list_hover_edge(cx, hovers, &mut row_info);
     let row_box = value(cx, |r| RowBox::of(r, selected));
     let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
     let [mt, mr, mb, ml] = row_box.as_ref().map_or([None; 4], |b| b.margin);

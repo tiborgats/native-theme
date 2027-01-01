@@ -1225,7 +1225,7 @@ const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/lis
 /// The fill of the box around a List's or a Tree's rows:
 /// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
-fn list_fill(info: WidgetInfo, native: Option<&NtTheme>, parts: bool) -> WidgetInfo {
+pub(super) fn list_fill(info: WidgetInfo, native: Option<&NtTheme>, parts: bool) -> WidgetInfo {
     #[cfg(feature = "widgets")]
     if let Some(r) = framed_view(native) {
         return view_frame(info, r, parts);
@@ -1326,7 +1326,7 @@ pub const LIST_OWN_BAR_ROOM: &str = "none: the List's bar is native_theme_gpui::
 /// The room a List's or a Tree's row keeps at its right end for the
 /// scrollbar its view lays over the rows: `gutter`, the groove's width
 /// (`demo::list_gutter`), where a native theme's scrollbar is no overlay.
-fn scrollbar_room(styled: bool, gutter: Option<gpui::Pixels>) -> String {
+pub(super) fn scrollbar_room(styled: bool, gutter: Option<gpui::Pixels>) -> String {
     match (styled, gutter) {
         (_, Some(gutter)) => format!(
             "{}px, scrollbar.track(NONE; orientation=Vertical).min_size[0]: the List and the Tree lay their scrollbar over the rows' right end (gpui-component/list/list.rs, List::render; gpui-component/tree.rs, Tree), and the theme's is no overlay (scrollbar.overlay_mode false), so the row ends that groove short of it (demo::list_gutter)",
@@ -1342,7 +1342,7 @@ fn scrollbar_room(styled: bool, gutter: Option<gpui::Pixels>) -> String {
 /// no overlay. `styled` is whether the row took `native_theme_gpui::geometry::list_item`,
 /// a native theme being installed and stating what it reads, whose line is
 /// recorded where the row applies it.
-fn list_item(
+pub(super) fn list_item(
     t: &Theme,
     label: &str,
     state: ListRowState,

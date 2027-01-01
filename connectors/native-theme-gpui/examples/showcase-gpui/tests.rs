@@ -13115,6 +13115,160 @@ fn a_tree_row_reports_itself(cx: &mut TestAppContext) {
     );
 }
 
+/// A drag over the Data page's table of selectable cells selects the range
+/// it covers, each cell of it filled in `table_active`, the colour the
+/// table's info claims, and Ctrl+C puts its text on the clipboard: a tab
+/// between the cells, a line for each row. Without
+/// `TableState::cell_selectable` the drag selects no cell, without
+/// `multiple` one alone, and without `TableDelegate::cell_text` nothing is
+/// copied.
+#[gpui::test]
+fn a_drag_over_the_tables_cells_selects_and_copies_their_range(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::CELL_TABLE;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let claimed =
+        settle_on(&mut cx, &showcase, CELL_TABLE).and_then(|info| claim_of(&info, "table_active"));
+    let active = read(&mut cx, &showcase, |_, cx| Theme::global(cx).table_active);
+    assert_eq!(claimed, Some(active), "the table's info");
+
+    let [from, to] = ["data-cell-table-cell-1-0", "data-cell-table-cell-2-2"]
+        .map(|cell| bounds_of(&mut cx, cell).center());
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(20.), px(0.)), Some(MouseButton::Left), none);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), none);
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    // Off the table, whose row under the pointer is filled too.
+    cx.simulate_mouse_move(point(px(1.), px(1.)), None, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let cells = read(&mut cx, &showcase, |this, cx| {
+        this.data_kit.cells().read(cx).selected_cells()
+    });
+    assert_eq!(cells, Some((1..3, 0..3)), "the cells the drag covers");
+    let filled = quads_filled_in(&mut cx, CELL_TABLE, active);
+    assert_eq!(filled.len(), 6, "a fill for each selected cell: {filled:?}");
+
+    let copy = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+    press(&mut cx, copy);
+    assert_eq!(
+        cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("list\tcontainer\tFOCUSED\nlist\thighlight\tSELECTED"),
+        "{copy} did not copy the selected cells"
+    );
+}
+
+/// The last column of the Data page's table of selectable cells is as wide
+/// as the others leave: it ends at the table's edge, where a column of its
+/// least width would leave the rest of the row empty. Without
+/// `TableDelegate::fill_column` it is that narrow.
+#[gpui::test]
+fn the_tables_last_column_fills_what_the_others_leave(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::{CELL_TABLE, FILL_MIN_WIDTH};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let table = bounds_of(&mut cx, CELL_TABLE);
+    let third = bounds_of(&mut cx, "data-cell-table-cell-0-2");
+    let last = bounds_of(&mut cx, "data-cell-table-cell-0-3");
+    // A cell's padding, twice: the one column's end and the next one's start.
+    let padding = last.left() - third.right();
+    assert!(
+        table.right() - last.right() <= padding + px(1.),
+        "the last column ends at {:?}, the table at {:?}",
+        last.right(),
+        table.right()
+    );
+    assert!(
+        last.size.width > FILL_MIN_WIDTH,
+        "the page leaves the last column no room to fill: {last:?}"
+    );
+}
+
+/// The Data page's table of several rows, its List and its Tree each start
+/// with two rows selected, and a click with Ctrl (Cmd on macOS) on a third
+/// adds it. Without `multiple(true)` one row alone is selected, and the
+/// click leaves one.
+#[gpui::test]
+fn a_secondary_click_adds_a_row_to_the_table_the_list_and_the_tree(cx: &mut TestAppContext) {
+    type Selected = fn(&Showcase, &App) -> Vec<usize>;
+    let samples: [(&'static str, Selected, [usize; 2], [usize; 3]); 3] = [
+        (
+            "data-rows-table-cell-0-1",
+            |this, cx| this.data_kit.rows().read(cx).selected_rows(cx),
+            [1, 3],
+            [0, 1, 3],
+        ),
+        (
+            "data-pick-list-row-0",
+            |this, cx| {
+                let list = this.data_kit.list().read(cx);
+                list.selected_indices(cx)
+                    .into_iter()
+                    .map(|ix| ix.row)
+                    .collect()
+            },
+            [1, 2],
+            [0, 1, 2],
+        ),
+        (
+            "data-pick-tree-row-2",
+            |this, cx| this.data_kit.tree().read(cx).selected_indices(),
+            [1, 3],
+            [1, 2, 3],
+        ),
+    ];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let secondary = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    for (row, selected, before, after) in samples {
+        assert_eq!(read(&mut cx, &showcase, selected), before, "{row}: before");
+        let at = bounds_of(&mut cx, row).center();
+        cx.simulate_click(at, secondary);
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(read(&mut cx, &showcase, selected), after, "{row}: after");
+    }
+}
+
+/// The rows of the Data page's List of several rows are each as tall as
+/// their text: a row of a title and a detail is taller than one of a title,
+/// and one whose detail wraps is taller still, none over the next. Without
+/// `ListDelegate::variable_item_height` the List lays them out at the first
+/// one's height, and without `data_kit::own_height` each is cut to the
+/// height the theme gives a row.
+#[gpui::test]
+fn the_rows_of_the_pick_list_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let rows = [
+        "data-pick-list-row-0",
+        "data-pick-list-row-1",
+        "data-pick-list-row-2",
+    ]
+    .map(|row| bounds_of(&mut cx, row));
+    for pair in rows.windows(2) {
+        if let [row, next] = pair {
+            assert!(
+                next.size.height > row.size.height,
+                "a row of more text is not taller: {rows:?}"
+            );
+            assert!(
+                next.top() >= row.bottom() - px(0.5),
+                "a row lies over the next: {rows:?}"
+            );
+        }
+    }
+}
+
 /// A List row and a Tree row under the pointer letter their label in
 /// `list.item_label(HOVER).color` (M9-008), and in
 /// `list.item_label(NONE)`'s colour at rest. The label is plain text, so it

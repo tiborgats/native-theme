@@ -34,6 +34,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     ),
     ("demo.rs", include_str!("../examples/showcase-gpui/demo.rs")),
     (
+        "demo/data_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/data_kit.rs"),
+    ),
+    (
         "demo/inputs_kit.rs",
         include_str!("../examples/showcase-gpui/demo/inputs_kit.rs"),
     ),
@@ -61,6 +65,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/data.rs",
         include_str!("../examples/showcase-gpui/info/data.rs"),
+    ),
+    (
+        "info/data_kit.rs",
+        include_str!("../examples/showcase-gpui/info/data_kit.rs"),
     ),
     (
         "info/feedback.rs",
