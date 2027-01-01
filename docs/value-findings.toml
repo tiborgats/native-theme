@@ -94059,3 +94059,57 @@ scheme = "dark"
 at = "dialog.area_line_shade"
 value = 4.0
 source = "gnome-rows.md GN-92.11: a shade of the same colour that runs out in 4 px"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.reveal_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.reveal_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 123, delay_ms = 0, timing = "linear" }
+source = "windows-rows.md W-99: 110 to 136 ms, the middle; with animations off too"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 123, delay_ms = 0, timing = "linear" }
+source = "windows-rows.md W-99: 110 to 136 ms, the middle; with animations off too"

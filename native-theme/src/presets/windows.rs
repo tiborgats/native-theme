@@ -1600,6 +1600,13 @@ const SCROLLBAR_NARROWS: Transition = Transition {
     delay_ms: 500,
     timing: CONTROL_EASING,
 };
+// `scrollbar.hide_transition`: windows-rows.md W-99 (measured): the thumb's opacity from 1 to 0 in
+// 110 to 136 ms, with the animations off too; here the middle, 123, linear and at once, 0
+const SCROLLBAR_HIDES: Transition = Transition {
+    duration_ms: 123,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
 
 // `tooltip.font.size`, `tooltip.font.defined_size`: platform-facts.md (§2.7):
 // ToolTipContentThemeFontSize 12 (9pt at 96 DPI); lfStatusFont -12 (OS probe)
@@ -4869,6 +4876,7 @@ fn scrollbar(
     // `scrollbar.reveal`: windows.md E93; windows-rows.md W-55, W-99 (measured): a move of the
     // pointer in the view and a scroll each show the bar
     scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
+    scrollbar.hide_transition = Some(SCROLLBAR_HIDES);
     scrollbar
 }
 

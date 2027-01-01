@@ -1953,3 +1953,21 @@ presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
 properties = ["dialog.area_line_shade"]
 row = "measured/macos-rows.md F2D-1.1, F2D-2.1"
 reason = "nothing in an alert scrolls: it grows with its text"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["scrollbar.reveal_transition"]
+row = "windows-rows.md W-99"
+reason = "the bar is there 5 to 7 ms after the move, its opacity 1"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["scrollbar.{reveal_transition,hide_transition}"]
+row = "kde.md U41, U38"
+reason = "Breeze's bars are always shown"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.{reveal_transition,hide_transition}"]
+row = "measured/macos-rows.md MAC-CTL-10.2"
+reason = "the knob's going was read with Reduce Motion on and in frames 10 to 140 ms apart: its start and its curve are unknown"

@@ -1411,6 +1411,8 @@ widget_patch! {
             track_painted_width: f32 => size,
             interaction: ScrollbarInteraction => none,
             reveal: ScrollbarReveal => none,
+            reveal_transition: Transition => transition,
+            hide_transition: Transition => transition,
         }
     }
 }

@@ -219,6 +219,34 @@ a_field_is_read_back! {
     "[widgets.calendar]\nrefused_day_fill = \"#ff0000\"\n"
 }
 
+const SLOW: Transition = Transition {
+    duration_ms: 1000,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
+
+a_field_is_read_back! {
+    /// `scrollbar.reveal_transition`; what shows the bar states none.
+    a_scroll_bar_s_coming_is_read_back:
+    scrollbar.reveal_transition = SLOW;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().scrollbar(ScrollbarPatch::new().reveal_transition(SLOW)),
+    );
+    "[widgets.scrollbar]\nreveal_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.scrollbar]\nreveal = \"scroll\"\n"
+}
+
+a_field_is_read_back! {
+    /// `scrollbar.hide_transition`; how it comes states none.
+    a_scroll_bar_s_going_is_read_back:
+    scrollbar.hide_transition = SLOW;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().scrollbar(ScrollbarPatch::new().hide_transition(SLOW)),
+    );
+    "[widgets.scrollbar]\nhide_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.scrollbar]\nreveal_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n"
+}
+
 a_field_is_read_back! {
     /// `dialog.area_line_shade`; the line itself states none.
     a_dialog_s_shade_is_read_back:

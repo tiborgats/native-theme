@@ -188,6 +188,47 @@ fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
 }
 
+/// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits
+/// after the 870 that gnome-rows.md GN-84.19 reads; WinUI's is there at once and goes in 123, with
+/// the animations off too (windows-rows.md W-99).
+#[test]
+fn adwaitas_bar_fades_in_and_out() {
+    let adwaita = Transition {
+        duration_ms: 1000,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+    };
+    for (after_ms, opacity) in [(16.7, 0.049), (500.0, 0.875), (867.0, 0.9976)] {
+        let drawn = adwaita.timing.eased(after_ms / 1000.0, 1000.0);
+        assert!(
+            drawn.is_some_and(|drawn| (drawn - opacity).abs() < 1e-3),
+            "{after_ms}: {drawn:?}"
+        );
+    }
+    let windows = Transition {
+        duration_ms: 123,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    for (preset, theme) in every_theme() {
+        let bar = &theme.scrollbar;
+        let want = match preset {
+            Preset::Adwaita => [Some(adwaita); 2],
+            Preset::Windows11 => [None, Some(windows)],
+            _ => [None; 2],
+        };
+        let stated = [bar.reveal_transition, bar.hide_transition];
+        assert_eq!(stated, want, "{preset:?}");
+    }
+    let still = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let gnome = Theme::preset(Preset::Adwaita).resolve(&still).scrollbar;
+    for transition in [gnome.reveal_transition, gnome.hide_transition] {
+        assert!(transition.is_some_and(|transition| transition.duration_ms == 0));
+    }
+    let winui = Theme::preset(Preset::Windows11).resolve(&still).scrollbar;
+    assert_eq!(winui.hide_transition, Some(windows));
+}
+
 /// The line above an alert's buttons has a shade over it on GNOME, 4 high (gnome-rows.md GN-92.11);
 /// the lines of the other platforms' dialogs have none.
 #[test]

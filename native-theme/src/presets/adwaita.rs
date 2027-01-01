@@ -1525,6 +1525,18 @@ const SCROLLBAR_TRANSITION: Transition = Transition {
     timing: Timing::Linear,
 };
 
+/// How an overlay scroll bar's opacity comes and goes.
+// `scrollbar.reveal_transition`, `scrollbar.hide_transition`: gnome-rows.md GN-84.19, fitted to all
+// its kept frames (runs 51931111166 and 51932562319, twelve showings and twelve hidings): 1000 ms
+// on a cubic ease-out (1/3, 1, 2/3, 1), no frame off it by more than 0.0038, one step of its 8
+// bits; C200 is off by 0.022, a straight line by 0.082. The 870 ms of the row are where that curve
+// rounds to the whole. No delay, 0: the start is fitted to the frames and not measured apart
+const SCROLLBAR_COMES_AND_GOES: Transition = Transition {
+    duration_ms: 1000,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+};
+
 /// The width the groove's fill is painted in.
 // `scrollbar.track_painted_width`: gnome.md 2.19; gnome-rows.md GN-84.19 (measured): the trough
 // under the pointer 8 wide
@@ -4493,6 +4505,9 @@ fn scrollbar(
     // `scrollbar.reveal`: gnome-rows.md GN-84.19 (measured): a wheel notch and a motion into the
     // list each show the bar
     scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
+    let comes_and_goes = Some(transition(SCROLLBAR_COMES_AND_GOES, motion));
+    scrollbar.reveal_transition = comes_and_goes;
+    scrollbar.hide_transition = comes_and_goes;
     scrollbar
 }
 

@@ -1430,7 +1430,7 @@ ruled_widget! {
     }
     ScrollbarWidget {
         origin, min_thumb_length, overlay_mode, idle_line_weight, track_painted_width, interaction,
-        reveal;
+        reveal, reveal_transition, hide_transition;
         track, thumb
     }
     TabWidget {

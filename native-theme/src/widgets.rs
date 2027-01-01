@@ -832,6 +832,16 @@ pub struct ScrollbarWidget {
     /// `None` where no source states it (the toolkit's own). A bar that does
     /// not hide reads nothing of it.
     pub reveal: Option<ScrollbarReveal>,
+    /// How a bar that hides comes: its opacity, the groove's and the handle's
+    /// as one, from nothing to the whole as it is shown. An event while it
+    /// goes turns it round from where it stands. `None` where no source
+    /// states it: at once. A bar that does not hide reads nothing of it.
+    pub reveal_transition: Option<Transition>,
+    /// How a bar that hides goes, after
+    /// [`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms):
+    /// the same opacity back to nothing. `None` where no source states it: at
+    /// once. A bar that does not hide reads nothing of it.
+    pub hide_transition: Option<Transition>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -864,6 +874,8 @@ impl ScrollbarWidget {
             track_painted_width: None,
             interaction: None,
             reveal: None,
+            reveal_transition: None,
+            hide_transition: None,
             track,
             thumb,
         }
