@@ -318,7 +318,12 @@ impl ComboBox {
                 let layer = out.response.layer_id;
                 native_theme_egui::place_popup(&ctx, layer, response.layer_id, laid.min);
             }
-            take(clicked.and_then(|out| out.inner), &mut chosen, text);
+            let clicked = clicked.and_then(|out| out.inner);
+            take(clicked, &mut chosen, text);
+            if clicked.is_some() && model == Some(PopUp::Gtk) {
+                // egui closes it at a pointer's click alone, and Enter chooses a row too (GN-86.2)
+                egui::Popup::close_id(&ctx, popup);
+            }
         }
         let open = egui::Popup::is_id_open(&ctx, popup);
         if was_open && !open {
