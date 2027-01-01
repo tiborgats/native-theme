@@ -660,6 +660,112 @@ KDE Plasma, GNOME and Budgie, macOS and Windows are watched; where no
 watcher backend serves the desktop, `start` returns
 `Error::WatchUnavailable`.
 
+### Windows: the title bar's scheme, and settings no event reports
+
+On Windows egui gives a window's title bar the scheme of its theme preference
+when that changes, but winit gives it the system's again each time Windows
+reports a changed setting. An application that shows a scheme of its own sets the
+title bar with `native_theme::set_title_bar_scheme`, which takes the window's
+handle: with each atlas the watcher rebuilt, when the scheme shown or the
+system's (`Context::system_theme`) changes, and at each activation of the window.
+Don't send `ViewportCommand::SetTheme` at an activation: on Windows egui-winit
+tells a focused window with it that it was left and activated again, so each
+command brings on the next.
+
+Windows also reports some settings to no watcher: the animation switch, the
+caret's blink time, the double-click time and a few more. A user changes them in
+the Settings window and comes back, so read `UnwatchedSettings` before the first
+theme and again at each activation, and read the theme again where the two
+differ. The read has a thread of its own here, so that a slow one does not hold
+the window. On the other platforms `UnwatchedSettings` holds nothing, and no
+window has a handle the title bar could be set by.
+
+```toml
+[dependencies]
+native-theme-egui = { version = "0.8", features = ["native", "watch"] }
+raw-window-handle = "0.6"
+```
+
+```rust,no_run
+use native_theme_egui::native_theme::watch::UnwatchedSettings;
+use native_theme_egui::native_theme::{Scheme, set_title_bar_scheme};
+use native_theme_egui::{ThemeWatcher, egui};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::sync::mpsc;
+
+struct MyApp {
+    watcher: Option<ThemeWatcher>,
+    unwatched: UnwatchedSettings, // read before the first atlas was built
+    reading: Option<mpsc::Receiver<UnwatchedSettings>>,
+    activation: Option<f64>, // the input time of the last one
+    schemes: Option<(egui::Theme, Option<egui::Theme>)>, // shown, the system's
+}
+
+impl eframe::App for MyApp {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // Each activation once: for a hidden window eframe calls this without a
+        // pass, and the input is then still the last pass's.
+        let activation = ctx.input(|i| {
+            let activated = i.events.contains(&egui::Event::WindowFocused(true));
+            activated.then_some(i.time)
+        });
+        let activated = activation.is_some() && activation != self.activation;
+        if activated {
+            self.activation = activation;
+        }
+        let mut atlas = self.watcher.as_ref().and_then(ThemeWatcher::take);
+
+        if let Some(now) = self.reading.as_ref().and_then(|reading| reading.try_recv().ok()) {
+            self.reading = None;
+            if now != self.unwatched {
+                self.unwatched = now;
+                // or your own `rebuild`
+                match ThemeWatcher::system_rebuild() {
+                    Ok(read) => atlas = Some(read),
+                    Err(error) => eprintln!("{error}"),
+                }
+            }
+        }
+        if activated {
+            let (sender, reading) = mpsc::channel();
+            let ctx = ctx.clone();
+            self.reading = Some(reading);
+            std::thread::spawn(move || {
+                let _ = sender.send(UnwatchedSettings::read());
+                ctx.request_repaint();
+            });
+        }
+
+        let rebuilt = atlas.is_some();
+        if let Some(atlas) = atlas {
+            atlas.install(ctx);
+        }
+        let schemes = Some((ctx.theme(), ctx.system_theme()));
+        if activated || rebuilt || schemes != self.schemes {
+            self.schemes = schemes;
+            show_title_bar(ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui.label("Hello");
+    }
+}
+
+fn show_title_bar(ctx: &egui::Context, frame: &eframe::Frame) {
+    let scheme = match ctx.theme() {
+        egui::Theme::Light => Scheme::Light,
+        egui::Theme::Dark => Scheme::Dark,
+    };
+    if let Ok(handle) = frame.window_handle()
+        && let RawWindowHandle::Win32(handle) = handle.as_raw()
+        && let Err(error) = set_title_bar_scheme(handle.hwnd, scheme)
+    {
+        eprintln!("{error}");
+    }
+}
+```
+
 ### Role icons & custom icons
 
 `IconRole` implements `IconProvider`, so both built-in roles and

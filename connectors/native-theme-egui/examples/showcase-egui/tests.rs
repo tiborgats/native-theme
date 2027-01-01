@@ -5112,6 +5112,145 @@ fn a_failed_picks_error_stays_through_the_watchers_rebuilds() {
     assert_eq!(app.theme_error, error, "a rebuild of the failed pick");
 }
 
+/// The title bar Windows draws takes the scheme of the theme shown, not the system's, when that
+/// scheme changes, when the system's does, at each activation of the window and at each of the
+/// watcher's rebuilds, and at no other pass (backlog 4946): the system is light here and the theme
+/// a fixed dark one, then a dark palette, which draws dark in egui's light slot too. Without the
+/// calls winit's own, in the system's scheme, is the last. What a call shows is a run on Windows
+/// to show, as a harness has no window.
+#[test]
+fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
+    use native_theme::Scheme;
+    use native_theme_showcase_support::title_bar;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    harness.run_steps(SETTLE);
+    /// The calls of `title_bar::show_scheme` in the next passes, and the last one's scheme.
+    fn asked(harness: &mut Harness<'_, App>) -> (u32, Option<Scheme>) {
+        harness.run_steps(SETTLE);
+        title_bar::take_asked()
+    }
+    let dark = (1, Some(Scheme::Dark));
+    asked(&mut harness);
+
+    // The second call comes after egui's own command, which a change of the theme preference
+    // sends at the end of its frame.
+    harness.state_mut().set_mode(ModeChoice::Dark, &ctx);
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(asked(&mut harness), twice, "a switch to Dark");
+    harness.event(egui::Event::WindowFocused(true));
+    assert_eq!(asked(&mut harness), dark, "an activation");
+    harness.event(egui::Event::WindowFocused(false));
+    assert_eq!(asked(&mut harness), (0, None), "the window left");
+    harness.input_mut().system_theme = Some(egui::Theme::Dark);
+    assert_eq!(asked(&mut harness), dark, "the system dark");
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    assert_eq!(asked(&mut harness), dark, "the system light");
+    #[cfg(feature = "watch")]
+    {
+        let app = harness.state_mut();
+        let current = app.generation();
+        assert!(App::record_rebuild(&app.rebuilt, current, rebuilt(TEST_PRESET)).is_ok());
+        assert_eq!(asked(&mut harness), dark, "the watcher's rebuild");
+    }
+    harness.state_mut().set_mode(ModeChoice::Light, &ctx);
+    let twice = (2, Some(Scheme::Light));
+    assert_eq!(asked(&mut harness), twice, "a switch to Light");
+    harness.state_mut().choose_palette(Some("nord"), &ctx);
+    assert_eq!(asked(&mut harness), dark, "a dark palette");
+    harness.state_mut().set_mode(ModeChoice::System, &ctx);
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(
+        asked(&mut harness),
+        twice,
+        "the system's light mode under the dark palette"
+    );
+}
+
+/// An activation of the window reads the settings no event reports, and the OS theme with them
+/// only where they differ from the last ones read (`App::on_unwatched_settings`). `None`, no
+/// reading yet, stands for other settings, as every reading differs from it: on a platform whose
+/// events report everything two readings are always equal. The kept read of the desktop is marked,
+/// and a new one replaces the mark. Without the comparison each activation would read the theme,
+/// without the thread, or the pass that takes what it read, none would; a run that does not follow
+/// the OS, a capture, starts none.
+#[cfg(feature = "watch")]
+#[test]
+fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() -> Result<(), String> {
+    use native_theme::watch::UnwatchedSettings;
+    let mark = "the read before the activation";
+    let marked = |app: &App| matches!(&app.system, Some(Err(error)) if error.as_str() == mark);
+    let mut harness = open_default();
+    harness.run_steps(SETTLE);
+
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(harness.state().unwatched_rx.is_none(), "a captured run");
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let reading = harness.state_mut().unwatched_rx.take();
+    let reading = reading.ok_or("the activation started no reading")?;
+    let now = reading.recv().map_err(|error| error.to_string())?;
+    assert_eq!(now, UnwatchedSettings::read());
+
+    // The reading is put back once it has come, so that the next pass finds it however long the
+    // thread took.
+    for (last, kept, what) in [
+        (Some(now.clone()), true, "unchanged settings"),
+        (None, false, "changed settings"),
+    ] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(now.clone()).map_err(|error| error.to_string())?;
+        let app = harness.state_mut();
+        app.unwatched_rx = Some(rx);
+        app.unwatched = last;
+        app.system = Some(Err(mark.to_owned()));
+        harness.step();
+        let app = harness.state();
+        assert!(
+            app.unwatched_rx.is_none(),
+            "{what}: the pass took no reading"
+        );
+        assert_eq!(marked(app), kept, "{what}: the read of the desktop kept");
+        assert_eq!(app.unwatched, Some(now.clone()), "{what}");
+    }
+    Ok(())
+}
+
+/// An activation counts once: eframe calls `App::logic` of a hidden window without a pass
+/// (`Context::run_logic`), which leaves the last pass's input, its `WindowFocused(true)` too.
+/// Counted again, each such call would start a reading, whose repaint brings on the next call.
+#[cfg(feature = "watch")]
+#[test]
+fn a_call_without_a_pass_counts_no_activation_again() {
+    use eframe::App as _;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.run_steps(SETTLE);
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let app = harness.state_mut();
+    assert!(app.unwatched_rx.take().is_some(), "the activation");
+    let mut frame = eframe::Frame::_new_kittest();
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        assert!(
+            ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))),
+            "the last pass's input is gone, so the test proves nothing"
+        );
+        app.logic(ctx, &mut frame);
+    });
+    assert!(app.unwatched_rx.is_none(), "a call without a pass");
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(
+        harness.state().unwatched_rx.is_some(),
+        "the next activation"
+    );
+}
+
 /// The watcher's rebuild reads no mode (`App::rebuild_atlas`), so a mode switch publishes nothing:
 /// a rebuild in flight across it is current and is installed, not dropped for a rebuild of the
 /// same selection.
