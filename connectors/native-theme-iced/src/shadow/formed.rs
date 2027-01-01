@@ -45,7 +45,6 @@ enum Even {
     Across,
     /// Each column one colour.
     Down,
-    Neither,
 }
 
 /// A straight colour premultiplied.
@@ -58,9 +57,10 @@ impl Shade {
     /// along, and it with its line on the axis where that is one side: the
     /// sine of 180 degrees is no 0 in floating point, and the line of a
     /// gradient straight down would lie elsewhere in each width of the box.
-    fn even(self, width: f64, height: f64) -> (Even, Self) {
+    /// `None` for a gradient that runs at a slant to both.
+    fn even(self, width: f64, height: f64) -> Option<(Even, Self)> {
         let (from, to, stops) = match self {
-            Self::Flat(color) => return (Even::Both, Self::Flat(color)),
+            Self::Flat(color) => return Some((Even::Both, Self::Flat(color))),
             Self::Ramp { from, to, stops } => (from, to, stops),
         };
         let along = [to[0] - from[0], to[1] - from[1]];
@@ -73,9 +73,9 @@ impl Shade {
         } else if straight(along[1], height) {
             (Even::Down, [from[0], 0.0], [to[0], 0.0])
         } else {
-            (Even::Neither, from, to)
+            return None;
         };
-        (even, Self::Ramp { from, to, stops })
+        Some((even, Self::Ramp { from, to, stops }))
     }
 
     /// The premultiplied colour at the point `(x, y)`.
@@ -300,13 +300,14 @@ fn side_at(pass: &Pass, sides: &[[f64; 4]; 4], x: f64, y: f64) -> [f64; 4] {
 /// are put on the grid [`super::draw`] puts a box's on. A part with no
 /// gradient whose box has room for strips is a nine-slice, as a shadow's
 /// cells are; one whose gradient runs straight across or down is strips
-/// between its two ends, one row or column of them computed; any other is
-/// computed whole.
+/// between its two ends, one row or column of them computed; a box without
+/// room for them is computed whole.
 ///
 /// # Errors
 ///
-/// [`TooLarge`] where the cells, or a slanting gradient's with each pixel a
-/// cell of its own, would take more than the cache holds: nothing is drawn.
+/// [`TooLarge`] where the cells would take more than the cache holds, and
+/// for a gradient at a slant to the box's sides, most of whose pixels would
+/// each be a cell of its own: nothing is drawn.
 pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
     let Formed { fill, line } = part;
     let whole = Laid {
@@ -352,7 +353,7 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
     };
     let (even, own) = match own.fill {
         Some((pass, shade)) => {
-            let (even, shade) = shade.even(width, height);
+            let (even, shade) = shade.even(width, height).ok_or(TooLarge)?;
             let fill = Some((pass, shade));
             (even, Laid { fill, ..own })
         }
@@ -365,7 +366,6 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
             Even::Both => across && down,
             Even::Across => across,
             Even::Down => down,
-            Even::Neither => false,
         }
     });
     let mut key = Vec::with_capacity(64);
@@ -378,7 +378,7 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
             let ((fr, fb), kind, (less_x, less_y)) = match even {
                 Even::Across => ((fr, real.1), 6, (width, 0.0)),
                 Even::Down => ((real.0, fb), 7, (0.0, height)),
-                Even::Both | Even::Neither => ((fr, fb), 4, (width, height)),
+                Even::Both => ((fr, fb), 4, (width, height)),
             };
             key.push(kind);
             own.push(&mut key, less_x, less_y);
@@ -393,23 +393,12 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
                 let cuts = match even {
                     Even::Across => [cl, grid.bottom, cr, grid.bottom.saturating_sub(fb)],
                     Even::Down => [grid.right, ct, grid.right.saturating_sub(fr), cb],
-                    Even::Both | Even::Neither => cuts,
+                    Even::Both => cuts,
                 };
                 let [x, y, ..] = cuts;
                 let centre = grid.at(x, y);
                 Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), centre)))
             })
-        }
-        // No such gradient's drawing was measured: the bound is what the
-        // cache holds, each pixel a cell of its own, as most of a slanting
-        // gradient's are. A larger one would push out every other part's
-        // cells, in each frame.
-        None if even != Even::Both
-            && !fits_cells(
-                ((width + 1.0) * (height + 1.0) * size_of::<Cells>() as f64) as usize,
-            ) =>
-        {
-            return Err(TooLarge);
         }
         None => {
             key.push(5);

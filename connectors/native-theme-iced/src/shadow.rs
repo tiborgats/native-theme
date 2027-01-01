@@ -141,7 +141,7 @@ enum Place {
 
 /// What [`draw`] did not draw: the shadow's canvas or its corners' tables
 /// would take more than [`CACHE_BOUND`] bytes, counted before anything is
-/// allocated.
+/// allocated, or a slanting gradient's would ([`draw_formed`]), at any size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TooLarge;
 

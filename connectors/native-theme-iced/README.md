@@ -1958,11 +1958,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   inner one; a fill of one linear gradient, with plain layers under and over
   it; and the continuous corner (`CornerCurve::Continuous`): each physical
   pixel one colour, the same on `wgpu` and `tiny-skia`. A gradient that runs
-  neither straight across nor straight down, on a part of more than some
-  419,000 physical pixels (as many cells as the 8 MiB the crate keeps them
-  in hold), is iced's own, whose line at a slant is as long as the larger of
-  the box's two sides seen along it where CSS's is as long as both (on a
-  square at 45 degrees half as long), its corners circular. In a tree not wrapped
+  neither straight across nor straight down is iced's own, whose line is as
+  long as the larger of the box's two sides seen along it where CSS's is as
+  long as both (on a square at 45 degrees half as long), its corners
+  circular. In a tree not wrapped
   they draw the gradient's colour halfway along, the stroke as below and the
   circular corner. Under Qt's raster rule (kde-breeze) a stroke whose fourth
   side differs is drawn in the other three's colour by Qt's pen.

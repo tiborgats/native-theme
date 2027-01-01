@@ -374,8 +374,9 @@ fn shade(ramp: &Ramp, of: &Shape) -> Shade {
 /// physical pixels, its box and its line's widths whole pixels too where no
 /// raster rule holds ([`super::pixels`]): its outer shadows `outer`, its
 /// fill and its line as one picture, and between the two its inner shadows
-/// `inner` where it has any. A fill in a slanting gradient of more cells
-/// than are kept is iced's own quad under them, its corners circular.
+/// `inner` where it has any. A fill in a gradient that runs neither straight
+/// across nor straight down is iced's own quad under them, its corners
+/// circular.
 /// `false`, drawing nothing, where the cells cannot be laid
 /// ([`shadow::TooLarge`]).
 pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
@@ -457,7 +458,7 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         if lay(part.clone()).is_ok() {
             continue;
         }
-        // A slanting gradient of more cells than are kept is iced's own.
+        // A slanting gradient is iced's own.
         let (Some(ramp), Some((shape, _))) = (&look.ramp, &part.fill) else {
             return false;
         };

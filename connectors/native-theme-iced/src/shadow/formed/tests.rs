@@ -219,19 +219,20 @@ fn a_gradient_along_a_side_is_strips() -> TestResult {
     Ok(())
 }
 
-/// A slanting gradient's pixels are its own; one of more pixels than the
-/// cache holds cells, 8 MiB of 20 bytes, is not laid and not kept.
+/// A slanting gradient is not laid, on a box of any size: nothing is drawn
+/// and no cells are kept. Laid, a box 180 by 180 took a cell for nearly
+/// every pixel.
 #[test]
-fn a_slanting_gradient_past_the_bound_is_not_laid() -> TestResult {
-    let slanting = |side: f64| ramp([0.25, 0.5], [0.25 + side, 0.5 + side]);
-    let shape = boxed((0.25, 0.5), (180.0, 180.0), [10.0; 4]);
-    assert_each_pixel_its_own(&shape, &slanting(180.0), "slanting")?;
+fn a_slanting_gradient_is_not_laid() {
     let kept = super::super::kept();
-    let shape = boxed((0.25, 0.5), (700.0, 700.0), [10.0; 4]);
-    let drawn = draw_formed(filled(&shape, &slanting(700.0)), |_| {});
-    assert_eq!(drawn, Err(TooLarge));
+    for side in [18.0, 180.0, 700.0] {
+        let shape = boxed((0.25, 0.5), (side, side), [4.0; 4]);
+        let slanting = ramp([0.25, 0.5], [0.25 + side, 0.5 + side]);
+        let mut cells = 0;
+        let drawn = draw_formed(filled(&shape, &slanting), |_| cells += 1);
+        assert_eq!((drawn, cells), (Err(TooLarge), 0), "{side}");
+    }
     assert_eq!(super::super::kept(), kept);
-    Ok(())
 }
 
 /// As [`a_box_round_at_one_end_keeps_its_curve`], a shadow's, grown by its
