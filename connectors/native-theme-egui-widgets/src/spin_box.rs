@@ -436,7 +436,7 @@ impl SpinBox<'_> {
         );
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
-            asked = arrows(ui, r, id, column, at, self.qt);
+            asked = arrows(ui, r, id, (response.rect, column), at, self.qt);
             let mut parts = Parts::default();
             parts.push("text", words);
             parts.push("arrows", column);
@@ -817,14 +817,14 @@ fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
     Some((seconds(delay), seconds(r.timings.spin_repeat_interval_ms?)))
 }
 
-/// The two arrows of the field `id` in `column`, the one up first, each with whether the number
+/// The two arrows of the field `id`, its box first, in `column`, the one up first, each with whether the number
 /// stands at its end of the range, and what a press in this pass or the held one asks for; with
 /// Ctrl ten steps where `qt` (K243).
 fn arrows(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     field: egui::Id,
-    column: egui::Rect,
+    (field_box, column): (egui::Rect, egui::Rect),
     (highest, lowest): (bool, bool),
     qt: bool,
 ) -> Asked {
@@ -925,7 +925,7 @@ fn arrows(
         let look = |q: WidgetState| r.input.step_arrow(q);
         let color = crate::marks::color(ui.ctx(), id, r, state, look, own.color);
         if buttons::in_a_row(r) {
-            buttons::paint(ui, r, (id, half), state, (up, color));
+            buttons::paint(ui, r, (id, half, field_box), state, (up, color));
             continue;
         }
         let turn = if up { std::f32::consts::PI } else { 0.0 };

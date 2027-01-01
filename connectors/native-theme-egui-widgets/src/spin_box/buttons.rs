@@ -41,13 +41,52 @@ pub(super) fn places(r: &ResolvedTheme, place: egui::Rect) -> [egui::Rect; 2] {
     }
 }
 
-/// Paints the button `id` of a row in `place` at `state`: `input.step_button`'s fill and line
-/// there, changing as the part states, and over them its sign in `color`, a plus where `up`,
-/// else a minus, in the text's font at `input.step_arrow`'s size, in the middle of the button.
+/// The box of a button in `place` with the corners `own`, kept inside the line of the field in
+/// `field`: cut to it, and each corner at least as round as leaves the field's own uncovered.
+fn inside(
+    ui: &egui::Ui,
+    r: &ResolvedTheme,
+    field: egui::Rect,
+    (place, own): (egui::Rect, egui::CornerRadius),
+) -> (egui::Rect, egui::CornerRadius) {
+    let part = r.input.field(WidgetState::NONE);
+    let line = stroke_width_of(&part)
+        .and_then(scope::length)
+        .unwrap_or_default();
+    let (width, height) = (Some(field.width()), Some(field.height()));
+    let outer = match reads::radius(&part, width, height) {
+        Some(radius) => radius,
+        None => f32::from(ui.visuals().widgets.inactive.corner_radius.nw),
+    };
+    let (field, radius) = (field.shrink(line), outer - line);
+    let place = place.intersect(field);
+    let (left, right) = (place.left() - field.left(), field.right() - place.right());
+    let (top, bottom) = (place.top() - field.top(), field.bottom() - place.bottom());
+    // as far from the field's corner on one axis as `radius`, a square corner covers nothing of it
+    let least =
+        |own: u8, across: f32, along: f32| own.max(u8_ceil((radius - across.max(along)).max(0.0)));
+    let corners = egui::CornerRadius {
+        nw: least(own.nw, left, top),
+        ne: least(own.ne, right, top),
+        sw: least(own.sw, left, bottom),
+        se: least(own.se, right, bottom),
+    };
+    (place, corners)
+}
+
+/// `radius` in whole points, rounded up.
+fn u8_ceil(radius: f32) -> u8 {
+    to_corner_radius(egui::CornerRadius::ZERO, radius.ceil()).nw
+}
+
+/// Paints the button `id` of a row in `place` at `state`, in the field in `field`:
+/// `input.step_button`'s fill and line there, changing as the part states, inside the field's
+/// line and corners, and over them its sign in `color`, a plus where `up`, else a minus, in the
+/// text's font at `input.step_arrow`'s size, in the middle of the button.
 pub(super) fn paint(
     ui: &egui::Ui,
     r: &ResolvedTheme,
-    (id, place): (egui::Id, egui::Rect),
+    (id, place, field): (egui::Id, egui::Rect, egui::Rect),
     state: WidgetState,
     (up, color): (bool, egui::Color32),
 ) {
@@ -66,14 +105,15 @@ pub(super) fn paint(
     let rest = r.input.step_button(WidgetState::NONE);
     let key = (id.with("button"), None);
     let ((fill, line), _) = motion::shown(ui.ctx(), key, r, (&rest, &part), state, look);
+    let square = egui::CornerRadius::ZERO;
+    let own = reads::radius_of(&part).map_or(square, |own| to_corner_radius(square, own));
+    let (bed, corners) = inside(ui, r, field, (place, own));
     if fill != egui::Color32::TRANSPARENT || line != egui::Stroke::NONE {
-        let square = egui::CornerRadius::ZERO;
-        let corners = reads::radius_of(&part).map_or(square, |own| to_corner_radius(square, own));
-        let bed = (under_line(&part), line_inset(&part));
-        Outline::Box(place, corners).paint_at(ui.painter(), Some(fill), line, bed);
+        let under = (under_line(&part), line_inset(&part));
+        Outline::Box(bed, corners).paint_at(ui.painter(), Some(fill), line, under);
     }
     if line == egui::Stroke::NONE {
-        native_theme_egui::paint_edges(ui.painter(), place, &part);
+        native_theme_egui::paint_edges(ui.painter(), bed, &part);
     }
     let mut font = egui::TextStyle::Body.resolve(ui.style());
     let icon = r.input.step_arrow(WidgetState::NONE);

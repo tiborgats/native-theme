@@ -99,6 +99,51 @@ fn each_button_is_the_themes_box_in_its_own_state() -> TestResult {
     Ok(())
 }
 
+/// Square there, the outer button's fill would cover the field's rounded corners and, laid on
+/// the whole of its place, the field's line.
+#[test]
+fn a_button_at_the_fields_end_keeps_inside_its_line_and_corners() -> TestResult {
+    let theme = patched_theme(
+        Preset::Adwaita,
+        "[widgets.input]\nstep_buttons = \"row\"\nstep_column = [0.0, 33.0, 60.0]\n\n\
+         [[widgets.input.rules]]\nstates = []\nfield.corners = { radius = 9.0 }\n\
+         field.stroke = { width = 1.0, color = \"#708090\", align = \"inside\" }\n\
+         step_button.fill = \"#102030\"\n",
+    );
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let atlas = atlas_of(&theme, |c| c.with_direction(direction));
+        let number = Number::of(installed_atlas(&atlas), 5.0);
+        let boxes: Vec<_> = rects(&number.out)
+            .into_iter()
+            .filter(|shape| shape.fill == REST)
+            .collect();
+        assert_eq!(boxes.len(), 2);
+        for shape in boxes {
+            let (left, right) = (
+                shape.rect.left() - number.field.left(),
+                number.field.right() - shape.rect.right(),
+            );
+            let round = |distance: f32| if distance < 2.0 { 8 } else { 0 };
+            let corners = egui::CornerRadius {
+                nw: round(left),
+                sw: round(left),
+                ne: round(right),
+                se: round(right),
+            };
+            assert_eq!(shape.corner_radius, corners, "{direction:?} {left} {right}");
+            assert_eq!(
+                shape.rect.y_range(),
+                number.field.shrink(1.0).y_range(),
+                "inside the line"
+            );
+            assert!(left >= 1.0 && right >= 1.0, "{direction:?} {left} {right}");
+        }
+        let ends = [number.arrow("up")?, number.arrow("down")?];
+        assert_eq!(ends.map(|end| end.width()), [33.0; 2]);
+    }
+    Ok(())
+}
+
 /// Unmirrored, the line between the two would stand at the row's outer end.
 #[test]
 fn from_right_to_left_a_buttons_start_line_is_the_right_one() -> TestResult {
