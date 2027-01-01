@@ -92729,7 +92729,7 @@ preset = "adwaita"
 scheme = "light"
 at = "slider.interaction"
 value = "gtk_scale"
-source = "gnome-rows.md GN-92.6: Tab gives a GtkScale the focus, Right raises its value"
+source = "gnome-rows.md GN-92.6, GN-93.1 to GN-93.3: a GtkScale's focus, keys, wheel and presses"
 
 [[entry]]
 row = "GNOME E128"
@@ -92738,7 +92738,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "slider.interaction"
 value = "gtk_scale"
-source = "gnome-rows.md GN-92.6: Tab gives a GtkScale the focus, Right raises its value"
+source = "gnome-rows.md GN-92.6, GN-93.1 to GN-93.3: a GtkScale's focus, keys, wheel and presses"
 
 [[entry]]
 row = "KDE K205"

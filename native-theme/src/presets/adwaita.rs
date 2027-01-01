@@ -5052,7 +5052,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
     );
     // `slider.tick_length_above_only`: gnome-rows.md GN-83.12 (measured): above as below
     slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH);
-    // `slider.interaction`: gnome-rows.md GN-92.6 (measured): GTK's scale
+    // `slider.interaction`: gnome-rows.md GN-92.6, GN-93.1 to GN-93.3 (measured): GTK's scale
     slider.interaction = Some(SliderInteraction::GtkScale);
     slider
 }
