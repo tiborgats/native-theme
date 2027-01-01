@@ -1494,7 +1494,7 @@ fn icon_tool() -> Button {
 
 /// `toolbar.image_button_width` (macos-rows.md MAC-60.59): a toolbar's
 /// button showing its icon alone, or its spinner, is 36 square under
-/// macos-golden-gate and 40 wide under macos-monterey, the icon in its
+/// macos-golden-gate and 40 by 22 under macos-monterey, the icon in its
 /// middle; its 12 and 7 a side, which stand beside a title, made it 46 and
 /// 34. Under macos-tahoe and kde-breeze, which state no such width, the
 /// padding round the icon holds: 20 and 8 a side, 36, and K149's 34.
@@ -1502,10 +1502,10 @@ fn icon_tool() -> Button {
 fn a_tool_button_of_an_icon_alone_has_its_stated_width(base: &mut TestAppContext) {
     let builds: [fn() -> Button; 2] = [icon_tool, || icon_tool().loading(true)];
     for (preset, stated, want, high) in [
-        (Preset::MacosGoldenGate, Some(36.0), 36.0, Some(36.0)),
-        (Preset::MacosMonterey, Some(40.0), 40.0, None),
-        (Preset::MacosTahoe, None, 36.0, Some(36.0)),
-        (Preset::KdeBreeze, None, 34.0, Some(34.0)),
+        (Preset::MacosGoldenGate, Some(36.0), 36.0, 36.0),
+        (Preset::MacosMonterey, Some(40.0), 40.0, 22.0),
+        (Preset::MacosTahoe, None, 36.0, 36.0),
+        (Preset::KdeBreeze, None, 34.0, 34.0),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
@@ -1513,9 +1513,7 @@ fn a_tool_button_of_an_icon_alone_has_its_stated_width(base: &mut TestAppContext
             for build in builds {
                 let (b, icon) = tool_box(base, &r, build);
                 assert_eq!(b.size.width, px(want), "{preset:?}: the width");
-                if let Some(high) = high {
-                    assert_eq!(b.size.height, px(high), "{preset:?}: the height");
-                }
+                assert_eq!(b.size.height, px(high), "{preset:?}: the height");
                 assert_eq!(
                     icon.left() - b.left(),
                     b.right() - icon.right(),

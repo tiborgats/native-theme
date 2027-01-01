@@ -191,7 +191,8 @@ pub struct NumberFieldState {
     /// is finite.
     value: f64,
     /// The value [`new`](Self::new) was given, which each setting after it
-    /// rounds and brings into the range again.
+    /// rounds and brings into the range again; NaN once the user emptied
+    /// the field.
     asked: f64,
     /// What Page Up and Page Down move the number by under WinUI 3's rules.
     large: f64,
@@ -587,6 +588,7 @@ impl NumberFieldState {
         if text.is_empty() {
             let told = self.value.is_finite();
             self.value = f64::NAN;
+            self.asked = f64::NAN;
             self.set(f64::NAN, false, window, cx);
             if told {
                 cx.emit(NumberFieldEvent::Change(None));

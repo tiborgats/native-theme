@@ -1044,8 +1044,10 @@ impl Element for Bar {
             (None, None)
         };
         if let Some(observer) = self.observer.as_ref().filter(|_| thumb.is_some()) {
+            // gpui lays the handle's box on whole device pixels.
+            let drawn = window.pixel_snap_bounds(thumb_bounds);
             observer(Part::Track, whole, window, cx);
-            observer(Part::Thumb, thumb_bounds, window, cx);
+            observer(Part::Thumb, drawn, window, cx);
         }
         let view = reveal
             .filter(|reveal| reveal.place == Place::View)

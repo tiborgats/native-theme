@@ -12001,14 +12001,22 @@ fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
         draw(&mut cx);
         // The page the pointer left passes from its hovered fill.
         pass_transitions(&mut cx);
+        // A button with continuous corners, macOS 26's and 27's, is painted
+        // as a path, which official GPUI hands no test: the connector records
+        // it (`widgets::take_fill_paths`).
+        native_theme_gpui::widgets::take_fill_paths();
+        cx.update(|window, _| window.refresh());
+        draw(&mut cx);
+        let paths = native_theme_gpui::widgets::take_fill_paths();
         let area = bounds_of(&mut cx, DATA_PAGINATION);
         let painted: Vec<String> = cx.update(|window, _| {
             let area = area.scale(window.scale_factor());
             scene_quads(window)
                 .into_iter()
-                .filter(|q| area.contains(&q.bounds.center()))
-                .filter_map(|q| q.background.as_solid())
-                .map(|c| crate::info::as_rgba(c).to_string())
+                .filter_map(|q| Some((q.bounds, q.background.as_solid()?)))
+                .chain(paths)
+                .filter(|(bounds, _)| area.contains(&bounds.center()))
+                .map(|(_, c)| crate::info::as_rgba(c).to_string())
                 .collect()
         });
         let clear = |c: &str| c.len() == 9 && c.ends_with("00");
@@ -32207,13 +32215,23 @@ fn the_basic_list_labels_are_recorded_centred_down_their_rows(cx: &mut TestAppCo
 /// The titles of the Basic table's header are recorded for the layout dump
 /// as their text boxes, where gpui lays them: without it the dump holds the
 /// cells alone, and a title that stands elsewhere in its cell than in the
-/// other showcases is no difference.
+/// other showcases is no difference. Under each platform's preset, so that
+/// each has the showcase's own table, not gpui-component's that stands in
+/// for it where the theme states too little.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_basic_table_titles_are_recorded_where_they_are_laid(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut faults = Vec::new();
-    for preset in ["kde-breeze", "adwaita"] {
+    for preset in [
+        "kde-breeze",
+        "adwaita",
+        "windows-11",
+        "macos-monterey",
+        "macos-tahoe",
+        "macos-golden-gate",
+        "material-3",
+    ] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         draw(&mut cx);
@@ -32937,30 +32955,12 @@ fn the_open_theme_menus_rows_have_the_presets_height(cx: &mut TestAppContext) {
     }
 }
 
-/// The macOS presets state no fill for the scroll thumb at rest, so the
-/// List's scroll bar and its thumb route their rest fills to what gpui draws
-/// there, gpui-component's own `scrollbar_thumb`, as the Theme Map's
+/// The List's scroll bar and its thumb say what gpui draws where a theme
+/// states no fill for the scroll thumb at rest (every preset states one):
+/// gpui-component's own `scrollbar_thumb`, as the Theme Map's
 /// `scrollbar_thumb` token says (`native_theme_gpui::thumb_at_rest`).
 #[test]
 fn the_thumb_at_rest_names_upstreams_own_where_unstated() {
-    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
-    for preset in [
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-    ] {
-        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = NtTheme::preset(preset).resolve(&ctx);
-            for state in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
-                assert_eq!(
-                    native_theme_gpui::fill_of(&r.scrollbar.thumb(state), "thumb"),
-                    Ok(None),
-                    "{preset:?} {:?} states a thumb fill at rest {state:?}, so this proves nothing",
-                    ctx.scheme
-                );
-            }
-        }
-    }
     for id in ["basic.list.scrollbar", "basic.list.scrollbar.thumb"] {
         for home in [
             "scrollbar.thumb(NONE).fill",
@@ -38574,7 +38574,12 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     const BARE: [&str; 10] = [
         "gap_x_", "gap_y_", "gap_", "px_", "py_", "pt_", "pr_", "pb_", "pl_", "p_",
     ];
-    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 2] = [
+    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 3] = [
+        (
+            "bubble_box",
+            &[".py_0p5()", ".px_2()"],
+            "a Tooltip's padding where tooltip.container states none: upstream's own (gpui-component/tooltip.rs, Tooltip::render), which the record of the sample's bubble reckons with",
+        ),
         (
             "component_toolbar",
             &[".gap_1()"],

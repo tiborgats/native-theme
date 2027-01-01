@@ -1051,9 +1051,14 @@ fn part_over(over: &PartStyle, under: &PartStyle) -> PartStyle {
 }
 
 /// A menu's panel under `r`: `menu.panel(NONE)` property by property over
-/// `popover.panel`.
+/// `popover.panel`, but for how it comes, its own alone: macOS' popover zooms
+/// from its arrow (macos-rows.md MAC-60.35), where how its menu opens is not
+/// known (MAC-60.33).
 pub(super) fn panel_of(r: &ResolvedTheme) -> PartStyle {
-    part_over(&r.menu.panel(WidgetState::NONE), &r.popover.panel)
+    let own = r.menu.panel(WidgetState::NONE);
+    let mut panel = part_over(&own, &r.popover.panel);
+    panel.transition = own.transition;
+    panel
 }
 
 /// `over`'s stated font, property by property in place of `under`'s: a menu

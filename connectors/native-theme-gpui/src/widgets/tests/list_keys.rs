@@ -195,6 +195,7 @@ fn list_window_in(
             });
             let tabbed = state.clone();
             div()
+                .w(px(300.))
                 .on_key_down(move |_, _, _| went.set(went.get() + 1))
                 .on_action(|_: &Bound, _, _| {})
                 .on_action(move |_: &ToList, window, cx| {

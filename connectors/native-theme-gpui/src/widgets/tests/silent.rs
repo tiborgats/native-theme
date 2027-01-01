@@ -234,16 +234,6 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     ),
     (
         "scrollbar.thumb, at rest",
-        "fill",
-        &[
-            Preset::MacosMonterey,
-            Preset::MacosTahoe,
-            Preset::MacosGoldenGate,
-        ],
-        "gpui-component's scrollbar_thumb",
-    ),
-    (
-        "scrollbar.thumb, at rest",
         "corners",
         BARE,
         "layout.corner_radius",
@@ -609,12 +599,39 @@ fn quads(cx: &mut VisualTestContext) -> Vec<Painted> {
     })
 }
 
-/// The smallest filled quad round the element named `inner`: the panel it
+/// The quads painted and the connector's parts painted as paths, as one
+/// with continuous corners is (macOS 26's and 27's), a line's box its outer
+/// edge; the radius of a path's corners is not read, and is 0 here.
+fn painted(cx: &mut VisualTestContext) -> Vec<Painted> {
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let mut painted = quads(cx);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let paths = crate::widgets::frame::take_paths().into_iter();
+    painted.extend(paths.map(|(b, width, colour)| {
+        let logical = |v: gpui::ScaledPixels| px(v.0 / scale);
+        let line = width.unwrap_or(0.0) / scale;
+        Painted {
+            bounds: Bounds {
+                origin: point(logical(b.origin.x), logical(b.origin.y)),
+                size: size(logical(b.size.width), logical(b.size.height)),
+            }
+            .dilate(px(line / 2.0)),
+            fill: Some(colour).filter(|c| width.is_none() && c.a > 0.0),
+            line: Some(colour).filter(|c| line > 0.0 && c.a > 0.0),
+            widths: [line; 4],
+            radius: 0.0,
+        }
+    }));
+    painted
+}
+
+/// The smallest filled part round the element named `inner`: the panel it
 /// lies in.
 fn panel_round(cx: &mut VisualTestContext, inner: &'static str) -> Option<Bounds<Pixels>> {
     let inner = cx.debug_bounds(inner)?;
     let slack = px(0.51);
-    quads(cx)
+    painted(cx)
         .into_iter()
         .filter(|quad| {
             let b = quad.bounds;
@@ -849,7 +866,8 @@ mod shadows {
     /// panel fades, by the cube of the panel's opacity on top of it, as
     /// gpui-component's (`popover.rs`, `dropdown_popup`; `notification.rs`),
     /// and lies outside the panel alone till the panel covers it: below its
-    /// edge what a Gaussian of 3 leaves 3.5 inside a shadow moved 4 down.
+    /// edge what a Gaussian of 3 leaves 3.75 inside a shadow moved 4 down, in
+    /// the middle of the first pixel of a test window, whose scale is 2.
     #[gpui::test]
     fn a_fading_panels_shadow_goes_by_the_cube(cx: &mut TestAppContext) {
         let theme = preset_resolved(Preset::Material3, &ThemeContext::light());
@@ -880,7 +898,7 @@ mod shadows {
                 let (below, under) = super::super::cast::cut_shadow(&mut cx, panel);
                 // A pixel lies within two tenths of a step of 255 of its
                 // quad's colour (`frame/mesh.rs`, `MERGE`).
-                let left = 0.877 * want.a;
+                let left = 0.894 * want.a;
                 assert!(
                     below.is_some_and(|below| (below - left).abs() < 0.2 / 255.0),
                     "at {share}: {below:?} below the panel, not {left}"
@@ -1024,7 +1042,7 @@ fn line_fault(
     rings: &[Hsla],
 ) -> Option<String> {
     // Its rect may lie a margin of 1 px inside it.
-    let round: Vec<_> = quads(cx)
+    let round: Vec<_> = painted(cx)
         .into_iter()
         .filter(|q| {
             let short = f32::from(b.size.width) - f32::from(q.bounds.size.width);
@@ -1083,13 +1101,20 @@ fn lettered(base: &TestAppContext) -> TestAppContext {
     }
 }
 
-/// The colours of the letters and marks painted.
+/// The colours of the letters and marks painted on the button named "b": a
+/// path as large as the button, a line's inside its edge, is its frame's.
 #[cfg(feature = "gpui-fast")]
 fn inks(cx: &mut VisualTestContext) -> Vec<Hsla> {
+    let button = bounds(cx, "b").size;
     cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let inside = |of: gpui::ScaledPixels, whole: Pixels| of < (whole - px(2.51)).scale(scale);
         let glyphs = scene_read::scene_glyphs(window).into_iter().map(|(_, c)| c);
         let paths = scene_read::scene_paths(window)
             .into_iter()
+            .filter(|(b, _)| {
+                inside(b.size.width, button.width) || inside(b.size.height, button.height)
+            })
             .filter_map(|(_, c)| c);
         glyphs.chain(paths).filter(|c| c.a > 0.0).collect()
     })
@@ -1174,7 +1199,7 @@ fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
                 if let Some(fault) = line_fault(cx, b, line, &[]) {
                     faults.push(format!("{what}: {fault}"));
                 }
-                let on: Vec<Hsla> = quads(cx)
+                let on: Vec<Hsla> = painted(cx)
                     .into_iter()
                     .filter(|q| {
                         b.contains(&q.bounds.center())
@@ -1611,13 +1636,14 @@ fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
 
 /// A sortable title not yet sorted ends with gpui-component's icon
 /// (`table/state.rs`, `render_sort_icon`) where the theme states no sort
-/// arrow, its shape, size and stroke; under kde-breeze, adwaita, macos-tahoe
-/// and macos-golden-gate, which state one, with none.
+/// arrow, its shape, size and stroke; under kde-breeze, adwaita and the macOS
+/// presets (macos-rows.md MAC-CTL-11.4), which state one, with none.
 #[gpui::test]
 fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
     let stating = [
         Preset::KdeBreeze,
         Preset::Adwaita,
+        Preset::MacosMonterey,
         Preset::MacosTahoe,
         Preset::MacosGoldenGate,
     ];

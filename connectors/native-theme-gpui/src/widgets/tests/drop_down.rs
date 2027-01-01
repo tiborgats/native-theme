@@ -468,7 +468,7 @@ fn the_field_hands_over_its_text_and_its_arrow(cx: &mut TestAppContext) {
     );
     settle(cx);
     seen.borrow_mut().clear();
-    redraw(cx);
+    repaint(cx);
     let parts = seen.borrow().clone();
     let of = |part: Part| -> Bounds<Pixels> {
         let found: Vec<_> = parts.iter().filter(|(p, _)| *p == part).collect();
@@ -1975,7 +1975,9 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
 }
 
 /// Under every preset that states neither the arrow's column nor its inset
-/// for an editable field, nor another size of it, its arrow stands as far from the field's trailing
+/// for an editable field, nor another size of it, nor the box behind it
+/// (adwaita's, gnome-rows.md GN-92.28, whose bounds are then the arrow's),
+/// its arrow stands as far from the field's trailing
 /// edge as a plain drop-down's from its own and is as large, in both
 /// reading directions.
 #[gpui::test]
@@ -1991,6 +1993,7 @@ fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
             if combo.arrow_area_width.is_some()
                 || combo.edit_arrow_inset.is_some()
                 || own.stated.contains(IconStated::SIZE)
+                || !combo.edit_arrow_button(WidgetState::NONE).stated.is_empty()
             {
                 continue;
             }
