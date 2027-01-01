@@ -5112,6 +5112,88 @@ fn a_failed_picks_error_stays_through_the_watchers_rebuilds() {
     assert_eq!(app.theme_error, error, "a rebuild of the failed pick");
 }
 
+/// The title bar Windows draws takes the scheme of the theme shown, not the system's, when that
+/// scheme changes, when the system's does, at each activation of the window and at each of the
+/// watcher's rebuilds, and at no other pass (backlog 4946): the system is light here and the theme
+/// a fixed dark one, then a dark palette, which draws dark in egui's light slot too. Without the
+/// calls winit's own, in the system's scheme, is the last. What a call shows is a run on Windows
+/// to show, as a harness has no window.
+#[test]
+fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
+    use native_theme::Scheme;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    harness.run_steps(SETTLE);
+    fn asked(harness: &mut Harness<'_, App>) -> Vec<Scheme> {
+        harness.run_steps(SETTLE);
+        std::mem::take(&mut harness.state_mut().title_bar_asked)
+    }
+    asked(&mut harness);
+
+    harness.state_mut().set_mode(ModeChoice::Dark, &ctx);
+    assert_eq!(asked(&mut harness), [Scheme::Dark], "a switch to Dark");
+    harness.event(egui::Event::WindowFocused(true));
+    assert_eq!(asked(&mut harness), [Scheme::Dark], "an activation");
+    harness.event(egui::Event::WindowFocused(false));
+    assert!(asked(&mut harness).is_empty(), "the window left");
+    harness.input_mut().system_theme = Some(egui::Theme::Dark);
+    assert_eq!(asked(&mut harness), [Scheme::Dark], "the system dark");
+    harness.input_mut().system_theme = Some(egui::Theme::Light);
+    assert_eq!(asked(&mut harness), [Scheme::Dark], "the system light");
+    #[cfg(feature = "watch")]
+    {
+        let app = harness.state_mut();
+        let current = app.generation();
+        assert!(App::record_rebuild(&app.rebuilt, current, rebuilt(TEST_PRESET)).is_ok());
+        assert_eq!(asked(&mut harness), [Scheme::Dark], "the watcher's rebuild");
+    }
+    harness.state_mut().set_mode(ModeChoice::Light, &ctx);
+    assert_eq!(asked(&mut harness), [Scheme::Light], "a switch to Light");
+    harness.state_mut().choose_palette(Some("nord"), &ctx);
+    assert_eq!(asked(&mut harness), [Scheme::Dark], "a dark palette");
+}
+
+/// An activation of the window reads the settings no event reports, and the OS theme with them
+/// only where they differ from the last ones read (`App::on_unwatched_settings`). `None`, no
+/// reading yet, stands for other settings, as every reading differs from it: on a platform whose
+/// events report everything two readings are always equal. The kept read of the desktop is marked,
+/// and a new one replaces the mark. Without the comparison each activation would read the theme,
+/// without the thread none would; a run that does not follow the OS, a capture, starts none.
+#[cfg(feature = "watch")]
+#[test]
+fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
+    use native_theme::watch::UnwatchedSettings;
+    let mark = "the read before the activation";
+    let marked = |app: &App| matches!(&app.system, Some(Err(error)) if error.as_str() == mark);
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.run_steps(SETTLE);
+
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(harness.state().unwatched_rx.is_none(), "a captured run");
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let app = harness.state_mut();
+    let reading = app.unwatched_rx.take().expect("the activation's reading");
+    let now = reading.recv().expect("the settings read");
+    assert_eq!(now, UnwatchedSettings::read());
+
+    app.unwatched = Some(now.clone());
+    app.system = Some(Err(mark.to_owned()));
+    app.on_unwatched_settings(now.clone(), &ctx);
+    assert!(marked(app), "unchanged settings read the theme again");
+    app.unwatched = None;
+    app.on_unwatched_settings(now.clone(), &ctx);
+    assert!(
+        !marked(app),
+        "changed settings did not read the theme again"
+    );
+    assert_eq!(app.unwatched, Some(now));
+}
+
 /// The watcher's rebuild reads no mode (`App::rebuild_atlas`), so a mode switch publishes nothing:
 /// a rebuild in flight across it is current and is installed, not dropped for a rebuild of the
 /// same selection.

@@ -4,12 +4,14 @@
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use native_theme::icons::{IconSetChoice, default_icon_choice};
+#[cfg(feature = "watch")]
+use native_theme::watch::UnwatchedSettings;
 use native_theme::{AccessibilityPreferences, icons::IconSet};
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 use native_theme_egui::{NativeThemeUiExt as _, ThemeAtlas};
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
-use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows};
+use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows, title_bar};
 
 use crate::chrome::{self, Action, InspectorTab, PaletteState};
 use crate::{CliArgs, SCREENSHOT_DELAY_S, apply_cli_args, demo, elements, info, pages};
@@ -168,6 +170,20 @@ impl Settings {
             self.icon = default_icon_choice(atlas.icon_set(), atlas.icon_theme(theme));
         }
     }
+}
+
+/// What decides that the title bar Windows draws is given the scheme shown once more
+/// ([`App::show_title_bar`]): a change of any of these.
+#[derive(Clone, Copy, PartialEq)]
+struct TitleBarAt {
+    /// The scheme of the theme shown.
+    shown: Scheme,
+    /// The system's, with whose change winit gives the title bar the new one.
+    system: Option<egui::Theme>,
+    /// The watcher's rebuilds: each is of a changed setting, and winit 0.30.13 gives the title
+    /// bar the system's scheme at each setting Windows reports changed.
+    #[cfg(feature = "watch")]
+    rebuilds: u64,
 }
 
 /// What the watcher's `rebuild` reads: the settings the UI thread last installed or tried to
@@ -772,6 +788,24 @@ pub(crate) struct App {
     /// the record's count gates the banner's line.
     #[cfg(all(test, feature = "watch"))]
     pub(crate) watcher_last_error: Option<String>,
+    /// Whether the run follows the OS theme's changes: an interactive one does
+    /// (`CliArgs::follows_os`), a self-test only where it says so.
+    #[cfg(feature = "watch")]
+    pub(crate) follows_os: bool,
+    /// The settings no event of the OS reports, as they were before the OS theme was last read:
+    /// each activation of the window compares them ([`App::on_unwatched_settings`]). `None` where
+    /// none were read.
+    #[cfg(feature = "watch")]
+    pub(crate) unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings under way, which the last activation started.
+    #[cfg(feature = "watch")]
+    pub(crate) unwatched_rx: Option<std::sync::mpsc::Receiver<UnwatchedSettings>>,
+    /// What the title bar was last given its scheme at; `None` before the first pass.
+    title_bar: Option<TitleBarAt>,
+    /// The schemes [`App::show_title_bar`] gave the window's title bar, in order: a harness has
+    /// no window to set one of, so this is what the self-tests read.
+    #[cfg(test)]
+    pub(crate) title_bar_asked: Vec<Scheme>,
     /// The macOS system menu bar, owned here: a muda `Menu` holds `Rc`s and is not `Send`.
     #[cfg(all(target_os = "macos", not(test)))]
     system_menu: Option<crate::chrome::system_menu::SystemMenu>,
@@ -798,6 +832,12 @@ impl App {
         settings.display_scale = Some(cc.egui_ctx.pixels_per_point());
         apply_cli_args(&mut settings, cli);
         let mut default_preset = Preset::detect().as_str().to_owned();
+        #[cfg(feature = "watch")]
+        let follows_os = !cfg!(test) && cli.follows_os();
+        // Read before the theme, so that a change that comes between the two reads shows at the
+        // next activation and is not lost.
+        #[cfg(feature = "watch")]
+        let unwatched = follows_os.then(UnwatchedSettings::read);
         let system = read_system();
         // Where the choice does not build, the platform's preset in its place, which the Theme
         // row then shows: a fallback is never labelled the desktop's own theme.
@@ -898,6 +938,15 @@ impl App {
             watcher_error: None,
             #[cfg(all(test, feature = "watch"))]
             watcher_last_error: None,
+            #[cfg(feature = "watch")]
+            follows_os,
+            #[cfg(feature = "watch")]
+            unwatched,
+            #[cfg(feature = "watch")]
+            unwatched_rx: None,
+            title_bar: None,
+            #[cfg(test)]
+            title_bar_asked: Vec::new(),
             #[cfg(all(target_os = "macos", not(test)))]
             system_menu: None,
             #[cfg(all(target_os = "macos", not(test)))]
@@ -919,7 +968,7 @@ impl App {
             }
         }
         #[cfg(feature = "watch")]
-        if !cfg!(test) && cli.follows_os() {
+        if follows_os {
             app.start_watcher(&cc.egui_ctx);
         }
         Ok(app)
@@ -1177,6 +1226,70 @@ impl App {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .rebuilds
+    }
+
+    /// Reads the settings no event reports again, on a thread of its own, so that a slow read
+    /// does not hold the window; the pass it asks for takes them. A reading still under way is
+    /// let go for this newer one.
+    #[cfg(feature = "watch")]
+    fn read_unwatched(&mut self, ctx: &egui::Context) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let started = std::thread::Builder::new()
+            .name("unwatched settings".to_owned())
+            .spawn(move || {
+                // An error is a reading let go, or an application that ended.
+                let _ = tx.send(UnwatchedSettings::read());
+                ctx.request_repaint();
+            });
+        match started {
+            Ok(_) => self.unwatched_rx = Some(rx),
+            Err(error) => {
+                eprintln!("ERROR: the settings no event reports were not read again: {error}");
+            }
+        }
+    }
+
+    /// Where `now`, the settings no event reports as just read, differ from the last ones read,
+    /// the OS theme changed, and is read again as Reload System Theme reads it.
+    #[cfg(feature = "watch")]
+    pub(crate) fn on_unwatched_settings(&mut self, now: UnwatchedSettings, ctx: &egui::Context) {
+        if self.unwatched.as_ref() != Some(&now) {
+            self.unwatched = Some(now);
+            self.run_action(Action::ReloadTheme, ctx);
+        }
+    }
+
+    /// Gives the title bar Windows draws the scheme of the theme shown
+    /// (`title_bar::show_scheme`), at an activation of the window (`activated`) and wherever
+    /// [`TitleBarAt`] changed.
+    ///
+    /// Not by egui's `ViewportCommand::SetTheme`: egui-winit 0.38.1 sends a focused window two
+    /// `WM_NCACTIVATE` messages with it on Windows, which winit reports as the focus lost and
+    /// gained, so the command sent at each activation would bring on the next one for ever. egui
+    /// itself sends it after a pass that changed the theme preference, and the activation that
+    /// makes gives the title bar this scheme again.
+    fn show_title_bar(&mut self, ctx: &egui::Context, frame: &eframe::Frame, activated: bool) {
+        let theme = ctx.theme();
+        let at = TitleBarAt {
+            // The theme's own: a palette locks it, whichever slot egui draws.
+            shown: self.atlas.resolved(theme).map_or(
+                match theme {
+                    egui::Theme::Light => Scheme::Light,
+                    egui::Theme::Dark => Scheme::Dark,
+                },
+                |resolved| resolved.context.scheme,
+            ),
+            system: ctx.system_theme(),
+            #[cfg(feature = "watch")]
+            rebuilds: self.rebuilds(),
+        };
+        if activated || self.title_bar != Some(at) {
+            self.title_bar = Some(at);
+            title_bar::show_scheme(frame, at.shown);
+            #[cfg(test)]
+            self.title_bar_asked.push(at.shown);
+        }
     }
 
     /// One watcher for every selection, never dropped and restarted (§10.2, §10.4).
@@ -1470,7 +1583,7 @@ impl eframe::App for App {
         ctx.request_repaint_after(crate::INFO_SETTLE);
     }
 
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         // The system menu's clicks, as the in-window items' (§10.4).
         #[cfg(all(target_os = "macos", not(test)))]
         if let Some(rx) = &self.menu_rx {
@@ -1506,6 +1619,18 @@ impl eframe::App for App {
         {
             self.take_rebuilt(ctx);
         }
+        let activated = ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true)));
+        #[cfg(feature = "watch")]
+        {
+            let read = self.unwatched_rx.as_ref().and_then(|rx| rx.try_recv().ok());
+            if let Some(now) = read {
+                self.unwatched_rx = None;
+                self.on_unwatched_settings(now, ctx);
+            }
+            if activated && self.follows_os {
+                self.read_unwatched(ctx);
+            }
+        }
         // The window moved to a display of another scale, or was zoomed: the theme chosen is
         // resolved anew at the scale it is drawn at.
         let scale = Some(ctx.pixels_per_point());
@@ -1522,6 +1647,7 @@ impl eframe::App for App {
             self.icons_chosen(&before);
             self.last_scheme = Some(scheme);
         }
+        self.show_title_bar(ctx, frame, activated);
         let now = ctx.input(|i| i.time);
         let due = self.screenshot.as_mut().is_some_and(|shot| {
             let started = *shot.started.get_or_insert(now);
