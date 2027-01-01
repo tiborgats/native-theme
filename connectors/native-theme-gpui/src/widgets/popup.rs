@@ -61,9 +61,35 @@ pub(super) fn share_shown(
     Fade::kept((id.clone(), "shown"), !open, policy, window, cx)
 }
 
+thread_local! {
+    /// Whether what is laid out now is on its way out ([`Inert`]).
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether what is laid out now is inside a panel on its way out. A popup
+/// open in there is then closed where it stands, with no focus moved and
+/// nobody told: its layer, as every deferred one, is placed after the panel
+/// and behind no mask of it, so open it would go on hearing the pointer.
+pub(super) fn leaving() -> bool {
+    LEAVING.get()
+}
+
+/// Runs `f` with what it lays out on its way out ([`leaving`]).
+fn as_leaving<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LEAVING.set(self.0);
+        }
+    }
+    let _restore = Restore(LEAVING.replace(true));
+    f()
+}
+
 /// What is on its way out, painted in full and heard by nobody: laid out
 /// behind a mask that lets nothing through, so that no pointer is on any part
-/// of it, and a move, a press or the wheel goes to what lies under it.
+/// of it, and a move, a press or the wheel goes to what lies under it. What
+/// opens a layer of its own inside it reads [`leaving`].
 pub(super) struct Inert(pub(super) AnyElement);
 
 impl Element for Inert {
@@ -85,7 +111,7 @@ impl Element for Inert {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+        (as_leaving(|| self.0.request_layout(window, cx)), ())
     }
 
     fn prepaint(
@@ -98,7 +124,7 @@ impl Element for Inert {
         cx: &mut App,
     ) {
         window.with_content_mask(Some(ContentMask::default()), |window| {
-            self.0.prepaint(window, cx);
+            as_leaving(|| self.0.prepaint(window, cx));
         });
     }
 

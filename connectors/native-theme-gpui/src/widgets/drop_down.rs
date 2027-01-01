@@ -1899,7 +1899,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             s.multiple = multiple;
             s.disabled = disabled;
             s.on_change = on_change;
-            if disabled && s.open {
+            if (disabled || super::popup::leaving()) && s.open {
                 s.close(window, cx);
             }
             s.list.update(cx, |list, cx| {
@@ -2144,7 +2144,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             if s.focus != handle {
                 s.focus = handle.clone();
             }
-            if disabled && s.open {
+            if (disabled || super::popup::leaving()) && s.open {
                 s.close(window, cx);
             }
             s.list.update(cx, |list, cx| {

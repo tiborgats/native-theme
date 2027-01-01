@@ -64,7 +64,8 @@ type OpenChanged = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// from as much of it as was drawn, and is gone at once where the theme
 /// states none or under reduced motion. On its way out it takes no press and
 /// no key, and the focus is back where it was; opened again, it fades in from
-/// where it stands. Its content is built for those frames too.
+/// where it stands. Its content is built for those frames too; a popup of this
+/// crate open in it closes with it, the same way, and no handler is told.
 pub struct Popover {
     id: ElementId,
     anchor: Anchor,
@@ -457,6 +458,13 @@ impl RenderOnce for Popover {
         let state = window.with_id(base_name(), |window| {
             window.use_keyed_state(id.clone(), cx, |_, cx| PopoverState::new(default_open, cx))
         });
+        // Closed before gpui-base reads what the application says, which
+        // would move the focus.
+        let within = popup::leaving();
+        let open = open.map(|open| open && !within);
+        if within {
+            state.update(cx, |state, cx| state.set_open(false, cx));
+        }
         if let Some(open) = open {
             state.update(cx, |state, cx| state.sync_open(open, window, cx));
         }

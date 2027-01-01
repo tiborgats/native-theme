@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use gpui::{FocusHandle, MouseButton, StatefulInteractiveElement as _};
+use gpui_component::searchable_list::SearchableVec;
 use native_theme::{PartPatch, PopoverPatch, ResolvedTheme, ThemePatch, Timing, Transition};
 
 use super::overlay::{fills, later, settle, shown};
@@ -364,6 +365,111 @@ fn a_popover_keeps_one_state_however_it_is_opened(cx: &mut TestAppContext) {
         later(cx, 101);
         later(cx, 1);
         assert!(!shown(cx, PANEL), "{by:?}: gone");
+    }
+}
+
+/// A popup a test opens inside a popover.
+#[derive(Clone, Copy, Debug)]
+enum Within {
+    Popover,
+    DropDown,
+    Menu,
+}
+
+/// A popover, a list and a menu open inside a popover leave with it: none is
+/// an open popup any more, each is still drawn on its own way out, and a
+/// press where it stands goes to the page under it. Left open, each would
+/// take that press in its own layer, over the mask that keeps the popover's
+/// panel from it.
+#[gpui::test]
+fn a_popup_open_in_a_leaving_popover_leaves_too(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (within, leaving) in [
+        (Within::Popover, "inner"),
+        (Within::DropDown, "native-drop-down-vanishing"),
+        (Within::Menu, "native-menu-vanishing-0"),
+    ] {
+        let mut app = cx.clone();
+        let open = Rc::new(Cell::new(true));
+        let under = Rc::new(Cell::new(0));
+        let (is_open, presses) = (open.clone(), under.clone());
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let list = window.use_keyed_state("list", cx, |window, cx| {
+                    let rows = ["First", "Second", "Third"].to_vec();
+                    DropDownState::new(SearchableVec::new(rows), Vec::new(), window, cx)
+                });
+                let presses = presses.clone();
+                div()
+                    .w(px(600.))
+                    .h(px(400.))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(60.))
+                            .left_0()
+                            .w(px(600.))
+                            .h(px(340.))
+                            .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                                presses.set(presses.get() + 1);
+                            }),
+                    )
+                    .child(
+                        Popover::new("outer")
+                            .open(is_open.get())
+                            .trigger_with(|_, _, _| div().w(px(80.)).h(px(30.)).into_any_element())
+                            .content(move |_, _, _| {
+                                let control = match within {
+                                    Within::Popover => Popover::new("nested")
+                                        .trigger_with(|_, _, _| {
+                                            div().w(px(80.)).h(px(30.)).into_any_element()
+                                        })
+                                        .content(|_, _, _| {
+                                            div()
+                                                .debug_selector(|| "inner".into())
+                                                .w(px(120.))
+                                                .h(px(60.))
+                                        })
+                                        .into_any_element(),
+                                    Within::DropDown => DropDown::new(&list).into_any_element(),
+                                    Within::Menu => Button::new("opens")
+                                        .label("Opens")
+                                        .menu(|rows| rows.item(MenuItem::new("First")))
+                                        .into_any_element(),
+                                };
+                                div()
+                                    .w(px(160.))
+                                    .h(px(60.))
+                                    .flex()
+                                    .items_start()
+                                    .child(div().debug_selector(|| "control".into()).child(control))
+                            }),
+                    )
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        let control = bounds(cx, "control").center();
+        click(cx, control);
+        settle(cx);
+        let counted = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| gpui_base::GlobalState::is_in_deferred_context(cx))
+        };
+        assert!(counted(cx), "{within:?}: open");
+
+        open.set(false);
+        repaint(cx);
+        cx.run_until_parked();
+        later(cx, 20);
+        assert!(!counted(cx), "{within:?}: closed with its popover");
+        assert!(shown(cx, leaving), "{within:?}: on its way out");
+        let at = bounds(cx, leaving).center();
+        let before = under.get();
+        click(cx, at);
+        assert_eq!(under.get(), before + 1, "{within:?}: heard under it");
+        assert!(shown(cx, leaving), "{within:?}: still on its way out");
     }
 }
 

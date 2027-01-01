@@ -1743,7 +1743,7 @@ mod field_menu {
     };
 
     use super::super::menu::{Leaving, popup_at, vanishing_at};
-    use super::super::{Menu, MenuBuilder, MenuItem};
+    use super::super::{Menu, MenuBuilder, MenuItem, popup};
     use super::{InputMenuLabels, MenuRows};
 
     /// The rows component's field menu holds, in its order and enabled as
@@ -1874,7 +1874,16 @@ mod field_menu {
     }
 
     /// The layers of the menus that vanish and of the open one.
-    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Vec<gpui::AnyElement> {
+    pub(super) fn drawn(open: &Entity<Open>, cx: &mut App) -> Vec<gpui::AnyElement> {
+        if popup::leaving() {
+            open.update(cx, |open, cx| {
+                if let Some((menu, at, _)) = open.menu.take() {
+                    menu.update(cx, |menu, cx| menu.leave(cx));
+                    open.leaving.add(menu, at, cx);
+                }
+            });
+        }
+        let cx = &*cx;
         let open = open.read(cx);
         let mut layers = vanishing_at(&open.leaving, cx);
         if let Some((menu, at, _)) = &open.menu {

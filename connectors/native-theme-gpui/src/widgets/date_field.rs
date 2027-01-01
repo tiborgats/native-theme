@@ -844,16 +844,23 @@ impl DateFieldState {
 
     /// Closes the calendar without a choice and gives the field the focus.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shut(cx) {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    /// Closes the calendar where it stands, with no focus moved; whether it
+    /// was open.
+    fn shut(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.open {
-            return;
+            return false;
         }
         self.open = false;
         self.year_open = false;
         self.popover = None;
-        self.months
-            .update(cx, |months, cx| months.close(window, cx));
-        self.focus.focus(window, cx);
+        self.months.update(cx, |months, cx| months.let_go(cx));
         cx.notify();
+        true
     }
 
     /// Puts the calendar at `date`, or at today.
@@ -1681,7 +1688,9 @@ impl RenderOnce for DateField {
         super::keys::claim(cx);
         state.update(cx, |s, cx| {
             s.disabled = disabled;
-            if disabled {
+            if super::popup::leaving() {
+                s.shut(cx);
+            } else if disabled {
                 s.close(window, cx);
             }
         });
