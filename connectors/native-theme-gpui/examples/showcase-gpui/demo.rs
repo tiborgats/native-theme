@@ -1501,6 +1501,8 @@ impl Render for MenuBar {
                 .into_any_element()
         });
         let ui = self.ui.clone();
+        #[cfg(feature = "gpui-fast")]
+        let beyond = gpui_base::popups_beyond_window(cx);
         h_flex()
             .id("app-menus")
             .track_focus(&self.focus)
@@ -1536,17 +1538,20 @@ impl Render for MenuBar {
                             this.open(ix, window, cx);
                         }
                     }))
-                    // Placed as upstream's `AppMenu` popup on the default
-                    // engine; with GPUI Fast upstream's extends beyond the
-                    // window while popups_beyond_window is on, its default
-                    // (gpui-base/beyond_window.rs), and this one stays in it.
+                    // Placed as upstream's `AppMenu` popup: with GPUI Fast it
+                    // extends beyond the window while popups_beyond_window is
+                    // on, its default (gpui-base/beyond_window.rs). The press
+                    // that closes it is heard in the layer (`Self::popup`).
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
-                        menu.child(deferred(
+                        let layer = deferred(
                             anchored()
                                 .anchor(gpui::Anchor::TopLeft)
                                 .snap_to_window_with_margin(MENU_POPUP_WINDOW_MARGIN)
                                 .child(popup),
-                        ))
+                        );
+                        #[cfg(feature = "gpui-fast")]
+                        let layer = if beyond { layer.beyond_window() } else { layer };
+                        menu.child(layer)
                     })
             }))
     }
@@ -1554,11 +1559,8 @@ impl Render for MenuBar {
 
 /// How near the window's edge a menu's popup may come: upstream's
 /// `AppMenu` popup's (menu/app_menu_bar.rs, `AppMenu::render`,
-/// `snap_to_window_with_margin(px(8.))`). On the default engine the popup is
-/// placed as upstream's; with GPUI Fast upstream's extends beyond the window
-/// while gpui-base's `popups_beyond_window` is on, its default
-/// (gpui-component/menu/app_menu_bar.rs, `AppMenu::render`;
-/// gpui-base/beyond_window.rs), and the showcase's stays in it.
+/// `snap_to_window_with_margin(px(8.))`); beyond the window, with GPUI Fast,
+/// the edge of the screen's area.
 #[cfg(not(feature = "widgets"))]
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
