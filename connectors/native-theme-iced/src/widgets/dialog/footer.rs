@@ -43,18 +43,41 @@ impl Focusable for FooterFocus {
 /// all fit.
 pub(super) struct Footer<'a, Message, Renderer> {
     buttons: Vec<Element<'a, Message, Theme, Renderer>>,
-    /// The room between two buttons and between two rows.
-    gap: f32,
+    rules: Rules,
     narrow: Narrow,
+    /// The buttons of a column from top to bottom, as indices.
+    column: Vec<usize>,
 }
 
-/// How the buttons stand where they do not fit in one row.
+/// What the theme states of the buttons' row and of the column they stand
+/// in instead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Rules {
+    /// The room between two buttons and between two rows.
+    pub(super) gap: f32,
+    /// The room between two buttons of a column.
+    pub(super) stack_gap: f32,
+    /// The most buttons of one row, where stated: more stand in a column.
+    pub(super) most: Option<u32>,
+}
+
+/// The dialog's width less its paddings may fall short of the row's own it
+/// was made from by the rounding of the numbers.
+const ROUNDING: f32 = 0.01;
+
+/// How the buttons share their row, and stand where they do not fit in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Narrow {
     /// In as many rows as they need.
     Rows,
-    /// Each in a row of its own (`dialog.button_row_stacks` `true`).
+    /// In a column, each as wide as the row (`dialog.button_row_stacks`
+    /// `true`).
     Stacked,
+    /// In equal shares of the row at every width, `least` shares or more,
+    /// fewer buttons in the trailing ones (`dialog.button_row_shares`
+    /// `Equal`), and in a column where one is wider than its share and the
+    /// theme stacks them.
+    Equal { least: u32, stacks: bool },
     /// In the one row, each at most an equal share of it in whole pixels
     /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070),
     /// where all fit too: at the dialog's own width, measured with each as
@@ -67,17 +90,172 @@ impl<'a, Message, Renderer> Footer<'a, Message, Renderer>
 where
     Renderer: iced_core::Renderer,
 {
+    /// `buttons` from the row's leading one to its trailing one, a column of
+    /// them in the order of `column`, which names each once.
     pub(super) fn new(
         buttons: impl Iterator<Item = Element<'a, Message, Theme, Renderer>>,
-        gap: f32,
+        rules: Rules,
         narrow: Narrow,
+        column: Vec<usize>,
     ) -> Self {
         Self {
             buttons: buttons
                 .filter(|button| !button.as_widget().size_hint().is_void())
                 .collect(),
-            gap,
+            rules,
             narrow,
+            column,
+        }
+    }
+
+    /// Whether each child is a button: not a space that fills and only
+    /// parts the buttons, which has no share and no place in a column.
+    fn are_buttons(&self) -> Vec<bool> {
+        (self.buttons.iter())
+            .map(|button| !button.as_widget().size_hint().width.is_fill())
+            .collect()
+    }
+
+    fn count(&self) -> usize {
+        (self.are_buttons().iter())
+            .filter(|is_button| **is_button)
+            .count()
+    }
+
+    /// Whether they are more than stand in one row.
+    fn is_over(&self) -> bool {
+        (self.rules.most.and_then(|most| usize::try_from(most).ok()))
+            .is_some_and(|most| self.count() > most)
+    }
+
+    /// The width of the widest button as wide as each needs to be, in a room
+    /// `height` high.
+    fn widest(&mut self, trees: &mut [Tree], renderer: &Renderer, height: f32) -> f32 {
+        let are_buttons = self.are_buttons();
+        let limits = layout::Limits::with_compression(
+            Size::ZERO,
+            Size::new(f32::INFINITY, height),
+            Size::new(true, true),
+        );
+        (self.buttons.iter_mut().zip(trees).zip(are_buttons))
+            .filter(|(_, is_button)| *is_button)
+            .map(|((button, tree), _)| button.as_widget_mut().layout(tree, renderer, &limits))
+            .fold(0.0, |widest: f32, node| widest.max(node.size().width))
+    }
+
+    /// The children each `width` wide, those that only part them of no size.
+    fn as_wide(
+        &mut self,
+        trees: &mut [Tree],
+        renderer: &Renderer,
+        width: f32,
+        height: f32,
+    ) -> Vec<layout::Node> {
+        let are_buttons = self.are_buttons();
+        let limits = layout::Limits::new(Size::new(width, 0.0), Size::new(width, height));
+        (self.buttons.iter_mut().zip(trees).zip(are_buttons))
+            .map(|((button, tree), is_button)| {
+                if is_button {
+                    button.as_widget_mut().layout(tree, renderer, &limits)
+                } else {
+                    layout::Node::new(Size::ZERO)
+                }
+            })
+            .collect()
+    }
+
+    /// The buttons in a column, each as wide as the room of `limits`, or as
+    /// the widest of them where nothing bounds it.
+    fn stacked(
+        &mut self,
+        trees: &mut [Tree],
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let room = limits.max();
+        let width = if room.width.is_finite() {
+            room.width
+        } else {
+            self.widest(trees, renderer, room.height)
+        };
+        let mut nodes = self.as_wide(trees, renderer, width, room.height);
+        let are_buttons = self.are_buttons();
+        let (mut top, mut is_first) = (0.0, true);
+        for &at in &self.column {
+            if are_buttons.get(at) != Some(&true) {
+                continue;
+            }
+            if let Some(node) = nodes.get_mut(at) {
+                if !is_first {
+                    top += self.rules.stack_gap;
+                }
+                is_first = false;
+                node.move_to_mut(Point::new(0.0, top));
+                top += node.size().height;
+            }
+        }
+        layout::Node::with_children(Size::new(width, top), nodes)
+    }
+
+    /// The buttons in equal shares of the room of `limits`, or of the room
+    /// in which the widest of them has its own width where nothing bounds
+    /// it: at least `least` shares, [`Rules::gap`] apart, fewer buttons in
+    /// the trailing ones. Where `stacks`, and one is wider than its share,
+    /// in a column.
+    fn equal(
+        &mut self,
+        trees: &mut [Tree],
+        renderer: &Renderer,
+        limits: &layout::Limits,
+        (least, stacks): (u32, bool),
+    ) -> layout::Node {
+        let count = self.count();
+        let shares = match usize::try_from(least) {
+            Ok(least) => count.max(least),
+            Err(_) => count,
+        };
+        let empty = shares.saturating_sub(count) as f32;
+        let shares = shares as f32;
+        let gap = self.rules.gap;
+        let gaps = gap * (shares - 1.0).max(0.0);
+        let room = limits.max();
+        let share = if room.width.is_finite() {
+            let share = ((room.width - gaps) / shares).max(0.0);
+            if stacks && self.widest(trees, renderer, room.height) > share + ROUNDING {
+                return self.stacked(trees, renderer, limits);
+            }
+            share
+        } else {
+            self.widest(trees, renderer, room.height)
+        };
+        let mut nodes = self.as_wide(trees, renderer, share, room.height);
+        let height = (nodes.iter()).fold(0.0, |high: f32, node| high.max(node.size().height));
+        let mut x = empty * (share + gap);
+        for (node, is_button) in nodes.iter_mut().zip(self.are_buttons()) {
+            let down = (height - node.size().height) / 2.0;
+            node.move_to_mut(Point::new(x, down));
+            if is_button {
+                x += share + gap;
+            }
+        }
+        layout::Node::with_children(Size::new(shares * share + gaps, height), nodes)
+    }
+
+    /// The children in the order Tab meets them where they are laid as
+    /// `layout` has them: a column's from top to bottom, a row's from its
+    /// leading end.
+    fn order(&self, layout: Layout<'_>) -> Vec<usize> {
+        let boxes: Vec<Rectangle> = layout.children().map(|child| child.bounds()).collect();
+        let (mut bottom, mut is_first) = (0.0, true);
+        let is_column = self.column.iter().filter_map(|at| boxes.get(*at)).all(|b| {
+            let is_below = is_first || b.y >= bottom - ROUNDING;
+            (bottom, is_first) = (b.y + b.height, false);
+            is_below
+        });
+        if is_column {
+            self.column.clone()
+        } else {
+            (0..self.buttons.len()).collect()
         }
     }
 
@@ -95,7 +273,7 @@ where
         } = limits.max();
         let widest = if self.narrow == Narrow::Shares {
             let count = self.buttons.len() as f32;
-            let gaps = self.gap * (count - 1.0);
+            let gaps = self.rules.gap * (count - 1.0);
             ((room - gaps) / count).floor().max(0.0)
         } else {
             room
@@ -108,10 +286,8 @@ where
             let size = node.size();
             // What only parts the buttons takes no room here.
             let is_first = |row: Size| row.width <= 0.0 || size.width <= 0.0;
-            let is_over = |row: Size| match self.narrow {
-                Narrow::Rows => row.width + self.gap + size.width > room,
-                Narrow::Stacked => true,
-                Narrow::Shares => false,
+            let is_over = |row: Size| {
+                self.narrow != Narrow::Shares && row.width + self.rules.gap + size.width > room
             };
             if (rows.last()).is_some_and(|(_, row)| !is_first(*row) && is_over(*row)) {
                 rows.push((Vec::new(), Size::ZERO));
@@ -119,7 +295,7 @@ where
             let Some((nodes, row)) = rows.last_mut() else {
                 continue;
             };
-            let before = if is_first(*row) { 0.0 } else { self.gap };
+            let before = if is_first(*row) { 0.0 } else { self.rules.gap };
             nodes.push(node.move_to(Point::new(row.width + before, 0.0)));
             row.width += before + size.width;
             row.height = row.height.max(size.height);
@@ -129,7 +305,7 @@ where
         let mut top = 0.0;
         for (i, (nodes, row)) in rows.into_iter().enumerate() {
             if i > 0 {
-                top += self.gap;
+                top += self.rules.gap;
             }
             for node in nodes {
                 let low = (row.height - node.size().height) / 2.0;
@@ -178,6 +354,14 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        if self.is_over() {
+            return self.stacked(&mut tree.children, renderer, limits);
+        }
+        if let Narrow::Equal { least, stacks } = self.narrow
+            && self.count() > 0
+        {
+            return self.equal(&mut tree.children, renderer, limits, (least, stacks));
+        }
         // Without bounds while the dialog measures its own width.
         if self.narrow == Narrow::Shares && limits.max().width.is_finite() {
             return self.rows(&mut tree.children, renderer, limits);
@@ -191,7 +375,7 @@ where
                 size.width,
                 size.height,
                 Padding::ZERO,
-                self.gap,
+                self.rules.gap,
                 Alignment::Center,
                 &mut self.buttons,
                 &mut tree.children,
@@ -203,11 +387,11 @@ where
             Size::new(f32::INFINITY, room.height),
             Size::new(true, true),
         );
-        // The dialog's width less its paddings may fall short of the row's
-        // own it was made from by the rounding of the numbers.
-        const ROUNDING: f32 = 0.01;
         if row(&natural).size().width <= room.width + ROUNDING {
             return row(limits);
+        }
+        if self.narrow == Narrow::Stacked {
+            return self.stacked(&mut tree.children, renderer, limits);
         }
         self.rows(&mut tree.children, renderer, limits)
     }
@@ -227,8 +411,10 @@ where
             }
         }
         operation.container(None, bounds);
+        let order = self.order(layout);
         operation.traverse(&mut |operation| {
-            super::visit(
+            super::visit_in(
+                order.iter().copied(),
                 &mut self.buttons,
                 &mut tree.children,
                 layout,

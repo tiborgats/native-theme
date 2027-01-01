@@ -1,0 +1,304 @@
+//! What a dialog states of its own buttons, their row and its text
+//! (`dialog.button`, `button_row_shares` `Equal`, `button_row_most`,
+//! `button_stack_gap`, `text_align`).
+
+use native_theme::{DialogButtonRole as Role, DialogButtonShares, ThemePatch};
+
+use super::*;
+
+/// kde-breeze with `file` laid over it, its dialog's buttons 6 apart in a
+/// footer 8 from the panel's edges.
+fn stated(file: &str) -> Result<ResolvedTheme, Box<dyn std::error::Error>> {
+    let mut r = kde();
+    r.apply_patch(&ThemePatch::from_toml(file)?);
+    Ok(r)
+}
+
+fn by_roles<'a>(app: &'a App, buttons: &[(Role, &'static str)]) -> Mapped<View<'a>> {
+    let r = &app.r;
+    let buttons: Vec<DialogButton> = (buttons.iter())
+        .map(|(role, label)| DialogButton::new(*role, *label).id(*label))
+        .collect();
+    Ok(Dialog::new(r, app.window()?, app.body()?)?
+        .title("Title")
+        .buttons(r, &buttons, Msg::Role)?
+        .id("dialog")
+        .into())
+}
+
+fn one(app: &App) -> Mapped<View<'_>> {
+    by_roles(app, &[(Role::Accept, "OK")])
+}
+
+fn two(app: &App) -> Mapped<View<'_>> {
+    by_roles(app, &[(Role::Accept, "OK"), (Role::Reject, "Cancel")])
+}
+
+/// In the application's order the rejecting one first, the accepting one
+/// between two others.
+fn four(app: &App) -> Mapped<View<'_>> {
+    by_roles(
+        app,
+        &[
+            (Role::Reject, "Cancel"),
+            (Role::Action, "First"),
+            (Role::Accept, "OK"),
+            (Role::Action, "Second"),
+        ],
+    )
+}
+
+/// The view of `r` round a content 300 wide and 20 high.
+fn stage(
+    r: ResolvedTheme,
+    view: fn(&App) -> Mapped<View<'_>>,
+) -> Result<Stage, Box<dyn std::error::Error>> {
+    let mut app = App::new(r, Content::Box(300.0, 20.0));
+    app.size = Size::new(600.0, 500.0);
+    Ok(Stage::of(app, view)?)
+}
+
+/// Equal shares of the row, whatever a label needs: the two halves of its
+/// room 6 apart, and a lone button the trailing half where the theme
+/// divides the row into 2 at least, the whole row where into 1. Without the
+/// reader each is as wide as its label needs, at the trailing end.
+#[test]
+fn buttons_take_equal_shares_of_their_row() -> TestResult {
+    let cases: [(u32, fn(&App) -> Mapped<View<'_>>, u32); 3] =
+        [(2, two, 2), (2, one, 1), (1, one, 0)];
+    for (least, view, want) in cases {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let mut r = kde();
+            r.context.direction = direction;
+            r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least });
+            let mut stage = stage(r, view)?;
+            let at = panel(&mut stage)?;
+            let room = at.width - 16.0;
+            let ok = stage.bounds("OK")?;
+            let half = (room - 6.0) / 2.0;
+            let wide = if want == 0 { room } else { half };
+            assert_about(ok.width, wide);
+            if want == 2 {
+                let cancel = stage.bounds("Cancel")?;
+                assert_about(cancel.width, half);
+                let (first, last) = if ok.x < cancel.x {
+                    (ok, cancel)
+                } else {
+                    (cancel, ok)
+                };
+                assert_about(first.x, at.x + 8.0);
+                assert_about(last.x, first.x + half + 6.0);
+            } else if direction == Direction::Rtl {
+                assert_about(ok.x, at.x + 8.0);
+            } else {
+                assert_about(ok.x + ok.width, at.x + at.width - 8.0);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The label of a button wider than it needs stands in its middle: as much
+/// of the button's own background at its left as at its right. Without the
+/// button's own centring the label starts at its padding.
+#[test]
+fn a_wide_buttons_label_stands_in_its_middle() -> TestResult {
+    let r = stated("[widgets.dialog]\nbutton_row_shares = { equal = { least = 1 } }\n")?;
+    let mut stage = stage(r, one)?;
+    stage.frame(0)?;
+    stage.frame(1000)?;
+    let ok = stage.bounds("OK")?;
+    let quiet = stage.px(ok.x + 20.0, ok.center_y());
+    let (mut first, mut last) = (None, None);
+    let mut x = ok.x + 20.0;
+    while x < ok.x + ok.width - 20.0 {
+        let mut y = ok.y + 6.0;
+        while y < ok.y + ok.height - 6.0 {
+            if stage.px(x, y) != quiet {
+                first = first.or(Some(x));
+                last = Some(x);
+            }
+            y += 1.0;
+        }
+        x += 1.0;
+    }
+    let (Some(first), Some(last)) = (first, last) else {
+        return Err("no label is drawn".into());
+    };
+    let middle = (first + last + 1.0) / 2.0;
+    assert!((middle - ok.center_x()).abs() <= 2.0, "{middle} in {ok:?}");
+    Ok(())
+}
+
+/// More buttons than the theme lets stand side by side stand in a column
+/// with room for all in one row: each as wide as the row, the accepting one
+/// uppermost, the rejecting one lowest, the others between them in the
+/// application's order, the stated 10 apart, or the row's 6 where the
+/// theme states none. Tab meets them from top to bottom. Without the
+/// reader they stand in one row.
+#[test]
+fn more_buttons_than_a_row_holds_stand_in_a_column() -> TestResult {
+    for (gap, apart) in [("button_stack_gap = 10.0\n", 10.0), ("", 6.0)] {
+        let r = stated(&format!("[widgets.dialog]\nbutton_row_most = 3\n{gap}"))?;
+        let mut stage = stage(r, four)?;
+        let at = panel(&mut stage)?;
+        let mut above: Option<Rectangle> = None;
+        for label in ["OK", "First", "Second", "Cancel"] {
+            let button = stage.bounds(label)?;
+            assert_about(button.x, at.x + 8.0);
+            assert_about(button.width, at.width - 16.0);
+            if let Some(above) = above {
+                assert_about(button.y, above.y + above.height + apart);
+            }
+            above = Some(button);
+        }
+        let column = ids(["OK", "First", "Second", "Cancel"]);
+        let met: Vec<_> = (stage.reach()?.bounds.into_iter())
+            .map(|(id, _)| id)
+            .filter(|id| column.contains(id))
+            .collect();
+        assert_eq!(met, column);
+    }
+    // As many as the row holds stay in it.
+    let mut stage = stage(stated("[widgets.dialog]\nbutton_row_most = 4\n")?, four)?;
+    assert_about(stage.bounds("OK")?.y, stage.bounds("Cancel")?.y);
+    Ok(())
+}
+
+/// Equal shares in a theme that stacks its buttons: a row too narrow for a
+/// label's share becomes a column, each as wide as the row. Without the
+/// second reader the label is cut in its share.
+#[test]
+fn a_label_wider_than_its_share_stacks_the_buttons() -> TestResult {
+    fn long(app: &App) -> Mapped<View<'_>> {
+        by_roles(
+            app,
+            &[
+                (Role::Accept, "OK"),
+                (Role::Reject, "Leave every one of the files where it is"),
+            ],
+        )
+    }
+    let mut r = kde();
+    r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    for (stacks, is_column) in [(Some(true), true), (Some(false), false)] {
+        r.dialog.button_row_stacks = stacks;
+        let mut app = App::new(r.clone(), Content::Box(20.0, 20.0));
+        app.size = Size::new(300.0, 500.0);
+        let mut stage = Stage::of(app, long)?;
+        let (ok, other) = (
+            stage.bounds("OK")?,
+            stage.bounds("Leave every one of the files where it is")?,
+        );
+        assert_eq!(other.y >= ok.y + ok.height, is_column, "{ok:?} {other:?}");
+        assert_about(ok.width, other.width);
+    }
+    Ok(())
+}
+
+/// A dialog's own button, 44 high with corners of 12, in the row alone: the
+/// window's button keeps its own, and so does the dialog's under a silent
+/// theme. Without the reader the row's buttons are as high as the window's.
+#[test]
+fn a_dialogs_button_has_its_own_look() -> TestResult {
+    let r =
+        stated("[widgets.dialog]\nbutton.min_size = [\"none\", 44.0]\nbutton.corners = 12.0\n")?;
+    let own = crate::widgets::dialog_button_theme(&r);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DEFAULT,
+        WidgetState::DISABLED,
+    ] {
+        let (body, elsewhere) = (own.button.body(state), r.button.body(state));
+        assert_eq!(body.min_size, [elsewhere.min_size[0], Some(44.0)]);
+        assert_eq!(crate::radius_of(&body), Some(12.0), "{state:?}");
+        assert_eq!(body.fill, elsewhere.fill);
+        assert_eq!(body.stroke, elsewhere.stroke);
+    }
+    let mut stage = stage(r.clone(), two)?;
+    assert_about(stage.bounds("OK")?.height, 44.0);
+    assert!(stage.bounds("opener")?.height < 40.0);
+    let silent = kde();
+    assert!(matches!(
+        crate::widgets::dialog_button_theme(&silent),
+        std::borrow::Cow::Borrowed(_)
+    ));
+    Ok(())
+}
+
+/// The title in the middle of the panel where the theme centres it, and
+/// where it centres one that stands alone and the content takes no room;
+/// else at the header's leading end. Without the reader it stands there
+/// always.
+#[test]
+fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
+    use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
+    /// The middle of the title's box and of its room, and its room's start.
+    fn title(
+        r: &ResolvedTheme,
+        size: f32,
+    ) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+        let mut r = r.clone();
+        r.dialog.close_button = None;
+        r.dialog.panel.min_size = [Some(300.0), None];
+        let app = App::new(r, Content::Box(size, size));
+        let stage = Stage::new(app)?;
+        let app = &stage.app;
+        let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?.title("Title");
+        let mut view: View<'_> = dialog.into();
+        let mut tree = Tree::new(&view);
+        let node = view.as_widget_mut().layout(
+            &mut tree,
+            &stage.renderer,
+            &layout::Limits::new(Size::ZERO, Size::new(600.0, 400.0)),
+        );
+        let panel = node.children().last().ok_or("a panel")?;
+        let title = panel.children().get(1).ok_or("a title")?;
+        Ok((title.bounds(), panel.bounds()))
+    }
+    for (align, size, centred) in [
+        (Some(Center), 40.0, true),
+        (Some(Center), 0.0, true),
+        (Some(StartWithBody), 0.0, true),
+        (Some(StartWithBody), 40.0, false),
+        (Some(Start), 0.0, false),
+        (None, 0.0, false),
+    ] {
+        let mut r = kde();
+        r.dialog.text_align = align;
+        let (title, panel) = title(&r, size)?;
+        assert_about(panel.width, 300.0);
+        let start = Paddings::of(&r).laid(true, false)[0].left;
+        let want = if centred {
+            (300.0 - title.width) / 2.0
+        } else {
+            start
+        };
+        assert_about(title.x, want);
+    }
+    Ok(())
+}
+
+/// Where the content's own text stands: in the middle for `Center` alone,
+/// else at the start, the right side from right to left.
+#[test]
+fn a_bodys_text_stands_as_the_theme_aligns_it() {
+    use crate::widgets::dialog_text_align;
+    use iced_core::alignment::Horizontal;
+    use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
+    let mut r = kde();
+    assert_eq!(dialog_text_align(&r), None);
+    for (align, ltr, rtl) in [
+        (Center, Horizontal::Center, Horizontal::Center),
+        (Start, Horizontal::Left, Horizontal::Right),
+        (StartWithBody, Horizontal::Left, Horizontal::Right),
+    ] {
+        r.dialog.text_align = Some(align);
+        r.context.direction = Direction::Ltr;
+        assert_eq!(dialog_text_align(&r), Some(ltr));
+        r.context.direction = Direction::Rtl;
+        assert_eq!(dialog_text_align(&r), Some(rtl));
+    }
+}

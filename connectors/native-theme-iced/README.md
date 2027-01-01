@@ -1308,8 +1308,11 @@ let controls: Column<'_, Message> = column![
   arrows and a press outside send nothing, and no control gets the focus
   back. From right to left the footer is mirrored and the Tab order kept. The close button beside the title
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
-  rule. Buttons that do not fit beside the others go to a further row, each to one of its own where the theme
-  states `dialog.button_row_stacks` `true`; where it states `dialog.button_row_shares` `EqualUpToNatural`
+  rule. Buttons that do not fit beside the others go to a further row; where the theme
+  states `dialog.button_row_stacks` `true` all stand in a column instead, each as wide as the row,
+  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_most` at every width.
+  Where the theme states `dialog.button_row_shares` `Equal` the row is divided into as many equal shares as it
+  has buttons, `least` or more, fewer buttons in the trailing ones; where it states `dialog.button_row_shares` `EqualUpToNatural`
   (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
   shortened with "…", at the dialog's own width too, except a row with an action of the application's own, which never narrows.
   `dialog_button_order` gives the buttons'
@@ -1323,7 +1326,13 @@ let controls: Column<'_, Message> = column![
   press sends the button's index in `buttons`; the default button is none
   where `dialog.default_button` states none (kde-breeze, K377), the first
   of the role it names (K374), else the one the application marks
-  (`DialogButton::default_where_unstated`).
+  (`DialogButton::default_where_unstated`). In a column an accepting button
+  is uppermost and a rejecting one lowest. Each is drawn by
+  `dialog_button_theme(r)`, the theme with what `dialog.button` states in the
+  place of `button.body`'s; make the buttons of `Dialog::footer` with it. The
+  title stands along the dialog as `dialog.text_align` states;
+  `dialog_text_align(r)` gives the same place for the content's own text and
+  icon, which are the application's widgets.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and

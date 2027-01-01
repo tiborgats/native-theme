@@ -15,6 +15,7 @@ use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
 mod areas;
 mod narrow;
+mod own_row;
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
