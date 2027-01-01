@@ -8841,7 +8841,7 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
 /// The tables' header rows are `list_header_height` tall where the theme states one
 /// (material-3, macos-monterey), and that height holds the line under them, else a row of the
 /// header font ([`UNSTATED_PRESET`]), `list.header(NONE)`'s padding above and below its line
-/// box, a side the theme leaves unstated the cells' margin, the line below it: so the Basic
+/// ([`laid_line`]), a side the theme leaves unstated the cells' margin, the line below it: so the Basic
 /// table's titles' cells (`basic.table.header`, `table::Look::header_height`); in the Data and
 /// Theme Map
 /// tables, all of the installed 0.8.0 theme, the header and the line under it together are as
@@ -8890,7 +8890,7 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
         let line = list_table(&basic)?.header_stroke.width;
         let want = match stated {
             Some(h) => rule(&rb, h, &header_label, padding + line),
-            None => crate::demo::line_box(&rb, &header_label, size) + padding,
+            None => laid_line(&basic, &rb, &header_label, size) + padding,
         };
         // the titles' cells and the line under them, which a stated height holds and a padding
         // does not (`table::Look::header_height`)
@@ -9504,17 +9504,39 @@ fn table_query() -> native_theme::ListQuery {
     })
 }
 
+/// The height egui lays a table's line of `label` in, drawn at `drawn`
+/// (`table::Look::row_height`, `header_height`, where the part states no height): its stated
+/// `line_height` as it is, else its size times `typography.line_height_multiplier`, the theme's
+/// font's own row, and no lower than the row of the font drawn in its place, in whole pixels, as
+/// a galley is: a row lower than its galley would leave the ground between it and the next.
+fn laid_line(
+    harness: &Harness<'_, App>,
+    r: &native_theme::ResolvedTheme,
+    label: &native_theme::TextStyle,
+    drawn: f32,
+) -> f32 {
+    use egui::emath::GuiRounding as _;
+    let line = crate::demo::line_box(r, label, drawn);
+    if label.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+        return line;
+    }
+    let row = harness
+        .ctx
+        .fonts_mut(|f| f.row_height(&egui::FontId::proportional(drawn)));
+    line.max(row)
+        .round_to_pixels(harness.ctx.pixels_per_point())
+        .round_ui()
+}
+
 /// The height of a body row with its grid line, or `header`, the header with the line under
 /// it, of the tables (`table::Look::row_height`, `header_height`, 0.8.3 E7's "Heights"), of the
 /// installed 0.8.0 theme `r` in `harness`, a table's ([`table_query`]): the stated height,
 /// `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`, the row's where
 /// it states neither that nor a padding above and below), as [`rule`] grows it with the part's padding above and below and its line; where the theme states none,
-/// the line box of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
-/// `drawn`, that padding and the line; at least the cells' margin and the line; on egui's
-/// layout grid. A
-/// side of the padding the theme leaves unstated is the List scope's cell margin's
-/// ([`list_table`]). A line box is the style's stated `line_height`, else its size times
-/// `typography.line_height_multiplier`.
+/// the line of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
+/// `drawn` ([`laid_line`]), that padding and the line; at least the cells' margin and the line;
+/// on egui's layout grid. A side of the padding the theme leaves unstated is the List scope's
+/// cell margin's ([`list_table`]).
 fn table_row(
     harness: &Harness<'_, App>,
     r: &native_theme::ResolvedTheme,
@@ -9542,11 +9564,6 @@ fn table_row(
     };
     let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
     let padding = top.unwrap_or(margin_top) + bottom.unwrap_or(margin_bottom);
-    let line_box = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
-        style.line_height
-    } else {
-        drawn * r.typography.line_height_multiplier
-    };
     // the header's line, and a body row's grid line, which its stated height holds (kde-more.md
     // K152) and egui_extras lays in a gap of its own below it (`TableStyle::row_stroke`)
     let line = if header {
@@ -9557,7 +9574,7 @@ fn table_row(
     // a stated height holds the line, a padding does not (`table::Look::header_height`)
     let height = match stated {
         Some(h) => rule(r, h, &style, padding + line),
-        None => line_box + padding + line,
+        None => laid_line(harness, r, &style, drawn) + padding + line,
     };
     // at least the cells' margin and the line, an inner height of 0
     // (`table::Look::header_overrun`)
