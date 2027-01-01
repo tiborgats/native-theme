@@ -5,7 +5,8 @@ use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
 use native_theme::{
-    ComboBoxInteraction, FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle,
+    ComboBoxInteraction, FocusTrigger, IconStated, InputInteraction, PartStated, Stroke,
+    TextStated, TextStyle,
 };
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(not(feature = "widgets"))]
@@ -643,7 +644,11 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
         .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
         .config("typing", "judged as Qt's QSpinBox judges it: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)")
-        .config("keys", "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)")
+        .config("keys", match r.input.interaction {
+            Some(InputInteraction::QLineEdit) => "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            Some(InputInteraction::GtkEntry) => "GtkSpinButton's: Up and Down a step, Page Up and Page Down ten, none with Ctrl or Shift, the wheel a step a notch with them too; each step selects the number (gnome-rows.md GN-83.21; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            _ => "the theme states no number field's keys: Up and Down a step, Control with an arrow or the wheel ten; each step selects the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+        })
         .config("held arrow", repeat)
         .config("wheel", wheel)
         .instance("bounds", if bounded { SPIN_AT_ITS_MINIMUM } else { SPIN_WIDE })

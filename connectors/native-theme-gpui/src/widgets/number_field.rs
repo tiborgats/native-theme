@@ -14,6 +14,8 @@ use gpui::{
 use gpui_base::input::{MaskPattern, NumberStep};
 use gpui_component::input::{InputEvent, InputState};
 
+use super::interaction::Toolkit;
+
 /// How many lines of gpui's wheel event a notch of the wheel is: gpui's
 /// Linux platform sends 3 a notch (gpui_platform_linux, `SCROLL_LINES`:
 /// Wayland's `value120` over 120 times 3, X11's 3), and Windows the lines
@@ -92,7 +94,10 @@ pub enum NumberFieldFault {
 /// theme states `input.wheel_steps` true, moves the number by
 /// [`step`](Self::step), no further than the range's end, gives the field
 /// the focus and selects the number; with Control (Command on macOS) held it
-/// is ten steps, and Page Up and Page Down are ten. An arrow steps at the
+/// is ten steps, and Page Up and Page Down are ten. Where
+/// `input.interaction` is GNOME's, Page Up and Page Down are ten too, no
+/// key steps with Control or Shift held, and a notch or an arrow steps once
+/// with them (gnome-rows.md GN-83.21). An arrow steps at the
 /// press and, held, again after `timings.spin_repeat_delay_ms` and then every
 /// `timings.spin_repeat_interval_ms`, once where the theme leaves either
 /// unstated; the hold ends where the pointer moves off both arrows, the
@@ -714,14 +719,18 @@ impl NumberFieldState {
     }
 
     /// The steps of one step while `modifiers` are held: [`LONG`] with the
-    /// platform's step modifier, else one.
+    /// platform's step modifier, else one; one under GNOME's rules, whose
+    /// wheel steps alike with Ctrl or Shift held (gnome-rows.md GN-83.21).
     pub(crate) fn steps_with(modifiers: &Modifiers, cx: &App) -> u32 {
-        if modifiers.secondary(cx) { LONG } else { 1 }
+        let long =
+            modifiers.secondary(cx) && Toolkit::installed(cx, Toolkit::input) != Some(Toolkit::Gtk);
+        if long { LONG } else { 1 }
     }
 
     /// Takes a key the field steps by beyond gpui-base's Up and Down: Page
     /// Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with the step
-    /// modifier; whether it was one of them.
+    /// modifier; whether it was one of them. Under GNOME's rules Page Up and
+    /// Page Down alone, and with no modifier (gnome-rows.md GN-83.21).
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -729,6 +738,10 @@ impl NumberFieldState {
         cx: &mut Context<Self>,
     ) -> bool {
         let stroke = &event.keystroke;
+        let gtk = Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::Gtk);
+        if gtk && stroke.modifiers.modified() {
+            return false;
+        }
         let long = Self::steps_with(&stroke.modifiers, cx) == LONG;
         let up = match stroke.key.as_str() {
             "pageup" => true,

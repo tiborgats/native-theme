@@ -524,6 +524,70 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
     assert_eq!(f.value(cx), 10.0, "no further than the range's end");
 }
 
+/// Each key, the wheel and an arrow's press by `input.interaction`, from 50,
+/// as the numbers they give: GNOME's Page keys are ten steps and take no
+/// modifier, and its notch is one step with Ctrl or Shift held too
+/// (gnome-rows.md GN-23, GN-83.21), where Qt's with Ctrl are ten (K243).
+/// macOS's stepper was not measured, so it is as where the theme states
+/// none. Under Qt's rules GNOME's row would read 60 at the Ctrl keys, and
+/// under a silent theme's 50 at the Page keys.
+#[gpui::test]
+fn a_number_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
+    use native_theme::InputInteraction;
+    let keys = [
+        "up",
+        "down",
+        "pageup",
+        "pagedown",
+        "secondary-up",
+        "secondary-down",
+        "secondary-pageup",
+        "shift-pageup",
+        "shift-up",
+    ];
+    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 50.0, 50.0, 50.0];
+    let silent = [51.0, 49.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0];
+    for (toolkit, want, held) in [
+        (Some(InputInteraction::GtkEntry), gtk, 1.0),
+        (Some(InputInteraction::NsTextField), silent, 10.0),
+        (None, silent, 10.0),
+    ] {
+        for (key, want) in keys.into_iter().zip(want) {
+            let mut base = base.clone();
+            let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, |r| {
+                r.input.interaction = toolkit;
+            });
+            f.caret(cx, 0);
+            activate_key(cx, key);
+            cx.run_until_parked();
+            redraw(cx);
+            assert_eq!(f.value(cx), want, "{toolkit:?}: {key}");
+            assert!(f.focused(cx), "{toolkit:?}: {key} keeps the focus");
+        }
+        let mut base = base.clone();
+        let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, |r| {
+            r.input.interaction = toolkit;
+        });
+        let long = cx.update(|_, cx| Modifiers::secondary_key(cx));
+        f.wheel_with(cx, NOTCH, long);
+        assert_eq!(f.value(cx), 50.0 + held, "{toolkit:?}: Ctrl and a notch");
+        f.wheel_with(cx, NOTCH, Modifiers::shift());
+        let after = 50.0 + held + 1.0;
+        assert_eq!(f.value(cx), after, "{toolkit:?}: Shift and a notch");
+        let up = centre(bounds(cx, "native-step-up"));
+        cx.simulate_mouse_down(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            (f.value(cx), f.focused(cx)),
+            (after + 1.0, true),
+            "{toolkit:?}: at the press, not the release (GN-23)"
+        );
+        cx.simulate_mouse_up(up, gpui::MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(f.value(cx), after + 1.0, "{toolkit:?}: once");
+    }
+}
+
 /// K264's gate: where the theme leaves `input.interaction` unstated, Page
 /// Up and Page Down and Up and Down with the step modifier step by none;
 /// gpui-base's Up and Down still step by one.

@@ -1335,7 +1335,10 @@ fn number_field(
     if spin.is_some() {
         super::keys::claim(cx);
     }
-    let spin_keys = line_edit(cx);
+    // Page Up and Page Down step under Qt's rules and GNOME's; the step
+    // modifier's keys under Qt's alone. macOS's stepper was not measured.
+    let qt = line_edit(cx);
+    let spin_keys = qt || Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::Gtk);
     layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -1426,14 +1429,18 @@ fn number_field(
                 .size_full()
                 .when(!off, |field| keeps_before_deletions(field, &spin))
                 .when(!off && spin_keys, |field| {
-                    let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
-                    field
-                        .key_context(super::keys::SPIN)
-                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                    let keys = spin.clone();
+                    field.key_context(super::keys::SPIN).on_key_down(
+                        move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
                                 cx.stop_propagation();
                             }
-                        })
+                        },
+                    )
+                })
+                .when(!off && qt, |field| {
+                    let (ups, downs) = (spin.clone(), spin.clone());
+                    field
                         .on_action(move |_: &super::keys::SpinLongUp, window, cx| {
                             ups.update(cx, |spin, cx| spin.long_step(true, window, cx));
                         })
