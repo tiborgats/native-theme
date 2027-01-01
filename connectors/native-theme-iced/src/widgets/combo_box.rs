@@ -9,6 +9,7 @@ use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::text;
 use iced_core::time::Instant;
+use iced_core::widget::operation::Focusable;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
@@ -74,7 +75,9 @@ mod tests;
 /// Enter takes it and Escape closes the list. Under `WinUiComboBox` Down and
 /// Up, with Alt or without, and F4 open it, and so does a click on the
 /// column, and typing does not: it completes the text with the first option
-/// that begins so, the added part selected. Enter takes the option the text
+/// that begins so, the added part selected. The press on the column moves
+/// nothing and its release gives the field the focus, all of its text
+/// selected, or with a finger the caret at its end (W-127). Enter takes the option the text
 /// is, Escape brings back the text last taken, or the one at the focus, and
 /// Tab takes the option and goes on, as does every other loss of the focus,
 /// the window's own aside; a text that is no option stays the application's,
@@ -86,8 +89,14 @@ mod tests;
 /// the one there is selected whole. What is completed or moved to
 /// stands in the field alone, the application hearing of what is typed and,
 /// by `on_select`, of the option taken. With the pointer over the closed
-/// box that has the focus the wheel chooses another option. Where it states
-/// none, or `GtkDropDown`, which has no editable box, the list shows as
+/// box that has the focus the wheel chooses another option. Under
+/// `GtkDropDown`, whose editable box is the older `GtkComboBox`, the press on
+/// the column takes the focus from the field to the arrow and the release
+/// opens the list, its first row the current one, from which Up and Down go
+/// on and which Enter takes; as the list closes, by a row taken, Escape or a
+/// press on the column, the field has the focus, all of its text selected
+/// (GN-92.22); no key of the closed box opens it, which was not measured.
+/// Where it states none the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
 /// options, through a press on the field or the column and the window's
 /// loss of the focus; it closes when the options become none; taking a row
@@ -241,7 +250,7 @@ where
         let enabled = self.on_input.is_some();
         let mut edited = None;
         match self.on_input {
-            Some(on_input) if self.look.rule_of(ListKeys::Arrows) == Some(Rule::Win) => {
+            Some(on_input) if self.look.rule == Some(Rule::Win) => {
                 let on_input: Rc<dyn Fn(String) -> Message + 'a> = Rc::from(on_input);
                 let typed = Rc::new(RefCell::new(None));
                 let (inner, text) = (Rc::clone(&on_input), Rc::clone(&typed));
@@ -311,10 +320,40 @@ struct State<P: text::Paragraph> {
     /// Whether the left button went down on the arrow's column, where its
     /// release opens the list.
     pressed: bool,
+    /// Where the box has the focus beside its field, under GTK's rule.
+    beside: Beside,
     /// Whether the pointer is on the arrow's column.
     on_column: bool,
     /// The arrow's fades.
     arrow: Fades,
+}
+
+/// Where GTK's editable box has the focus beside its field (GN-92.22). To
+/// iced's focus operations it is a widget after the field while it has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Beside {
+    #[default]
+    Nowhere,
+    /// On the arrow, from its press on.
+    Arrow,
+    /// In the open list.
+    List,
+}
+
+impl Focusable for Beside {
+    fn is_focused(&self) -> bool {
+        *self != Self::Nowhere
+    }
+
+    fn focus(&mut self) {
+        if *self == Self::Nowhere {
+            *self = Self::Arrow;
+        }
+    }
+
+    fn unfocus(&mut self) {
+        *self = Self::Nowhere;
+    }
 }
 
 impl<T, Message, Renderer> Combo<'_, T, Message, Renderer>
@@ -367,7 +406,7 @@ where
             selected = edit.row();
         }
         state.list.open_on(
-            match self.look.rule_of(ListKeys::Arrows) {
+            match self.look.rule {
                 Some(rule) => rule.current_at_opening(selected),
                 None => selected,
             },
@@ -407,8 +446,10 @@ where
 {
     /// Takes in, under WinUI's rule, what the focus and the open list did to
     /// the text in the combo box's `tree`. The focus lost takes the text,
-    /// which `shell` hears of; without one the next event does it.
+    /// which `shell` hears of; without one the next event does it. And hands
+    /// the focus back to the field from the list of GTK's that has closed.
     fn settle(&mut self, tree: &mut Tree, shell: Option<&mut Shell<'_, Message>>) {
+        self.hand_back(tree);
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
@@ -427,6 +468,26 @@ where
         if state.draft.take_selects()
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
+            input.select_all();
+        }
+    }
+
+    /// Under GTK's rule, where the list that had the focus is closed, gives
+    /// it to the field in `tree`, all of its text selected (GN-92.22).
+    fn hand_back(&self, tree: &mut Tree) {
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        if !self.enabled || self.look.rule != Some(Rule::Gtk) {
+            state.beside = Beside::Nowhere;
+            return;
+        }
+        if state.list.open || state.beside != Beside::List {
+            return;
+        }
+        state.beside = Beside::Nowhere;
+        if let Some(input) = input_in::<Renderer::Paragraph>(tree) {
+            input.focus();
             input.select_all();
         }
     }
@@ -545,6 +606,7 @@ where
             list: ListState::new(),
             draft: Draft::default(),
             pressed: false,
+            beside: Beside::default(),
             on_column: false,
             arrow: Fades::default(),
         })
@@ -599,6 +661,11 @@ where
         if let (Some(child), Some(field)) = (tree.children.first_mut(), layout.children().next()) {
             Widget::operate(&mut self.field, child, field, renderer, operation);
         }
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && state.beside.is_focused()
+        {
+            operation.focusable(None, layout.bounds(), &mut state.beside);
+        }
     }
 
     fn update(
@@ -619,7 +686,7 @@ where
         };
         let column = self.look.edit_column_in(bounds, size);
         let on_column = self.enabled && cursor.is_over(column);
-        let rule = self.look.rule_of(ListKeys::Arrows);
+        let rule = self.look.rule;
         let at_release = rule.is_some_and(Rule::opens_at_release);
         self.settle(tree, Some(&mut *shell));
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
@@ -644,19 +711,29 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. })
         );
+        if pressed
+            && !on_column
+            && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && state.beside == Beside::Arrow
+        {
+            state.beside = Beside::Nowhere;
+        }
         if pressed && on_column && !shell.is_event_captured() {
             let focused = field_focused::<Renderer::Paragraph>(tree);
-            if !focused
-                && let Some(input) = tree
-                    .children
-                    .first_mut()
-                    .and_then(|field| field.children.first_mut())
-                    .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
-            {
-                input.focus();
-                input.move_cursor_to_end();
+            if let Some(input) = input_in::<Renderer::Paragraph>(tree) {
+                // WinUI's press moves no focus (W-127), GTK's takes it to
+                // the arrow (GN-92.22).
+                match rule {
+                    Some(Rule::Gtk) => input.unfocus(),
+                    Some(Rule::Win) => {}
+                    _ if !focused => input.focus(),
+                    _ => {}
+                }
             }
             if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+                if rule == Some(Rule::Gtk) {
+                    state.beside = Beside::Arrow;
+                }
                 // Qt's column closes an open list; iced's field keeps it.
                 if at_release {
                     state.pressed = true;
@@ -682,10 +759,24 @@ where
             && released
             && on_column
         {
-            if state.list.open {
-                state.list.close();
-            } else {
-                self.open(state, renderer);
+            if rule == Some(Rule::Win)
+                && let Some(input) = input_in::<Renderer::Paragraph>(tree)
+            {
+                input.focus();
+                if matches!(event, Event::Mouse(_)) {
+                    input.select_all();
+                }
+                self.settle(tree, None);
+            }
+            if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+                if state.list.open {
+                    state.list.close();
+                } else {
+                    self.open(state, renderer);
+                    if rule == Some(Rule::Gtk) {
+                        state.beside = Beside::List;
+                    }
+                }
             }
             shell.invalidate_layout();
             shell.request_redraw();
@@ -860,7 +951,8 @@ where
         }
         let window_lost = !follows && matches!(event, Event::Window(window::Event::Unfocused));
         let emptied = follows && self.texts.is_empty();
-        if state.list.open && (!focused || unfocus || window_lost || emptied) {
+        let held = focused || state.beside == Beside::List;
+        if state.list.open && (!held || unfocus || window_lost || emptied) {
             state.list.close();
             shell.invalidate_layout();
             shell.request_redraw();

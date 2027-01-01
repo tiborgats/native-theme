@@ -20307,7 +20307,7 @@ fn drop_down_keys(r: &native_theme::ResolvedTheme) -> &'static str {
 }
 
 /// The keys `widgets::ComboBox`, the editable box, binds as
-/// `combo_box.interaction` names them; GTK has no such box.
+/// `combo_box.interaction` names them.
 fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
     use native_theme::ComboBoxInteraction as Keys;
     match r.combo_box.interaction {
@@ -20319,9 +20319,14 @@ fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
             "AppKit's: closed, Down opens; open, Down and Up move the row, Enter chooses it, \
              Escape closes"
         }
+        Some(Keys::GtkDropDown) => {
+            "GtkComboBox's with an entry: the arrow takes the focus at its press and opens the \
+             list at its release, on the first row; open, the arrows, Home, End and the page keys \
+             move the row, Enter chooses it, Escape closes; as it closes the text is selected"
+        }
         Some(Keys::WinUiComboBox) => {
-            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up and F4 \
-             open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
+            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up, F4 and \
+             the arrow's release, which selects the text, open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
              the focus take the option the text is, Escape brings back the text last taken"
         }
         _ => "no platform's own: the theme's combo_box.interaction states none of an editable box",
@@ -29170,9 +29175,10 @@ mod tests {
     /// in one simulator as [`pick_option`]: a click on its arrow's column at
     /// the field's end, `column` in from its trailing edge (its text takes a
     /// click elsewhere), opens the list; from no current row the first Down
-    /// takes the first row; Down moves on; Enter takes the row. An editable
-    /// combo box's open list takes Down and Enter under every model, Qt's
-    /// and iced `ComboBox`'s.
+    /// takes the first row, and where the list opens on that one (GTK's,
+    /// WinUI's) the row after it, so the row taken is then `nth`'s next one;
+    /// Down moves on; Enter takes the row. An editable combo box's open list
+    /// takes Down and Enter under every model, Qt's and iced `ComboBox`'s.
     fn pick_ours(ui: &mut Simulator<'_, Message>, id: &'static str, nth: usize, column: f32) {
         let field = probe_bounds(ui, id);
         let at = Point::new(field.x + field.width - column, field.center_y());

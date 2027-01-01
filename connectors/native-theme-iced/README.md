@@ -660,8 +660,14 @@ let controls: Column<'_, Message> = column![
   hears what is typed, and the text last taken, which Escape brings back, and
   so does an emptied text as it is taken. Another text written in the place
   of the one there is selected whole. Any other key does nothing in the open
-  list and goes on from the closed box, and an editable box under
-  `GtkDropDown`, which has none, is as where none is stated (Limits).
+  list and goes on from the closed box. Under `GtkDropDown` an editable box
+  is the older `GtkComboBox` with an entry (GN-92.22): the press on its arrow
+  takes the focus from the field to the arrow and the release opens the list,
+  its first row the current one, from which Up and Down go on and which Enter
+  takes; as the list closes the field has the focus, all of its text
+  selected. Under `WinUiComboBox` the press on the arrow moves nothing and
+  the release gives the field the focus, all of its text selected, or with a
+  finger the caret at its end (W-127).
 - Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
@@ -2673,7 +2679,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   and only Ctrl or the logo key with a letter goes on. Some such keys act by
   the connector's choice, as the platform's own were not read: Enter and Up
   in the menus of `NsMenu`, Enter in
-  `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
+  `NsPopUpButton`'s open list, Page Up in `GtkDropDown`'s, and in its
+  editable box's Tab, Home, End and the page keys; that box's closed list no
+  key opens, and a press on its arrow let go elsewhere leaves the focus on
+  the arrow, where no key does anything. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
 - **GNOME's keys the connector does not copy:** under `GtkListBox` a disabled

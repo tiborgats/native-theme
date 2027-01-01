@@ -850,19 +850,12 @@ impl ListLook {
 }
 
 impl DropDownLook {
-    /// The rule of a box of `keys`: none of GTK's in an editable one, which
-    /// has no such control read.
-    pub(crate) fn rule_of(&self, keys: ListKeys) -> Option<Rule> {
-        self.rule
-            .filter(|rule| keys == ListKeys::All || *rule != Rule::Gtk)
-    }
-
     /// Whether an editable combo box's list shows while its field holds the
     /// focus, as iced's own `ComboBox`'s does (iced_widget 0.14.2
     /// `src/combo_box.rs`, `overlay`): where no model of its keys is
     /// stated.
     pub(crate) fn edit_follows_the_focus(&self) -> bool {
-        !self.qt_keys && self.rule_of(ListKeys::Arrows).is_none()
+        !self.qt_keys && self.rule.is_none()
     }
 
     /// The field's look while `enabled`, `open` or not, the pointer at
@@ -1856,7 +1849,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     enter_passes: bool,
     /// Whether the list takes Qt's keys ([`DropDownLook::qt_keys`]).
     qt_keys: bool,
-    /// The keys of a list that are not Qt's ([`DropDownLook::rule_of`]).
+    /// The keys of a list that are not Qt's ([`DropDownLook::rule`]).
     rule: Option<Rule>,
     /// Whether the list shows while its field holds the focus: an editable
     /// box's alone ([`DropDownLook::edit_follows_the_focus`]). A press on
@@ -1955,14 +1948,15 @@ where
             Some(check) if colour_rows.is_none() => check.beside(text_padding, true, look.rtl),
             _ => text_padding,
         };
-        let rule = look.rule_of(keys);
+        let rule = look.rule;
         let rows = Rows {
             lights_pointed: rule.is_some_and(Rule::lights_the_pointers_row_alone),
             labels,
             texts,
-            // GTK's list shows the mark the keys move (GN-86.2).
+            // GTK's list shows the mark the keys move (GN-86.2), an editable
+            // box's has none.
             selected: match rule {
-                Some(Rule::Gtk) => marked.get(),
+                Some(Rule::Gtk) if keys == ListKeys::All => marked.get(),
                 _ => *selected,
             },
             swatches,
