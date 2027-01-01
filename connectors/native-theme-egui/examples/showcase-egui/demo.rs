@@ -2181,7 +2181,7 @@ type DrawnPart = (
 /// window focused or not, selected or not, and the list's hovered or not; the table's rows are
 /// never hovered), the Basic list's current item (hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
-/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
+/// a disabled tab's under the pointer ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
 /// scroll buttons' in each state ([`notebook_button`]).
 const DRAWN_FILLS: &[DrawnPart] = {
     use native_theme::ListVariant::{Plain, Table};
@@ -2200,10 +2200,11 @@ const DRAWN_FILLS: &[DrawnPart] = {
         ("tab.indicator(SELECTED).fill", false, |r| {
             r.tab.indicator(SEL)
         }),
-        ("tab.bar(DISABLED).fill", false, |r| r.tab.bar(OFF)),
-        ("tab.tab(DISABLED).fill", false, |r| r.tab.tab(OFF)),
-        ("tab.tab(DISABLED|SELECTED).fill", false, |r| {
-            r.tab.tab(OFF | SEL)
+        ("tab.tab(DISABLED|HOVER).fill", false, |r| {
+            r.tab.tab(OFF | H)
+        }),
+        ("tab.tab(DISABLED|HOVER|SELECTED).fill", false, |r| {
+            r.tab.tab(OFF | H | SEL)
         }),
         ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
             r.tab.indicator(OFF | SEL)
@@ -2893,7 +2894,7 @@ pub(crate) fn role_text(
 }
 
 /// Where [`tab_bar`] keeps the shown part of the selected tab of the row `element` for what is
-/// drawn after the row in the same pass (the page tabs' rule, open under it).
+/// drawn after the tabs in the same pass (the line under them, open under it).
 pub(crate) fn selected_tab_id(element: &str) -> egui::Id {
     egui::Id::unique(("selected tab", element))
 }
@@ -2922,8 +2923,8 @@ pub(crate) struct TabBar<'a, T> {
     /// the end of `tab_elements` is not one of the list's.
     pub element: &'static str,
     pub tab_elements: &'a [&'static str],
-    /// Whether the bar stands alone, no page under it (the Basic page's), so it draws the line
-    /// it stands on itself ([`bar_alone_line`]); the page tabs' line is the page's rule.
+    /// Whether the bar stands alone, no page under it (the Basic page's): a `QTabBar`'s line then
+    /// lies under its tabs ([`bar_alone_line`]), not in a row below them.
     pub alone: bool,
     /// The chosen icon set and freedesktop icon theme the arrows of a row's scroll buttons are
     /// loaded from where it scrolls as GTK's notebook ([`notebook_button`]); `None` draws the
@@ -2972,10 +2973,7 @@ fn bar_page_line(
 }
 
 /// `tab`'s columns inside its left and right `sides`' lines, where it has them.
-pub(crate) fn inside_side_lines(
-    tab: egui::Rect,
-    sides: Option<[Option<egui::Stroke>; 2]>,
-) -> egui::Rect {
+fn inside_side_lines(tab: egui::Rect, sides: Option<[Option<egui::Stroke>; 2]>) -> egui::Rect {
     let Some([left, right]) = sides else {
         return tab;
     };
@@ -2990,7 +2988,7 @@ pub(crate) fn inside_side_lines(
 }
 
 /// `row` filled in `colour` but where `open` crosses it.
-pub(crate) fn paint_open_line(
+fn paint_open_line(
     painter: &egui::Painter,
     row: egui::Rect,
     colour: egui::Color32,
@@ -3202,34 +3200,32 @@ fn lay_selected_lines(ui: &mut egui::Ui) {
     w.active.bg_stroke = pressed.unwrap_or(w.active.bg_stroke);
 }
 
-/// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
-/// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
-/// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
-/// a label nothing dims in the theme's disabled text; the chosen tab keeps its selected label where
-/// that text could hardly be read on its fill (`native_theme_egui::disabled_label`).
+/// What a disabled bar's tabs take beside their tab scope's `Disabled` look, in the visuals of
+/// `ui`, that scope: a label nothing dims in the theme's disabled text, the chosen tab keeping its
+/// selected one where that text could hardly be read on its fill
+/// (`native_theme_egui::disabled_label`); and, for the tab under the pointer of Qt's bar, the
+/// fills stated for `tab.tab` at `DISABLED` with `hover`.
 fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     use native_theme::WidgetState as S;
     let off = S::DISABLED | hover;
     let alpha = ui.visuals().disabled_alpha();
-    let (under, strip) = (ui.stack().bg_color(), ui.visuals().panel_fill);
+    let ground = ui.stack().bg_color().blend(ui.visuals().panel_fill);
     let stated = value(ui, |r| {
-        let bar = drawn_fill(&r.tab.bar(S::DISABLED)).unwrap_or(strip);
         [off, off | S::SELECTED].map(|state| {
-            let tab = r.tab.tab(state);
             let query =
                 |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
             let label = native_theme_egui::disabled_label(
                 r,
                 state,
                 alpha,
-                under.blend(bar),
+                ground,
                 |q| r.tab.tab(query(q)),
                 |q| r.tab.label(query(q)),
             );
+            let lit = (hover != S::NONE).then(|| r.tab.tab(state));
             (
-                drawn_fill(&tab),
+                lit.as_ref().and_then(drawn_fill),
                 native_theme_egui::text_color_of(&label),
-                native_theme_egui::stroke_color_of(&tab),
             )
         })
     });
@@ -3248,9 +3244,6 @@ fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     }
     if let Some(color) = selected.1 {
         v.selection.stroke.color = color;
-    }
-    if let Some(color) = selected.2 {
-        v.widgets.inactive.bg_stroke.color = color;
     }
 }
 
@@ -4284,7 +4277,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
     }
 }
 
-/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4): each tab a
+/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4), its `Disabled` one
+/// where `ui` is disabled: each tab a
 /// `Button::new(label).selected(..)`, whose own flag picks the selected tab's colours (§6.2) —
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
@@ -4305,9 +4299,9 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// each, an unselected tab only at the bar's outer ends where the tabs join, no gap between them
 /// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]);
 /// between two tabs lies the line `tab.separator` states
-/// (`native_theme_egui_widgets::tab::separators`), and round a bar that stands alone and is laid
-/// in no stated way (`tab.layout` unstated) the one `tab.bar` states
-/// (`native_theme_egui_widgets::tab::bar_line`). Where the theme states
+/// (`native_theme_egui_widgets::tab::separators`), and round a bar laid in no stated way
+/// (`tab.layout` unstated) the one `tab.bar` states, its lower side on the tabs' last row and open
+/// under the selected one (`native_theme_egui_widgets::tab::bar_line`). Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
 /// a flare spreads its fill from each foot into the bar's bottom edge, its outline running on
@@ -4334,28 +4328,25 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
     let min_width = look.min_width;
     let flare = look.flare;
     let mut picked = None;
+    let off = !ui.is_enabled();
     let strip = scoped_container(
         reg,
         ui,
         Role::Tab,
-        RoleVariant::Normal,
+        if off {
+            RoleVariant::Disabled
+        } else {
+            RoleVariant::Normal
+        },
         bar.kind,
         |ui, tab, reg| {
-            let off = !ui.is_enabled();
             let mut line = look.line;
-            // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
-            let mut strip_fill = ui.visuals().panel_fill;
+            // The strip in `tab.bar(NONE).fill`, `DISABLED`'s in a disabled bar, the tab scope's
+            // `panel_fill`.
+            let strip_fill = ui.visuals().panel_fill;
             if off {
-                use native_theme::WidgetState as S;
-                let stated = value(ui, |r| {
-                    let bar = drawn_fill(&r.tab.bar(S::DISABLED));
-                    (bar, indicator_line(r, false))
-                });
-                if let Some((bar, indicator)) = stated {
-                    strip_fill = bar.unwrap_or(strip_fill);
-                    line = indicator;
-                }
-                lay_disabled_tabs(ui, S::NONE);
+                line = value(ui, |r| indicator_line(r, false)).unwrap_or(line);
+                lay_disabled_tabs(ui, native_theme::WidgetState::NONE);
             }
             let layout = value(ui, |r| r.tab.layout).flatten();
             let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
@@ -4401,6 +4392,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             let mut shown_tabs = None;
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let mut open_tab = None;
+            // what the bar's line is open under: the selected tab and its flares, as shown
+            let mut open_under = None;
             let mut base_slot = None;
             let mut notebook_slot = None;
             let out = strip.show(ui, |ui| {
@@ -4595,6 +4588,14 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if selected {
                             tab_indicator(ui, drawn, top, line);
                             selected_tab = Some(drawn);
+                            // the flares reach their radius less the tab's outline out of it
+                            // ([`tab_flares`]; W-89: 3 for a radius of 4 and an outline of 1)
+                            let reach = flare.map(|r| (r - flare_paint.1.width).max(0.0));
+                            let open = drawn.expand2(egui::Vec2 {
+                                x: reach.unwrap_or_default(),
+                                ..egui::Vec2::ZERO
+                            });
+                            open_under = Some(open.intersect(ui.clip_rect()));
                             let shown = drawn.intersect(ui.clip_rect());
                             ui.ctx().data_mut(|d| {
                                 d.insert_temp(selected_tab_id(bar.element), shown);
@@ -4734,26 +4735,23 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
             {
                 ui.painter().set(slot, line);
             }
-            // the line round a bar alone that is laid in no stated way, open under the selected
-            // tab and its flares, which reach their radius less its outline out of it
-            // ([`tab_flares`]; windows-rows.md W-89: 3 for a radius of 4 and an outline of 1)
-            if bar.alone && layout.is_none() {
-                let outline = ui.visuals().widgets.inactive.bg_stroke.width;
-                let reach = egui::Vec2 {
-                    x: flare.map(|r| (r - outline).max(0.0)).unwrap_or_default(),
-                    ..egui::Vec2::ZERO
-                };
-                let selected = ui
-                    .ctx()
-                    .data(|d| d.get_temp::<egui::Rect>(selected_tab_id(bar.element)))
-                    .map(|tab| tab.expand2(reach));
-                native_theme_egui_widgets::tab::bar_line(ui, out.response.rect, selected);
+            let line_id = page_line_id(bar.element);
+            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
+            // the line round a bar laid in no stated way, its lower side on the tabs' last row
+            // and open under the selected tab and its flares (windows-rows.md W-89)
+            if layout.is_none() {
+                let tabs = out.response.rect;
+                native_theme_egui_widgets::tab::bar_line(ui, tabs, open_under);
+                if !bar.alone
+                    && let Some((line, _)) = bar_page_line(ui, !off)
+                {
+                    let row = tabs.with_min_y(tabs.bottom() - line.width);
+                    ui.ctx().data_mut(|d| d.insert_temp(line_id, row));
+                }
             }
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
             }
-            let line_id = page_line_id(bar.element);
-            ui.ctx().data_mut(|d| d.remove::<egui::Rect>(line_id));
             // GTK's notebook: the line on the bar's last row, under the tabs, taking no room
             // (GN-46, GN-78)
             if let Some(slot) = notebook_slot

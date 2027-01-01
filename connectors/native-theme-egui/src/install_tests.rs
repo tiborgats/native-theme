@@ -5899,10 +5899,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
 /// `StyleProvider<TextEditStyle>`); an unstated `text_area` side is `input_margin`'s; and the
 /// mean of a stated pair of `input_margin`'s sides is the cell's component, spec §5's pair rule
 /// (`convert::button_padding_outside`), each narrowed to a whole point as egui narrows a margin
-/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): the half-point stroke width of
-/// macos-monterey's and macos-tahoe's input field beside their stated sides leaves the
-/// component on a half point, and windows-11's top and bottom, 6 / 7 with the stroke, leave
-/// their mean there. Two cells differ from the accessor: where the theme's lines differ from side
+/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): windows-11's top and bottom, 6 / 7
+/// with the stroke, leave their mean on a half point. Two cells differ from the accessor: where the theme's lines differ from side
 /// to side (macos-monterey's dark field) the accessor has each side's own and the cell none; and
 /// the cell's vertical padding is the larger where the theme's is less than half of what the text
 /// leaves of the least height, by which [`crate::input_frame`] raises the accessor's.

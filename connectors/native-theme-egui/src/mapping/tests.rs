@@ -68,11 +68,12 @@ fn the_public_part_reads_are_the_mappings_own() {
     }
 }
 
-/// A checked toolbar button on either macOS preset takes the checked fill
+/// A checked toolbar button on each macOS preset takes the checked fill
 /// the preset states, `toolbar.button(CHECKED).fill`, the toolbar-bezel
 /// button's as an on toggle: macos-monterey #dfdfdf / #414141, macos-tahoe
 /// the accent, #007aff (os-probe run 45634379188, toolbar states sheet,
-/// `*.normal.toolbar_toggle_on` `fill`).
+/// `*.normal.toolbar_toggle_on` `fill`), and macos-golden-gate the same
+/// (macos-rows.md MAC-57.20).
 #[test]
 fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
     for (preset, light, dark) in [
@@ -82,6 +83,11 @@ fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
             [0x41, 0x41, 0x41],
         ),
         (Preset::MacosTahoe, [0x00, 0x7a, 0xff], [0x00, 0x7a, 0xff]),
+        (
+            Preset::MacosGoldenGate,
+            [0x00, 0x7a, 0xff],
+            [0x00, 0x7a, 0xff],
+        ),
     ] {
         for (ctx, [r, g, b]) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
             let theme = Theme::preset(preset).resolve(&ctx);
@@ -95,11 +101,12 @@ fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
     }
 }
 
-/// A checked toolbar button on either macOS preset takes, at rest, under the pointer and
+/// A checked toolbar button on each macOS preset takes, at rest, under the pointer and
 /// pressed, the fills and labels the preset states for `toolbar.button(CHECKED)`,
 /// `(HOVER|CHECKED)` and `(PRESSED|CHECKED)` and their labels, the toolbar-bezel button's as an
 /// on toggle (os-probe run 45634379188, `controls-toolbar_states_sheet.toml`,
-/// `*.{normal,hovered,pressed}.toolbar_toggle_on` `fill`, `label`;
+/// `*.{normal,hovered,pressed}.toolbar_toggle_on` `fill`, `label`; macos-golden-gate's,
+/// macos-rows.md MAC-57.20, in dark pressed as hovered;
 /// native-theme/src/presets/macos.rs, `toolbar_checked_off_accent`,
 /// `toolbar_checked_on_accent`, `toolbar_checked_label`), picked by the previous response's
 /// state; ios-13, which states neither for `CHECKED`, none, and egui's own selected look stays.
@@ -131,6 +138,18 @@ fn a_checked_macos_toolbar_button_takes_its_stated_hovered_and_pressed_looks()
             Preset::MacosTahoe,
             ThemeContext::dark(),
             [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x23, 0x9d, 0xff]],
+            [white; 3],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            ThemeContext::light(),
+            [[0x00, 0x7a, 0xff], [0x00, 0x70, 0xf5], [0x00, 0x66, 0xeb]],
+            [white; 3],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            ThemeContext::dark(),
+            [[0x00, 0x7a, 0xff], [0x14, 0x8e, 0xff], [0x14, 0x8e, 0xff]],
             [white; 3],
         ),
     ] {
@@ -2239,7 +2258,8 @@ fn a_tool_button_and_a_menu_item_draw_their_stated_widths() -> Result<(), Box<dy
 
 /// A tool button at rest is filled and rounded as `toolbar.button(NONE)` states, in the
 /// toolbar's `Normal` cell, and disabled filled as a rule states `toolbar.button(DISABLED)`'s
-/// fill, in its `Disabled` cell: macos-tahoe's rest capsule, #ffffff light and #252525 dark, a
+/// fill, in its `Disabled` cell: macos-tahoe's rest capsule, #ffffff light and #252525 dark, and
+/// macos-golden-gate's, #f9f9f9 and #404040 (macos-rows.md MAC-57.17), each a
 /// pill, disabled unchanged; macos-monterey's none at rest and disabled, transparent, stated as
 /// no fill and drawn so (0.8.0 spec §10, rule 0), not the base style's resting fill. Measured,
 /// os-probe run 45634379188, toolbar states sheet, `*.normal.toolbar_button` and
@@ -2249,25 +2269,28 @@ fn a_tool_button_and_a_menu_item_draw_their_stated_widths() -> Result<(), Box<dy
 fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
-    let tahoe = atlas_of(&Theme::preset(Preset::MacosTahoe))?;
-    for (scheme, fill) in [
-        (egui::Theme::Light, egui::Color32::WHITE),
-        (egui::Theme::Dark, egui::Color32::from_rgb(0x25, 0x25, 0x25)),
+    for (preset, scheme, grey) in [
+        (Preset::MacosTahoe, egui::Theme::Light, 0xff),
+        (Preset::MacosTahoe, egui::Theme::Dark, 0x25),
+        (Preset::MacosGoldenGate, egui::Theme::Light, 0xf9),
+        (Preset::MacosGoldenGate, egui::Theme::Dark, 0x40),
     ] {
-        let styles = tahoe.scheme(scheme);
+        let fill = egui::Color32::from_gray(grey);
+        let atlas = atlas_of(&Theme::preset(preset))?;
+        let styles = atlas.scheme(scheme);
         let w = &styles
             .cell(Role::Toolbar, RoleVariant::Normal)
             .visuals
             .widgets;
         assert_eq!(
             w.inactive.weak_bg_fill, fill,
-            "macos-tahoe {scheme:?} at rest"
+            "{preset:?} {scheme:?} at rest"
         );
         for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
             assert_eq!(
                 e.corner_radius,
                 egui::CornerRadius::same(u8::MAX),
-                "macos-tahoe {scheme:?}"
+                "{preset:?} {scheme:?}"
             );
         }
         let d = &styles
@@ -2276,7 +2299,7 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
             .widgets;
         assert_eq!(
             d.inactive.weak_bg_fill, fill,
-            "macos-tahoe {scheme:?} disabled"
+            "{preset:?} {scheme:?} disabled"
         );
     }
     let monterey = atlas_of(&Theme::preset(Preset::MacosMonterey))?;
@@ -3042,7 +3065,11 @@ fn a_state_fill_stated_as_none_is_transparent() -> Result<(), Box<dyn std::error
 fn a_macos_buttons_hovered_fill_is_its_resting_one() -> Result<(), Box<dyn std::error::Error>> {
     let mut tried = Vec::new();
     let mut layered_would_differ = 0;
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for (scheme, ctx) in [
             (egui::Theme::Light, ThemeContext::light()),
             (egui::Theme::Dark, ThemeContext::dark()),
@@ -4009,6 +4036,135 @@ fn text_area_frame_leaves_a_line_on_one_side_to_paint_edges()
                 egui::epaint::MarginF32::from(margin),
                 "{at}"
             );
+        }
+    }
+    Ok(())
+}
+
+/// windows-11's focused field and text area, the accent line 2 wide below and the grey one 1 wide
+/// on the other sides (windows.md D22), which no one `egui::Stroke` holds: `input_frame` and
+/// `text_area_frame` give a frame all the same, without a stroke and with the resting frame's
+/// margins, so that neither the box nor its text moves with the focus; and the caller's
+/// `paint_edges` puts each side's line there once, the install plugin adding none.
+#[test]
+fn a_focused_fields_wider_lower_line_leaves_its_frame_and_is_painted_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    use egui::emath::GuiRounding as _;
+    let theme = Theme::preset(Preset::Windows11);
+    let r = theme.resolve(&ThemeContext::light());
+    let grey = egui::Stroke::new(1.0, egui::Color32::from_black_alpha(0x0f));
+    let accent = egui::Stroke::new(2.0, egui::Color32::from_rgb(0x00, 0x67, 0xc0));
+    for area in [false, true] {
+        let at = if area { "the text area" } else { "the field" };
+        let focused = if area {
+            r.text_area.field(WidgetState::FOCUSED)
+        } else {
+            r.input.field(WidgetState::FOCUSED)
+        };
+        let lines = super::edge_strokes_of(&focused);
+        assert_eq!(lines, [grey, grey, accent, grey].map(Some), "{at}");
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Light);
+        atlas_of(&theme)?.install(&ctx);
+        let id = egui::Id::unique("field");
+        let mut text = String::from("Text");
+        // the second of two passes, as the frame reads the field's response of the pass before
+        let mut shown = || -> Result<_, Box<dyn std::error::Error>> {
+            let mut laid = None;
+            let mut shapes = Vec::new();
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    focused: true,
+                    ..Default::default()
+                };
+                let out = crate::install_tests::pass(&ctx, input, |ui| {
+                    let field = ui.native_scope(
+                        Role::Input,
+                        RoleVariant::Normal,
+                        |ui| -> Result<_, crate::Unmapped> {
+                            let (frame, edit) = if area {
+                                let (frame, _) = super::text_area_frame(ui, id, &r)?;
+                                (frame, egui::TextEdit::multiline(&mut text))
+                            } else {
+                                let frame = super::input_frame(ui, id, &r)?;
+                                (frame, egui::TextEdit::singleline(&mut text))
+                            };
+                            let edit = edit.id(id).desired_width(120.0).frame(frame).show(ui);
+                            let field = edit.response.response.rect;
+                            if ui.memory(|m| m.has_focus(id)) {
+                                super::paint_edges(ui.painter(), field, &focused);
+                            }
+                            Ok((frame, field, edit.galley_pos))
+                        },
+                    );
+                    laid = Some(field.inner);
+                });
+                shapes = out.shapes.into_iter().map(|c| c.shape).collect();
+            }
+            let (frame, field, words) = laid.ok_or("no pass")??;
+            Ok((frame, field, words, shapes))
+        };
+        let (rest, resting, rest_words, _) = shown()?;
+        ctx.memory_mut(|m| m.request_focus(id));
+        let (frame, field, words, shapes) = shown()?;
+        assert_eq!(rest.stroke.width, 1.0, "{at}: the frame's own line at rest");
+        assert_eq!(frame.stroke, egui::Stroke::NONE, "{at}");
+        assert_eq!(frame.total_margin(), rest.total_margin(), "{at}");
+        assert_eq!((field, words), (resting, rest_words), "{at}");
+        if area {
+            // 5, 6, 6 and 10 as stated, and the resting line's 1
+            let stated = egui::epaint::MarginF32 {
+                left: 11.0,
+                right: 7.0,
+                top: 6.0,
+                bottom: 7.0,
+            };
+            assert_eq!(frame.total_margin(), stated, "{at}");
+        }
+        let mut stack = shapes;
+        let mut meshes = Vec::new();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(inner) => stack.extend(inner),
+                egui::Shape::Mesh(mesh) => meshes.push(mesh),
+                egui::Shape::Rect(b) => assert!(b.stroke.is_empty(), "{at}: another line, {b:?}"),
+                _ => {}
+            }
+        }
+        let [mesh] = meshes.as_slice() else {
+            return Err(format!("{at}: the lines are painted {} times", meshes.len()).into());
+        };
+        // each straight side is eight vertices: nothing, the line, the line and nothing across it
+        // at either end, the soft edges half in the line and half out
+        let field = field.round_to_pixels(1.0);
+        let mut drawn = [None; 4];
+        for quad in mesh.vertices.chunks_exact(8) {
+            let [outer, near, far, inner, to, ..] = quad else {
+                continue;
+            };
+            if outer.pos.distance(to.pos) < 10.0 {
+                continue;
+            }
+            let width = 0.5 * (outer.pos.distance(inner.pos) + near.pos.distance(far.pos));
+            let middle = outer.pos.lerp(to.pos, 0.5);
+            let inside = [
+                middle.y - field.top(),
+                field.right() - middle.x,
+                field.bottom() - middle.y,
+                middle.x - field.left(),
+            ];
+            for (side, inside) in drawn.iter_mut().zip(inside) {
+                if inside < 0.0 {
+                    assert_eq!(*side, None, "{at}: a side drawn twice");
+                    *side = Some((width, near.color));
+                }
+            }
+        }
+        for (drawn, line) in drawn.into_iter().zip([grey, grey, accent, grey]) {
+            let (width, color) = drawn.ok_or_else(|| format!("{at}: no line on a side"))?;
+            assert!((width - line.width).abs() < 1e-3, "{at}: {width}, {line:?}");
+            assert_eq!(color, line.color, "{at}");
         }
     }
     Ok(())
