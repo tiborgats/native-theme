@@ -13,11 +13,15 @@
 //! share names neither, and a [`Note::FramePathShared`] says so. The base style's
 //! `noninteractive` line is egui's group frame (`Frame::group`, `Ui::group`), the group box's
 //! part. The surface and popup frames are named by their carriers instead (`shadow::carrier`).
+//!
+//! The same three values and the fill name the frames whose parts state of their boxes what
+//! egui's one rectangle cannot hold, under every theme and at every scale ([`frame_looks`]).
 
 use std::sync::Arc;
 
 use native_theme::{PartStated, PartStyle, RasterRule, ResolvedTheme, WidgetState};
 
+use super::frame_looks::FrameLooks;
 use super::push_note;
 use crate::accessors::{OwnBorder, field_corners, field_line};
 use crate::atlas::Note;
@@ -217,13 +221,13 @@ impl FieldFrame {
 }
 
 /// The parts of one theme whose frames egui's own widgets draw from the compiled styles, read
-/// once when the theme is compiled (`mapping::build::sources`); none where the theme states no
-/// `layout.raster_rule` `QtRaster`, the one rule under which the install plugin lays a frame's
-/// thin line on its part's path.
-#[derive(Default)]
+/// once when the theme is compiled (`mapping::build::sources`).
 pub(crate) struct FramePathSource {
     kinds: Vec<Kind>,
     fields: Vec<FieldFrame>,
+    /// Whether the theme states `layout.raster_rule` `QtRaster`, the one rule under which the
+    /// install plugin lays a frame's thin line on its part's path ([`named`]).
+    qt_raster: bool,
 }
 
 impl FramePathSource {
@@ -233,9 +237,6 @@ impl FramePathSource {
     pub(crate) fn of(r: &ResolvedTheme) -> Self {
         use Field::{Active, Hovered, Inactive, Noninteractive, Open, Selection};
         use WidgetState as S;
-        if r.layout.raster_rule != Some(RasterRule::QtRaster) {
-            return Self::default();
-        }
         let none = S::NONE;
         let button = |s: S| r.button.body(s);
         let tool = |s: S| r.toolbar.button(s);
@@ -336,7 +337,11 @@ impl FramePathSource {
             .into_iter()
             .flatten()
             .collect();
-        Self { kinds, fields }
+        Self {
+            kinds,
+            fields,
+            qt_raster: r.layout.raster_rule == Some(RasterRule::QtRaster),
+        }
     }
 }
 
@@ -395,19 +400,31 @@ fn states_no_line(part: &PartStyle) -> bool {
     part.stated.contains(PartStated::STROKE) && matches!(part.stroke, native_theme::Stroke::None)
 }
 
-/// Every frame of `src`'s parts the compiled `cells` and `base` style draw, with the line, the
-/// corners and the path; a line that draws nothing is left out, and so is an entry whose part
-/// states no line in its state ([`states_no_line`]). A part that states no corners lies on
-/// egui's own path.
-pub(crate) fn named(
+/// One frame a compiled style draws: the part's home, the role and the variant of its cell, the
+/// field (`None`: a field's frame), the part with the state it was asked in, and the line, the
+/// corners and the fill egui draws it with.
+struct Drawing<'a> {
+    part: &'static str,
+    #[cfg(test)]
+    role: Option<Role>,
+    #[cfg(test)]
+    variant: RoleVariant,
+    #[cfg(test)]
+    field: Option<Field>,
+    asked: &'a (WidgetState, PartStyle),
+    stroke: egui::Stroke,
+    radius: egui::CornerRadius,
+    fill: egui::Color32,
+}
+
+/// Every frame of `src`'s parts the compiled `cells` and `base` style draw, but for a line its
+/// part states none of in its state ([`states_no_line`]).
+fn drawings<'a>(
     cells: &[[Arc<egui::Style>; 4]; 27],
     base: &egui::Style,
-    src: &FramePathSource,
-) -> Vec<Named> {
+    src: &'a FramePathSource,
+) -> Vec<Drawing<'a>> {
     let mut out = Vec::new();
-    let path_of = |part: &PartStyle, stroke: egui::Stroke, radius: egui::CornerRadius| {
-        FramePath::of(part, stroke.width).unwrap_or_else(|| FramePath::egui(stroke.width, radius))
-    };
     for kind in &src.kinds {
         for (variant, style) in styles_of(kind.role, cells, base) {
             let slot = usize::from(disabled(variant));
@@ -415,14 +432,11 @@ pub(crate) fn named(
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
-                if states_no_line(&asked.1) {
-                    continue;
-                }
                 let (stroke, radius, fill) = field.read(style, kind.drawn);
-                if stroke.is_empty() {
+                if states_no_line(&asked.1) && !stroke.is_empty() {
                     continue;
                 }
-                out.push(Named {
+                out.push(Drawing {
                     part: kind.part,
                     #[cfg(test)]
                     role: kind.role,
@@ -430,11 +444,10 @@ pub(crate) fn named(
                     variant,
                     #[cfg(test)]
                     field: Some(*field),
-                    #[cfg(test)]
-                    state: asked.0,
-                    signature: signature(stroke, radius),
+                    asked,
+                    stroke,
+                    radius,
                     fill,
-                    path: path_of(&asked.1, stroke, radius),
                 });
             }
         }
@@ -447,15 +460,11 @@ pub(crate) fn named(
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
-                if states_no_line(&asked.1) {
-                    continue;
-                }
                 let stroke = field_line(widgets, frame.focus, frame.own.as_ref(), *drawn);
-                let radius = field_corners(widgets, frame.own.as_ref(), *drawn);
-                if stroke.is_empty() {
+                if states_no_line(&asked.1) && !stroke.is_empty() {
                     continue;
                 }
-                out.push(Named {
+                out.push(Drawing {
                     part: frame.part,
                     #[cfg(test)]
                     role: Some(Role::Input),
@@ -463,17 +472,86 @@ pub(crate) fn named(
                     variant,
                     #[cfg(test)]
                     field: None,
-                    #[cfg(test)]
-                    state: asked.0,
-                    signature: signature(stroke, radius),
+                    asked,
+                    stroke,
+                    radius: field_corners(widgets, frame.own.as_ref(), *drawn),
                     // `accessors::field_frame` fills it as egui's own `TextEdit` frame
                     fill: style.visuals.text_edit_bg_color(),
-                    path: path_of(&asked.1, stroke, radius),
                 });
             }
         }
     }
     out
+}
+
+/// Every frame of `src`'s parts the compiled `cells` and `base` style draw, with the line, the
+/// corners and the path, where the theme states `layout.raster_rule` `QtRaster`; a line that
+/// draws nothing is left out. A part that states no corners lies on egui's own path.
+pub(crate) fn named(
+    cells: &[[Arc<egui::Style>; 4]; 27],
+    base: &egui::Style,
+    src: &FramePathSource,
+) -> Vec<Named> {
+    if !src.qt_raster {
+        return Vec::new();
+    }
+    drawings(cells, base, src)
+        .into_iter()
+        .filter(|drawing| !drawing.stroke.is_empty())
+        .map(|drawing| Named {
+            part: drawing.part,
+            #[cfg(test)]
+            role: drawing.role,
+            #[cfg(test)]
+            variant: drawing.variant,
+            #[cfg(test)]
+            field: drawing.field,
+            #[cfg(test)]
+            state: drawing.asked.0,
+            signature: signature(drawing.stroke, drawing.radius),
+            fill: drawing.fill,
+            path: FramePath::of(&drawing.asked.1, drawing.stroke.width)
+                .unwrap_or_else(|| FramePath::egui(drawing.stroke.width, drawing.radius)),
+        })
+        .collect()
+}
+
+/// The table of one scheme's frames whose parts state of their boxes what egui's rectangle
+/// cannot hold ([`crate::states_more`]), which the install plugin draws in their place
+/// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with. Two
+/// frames alike in those whose parts state other boxes name neither, egui's own stays, and a
+/// [`Note::FramePathShared`] says so.
+pub(crate) fn frame_looks(
+    cells: &[[Arc<egui::Style>; 4]; 27],
+    base: &egui::Style,
+    src: &FramePathSource,
+    notes: &mut Vec<Note>,
+) -> FrameLooks {
+    let drawings = drawings(cells, base, src);
+    let mut table = FrameLooks::default();
+    for one in &drawings {
+        // egui's own line where the part's is not the one it drew
+        let part = crate::part_box::without(&one.asked.1, (false, one.stroke.is_empty()));
+        let seen = !one.stroke.is_empty() || one.fill != egui::Color32::TRANSPARENT;
+        if !seen || !crate::states_more(&part) {
+            continue;
+        }
+        let other = drawings.iter().find(|other| {
+            (other.stroke, other.radius, other.fill) == (one.stroke, one.radius, one.fill)
+                && !crate::part_box::same_box(&other.asked.1, &one.asked.1)
+        });
+        if let Some(other) = other {
+            push_note(
+                notes,
+                Note::FramePathShared {
+                    parts: [one.part, other.part],
+                },
+            );
+            continue;
+        }
+        table.add(one.stroke, one.radius, one.fill, part);
+    }
+    table
 }
 
 /// The table of one scheme's frames ([`named`]): each line, fill and path once; a line and a

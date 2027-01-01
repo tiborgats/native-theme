@@ -106,7 +106,10 @@ pub enum Note {
     /// `layout.raster_rule` `QtRaster`, the install plugin names a frame's part by its line, and
     /// by its fill where the line is shared, to lay its line on the part's stated path; it cannot
     /// tell these two apart, so a frame drawn with them keeps egui's place, its line half its
-    /// width inside the box and egui's whole radius.
+    /// width inside the box and egui's whole radius. At every scale the same holds of two frames
+    /// whose parts differ in what the plugin draws of a box in egui's place (a linear gradient, a
+    /// continuous corner, sides of their own, [`part_box`](crate::part_box())): a frame drawn
+    /// with them keeps egui's rectangle.
     #[non_exhaustive]
     FramePathShared {
         /// The homes of the two parts, as `"menu.item"` and `"combo_box.item"`.
@@ -202,6 +205,10 @@ pub(crate) struct SchemeStyles {
     /// their thin lines on below scale 1 (`style::frame_paths`, audit 152); empty where the
     /// theme states no `layout.raster_rule` `QtRaster`.
     pub(crate) frame_paths: crate::pixels::FramePaths,
+    /// The same frames whose parts state a linear gradient, continuous corners or sides of their
+    /// own, which the install plugin draws in egui's rectangle's place (`style::frame_looks`);
+    /// empty where none does.
+    pub(crate) frame_looks: crate::style::frame_looks::FrameLooks,
 }
 
 impl SchemeStyles {

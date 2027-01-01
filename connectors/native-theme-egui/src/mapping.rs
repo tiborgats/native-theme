@@ -12,8 +12,9 @@
 //! The part reads ([`fill_of`], [`stroke_color_of`], ...) give a part's
 //! stated values as egui takes them, `None` where the theme states none,
 //! for a reader that shows egui's own there; the fill reads ([`fill_of`],
-//! [`state_fill_of`]) report a fill stated as layers that are all
-//! gradients as [`Unmapped`] at the home the reader names.
+//! [`state_fill_of`]) report a fill stated as layers without one colour,
+//! a radial gradient's, as [`Unmapped`] at the home the reader names, and
+//! give a linear gradient's halfway, which [`crate::part_box()`] draws.
 
 pub(crate) mod build;
 #[cfg(test)]
@@ -86,7 +87,9 @@ pub(crate) mod reads {
 
     /// A part's fill, where stated: its one colour, transparent for a fill
     /// stated as none, and a layered paint's fallback colour (0.8.0 spec §10,
-    /// rule 2); `None` for a layered paint without one.
+    /// rule 2), for linear gradients alone the colour halfway along them, which
+    /// [`crate::part_box()`] lays the gradients over ([`crate::part_box::halfway`]);
+    /// `None` for a layered paint with neither.
     pub(crate) fn fill(part: &PartStyle) -> Option<Color> {
         if !part.stated.contains(PartStated::FILL) {
             return None;
@@ -94,7 +97,9 @@ pub(crate) mod reads {
         match &part.fill {
             Paint::None => Some(Color::TRANSPARENT),
             Paint::Solid(c) => Some(*c),
-            paint @ Paint::Complex(_) => paint.fallback_color(),
+            paint @ Paint::Complex(_) => paint
+                .fallback_color()
+                .or_else(|| crate::part_box::halfway(paint)),
         }
     }
 
@@ -168,13 +173,15 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<Color32> {
 
 /// A part's fill as egui takes it, `None` where it is not stated: egui's
 /// own there (0.8.0 spec §10, rule 0). A fill stated as none is transparent, and
-/// a layered paint gives its fallback colour (0.8.0 spec §10, rule 2).
+/// a layered paint gives its fallback colour (0.8.0 spec §10, rule 2), or,
+/// where its layers are linear gradients alone, the colour halfway along
+/// them, over which [`crate::part_box()`] draws them.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for egui to paint (0.8.0 spec §10,
-/// rule 4), never egui's own in their place.
+/// [`Unmapped`] at `home` where the fill is stated as layers with neither, a
+/// radial gradient's, which have no single colour for egui to paint (0.8.0
+/// spec §10, rule 4), never egui's own in their place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.stated.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -190,8 +197,7 @@ pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> 
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (0.8.0 spec §10, rule 4).
+/// [`Unmapped`] at `home` where [`fill_of`] gives it (0.8.0 spec §10, rule 4).
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -288,11 +294,20 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
 /// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
 /// one physical pixel wide at that share of its alpha, by Qt's thin pen where the installed
-/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). The sides
-/// are straight: a box's corner radius is not followed. For a box whose stroke egui cannot draw
+/// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). Where the
+/// lines of the sides differ and the part states a round corner, they follow the corners instead,
+/// each running out into the next ([`crate::part_box()`]). For a box whose stroke egui cannot draw
 /// as one, so that egui's frame or widget is given none: a line on one side of a field, a panel
 /// or a frame the application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
+    let on = crate::Pixels {
+        pixels_per_point: painter.pixels_per_point(),
+        ..crate::Pixels::of(painter.ctx())
+    };
+    if let Some(lines) = crate::part_box::round_sides(rect, part, on) {
+        painter.add(lines);
+        return;
+    }
     let at = (painter.pixels_per_point(), installed_raster(painter.ctx()));
     painter.extend(edge_shapes(rect, part, at));
 }
@@ -734,8 +749,8 @@ pub struct CheckedToolButton {
     /// `toolbar.button(CHECKED)`, `(CHECKED | HOVER)` and `(CHECKED |
     /// PRESSED)`'s fill, each where the theme states it for `CHECKED`;
     /// `None` where it does not, and egui's own selected fill stays in that
-    /// state; [`Unmapped`] where it is stated as layers that are all
-    /// gradients.
+    /// state; [`Unmapped`] where it is stated as layers without one colour
+    /// ([`fill_of`]).
     pub fill: [Mapped<Option<Color32>>; 3],
     /// `toolbar.button_label(CHECKED)`, `(CHECKED | HOVER)` and `(CHECKED |
     /// PRESSED)`'s colour, each where the theme states it for `CHECKED`;

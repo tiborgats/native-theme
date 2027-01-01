@@ -88,11 +88,11 @@ impl Part {
     }
 }
 
-/// Whether the plugin draws `part`'s stroke side by side (`mapping::edge_shapes`) in place of
-/// egui's one outline: a stroke stated per side that `Stroke::prevailing` does not reduce, in an
-/// alignment the connector knows, and every corner between two sides whose lines differ (a side
-/// with a line and one without differ) stated square. A round corner between two such sides
-/// stays unmapped, as in the other two connectors.
+/// Whether the plugin draws `part`'s stroke side by side in place of egui's one outline: a stroke
+/// stated per side that `Stroke::prevailing` does not reduce, in an alignment the connector
+/// knows, over corners it reads ([`super::corners_of`]). Straight where every corner between two
+/// sides whose lines differ is square (`mapping::edge_shapes`, [`straight`]), else round the
+/// corners ([`crate::part_box()`]).
 pub(crate) fn sided(part: &PartStyle) -> bool {
     if !part.stated.contains(PartStated::STROKE) {
         return false;
@@ -101,17 +101,37 @@ pub(crate) fn sided(part: &PartStyle) -> bool {
         return false;
     }
     let [top, right, bottom, left] = crate::mapping::edge_strokes_of(part);
-    if [top, right, bottom, left].iter().all(Option::is_none) {
-        return false;
-    }
+    [top, right, bottom, left].iter().any(Option::is_some) && super::corners_of(part).is_some()
+}
+
+/// Whether straight lines draw a [`sided`] `part`'s box: every corner between two sides whose
+/// lines differ (a side with a line and one without differ) is square, its fill is one colour
+/// and no corner is on the continuous curve.
+fn straight(part: &PartStyle) -> bool {
+    let [top, right, bottom, left] = crate::mapping::edge_strokes_of(part);
     let Some([tl, tr, br, bl]) = super::corners_of(part) else {
         return false;
     };
     let square = |a: Option<egui::Stroke>, b: Option<egui::Stroke>, r: f32| a == b || r == 0.0;
-    square(top, left, tl)
+    sided(part)
+        && !crate::part_box::curved_or_graded(part)
+        && square(top, left, tl)
         && square(top, right, tr)
         && square(bottom, right, br)
         && square(bottom, left, bl)
+}
+
+/// What of `part` egui's one rectangle cannot hold, for the plugin to draw in the frame's place,
+/// its lines only where the frame strokes the part's prevailing one (`stroked`) or leaves them to
+/// the plugin (`lines`, a surface's [`sided`] ones); `None` where that leaves nothing
+/// ([`crate::states_more`]).
+fn more_of(part: &PartStyle, lines: bool, stroked: bool) -> Option<PartStyle> {
+    let drawn = match part.stroke.prevailing() {
+        Stroke::Complex(_) => lines && sided(part),
+        _ => stroked,
+    };
+    let part = crate::part_box::without(part, (false, !drawn));
+    crate::states_more(&part).then_some(part)
 }
 
 /// The parts of one theme the carriers draw, read once when the theme is compiled, and the
@@ -178,8 +198,9 @@ pub(crate) struct Entry {
     /// The part's layers, where it states its shadows (an empty list where it states none):
     /// drawn in the carrier's place. `None` where it states none, and the carrier shows.
     pub(crate) layers: Option<Vec<ShadowLayer>>,
-    /// The part, where the plugin draws its stroke side by side ([`sided`]).
-    pub(crate) sides: Option<PartStyle>,
+    /// The part, where the plugin draws of its box what egui's rectangle cannot hold
+    /// ([`more_of`]): its sides' own lines, a linear gradient, its continuous corners.
+    pub(crate) more: Option<PartStyle>,
     /// The fill of the frame the carrier was written for, which gives a transparent carrier's
     /// fade.
     pub(crate) fill: egui::Color32,
@@ -195,14 +216,18 @@ pub(crate) struct Entry {
 impl Entry {
     /// Whether the plugin draws anything for it.
     pub(crate) fn draws(&self) -> bool {
-        self.layers.is_some() || self.sides.is_some()
+        self.layers.is_some() || self.more.is_some()
     }
 
-    /// Whether two parts draw the same, their layers, their sided lines and the path of their
-    /// line (the frame's fill and stroke only fade it).
+    /// Whether two parts draw the same, their layers, their boxes and the path of their line (the
+    /// frame's fill and stroke only fade it).
     fn alike(&self, other: &Self) -> bool {
         self.layers == other.layers
-            && self.sides.as_ref().map(|s| &s.stroke) == other.sides.as_ref().map(|s| &s.stroke)
+            && match (&self.more, &other.more) {
+                (Some(a), Some(b)) => crate::part_box::same_box(a, b),
+                (None, None) => true,
+                _ => false,
+            }
             && self.path == other.path
     }
 }
@@ -275,7 +300,7 @@ impl Carriers {
             .filter(|list| shadow != egui::Shadow::NONE || list.iter().all(|l| l.inset));
         let entry = Entry {
             layers,
-            sides: style.filter(|s| lines && sided(s)).cloned(),
+            more: style.and_then(|s| more_of(s, lines, !stroke.is_empty())),
             fill,
             stroke,
             path: style
@@ -379,15 +404,17 @@ pub(crate) fn draw_carried(
         atlas.scheme_in(other, active),
         atlas.scheme_in(other, !active),
     ];
-    let (feather, round) = ctx.tessellation_options(|o| {
-        let feather = if o.feathering {
-            o.feathering_size_in_pixels
-        } else {
-            0.0
-        };
-        (feather, o.round_rects_to_pixels)
-    });
+    let options = ctx.tessellation_options(|o| *o);
+    let feather = if options.feathering {
+        options.feathering_size_in_pixels
+    } else {
+        0.0
+    };
     let pixels_per_point = output.pixels_per_point;
+    let on = crate::Pixels {
+        pixels_per_point,
+        options,
+    };
     let raster = atlas.resolved(ctx).and_then(|r| r.layout.raster_rule);
     // A shape's clip may be unbounded; nothing beyond the viewport is seen.
     let screen = ctx.viewport_rect();
@@ -412,7 +439,6 @@ pub(crate) fn draw_carried(
         if !entry.draws() {
             continue;
         }
-        let rounded = frame.round_to_pixels.unwrap_or(round);
         let under = Under {
             pixels_per_point,
             feather,
@@ -425,7 +451,7 @@ pub(crate) fn draw_carried(
             ),
             clip: clipped.clip_rect.intersect(screen),
         };
-        let how = (fade, rounded, raster);
+        let how = (fade, on, raster);
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, how, under));
     }
     named
@@ -505,17 +531,22 @@ pub(super) fn within_sides(
 
 /// The shapes of a carried frame: the part's outer layers in the carrier's place (the carrier
 /// itself where the part states none), the box, its inner layers and its sides, ours faded by
-/// `fade`; the layers on the box's rectangle as the tessellator rounds it where `rounded`; the
-/// sides by the theme's `raster` rule ([`crate::mapping::edge_shapes`]).
+/// `fade`; the layers on the box's rectangle as the tessellator rounds it. Where straight lines
+/// draw the sides ([`straight`]), they follow the theme's `raster` rule
+/// ([`crate::mapping::edge_shapes`]); else the box is [`crate::part_box()`]'s, its lines under the
+/// inner layers, but for a fill or a line the application gave the frame in the theme's place.
 fn drawn(
     entry: &Entry,
     carried: &egui::epaint::RectShape,
     frame: &egui::epaint::RectShape,
-    (fade, rounded, raster): (f32, bool, Option<native_theme::RasterRule>),
+    (fade, on, raster): (f32, crate::Pixels, Option<native_theme::RasterRule>),
     under: Under,
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;
-    let rect = if rounded {
+    let rect = if frame
+        .round_to_pixels
+        .unwrap_or(on.options.round_rects_to_pixels)
+    {
         frame.rect.round_to_pixels(under.pixels_per_point)
     } else {
         frame.rect
@@ -536,16 +567,29 @@ fn drawn(
         ))),
         None => shapes.push(egui::Shape::Rect(carried.clone())),
     }
-    shapes.push(egui::Shape::Rect(match &entry.sides {
-        Some(part) => within_sides(frame, rect, part),
-        None => frame.clone(),
-    }));
+    let (lined, boxed) = match &entry.more {
+        Some(part) if straight(part) => (Some(part), None),
+        Some(part) => (None, Some(part)),
+        None => (None, None),
+    };
+    let own = boxed.and_then(|part| {
+        use crate::part_box::{near, without};
+        let other_fill = !near(frame.fill, entry.fill.gamma_multiply(fade));
+        let other_line = frame.stroke.width != entry.stroke.width
+            || !near(frame.stroke.color, entry.stroke.color.gamma_multiply(fade));
+        crate::part_box(frame, &without(part, (other_fill, other_line)), on, fade)
+    });
+    shapes.push(match (own, lined) {
+        (Some(own), _) => own,
+        (None, Some(part)) => egui::Shape::Rect(within_sides(frame, rect, part)),
+        (None, None) => egui::Shape::Rect(frame.clone()),
+    });
     if let Some(layers) = &entry.layers {
         shapes.push(faded(super::shadow_shape(
             rect, corners, layers, true, under,
         )));
     }
-    if let Some(part) = &entry.sides {
+    if let Some(part) = lined {
         shapes.extend(
             crate::mapping::edge_shapes(frame.rect, part, (under.pixels_per_point, raster))
                 .into_iter()

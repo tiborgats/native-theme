@@ -42,8 +42,8 @@ pub(crate) fn rgba(c: Color) -> Rgba {
 }
 
 /// A part's fill, where stated ([`reads::fill`]); `None` and a [`Note::Unmapped`] at `home`
-/// where it is stated as layers that are all gradients, which have no single colour for egui
-/// to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
+/// where it is stated as layers without one, a radial gradient's, which have no single colour
+/// for egui to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
 pub(crate) fn fill(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) -> Option<Rgba> {
     let fill = reads::fill(part);
     if fill.is_none() && part.stated.contains(PartStated::FILL) {

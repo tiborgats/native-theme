@@ -102,6 +102,7 @@ mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
 mod own_slider;
+mod part_box;
 pub mod pixels;
 mod plugin;
 mod popups;
@@ -123,6 +124,7 @@ pub use caret::caret_blink_from;
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
+pub use part_box::{Pixels, part_box, states_more};
 pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,

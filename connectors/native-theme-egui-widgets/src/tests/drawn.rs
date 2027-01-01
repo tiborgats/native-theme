@@ -263,8 +263,9 @@ fn a_widgets_all_gradient_fill_is_reported_at_its_home() -> TestResult {
         Color, GradientStop, LinkRule, Paint, PaintLayer, PartPatch, RadioRule,
         SegmentedControlRule, SliderRule, SwitchRule, ThemePatch, WidgetState,
     };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -1194,7 +1195,7 @@ fn a_slider_thumb_stated_as_none_has_no_outline() -> TestResult {
 #[test]
 fn a_slider_fill_egui_cannot_paint_is_egui_s_own() -> TestResult {
     use crate::slider::{Geometry, Look};
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let patch = format!(
         "[[widgets.slider.rules]]\nstates = []\ntrack.fill = {gradient}\n\
          active_track.fill = {gradient}\nthumb.fill = {gradient}\n"

@@ -1,0 +1,793 @@
+//! A part's box as the theme states it, where egui's one rectangle (`epaint::RectShape`: one fill
+//! colour, one stroke, circular corners in whole points) cannot hold it: a fill that is a linear
+//! gradient, a side with a line of its own, and a continuous corner.
+//!
+//! [`part_box`] takes the rectangle egui would paint and gives the shapes to paint in its place.
+//! The install plugin calls it for the frames egui's own widgets and containers paint
+//! (`style::frame_looks`, `shadow::carrier`); `native-theme-egui-widgets` for the boxes it paints
+//! itself. A part that states none of the three keeps egui's rectangle, untouched.
+
+use egui::epaint::{PathShape, PathStroke, RectShape, TessellationOptions, Tessellator};
+use egui::{Color32, Mesh, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use native_theme::{
+    BlendMode, Color, CornerCurve, GradientStop, Paint, PaintLayer, PartStated, PartStyle,
+};
+
+use crate::mapping::{edge_strokes_of, fill_insets_of, to_color32};
+use crate::pixels::{EPAINT_CORNER_TWEAK, EPAINT_MIN_INSIDE_CORNER};
+
+#[cfg(test)]
+mod tests;
+
+/// The pixels a box is painted on: the scale and the context's tessellation options, whose soft
+/// edge and pixel rounding egui's own rectangles take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pixels {
+    /// Physical pixels per point.
+    pub pixels_per_point: f32,
+    /// The context's options (`Context::tessellation_options`).
+    pub options: TessellationOptions,
+}
+
+impl Pixels {
+    /// `ctx`'s in the pass it runs.
+    #[must_use]
+    pub fn of(ctx: &egui::Context) -> Self {
+        Self {
+            pixels_per_point: ctx.pixels_per_point(),
+            options: ctx.tessellation_options(|options| *options),
+        }
+    }
+
+    /// The width of epaint's soft edge, in points.
+    fn feather(self) -> f32 {
+        if self.options.feathering {
+            self.options.feathering_size_in_pixels / self.pixels_per_point
+        } else {
+            0.0
+        }
+    }
+}
+
+/// How far a chord may lie off its curve, in physical pixels: a hundredth, which covers at most
+/// 3 of 255 more or less of a pixel (fits.md C1 is within 1 of the curve itself).
+const FLAT: f32 = 0.01;
+
+/// The most chords one curve is cut in, so that a hostile radius allocates no more.
+const MOST_CHORDS: f32 = 64.0;
+
+/// Two places nearer than this, in points, are one.
+const SAME_PLACE: f32 = 1.0e-4;
+
+// ---------------------------------------------------------------------------
+// What a part states
+// ---------------------------------------------------------------------------
+
+/// Whether `part` states of its box what egui's one rectangle cannot hold and [`part_box`]
+/// draws: a continuous corner, a fill with a linear gradient, or sides whose lines differ.
+#[must_use]
+pub fn states_more(part: &PartStyle) -> bool {
+    continuous(part) || gradient_of(part).is_some() || uneven(part)
+}
+
+/// Whether `part`'s corners are round on the continuous curve.
+fn continuous(part: &PartStyle) -> bool {
+    part.corners.curve == CornerCurve::Continuous
+        && crate::corners_of(part).is_some_and(|radii| radii.iter().any(|r| *r > 0.0))
+}
+
+/// Whether the lines of `part`'s four sides differ, in an alignment the connector knows.
+pub(crate) fn uneven(part: &PartStyle) -> bool {
+    let [top, right, bottom, left] = edge_strokes_of(part);
+    !(top == right && right == bottom && bottom == left)
+}
+
+/// Whether `part` states a linear gradient or a continuous corner.
+pub(crate) fn curved_or_graded(part: &PartStyle) -> bool {
+    continuous(part) || gradient_of(part).is_some()
+}
+
+/// `part` with its fill and its stroke read as unstated where `fill` and `stroke` say: where the
+/// box takes those of another's.
+pub(crate) fn without(part: &PartStyle, (fill, stroke): (bool, bool)) -> PartStyle {
+    let mut part = part.clone();
+    for (taken, bit) in [(fill, PartStated::FILL), (stroke, PartStated::STROKE)] {
+        if taken {
+            part.stated = part.stated.difference(bit);
+        }
+    }
+    part
+}
+
+/// Whether [`part_box`] draws `a` and `b` alike over one painted rectangle.
+pub(crate) fn same_box(a: &PartStyle, b: &PartStyle) -> bool {
+    let fills = |part: &PartStyle| gradient_of(part).is_some().then(|| part.fill.clone());
+    let corners = |part: &PartStyle| continuous(part).then(|| crate::corners_of(part));
+    let lines = |part: &PartStyle| (edge_strokes_of(part), fill_insets_of(part));
+    fills(a) == fills(b)
+        && corners(a) == corners(b)
+        && uneven(a) == uneven(b)
+        && (!states_more(a) || lines(a) == lines(b))
+}
+
+/// Whether two colours are one but for the last step of a fade's rounding.
+pub(crate) fn near(a: Color32, b: Color32) -> bool {
+    a.to_array()
+        .iter()
+        .zip(b.to_array())
+        .all(|(a, b)| a.abs_diff(b) <= 1)
+}
+
+/// One layer of a fill [`part_box`] draws.
+#[derive(Clone, Debug)]
+enum Layer {
+    Flat(Color),
+    Linear {
+        angle_deg: f32,
+        stops: std::sync::Arc<[GradientStop]>,
+    },
+}
+
+/// `part`'s fill where it is stated as layers this crate draws with a linear gradient among them.
+fn gradient_of(part: &PartStyle) -> Option<Vec<Layer>> {
+    part.stated
+        .contains(PartStated::FILL)
+        .then(|| gradient(&part.fill))
+        .flatten()
+}
+
+/// `paint`'s layers, bottom to top, where a linear gradient is among them and every one is laid
+/// plainly over the last; `None` for a radial gradient or another blend, which are not drawn, and
+/// for stops that are none or not finite. A material is its fallback colour.
+fn gradient(paint: &Paint) -> Option<Vec<Layer>> {
+    let Paint::Complex(complex) = paint else {
+        return None;
+    };
+    let mut linear = false;
+    let mut layers = Vec::with_capacity(complex.layers.len());
+    for layer in complex.layers.iter() {
+        layers.push(match layer {
+            PaintLayer::Solid {
+                color,
+                blend: BlendMode::Normal,
+            } => Layer::Flat(*color),
+            PaintLayer::Material(material) => Layer::Flat(material.fallback),
+            PaintLayer::LinearGradient {
+                angle_deg,
+                stops,
+                blend: BlendMode::Normal,
+            } if angle_deg.is_finite()
+                && !stops.is_empty()
+                && stops.iter().all(|stop| stop.offset.is_finite()) =>
+            {
+                linear = true;
+                Layer::Linear {
+                    angle_deg: *angle_deg,
+                    stops: std::sync::Arc::clone(stops),
+                }
+            }
+            _ => return None,
+        });
+    }
+    linear.then_some(layers)
+}
+
+/// The colour of a fill with a linear gradient halfway along it, its layers composited: what egui
+/// is handed as the box's one colour where the fill states no colour of its own
+/// (`Paint::fallback_color`), and what shows where nothing lays the gradient over it.
+pub(crate) fn halfway(paint: &Paint) -> Option<Color> {
+    let layers = gradient(paint)?;
+    Some(stack(&layers, |_| (0.5, 0.5)))
+}
+
+/// The colour of `layers` composited, each gradient read at the place `at` gives for its angle:
+/// how far along it, and a place on the same side of its stops.
+fn stack(layers: &[Layer], at: impl Fn(f32) -> (f32, f32)) -> Color {
+    layers.iter().fold(Color::TRANSPARENT, |under, layer| {
+        let over = match layer {
+            Layer::Flat(color) => *color,
+            Layer::Linear { angle_deg, stops } => {
+                let (t, near) = at(*angle_deg);
+                between_stops(stops, t, near)
+            }
+        };
+        over.composite_over(under)
+    })
+}
+
+/// The colour `t` along `stops`, in the stretch between the two stops `near` lies between: before
+/// the first stop its colour, past the last the last one's (CSS's rule). Mixed premultiplied, as
+/// epaint mixes two vertices.
+fn between_stops(stops: &[GradientStop], t: f32, near: f32) -> Color {
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return Color::TRANSPARENT;
+    };
+    if near < first.offset {
+        return first.color;
+    }
+    for pair in stops.windows(2) {
+        let [a, b] = pair else { continue };
+        if near >= a.offset && near < b.offset {
+            let k = ((t - a.offset) / (b.offset - a.offset)).clamp(0.0, 1.0);
+            return mixed(a.color, b.color, k);
+        }
+    }
+    last.color
+}
+
+/// `k` of the way from `a` to `b`, premultiplied.
+fn mixed(a: Color, b: Color, k: f32) -> Color {
+    let (of_a, of_b) = (a.a * (1.0 - k), b.a * k);
+    let alpha = of_a + of_b;
+    if alpha <= 0.0 {
+        return Color::TRANSPARENT;
+    }
+    let channel = |a: f32, b: f32| (a * of_a + b * of_b) / alpha;
+    Color::new(
+        channel(a.r, b.r),
+        channel(a.g, b.g),
+        channel(a.b, b.b),
+        alpha,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The outline
+// ---------------------------------------------------------------------------
+
+/// A place on a box's edge, with the way in from it.
+#[derive(Clone, Copy, Debug)]
+struct Sample {
+    at: Pos2,
+    way: Way,
+}
+
+/// The way in from a place on the edge, of length 1.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    /// Square to the edge.
+    Round(Vec2),
+    /// A square corner's: away from its vertical side and from its horizontal one.
+    Square(Vec2, Vec2),
+}
+
+/// A width per side: top, right, bottom, left.
+type Sides = [f32; 4];
+
+/// What the vertical and the horizontal side give that a place whose way in is `way` is nearest
+/// to.
+fn met<T: Copy>([top, right, bottom, left]: [T; 4], way: Vec2) -> (T, T) {
+    (
+        if way.x >= 0.0 { left } else { right },
+        if way.y >= 0.0 { top } else { bottom },
+    )
+}
+
+/// What the sides' `widths` are at a round place whose way in is `way`: that side's on a straight
+/// edge, and in a corner from the one side's to the other's.
+fn width_at(widths: Sides, way: Vec2) -> f32 {
+    let (vertical, horizontal) = met(widths, way);
+    vertical * way.x * way.x + horizontal * way.y * way.y
+}
+
+impl Sample {
+    /// This place moved in by what `widths` are here.
+    fn inside(&self, widths: Sides) -> Pos2 {
+        match self.way {
+            Way::Round(way) => self.at + way * width_at(widths, way),
+            Way::Square(x, y) => {
+                let (vertical, horizontal) = met(widths, x + y);
+                self.at + x * vertical + y * horizontal
+            }
+        }
+    }
+}
+
+/// A rounded box: its rectangle, its corners' radii (top left, top right, bottom right, bottom
+/// left) and whether they lie on the continuous curve.
+#[derive(Clone, Copy, Debug)]
+struct Outline {
+    rect: Rect,
+    radii: [f32; 4],
+    continuous: bool,
+}
+
+impl Outline {
+    /// Its edge, clockwise from the left side's upper end.
+    fn samples(&self, pixels_per_point: f32) -> Vec<Sample> {
+        let Rect { min, max } = self.rect;
+        let half = 0.5 * self.rect.size();
+        let corners = [
+            (min, vec2(1.0, 1.0), false),
+            (pos2(max.x, min.y), vec2(-1.0, 1.0), true),
+            (max, vec2(-1.0, -1.0), false),
+            (pos2(min.x, max.y), vec2(1.0, -1.0), true),
+        ];
+        let mut samples: Vec<Sample> = Vec::new();
+        for ((corner, inward, reversed), radius) in corners.into_iter().zip(self.radii) {
+            let radius = radius.min(half.min_elem()).max(0.0);
+            if radius == 0.0 {
+                samples.push(Sample {
+                    at: corner,
+                    way: Way::Square(vec2(inward.x, 0.0), vec2(0.0, inward.y)),
+                });
+                continue;
+            }
+            let mut curve = if self.continuous {
+                continuous_corner(radius, half, pixels_per_point)
+            } else {
+                circular_corner(radius, pixels_per_point)
+            };
+            if reversed {
+                curve.reverse();
+            }
+            for (from_sides, way) in curve {
+                let at = corner + from_sides * inward;
+                // where a side is all rounding, its two corners meet in one place
+                let met = samples
+                    .last()
+                    .is_some_and(|last| last.at.distance(at) < SAME_PLACE);
+                if !met {
+                    samples.push(Sample {
+                        at,
+                        way: Way::Round(way * inward),
+                    });
+                }
+            }
+        }
+        let closed = match (samples.first(), samples.last()) {
+            (Some(first), Some(last)) => first.at.distance(last.at) < SAME_PLACE,
+            _ => false,
+        };
+        if closed && samples.len() > 1 {
+            samples.pop();
+        }
+        samples
+    }
+}
+
+/// The chords a curve whose second derivative is at most `bend` is cut in to lie within [`FLAT`].
+fn chords(bend: f32, pixels_per_point: f32) -> u8 {
+    let count = (bend * pixels_per_point / (8.0 * FLAT)).sqrt().ceil();
+    if count.is_finite() {
+        // in 1..=64
+        count.clamp(1.0, MOST_CHORDS) as u8
+    } else {
+        1
+    }
+}
+
+/// A circular corner of `radius`, from the vertical side to the horizontal one: each place by its
+/// distances from the two sides, with the way in.
+fn circular_corner(radius: f32, pixels_per_point: f32) -> Vec<(Vec2, Vec2)> {
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let count = chords(radius * quarter * quarter, pixels_per_point);
+    (0..=count)
+        .map(|i| {
+            let (sin, cos) = (quarter * f32::from(i) / f32::from(count)).sin_cos();
+            let way = vec2(cos, sin);
+            (Vec2::splat(radius) - radius * way, way)
+        })
+        .collect()
+}
+
+/// How far along its side macOS 26's corner of radius 1 starts
+/// (docs/todo_v0.8.3_correct-values-facts/fits.md C1).
+const REACH: f32 = 1.52866;
+
+/// The three cubics of macOS 26's corner of radius 1, by the distances from the vertical and the
+/// horizontal side (fits.md C1), the first's start and the last's end held to the middle of a
+/// side shorter than they reach.
+fn continuous_cubics(radius: f32, half: Vec2) -> [[Vec2; 4]; 3] {
+    let held = |side: f32| REACH.min(side / radius);
+    [
+        [
+            vec2(0.0, held(half.y)),
+            vec2(0.0, 1.08849),
+            vec2(0.0, 0.86841),
+            vec2(0.07491, 0.63149),
+        ],
+        [
+            vec2(0.07491, 0.63149),
+            vec2(0.16906, 0.37282),
+            vec2(0.37282, 0.16906),
+            vec2(0.63149, 0.07491),
+        ],
+        [
+            vec2(0.63149, 0.07491),
+            vec2(0.86841, 0.0),
+            vec2(1.08849, 0.0),
+            vec2(held(half.x), 0.0),
+        ],
+    ]
+}
+
+/// A continuous corner of `radius` in a box whose half sides are `half`, as [`circular_corner`].
+fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec2, Vec2)> {
+    let mut curve = Vec::new();
+    for [a, b, c, d] in continuous_cubics(radius, half) {
+        let bend = (a - 2.0 * b + c).length().max((b - 2.0 * c + d).length());
+        let count = chords(6.0 * radius * bend, pixels_per_point);
+        for i in 0..=count {
+            let t = f32::from(i) / f32::from(count);
+            let u = 1.0 - t;
+            let at =
+                a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t);
+            let along = (b - a) * (u * u) + (c - b) * (2.0 * u * t) + (d - c) * (t * t);
+            // in a small box the first control point lies past the held start: not back over it
+            let at = (at * radius).min(half);
+            let way = vec2((-along.y).max(0.0), along.x.max(0.0)).normalized();
+            let way = if way != Vec2::ZERO {
+                way
+            } else if at.x <= at.y {
+                vec2(1.0, 0.0)
+            } else {
+                vec2(0.0, 1.0)
+            };
+            curve.push((at, way));
+        }
+    }
+    curve
+}
+
+// ---------------------------------------------------------------------------
+// The shapes
+// ---------------------------------------------------------------------------
+
+/// The shapes that draw `part`'s box in place of `painted`, the rectangle egui would paint for
+/// it with its stroke inside; `None` where the part states nothing egui's rectangle cannot hold
+/// ([`states_more`]), or `painted` is turned, blurred, textured or stroked elsewhere, and egui's
+/// rectangle stays.
+///
+/// - The corners are on the continuous curve where the part states it, at the radius it states, a
+///   corner `painted` has square staying square; else `painted`'s own.
+/// - A linear gradient is laid over the whole box: 0 degrees runs to the top, 90 to the right, 180
+///   to the bottom, from corner to corner, as CSS's `linear-gradient`. It changes at once with the
+///   state. Any other fill is `painted`'s.
+/// - Where the lines of the sides differ, each side has its own, round the corners from the one's
+///   width to the other's, the colour changing halfway, and the fill ends under it where the
+///   stroke's alignment says ([`crate::fill_insets_of`]). Else the line is `painted`'s, over a
+///   gradient the stated one.
+///
+/// `opacity` is the fade `painted`'s colours have taken, which the stated ones then take.
+#[must_use]
+pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32) -> Option<Shape> {
+    use egui::emath::GuiRounding as _;
+    if painted.angle != 0.0
+        || painted.blur_width != 0.0
+        || painted.brush.is_some()
+        || (painted.stroke_kind != StrokeKind::Inside && !painted.stroke.is_empty())
+        || !states_more(part)
+        || !painted.rect.is_positive()
+        || !(painted.rect.is_finite() && on.pixels_per_point.is_finite())
+    {
+        return None;
+    }
+    let rect = if painted
+        .round_to_pixels
+        .unwrap_or(on.options.round_rects_to_pixels)
+    {
+        painted.rect.round_to_pixels(on.pixels_per_point)
+    } else {
+        painted.rect
+    };
+    let samples = outline_of(painted, part, rect).samples(on.pixels_per_point);
+    let inside =
+        |insets: Sides| -> Vec<Pos2> { samples.iter().map(|s| s.inside(insets)).collect() };
+    let layers = gradient_of(part).filter(|_| painted.fill != Color32::TRANSPARENT);
+    if layers.is_none() && !uneven(part) {
+        // one colour and one line on the continuous curve: epaint ends the fill at the line
+        return Some(Shape::Path(PathShape {
+            points: inside([0.0; 4]),
+            closed: true,
+            fill: painted.fill,
+            stroke: PathStroke::new(painted.stroke.width, painted.stroke.color).inside(),
+        }));
+    }
+    let sides = edge_strokes_of(part)
+        .map(|side| side.map(|line| Stroke::new(line.width, line.color.gamma_multiply(opacity))));
+    let [top, ..] = sides;
+    let line = match top {
+        Some(stated) if !uneven(part) && !painted.stroke.is_empty() => stated,
+        _ => painted.stroke,
+    };
+    let insets = if uneven(part) || Some(line) == top {
+        fill_insets_of(part)
+    } else {
+        [line.width; 4]
+    };
+    let mut shapes = Vec::new();
+    match layers {
+        Some(layers) => shapes.push(gradient_mesh(inside(insets), rect, &layers, on, opacity)),
+        None if painted.fill != Color32::TRANSPARENT => shapes
+            .push(PathShape::convex_polygon(inside(insets), painted.fill, Stroke::NONE).into()),
+        None => {}
+    }
+    if uneven(part) {
+        shapes.push(sides_mesh(&samples, sides, on));
+    } else if !line.is_empty() {
+        let stroke = PathStroke::new(line.width, line.color).inside();
+        shapes.push(PathShape::closed_line(inside([0.0; 4]), stroke).into());
+    }
+    Some(Shape::Vec(shapes))
+}
+
+/// The lines of `part`'s sides on `rect`, where they differ and a corner is round, which straight
+/// rectangles would overrun: round the corners as [`part_box`] draws them; `None` where the sides
+/// are alike or every corner is square.
+pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: Pixels) -> Option<Shape> {
+    use egui::emath::GuiRounding as _;
+    let radii = crate::corners_of(part)?;
+    if !uneven(part) || radii.iter().all(|r| *r <= 0.0) || !rect.is_positive() {
+        return None;
+    }
+    let outline = Outline {
+        rect: rect.round_to_pixels(on.pixels_per_point),
+        radii,
+        continuous: continuous(part),
+    };
+    let samples = outline.samples(on.pixels_per_point);
+    Some(sides_mesh(&samples, edge_strokes_of(part), on))
+}
+
+/// The outline of `painted` on `rect`, its corners as epaint draws them or as `part` states them
+/// on the continuous curve.
+fn outline_of(painted: &RectShape, part: &PartStyle, rect: Rect) -> Outline {
+    let r = painted.corner_radius;
+    let own = [r.nw, r.ne, r.se, r.sw].map(f32::from);
+    let stated = crate::corners_of(part).filter(|_| continuous(part));
+    let radii = match stated {
+        Some([nw, ne, se, sw]) => {
+            let [own_nw, own_ne, own_se, own_sw] = own;
+            let kept = |own: f32, stated: f32| if own == 0.0 { 0.0 } else { stated };
+            [
+                kept(own_nw, nw),
+                kept(own_ne, ne),
+                kept(own_se, se),
+                kept(own_sw, sw),
+            ]
+        }
+        None => own.map(|radius| {
+            if radius == 0.0 {
+                0.0
+            } else {
+                (radius + EPAINT_CORNER_TWEAK).max(painted.stroke.width + EPAINT_MIN_INSIDE_CORNER)
+            }
+        }),
+    };
+    Outline {
+        rect,
+        radii,
+        continuous: stated.is_some(),
+    }
+}
+
+/// A gradient's line across a box: where it is halfway, its way and its length.
+#[derive(Clone, Copy, Debug)]
+struct Along {
+    middle: Pos2,
+    way: Vec2,
+    length: f32,
+}
+
+impl Along {
+    /// The line at `angle_deg` across `rect`, as long as its ends' perpendiculars meet the box's
+    /// corners (CSS): above 0 for a box with a width and a height.
+    fn of(angle_deg: f32, rect: Rect) -> Self {
+        let (sin, cos) = angle_deg.to_radians().sin_cos();
+        Self {
+            middle: rect.center(),
+            way: vec2(sin, -cos),
+            length: (rect.width() * sin).abs() + (rect.height() * cos).abs(),
+        }
+    }
+
+    /// How far along the line `at` is, 0 to 1 in the box.
+    fn at(&self, at: Pos2) -> f32 {
+        0.5 + (at - self.middle).dot(self.way) / self.length
+    }
+}
+
+/// A corner of a triangle: its place and how much of it is covered, 0 to 1.
+type Covered = (Pos2, f32);
+
+/// The box `points` bound, filled with `layers` over `rect`, soft at its edge as epaint's fills
+/// are: epaint's own triangles, cut at every stop, each corner in the colour there, so that
+/// between two stops the colour runs evenly.
+fn gradient_mesh(
+    points: Vec<Pos2>,
+    rect: Rect,
+    layers: &[Layer],
+    on: Pixels,
+    opacity: f32,
+) -> Shape {
+    let mut cover = Mesh::default();
+    Tessellator::new(on.pixels_per_point, on.options, [1, 1], Vec::new()).tessellate_path(
+        &PathShape::convex_polygon(points, Color32::WHITE, Stroke::NONE),
+        &mut cover,
+    );
+    let corner = |index: &u32| -> Option<Covered> {
+        let vertex = cover.vertices.get(usize::try_from(*index).ok()?)?;
+        let share = f32::from(vertex.color.a()) / f32::from(u8::MAX);
+        Some((vertex.pos, share))
+    };
+    let mut triangles: Vec<[Covered; 3]> = cover
+        .indices
+        .chunks_exact(3)
+        .filter_map(|three| match three {
+            [a, b, c] => Some([corner(a)?, corner(b)?, corner(c)?]),
+            _ => None,
+        })
+        .collect();
+    for layer in layers {
+        if let Layer::Linear { angle_deg, stops } = layer {
+            let line = Along::of(*angle_deg, rect);
+            for stop in stops.iter() {
+                triangles = cut(&triangles, &line, stop.offset);
+            }
+        }
+    }
+    let mut mesh = Mesh::default();
+    for [a, b, c] in triangles {
+        let centre = a.0 + ((b.0 - a.0) + (c.0 - a.0)) / 3.0;
+        let first = mesh.vertices.len() as u32;
+        for (at, share) in [a, b, c] {
+            let color = stack(layers, |angle_deg| {
+                let line = Along::of(angle_deg, rect);
+                (line.at(at), line.at(centre))
+            });
+            mesh.colored_vertex(at, to_color32(color).gamma_multiply(share * opacity));
+        }
+        mesh.add_triangle(first, first + 1, first + 2);
+    }
+    Shape::mesh(mesh)
+}
+
+/// How near a cut a triangle's corner lies on it, along the gradient's line.
+const ON_THE_CUT: f32 = 1.0e-5;
+
+/// `triangles` cut in two where they cross the place `offset` along `line`.
+fn cut(triangles: &[[Covered; 3]], line: &Along, offset: f32) -> Vec<[Covered; 3]> {
+    let mut out = Vec::with_capacity(triangles.len());
+    for triangle in triangles {
+        let [a, b, c] = *triangle;
+        let past = |(at, _): Covered| {
+            let past = line.at(at) - offset;
+            if past.abs() < ON_THE_CUT { 0.0 } else { past }
+        };
+        let (of_a, of_b, of_c) = (past(a), past(b), past(c));
+        let lies = [of_a, of_b, of_c];
+        if lies.iter().all(|d| *d >= 0.0) || lies.iter().all(|d| *d <= 0.0) {
+            out.push(*triangle);
+            continue;
+        }
+        let edges = [
+            ((a, of_a), (b, of_b)),
+            ((b, of_b), (c, of_c)),
+            ((c, of_c), (a, of_a)),
+        ];
+        for side in [1.0_f32, -1.0] {
+            let mut piece: Vec<Covered> = Vec::with_capacity(4);
+            for ((from, of_from), (to, of_to)) in edges {
+                if of_from * side >= 0.0 {
+                    piece.push(from);
+                }
+                if of_from * of_to < 0.0 {
+                    let k = of_from / (of_from - of_to);
+                    piece.push((from.0.lerp(to.0, k), from.1 + (to.1 - from.1) * k));
+                }
+            }
+            if let Some((first, rest)) = piece.split_first() {
+                for pair in rest.windows(2) {
+                    if let [second, third] = pair {
+                        out.push([*first, *second, *third]);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Where the four edges of a line `width` wide with a soft edge `feather` wide lie, in from the
+/// box's edge: nothing, the whole line, the whole line, nothing; of a line thinner than the soft
+/// edge its share of it in the middle ([`share_of`]).
+fn soft_edges(width: f32, feather: f32) -> [f32; 4] {
+    let half = 0.5 * feather;
+    [
+        -half,
+        half.min(width - half),
+        half.max(width - half),
+        width + half,
+    ]
+}
+
+/// How much of its middle a line `width` wide with a soft edge `feather` wide covers.
+fn share_of(width: f32, feather: f32) -> f32 {
+    if width < feather {
+        width / feather
+    } else {
+        1.0
+    }
+}
+
+/// The lines of a box's four sides (top, right, bottom, left) along the edge `samples`: each as
+/// wide as its side's and in its colour, in a round corner from the one side's width to the
+/// other's. The colour changes in the middle of the corner, or, where one of the two sides has no
+/// line, at its end, where the line has run out.
+fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: Pixels) -> Shape {
+    let feather = on.feather();
+    let widths = sides.map(|side| side.map(|line| line.width).unwrap_or_default());
+    let mut mesh = Mesh::default();
+    let ends = samples.iter().cycle().skip(1);
+    for (from, to) in samples.iter().zip(ends) {
+        let Some(line) = side_between(from, to, sides) else {
+            continue;
+        };
+        let first = mesh.vertices.len() as u32;
+        for sample in [from, to] {
+            let (places, share) = match sample.way {
+                Way::Round(way) => {
+                    let width = width_at(widths, way);
+                    (
+                        soft_edges(width, feather).map(|d| sample.at + way * d),
+                        share_of(width, feather),
+                    )
+                }
+                Way::Square(x, y) => {
+                    let (vertical, horizontal) = met(widths, x + y);
+                    // a side with no line ends the other's at the box's edge
+                    let edges = |width: f32| {
+                        if width > 0.0 {
+                            soft_edges(width, feather)
+                        } else {
+                            [0.0; 4]
+                        }
+                    };
+                    let [xa, xb, xc, xd] = edges(vertical);
+                    let [ya, yb, yc, yd] = edges(horizontal);
+                    (
+                        [(xa, ya), (xb, yb), (xc, yc), (xd, yd)]
+                            .map(|(dx, dy)| sample.at + x * dx + y * dy),
+                        share_of(line.width, feather),
+                    )
+                }
+            };
+            let [outer, near, far, inner] = places;
+            let full = line.color.gamma_multiply(share);
+            mesh.colored_vertex(outer, Color32::TRANSPARENT);
+            mesh.colored_vertex(near, full);
+            mesh.colored_vertex(far, full);
+            mesh.colored_vertex(inner, Color32::TRANSPARENT);
+        }
+        for row in first..first + 3 {
+            mesh.add_triangle(row, row + 1, row + 4);
+            mesh.add_triangle(row + 1, row + 5, row + 4);
+        }
+    }
+    Shape::mesh(mesh)
+}
+
+/// Below this share the way in from an edge does not lean to a side.
+const LEANS: f32 = 1.0e-3;
+
+/// The line of the side the stretch of edge from `from` to `to` belongs to.
+fn side_between(from: &Sample, to: &Sample, sides: [Option<Stroke>; 4]) -> Option<Stroke> {
+    let along = to.at - from.at;
+    if along == Vec2::ZERO {
+        return None;
+    }
+    // the way in from the stretch's middle: across it, to the right of its clockwise way
+    let way = vec2(-along.y, along.x).normalized();
+    let (vertical, horizontal) = met(sides, way);
+    let vertical = vertical.filter(|_| way.x.abs() > LEANS);
+    let horizontal = horizontal.filter(|_| way.y.abs() > LEANS);
+    match (vertical, horizontal) {
+        (Some(vertical), Some(horizontal)) => Some(if way.x.abs() > way.y.abs() {
+            vertical
+        } else {
+            horizontal
+        }),
+        (one, other) => one.or(other),
+    }
+}

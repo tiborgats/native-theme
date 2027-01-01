@@ -210,8 +210,9 @@ fn a_disabled_tool_button_is_lettered_in_the_disabled_label() {
 #[test]
 fn a_checked_tool_buttons_gradient_fill_leaves_its_other_values() {
     use native_theme::{GradientStop, Paint, PaintLayer, ToolbarRule};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -420,14 +421,32 @@ fn a_translucent_inside_stroke_is_handed_over_the_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// Layers that are all gradients have no single colour: the fill reads
+/// Linear gradients alone give the colour halfway along them, the one
+/// [`crate::part_box()`] draws them over: a grey between black and white.
+#[test]
+fn a_linear_gradients_fill_is_its_colour_halfway() -> Result<(), Box<dyn std::error::Error>> {
+    let patch = ThemePatch::from_toml(
+        "[[widgets.button.rules]]\nstates = []\nbody.fill = { kind = \"linear_gradient\", angle_deg = 180.0, stops = [{ offset = 0.0, color = \"#000000\" }, { offset = 1.0, color = \"#ffffff\" }] }\n",
+    )?;
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        super::fill_of(&r.button.body(WidgetState::NONE), "at rest"),
+        Ok(Some(egui::Color32::from_gray(128)))
+    );
+    Ok(())
+}
+
+/// Layers that are all radial gradients have no single colour: the fill reads
 /// report them `Unmapped` at the home they are given (0.8.0 spec §10, rule 4),
 /// never `None`, egui's own fill, in their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped_at_its_home() {
     use native_theme::{ButtonRule, GradientStop, PaintLayer};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -476,7 +495,7 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
         )
     };
     assert_eq!(unmapped("")?, Vec::<&str>::new());
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let notes = unmapped(&format!(
         "[[widgets.menu.rules]]\nstates = []\npanel.fill = {gradient}\n\
          [[widgets.toolbar.rules]]\nstates = [\"hover\"]\nbutton.fill = {gradient}\n\

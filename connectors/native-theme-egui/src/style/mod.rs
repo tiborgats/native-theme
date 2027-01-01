@@ -4,6 +4,7 @@
 pub(crate) mod base;
 pub(crate) mod cells;
 mod derived;
+pub(crate) mod frame_looks;
 pub(crate) mod frame_paths;
 pub(crate) mod frames;
 pub(crate) mod line;
@@ -192,6 +193,7 @@ pub(crate) fn compile_from(
     finish(&mut finished_base, input);
     // the frames egui's own widgets draw, read back from the finished styles (audit 152)
     let frame_paths = frame_paths::frame_paths(&cells, &finished_base, &src.frame_paths, notes);
+    let frame_looks = frame_paths::frame_looks(&cells, &finished_base, &src.frame_paths, notes);
     let part_rings = src.part_rings.each_ref().map(|row| {
         row.each_ref()
             .map(|[pointer, keyboard]| crate::plugin::PartRings {
@@ -231,6 +233,7 @@ pub(crate) fn compile_from(
         menu_bar,
         carriers,
         frame_paths,
+        frame_looks,
     }
 }
 

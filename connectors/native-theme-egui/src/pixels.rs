@@ -907,11 +907,11 @@ fn rect_fill(rect: &egui::epaint::RectShape, on: &Surface<'_>) -> egui::Shape {
 
 /// epaint's `extra_cr_tweak` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): what a
 /// rounded corner of a rectangle's outer edge grows by.
-const EPAINT_CORNER_TWEAK: f32 = 0.4;
+pub(crate) const EPAINT_CORNER_TWEAK: f32 = 0.4;
 
 /// epaint's `min_inside_cr` in `tessellate_rect` (epaint 0.38.0 `src/tessellator.rs`): the least
 /// inner radius of a rounded corner under a line.
-const EPAINT_MIN_INSIDE_CORNER: f32 = 0.1;
+pub(crate) const EPAINT_MIN_INSIDE_CORNER: f32 = 0.1;
 
 /// The width one device pixel is at `pixels_per_point`, and the share of the colour a stroke
 /// `width` wide keeps on it, Qt's whole pass ([`ThinPen::share`]), where `width` is thinner
