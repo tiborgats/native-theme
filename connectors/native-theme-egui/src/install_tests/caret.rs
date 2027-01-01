@@ -242,7 +242,7 @@ fn a_letter_leaves_an_unaffected_caret_s_end() -> Res<()> {
     Ok(())
 }
 
-/// An arrow under `Unaffected`, and a letter and an arrow under `RestartsAtPress`, in the hidden
+/// An arrow under `Unaffected`, and a letter and an arrow under `RestartsAtKey`, in the hidden
 /// half: the caret is whole at once, its next fade a whole cycle less the fade later, 750 - 125,
 /// and the blink ends 3000 ms after the key (GN-86.7: 1200 - 300 at GTK's times). A letter under
 /// `Unaffected` leaves it hidden. Without the code an arrow leaves it hidden too; were the shown
@@ -257,9 +257,9 @@ fn a_key_starts_the_blink_again() -> Res<()> {
             vec![press(egui::Key::ArrowLeft)],
             true,
         ),
-        (CaretTyping::RestartsAtPress, letter(), true),
+        (CaretTyping::RestartsAtKey, letter(), true),
         (
-            CaretTyping::RestartsAtPress,
+            CaretTyping::RestartsAtKey,
             vec![press(egui::Key::ArrowLeft)],
             true,
         ),
@@ -297,8 +297,8 @@ fn a_press_of_the_pointer_puts_the_blink_s_end_off() -> Res<()> {
     for (typing, again, at_once) in [
         (CaretTyping::Unaffected, false, false),
         (CaretTyping::Unaffected, false, true),
-        (CaretTyping::RestartsAtPress, true, false),
-        (CaretTyping::RestartsAtPress, true, true),
+        (CaretTyping::RestartsAtKey, true, false),
+        (CaretTyping::RestartsAtKey, true, true),
     ] {
         let case = format!("{typing:?}, at once: {at_once}");
         let passes = || match at_once {

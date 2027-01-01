@@ -64,7 +64,7 @@ impl BlinkTimes {
     /// Under [`CaretTyping::Unaffected`] a letter leaves the phase and the time-out as they are,
     /// and starts the blink again once the time-out has ended it, as a press of the pointer does.
     /// An arrow starts it again whenever it comes, as every key does under
-    /// [`CaretTyping::RestartsAtPress`], and the caret is then shown until a whole cycle less a
+    /// [`CaretTyping::RestartsAtKey`], and the caret is then shown until a whole cycle less a
     /// fade after the key ([`CaretBlink::after_key`]). Under both a press of the pointer leaves the
     /// phase and puts the time-out off; once that has ended the blink one starts it again where it
     /// moves the caret, in a text area at the caret's own place too (gnome-rows.md GN-74, GN-86.5
@@ -90,9 +90,9 @@ impl BlinkTimes {
         match typing {
             Some(CaretTyping::Unaffected) if what.arrow => by_key,
             Some(CaretTyping::Unaffected) if keyed && ended => again,
-            Some(CaretTyping::RestartsAtPress) if keyed => by_key,
-            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress) if what.click => {
-                let area = typing == Some(CaretTyping::RestartsAtPress);
+            Some(CaretTyping::RestartsAtKey) if keyed => by_key,
+            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey) if what.click => {
+                let area = typing == Some(CaretTyping::RestartsAtKey);
                 match ended {
                     false => Self { kept: now, ..self },
                     true if what.moved || area => again,
@@ -110,7 +110,7 @@ impl BlinkTimes {
                 CaretTyping::SolidUntilRelease
                 | CaretTyping::ShownAtPress
                 | CaretTyping::Unaffected
-                | CaretTyping::RestartsAtPress,
+                | CaretTyping::RestartsAtKey,
             ) => self,
             _ if what.changed => again,
             _ => self,
