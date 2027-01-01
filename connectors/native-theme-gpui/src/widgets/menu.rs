@@ -4303,12 +4303,17 @@ impl MenuBar {
     }
 
     /// Closes the open menu, or lets the lit title go, and hands the focus
-    /// back.
+    /// back: under WinUI 3's rules to the same title where a title had it
+    /// (windows.md E116).
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.held().filter(|_| winui(cx));
         self.let_menu_go(cx);
         self.lit = None;
         if let Some(focus) = self.restore.take() {
             focus.focus(window, cx);
+        }
+        if self.focus.is_focused(window) {
+            self.lit = title;
         }
         cx.notify();
     }
@@ -4586,6 +4591,8 @@ impl Render for MenuBar {
             self.restore = None;
         } else if focused && self.held().is_none() && !self.is_empty() {
             self.lit = Some(0);
+            // Where the focus was before an earlier menu is no longer news.
+            self.restore = None;
         }
         // Drawn at rest in the focus ring (windows-rows.md W-76).
         let open = if winui {
