@@ -188,7 +188,9 @@ fn macoss_word_ends_at_a_bound_key(base: &mut TestAppContext) {
     for key in ["pagedown", "secondary-j"] {
         let mut base = base.clone();
         base.update(|cx| {
-            cx.bind_keys([gpui::KeyBinding::new("secondary-j", Bound, None)]);
+            let bound = Box::new(Bound);
+            let binding = gpui::KeyBinding::load("secondary-j", bound, None, false, None, cx);
+            cx.bind_keys([binding.unwrap()]);
             cx.on_action(|_: &Bound, _| {});
         });
         let (cx, choice) = side_window(&mut base, 0, |r| {
