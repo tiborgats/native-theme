@@ -428,6 +428,40 @@ impl Stray {
     }
 }
 
+/// Laid in a view whose held press is chosen by a release anywhere in the
+/// window: `lost` told that the one held, if any, will have none, at the next
+/// press of the left button in the window, before anything acts on it, and as
+/// the window is deactivated, as long as what asks by `id` is drawn.
+pub(in super::super) fn losses(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+    lost: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    let lost = Rc::new(lost);
+    let deactivated = lost.clone();
+    window.use_keyed_state(id, cx, move |window, cx| {
+        cx.observe_window_activation(window, move |_, window, cx| {
+            if !window.is_window_active() {
+                deactivated(cx);
+            }
+        })
+    });
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                if phase.capture() && event.button == MouseButton::Left {
+                    lost(cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
+}
+
 /// Laid over a row: `left` told of each move of the pointer outside it with
 /// the left button held.
 pub(in super::super) fn watched(left: impl Fn(&mut App) + 'static) -> impl IntoElement {

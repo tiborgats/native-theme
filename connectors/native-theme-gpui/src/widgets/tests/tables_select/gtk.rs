@@ -261,6 +261,29 @@ fn gnomes_presses_in_a_table(base: &mut TestAppContext) {
     assert_eq!(rows_of(cx, &table).1, [5, 7, 8, 9], "a column's title");
 }
 
+/// A press whose release never came is over at the next press in the window
+/// and as the window is deactivated. Kept, the release of a press begun
+/// beside the table would select its row.
+#[gpui::test]
+fn gnomes_lost_release_in_a_table(base: &mut TestAppContext) {
+    let (cx, table) = gnome_window(base, SEVERAL, &[]);
+    click(cx, (1, 0), Modifiers::none());
+    let on = centre(bounds(cx, CELL_NAMES[3][1]));
+    let beside = centre(bounds(cx, "rows-other"));
+    for pressed in [true, false] {
+        cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::none());
+        if pressed {
+            cx.simulate_mouse_down(beside, MouseButton::Left, Modifiers::none());
+        } else {
+            cx.deactivate_window();
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+        }
+        cx.simulate_mouse_up(beside, MouseButton::Left, Modifiers::none());
+        assert_eq!(rows_of(cx, &table).1, [1], "a press beside it: {pressed}");
+    }
+}
+
 /// GN-89.9, GN-89.10: the other buttons and a press on a disabled row
 /// select nothing and move no focus, the keys pass the disabled row over,
 /// and neither a range nor Ctrl+A takes it. Component's table gives itself

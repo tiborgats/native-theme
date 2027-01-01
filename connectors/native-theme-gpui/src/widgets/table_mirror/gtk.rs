@@ -9,7 +9,9 @@ use gpui::{KeyDownEvent, Keystroke, WeakEntity};
 use super::super::interaction::Toolkit;
 use super::super::item_selection::RowPick;
 use super::super::list_keys::{RowAsk, hear_keys, leave, view_ask};
-use super::super::list_select::{adds_row, keeping_key, press_focuses, releases, stroke_key};
+use super::super::list_select::{
+    adds_row, keeping_key, losses, press_focuses, releases, stroke_key,
+};
 use super::*;
 
 /// What GNOME's rules keep of a table's rows between its events.
@@ -323,6 +325,7 @@ pub(in super::super) struct GnomeRoom {
     heard: Rc<dyn Fn(&Keystroke, &mut App)>,
     released: Rc<dyn Fn(MouseButton, &mut App)>,
     pressed: Rc<dyn Fn(&MouseDownEvent, &mut App)>,
+    lost: Rc<dyn Fn(&mut App)>,
 }
 
 impl GnomeRoom {
@@ -330,6 +333,7 @@ impl GnomeRoom {
     pub(in super::super) fn of<S: TableSource>(state: &Entity<TableState<TableMirror<S>>>) -> Self {
         let table: WeakEntity<TableState<TableMirror<S>>> = state.downgrade();
         let (heard, released, pressed) = (table.clone(), table.clone(), table.clone());
+        let lost = table.clone();
         Self {
             id: state.entity_id(),
             typed: Rc::new(move |event, window, cx| {
@@ -361,6 +365,9 @@ impl GnomeRoom {
                     table.col_selectable = false;
                 });
             }),
+            lost: Rc::new(move |cx| {
+                let _ = lost.update(cx, |table, _| table.delegate().rows.held.set(None));
+            }),
         }
     }
 
@@ -372,10 +379,12 @@ impl GnomeRoom {
             heard,
             released,
             pressed,
+            lost,
         } = self;
         hear_keys(("native-table-heard", id), window, cx, move |stroke, cx| {
             heard(stroke, cx);
         });
+        let lost = losses(("native-table-lost", id), window, cx, move |cx| lost(cx));
         room.key_context(super::super::keys::TABLE_GNOME)
             .capture_any_mouse_down(move |event, _, cx| pressed(event, cx))
             .on_key_down(move |event, window, cx| {
@@ -383,6 +392,7 @@ impl GnomeRoom {
                     cx.stop_propagation();
                 }
             })
+            .child(lost)
             .child(releases(move |button, _, cx| released(button, cx)))
     }
 }

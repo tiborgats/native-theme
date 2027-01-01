@@ -227,6 +227,61 @@ fn gnomes_dragged_press(base: &mut TestAppContext) {
     assert_eq!(*list.confirmed.borrow(), [Some(3)]);
 }
 
+/// A press whose release never came is over at the next press in the window
+/// and as the window is deactivated: the release of another press, begun
+/// beside the view, selects nothing. Kept, it would select the row pressed
+/// before, wherever the button is let go.
+#[gpui::test]
+fn gnomes_lost_release_selects_nothing(base: &mut TestAppContext) {
+    let up = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let away = |cx: &mut VisualTestContext| {
+        cx.deactivate_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for pressed in [true, false] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, SelectionMode::Extended, &[]);
+        let beside = centre(bounds(cx, OTHER));
+        click(cx, 1, Modifiers::none(), true);
+        click(cx, 3, Modifiers::none(), false);
+        if pressed {
+            cx.simulate_mouse_down(beside, MouseButton::Left, Modifiers::none());
+        } else {
+            away(cx);
+        }
+        up(cx, beside);
+        assert_eq!(rows_of(cx, &list).1, [1], "a list, a press: {pressed}");
+    }
+    let (cx, outline) = outline_window(base, GTK);
+    let other = centre(bounds(cx, "outline-row-1"));
+    // No press makes a double click with the one before.
+    let down = |cx: &mut VisualTestContext| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(10));
+        cx.simulate_mouse_move(other, None, Modifiers::none());
+        cx.simulate_mouse_down(other, MouseButton::Left, Modifiers::none());
+    };
+    for pressed in [true, false] {
+        down(cx);
+        let beside = point(px(900.), px(700.));
+        if pressed {
+            cx.simulate_mouse_down(beside, MouseButton::Left, Modifiers::none());
+        } else {
+            away(cx);
+        }
+        up(cx, beside);
+        assert_eq!(tree_state(cx, &outline).2, [0], "a tree, {pressed}");
+    }
+    down(cx);
+    up(cx, other);
+    assert_eq!(tree_state(cx, &outline).2, [1], "a whole press");
+}
+
 /// GN-89.9: the other buttons select nothing and move no focus. Under the
 /// List's own rules a press of any button would take it.
 #[gpui::test]

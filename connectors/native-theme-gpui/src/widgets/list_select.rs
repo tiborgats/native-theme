@@ -27,7 +27,7 @@ use gpui_component::{IndexPath, Selectable, WindowExt as _};
 
 mod gtk;
 
-pub(super) use gtk::watched;
+pub(super) use gtk::{losses, watched};
 
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
@@ -1870,6 +1870,14 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                 });
             });
         }
+        let lost = (toolkit == Toolkit::Gtk).then(|| {
+            let (id, rows) = (state.entity_id(), state.downgrade());
+            losses(("native-list-lost", id), window, cx, move |cx| {
+                let _ = rows.update(cx, |list, _| {
+                    list.delegate_mut().row_selection_mut().held = None;
+                });
+            })
+        });
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         let released = state.downgrade();
         // GN-89.5: of several rows GNOME's Enter leaves the selection.
@@ -1969,6 +1977,7 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                 }
             })
             .child(list)
+            .children(lost)
             .child(releases(move |button, window, cx| {
                 let _ = released.update(cx, |list, cx| {
                     let held = list.delegate().row_selection();
@@ -2616,6 +2625,12 @@ impl RenderOnce for SelectingTree {
                 });
             });
         }
+        let lost = (toolkit == Toolkit::Gtk).then(|| {
+            let (id, rows) = (selection.entity_id(), selection.downgrade());
+            losses(("native-tree-lost", id), window, cx, move |cx| {
+                let _ = rows.update(cx, |selection, _| selection.rows.held = None);
+            })
+        });
         // Before gpui-base's own Left and Right, which do nothing there.
         let enter = {
             let (selection, tree) = (selection.downgrade(), state.downgrade());
@@ -2690,6 +2705,7 @@ impl RenderOnce for SelectingTree {
                 }
             })
             .child(tree)
+            .children(lost)
             .child(releases(move |button, window, cx| {
                 if let Some(row) = tree_held(&released, toolkit, button, cx) {
                     let tree = &released_over;
