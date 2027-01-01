@@ -15,6 +15,7 @@ use gpui::{
     Pixels, Point, RenderOnce, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
     Styled as _, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
+use gpui_base::actions::{SelectLeft, SelectRight};
 use gpui_base::{LayoutDirection, ScrollbarHandle};
 use gpui_component::input::{AnyInputState, InputState};
 use gpui_component::list::{ListDelegate, ListItem, ListState};
@@ -1281,7 +1282,9 @@ fn change_tree<T>(
 /// the visible rows, following their items by id as folders open and
 /// close; the tree's own selected entry follows the current row, which its
 /// Enter, Left and Right open, close and leave (gpui-base's, kept, the row
-/// Left or Right goes to chosen as by a plain key). Up, Down,
+/// Left or Right goes to chosen as by a plain key), and the one of Left and
+/// Right that opens a folder goes from an open one to its first child
+/// (kde-more.md K256; to a disabled one not measured: nowhere). Up, Down,
 /// Home, End, Page Up and Page Down, Space, Ctrl+A and the presses as a
 /// [`SelectingList`]'s; a plain click on a folder still opens or closes it,
 /// as gpui-base's tree does (KDE's not measured), one with Shift or Control
@@ -1410,6 +1413,39 @@ fn tree_all(
     })
 }
 
+/// The key that opens a folder, pressed on an open one: its first child is
+/// current, chosen as by a plain key, and scrolled into view (kde-more.md
+/// K256). Whether there was one to go to.
+fn tree_enter(
+    selection: &WeakEntity<TreeSelection>,
+    tree: &WeakEntity<TreeState>,
+    cx: &mut App,
+) -> bool {
+    let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {
+        return false;
+    };
+    let state = tree.read(cx);
+    let child = state.selected_index().and_then(|row| {
+        let folder = state
+            .entry(row)
+            .filter(|entry| entry.is_expanded() && !entry.is_disabled())?;
+        let child = row.checked_add(1)?;
+        let entry = state.entry(child)?;
+        (entry.depth() > folder.depth() && !entry.is_disabled()).then_some(child)
+    });
+    let Some(child) = child else {
+        return false;
+    };
+    change_tree(&selection, &tree, cx, |rows, disabled, _| {
+        rows.chosen(child, &off(disabled));
+    });
+    tree.update(cx, |tree, cx| {
+        tree.scroll_to_item(child, ScrollStrategy::Nearest);
+        cx.notify();
+    });
+    true
+}
+
 impl RenderOnce for SelectingTree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -1506,9 +1542,25 @@ impl RenderOnce for SelectingTree {
         });
         let (typed_selection, typed_tree) = (selection.downgrade(), state.downgrade());
         let pressed = selection.downgrade();
+        // Before gpui-base's own Left and Right, which do nothing there.
+        let enter = {
+            let (selection, tree) = (selection.downgrade(), state.downgrade());
+            let focus = focus.clone();
+            move |right: bool, window: &mut Window, cx: &mut App| {
+                if focus.is_focused(window)
+                    && right != LayoutDirection::global(cx).is_rtl()
+                    && tree_enter(&selection, &tree, cx)
+                {
+                    cx.stop_propagation();
+                }
+            }
+        };
+        let enter_left = enter.clone();
         div()
             .key_context(super::keys::ITEM_ROWS)
             .size_full()
+            .capture_action(move |_: &SelectRight, window, cx| enter(true, window, cx))
+            .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
                 let _ = pressed.update(cx, |selection, cx| selection.rows.press_seen(event, cx));
             })

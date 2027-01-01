@@ -813,6 +813,37 @@ fn a_trees_left_goes_to_the_folder(base: &mut TestAppContext) {
     assert_eq!(entries(cx, &state), 6, "the folder still open");
 }
 
+/// K256 in a `Tree`, both directions: the key that opens a folder (Right,
+/// right to left Left) goes from the open one to its first child, which is
+/// then current and selected alone, and does nothing on the child; the other
+/// goes back and then closes the folder, which the first opens again without
+/// moving. Without the code the key on the open folder would do nothing.
+#[gpui::test]
+fn the_opening_key_goes_to_an_open_folders_first_child(base: &mut TestAppContext) {
+    for (direction, [open, close]) in [
+        (gpui_base::LayoutDirection::Ltr, ["right", "left"]),
+        (gpui_base::LayoutDirection::Rtl, ["left", "right"]),
+    ] {
+        let mut app = base.clone();
+        app.update(|cx| direction.set_global(cx));
+        let (cx, state, selection) = tree_window(&mut app);
+        click_entry(cx, 2, Modifiers::none());
+        press(cx, close);
+        assert_eq!(tree_ids(cx, &selection), ["a"], "{close} to the folder");
+        for what in ["to the child", "nothing on the child"] {
+            press(cx, open);
+            assert_eq!(tree_ids(cx, &selection), ["a1"], "{open} {what}");
+            assert_eq!(tree_current(cx, &selection), Some(1), "{open} {what}");
+        }
+        press(cx, close);
+        press(cx, close);
+        assert_eq!(entries(cx, &state), 3, "{close} closes the folder");
+        press(cx, open);
+        assert_eq!(entries(cx, &state), 6, "{open} opens it");
+        assert_eq!(tree_current(cx, &selection), Some(0), "{open} opens it");
+    }
+}
+
 /// The tree's current row.
 fn tree_current(cx: &mut VisualTestContext, selection: &Entity<TreeSelection>) -> Option<usize> {
     redraw(cx);
