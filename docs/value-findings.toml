@@ -30302,6 +30302,248 @@ at = "input.interaction"
 value = "q_line_edit"
 source = "kde-more.md K1163 (measured, the set-up of K1157, read in the light scheme alone: a Tab or Shift+Tab that lands on a QLineEdit already focused, its window's only focusable widget, keeps the caret and any selection); a behaviour of the toolkit, stated in InputInteraction::QLineEdit's doc (core round 80)"
 
+# 0.8.4, unit W3: what the Windows reader reads (windows.md, measured/windows-rows.md)
+
+[[entry]]
+row = "Windows V1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::ui_font"
+value = "the family alone, by WinUI's rule: for ja, ja-JP, ko and ko-KR the family of LanguageFontGroup, else Segoe UI Variable on Windows 11 where the language is written in Latin alone, else Segoe UI; no size and no weight"
+source = "windows.md V1; W-82 (927 locales, 37 of them of an unknown script and not Latin alone); GetDefaultFontNameString (microsoft-ui-xaml 2.7.2 PALFontAndScriptServices.cpp, as 2.5.1's)"
+test = "src/windows.rs::the_family_follows_winuis_rule_on_every_locale"
+
+[[entry]]
+row = "Windows V1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::ui_font"
+value = "the family alone, by WinUI's rule: for ja, ja-JP, ko and ko-KR the family of LanguageFontGroup, else Segoe UI Variable on Windows 11 where the language is written in Latin alone, else Segoe UI; no size and no weight"
+source = "windows.md V1; W-82 (927 locales, 37 of them of an unknown script and not Latin alone); GetDefaultFontNameString (microsoft-ui-xaml 2.7.2 PALFontAndScriptServices.cpp, as 2.5.1's)"
+test = "src/windows.rs::the_family_follows_winuis_rule_on_every_locale"
+
+[[entry]]
+row = "Windows V2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::title_bar_font"
+value = "not read: the preset's"
+source = "windows.md V2"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::title_bar_font"
+value = "not read: the preset's"
+source = "windows.md V2"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::menu_font"
+value = "not read: the preset's"
+source = "windows.md V3"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V3"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::menu_font"
+value = "not read: the preset's"
+source = "windows.md V3"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::status_bar_font"
+value = "not read: the preset's"
+source = "windows.md V4"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V4"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::status_bar_font"
+value = "not read: the preset's"
+source = "windows.md V4"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::scrollbar_width_px"
+value = "not read: the preset's"
+source = "windows.md V5"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::scrollbar_width_px"
+value = "not read: the preset's"
+source = "windows.md V5"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::scrollbar_min_thumb_length_px"
+value = "not read: the preset's"
+source = "windows.md V6"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::scrollbar_min_thumb_length_px"
+value = "not read: the preset's"
+source = "windows.md V6"
+test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
+
+[[entry]]
+row = "Windows V9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "SystemOverrides::caret_blink_on_ms, caret_blink_off_ms, caret_blink_timeout_ms"
+value = "on and off the blink time, at most 10000 ms; the time-out the whole periods of two blink times that fit in 5 s, three where none fits (530 ms 4240, 1200 ms 4800, 2600 ms 15600); a caret that does not blink, by its time or by SM_CARETBLINKINGENABLED, an off time of 0 and no time-out"
+source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
+
+[[entry]]
+row = "Windows V9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "SystemOverrides::caret_blink_on_ms, caret_blink_off_ms, caret_blink_timeout_ms"
+value = "on and off the blink time, at most 10000 ms; the time-out the whole periods of two blink times that fit in 5 s, three where none fits (530 ms 4240, 1200 ms 4800, 2600 ms 15600); a caret that does not blink, by its time or by SM_CARETBLINKINGENABLED, an off time of 0 and no time-out"
+source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
+
+[[entry]]
+row = "Windows V8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.overlay_mode, from SystemOverrides::overlay_scrollbars"
+value = "UISettings.AutoHideScrollBars"
+source = "windows.md V8"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V8"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.overlay_mode, from SystemOverrides::overlay_scrollbars"
+value = "UISettings.AutoHideScrollBars"
+source = "windows.md V8"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_show_ms and timings.tooltip_reshow_delay_ms, from the SystemOverrides fields of the same names"
+value = "twice UISettings.MouseHoverTime, and once"
+source = "windows.md V10; W-85 (MouseHoverTime is live); W-17"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_show_ms and timings.tooltip_reshow_delay_ms, from the SystemOverrides fields of the same names"
+value = "twice UISettings.MouseHoverTime, and once"
+source = "windows.md V10; W-85 (MouseHoverTime is live); W-17"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "every text's size s at the text scale f"
+value = "s + max(18 - e ln s, 0) (f - 1), s at least 1; the line the font's factor times that"
+source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/presets/windows/tests.rs::at_150_percent_each_text_is_as_large_as_winuis"
+
+[[entry]]
+row = "Windows V11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "every text's size s at the text scale f"
+value = "s + max(18 - e ln s, 0) (f - 1), s at least 1; the line the font's factor times that"
+source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/presets/windows/tests.rs::at_150_percent_each_text_is_as_large_as_winuis"
+
+[[entry]]
+row = "Windows V13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(normal).fill and window.title(normal).color of an active window, from SystemOverrides::color_schemes"
+value = "with ColorPrevalence on, the accent under #ffffff; off or missing, and in an inactive window, the preset's"
+source = "windows.md V13; W-86 (light) and W-97 (dark)"
+test = "src/presets/windows/tests.rs::the_system_s_title_bar_is_an_active_window_s"
+
+[[entry]]
+row = "Windows V13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(normal).fill and window.title(normal).color of an active window, from SystemOverrides::color_schemes"
+value = "with ColorPrevalence on, the accent under #ffffff; off or missing, and in an inactive window, the preset's"
+source = "windows.md V13; W-86 (light) and W-97 (dark)"
+test = "src/presets/windows/tests.rs::the_system_s_title_bar_is_an_active_window_s"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.menu_hover_open_ms and timings.menu_hover_close_ms, from SystemOverrides::menu_hover_open_ms"
+value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and the preset's 400 stands"
+source = "windows.md E22; W-5, W-47 and W-85"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.menu_hover_open_ms and timings.menu_hover_close_ms, from SystemOverrides::menu_hover_open_ms"
+value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and the preset's 400 stands"
+source = "windows.md E22; W-5, W-47 and W-85"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
 # 0.8.4, units W1 and W2: Windows' values (windows.md, *Measured in December 2026*, measured/windows-rows.md)
 
 # windows.md, *Disputed values*
@@ -31445,56 +31687,12 @@ row = "Windows U12"
 reason = "the preset already holds the row; no value changes"
 
 [[not_taken]]
-row = "Windows E22"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
 row = "Windows E23"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V1"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V2"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V3"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V4"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V5"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V6"
-reason = "what the running system says: laid by unit W3"
+reason = "stays unstated: Windows picks the fallback by script, and for Han by the language (W-42, W-61); the field is one ordered list, which would show one language's Han shapes to the readers of another, worse than the system's own choice; no connector reads it"
 
 [[not_taken]]
 row = "Windows V7"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V8"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V9"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V10"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V11"
-reason = "what the running system says: laid by unit W3"
+reason = "the reader already holds the row; no value changes"
 
 # windows.md, *More errors* and *Rows of the second reading*
 
@@ -46871,231 +47069,1134 @@ at = "colors.shadow"
 value = "#00000045"
 source = "fits.md S6: the menu's layer"
 
-# 0.8.4, unit W3: what the Windows reader reads (windows.md, measured/windows-rows.md)
+# the marks, each in its square of 12
 
 [[entry]]
-row = "Windows V1"
+row = "Windows E92"
 release = "0.8.4"
 preset = "windows-11"
-at = "SystemOverrides::ui_font"
-value = "the family alone, by WinUI's rule: for ja, ja-JP, ko and ko-KR the family of LanguageFontGroup, else Segoe UI Variable on Windows 11 where the language is written in Latin alone, else Segoe UI; no size and no weight"
-source = "windows.md V1; W-82 (927 locales, 37 of them of an unknown script and not Latin alone); GetDefaultFontNameString (microsoft-ui-xaml 2.7.2 PALFontAndScriptServices.cpp, as 2.5.1's)"
-test = "src/windows.rs::the_family_follows_winuis_rule_on_every_locale"
-
-[[entry]]
-row = "Windows V2"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::title_bar_font"
-value = "not read: the preset's"
-source = "windows.md V2"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V3"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::menu_font"
-value = "not read: the preset's"
-source = "windows.md V3"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V4"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::status_bar_font"
-value = "not read: the preset's"
-source = "windows.md V4"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V5"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::scrollbar_width_px"
-value = "not read: the preset's"
-source = "windows.md V5"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V6"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::scrollbar_min_thumb_length_px"
-value = "not read: the preset's"
-source = "windows.md V6"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V8"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::overlay_scrollbars"
-value = "UISettings.AutoHideScrollBars"
-source = "windows.md V8"
-test = "src/reader/windows/tests.rs::windows_own_settings_reach_their_slots"
-
-[[entry]]
-row = "Windows V9"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::caret_blink_on_ms, caret_blink_off_ms, caret_blink_timeout_ms"
-value = "on and off the blink time; the time-out the whole periods of two blink times that fit in 5 s, three where none fits (530 ms 4240, 1200 ms 4800, 2600 ms 15600); a caret that does not blink, by its time or by SM_CARETBLINKINGENABLED, an off time of 0 and no time-out"
-source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
-test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
-
-[[entry]]
-row = "Windows V11"
-release = "0.8.4"
-preset = "windows-11"
-at = "a text size s at the text scale f"
-value = "s + max(18 - e ln s, 0) (f - 1), s at least 1"
-source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
-test = "src/platform/winui_text_scale.rs::the_sizes_are_winuis_at_150_percent"
-
-[[entry]]
-row = "Windows V13"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::color_schemes, the active title bar's at normal contrast, light and dark"
-value = "with ColorPrevalence on, the accent under #ffffff; off or missing, nothing"
-source = "windows.md V13; W-86 (light) and W-97 (dark)"
-test = "src/reader/windows/tests.rs::the_accent_on_title_bars_is_the_accent_in_both_schemes"
-
-[[entry]]
-row = "Windows E22"
-release = "0.8.4"
-preset = "windows-11"
-at = "SystemOverrides::menu_hover_open_ms"
-value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and states nothing"
-source = "windows.md E22; W-5 and W-47"
-test = "src/windows.rs::the_menu_delay_is_a_number_of_milliseconds"
-
-# native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
 scheme = "light"
-at = "combo_box.item_icon_text_gap"
-value = 6.0
-source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E92"
 release = "0.8.4"
-preset = "kde-breeze"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
 scheme = "light"
-at = "combo_box.item_icon_room"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+# the focus rings round whole controls: the outer edge 7 px out at the sides, 3 above and below, a slider's 0
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+# the dot in the slider's handle
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).fill"
+value = "#0067c0"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).fill"
+value = "#4cc2ff"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#0067c0e6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#4cc2ffe6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#0067c0cc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#4cc2ffcc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#00000037"
+source = "X10: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#ffffff28"
+source = "X10: AccentFillColorDisabled"
+
+# the dialog's button row
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row.fill"
+value = "#f3f3f3"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row.fill"
+value = "#202020"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+# the bar at a selected item
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-23"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-23"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).corners"
 value = 2.0
-source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+source = "the corner radius of the indicator, W-65, W-23, W-11"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E14"
 release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.item_icon(DISABLED).opacity"
-value = 0.5
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.item_icon(DISABLED).rendering_mode"
-value = "grayscale"
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.item_icon(DISABLED).color"
-value = "#252525"
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.item_icon(NONE).color"
-value = "unstated"
-source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.item_icon(SELECTED).color"
-value = "unstated"
-source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
+preset = "windows-11"
 scheme = "dark"
-at = "combo_box.item_icon_text_gap"
-value = 6.0
-source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
-
-[[entry]]
-row = "KDE K1282"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.item_icon_room"
+at = "sidebar.selection_indicator(SELECTED).corners"
 value = 2.0
-source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+source = "the corner radius of the indicator, W-65, W-23, W-11"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E15"
 release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.item_icon(DISABLED).opacity"
-value = 0.5
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E15"
 release = "0.8.4"
-preset = "kde-breeze"
+preset = "windows-11"
 scheme = "dark"
-at = "combo_box.item_icon(DISABLED).rendering_mode"
-value = "grayscale"
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E15"
 release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.item_icon(DISABLED).color"
-value = "#fcfcfc"
-source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E15"
 release = "0.8.4"
-preset = "kde-breeze"
+preset = "windows-11"
 scheme = "dark"
-at = "combo_box.item_icon(NONE).color"
-value = "unstated"
-source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
 
 [[entry]]
-row = "KDE K1282"
+row = "Windows E15"
 release = "0.8.4"
-preset = "kde-breeze"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
 scheme = "dark"
-at = "combo_box.item_icon(SELECTED).color"
-value = "unstated"
-source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#0067c0e6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#4cc2ffe6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#0067c0cc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#4cc2ffcc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+# the line between two tabs
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).fill"
+value = "#0000000f"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).fill"
+value = "#ffffff15"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+# the box round an expander's arrow
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(HOVER).fill"
+value = "#00000009"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(HOVER).fill"
+value = "#ffffff0f"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#00000006"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#ffffff0a"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+# the side bar's width, the tool bar button's focus, the drag rule
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+# the splitter's grip, the Toolkit's sizer
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#00000072"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff8b"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+# under contrast themes: the tooltip casts no shadow, a submenu arrow and the scroll thumb keep their colours
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#0000009e"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#ffffffc5"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
