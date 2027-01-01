@@ -1111,12 +1111,14 @@ elements `docs/showcase-elements.toml` lists. Reads a directory of layout dumps
 (`<kind>-<preset>-<variant>.json`, written by a showcase's `--dump-layout`) and,
 beside them, the captures (`<kind>-<preset>-<variant>.png`, the content alone or
 framed with a `.offset` file or `--content-offset X,Y`), and compares sizes,
-positions relative to each element's parent, and the colours at the list's
-sample points. Three rules, documented with their sources in the script's
-docstring, cover what the renderers alone make differ: edges are compared,
-and samples taken, rounded to the pixel grid (R-snap), a text run's width within max(1 px, 2 %)
-(R-shape), a glyph sample within 8 and a fill or border within 1 per channel
-(R-glyph). Every other difference must be listed with a reason in the
+positions relative to each element's parent, the colours at the list's sample
+points, an icon's colour among them, and the radius of the corners the list
+names, measured in the captures. Four rules, documented with their sources in
+the script's docstring, cover what the renderers alone make differ: edges are
+compared, and samples taken, rounded to the pixel grid (R-snap), a text run's
+width within max(1 px, 2 %) (R-shape), a glyph sample or an icon within 8 and a
+fill or border within 1 per channel (R-glyph), a corner's radius within 1.25 px
+(R-corner). Every other difference must be listed with a reason in the
 `[parity]` section of `docs/showcase-exceptions.toml`, in `[[parity.group]]`
 entries that each state a `reason` once for their `keys`; a key may be scoped
 to a preset (`material-3:<id>.<property>`), a preset in one variant

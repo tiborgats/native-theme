@@ -235,6 +235,20 @@ const PARTS: &[ControlParts] = &[
         ],
     ),
     (
+        "basic-select",
+        &[
+            (Part::Label, "basic.drop_down.trigger.text"),
+            (Part::Mark, "basic.drop_down.trigger.arrow"),
+        ],
+    ),
+    (
+        "basic-list",
+        &[
+            (Part::Track, "basic.list.scrollbar"),
+            (Part::Thumb, "basic.list.scrollbar.thumb"),
+        ],
+    ),
+    (
         "basic-progress",
         &[(Part::Fill, "basic.progress_bar.bar.fill")],
     ),
@@ -374,6 +388,22 @@ pub fn frame_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBo
             }
         },
     ))
+}
+
+/// What records the theme-drawn control reporting itself as `info_id` by its
+/// frame ([`frame_observer`]) and its parts that are elements of the list
+/// ([`part_observer`]); `None` where neither is one.
+#[cfg(feature = "widgets")]
+pub fn framed_part_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBounds> {
+    match (frame_observer(ui, info_id), part_observer(ui, info_id)) {
+        (Some(frame), Some(parts)) => Some(std::rc::Rc::new(
+            move |part, bounds, window: &mut Window, cx: &mut App| {
+                frame(part, bounds, window, cx);
+                parts(part, bounds, window, cx);
+            },
+        )),
+        (frame, parts) => frame.or(parts),
+    }
 }
 
 /// The icon-only Buttons whose icons are elements of the list, as (Button
@@ -545,6 +575,22 @@ pub fn list_row_text(prefix: &str, ix: usize) -> Option<&'static str> {
     (prefix == "basic-list-row")
         .then(|| LIST_ROW_TEXTS.get(ix).copied())
         .flatten()
+}
+
+/// The titles of the Basic page's table header, as (the cell's element, the
+/// title's text box's).
+const TABLE_TITLE_TEXTS: [(&str, &str); 2] = [
+    ("basic.table.header.name", "basic.table.header.name.text"),
+    ("basic.table.header.size", "basic.table.header.size.text"),
+];
+
+/// The element of the list the title in the header cell `cell`, itself an
+/// element of the list, is, where it is one.
+pub fn table_title_text(cell: &str) -> Option<&'static str> {
+    TABLE_TITLE_TEXTS
+        .iter()
+        .find(|(id, _)| *id == cell)
+        .map(|(_, title)| *title)
 }
 
 /// A wrapper that records the bounds of the element it holds -- its border

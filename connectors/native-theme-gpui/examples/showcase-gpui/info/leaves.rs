@@ -244,6 +244,37 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &[
+            "toolbar.button(NONE).padding.top",
+            "toolbar.button(NONE).padding.bottom",
+        ],
+        "gpui: widgets::Button::toolbar's padding side, inside the resting line, where stated, else the push button's button.body(NONE) (native-theme-gpui widgets/button.rs, padded_and_rounded_as)",
+    ),
+    (
+        "",
+        &[
+            "toolbar.button(NONE).padding.right",
+            "toolbar.button(NONE).padding.left",
+        ],
+        "gpui: widgets::Button::toolbar's padding side, inside the resting line, where stated, else the push button's button.body(NONE) (native-theme-gpui widgets/button.rs, padded_and_rounded_as); beside an icon alone not counted where the theme states toolbar.image_button_width (Button::built)",
+    ),
+    (
+        "",
+        &["toolbar.button(NONE).min_size[0]"],
+        "gpui: widgets::Button::toolbar's least width, its margin not counted, with an icon alone too (native-theme-gpui widgets/button.rs, Button::built)",
+    ),
+    (
+        "",
+        &["toolbar.button(NONE).min_size[1]"],
+        "gpui: widgets::Button::toolbar's least height, its margin not counted; where unstated, no padding above or below stated either, gpui-component's own height (native-theme-gpui widgets/button.rs, Button::built, BUTTON_HEIGHT)",
+    ),
+    (
+        "",
+        &["toolbar.image_button_width"],
+        "gpui: widgets::Button::toolbar's least width with an icon alone, which stands in its middle with no padding beside it counted; not read where the set has no icon and the button shows its label (native-theme-gpui widgets/button.rs, Button::built)",
+    ),
+    (
+        "",
+        &[
             "toolbar.button(NONE).corners",
             "toolbar.button(DISABLED).corners",
         ],

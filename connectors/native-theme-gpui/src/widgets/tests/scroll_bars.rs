@@ -157,6 +157,73 @@ fn the_handle_is_its_full_share() {
     );
 }
 
+/// `ScrollBars::on_part_bounds` hands over the vertical bar's groove and its
+/// handle, each once a frame, where they are painted, while the bar shows,
+/// and nothing of a bar that hides; the horizontal bar hands over none.
+/// Without it nothing is handed over.
+#[gpui::test]
+fn the_bars_hand_over_their_vertical_groove_and_handle(cx: &mut TestAppContext) {
+    use gpui::StatefulInteractiveElement as _;
+    for (mode, shown) in [
+        (gpui_base::ScrollbarMode::Always, true),
+        (gpui_base::ScrollbarMode::Scrolling, false),
+    ] {
+        let seen: Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>> = Rc::new(RefCell::new(Vec::new()));
+        let (kept, handle) = (seen.clone(), ScrollHandle::new());
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let cx = window_with_resolved(
+            cx,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |_| {},
+            Box::new(move |_, _| {
+                let kept = kept.clone();
+                let observer: PartBounds =
+                    Rc::new(move |part, bounds, _, _| kept.borrow_mut().push((part, bounds)));
+                let content = div()
+                    .id("scrolled")
+                    .size_full()
+                    .overflow_scroll()
+                    .track_scroll(&handle)
+                    .child(div().flex_none().w(px(CONTENT)).h(px(CONTENT)));
+                div()
+                    .w(px(SIDE))
+                    .h(px(SIDE))
+                    .child(
+                        ScrollBars::new("bars", content)
+                            .vertical(&handle)
+                            .horizontal(&handle)
+                            .mode(mode)
+                            .on_part_bounds(observer),
+                    )
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        seen.borrow_mut().clear();
+        redraw(cx);
+        let parts = seen.borrow().clone();
+        if !shown {
+            assert!(parts.is_empty(), "{mode:?}: a bar that hides: {parts:?}");
+            continue;
+        }
+        let (groove, handle) = (
+            bounds(cx, "native-scroll-bar-vertical-track"),
+            bounds(cx, "native-scroll-bar-vertical-thumb"),
+        );
+        assert!(
+            cx.debug_bounds("native-scroll-bar-horizontal-thumb")
+                .is_some(),
+            "the horizontal bar shows too"
+        );
+        assert_eq!(
+            parts,
+            [(Part::Track, groove), (Part::Thumb, handle)],
+            "{mode:?}"
+        );
+    }
+}
+
 /// Painted, on a 21 px track (kde-breeze), one of 11 whose ground is painted
 /// 8 wide (adwaita, `scrollbar.track_painted_width`) and one of 12
 /// (material-3): the handle is the track's length times the view over the

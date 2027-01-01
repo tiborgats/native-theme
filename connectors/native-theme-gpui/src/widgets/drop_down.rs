@@ -3241,8 +3241,9 @@ impl<D: SearchableListDelegate> DropDown<D> {
         self
     }
 
-    /// Hands `observer` the bounds of the field, [`Part::Frame`], as a frame
-    /// lays it out under a theme that draws it ([`PartBounds`]).
+    /// Hands `observer` the bounds of the field, [`Part::Frame`], of the text
+    /// in it, [`Part::Label`], and of its arrow, [`Part::Mark`], as a frame
+    /// lays them out under a theme that draws them ([`PartBounds`]).
     #[must_use]
     pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
         self.observer = Some(observer);
@@ -3432,6 +3433,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let gtk = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
         let appkit = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::AppKit);
         let winui = winui(cx);
+        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let observed = observer.clone().filter(|_| ThemeSource::of(cx).is_some());
         let label = div()
             .id((id.clone(), "label"))
             .debug_selector({
@@ -3442,17 +3445,28 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             .min_w_0()
             // Mirrored with the box, as Qt draws a combo box's text at its
             // visual start (kde-more.md K246).
-            .when(gpui_base::LayoutDirection::global(cx).is_rtl(), |label| {
-                label.text_right()
-            })
+            .when(rtl, |label| label.text_right())
             // A colour's box may lie outside the label's room (a negative
             // `combo_box.swatch.field_inset`): no clip for it.
             .when(!colours, |label| {
                 label.overflow_hidden().whitespace_nowrap().truncate()
             })
-            .map(|label| match swatch {
-                Some(swatch) => label.child(swatch),
-                None => label.child(title.clone().or(placeholder.clone()).unwrap_or_default()),
+            .map(|label| match (swatch, &observed) {
+                (Some(swatch), _) => label.child(swatch),
+                (None, None) => {
+                    label.child(title.clone().or(placeholder.clone()).unwrap_or_default())
+                }
+                // A box as wide as the text, where the label's is as wide as
+                // the room the field gives it.
+                (None, Some(observer)) => {
+                    label.flex().when(rtl, |label| label.justify_end()).child(
+                        div()
+                            .relative()
+                            .min_w_0()
+                            .child(title.clone().or(placeholder.clone()).unwrap_or_default())
+                            .child(super::part_bounds(Part::Label, observer, px(0.))),
+                    )
+                }
             });
         let trigger = div()
             .id(id.clone())
@@ -3605,7 +3619,6 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 cx,
             )
         });
-        let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
         let width =
             room.and_then(|room| DropDownState::sized(&state, room, placeholder, window, cx));
@@ -4771,7 +4784,8 @@ pub(super) struct Trigger {
     pub(super) titled: bool,
     /// Its label is a [`ColorField`]'s box, not a text.
     pub(super) pictured: bool,
-    /// What the field's bounds are handed to, as [`Part::Frame`].
+    /// What the field's bounds are handed to, as [`Part::Frame`], and its
+    /// arrow's, as [`Part::Mark`].
     pub(super) observer: Option<PartBounds>,
 }
 
@@ -4899,6 +4913,15 @@ fn themed(
                 icon.with_size(Size::Size(px(size)))
             })
             .into_any_element(),
+    };
+    let glyph = match &is.observer {
+        Some(observer) => div()
+            .relative()
+            .flex_none()
+            .child(glyph)
+            .child(super::part_bounds(Part::Mark, observer, px(0.)))
+            .into_any_element(),
+        None => glyph,
     };
     let arrow = div()
         .debug_selector({
