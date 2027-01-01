@@ -1350,6 +1350,75 @@ fn the_busy_bar_moves_as_its_generation_s() {
     }
 }
 
+/// The check box and the radio button in every control size, the mark as
+/// large as its box (macos.md E48, macos-rows.md MAC-RDS-1.8, fits.md C2):
+/// without the size rules a small box holds the regular one's mark.
+#[test]
+fn the_check_box_and_its_mark_follow_the_control_size() {
+    let sizes = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+    ];
+    for (preset, widths, corners, strokes, dots) in [
+        (
+            Preset::MacosMonterey,
+            [10.0, 12.0, 14.0, 16.0],
+            [3.5; 4],
+            [1.5, 1.7, 2.0, 2.4],
+            [4.0, 4.5, 6.0, 6.0],
+        ),
+        (
+            Preset::MacosTahoe,
+            [12.0, 14.0, 16.0, 18.0],
+            [3.5, 4.5, 5.5, 6.5],
+            [1.55, 1.85, 2.0, 2.25],
+            [4.0, 5.0, 5.0, 5.0],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::light());
+        for (i, size) in sizes.into_iter().enumerate() {
+            let on: StyleQuery = StyleQuery::new(WidgetState::CHECKED).size(size);
+            let side = [Some(widths[i]); 2];
+            let check = theme.checkbox.indicator(on);
+            assert_eq!(check.min_size, side, "{preset:?} {size:?}");
+            assert_eq!(check.corners, Corners::uniform(corners[i]));
+            assert_eq!(theme.radio.indicator(on).min_size, side);
+            let mark = theme.checkbox.checkmark(on);
+            assert_eq!(mark.size, widths[i], "{preset:?} {size:?}");
+            assert_eq!(mark.stroke_width, Some(strokes[i]));
+            let dot = theme.radio.dot(on).min_size;
+            assert_eq!(dot, [Some(dots[i]); 2], "{preset:?} {size:?}");
+        }
+    }
+}
+
+/// The marks are AppKit's as fitted (fits.md M9 to M14), round at their ends
+/// and corners; unstated, a toolkit draws its own.
+#[test]
+fn the_marks_are_the_fitted_ones() {
+    for (preset, theme) in every_theme() {
+        let tahoe = preset == Preset::MacosTahoe;
+        let line = |points: [[f32; 2]; 3]| MarkShape::Lines {
+            lines: Arc::from([Arc::from(points)]),
+            round: true,
+        };
+        let check = if tahoe {
+            [[0.25, 0.545], [0.432, 0.755], [0.736, 0.293]]
+        } else {
+            [[0.233, 0.56], [0.429, 0.787], [0.76, 0.291]]
+        };
+        assert_eq!(theme.marks.check, Some(line(check)), "{preset:?}");
+        assert!(matches!(theme.marks.mixed, Some(MarkShape::Boxes { .. })));
+        assert_eq!(theme.marks.arrow.is_some(), tahoe, "{preset:?}");
+        let triangle = [[0.089, 0.291], [0.491, 0.709], [0.911, 0.294]];
+        assert_eq!(theme.expander.arrow_shape, Some(line(triangle)));
+        let arrow = theme.expander.arrow(WidgetState::NONE);
+        assert_eq!((arrow.size, arrow.stroke_width), (9.0, Some(1.44)));
+    }
+}
+
 /// The split view's divider, clear itself, shows a dot in its middle
 /// (macos.md 77, E27); without it nothing says where to take hold.
 #[test]

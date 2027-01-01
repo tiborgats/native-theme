@@ -227,7 +227,7 @@ use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     TitleAlign,
 };
-use crate::marks::Marks;
+use crate::marks::{MarkShape, Marks};
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -2286,6 +2286,20 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     tag_rim: Some(srgb8(0x1532_4aff)),
 };
 
+/// The check box and the radio button in one control size.
+#[derive(Clone, Copy)]
+struct CheckSize {
+    size: ControlSize,
+    /// The box's and the circle's side.
+    width: f32,
+    /// The box's corners; `None` where they were not fitted in this size.
+    corner_radius: Option<f32>,
+    /// The check mark's stroke.
+    mark_stroke: f32,
+    /// The chosen radio button's dot.
+    radio_dot: f32,
+}
+
 /// One preset's constants that do not change with the scheme: its metrics,
 /// fonts and flags, each as the preset's TOML states it (the light and the
 /// dark variant state the same value); `None` where that preset's TOML
@@ -2343,6 +2357,16 @@ struct Generation {
     checkbox_corner_radius: f32,
     checkbox_label_gap: f32,
     radio_dot_diameter: f32,
+    /// The check box and the radio button in each other control size.
+    check_sizes: [CheckSize; 3],
+    /// The check mark's points, in the check box's square.
+    check_mark: [[f32; 2]; 3],
+    /// The half-checked box's bar, in the same square, and its corners.
+    mixed_mark: [f32; 4],
+    mixed_mark_radius: f32,
+    /// The arrow's points, pointing down in the square its ink fills; `None`
+    /// where it was not fitted.
+    arrow_mark: Option<[[f32; 2]; 3]>,
     input_corner_radius: f32,
     /// Where the field's line lies to its fill.
     input_edge_align: StrokeAlign,
@@ -2633,6 +2657,39 @@ const MONTEREY: Generation = Generation {
     // (measured, os-probe run 40348854007, os-probe-macos-14/renders/aqua/radio-regular-on@2x.png,
     // in a window that is not key)
     radio_dot_diameter: 6.0,
+    // `checkbox.indicator`, `checkbox.checkmark`, `radio.dot` in the other control sizes: boxes of
+    // 10, 12 and 16, the mark's stroke 1.5, 1.7 and 2.4, the dot 4, 4.5 and 6 (measured,
+    // macos.md E48, measured/macos-rows.md MAC-RDS-1.8); their corners were not fitted
+    check_sizes: [
+        CheckSize {
+            size: ControlSize::Mini,
+            width: 10.0,
+            corner_radius: None,
+            mark_stroke: 1.5,
+            radio_dot: 4.0,
+        },
+        CheckSize {
+            size: ControlSize::Small,
+            width: 12.0,
+            corner_radius: None,
+            mark_stroke: 1.7,
+            radio_dot: 4.5,
+        },
+        CheckSize {
+            size: ControlSize::Large,
+            width: 16.0,
+            corner_radius: None,
+            mark_stroke: 2.4,
+            radio_dot: 6.0,
+        },
+    ],
+    // `marks.check`: fits.md M9
+    check_mark: [[0.233, 0.56], [0.429, 0.787], [0.76, 0.291]],
+    // `marks.mixed`: fits.md M10
+    mixed_mark: [0.157, 0.411, 0.695, 0.179],
+    mixed_mark_radius: 0.089,
+    // `marks.arrow`: the arrow of macOS 15's combo box was not fitted
+    arrow_mark: None,
     // `input.field.corners`: square (measured, macos.md 45)
     input_corner_radius: 0.0,
     // `input.field.stroke.align`: the line is the field's outermost pixel (measured, macos.md 103)
@@ -3045,6 +3102,41 @@ const TAHOE: Generation = Generation {
     // 5 (measured, os-probe run 40348854007,
     // os-probe-macos-26/renders/aqua/radio-regular-on@2x.png, in a window that is not key)
     radio_dot_diameter: 5.0,
+    // `checkbox.indicator`, `checkbox.checkmark`, `radio.dot` in the other control sizes: boxes of
+    // 12, 14 and 18, the mark's stroke 1.55, 1.85 and 2.25, the dot 4, 5 and 5 (measured,
+    // macos.md E48, measured/macos-rows.md MAC-RDS-1.8), the box's corners 3.5, 4.5 and 6.5
+    // (fits.md C2)
+    check_sizes: [
+        CheckSize {
+            size: ControlSize::Mini,
+            width: 12.0,
+            corner_radius: Some(3.5),
+            mark_stroke: 1.55,
+            radio_dot: 4.0,
+        },
+        CheckSize {
+            size: ControlSize::Small,
+            width: 14.0,
+            corner_radius: Some(4.5),
+            mark_stroke: 1.85,
+            radio_dot: 5.0,
+        },
+        CheckSize {
+            size: ControlSize::Large,
+            width: 18.0,
+            corner_radius: Some(6.5),
+            mark_stroke: 2.25,
+            radio_dot: 5.0,
+        },
+    ],
+    // `marks.check`: fits.md M12, the points that fit with round corners
+    check_mark: [[0.25, 0.545], [0.432, 0.755], [0.736, 0.293]],
+    // `marks.mixed`: fits.md M13
+    mixed_mark: [0.298, 0.438, 0.404, 0.125],
+    mixed_mark_radius: 0.062,
+    // `marks.arrow`: the combo box's arrow, fits.md M14, the points that fit with round corners,
+    // in the square of 7.34 its ink fills in place of the fit's 16
+    arrow_mark: Some([[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]]),
     // `input.field.corners`: 6 (measured, macos.md 106)
     input_corner_radius: 6.0,
     // `input.field.stroke.align`: the line lies one pixel outside the field's frame (measured,
@@ -3492,6 +3584,15 @@ const EXPANDER_HEADER_HEIGHT: f32 = 24.0;
 const EXPANDER_ARROW_SIZE: f32 = 9.0;
 const EXPANDER_ARROW_GAP: f32 = 6.0;
 
+/// The disclosure triangle, a chevron with round ends, and its stroke, the
+/// same on macOS 15 and 26 (fits.md M11), pointing down in the square its
+/// ink fills, 8.06 of the fit's 13, as [`EXPANDER_ARROW_SIZE`] is its ink's.
+const EXPANDER_ARROW_LINE: [[f32; 2]; 3] = [[0.089, 0.291], [0.491, 0.709], [0.911, 0.294]];
+const EXPANDER_ARROW_STROKE: f32 = 1.44;
+
+/// A check mark's stroke (fits.md M9, M12).
+const CHECK_MARK_STROKE: f32 = 2.0;
+
 /// A token's height and corners (measured/macos.md A17; MAC-CTL-6.1).
 const TAG_HEIGHT: f32 = 15.0;
 const TAG_RADIUS: f32 = 4.0;
@@ -3666,7 +3767,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ..CaretSpec::default()
         },
         elevations: Arc::from([]),
-        marks: Marks::default(),
+        marks: marks(g),
         unstated,
         button: button(c, g, &colors, &typography, &layout),
         checkbox: checkbox(c, g, &colors, &typography, &layout),
@@ -4235,6 +4336,24 @@ fn typography(
 // The widgets
 // ---------------------------------------------------------------------------
 
+/// The marks: the check, round at its ends and corners, and the half-checked
+/// box's bar, each in the check box's own square, and the arrow where it was
+/// fitted.
+fn marks(g: &Generation) -> Marks {
+    let line = |points: [[f32; 2]; 3]| MarkShape::Lines {
+        lines: Arc::from([Arc::from(points)]),
+        round: true,
+    };
+    Marks {
+        check: Some(line(g.check_mark)),
+        mixed: Some(MarkShape::Boxes {
+            boxes: Arc::from([g.mixed_mark]),
+            corner_radius: g.mixed_mark_radius,
+        }),
+        arrow: g.arrow_mark.map(line),
+    }
+}
+
 /// A part's fill of one colour.
 fn fill(color: Color) -> PartProp {
     PartProp::Fill(Paint::Solid(color))
@@ -4588,7 +4707,7 @@ fn indicator(
             c.button_checked_mix_with
                 .map(|with| checked_disabled_fill(roles.accent.fill, with))
         });
-    RuleBuilder::new(PartStyle::default())
+    let indicator = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.checkbox_unchecked),
             rest_edge.clone(),
@@ -4627,7 +4746,16 @@ fn indicator(
             checked_disabled
                 .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED)),
             checked_disabled.map(fill),
+        );
+    g.check_sizes.into_iter().fold(indicator, |rules, check| {
+        rules.rule(
+            RuleSelector::on(WidgetState::NONE).size(check.size),
+            [
+                PartProp::MinSize([Some(check.width); 2]),
+                PartProp::MaxSize([Some(check.width); 2]),
+            ],
         )
+    })
 }
 
 /// The fills [`indicator`] states for the hovered, the pressed and the
@@ -4684,8 +4812,23 @@ fn checkbox(
     // `ink` the rest one, macOS 15's dark #dfebfc against #dde8f9 at rest, the core of a mark over
     // a fill that the press changes).
     let mark = IconProp::Color(roles.accent.foreground);
-    let checkmark = RuleBuilder::new(IconStyle::default())
-        .base([mark.clone()])
+    let checkmark = RuleBuilder::new(IconStyle::default()).base([
+        mark.clone(),
+        IconProp::Size(g.checkbox_indicator_width),
+        IconProp::StrokeWidth(Some(CHECK_MARK_STROKE)),
+    ]);
+    let checkmark = g
+        .check_sizes
+        .into_iter()
+        .fold(checkmark, |rules, check| {
+            rules.rule(
+                RuleSelector::on(WidgetState::NONE).size(check.size),
+                [
+                    IconProp::Size(check.width),
+                    IconProp::StrokeWidth(Some(check.mark_stroke)),
+                ],
+            )
+        })
         .rules(
             [WidgetState::HOVER, WidgetState::PRESSED]
                 .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
@@ -4701,13 +4844,23 @@ fn checkbox(
     // pixels), where 0.7.2 macos-monterey.toml states an uncited hover fill (#e0e0e5 / #444446);
     // pressed, the measured fills and edge.
     let states = check_fills(c, c.checkbox_pressed_border);
+    let indicator = indicator(c, g, roles, layout, states).base([PartProp::Corners(
+        Corners::uniform(g.checkbox_corner_radius),
+    )]);
+    let indicator = g
+        .check_sizes
+        .into_iter()
+        .filter_map(|check| Some((check.size, check.corner_radius?)))
+        .fold(indicator, |rules, (size, radius)| {
+            rules.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [PartProp::Corners(Corners::uniform(radius))],
+            )
+        })
+        .build();
     CheckboxWidget::new(
         WidgetOrigin::Native,
-        indicator(c, g, roles, layout, states)
-            .base([PartProp::Corners(Corners::uniform(
-                g.checkbox_corner_radius,
-            ))])
-            .build(),
+        indicator,
         checkmark,
         check_label(roles, typography).build(),
         check_row().build(),
@@ -4733,12 +4886,23 @@ fn radio(
     // the rest one's #ffffff, on macOS 26 as its `ink` and `label`, on macOS 15 light as its most
     // common colour; macOS 15's dark #deebfc, the core of a dot over a fill that the press changes).
     let dot_size = Some(g.radio_dot_diameter);
-    let dot = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(roles.accent.foreground),
-            PartProp::MinSize([dot_size; 2]),
-            PartProp::MaxSize([dot_size; 2]),
-        ])
+    let dot = RuleBuilder::new(PartStyle::default()).base([
+        fill(roles.accent.foreground),
+        PartProp::MinSize([dot_size; 2]),
+        PartProp::MaxSize([dot_size; 2]),
+    ]);
+    let dot = g
+        .check_sizes
+        .into_iter()
+        .fold(dot, |rules, check| {
+            rules.rule(
+                RuleSelector::on(WidgetState::NONE).size(check.size),
+                [
+                    PartProp::MinSize([Some(check.radio_dot); 2]),
+                    PartProp::MaxSize([Some(check.radio_dot); 2]),
+                ],
+            )
+        })
         .rules(
             [WidgetState::HOVER, WidgetState::PRESSED]
                 .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
@@ -6620,6 +6784,7 @@ fn expander(c: &SchemeColors, g: &Generation, typography: &Typography) -> Expand
     let arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(EXPANDER_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(EXPANDER_ARROW_STROKE)),
             IconProp::Color(c.expander_arrow),
         ])
         .rule(
@@ -6633,7 +6798,7 @@ fn expander(c: &SchemeColors, g: &Generation, typography: &Typography) -> Expand
             )],
         )
         .build();
-    ExpanderWidget::new(
+    let mut expander = ExpanderWidget::new(
         WidgetOrigin::Native,
         container,
         header,
@@ -6644,7 +6809,12 @@ fn expander(c: &SchemeColors, g: &Generation, typography: &Typography) -> Expand
         None,
         // `expander.frame_enabled` (macos.md 47)
         Some(false),
-    )
+    );
+    expander.arrow_shape = Some(MarkShape::Lines {
+        lines: Arc::from([Arc::from(EXPANDER_ARROW_LINE)]),
+        round: true,
+    });
+    expander
 }
 
 #[cfg(all(test, feature = "serde"))]
