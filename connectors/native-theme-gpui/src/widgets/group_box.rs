@@ -162,7 +162,6 @@ impl RenderOnce for Titled {
             owner,
         );
         let mut group = GroupBox::new()
-            .id(id)
             .title(
                 div()
                     .debug_selector(|| "native-group-box-title".into())
@@ -173,6 +172,7 @@ impl RenderOnce for Titled {
             .child(content);
         group.style().refine(&styles.root);
         Holding {
+            id,
             focus,
             child: group.into_any_element(),
         }
@@ -204,8 +204,11 @@ fn focus_first_child(
 
 /// An element that holds its child's focus (`FocusHandle::contains`) and
 /// takes none itself, where a `div` that tracks a focus takes it at a press
-/// on a place nothing else takes.
+/// on a place nothing else takes. Its id begins the path of every element in
+/// the box: gpui puts the type name of a component without state, as
+/// gpui-component's `GroupBox` is, before what that holds.
 struct Holding {
+    id: ElementId,
     focus: FocusHandle,
     child: AnyElement,
 }
@@ -215,7 +218,7 @@ impl Element for Holding {
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(self.id.clone())
     }
 
     fn source_location(&self) -> Option<&'static Location<'static>> {

@@ -253,8 +253,10 @@ pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         background: fill(panel, "tooltip.panel.fill")?,
         border: line_of(panel, "tooltip.panel.stroke.color"),
     });
+    // A theme may state the font without its colour; the colour is the body's.
+    let text = r.typography.over_body(Some(&t.text));
     Ok(geometry::with_shadows(
-        geometry::coloured_text(frame, &font(&t.text, "tooltip.text")?, line_height(r)),
+        geometry::coloured_text(frame, &font(&text, "tooltip.text")?, line_height(r)),
         shadows_of(panel),
         Some(hsla(r.colors.shadow)),
     ))

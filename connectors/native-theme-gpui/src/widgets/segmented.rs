@@ -650,8 +650,6 @@ impl RenderOnce for SegmentedControl {
             row.push(toggle.into_any_element(), Some(pointer), layer);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);
-        // A tab group of its own: the segments' Tab order is their index
-        // order, not the order the row paints them in.
         let line = look.frame.map_or(px(0.), |(_, width)| px(width.max(0.0)));
         let outside = px(-f32::from(line));
         let track = track
@@ -662,9 +660,14 @@ impl RenderOnce for SegmentedControl {
             .left(outside);
         let padding = [track_top, track_right, track_bottom, track_left].map(px);
         // A `ToggleGroup` is one Tab stop and takes the arrow keys; a
-        // `Toggle` outside of one keeps a stop of its own.
+        // `Toggle` outside of one keeps a stop of its own. Those stand in a
+        // tab group, as their Tab order is their index order, not the order
+        // the row paints them in; the one stop needs none, and would come in
+        // it after every stop of the page round the control (gpui
+        // `tab_stop.rs`, `TabStopNode`).
         if qt {
             let group = div()
+                .tab_group()
                 .id(self.id)
                 .role(Role::Toolbar)
                 .aria_orientation(Orientation::Horizontal);
@@ -690,7 +693,6 @@ where
     let [top, right, bottom, left] = padding;
     group
         .relative()
-        .tab_group()
         .flex()
         .flex_none()
         .pt(top)
