@@ -829,7 +829,7 @@ impl<S: TableSource> TableMirror<S> {
     /// The selection mode and the unit of the selection the mirror keeps
     /// itself, where the [`super::TablePlace`] holding the table keeps it
     /// there ([`TableSource::selection_mode`]).
-    pub fn owned(&self) -> Option<(SelectionMode, SelectionUnit)> {
+    pub fn selection_mode(&self) -> Option<(SelectionMode, SelectionUnit)> {
         self.owned.get()
     }
 
