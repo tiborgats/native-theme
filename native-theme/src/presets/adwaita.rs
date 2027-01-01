@@ -1802,7 +1802,11 @@ const SIDEBAR_PADDING_BOTTOM: f32 = 4.0;
 const SIDEBAR_BORDER_WIDTH: f32 = 1.0;
 
 /// A sidebar item's least height.
-// `sidebar.item` least size: gnome.md E20; gnome-rows.md GN-50 (measured): AdwSidebar's 42
+// `sidebar.item` least size: gnome.md E20; gnome-rows.md GN-50 (measured): AdwSidebar's 42. Its
+// items are the rows of a list of the class `.navigation-sidebar` (the widgets' classes in the
+// sheet's `adw_sidebar__rest`), so the class's fills, corners, inset and gap are AdwSidebar's own;
+// that case draws them so: 9 round, 6 from the sides, 2 apart, the selected one at fg 10 %. Only
+// the height differs from a plain list's of the class, 36 (gnome.md 3.6).
 const SIDEBAR_ITEM_MIN_HEIGHT: f32 = 42.0;
 
 /// A sidebar item's corner radius.

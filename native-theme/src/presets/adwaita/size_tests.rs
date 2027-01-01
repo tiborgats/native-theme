@@ -281,6 +281,28 @@ fn a_side_bar_s_width_follows_its_window_and_the_text() -> TestResult {
     Ok(())
 }
 
+/// A side bar's item is AdwSidebar's in everything: 42 high, its corners 9, 6 from the sides, 6
+/// from the top and 2 from the next, hovered fg 7 % (gnome.md E20; GN-50; the sheet's
+/// `adw_sidebar__rest`, a list of the class `.navigation-sidebar`).
+#[test]
+fn a_side_bar_s_item_is_adw_sidebar_s() {
+    for (theme, hover) in both_schemes().into_iter().zip([0x0000_060e, 0xffff_ff12]) {
+        let sidebar = &theme.sidebar;
+        let item = sidebar.item(WidgetState::NONE);
+        assert_eq!(item.min_size, [None, Some(42.0)]);
+        assert_eq!(item.corners, Corners::uniform(9.0));
+        assert_eq!(sidebar.item_gap, Some(2.0));
+        assert_eq!(
+            sidebar.container(WidgetState::NONE).padding,
+            Edges::new(6.0, 6.0, 4.0, 6.0)
+        );
+        assert_eq!(
+            sidebar.item(WidgetState::HOVER).fill,
+            Paint::Solid(srgb8(hover))
+        );
+    }
+}
+
 /// A tooltip is at most 50 digits of the font and its padding wide, 470 at 11 pt and 720 at 1.5
 /// (gnome.md E55); in another font, whose digits no source gives, it states no width.
 #[test]
