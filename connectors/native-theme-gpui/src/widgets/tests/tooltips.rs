@@ -497,6 +497,8 @@ fn after_the_window_was_inactive_a_q_tool_tip_waits_for_a_move(cx: &mut TestAppC
                 cx.simulate_mouse_move(at + point(px(by), px(0.)), None, Modifiers::default());
             };
             rested(cx, if came_meanwhile { "b" } else { "a" });
+            // It has begun to fade in by then, so there is some to fade out.
+            assert!(stands_in(cx, 500));
             cx.deactivate_window();
             redraw(cx);
             assert!(!stands_in(cx, 0) && vanishes(cx), "it goes, fading");
@@ -538,12 +540,16 @@ fn the_click_that_activates_the_window_brings_no_tooltip(cx: &mut TestAppContext
             let cx = &mut cx;
             rested(cx, "a");
             cx.deactivate_window();
+            // gpui asks the platform for the pointer as a window's being
+            // active changes, and the test platform has it at the origin.
+            point_at(cx, "a");
             wait(cx, 3000);
             if first {
                 act(cx);
             }
             cx.update(|window, _| window.activate_window());
             cx.run_until_parked();
+            point_at(cx, "a");
             if !first {
                 act(cx);
             }
