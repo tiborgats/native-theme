@@ -18,6 +18,8 @@
 //! - [`values`]: a home's value in the text the three showcases agreed, read
 //!   by a typed query and from the serialised form, the text of what the
 //!   theme leaves unstated, and a value with its swatch;
+//! - [`homes`]: the homes a theme states, walked from its serialised form,
+//!   and the patterns a list names many of them by;
 //! - [`info`]: a listed element's Widget Info rows and Copy text;
 //! - [`menu`]: the menus' titles in the macOS system menu bar, and the
 //!   check that AppKit holds them;
@@ -40,6 +42,7 @@ pub mod capture;
 pub mod cli;
 pub mod dump;
 pub mod elements;
+pub mod homes;
 pub mod info;
 pub mod menu;
 pub mod patch;
