@@ -535,9 +535,12 @@ let controls: Column<'_, Message> = column![
 - The keys and presses of `widgets::DropDown` and `widgets::ComboBox` are
   those of `combo_box.interaction`. Under `QComboBox` (kde-breeze) they are
   Qt's. Under `GtkDropDown` a drop-down opens at the release of a press, by
-  Space and by Enter; no row is lit but the one under the pointer, and Enter
-  takes the row last under it, or the first, and Escape closes the list, as
-  it does GTK's other popovers. Under `NsPopUpButton` it opens
+  Space and by Enter, with the focus on its first row; no row is lit but the
+  one under the pointer, the arrows, Home, End, the page keys and Space mark
+  a row, which the model has no look for and none shows, Tab moves the
+  focus alone, Enter takes the marked row or the one last under the pointer,
+  and Escape closes the list (GN-86.1, GN-86.2); Up and Down on the closed
+  box, which move GTK's focus, go on to the application, as Tab does. Under `NsPopUpButton` it opens
   at the press, by Space, Down and Alt+Down, on the chosen row; Down and Up
   move, a letter goes to the first row that begins with it, Enter takes the
   row and Escape closes the list; an editable box opens by Down alone, not as
@@ -2210,14 +2213,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   press beside it, whatever the press falls on.
 - **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
   `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
-  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown` (the open list's arrows
-  and letters among them) and `NsPopUpButton` a key the
+  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown` and
+  `NsPopUpButton` a key the
   platform was not read with goes on to the window, but from an open menu or
   a drop-down's open list, which has the keyboard: there it does nothing,
   and only Ctrl or the logo key with a letter goes on. Some such keys act by
   the connector's choice, as the platform's own were not read: Enter in the
   menus of `GtkPopoverMenu` and `NsMenu` and Up in `NsMenu`'s, Enter in
-  `NsPopUpButton`'s open list and Escape in `GtkDropDown`'s. The time after
+  `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
 - **Keys and timers under a theme that states no interaction model:**

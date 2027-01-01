@@ -661,6 +661,7 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
+            self.selected,
             Swatches::default(),
             &*self.on_select,
             None,

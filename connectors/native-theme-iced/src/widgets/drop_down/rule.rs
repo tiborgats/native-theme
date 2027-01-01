@@ -15,8 +15,8 @@ use crate::widgets::typed::{begins_with, is_shortcut};
 /// Whose keys and presses a combo box has, where they are not Qt's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Rule {
-    /// A `GtkDropDown` (gnome-rows.md GN-28, GN-83.6), which has no
-    /// editable box.
+    /// A `GtkDropDown` (gnome-rows.md GN-28, GN-83.6, GN-86.1, GN-86.2),
+    /// which has no editable box.
     Gtk,
     /// An `NSPopUpButton`, and an `NSComboBox` the editable box
     /// (macos-rows.md F2I-5.1, F2I-5.2, MENUS-5.1).
@@ -32,10 +32,27 @@ pub(crate) enum Act {
     Stay,
     /// The row at this index made current.
     Current(usize),
+    /// The row at this index made current and marked ([`Open::marked`]).
+    Mark(usize),
     /// The row at this index taken.
     Take(usize),
     /// The list closes, the choice kept.
     Close,
+}
+
+/// The open list as a key finds it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Open<'a> {
+    pub(crate) texts: &'a [String],
+    /// The row the keys move, GTK's focused one.
+    pub(crate) current: Option<usize>,
+    /// The list's own chosen row, under GTK's rule alone: what Enter takes.
+    pub(crate) marked: Option<usize>,
+    /// The box's chosen row.
+    pub(crate) selected: Option<usize>,
+    /// The rows a page key moves by: as many as the list shows whole.
+    pub(crate) page: usize,
+    pub(crate) keys: ListKeys,
 }
 
 impl Rule {
@@ -82,20 +99,18 @@ impl Rule {
         }
     }
 
-    /// What `event` does in the open list of rows `texts`, the one at
-    /// `current` current: GTK's Enter alone is read, and
-    /// Escape closes its list as it does GTK's other popovers; AppKit's is a
-    /// menu (F2I-11.1, F2I-11.2), whose letters an editable box's text
-    /// takes. A drop-down's open list has the keyboard, as a menu has it: a
-    /// key no source reads does nothing there; an editable box's is the
-    /// text's.
-    pub(crate) fn act(
-        self,
-        event: &Event,
-        texts: &[String],
-        current: Option<usize>,
-        keys: ListKeys,
-    ) -> Act {
+    /// What `event` does in the open list `open`: GTK's keys are [`gtk`]'s;
+    /// AppKit's is a menu (F2I-11.1, F2I-11.2), whose letters an editable
+    /// box's text takes. A drop-down's open list has the keyboard, as a menu
+    /// has it: a key no source reads does nothing there; an editable box's
+    /// is the text's.
+    pub(crate) fn act(self, event: &Event, open: &Open<'_>) -> Act {
+        let &Open {
+            texts,
+            current,
+            keys,
+            ..
+        } = open;
         let Event::Keyboard(keyboard::Event::KeyPressed {
             key,
             modified_key,
@@ -105,17 +120,19 @@ impl Rule {
         else {
             return Act::PassOn;
         };
-        let ns = self == Self::Ns;
         let all = keys == ListKeys::All;
         let unread = if all && !is_shortcut(event) {
             Act::Stay
         } else {
             Act::PassOn
         };
+        if self == Self::Gtk {
+            return gtk(key, *modifiers, open).unwrap_or(unread);
+        }
         if let (Key::Character(_), Key::Character(typed)) = (key, modified_key) {
             let plain = modifiers.difference(Modifiers::SHIFT).is_empty();
             return (texts.iter().position(|text| begins_with(text, typed)))
-                .filter(|_| ns && plain && all)
+                .filter(|_| plain && all)
                 .map_or(unread, Act::Current);
         }
         let Key::Named(named) = key else {
@@ -130,18 +147,66 @@ impl Rule {
             Named::Enter => current
                 .filter(|row| *row < texts.len())
                 .map_or(unread, Act::Take),
-            Named::ArrowDown if ns => to(match current {
+            Named::ArrowDown => to(match current {
                 None => last.map(|_| 0),
                 Some(row) => (row.checked_add(1)).filter(|next| Some(*next) <= last),
             }),
-            Named::ArrowUp if ns => to(match current {
+            Named::ArrowUp => to(match current {
                 None => last,
                 Some(row) => row.checked_sub(1),
             }),
-            // GTK's as its other popovers close at it (GN-27, GN-84.8), the
-            // list's own not read.
             Named::Escape => Act::Close,
             _ => unread,
         }
     }
+}
+
+/// What `key` does in GTK's open list (GN-86.2), whose focused row
+/// ([`Open::current`]) and marked row ([`Open::marked`]) are two: an arrow
+/// on a focused row without the mark marks it and does not move, else Up
+/// and Down move both by one, not past the ends; Home and End move both to
+/// the first and the last, Page Up and Page Down by a page; Space marks the
+/// focused row; Tab and Shift+Tab move the focus alone, round at the ends;
+/// Enter takes the marked row, the chosen one leaving the value as it is;
+/// Escape closes the list. Page Up below the first row is not measured and
+/// is Page Down the other way; `None` for every other key, which does
+/// nothing (a letter), or was not read (Left and Right on the marked row, a
+/// key with a modifier).
+fn gtk(key: &Key, modifiers: Modifiers, open: &Open<'_>) -> Option<Act> {
+    let Key::Named(named) = key else {
+        return None;
+    };
+    let back = *named == Named::Tab && modifiers == Modifiers::SHIFT;
+    if !modifiers.is_empty() && !back {
+        return None;
+    }
+    if *named == Named::Escape {
+        return Some(Act::Close);
+    }
+    let last = open.texts.len().checked_sub(1)?;
+    let focused = open.current?.min(last);
+    let marked = open.marked == Some(focused);
+    Some(match *named {
+        Named::ArrowUp | Named::ArrowDown | Named::ArrowLeft | Named::ArrowRight if !marked => {
+            Act::Mark(focused)
+        }
+        Named::ArrowUp => Act::Mark(focused.saturating_sub(1)),
+        Named::ArrowDown => Act::Mark(focused.saturating_add(1).min(last)),
+        Named::Home => Act::Mark(0),
+        Named::End => Act::Mark(last),
+        Named::PageUp => Act::Mark(focused.saturating_sub(open.page)),
+        Named::PageDown => Act::Mark(focused.saturating_add(open.page).min(last)),
+        Named::Space => Act::Mark(focused),
+        Named::Tab if back => Act::Current(focused.checked_sub(1).unwrap_or(last)),
+        Named::Tab => Act::Current(if focused >= last {
+            0
+        } else {
+            focused.saturating_add(1)
+        }),
+        Named::Enter => match open.marked.filter(|row| Some(*row) != open.selected) {
+            Some(row) => Act::Take(row.min(last)),
+            None => Act::Close,
+        },
+        _ => return None,
+    })
 }

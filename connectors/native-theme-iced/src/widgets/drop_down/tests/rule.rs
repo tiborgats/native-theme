@@ -83,14 +83,18 @@ fn closed_keys_open_by_platform() -> TestResult {
 /// Keys in turn in the list Space opened, Charlie chosen: what the last
 /// leaves current, whether the list is still open, what was chosen and
 /// whether the last key was the list's. AppKit's is a menu opened on the
-/// chosen row (MENUS-5.1, F2I-11.1, F2I-11.2); of GTK's Enter alone is
-/// read (GN-28), which takes the focused row. That this is the first row
-/// where the pointer was over none, that Escape closes GTK's list, as it
-/// does GTK's other popovers, and that a key no row reads does nothing in an
-/// open list, Ctrl and a letter going on, is the connector's choice.
+/// chosen row (MENUS-5.1, F2I-11.1, F2I-11.2). GTK's (GN-86.2) opens with
+/// the focus on its first row; an arrow marks the focused row before it
+/// moves, Enter takes the marked one, the chosen one leaving the value as it
+/// is, Tab moves the focus alone, and the mark stays over Escape; the
+/// connector's choice there is Page Up below the first row. That a key no
+/// row reads does nothing in an open list, Ctrl and a letter going on, is
+/// the connector's choice too.
 #[test]
 fn open_keys_move_take_and_close_by_platform() -> TestResult {
-    use Named::{ArrowDown, ArrowUp, End, Enter, Escape, Home, Space};
+    use Named::{
+        ArrowDown, ArrowRight, ArrowUp, End, Enter, Escape, Home, PageDown, PageUp, Space, Tab,
+    };
     type Case = (Vec<Event>, Option<usize>, bool, Option<&'static str>, bool);
     let plain = |named| key(named, Modifiers::empty());
     let ns: Vec<Case> = vec![
@@ -117,6 +121,20 @@ fn open_keys_move_take_and_close_by_platform() -> TestResult {
     let gtk: Vec<Case> = vec![
         (vec![], Some(0), true, None, true),
         (vec![plain(ArrowDown)], Some(0), true, None, true),
+        (vec![plain(ArrowDown); 2], Some(1), true, None, true),
+        (vec![plain(ArrowDown); 9], Some(4), true, None, true),
+        (
+            vec![plain(ArrowDown), plain(ArrowDown), plain(ArrowUp)],
+            Some(0),
+            true,
+            None,
+            true,
+        ),
+        (vec![plain(PageDown)], Some(4), true, None, true),
+        (vec![plain(End), plain(PageUp)], Some(0), true, None, true),
+        (vec![plain(Tab)], Some(1), true, None, true),
+        (vec![plain(Tab); 5], Some(0), true, None, true),
+        (vec![key(Tab, Modifiers::SHIFT)], Some(4), true, None, true),
         (vec![typed("b")], Some(0), true, None, true),
         (
             vec![key(ArrowDown, Modifiers::CTRL)],
@@ -127,7 +145,44 @@ fn open_keys_move_take_and_close_by_platform() -> TestResult {
         ),
         (vec![shortcut()], Some(0), true, None, false),
         (vec![plain(Escape)], Some(0), false, None, true),
-        (vec![plain(Enter)], Some(0), false, Some("Alpha"), true),
+        (vec![plain(Enter)], Some(0), false, None, true),
+        (vec![plain(Tab), plain(Enter)], Some(1), false, None, true),
+        (
+            vec![plain(ArrowRight), plain(Enter)],
+            Some(0),
+            false,
+            Some("Alpha"),
+            true,
+        ),
+        (
+            vec![plain(Tab), plain(Space), plain(Enter)],
+            Some(1),
+            false,
+            Some("Bravo"),
+            true,
+        ),
+        (
+            vec![plain(ArrowDown), plain(ArrowDown), plain(Tab), plain(Enter)],
+            Some(2),
+            false,
+            Some("Bravo"),
+            true,
+        ),
+        (
+            vec![plain(End), plain(Home), plain(Enter)],
+            Some(0),
+            false,
+            Some("Alpha"),
+            true,
+        ),
+        // Opened again after Escape, the list still marks Echo.
+        (
+            vec![plain(End), plain(Escape), plain(Space), plain(Enter)],
+            Some(0),
+            false,
+            Some("Echo"),
+            true,
+        ),
     ];
     let all = names();
     for (interaction, cases) in [(NS, ns), (GTK, gtk)] {

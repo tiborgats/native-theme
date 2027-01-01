@@ -33,7 +33,7 @@ use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
-use rule::{Act, Rule};
+use rule::{Act, Open, Rule};
 
 pub(crate) mod bounding;
 pub(crate) mod rule;
@@ -1027,6 +1027,11 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The current row: the chosen one when the list opens, then the row
     /// the pointer was last on, moved by keys.
     pub(crate) current: Cell<Option<usize>>,
+    /// The list's own chosen row ([`rule::Open::marked`]), which a list
+    /// closed by Escape keeps to its next opening (GN-86.2).
+    marked: Cell<Option<usize>>,
+    /// The box's choice [`Self::marked`] last began from.
+    marked_from: Option<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: Cell<Option<usize>>,
     /// The row the left button went down on.
@@ -1058,6 +1063,8 @@ impl<P: text::Paragraph> ListState<P> {
             widest: 0.0,
             measured: Vec::new(),
             current: Cell::new(None),
+            marked: Cell::new(None),
+            marked_from: None,
             pointed: Cell::new(None),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
@@ -1086,6 +1093,15 @@ impl<P: text::Paragraph> ListState<P> {
         self.reveal = true;
         self.measured.clear();
         self.measure(texts, font, size, line);
+    }
+
+    /// Marks the box's chosen row `selected`, where it is another than the
+    /// one the mark last began from.
+    fn mark(&mut self, selected: Option<usize>) {
+        if self.marked_from != Some(selected) {
+            self.marked_from = Some(selected);
+            self.marked.set(selected);
+        }
     }
 
     /// Measures the widest of `texts`, where they are not the texts
@@ -1136,6 +1152,9 @@ struct Rows<'b, Renderer: text::Renderer> {
     /// A colour combo box's rows, where the theme states them.
     colour_rows: Option<&'b SwatchLook>,
     current: &'b Cell<Option<usize>>,
+    /// [`ListState::marked`], which the pointer on a row moves too: GTK's
+    /// Enter takes the row last under it (GN-28).
+    marked: &'b Cell<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: &'b Cell<Option<usize>>,
     pressed: &'b Cell<Option<usize>>,
@@ -1285,16 +1304,18 @@ where
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
-                if let Some(row) = under
-                    && self.current.get() != Some(row)
-                {
-                    self.current.set(Some(row));
-                    shell.request_redraw();
+                if let Some(row) = under {
+                    self.marked.set(Some(row));
+                    if self.current.get() != Some(row) {
+                        self.current.set(Some(row));
+                        shell.request_redraw();
+                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(row) = under {
+                    self.marked.set(Some(row));
                     self.current.set(Some(row));
                     self.pressed.set(Some(row));
                     shell.request_redraw();
@@ -1526,6 +1547,9 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reported: &'b mut bool,
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
+    marked: &'b Cell<Option<usize>>,
+    /// The box's chosen row.
+    selected: Option<usize>,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
     frame: &'b Cell<Rectangle>,
@@ -1567,7 +1591,8 @@ where
     Renderer: text::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
-    /// of `options` (a row with a colour of `swatches` shown as its box),
+    /// of `options`, the one at `selected` the box's chosen (a row with a
+    /// colour of `swatches` shown as its box),
     /// the theme's colour combo box's rows where one has a colour,
     /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
     /// `look` with text `size` large in `font`, the Enter on a row `asks`
@@ -1580,6 +1605,7 @@ where
         field: Rectangle,
         options: &'b [T],
         texts: &'b [String],
+        selected: Option<usize>,
         swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
@@ -1599,6 +1625,8 @@ where
             labels,
             widest,
             current,
+            marked,
+            marked_from: _,
             pointed,
             pressed,
             chosen,
@@ -1609,6 +1637,7 @@ where
             window,
         } = state;
         let current: &'b Cell<Option<usize>> = current;
+        let marked: &'b Cell<Option<usize>> = marked;
         let chosen: &'b Cell<Option<usize>> = chosen;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
@@ -1629,6 +1658,7 @@ where
             colour_rows,
             pointed,
             current,
+            marked,
             pressed,
             chosen,
             frame,
@@ -1656,6 +1686,8 @@ where
             reported,
             reveal,
             current,
+            marked,
+            selected,
             chosen,
             taken,
             frame,
@@ -1703,6 +1735,23 @@ where
         self.close(shell);
     }
 
+    /// The open list laid out at `layout` as a key finds it.
+    fn as_open(&self, layout: Layout<'_>) -> Open<'_> {
+        let shown = layout.children().next().map(|area| area.bounds().height);
+        let row = self.heights.height(1);
+        let page = shown
+            .filter(|_| row > 0.0)
+            .map(|shown| (shown / row) as usize);
+        Open {
+            texts: self.texts,
+            current: self.current.get(),
+            marked: self.marked.get(),
+            selected: self.selected,
+            page: page.unwrap_or_default().max(1),
+            keys: self.keys,
+        }
+    }
+
     /// What `event` does in a list under `rule` ([`Rule::act`]), a held
     /// key's repeats neither taking a row nor closing it: whether it was
     /// the list's. The Enter that takes a row is, as no source reads it
@@ -1719,11 +1768,15 @@ where
             event,
             Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
         );
-        match rule.act(event, self.texts, self.current.get(), self.keys) {
+        let act = rule.act(event, &self.as_open(layout));
+        match act {
             Act::PassOn => return false,
             Act::Stay => {}
-            Act::Current(row) => {
+            Act::Current(row) | Act::Mark(row) => {
                 self.current.set(Some(row));
+                if let Act::Mark(_) = act {
+                    self.marked.set(Some(row));
+                }
                 self.reveal(layout, renderer);
                 shell.request_redraw();
             }
@@ -2181,9 +2234,12 @@ impl<P: text::Paragraph> State<P> {
 ///
 /// Those are the keys and presses of `combo_box.interaction` `QComboBox`.
 /// Under `GtkDropDown` the list opens at the release of a press, Space and
-/// Enter; its first row is current and drawn as the others until the
-/// pointer lights one, Enter takes the row last under the pointer and
-/// Escape closes the list.
+/// Enter; its first row has the focus, whatever is chosen, and is drawn as
+/// the others until the pointer lights one. The arrows, Home, End, the page
+/// keys and Space mark a row of the list, Tab moves the focus alone, and
+/// Enter takes the marked row, or the one last under the pointer; the model
+/// has no part for that mark, so none is drawn. Escape closes the list,
+/// which keeps its mark to the next opening.
 /// Under `NsPopUpButton` it opens at the press, Space, Down and Alt+Down on
 /// the chosen row; Down and Up move the current row, a letter to the first
 /// row that begins with it, Enter takes it and Escape closes the list. Any
@@ -2434,6 +2490,7 @@ where
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
         let first = (self.look.rule).is_some_and(Rule::lights_the_pointers_row_alone);
+        state.list.mark(self.selected);
         state.list.open_on(
             if first { Some(0) } else { self.selected },
             &self.texts,
@@ -2846,6 +2903,7 @@ where
             moved(field_in(layout.bounds(), self.look.margin), translation),
             self.options,
             &self.texts,
+            self.selected,
             Swatches {
                 colours: &self.swatches,
                 texted: &self.texted,
