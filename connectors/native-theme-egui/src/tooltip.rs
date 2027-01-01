@@ -78,7 +78,9 @@ fn describe(response: &egui::Response, text: &str) {
 /// `Tooltip::should_show_tooltip` allows it and the theme's times do:
 ///
 /// - *The first tooltip* waits `timings.tooltip_show_ms` after the pointer's last movement,
-///   egui's `tooltip_delay`, which the base style holds.
+///   egui's `tooltip_delay`, which the base style holds. egui counts a movement until its
+///   velocity over the last 0.1 s is zero, so that passes right after it (an animation's) hold
+///   the tooltip back by up to 0.1 s.
 /// - *The next one*, within `timings.tooltip_reshow_ms` of the moment the last tooltip was
 ///   shown (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98), waits `timings.tooltip_reshow_delay_ms` after the
 ///   pointer's last movement (K82); after that window, the whole `tooltip_show_ms` again. egui

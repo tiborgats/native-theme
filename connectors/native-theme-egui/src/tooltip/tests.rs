@@ -412,8 +412,10 @@ fn a_key_cancels_a_waiting_tooltip_until_the_pointer_moves() -> TestResult {
         let at = w.a.center();
         let _ = pass(&ctx, 0.0, Some(at), false, None);
         let _ = run(&ctx, 0.2, vec![event.clone()], None, true);
-        let moved = 0.2 + 2.0 * show;
-        assert_eq!(shows_at(&ctx, 0, (0.2, moved)), None, "{case}: cancelled");
+        let waited = 0.2 + 2.0 * show;
+        assert_eq!(shows_at(&ctx, 0, (0.2, waited)), None, "{case}: cancelled");
+        // egui's velocity counts the last 0.1 s: a pass within it would hold the wait back
+        let moved = waited + 0.2;
         let to = at + egui::vec2(3.0, 0.0);
         let _ = pass(&ctx, moved, Some(to), false, None);
         let shown = shows_at(&ctx, 0, (moved, moved + 2.0 * show)).ok_or(case)?;
