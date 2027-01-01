@@ -122,7 +122,8 @@ fn a_list_opens_with_its_chosen_row_in_view() -> TestResult {
                 "{case}: moved further than into view, {row:?} in {shown:?}"
             );
 
-            let over = egui::pos2(shown.center().x, row.center().y);
+            // on the row: the list's own clip is as wide as the window
+            let over = row.center();
             list.step(vec![egui::Event::PointerMoved(over)]);
             list.step(vec![egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,

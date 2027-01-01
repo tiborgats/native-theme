@@ -1153,8 +1153,8 @@ fn a_rule_for_default_alone_states_no_passing_state() -> TestResult {
 }
 
 /// Under a theme that states no fill and no label colour for a push button that is on (ios-13,
-/// its `CHECKED` rules overruled by one for every state: spec §2, `from_state`), the button that
-/// is on is egui's own selected button at rest: filled and lettered in its scope's `selection`,
+/// its `CHECKED` rules overruled by one for every state: spec §2, `from_state`, and its primary
+/// button's colours, which are that selected look's, stated after it), the button that is on is egui's own selected button at rest: filled and lettered in its scope's `selection`,
 /// which the connector themes, and so it differs from the button that is off by egui's selected
 /// look alone (spec §10, rule 0a).
 #[test]
@@ -1164,7 +1164,9 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     let theme = patched_theme(
         unstated,
         "[[widgets.button.rules]]\nstates = []\nbody.fill = \"#ff8000\"\n\
-         label.color = \"#000080\"\n",
+         label.color = \"#000080\"\n\n\
+         [[widgets.button.rules]]\nvariant = \"primary\"\nbody.fill = \"#0000ff\"\n\
+         label.color = \"#ffff00\"\n",
     );
     let r = light(&theme);
     let on = ButtonQuery::new(S::CHECKED);
