@@ -176,7 +176,9 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonOrder,
@@ -2199,6 +2201,10 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 /// The combo box's arrow size.
 // `combo_box.arrow_icon_size`: gnome.md 2.51
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
+
+/// The width of an editable combo box's arrow, a button beside its entry.
+// `combo_box.edit_arrow_area` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
+const COMBO_BOX_EDIT_ARROW_WIDTH: f32 = 36.0;
 
 /// The combo box's outline width.
 // `combo_box.border.line_width`: platform-facts.md §2.24 border.line_width: 0 at rest, the
@@ -6379,6 +6385,53 @@ fn combo_box(
     // keyboard shows it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
     combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
+    // `combo_box.edit_arrow_area`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
+    // the entry, square where the two meet, with a button's corners at its end. At rest both have
+    // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
+    // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
+    // this part, so each is the layer that makes the button's fill over it.
+    let text = c.window_foreground;
+    let over_field = |alpha: f32| {
+        let (field, button) = (text.a * BUTTON_ALPHA, text.a * alpha);
+        fill(layer_of(
+            text.with_alpha(1.0),
+            (button - field) / (1.0 - field),
+        ))
+    };
+    let (left, right) = match direction {
+        Direction::Ltr => (0.0, layout.corner_radius),
+        Direction::Rtl => (layout.corner_radius, 0.0),
+    };
+    combo_box.edit_arrow_area = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners {
+                radius: CornerRadius::PerCorner {
+                    top_left: left,
+                    top_right: right,
+                    bottom_right: right,
+                    bottom_left: left,
+                },
+                curve: CornerCurve::Circular,
+            }),
+            PartProp::Margin(Edges::ZERO),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
+            // `combo_box.edit_arrow_area` transition: gnome-rows.md GN-30, GN-73, GN-92.16
+            // (measured on a push button): a raised button
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            [over_field(BUTTON_HOVER_ALPHA)],
+        )
+        .rules(
+            [WidgetState::PRESSED, WidgetState::OPEN]
+                .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
+            [over_field(BUTTON_PRESSED_ALPHA)],
+        )
+        .build();
     // `combo_box.interaction`: gnome.md E35 (measured): GTK's drop-down
     combo_box.interaction = Some(ComboBoxInteraction::GtkDropDown);
     combo_box
