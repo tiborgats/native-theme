@@ -1,0 +1,70 @@
+//! The corners of the open list's panel and those of its rows, apart.
+
+use native_theme::{Corners, MenuRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch};
+
+use super::*;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// `preset`, light, with `menu` laid over its menu.
+fn with_menu(preset: Preset, menu: MenuRule<()>) -> ResolvedTheme {
+    Theme::preset(preset)
+        .with_patch(ThemePatch::new().menu(menu))
+        .resolve(&ThemeContext::light())
+}
+
+/// A menu that states no corners opens the list in the popover's, whose line
+/// it takes, and its rows keep none of their own: they are rounded where
+/// they meet the panel's. Without the popover's corners the list was square
+/// inside a popover's line.
+#[test]
+fn a_list_without_corners_takes_the_popovers() -> TestResult {
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let menu = r.menu.panel(WidgetState::NONE);
+        assert!(!menu.stated.contains(PartStated::CORNERS), "{preset:?}");
+        let popover = crate::radius_of(&r.popover.panel).ok_or("no popover corners")?;
+        assert!(popover > 0.0, "{preset:?}");
+        let list = drop_down_look(&r)?.list;
+        assert_eq!(list.panel.radii(), [popover; 4], "{preset:?}");
+        assert_eq!(list.inner_radius, popover - list.line, "{preset:?}");
+        assert!(list.rows.iter().all(|row| !row.corners), "{preset:?}");
+    }
+    Ok(())
+}
+
+/// A menu that states its panel's corners opens the list in them, and one
+/// that states a row's has the rows in those: two radii. Without the two
+/// apart one of them would be drawn in both places.
+#[test]
+fn a_lists_row_and_its_panel_are_rounded_apart() -> TestResult {
+    let menu = MenuRule::new()
+        .panel(PartPatch::new().corners(Corners::uniform(9.0)))
+        .item(PartPatch::new().corners(Corners::uniform(4.0)));
+    let r = with_menu(Preset::Adwaita, menu);
+    let list = drop_down_look(&r)?.list;
+    assert_eq!(list.panel.radii(), [9.0; 4]);
+    let item = r.menu.item(WidgetState::HOVER);
+    let row = RowLook::of(
+        &item,
+        "menu.item(HOVER)",
+        Some(&r.menu.item_label(WidgetState::HOVER)),
+    )?;
+    assert_eq!(crate::radius_of(&item), Some(4.0));
+    assert_eq!(list.rows.get(1), Some(&row));
+    Ok(())
+}
+
+/// A theme that states the list, kde-breeze's, keeps it as stated: a
+/// popover's corners do not reach it.
+#[test]
+fn a_stated_list_keeps_its_own_corners() -> TestResult {
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let stated = Look::of(
+        &r.combo_box.list(WidgetState::NONE),
+        "combo_box.list(NONE)",
+        None,
+    )?;
+    assert_eq!(drop_down_look(&r)?.list.panel, stated);
+    Ok(())
+}

@@ -35,6 +35,8 @@ use crate::{Mapped, RingHomes, text_color_of, to_color};
 
 pub(crate) mod bounding;
 #[cfg(test)]
+mod panel_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 /// What the field draws in one state.
@@ -100,7 +102,8 @@ const FOCUS: [WidgetState; 3] = [
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ListLook {
     /// The panel: `combo_box.list(NONE)` where the theme states it, else
-    /// the menu's panel, its line the popover's where the menu states none.
+    /// the menu's panel, its line and its corners each the popover's where
+    /// the menu states none.
     pub(crate) panel: Look,
     /// The room between the panel's outer edge and its rows: the list's
     /// padding plus its line ([`padding_inside`]), the line's width on a
@@ -640,9 +643,10 @@ pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
 /// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else
 /// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
-/// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
-/// none, as wide as its widest row; rows `menu.item(q)`
-/// ([`in_panel_corners`]), their text
+/// `menu.panel(NONE)`, its line and its corners each `popover.panel`'s where
+/// the menu states none, as wide as its widest row; rows `menu.item(q)`, in
+/// the corners of `menu.panel` alone where they state none
+/// ([`in_panel_corners`]), kept inside the list's, their text
 /// `menu.item_label(q)`, their height `menu.item(NONE)`'s
 /// ([`menu_row_height`]), their padding `menu.item(NONE)`'s, on each side it
 /// does not state the field's ([`DropDownLook::padding`]), which iced's
@@ -661,6 +665,12 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         {
             panel.stroke = popover.stroke.clone();
             panel.stated |= PartStated::STROKE;
+        }
+        if !panel.stated.contains(PartStated::CORNERS)
+            && popover.stated.contains(PartStated::CORNERS)
+        {
+            panel.corners = popover.corners;
+            panel.stated |= PartStated::CORNERS;
         }
         panel
     };
