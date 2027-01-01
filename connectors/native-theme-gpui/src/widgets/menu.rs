@@ -490,6 +490,77 @@ fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
     Positioner::corner(anchor, at).margin(px(CONTEXT_MENU_MARGIN))
 }
 
+/// `menu`, opened by a view's Menu key, placed with its top left corner at
+/// `at` in both directions, as KDE's Qt item views place it left to right
+/// and, the pointer last seen away from `at`, right to left (kde-more.md
+/// K1186, K1223); open (taking input) or on its way out. Where the theme
+/// places a context menu as KDE's Qt does it flips above `at` where it does
+/// not fit below, as a pointer's menu (K703; the keyboard's menu at the
+/// window's edges not measured), and is not rounded as a pointer's place;
+/// elsewhere it is slid into the window as gpui-component's.
+fn by_key_start(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> AnyElement {
+    if !placed_as_kdes(cx) {
+        let positioner =
+            Positioner::corner(gpui::Anchor::TopLeft, at).margin(px(CONTEXT_MENU_MARGIN));
+        return if open {
+            popup_by(menu, positioner)
+        } else {
+            vanishing_by(menu, positioner)
+        };
+    }
+    // `Align::Start` follows the layout direction; right to left `End` lays
+    // the menu's left edge at `at`.
+    let align = if LayoutDirection::global(cx).is_rtl() {
+        Align::End
+    } else {
+        Align::Start
+    };
+    let positioner = Positioner::side(Bounds::new(at, gpui::size(px(0.), px(0.))))
+        .placement(Placement::Bottom)
+        .align(align)
+        .offset(px(0.))
+        .margin(px(0.));
+    let positioner = if open {
+        positioner.child(wheel_blocker(&menu))
+    } else {
+        positioner
+    };
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, false, open, false).cut_to_window()))
+}
+
+/// How a context menu of a [`NativeContextMenu`] was opened, which decides
+/// where it lies against its point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opened {
+    /// At the pointer, by a right press, or by a view's Menu key right to
+    /// left with the pointer last seen near its point ([`KeyMenuSlot`]).
+    Pointer,
+    /// At the element's corner, by `ShowContextMenu`.
+    Corner,
+    /// By a view's Menu key, its top left corner at the point
+    /// ([`by_key_start`]).
+    KeyStart,
+}
+
+/// `menu`, opened as `opened` at `at`, open or on its way out.
+fn context_at(
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    open: bool,
+    opened: Opened,
+    cx: &App,
+) -> AnyElement {
+    match opened {
+        Opened::KeyStart => by_key_start(menu, at, open, cx),
+        Opened::Pointer | Opened::Corner if open => {
+            popup_at(menu, at, opened == Opened::Pointer, cx)
+        }
+        Opened::Pointer | Opened::Corner => {
+            by_pointer(menu, at, false, opened == Opened::Pointer, cx)
+        }
+    }
+}
+
 /// How far a context menu the theme does not place as KDE's keeps from the
 /// window's edges: gpui-component's `ContextMenu`'s
 /// (`menu/context_menu.rs`, `snap_to_window_with_margin(px(8.))`), in px.
@@ -4354,15 +4425,54 @@ impl Render for MenuBar {
 #[derive(Default)]
 struct ContextState {
     menu: Option<OpenContext>,
-    leaving: Leaving<(Point<Pixels>, bool, Drawn)>,
+    leaving: Leaving<(Point<Pixels>, Opened, Drawn)>,
 }
 
 /// An open context menu, where it opened (a pointer's place or, opened by
-/// a key, the element's corner) and which element draws it.
+/// a key, the element's corner or a view's Menu key's point) and which
+/// element draws it.
 struct OpenContext {
     menu: Entity<Menu>,
-    place: (Point<Pixels>, bool, Drawn),
+    place: (Point<Pixels>, Opened, Drawn),
     _dismissed: Subscription,
+}
+
+/// Where a view's Menu key opens the menu of a [`NativeContextMenu`] round
+/// the view ([`NativeContextMenu::key_menu`]): the element hands it its
+/// menu each time it is drawn, and the view's Menu key opens that menu at
+/// the [`KeyMenu`](super::KeyMenu) it computes
+/// ([`super::TableSource::menu_key`]).
+#[derive(Clone, Default)]
+pub struct KeyMenuSlot(Rc<RefCell<Option<(Entity<ContextState>, Build)>>>);
+
+impl KeyMenuSlot {
+    /// A slot no element has filled yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Opens the menu of the element that last filled the slot, as KDE's Qt
+    /// item views open it from the Menu key (kde-more.md K1185, K1186,
+    /// K1218 to K1223): its top left corner at `menu.at`, in both
+    /// directions; right to left where `menu.ends_at` (the pointer last
+    /// seen near `menu.at`), as a menu the pointer opens at the pointer's x
+    /// on `menu.at`'s line, its top right corner there (K701). The menu
+    /// takes the focus and hands it back to the view when it closes.
+    /// Whether an element had filled the slot, and so the menu opened.
+    pub fn open(&self, menu: super::KeyMenu, window: &mut Window, cx: &mut App) -> bool {
+        let held = self.0.borrow().clone();
+        let Some((state, build)) = held else {
+            return false;
+        };
+        if menu.ends_at {
+            let at = gpui::point(window.mouse_position().x, menu.at.y);
+            open_context(&state, &build, at, Opened::Pointer, window, cx);
+        } else {
+            open_context(&state, &build, menu.at, Opened::KeyStart, window, cx);
+        }
+        true
+    }
 }
 
 /// What the element that draws a frame's context menu holds: gpui drops it
@@ -4453,6 +4563,8 @@ pub struct NativeContextMenu<E> {
     id: ElementId,
     element: E,
     build: Build,
+    /// Where a view's Menu key finds the menu ([`KeyMenuSlot`]).
+    slot: Option<KeyMenuSlot>,
 }
 
 /// A [`Menu`] opened by a right click on an element, or by gpui-component's
@@ -4470,6 +4582,7 @@ pub trait ContextMenuExt: IntoElement + Sized {
             id: ElementId::CodeLocation(*caller),
             element: self,
             build: Rc::new(f),
+            slot: None,
         }
     }
 }
@@ -4484,6 +4597,14 @@ impl<E> NativeContextMenu<E> {
         self.id = id.into();
         self
     }
+
+    /// Hands the menu to `slot` each time the element is drawn, where the
+    /// Menu key of a view inside it opens it ([`KeyMenuSlot::open`]).
+    #[must_use]
+    pub fn key_menu(mut self, slot: &KeyMenuSlot) -> Self {
+        self.slot = Some(slot.clone());
+        self
+    }
 }
 
 impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
@@ -4495,13 +4616,12 @@ impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
     }
 }
 
-/// Opens `build`'s menu at `at`, the pointer's place where `pointer`, else
-/// the element's corner, kept in `state`.
+/// Opens `build`'s menu at `at`, placed as `opened` says, kept in `state`.
 fn open_context(
     state: &Entity<ContextState>,
     build: &Build,
     at: Point<Pixels>,
-    pointer: bool,
+    opened: Opened,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -4515,7 +4635,7 @@ fn open_context(
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
-            place: (at, pointer, Drawn::default()),
+            place: (at, opened, Drawn::default()),
             _dismissed: dismissed,
         });
         cx.notify();
@@ -4556,10 +4676,10 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .leaving
             .shown(cx)
             .into_iter()
-            .map(|(menu, (at, pointer, drawn))| (by_pointer(menu, at, false, pointer, cx), drawn))
+            .map(|(menu, (at, opened, drawn))| (context_at(menu, at, false, opened, cx), drawn))
             .chain(held.menu.as_ref().map(|open| {
-                let (at, pointer, drawn) = open.place.clone();
-                (popup_at(open.menu.clone(), at, pointer, cx), drawn)
+                let (at, opened, drawn) = open.place.clone();
+                (context_at(open.menu.clone(), at, true, opened, cx), drawn)
             }))
             .map(|(menu, drawn)| OpenMenu {
                 menu,
@@ -4571,6 +4691,9 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
         let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
         let recorded = bounds.clone();
         let record = recorder(move |own| recorded.set(Some(own)));
+        if let Some(slot) = &self.slot {
+            *slot.0.borrow_mut() = Some((state.clone(), self.build.clone()));
+        }
         let (by_pointer, by_key) = (self.build.clone(), self.build);
         let (pointer_state, key_state) = (state.clone(), state);
         div()
@@ -4586,7 +4709,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                         &pointer_state,
                         &by_pointer,
                         event.position,
-                        true,
+                        Opened::Pointer,
                         window,
                         cx,
                     );
@@ -4596,7 +4719,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
                     if let Some(on) = bounds.get() {
                         let at = if rtl { on.top_right() } else { on.origin };
-                        open_context(&key_state, &by_key, at, false, window, cx);
+                        open_context(&key_state, &by_key, at, Opened::Corner, window, cx);
                     }
                 },
             )

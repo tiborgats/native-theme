@@ -307,7 +307,7 @@ reason = "egui's context menu opens where the application asks, so `context_menu
 connector = "gpui"
 name = "context_menu_place_by_key"
 kind = "absent"
-reason = "egui's `context_menu_place_by_key` gives the place KDE's Qt opens a menu the Menu key opened at, the current item's centre with the right-to-left rule (kde-more.md K1185, K1186; connectors/native-theme-egui/src/popups.rs, its doc). No connector had it at v0.8.2: egui added it in 0.8.3, and by the 0.8.3 scope ruling (older defects go to 0.8.4) gpui gains it in 0.8.4, tracked in docs/todo.md (gpui and egui: the group box's letter and the Menu key's context menu). gpui-component 1.1.0 binds only Shift+F10 (`ShowContextMenu`) and opens at the trigger's bottom-start corner (src/menu/context_menu.rs, `open_from_keyboard`), its `open_at_position` being `pub(crate)`, and no gpui file names K1185 or K1186 yet"
+reason = "egui's context menu opens where the application asks, so `context_menu_place_by_key` gives the place KDE's Qt opens a menu the Menu key opened at (kde-more.md K1185, K1186; connectors/native-theme-egui/src/popups.rs, its doc). gpui's table, list and tree take the Menu key themselves and hand the application that place (connectors/native-theme-gpui/src/widgets/item_selection.rs, `KeyMenu`, by `TableSource::menu_key`, `ListSelection::menu_key` and `SelectingTree::menu_key`), and the connector's own context menu opens there (src/widgets/menu.rs, `KeyMenuSlot::open`), so the application has no place to ask for"
 
 [[exception]]
 connector = "iced"

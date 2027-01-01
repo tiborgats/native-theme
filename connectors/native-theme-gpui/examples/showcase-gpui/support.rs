@@ -1863,6 +1863,258 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
     }
 }
 
+/// The Data page's small tables that select as a Qt item view under a
+/// selection mode (`demo::selection_tables`): the connector's crates and the
+/// toolkit each draws, kept selected by the mirror itself under
+/// `list.interaction` `QtItemView` (`widgets::TableSource::selection_mode`;
+/// kde-more.md K1172, K1173, K1182 to K1184).
+#[cfg(feature = "widgets")]
+pub(crate) struct ModeTableDelegate {
+    /// The parts of the theme installed when the header was last drawn.
+    parts: native_theme_gpui::widgets::TableParts,
+    /// The selection mode and what it selects.
+    mode: (
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    ),
+    /// Where the Menu key opens the context menu round the table's place.
+    slot: native_theme_gpui::widgets::KeyMenuSlot,
+}
+
+#[cfg(feature = "widgets")]
+impl ModeTableDelegate {
+    const COLUMNS: [&'static str; 2] = ["Crate", "Toolkit"];
+    const ROWS: [[&'static str; 2]; 5] = [
+        ["native-theme", "none"],
+        ["native-theme-gpui", "gpui"],
+        ["native-theme-iced", "iced"],
+        ["native-theme-egui", "egui"],
+        ["native-theme-egui-widgets", "egui"],
+    ];
+
+    pub(crate) fn new(
+        mode: (
+            native_theme_gpui::widgets::SelectionMode,
+            native_theme_gpui::widgets::SelectionUnit,
+        ),
+        cx: &App,
+    ) -> Self {
+        let parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx));
+        Self {
+            parts,
+            mode,
+            slot: native_theme_gpui::widgets::KeyMenuSlot::new(),
+        }
+    }
+
+    /// Where the Menu key opens the context menu round the table's place
+    /// (`widgets::NativeContextMenu::key_menu`).
+    pub(crate) fn slot(&self) -> &native_theme_gpui::widgets::KeyMenuSlot {
+        &self.slot
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
+    fn columns_count(&self, _cx: &App) -> usize {
+        Self::COLUMNS.len()
+    }
+
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        Self::ROWS.len()
+    }
+
+    /// Each column component's default width, 100, as
+    /// [`DisabledTableDelegate`]'s.
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        Self::COLUMNS
+            .get(col_ix)
+            .map(|name| Column::new(*name, *name))
+            .unwrap_or_default()
+    }
+
+    fn selection_mode(
+        &self,
+        _cx: &App,
+    ) -> Option<(
+        native_theme_gpui::widgets::SelectionMode,
+        native_theme_gpui::widgets::SelectionUnit,
+    )> {
+        Some(self.mode)
+    }
+
+    /// The context menu round the table's place, at the point the mirror
+    /// computes (kde-more.md K1185, K1186, K1218 to K1223).
+    fn menu_key(
+        &mut self,
+        menu: native_theme_gpui::widgets::KeyMenu,
+        window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> bool {
+        self.slot.open(menu, window, cx)
+    }
+
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .striped(data_table_stripes(cx));
+        self.parts.header(gpui::div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .last(col_ix.saturating_add(1) == Self::COLUMNS.len())
+    }
+
+    /// The mirror tells the row whether it is selected
+    /// (`widgets::TableParts::row`).
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts
+            .row(row_ix, gpui::div().id(("row", row_ix)), false)
+    }
+
+    /// The mirror tells the cell whether it is selected
+    /// (`widgets::TableParts::cell`).
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let text = Self::ROWS
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied()
+            .unwrap_or_default();
+        self.parts.cell(text, false)
+    }
+}
+
+/// The Data page's list that selects several rows as a Qt list view under
+/// `ExtendedSelection` (`demo::selection_tables`; kde-more.md K1172,
+/// K1173, K1258 to K1279): gpui-component's `List` over this delegate,
+/// drawn through `widgets::SelectingList`, which keeps the current row and
+/// the selection in the delegate's `widgets::RowSelection`: a click selects
+/// a row alone, Control and a click turn one over, Shift and a click select
+/// the range from the anchor; Up, Down, Home, End and the page keys move
+/// the current row and select it alone, with Shift the range, with Control
+/// the current row alone; Space adds the current row, Control and Space
+/// turn it over; Ctrl+A selects every row; the Menu key opens the context
+/// menu round the list. Its rows are `widgets::ListRow`s
+/// (`widgets::SelectRow`), each selected one inset by its own margin
+/// (KQ-63.2). Under another theme the `List` selects one row, as its own.
+#[cfg(feature = "widgets")]
+pub(crate) struct SelectListDelegate {
+    rows: native_theme_gpui::widgets::RowSelection,
+    /// Where the Menu key opens the context menu round the list.
+    slot: native_theme_gpui::widgets::KeyMenuSlot,
+}
+
+#[cfg(feature = "widgets")]
+impl SelectListDelegate {
+    const LABELS: [&'static str; 6] = [
+        "Home",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+    ];
+
+    pub(crate) fn new() -> Self {
+        Self {
+            rows: native_theme_gpui::widgets::RowSelection::new(
+                native_theme_gpui::widgets::SelectionMode::Extended,
+            ),
+            slot: native_theme_gpui::widgets::KeyMenuSlot::new(),
+        }
+    }
+
+    /// Where the Menu key opens the context menu round the list
+    /// (`widgets::NativeContextMenu::key_menu`).
+    pub(crate) fn slot(&self) -> &native_theme_gpui::widgets::KeyMenuSlot {
+        &self.slot
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl ListDelegate for SelectListDelegate {
+    type Item = native_theme_gpui::widgets::SelectRow;
+
+    fn items_count(&self, _section: usize, _cx: &App) -> usize {
+        Self::LABELS.len()
+    }
+
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<Self::Item> {
+        use gpui::ParentElement as _;
+        let label = Self::LABELS.get(ix.row)?;
+        let row = native_theme_gpui::widgets::ListRow::new(("data-select-list-row", ix.row))
+            .child(*label);
+        Some(native_theme_gpui::widgets::SelectRow::new(
+            self, ix, row, cx,
+        ))
+    }
+
+    /// The selection is the delegate's `widgets::RowSelection`; the List's
+    /// own selected row follows its current row.
+    fn set_selected_index(
+        &mut self,
+        _ix: Option<IndexPath>,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) {
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::ListSelection for SelectListDelegate {
+    fn row_selection(&self) -> &native_theme_gpui::widgets::RowSelection {
+        &self.rows
+    }
+
+    fn row_selection_mut(&mut self) -> &mut native_theme_gpui::widgets::RowSelection {
+        &mut self.rows
+    }
+
+    /// The context menu round the list, at the current row's centre
+    /// (kde-more.md K1218 to K1223).
+    fn menu_key(
+        &mut self,
+        menu: native_theme_gpui::widgets::KeyMenu,
+        window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> bool {
+        self.slot.open(menu, window, cx)
+    }
+}
+
 /// Move the item at `from` to `to`, the items between shifting over by one;
 /// nothing where either index is past `items`.
 fn move_item<T>(items: &mut [T], from: usize, to: usize) {

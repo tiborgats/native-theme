@@ -1422,16 +1422,25 @@ pub use diff::diff_sized;
 
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod current_item;
+mod item_selection;
 mod list_row;
+mod list_select;
 mod table;
 mod table_mirror;
 mod table_parts;
 mod view_frame;
 
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
+pub use item_selection::{
+    HeaderSection, ItemSelection, KeyMenu, SelectMove, SelectPress, SelectionMode, SelectionUnit,
+};
+use item_selection::{pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
+pub use list_select::{
+    ListSelection, RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingTree, TreeSelection,
+};
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
@@ -1445,8 +1454,8 @@ mod menu;
 mod mnemonic;
 
 pub use menu::{
-    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
-    MenuPartBounds, NativeContextMenu, RowIconPaint, menu_bar_title_unmapped,
+    ContextMenuExt, KeyMenuSlot, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook,
+    MenuPart, MenuPartBounds, NativeContextMenu, RowIconPaint, menu_bar_title_unmapped,
 };
 
 // Drop-down lists (0.8.3 spec, the gpui part, G8).
