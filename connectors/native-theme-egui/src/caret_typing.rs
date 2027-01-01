@@ -271,9 +271,6 @@ pub(crate) fn keep_clock(
     let ends = |range: CCursorRange| (range.primary.index, range.secondary.index);
     let times = last.map_or(new, |last| {
         let was = last.modifiers;
-        // by its two ends: a click leaves the rest of egui's range (the column a next arrow up or
-        // down keeps to) otherwise in the pass after it
-        let moved = last.range.map(ends) != range.map(ends);
         let what = Happened {
             pressed,
             released: released
@@ -281,11 +278,11 @@ pub(crate) fn keep_clock(
                 || (was.ctrl && !modifiers.ctrl)
                 || (was.shift && !modifiers.shift)
                 || (was.mac_cmd && !modifiers.mac_cmd),
-            changed: moved || pointer || deleted,
+            changed: last.range != range || pointer || deleted,
             pointer,
             arrow,
             click,
-            moved,
+            moved: last.range.map(ends) != range.map(ends),
         };
         last.times.answered(typing, what, now, blink)
     });

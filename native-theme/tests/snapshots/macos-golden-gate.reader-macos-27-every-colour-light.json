@@ -6,6 +6,7 @@
     "contrast": "normal",
     "motion": "full",
     "reduced_transparency": false,
+    "backdrop_blur": false,
     "bold_text": false,
     "button_shapes": false,
     "differentiate_without_color": false,
@@ -429,7 +430,7 @@
     "tools_area": {},
     "title": {
       "family": "SF Pro",
-      "color": "#187c30",
+      "color": "#177b2e",
       "size_px": 13.0,
       "weight": 700,
       "style": "normal",
@@ -1804,7 +1805,7 @@
     "label_side": "leading",
     "label_gap": 8.0,
     "label_gap_stretches": false,
-    "show_state_glyphs": null,
+    "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
     "slide_fill": null,
@@ -2694,7 +2695,7 @@
   },
   "list": {
     "origin": "native",
-    "grid_color": "#177b2e",
+    "grid_color": "#00000019",
     "grid_shown": false,
     "grid_width": null,
     "alternate_rows": false,
@@ -3734,6 +3735,7 @@
             "hover"
           ],
           "not_states": [
+            "pressed",
             "disabled",
             "selected"
           ],

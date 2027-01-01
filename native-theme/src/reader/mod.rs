@@ -53,8 +53,9 @@ pub struct SystemOverrides {
     /// The colours per `(Scheme, Contrast)`, 0 to 4 entries, each applied
     /// only where the effective scheme and contrast match it. KDE fills the
     /// scheme it read at `Normal`, and with `[KDE] AutomaticLookAndFeel` on,
-    /// the other scheme from the other global theme; macOS populates `(Light, Normal)` and
-    /// `(Dark, Normal)`; Windows populates `(scheme, High)` under high
+    /// the other scheme from the other global theme; macOS populates both
+    /// schemes at the contrast level they were read at, `Increased` while the
+    /// user has Increase Contrast on, else `Normal`; Windows populates `(scheme, High)` under high
     /// contrast, and the title bar of `(Light, Normal)` and `(Dark, Normal)`
     /// where the user has the accent on title bars; the XDG portal reader
     /// leaves this empty.
@@ -95,7 +96,8 @@ pub struct SystemOverrides {
     pub font_dpi: Option<f32>,
     /// How text is rendered (KDE `[General] XftAntialias`, `XftHintStyle`,
     /// `XftSubPixel`; GNOME `font-hinting` where `font-rendering` is
-    /// 'manual'); `typography.rendering`.
+    /// 'manual'; macOS `AppleFontSmoothing`, its `smoothing` alone);
+    /// `typography.rendering`.
     pub text_rendering: Option<TextRendering>,
     /// The icon theme.
     pub icon_theme: Option<Arc<str>>,
@@ -194,6 +196,10 @@ pub struct SystemOverrides {
     /// How long the pointer rests on a menu's row before its submenu opens,
     /// in milliseconds (Windows `MenuShowDelay`).
     pub menu_hover_open_ms: Option<u32>,
+    /// Whether every control takes the keyboard focus (macOS' full keyboard
+    /// access, the user default `AppleKeyboardUIMode`); laid over the macOS
+    /// presets' [`button_focus`](crate::ToolbarWidget::button_focus).
+    pub full_keyboard_access: Option<bool>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
     /// Whether the system states a title bar layout the reader could not
@@ -316,8 +322,9 @@ pub struct OsColors {
     pub caret: Option<Color>, // the text caret (macOS `textInsertionPointColor`, from macOS 14)
     /// A table view's column header text (macOS `headerTextColor`).
     pub list_header_foreground: Option<Color>, // a table view's column header text (macOS `headerTextColor`)
-    /// A table view's grid lines (macOS `gridColor`); `list.grid_color`.
-    pub grid: Option<Color>, // a table view's grid lines (macOS `gridColor`); `list.grid_color`
+    /// A table view's grid lines; `list.grid_color`. No reader states it:
+    /// macOS' table draws another colour than `gridColor`.
+    pub grid: Option<Color>,
     /// A view's alternate row (KDE `[Colors:View] BackgroundAlternate`,
     /// macOS `alternatingContentBackgroundColors[1]`).
     pub alternate_row_background: Option<Color>, // a view's alternate row (KDE `[Colors:View] BackgroundAlternate`, macOS `alternatingContentBackgroundColors[1]`)
