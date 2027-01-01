@@ -25,7 +25,7 @@ impl Raise {
 
     /// The row's child after its tabs, of no size, that paints the raised
     /// one, inside the row's mask as the others are.
-    pub(super) fn layer(&self) -> impl IntoElement {
+    pub(super) fn layer(&self) -> impl IntoElement + use<> {
         let raised = self.0.clone();
         canvas(
             |_, _, _| {},
