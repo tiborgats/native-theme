@@ -220,7 +220,7 @@ fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
     let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
     assert!(r.calendar.popup.stated.is_empty(), "precondition");
     // macOS 26 fills a menu and a popover alike.
-    r.popover.panel.fill = Paint::Solid(r.colors.accent);
+    r.popover.panel.fill = Paint::Solid(r.colors.accent.fill);
     let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
         .iter()
         .map(crate::Unmapped::home)
