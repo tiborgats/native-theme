@@ -588,7 +588,7 @@ fn the_rows_go_along_their_transition() -> TestResult {
     let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
         patch.list(ListRule::new().states(states).highlight(part))
     });
-    let rows = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+    let rows = (0..3).map(|_| ListRow::new(label("Row")));
     let list = List::new(&r, rows, None, |_| ())?;
     let mut t = Timed::new(list.into(), SIZE)?;
     let rows: Vec<Rectangle> = nodes(&t.window).1.iter().map(|row| row.bounds()).collect();

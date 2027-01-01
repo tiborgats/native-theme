@@ -18,6 +18,7 @@
 use iced_core::border::Radius;
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::Quad;
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{

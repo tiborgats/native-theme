@@ -1587,7 +1587,7 @@ fn the_rows_go_along_their_transition() -> TestResult {
     let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
         patch.sidebar(native_theme::SidebarRule::new().states(states).item(part))
     });
-    let rows = LABELS.iter().map(|t| ListRow::new(label(t))).collect();
+    let rows = LABELS.iter().map(|t| ListRow::new(label(t)));
     let bar = SideBar::new(&r, rows, 0, |_| ())?;
     let mut t = Timed::new(bar.into(), SIZE)?;
     let row = nodes(&t.window).1.get(1).ok_or("no row")?.bounds();

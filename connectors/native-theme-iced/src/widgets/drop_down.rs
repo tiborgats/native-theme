@@ -341,7 +341,7 @@ pub(crate) struct DropDownLook {
     /// The box of its own the editable box's arrow has in place of that
     /// where the theme states one (`combo_box.edit_arrow_button`): the list
     /// closed and open ([`Self::edit_end_at`]).
-    edit_end: [EditStates<Option<EndButton>>; 2],
+    pub(crate) edit_end: [EditStates<Option<EndButton>>; 2],
     /// How that box goes from one state's fill and line to the next's.
     pub(crate) edit_end_moves: Option<PartMoves>,
     /// Whether the editable box's arrow is a part of its own, with a focus

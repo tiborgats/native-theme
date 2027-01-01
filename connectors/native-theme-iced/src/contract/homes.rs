@@ -1872,9 +1872,7 @@ impl Reading {
         );
         x.accessor(
             "crate::widgets::ComboBox (arrow's own part)",
-            drop_down
-                .as_ref()
-                .map(|look| (look.edit_end.clone(), look.edit_end_off.clone())),
+            drop_down.as_ref().map(|look| look.edit_end.clone()),
         );
         x.accessor(
             "crate::widgets::ComboBox (arrow's ring)",

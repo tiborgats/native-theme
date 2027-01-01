@@ -31,10 +31,8 @@ use native_theme::{
     TextStated, WidgetState,
 };
 
-#[cfg(test)]
 use super::appear::Comings;
 use super::appear::unroll::{self, Cut, Opening, opens_down};
-use super::baseline::line_top;
 use super::button::{Button, Icon, Opens};
 use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
