@@ -1467,9 +1467,7 @@ reason = "in dark the help tag's ink is lighter than controlTextColor at any cov
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = [
-  "{breadcrumb.item_label,input.placeholder,input.text,menu.item_label,menu.section_label,menu.shortcut,tab.label,toolbar.button_label}.line_gap",
-]
+properties = ["breadcrumb.item_label.line_gap"]
 row = "kde-more.md K175"
 reason = "a text of one line: nothing lies between two lines of it"
 
@@ -1477,11 +1475,9 @@ reason = "a text of one line: nothing lies between two lines of it"
 presets = ["kde-breeze"]
 properties = [
   "text_area.placeholder.{centre_baseline,line_gap}",
-  "menu.item.{fill,stroke}.rest",
-  "combo_box.item.{shadows,stroke}.rest",
+  "menu.item.fill.rest",
   "{menu.icon,combo_box.item_icon}.{opacity,rendering_mode}.rest",
   "menu.icon.color.rest",
-  "{list.highlight,sidebar.item}.stroke.rest",
 ]
 question = "the macOS presets state these since 0.8.4, as \"none\" or as the item's own colour: has KDE none either, or a value of its own?"
 
@@ -1492,12 +1488,7 @@ question = 'the macOS presets state these since 0.8.4, as "none": has GNOME none
 
 [[open]]
 presets = ["windows-11"]
-properties = [
-  "menu.item.fill.rest",
-  "progress_bar.fill.min_size.width",
-  "segmented_control.segment.margin.rest",
-  "tab.tab.margin.rest",
-]
+properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
 question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"
 
 [[open]]
