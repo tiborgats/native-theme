@@ -99,7 +99,7 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     let cases = windows_cases();
     // The cases of `reader_parity_windows`, from the light read without a shade to the
     // accessibility settings.
-    assert_eq!(cases.len(), 16, "Windows' reader cases");
+    assert_eq!(cases.len(), 19, "Windows' reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
     for (case, settings) in &cases {

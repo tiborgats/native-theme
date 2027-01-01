@@ -365,8 +365,9 @@ mod tests {
 
     /// Post `name` on the default center, as AppKit posts its notifications.
     fn post(name: &NSNotificationName) {
+        let center = NSNotificationCenter::defaultCenter();
         // SAFETY: `name` is a valid NSString and no object is attached.
-        unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(name, None) };
+        unsafe { center.postNotificationName_object(name, None) };
     }
 
     /// The queue the guard's callback runs on.

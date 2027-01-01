@@ -155,6 +155,67 @@ pub enum ComboBoxInteraction {
     /// An editable combo box (`NSComboBox`, F2I-5.2): Down alone opens the
     /// list, Option+Down does not; Space and letters are typed.
     NsPopUpButton,
+    /// WinUI 3's `ComboBox`, as the source of WinUI 2.7.2 has it
+    /// (windows.md), with what was measured of it (windows-rows.md W-91):
+    ///
+    /// * **Closed and plain** (E56): Enter, Space, F4, Alt+Down and Alt+Up
+    ///   open the list. Down and Up choose the next and the previous enabled
+    ///   row at once, Home and End the first and the last; nothing wraps.
+    ///   Page Up, Page Down, Left, Right and Escape go on to the parent.
+    /// * **Typed letters** (E57) choose at once the next row that begins
+    ///   with them, round the end of the list, the letters' case, accents
+    ///   and width not counted; 1000 ms without a letter start a new word.
+    ///   Until then Space is a letter of the word and Enter does nothing.
+    /// * **Closed and editable** (E58): Down and Up, with Alt or without,
+    ///   and F4 open the list. Typing completes the text with the first row
+    ///   that begins so, the added part selected. Enter takes the text,
+    ///   Escape brings back the value, Tab takes the text and goes on. Left,
+    ///   Right, Home, End and Space are the text's.
+    /// * **Open** (E59): Up, Down, Home, End and the page keys move the
+    ///   focused row, and the choice waits. Enter and Space choose the row
+    ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
+    ///   Escape brings back the row chosen at the opening. Tab closes it and
+    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
+    ///   or Space on the chosen row clears the choice.
+    /// * **The pointer** (E60) opens the list at the button's release, over
+    ///   the box alone (W-91), an editable box's only from its arrow, which
+    ///   closes it too. As it opens the chosen row is focused, the first
+    ///   where none is. The hovered row lights and the focused row keeps its
+    ///   mark, so two rows can be marked, and the pointer leaving the list
+    ///   changes neither. A row is chosen at the release. A press outside
+    ///   closes the list, nothing chosen.
+    /// * **The wheel** (E61): over a focused, closed box a notch chooses the
+    ///   next or the previous row; over one without the focus it scrolls
+    ///   what is round it. On the open list it scrolls nothing outside.
+    ///
+    /// Not read: typed letters on the open list, the page keys in an
+    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
+    /// row as they close the list.
+    WinUiComboBox,
+}
+
+/// Where the chosen row of a combo box's open list shows its mark
+/// ([`ComboBoxWidget::item_check_place`]), centred in the row's height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case", deny_unknown_fields)
+)]
+pub enum RowCheckPlace {
+    /// In a column before every row's icon and text, as a menu's
+    /// [`check_column`](crate::MenuWidget::check_column), in logical pixels.
+    Leading {
+        /// The mark's distance from the row's leading edge.
+        inset: f32,
+        /// The room added before every row's icon or text, the unchosen
+        /// rows' too.
+        room: f32,
+    },
+    /// After the row's text, ending at the row's trailing padding.
+    Trailing,
 }
 
 /// A combo box, the button that opens a drop-down list: its field, the
@@ -210,8 +271,11 @@ pub struct ComboBoxWidget {
     /// patch that changes that line derives it again
     /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub edit_height: Option<f32>,
-    /// The opacity of the whole disabled combo box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled combo box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The padding of a row of the open list, from the row's outer edge to
     /// its text, in logical pixels; such a row has no margin. `None` where no
@@ -282,6 +346,10 @@ pub struct ComboBoxWidget {
     /// two chevrons on a pop-up button and one on a combo box, fits.md M14 to
     /// M16). `None` where no source states it: `Marks::arrow`.
     pub chevron_shape: Option<MarkShape>,
+    /// Where a row of the open list shows [`item_check`](Self::item_check),
+    /// the chosen row's mark; `None` where no source states it, and then no
+    /// row has a mark.
+    pub item_check_place: Option<RowCheckPlace>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -292,6 +360,7 @@ pub struct ComboBoxWidget {
     pub(crate) placeholder: TextRules,
     pub(crate) arrow_area: PartRules,
     pub(crate) item_icon: IconRules,
+    pub(crate) item_check: IconRules,
     pub(crate) selection_indicator: PartRules,
     /// Where the preset derives [`edit_height`](Self::edit_height) from the
     /// label's text line alone: its least height and what it adds to the
@@ -328,6 +397,8 @@ pub struct ComboBoxParts {
     pub arrow_area: PartStyle,
     /// A row of the open list's leading icon.
     pub item_icon: IconStyle,
+    /// The mark of the open list's chosen row.
+    pub item_check: IconStyle,
     /// The bar at the start of the open list's selected row.
     pub selection_indicator: PartStyle,
 }
@@ -363,6 +434,7 @@ impl ComboBoxWidget {
             edit_focus: None,
             interaction: None,
             chevron_shape: None,
+            item_check_place: None,
             field,
             label,
             list: unstated_part(),
@@ -373,6 +445,7 @@ impl ComboBoxWidget {
             placeholder: unstated_text(),
             arrow_area: unstated_part(),
             item_icon: unstated_icon(),
+            item_check: unstated_icon(),
             selection_indicator: unstated_part(),
             edit_height_from_line: None,
         }
@@ -460,6 +533,9 @@ impl ComboBoxWidget {
     /// the side margins, so a negative one makes it wider, and its top margin
     /// is its distance below the field. Which field an editable combo box's
     /// list counts from is [`edit_list_as_plain`](Self::edit_list_as_plain)'s.
+    /// Its greatest height, `max_size[1]`, holds the padding too: longer rows
+    /// scroll in it, its padding staying where it is, and where
+    /// [`max_rows`](Self::max_rows) is stated too the lower of the two holds.
     #[must_use]
     pub fn list(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.list.eval(&query.into())
@@ -502,6 +578,22 @@ impl ComboBoxWidget {
     #[must_use]
     pub fn item_icon(&self, query: impl Into<StyleQuery>) -> IconStyle {
         self.item_icon.eval(&query.into())
+    }
+
+    /// The style for `query` of the mark of the open list's chosen row, the
+    /// row whose choice the field shows, whichever row the pointer or the
+    /// keys are on: its size, its colour and its stroke width, its shape
+    /// [`Marks::check`](crate::Marks::check), its place
+    /// [`item_check_place`](Self::item_check_place). It is asked with the
+    /// row's flags. Where it states no colour the mark has the row's text
+    /// colour; where it states no size or no stroke width, those are the
+    /// check box's mark's
+    /// ([`CheckboxWidget::checkmark`](crate::CheckboxWidget::checkmark)).
+    /// Whether the chosen row has a fill of its own too is
+    /// [`item`](Self::item)'s to state.
+    #[must_use]
+    pub fn item_check(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.item_check.eval(&query.into())
     }
 
     /// The style for `query` of the bar at the start of the open list's
@@ -569,6 +661,7 @@ impl ComboBoxWidget {
             placeholder: self.placeholder.eval(&query),
             arrow_area: self.arrow_area.eval(&query),
             item_icon: self.item_icon.eval(&query),
+            item_check: self.item_check.eval(&query),
             selection_indicator: self.selection_indicator.eval(&query),
         }
     }
@@ -587,6 +680,7 @@ impl ComboBoxWidget {
             ("combo_box.placeholder", self.placeholder.dead_rules()),
             ("combo_box.arrow_area", self.arrow_area.dead_rules()),
             ("combo_box.item_icon", self.item_icon.dead_rules()),
+            ("combo_box.item_check", self.item_check.dead_rules()),
             (
                 "combo_box.selection_indicator",
                 self.selection_indicator.dead_rules(),
