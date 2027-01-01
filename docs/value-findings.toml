@@ -42775,6 +42775,126 @@ at = "toolbar.item_gap"
 value = 16.0
 source = "measured/macos-rows.md MAC-57.16"
 
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.paint"
+value = "#525252"
+source = "measured/macos-rows.md MAC-59.1: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.right.paint"
+value = "#4f4f4f"
+source = "measured/macos-rows.md MAC-59.1: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.bottom.paint"
+value = "#4f4f4f"
+source = "measured/macos-rows.md MAC-59.1: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.left.paint"
+value = "#4f4f4f"
+source = "measured/macos-rows.md MAC-59.1: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-59.1: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.paint"
+value = "#595959"
+source = "measured/macos-rows.md MAC-58.29: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.right.paint"
+value = "#474747"
+source = "measured/macos-rows.md MAC-59.3: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.bottom.paint"
+value = "#474747"
+source = "measured/macos-rows.md MAC-59.3: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.left.paint"
+value = "#474747"
+source = "measured/macos-rows.md MAC-58.29: a window that is not key, Reduce Transparency on, as the fills are stated"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-58.29: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-59.2: a window that is not key, Reduce Transparency on, as the fills are stated: the sides and the bottom lie within 4 of 255 of the fill; the top, 6 above it (#f2f2f2 on #ececec), is taken as none"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-59.3: a window that is not key, Reduce Transparency on, as the fills are stated: every edge pixel is the fill"
+context = { window_active = false }
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
