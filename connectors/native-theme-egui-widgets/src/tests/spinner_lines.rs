@@ -12,7 +12,7 @@ use native_theme_egui::native_theme::MotionPreference;
 /// GNOME's arc, 32 across in a pen of 4, its ring red so that it is told from the arc.
 const GNOME: &str = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#000000\"\n\
     ring_color = \"#ff0000\"\ndiameter = 32.0\nstroke_width = 4.0\nperiod_ms = 1170.0\n\
-    arc_motion = { least = 2.4, greatest = 103.5, grow_ms = 400, shrink_ms = 550, \
+    arc_motion = { min_degrees = 2.4, max_degrees = 103.5, grow_ms = 400, shrink_ms = 550, \
     rest_ms = 600, turns = \"trailing_end\" }\n";
 
 /// The spokes of fits.md M17, in the model's order: counter-clockwise from the top.
@@ -88,8 +88,9 @@ fn the_arc_is_where_its_motion_has_it() -> TestResult {
 #[test]
 fn an_arc_of_no_length_is_a_dot() -> TestResult {
     let patch = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#000000\"\ndiameter = 32.0\n\
-        stroke_width = 4.0\nperiod_ms = 666.6667\narc_motion = { least = 0.0, \
-        greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
+        stroke_width = 4.0\nperiod_ms = 666.6667\narc_motion = { min_degrees = 0.0, \
+        max_degrees = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, \
+        turns = \"middle\" }\n";
     let ctx = installed(&patched_theme(Preset::Windows11, patch));
     // a whole number of cycles, each three turns
     let (picture, rect, _) = drawn(&ctx, 4.0)?;
@@ -160,8 +161,8 @@ fn a_still_arc_is_where_it_is_longest() -> TestResult {
     let gnome = [from, from + 103.5];
     let windows = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#000000\"\n\
         ring_color = \"#ff0000\"\ndiameter = 32.0\nstroke_width = 4.0\nperiod_ms = 666.6667\n\
-        arc_motion = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, \
-        rest_ms = 0, turns = \"middle\" }\n";
+        arc_motion = { min_degrees = 0.0, max_degrees = 180.0, grow_ms = 1000, \
+        shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
     for (patch, [from, to]) in [
         (GNOME.to_owned(), gnome),
         (GNOME.replace("shrink_ms = 550", "shrink_ms = 0"), gnome),

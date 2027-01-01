@@ -14777,8 +14777,8 @@ fn side_panel_sidebar_width() -> Result<(), String> {
         SidebarWidth::Fixed(260.0),
         SidebarWidth::Fraction {
             of_window: 0.25,
-            least: 180.0,
-            greatest: None,
+            min: 180.0,
+            max: None,
         },
     ] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
