@@ -284,7 +284,10 @@ let controls: Column<'_, Message> = column![
   `button.interaction` `QAbstractButton` (a click, Space and Select choose
   it, at the release; elsewhere a left press chooses it at once, no key
   does and no segment is a Tab stop, as iced's buttons; Enter, Return and the arrow keys are left to the application),
-  drawn pressed while it is held, whatever the theme's interaction,
+  drawn pressed while it is held, whatever the theme's interaction (the
+  pointer over it, so in the fill of `HOVER` with `PRESSED` and in the label
+  the theme states for `PRESSED`; where it states no pressed fill, as
+  ios-13, the hovered one stays),
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and

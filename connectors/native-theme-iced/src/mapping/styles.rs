@@ -75,7 +75,7 @@ use super::borders::{
 };
 use super::{
     Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
-    state_text_color, stated, text_color_of, to_color,
+    state_text_color, state_text_color_of, stated, text_color_of, to_color,
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
@@ -2300,6 +2300,11 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
     old::scrollbar_from(groove_width, thumb_width, s.overlay_mode)
 }
 
+/// The flags of a segment the pointer holds: it lies over the segment it
+/// presses, so both hold, and core's rules say which of the two states'
+/// fills shows.
+pub(crate) const HELD: WidgetState = WidgetState::HOVER.union(WidgetState::PRESSED);
+
 /// [`SegmentedSource`] of the 0.8.0 model. The line between two segments
 /// is the separator part's fill (spec §5, notes to the table: a separator
 /// part is the line itself), and where the theme states none, the
@@ -2308,9 +2313,13 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
 /// outline is stated as none, or left unstated, iced's own container's,
 /// which draws none. The group fill, the labels, the outline and the
 /// selected segment's fill at rest are each iced's own where the theme
-/// leaves them unstated (spec §10, rule 0).
+/// leaves them unstated (spec §10, rule 0). A held segment's fill is that of
+/// [`HELD`], its label there the one the theme states for `PRESSED`.
 fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let s = &r.segmented_control;
+    let held_label = |selected: WidgetState| {
+        state_text_color_of(&s.label(asking(selected | HELD, WidgetState::PRESSED)))
+    };
     let track = s.track(WidgetState::NONE);
     let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
@@ -2345,9 +2354,10 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
             "segmented_control.segment(SELECTED).fill",
         )?,
         active_pressed_background: fill_of(
-            &s.segment(WidgetState::SELECTED | WidgetState::PRESSED),
-            "segmented_control.segment(PRESSED|SELECTED).fill",
+            &s.segment(WidgetState::SELECTED | HELD),
+            "segmented_control.segment(HOVER|PRESSED|SELECTED).fill",
         )?,
+        active_pressed_text_color: held_label(WidgetState::SELECTED),
         active_text_color: text_color_of(&s.label(WidgetState::SELECTED)),
         hover_background: state_layer(
             &s.segment(WidgetState::HOVER),
@@ -2355,10 +2365,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         )?
         .map(Layer::as_given),
         pressed_background: state_layer(
-            &s.segment(WidgetState::PRESSED),
-            "segmented_control.segment(PRESSED).fill",
+            &s.segment(HELD),
+            "segmented_control.segment(HOVER|PRESSED).fill",
         )?
         .map(Layer::as_given),
+        pressed_label: held_label(WidgetState::NONE),
         disabled_opacity: s.disabled_opacity,
         disabled_labels,
         shadow: shadow(&track),
@@ -2523,11 +2534,14 @@ pub(crate) fn segment_separators(
 /// the border's colour and width are iced's own for a button,
 /// `button::Style::default()`'s none, and so are `shadow` and `snap`.
 ///
-/// A hovered or pressed segment's fill where
-/// the theme states one for the state, else no fill: iced's own for a
-/// segment, `button::Style::default()`, changes nothing between statuses.
-/// The selected one's is that of `SELECTED`, pressed that of `PRESSED` with
-/// it.
+/// A hovered segment's fill where the theme states one for `HOVER`, else no
+/// fill: iced's own for a segment, `button::Style::default()`, changes
+/// nothing between statuses. A pressed one lies under the pointer that holds
+/// it: its fill is that of `HOVER` with `PRESSED`, so a theme that states no
+/// pressed fill keeps the hovered one, and its label the one the theme
+/// states for `PRESSED`, else the one at rest. The selected segment's fill
+/// is that of `SELECTED`, pressed that of `HOVER` and `PRESSED` with it, and
+/// its label is taken in the same way.
 ///
 /// # Errors
 ///

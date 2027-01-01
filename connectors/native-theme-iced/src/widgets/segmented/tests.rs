@@ -476,6 +476,142 @@ fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
     Ok(())
 }
 
+/// Presses each segment of a control of `r` of two, the first chosen, on the
+/// window's own fill, its labels swatches of their colour, and asserts that,
+/// held, it is drawn in the fill and in the label `held` gives for its index:
+/// a label over its fill, a fill over the track.
+fn assert_held(
+    r: &ResolvedTheme,
+    at: &str,
+    held: impl Fn(usize) -> Option<(Option<Color>, Color)>,
+) -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    use crate::widgets::text_field::tests::Swatch;
+    let ground = (r.colors.window.background.map(to_color)).ok_or("no window")?;
+    let track = crate::fill_of(
+        &r.segmented_control.track(WidgetState::NONE),
+        "segmented_control.track(NONE).fill",
+    )?
+    .map_or(ground, |fill| over(ground, fill));
+    let labels: Vec<El<'static>> = vec![El::new(Swatch(10.0)), El::new(Swatch(10.0))];
+    let control: El<'static> = Segmented::new(r, labels, 0, |_| ())?.into();
+    let page = iced_widget::container(control)
+        .padding(20.0)
+        .style(move |_: &Theme| container::Style {
+            background: Some(ground.into()),
+            ..container::Style::default()
+        });
+    let mut window = Window::new(page.into(), SIZE)?;
+    for (i, segment) in segments(&window).into_iter().enumerate() {
+        let (fill, label) = held(i).ok_or("no label")?;
+        let fill = fill.map_or(track, |fill| over(track, fill));
+        let pointer = mouse::Cursor::Available(segment.center());
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        assert_eq!(send_told(&mut window, down, pointer).1, 1, "{at}, {i}");
+        let shot = window.shot_under(1.0, pointer);
+        let (x, y) = (segment.center_x(), segment.center_y());
+        let drawn = px(&window, &shot, x, segment.y + 3.0);
+        assert!(
+            near(drawn, fill, 2.0),
+            "{at}, {i}: {drawn:?}, not the fill {fill:?}"
+        );
+        let drawn = px(&window, &shot, x, y);
+        let label = over(fill, label);
+        assert!(
+            near(drawn, label, 2.0),
+            "{at}, {i}: {drawn:?}, not the label {label:?}"
+        );
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, up, pointer);
+    }
+    Ok(())
+}
+
+/// A segment held by the pointer is lettered in the label its theme states
+/// for `PRESSED`, over the fill core resolves for `HOVER` with `PRESSED`:
+/// windows-11's muted foreground over its pressed subtle fill, and ios-13's
+/// pressed label, which its rules state alone, over the hovered fill; the
+/// selected one, whose label both state for `SELECTED`, in that. Without the
+/// pressed label a held segment kept its label at rest, and ios-13's lost the
+/// hovered fill at the press.
+#[test]
+fn a_held_segment_shows_its_pressed_label() -> TestResult {
+    use native_theme::Color as Model;
+    let (windows, ios) = (Preset::Windows11, Preset::Ios13);
+    let (light, dark) = (ThemeContext::light(), ThemeContext::dark());
+    for (preset, context, label, fill) in [
+        (windows, &light, "#0000009e", "#00000006"),
+        (windows, &dark, "#ffffffc5", "#ffffff0a"),
+        (ios, &light, "#2525284c", "#d1d1d6ff"),
+        (ios, &dark, "#dadade8b", "#3a3a3cff"),
+    ] {
+        let r = native_theme::Theme::preset(preset).resolve(context);
+        let at = format!("{preset:?} {:?}", context.scheme);
+        let sc = &r.segmented_control;
+        let of = |flags: WidgetState| {
+            let fill = crate::fill_of(&sc.segment(flags), "segmented_control.segment(..).fill")?;
+            Ok::<_, crate::Unmapped>((fill, text_color_of(&sc.label(flags))))
+        };
+        let (plain, chosen) = (of(HELD)?, of(WidgetState::SELECTED | HELD)?);
+        let [label, fill] = [Model::from_hex(label)?, Model::from_hex(fill)?].map(to_color);
+        assert_eq!(plain, (Some(fill), Some(label)), "{at}");
+        assert_ne!(plain.1, text_color_of(&sc.label(WidgetState::NONE)), "{at}");
+        assert_held(&r, &at, |i| {
+            let (fill, label) = if i == 0 { chosen } else { plain };
+            label.map(|label| (fill, label))
+        })?;
+    }
+    Ok(())
+}
+
+/// A theme that states a pressed label for the selected segment too has it
+/// held in that, and one that states neither a pressed fill nor a pressed
+/// label keeps, held, the hovered fill and the label at rest. Without the
+/// pressed labels every one was lettered as at rest.
+#[test]
+fn a_held_segment_is_lettered_as_its_rules_say() -> TestResult {
+    use native_theme::{
+        Color as Model, Paint, PartPatch, SegmentedControlRule, TextPatch, ThemePatch,
+    };
+    let [rest, hovered, chosen, pressed, both] = [
+        Model::new(0.0, 0.0, 0.0, 1.0),
+        Model::new(1.0, 1.0, 0.0, 1.0),
+        Model::new(0.0, 1.0, 1.0, 1.0),
+        Model::new(1.0, 0.0, 0.0, 1.0),
+        Model::new(0.0, 0.0, 1.0, 1.0),
+    ];
+    let rule = SegmentedControlRule::new;
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let label = |color| TextPatch::new().color(color);
+    // The first rules clear what adwaita states for a state.
+    let silent = ThemePatch::new()
+        .segmented_control(rule().segment(fill(rest)).label(label(rest)))
+        .segmented_control(rule().states(WidgetState::HOVER).segment(fill(hovered)))
+        .segmented_control(
+            (rule().states(WidgetState::SELECTED))
+                .segment(fill(chosen))
+                .label(label(rest)),
+        );
+    let stated = (silent.clone())
+        .segmented_control(rule().states(WidgetState::PRESSED).label(label(pressed)))
+        .segmented_control(
+            (rule().states(WidgetState::SELECTED | WidgetState::PRESSED)).label(label(both)),
+        );
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita);
+    for (at, patch, labels) in [
+        ("silent", silent, [rest, rest]),
+        ("stated", stated, [both, pressed]),
+    ] {
+        let r = (adwaita.clone().with_patch(patch)).resolve(&ThemeContext::light());
+        let fills = [chosen, hovered];
+        assert_held(&r, at, |i| {
+            let (fill, label) = (fills.get(i)?, labels.get(i)?);
+            Some((Some(to_color(*fill)), to_color(*label)))
+        })?;
+    }
+    Ok(())
+}
+
 /// The release of Space.
 fn space_released() -> Event {
     Event::Keyboard(keyboard::Event::KeyReleased {

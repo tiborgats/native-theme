@@ -7,6 +7,7 @@ use iced_core::Color;
 use iced_widget::button::Status;
 use native_theme::{Paint, PartStated, ResolvedTheme, ShadowLayer, WidgetState};
 
+use crate::mapping::styles::HELD;
 use crate::paint::{Look, shadows_of};
 use crate::{Mapped, to_color};
 
@@ -14,11 +15,12 @@ use crate::{Mapped, to_color};
 const SEGMENT: &str = "segmented_control.segment(..)";
 
 /// The states a segment of today's control is drawn in, as
-/// [`status_index`] gives them.
+/// [`status_index`] gives them, a pressed one under the pointer that holds
+/// it.
 const STATUSES: [WidgetState; 4] = [
     WidgetState::NONE,
     WidgetState::HOVER,
-    WidgetState::PRESSED,
+    HELD,
     WidgetState::DISABLED,
 ];
 

@@ -11,7 +11,7 @@ use native_theme::{
 
 use super::super::fill_color;
 use super::super::ramp::Ramp;
-use super::{asking, flat, flat_checked};
+use super::{HELD, asking, flat, flat_checked};
 use crate::toolkit::styles::{self as old, ICED_DISABLED_BUTTON_ALPHA, SegmentedFade};
 
 /// A fill's gradient, where it is one, beside the colour a style gives in
@@ -203,20 +203,22 @@ impl ButtonShown {
         )
     }
 
-    /// A segment's of a segmented control, `selected` or not; a disabled one
-    /// is faded with the control, as `fade` fades it.
+    /// A segment's of a segmented control, `selected` or not, a pressed one's
+    /// that of [`HELD`]; a disabled one is faded with the control, as `fade`
+    /// fades it.
     pub(super) fn segment(r: &ResolvedTheme, selected: bool, fade: SegmentedFade) -> Self {
         let part = |state: WidgetState| Shown::of(&r.segmented_control.segment(state));
         if selected {
             let chosen = part(WidgetState::SELECTED);
             let off = chosen.mapped(|color| fade.over_group(color));
             return Self {
-                pressed: part(WidgetState::SELECTED | WidgetState::PRESSED),
+                pressed: part(WidgetState::SELECTED | HELD),
                 ..Self::new(|_| chosen.clone(), off)
             };
         }
         Self {
             rest: Shown::default(),
+            pressed: part(HELD),
             ..Self::new(part, Shown::default())
         }
     }

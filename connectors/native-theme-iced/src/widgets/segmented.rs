@@ -18,6 +18,7 @@ use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetSt
 use super::checkbox::is_click_key;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::mapping::styles::HELD;
 use crate::opacity::ink;
 use crate::paint::form::Form;
 use crate::paint::{Look, paint_part};
@@ -43,8 +44,17 @@ pub(crate) const POSITIONS: [GroupPosition; 4] = [
     GroupPosition::Last,
 ];
 
-/// The pointer's states a segment is asked in: at rest, hovered, pressed.
-const POINTER: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+/// The pointer's states a segment is asked in: at rest, hovered, pressed by
+/// a key with the pointer elsewhere, and held under the pointer.
+const POINTER: [WidgetState; 4] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    HELD,
+];
+
+/// The names of [`POINTER`].
+const POINTER_NAMES: [&str; POINTER.len()] = ["rest", "hovered", "pressed", "hovered, pressed"];
 
 /// The focus's states a segment is asked in: none, the focus a pointer
 /// gave, the focus a key gave.
@@ -75,7 +85,7 @@ fn table_states() -> Vec<(WidgetState, String)> {
         (WidgetState::NONE, ""),
         (WidgetState::SELECTED, "selected, "),
     ] {
-        for (pointer, pointer_name) in POINTER.into_iter().zip(["rest", "hovered", "pressed"]) {
+        for (pointer, pointer_name) in POINTER.into_iter().zip(POINTER_NAMES) {
             for (focus, focus_name) in FOCUS.into_iter().zip(["", ", focused", ", focused by key"])
             {
                 states.push((
@@ -377,7 +387,9 @@ fn track_look(
 /// whole on top, over `segmented_control.track` where that draws anything.
 /// Where it states none, the control is today's:
 /// [`crate::styles::segmented_control`]'s track round the segments of
-/// [`crate::styles::segment`]. Between two segments lies
+/// [`crate::styles::segment`]. A segment the pointer holds is drawn as
+/// `HOVER` with `PRESSED` states it: under ios-13, which states a pressed
+/// label alone, in that label over the hovered fill. Between two segments lies
 /// `segmented_control.separator` as the two's states together state it,
 /// `separator_width` wide, as high as its `min_size` says or as the
 /// segments, and along a segment's bottom the
@@ -511,7 +523,9 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
             .map(|(i, _)| i)
     }
 
-    /// Each segment's state flags.
+    /// Each segment's state flags: one the pointer holds is hovered too
+    /// ([`HELD`]), so that where the theme states no pressed fill the press
+    /// takes no hovered one away.
     fn flags(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Vec<WidgetState> {
         let hit = Self::segment_at(layout, cursor);
         (0..self.labels.len())
@@ -529,9 +543,12 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                         .focus
                         .get(i)
                         .is_some_and(|focus| focus.field && focus.window);
-                if held || (state.pressed == Some(i) && hit == Some(i)) {
+                let over = hit == Some(i);
+                let pressed = state.pressed == Some(i);
+                if held || (pressed && over) {
                     flags |= WidgetState::PRESSED;
-                } else if hit == Some(i) && (state.pressed.is_none() || !self.look.qt) {
+                }
+                if over && (pressed || state.pressed.is_none() || !self.look.qt) {
                     flags |= WidgetState::HOVER;
                 }
                 if let Some(focus) = state.focus.get(i)

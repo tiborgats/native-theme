@@ -2669,14 +2669,22 @@ pub(crate) struct SegmentedSource {
     /// leaves it unstated, iced's own segment's (spec §10, rule 0).
     pub active_background: Option<Color>,
     pub active_text_color: Option<Color>,
-    /// The selected segment's fill while pressed; `None`, the one at rest.
+    /// The selected segment's fill while held, under the pointer and pressed;
+    /// `None`, the one at rest.
     pub active_pressed_background: Option<Color>,
+    /// The selected segment's label while held, where the theme states one
+    /// for `PRESSED`; `None`, the one at rest.
+    pub active_pressed_text_color: Option<Color>,
     /// An unselected segment's fill under the pointer, painted as given over
     /// the group; `None` where the theme states none, no fill then.
     pub hover_background: Option<Color>,
-    /// An unselected segment's fill while pressed, painted as given; `None`
-    /// where the theme states none, as [`in_state`] gives it then.
+    /// An unselected segment's fill while held, under the pointer and
+    /// pressed, painted as given; `None` where the theme states none for
+    /// either, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
+    /// An unselected segment's label while held, where the theme states one
+    /// for `PRESSED`; `None`, the one at rest.
+    pub pressed_label: Option<Color>,
     /// The opacity a disabled control is faded by as one widget; `None`
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
@@ -2815,16 +2823,22 @@ pub(crate) fn segment_from(
 
     // A fill or a label the theme leaves unstated is iced's own segment's,
     // `button::Style::default()`'s in every status (spec §10, rule 0).
-    let (idle, hovered, pressed, label) = if selected {
+    let (idle, hovered, pressed, label, pressed_label) = if selected {
         let fill = s.active_background;
-        let pressed = s.active_pressed_background.map(Some);
-        (fill, fill, pressed, s.active_text_color)
+        (
+            fill,
+            fill,
+            s.active_pressed_background.map(Some),
+            s.active_text_color,
+            s.active_pressed_text_color,
+        )
     } else {
         (
             None,
             s.hover_background,
             s.pressed_background.map(Some),
             s.label,
+            s.pressed_label,
         )
     };
     let fade = SegmentedFade::of(s, true);
@@ -2881,14 +2895,15 @@ pub(crate) fn segment_from(
             Status::Hovered => (fill(hovered), label),
             // A pressed fill the theme states nothing for is as
             // [`in_state`] gives it against iced's own for a segment,
-            // `button::Style::default()` in every status: the fill at rest.
+            // `button::Style::default()` in every status: the fill at rest;
+            // so is a pressed label.
             Status::Pressed => (
                 in_state(
                     pressed.map(fill),
                     fill(idle),
                     (iced.background, iced.background),
                 ),
-                label,
+                pressed_label.or(label),
             ),
             Status::Disabled => (fill(disabled), disabled_label),
         };

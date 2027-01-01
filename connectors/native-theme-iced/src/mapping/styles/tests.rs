@@ -1986,8 +1986,9 @@ fn the_segmented_track_and_the_expander_frame_cast_their_first_outset_shadow() -
 
 /// A press the theme states no fill or stroke for is as `in_state` gives
 /// it, not the hovered look: the button's fill at rest (iced's secondary
-/// button does not change it pressed) and an expander header's, no fill for
-/// a segment, and the slider thumb's stroke at rest.
+/// button does not change it pressed) and an expander header's, and the
+/// slider thumb's stroke at rest. A held segment alone is hovered too
+/// ([`super::HELD`]), and keeps the hovered fill.
 #[test]
 fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
     use iced_widget::button::Status;
@@ -2038,8 +2039,8 @@ fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(
-            segment(&theme, Status::Pressed).background,
-            None,
+            background_color(segment(&theme, Status::Pressed).background),
+            Some(to_color(LABEL)),
             "{preset:?}"
         );
         let header = super::expander(&r)?;
