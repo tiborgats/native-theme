@@ -905,6 +905,23 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.
+- **gpui-component's `Sidebar`:** its `SidebarMenuItem` fills the chosen item
+  with `sidebar_accent`, the theme's `sidebar.item(SELECTED)` fill, and the item
+  under the pointer with the same colour at 80 %, lettered
+  `sidebar_accent_foreground` (gpui-component 1.2.0 `sidebar/menu.rs`,
+  `PreparedItem::render`), laid over the item's own style: no other colour
+  reaches the hovered item, so `sidebar.item(HOVER)` is not drawn there.
+  `widgets::Sidebar` draws it.
+- **gpui-component's `InputGroup`:** it fills itself in a dark theme alone, with
+  its border's colour (gpui-component 1.2.0 `input/group.rs`,
+  `GroupAppearance::new`). Refine an enabled one with
+  `geometry::input_fill(r, false)` for the platform's fill, as the showcase
+  does; a disabled one lays its own over the caller's.
+- **gpui-component's `AlertDialog`:** the buttons it builds from its
+  `DialogButtonProps` are gpui-component's, a `Danger` one solid in
+  `button_danger` (gpui-component 1.2.0 `dialog/dialog.rs`,
+  `DialogButtonProps::render_ok`). Give it a footer of `widgets::Button`s
+  (`AlertDialog::footer`) for the platform's destructive button.
 - **Dialogs, sheets and toasts:** `widgets::open_dialog`, `open_sheet` and
   `show_toast` draw the theme's in a window whose `Root` was opened after the
   first `apply` (`widgets::has_overlay_host`); in one opened before, or where
