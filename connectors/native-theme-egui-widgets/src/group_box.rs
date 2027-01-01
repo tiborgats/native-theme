@@ -289,7 +289,6 @@ fn titled<R>(
                     (galley, line.then_some(marked))
                 }
             };
-            let name = galley.text().to_owned();
             let size = galley.size();
             let between = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -298,7 +297,7 @@ fn titled<R>(
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(width.max(0.0), size.y), egui::Sense::hover());
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &name)
+                egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), galley.text())
             });
             // the title is placed once the box's width is known
             let slot = ui.painter().add(egui::Shape::Noop);
