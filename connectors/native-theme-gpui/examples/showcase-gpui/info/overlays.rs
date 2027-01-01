@@ -1332,7 +1332,7 @@ pub fn drawn_sheet(t: &Theme, r: &NtTheme, side: SheetSide) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("backdrop", "overlay", t.overlay, "showcase"))
-        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with the shadows it states along the whole edge (native-theme-gpui/widgets/overlay/sheet.rs)")
+        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with the shadows it states along the whole edge, its fill laid over colors.window.background (native-theme-gpui/widgets/overlay/sheet.rs)")
         .not_themeable(
             "motion",
             "gpui-component's slide in over 0.15s, and gone at once: native-theme states no sheet",
