@@ -405,7 +405,11 @@ let controls: Column<'_, Message> = column![
   (elsewhere `iced_aw`'s own): in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
-  menu. A `panel` in an application's own `MenuBar` takes no key: the
+  menu. Under `GtkPopoverMenu` the first row is current as a menu opens,
+  Down and Up stop at the ends, Right and Left open and close a submenu
+  and Escape closes every menu; under `NsMenu` no row is current at
+  first, and a letter makes the first row that begins with it current.
+  A `panel` in an application's own `MenuBar` takes no key: the
   connector's bar leads them. `context` is a context menu
   over an element, opened by the right button at the pointer (where the
   theme places popups as KDE, `layout.popup_placement` `GlobalRounded`,
@@ -460,7 +464,9 @@ let controls: Column<'_, Message> = column![
   and `&&` a literal `&`; the marks are not shown. Where the theme states
   a mnemonic mode (`typography.mnemonic_underline`, kde-breeze from
   Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
-  held, always or never as it says, and the keys work under each mode:
+  held (from `typography.mnemonic_delay_ms` after it went down, where
+  stated), always or never as it says, and the keys work under each mode
+  but `Off`:
   Alt and a title's letter opens its menu with its first row current, and
   in an open menu a row's letter triggers it or opens its submenu. Where
   the theme states no mode, no line shows and no key reacts. A key an

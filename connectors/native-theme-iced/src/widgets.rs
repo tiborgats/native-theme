@@ -69,6 +69,7 @@ mod text_area;
 mod text_field;
 mod text_line;
 mod tooltip;
+mod typed;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{

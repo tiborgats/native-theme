@@ -1,0 +1,323 @@
+//! The keys of an open menu where the theme states a `menu.interaction`
+//! other than `QMenu`, whose keys are [`Delayed::key`]'s and
+//! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu` and AppKit's `NsMenu`,
+//! in a bar's menus and in a context menu alike. A key no source reads goes
+//! on, as under a theme that states none.
+
+use iced_core::keyboard::key::Named;
+use native_theme::MenuInteraction;
+use native_theme::fonts;
+
+use super::*;
+use crate::widgets::typed::begins_with;
+
+/// What a key does in the deepest open menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Act {
+    /// The key goes on to the window.
+    PassOn,
+    /// The key is used up, nothing changing.
+    Nothing,
+    /// The row at this index is made current.
+    Current(usize),
+    /// The row at this index is triggered, and the menus close.
+    Run(usize),
+    /// The submenu of the row at this index opens.
+    Open(usize),
+    /// The deepest submenu closes, the row it opened from then current.
+    CloseSubmenu,
+    /// Every menu closes.
+    CloseAll,
+}
+
+/// The deepest open menu as a key finds it.
+pub(super) struct Deepest<'a> {
+    pub(super) entries: &'a [KeyEntry],
+    pub(super) current: Option<usize>,
+    /// Whether it is a submenu.
+    pub(super) submenu: bool,
+    /// Whether submenus open to the left.
+    pub(super) rtl: bool,
+}
+
+impl Deepest<'_> {
+    fn opens(&self, index: usize) -> bool {
+        (self.entries.get(index)).is_some_and(|entry| entry.enabled && !entry.submenu.is_empty())
+    }
+
+    /// The row current after one step down, or up, disabled rows passed
+    /// over and none past the ends; from none the first, or the last.
+    fn stepped(&self, down: bool) -> Option<usize> {
+        match (self.current, down) {
+            (None, true) => first_current(self.entries),
+            (None, false) => self.entries.iter().rposition(|entry| entry.enabled),
+            (Some(from), true) => (self.entries.iter().enumerate())
+                .skip(from.saturating_add(1))
+                .find(|(_, entry)| entry.enabled)
+                .map(|(index, _)| index),
+            (Some(from), false) => {
+                (self.entries.iter().take(from)).rposition(|entry| entry.enabled)
+            }
+        }
+    }
+}
+
+/// The row that becomes current as a menu opens under `rule`: GTK's first
+/// (gnome-rows.md GN-27), none of AppKit's (macos-rows.md F2I-11.1, F2I-11.3).
+pub(super) fn current_at_opening(
+    rule: Option<MenuInteraction>,
+    entries: &[KeyEntry],
+) -> Option<usize> {
+    match rule {
+        Some(MenuInteraction::GtkPopoverMenu) => first_current(entries),
+        _ => None,
+    }
+}
+
+/// Whether `event` is the pointer's that takes the lead from the keys
+/// under `rule`: GTK's menu, whose first row is current as it opens, keeps
+/// it over the release of the press that opened it.
+pub(super) fn pointer_leads(rule: Option<MenuInteraction>, event: &Event) -> bool {
+    match event {
+        Event::Mouse(mouse::Event::ButtonReleased(_)) => {
+            rule != Some(MenuInteraction::GtkPopoverMenu)
+        }
+        Event::Mouse(_) | Event::Touch(_) => true,
+        _ => false,
+    }
+}
+
+/// What `event` does in `menu` under `rule`; its mnemonic `letter`, where
+/// the theme's mnemonics take keys, as `mnemonics` has it.
+pub(super) fn act(
+    rule: MenuInteraction,
+    event: &Event,
+    menu: &Deepest<'_>,
+    letter: Option<MnemonicKey>,
+    mnemonics: impl FnOnce(MnemonicKey) -> Option<MnemonicAction>,
+) -> Act {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return Act::PassOn;
+    };
+    let (gtk, ns) = (
+        rule == MenuInteraction::GtkPopoverMenu,
+        rule == MenuInteraction::NsMenu,
+    );
+    if !gtk && !ns {
+        return Act::PassOn;
+    }
+    if let Some(letter @ MnemonicKey::Char { .. }) = letter {
+        return match mnemonics(letter) {
+            Some(MnemonicAction::Trigger(index)) => Act::Run(index),
+            Some(MnemonicAction::OpenSubmenu(index)) => Act::Open(index),
+            Some(MnemonicAction::Activate(index)) => Act::Current(index),
+            _ => Act::Nothing,
+        };
+    }
+    if let (keyboard::Key::Character(_), keyboard::Key::Character(typed)) = (key, modified_key) {
+        let plain = modifiers.difference(keyboard::Modifiers::SHIFT).is_empty();
+        let begins = |entry: &KeyEntry| entry.enabled && begins_with(&entry.label, typed);
+        return (menu.entries.iter().position(begins))
+            .filter(|_| ns && plain)
+            .map_or(Act::PassOn, Act::Current);
+    }
+    let keyboard::Key::Named(named) = key else {
+        return Act::PassOn;
+    };
+    if !modifiers.is_empty() {
+        return Act::PassOn;
+    }
+    let (into, out) = if menu.rtl {
+        (Named::ArrowLeft, Named::ArrowRight)
+    } else {
+        (Named::ArrowRight, Named::ArrowLeft)
+    };
+    let step = |down| menu.stepped(down).map_or(Act::Nothing, Act::Current);
+    let opener = menu.current.filter(|index| menu.opens(*index));
+    match *named {
+        Named::ArrowDown => step(true),
+        Named::ArrowUp => step(false),
+        Named::Home | Named::End if gtk => Act::Nothing,
+        Named::Enter => match (opener, menu.current) {
+            (Some(index), _) => Act::Open(index),
+            (None, Some(index)) => Act::Run(index),
+            (None, None) => Act::PassOn,
+        },
+        Named::Escape => Act::CloseAll,
+        key if key == into => opener.map_or(Act::PassOn, Act::Open),
+        key if key == out && menu.submenu => Act::CloseSubmenu,
+        _ => Act::PassOn,
+    }
+}
+
+/// The mnemonic character `event` types, where `look`'s mnemonics take keys.
+fn letter_of(event: &Event, look: &MenuLook) -> Option<MnemonicKey> {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    mnemonic_key(key, modified_key, *modifiers)
+        .filter(|key| matches!(key, MnemonicKey::Char { .. }))
+        .filter(|_| fonts::mnemonic_keys_active(look.mnemonic))
+}
+
+impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
+    /// Takes a key pressed while the bar is open, as `rule` has it
+    /// ([`act`]): whether it took it. A bar lit with no menu open takes
+    /// none.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn key_by(
+        &mut self,
+        rule: MenuInteraction,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        if !matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            return false;
+        }
+        let open = open_menus(layout).iter().flatten().count();
+        let Some(deepest) = open.checked_sub(1) else {
+            return false;
+        };
+        let Some(mut keyed) = self.keyed_now(open, layout, cursor, renderer, clipboard) else {
+            return false;
+        };
+        let Some(entries) = self.entries(&keyed.chain).map(<[KeyEntry]>::to_vec) else {
+            return false;
+        };
+        let menu = Deepest {
+            entries: &entries,
+            current: keyed.current,
+            submenu: deepest > 0,
+            rtl: self.look.rtl,
+        };
+        let act = act(rule, event, &menu, letter_of(event, &self.look), |letter| {
+            let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
+            let titles = title_items(&self.marks, &self.keys, self.look.rtl);
+            fonts::mnemonic_in_open_menu(&items, &titles, menu.current, letter)
+        });
+        match act {
+            Act::PassOn => return false,
+            Act::Nothing => {}
+            Act::Current(index) => keyed.current = Some(index),
+            Act::Run(index) => {
+                if self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell) {
+                    return true;
+                }
+            }
+            Act::Open(index) => {
+                keyed.current = Some(index);
+                self.open_submenu(
+                    &mut keyed,
+                    (&entries, deepest, index),
+                    layout,
+                    renderer,
+                    clipboard,
+                    shell,
+                );
+                if keyed.chain.len() > deepest {
+                    let submenu = entries.get(index).map(|entry| entry.submenu.as_slice());
+                    keyed.current = submenu.and_then(|rows| current_at_opening(Some(rule), rows));
+                }
+            }
+            Act::CloseSubmenu => {
+                if self.close_deepest(deepest, layout, renderer, clipboard, shell) {
+                    keyed.current = keyed.chain.pop();
+                }
+            }
+            Act::CloseAll => {
+                self.close_all(layout, cursor, renderer, clipboard, shell);
+                return true;
+            }
+        }
+        if self.wait.keyed.as_ref() != Some(&keyed) {
+            shell.request_redraw();
+        }
+        self.wait.keyed = Some(keyed);
+        shell.capture_event();
+        true
+    }
+}
+
+impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Renderer> {
+    /// Takes a key pressed while the menu is open, as `rule` has it
+    /// ([`act`]): whether it took it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn key_by(
+        &mut self,
+        rule: MenuInteraction,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let entries = self.entries().map(<[KeyEntry]>::to_vec).unwrap_or_default();
+        let deepest = self.wait.branches.len();
+        let menu = Deepest {
+            entries: &entries,
+            current: self.current(cursor),
+            submenu: deepest > 0,
+            rtl: self.look.rtl,
+        };
+        let act = act(rule, event, &menu, letter_of(event, &self.look), |letter| {
+            let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
+            fonts::mnemonic_in_context_menu(&items, &self.titles, menu.current, letter)
+        });
+        let mut keyed = menu.current;
+        match act {
+            Act::PassOn => return false,
+            Act::Nothing => {}
+            Act::Current(index) => {
+                keyed = Some(index);
+                let moved = (self.scroll_at(deepest))
+                    .and_then(|scroll| scroll.try_borrow_mut().ok())
+                    .is_some_and(|mut scroll| scroll.reveal(index));
+                if moved {
+                    shell.invalidate_layout();
+                }
+            }
+            Act::Run(index) => {
+                if self.trigger(index, layout, cursor, renderer, clipboard, shell) {
+                    return true;
+                }
+            }
+            Act::Open(index) => {
+                keyed = Some(index);
+                if self.open_branch((deepest, index), shell) {
+                    let submenu = entries.get(index).map(|entry| entry.submenu.as_slice());
+                    keyed = submenu.and_then(|rows| current_at_opening(Some(rule), rows));
+                }
+            }
+            Act::CloseSubmenu => {
+                self.close_deepest(shell);
+                shell.capture_event();
+                return true;
+            }
+            Act::CloseAll => {
+                self.close_all(layout, cursor, renderer, clipboard, shell);
+                return true;
+            }
+        }
+        self.wait.keyed = Some(keyed);
+        shell.request_redraw();
+        shell.capture_event();
+        true
+    }
+}

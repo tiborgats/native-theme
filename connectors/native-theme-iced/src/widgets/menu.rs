@@ -43,6 +43,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
+use super::mnemonic::held::{AltHeld, alt_delay};
 use super::mnemonic::mnemonic_key;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
@@ -55,6 +56,7 @@ use branches::{Branch, Build, Since, Waited, branch_place};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 
 mod branches;
+mod keys;
 mod scrolled;
 
 /// The padding `iced_aw` gives a menu's panel round its rows where the
@@ -334,6 +336,8 @@ pub(crate) struct MenuLook {
     /// When a mnemonic's line shows, `typography.mnemonic_underline`;
     /// mnemonics take no key where unstated.
     mnemonic: Option<native_theme::MnemonicUnderline>,
+    /// How long Alt is held before that line shows ([`alt_delay`]).
+    alt_delay: Option<Duration>,
     /// `layout.popup_placement`: how a menu, a window of its own, is put on
     /// the device grid ([`crate::scale::on_window`]).
     popup_placement: Option<native_theme::PopupPlacement>,
@@ -346,8 +350,12 @@ pub(crate) struct MenuLook {
     /// `menu.interaction` `QMenu`: the bar's and the menus' keys, their
     /// mnemonic letters, the bar's keyboard focus and an empty title held
     /// lit run as KDE's (K555 to K578, K629 to K636, K642); else the menus
-    /// take only what `iced_aw`'s take, its context menu closing at Escape.
+    /// take the keys of [`Self::rule`], and without one only what
+    /// `iced_aw`'s take, its context menu closing at Escape.
     qt_keys: bool,
+    /// `menu.interaction`, whose keys [`keys::act`] has where they are not
+    /// Qt's.
+    rule: Option<native_theme::MenuInteraction>,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -576,6 +584,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         submenu_offset: m.submenu_offset,
         rtl,
         mnemonic: r.typography.mnemonic_underline,
+        alt_delay: alt_delay(r),
         popup_placement: r.layout.popup_placement,
         context_menu_dismissal: r.layout.context_menu_dismissal,
         whole_label: matches!(
@@ -583,6 +592,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             Some(native_theme::WholePixelCentring::OddPixelBelow)
         ),
         qt_keys: matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
+        rule: m.interaction,
     })
 }
 
@@ -2302,7 +2312,7 @@ fn title_style(
     let off_pointed = if own {
         let state = pointed(
             WidgetState::DISABLED | WidgetState::HOVER,
-            m.interaction.is_some(),
+            matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
         );
         in_state_of(state, ["menu_bar.item(HOVER|DISABLED).fill"; 2])?
     } else {
@@ -2538,6 +2548,7 @@ where
         spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     let titles = Element::new(Titles {
+        alt_delay: look.alt_delay,
         content: bar.into(),
         open,
         empty,
@@ -2760,7 +2771,7 @@ where
 /// `menu_bar.bar(DISABLED)`, each title in `menu_bar.item(DISABLED)` and
 /// `.item_label(DISABLED)`, else iced's own flat button's, with `HOVER`
 /// beside it under the pointer where the theme states `menu.interaction`
-/// (kde-breeze). It opens no menu and takes no press and no key.
+/// `QMenu` (kde-breeze). It opens no menu and takes no press and no key.
 ///
 /// # Errors
 ///
@@ -2852,6 +2863,7 @@ where
     let bar =
         spaced(r, &part, home, MenuBar::new(roots))?.style(under_the_titles(style.clone(), row));
     let titles = Element::new(Titles {
+        alt_delay: look.alt_delay,
         content: bar.into(),
         open: pointed,
         empty: Vec::new(),
@@ -2940,6 +2952,8 @@ where
 /// one it left ([`Delayed`]). Where not `enabled` it opens nothing, and the
 /// cell holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
+    /// [`MenuLook::alt_delay`], a disabled bar's too, whose `look` is none.
+    alt_delay: Option<Duration>,
     content: Element<'a, Message, Theme, Renderer>,
     open: Rc<Cell<Option<usize>>>,
     /// Whether each title, from the bar's left edge, has no entries.
@@ -3006,7 +3020,7 @@ struct Wait {
     others: bool,
     /// Whether Alt is held, which a bar made anew at a view hands its
     /// [`Record`] (kde-more.md K593: the line shows while Alt is held).
-    alt: bool,
+    alt: AltHeld,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -3051,12 +3065,14 @@ fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
 /// What a key meets of one entry of a bar's menu: whether a key can make it
 /// current (a row that publishes a message or opens a submenu; not a
 /// separator, a heading or a disabled row: K573), whether it publishes one,
-/// its mnemonic ([`Entry::mnemonic`]) and its submenu's entries.
+/// its mnemonic ([`Entry::mnemonic`]), its label as shown and its submenu's
+/// entries.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct KeyEntry {
     enabled: bool,
     acts: bool,
     mark: Option<char>,
+    label: String,
     submenu: Vec<KeyEntry>,
 }
 
@@ -3076,6 +3092,7 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
                 enabled: row.on_press.is_some() || !row.submenu.is_empty(),
                 acts: row.on_press.is_some() && row.submenu.is_empty(),
                 mark: row.marks.as_ref().and_then(|marks| marks.key),
+                label: row.label.clone(),
                 submenu: key_entries(&row.submenu),
             },
             Kind::Separator | Kind::Section(_) => KeyEntry::default(),
@@ -3137,7 +3154,18 @@ struct Closing {
 /// bar's own state.
 #[derive(Default)]
 struct Disabled {
-    alt: bool,
+    alt: AltHeld,
+}
+
+impl Record {
+    /// Hands the titles and the rows whether Alt counts as held, as their
+    /// bar has it, a frame asked for where that changed.
+    fn set_alt<Message>(&mut self, alt: AltHeld, shell: &mut Shell<'_, Message>) {
+        if self.alt != alt.counts() {
+            self.alt = alt.counts();
+            shell.request_redraw();
+        }
+    }
 }
 
 /// The pointer off an open submenu and the row it opened from: that row, its
@@ -3411,10 +3439,10 @@ where
     fn diff(&self, tree: &mut Tree) {
         if let Some(wait) = state_mut::<Wait>(tree) {
             self.open.set(wait.title);
-            self.spots.borrow_mut().alt = wait.alt;
+            self.spots.borrow_mut().alt = wait.alt.counts();
         }
         if let Some(disabled) = state_mut::<Disabled>(tree) {
-            self.spots.borrow_mut().alt = disabled.alt;
+            self.spots.borrow_mut().alt = disabled.alt.counts();
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -3470,7 +3498,7 @@ where
         // (`super::mnemonic::dispatch`); a disabled bar's take no key
         // (K688 to K690), nor a bar whose theme states no menu model.
         if let (true, Some(look)) = (self.enabled, self.look.as_ref())
-            && look.qt_keys
+            && look.rule.is_some()
             && native_theme::fonts::mnemonic_keys_active(look.mnemonic)
         {
             let lit = state_of::<Wait>(tree).and_then(|wait| wait.title);
@@ -3516,21 +3544,25 @@ where
         if closed_focus_lost && let Some(wait) = state_mut::<Wait>(tree) {
             wait.focus = false;
         }
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            if let Some(wait) = state_mut::<Wait>(tree) {
-                wait.alt = modifiers.alt();
-            }
-            if let Some(disabled) = state_mut::<Disabled>(tree) {
-                disabled.alt = modifiers.alt();
-            }
-            let mut record = self.spots.borrow_mut();
-            if record.alt != modifiers.alt() {
-                record.alt = modifiers.alt();
-                shell.request_redraw();
-            }
+        let delay = self.alt_delay;
+        let alt = state_mut::<Wait>(tree).map(|wait| {
+            wait.alt.see(event, delay, shell);
+            wait.alt
+        });
+        let alt = alt.or_else(|| {
+            state_mut::<Disabled>(tree).map(|disabled| {
+                disabled.alt.see(event, delay, shell);
+                disabled.alt
+            })
+        });
+        if let Some(alt) = alt {
+            self.spots.borrow_mut().set_alt(alt, shell);
         }
         let qt_keys = self.look.as_deref().is_some_and(|look| look.qt_keys);
-        if qt_keys && self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
+        let rule = self.look.as_deref().and_then(|look| look.rule);
+        if rule.is_some()
+            && self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport)
+        {
             return;
         }
         // A closed bar that holds the keyboard focus (K634) keeps a further
@@ -3650,9 +3682,16 @@ where
             let moved = was.is_some()
                 && open.is_some()
                 && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
+            let current = (open.filter(|_| was.is_none()))
+                .and_then(|title| self.keys.get(title))
+                .and_then(|entries| keys::current_at_opening(rule, entries));
             if let Some(wait) = state_mut::<Wait>(tree) {
                 *wait = Wait {
                     title: open,
+                    keyed: current.map(|current| Keyed {
+                        chain: Vec::new(),
+                        current: Some(current),
+                    }),
                     menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
                     focus: wait.focus || moved,
                     ..wait.kept()
@@ -4009,7 +4048,12 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         else {
             return false;
         };
-        let Some(title) = self.title.filter(|_| self.look.qt_keys) else {
+        if !self.look.qt_keys {
+            return self.look.rule.is_some_and(|rule| {
+                self.key_by(rule, event, layout, cursor, renderer, clipboard, shell)
+            });
+        }
+        let Some(title) = self.title else {
             return false;
         };
         let letter = mnemonic_key(key, modified_key, *modifiers)
@@ -4572,14 +4616,8 @@ where
     ) {
         // Alt held shows the mnemonics' line under `WhileAltHeld`; the open
         // menus may take the change before the bar sees it.
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-            self.wait.alt = modifiers.alt();
-            let mut record = self.spots.borrow_mut();
-            if record.alt != modifiers.alt() {
-                record.alt = modifiers.alt();
-                shell.request_redraw();
-            }
-        }
+        self.wait.alt.see(event, self.look.alt_delay, shell);
+        self.spots.borrow_mut().set_alt(self.wait.alt, shell);
         // A title a key moved the bar to opens at the next event the bar is
         // handed ([`Titles::switch`]); a key before it is lost.
         if self.wait.switch.is_some() {
@@ -4589,7 +4627,7 @@ where
             return;
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
+        let pointer = keys::pointer_leads(self.look.rule, event);
         if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }
@@ -5174,7 +5212,7 @@ struct ContextWait {
     open: bool,
     keyed: Option<Option<usize>>,
     pressed: Option<usize>,
-    alt: bool,
+    alt: AltHeld,
     at: Point,
     /// Where the window last saw the pointer, in the window.
     seen: Option<Point>,
@@ -5307,9 +5345,7 @@ where
             let _ = crate::scale::take_menu_key_closing();
         }
         if let Some(wait) = state_mut::<ContextWait>(tree) {
-            if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
-                wait.alt = modifiers.alt();
-            }
+            wait.alt.see(event, self.look.alt_delay, shell);
             if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
                 wait.seen = Some(*position);
             }
@@ -5324,6 +5360,10 @@ where
                 self.opening.set(self.item_view && !wait.open);
                 *wait = ContextWait {
                     open: !wait.open,
+                    keyed: (!wait.open)
+                        .then(|| keys::current_at_opening(self.look.rule, &self.keys))
+                        .flatten()
+                        .map(Some),
                     at: cursor.position().unwrap_or_default(),
                     ..wait.closed()
                 };
@@ -5354,6 +5394,7 @@ where
             Some(wait) if !wait.open => {
                 *wait = ContextWait {
                     open: true,
+                    keyed: keys::current_at_opening(self.look.rule, &self.keys).map(Some),
                     at,
                     by_key: Some(wait.seen),
                     on_close: crate::scale::take_menu_key_closing(),
@@ -5996,7 +6037,9 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             return true;
         }
         if !self.look.qt_keys {
-            return false;
+            return self.look.rule.is_some_and(|rule| {
+                self.key_by(rule, event, layout, cursor, renderer, clipboard, shell)
+            });
         }
         let mnemonic = mnemonic_key(key, modified_key, *modifiers)
             .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
@@ -6182,7 +6225,7 @@ where
                 let row = self.wait.branches.get(depth)?.row;
                 self.row_box(layout, depth, row)
             });
-            record.alt = self.wait.alt;
+            record.alt = self.wait.alt.counts();
             record.keyed = self.wait.keyed.map(|current| {
                 (self.wait.branches.iter().map(|branch| Some(branch.row)))
                     .chain([current])
@@ -6241,14 +6284,13 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event
-            && self.wait.alt != modifiers.alt()
-        {
-            self.wait.alt = modifiers.alt();
+        let before = self.wait.alt.counts();
+        self.wait.alt.see(event, self.look.alt_delay, shell);
+        if self.wait.alt.counts() != before {
             shell.request_redraw();
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
+        let pointer = keys::pointer_leads(self.look.rule, event);
         if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }
