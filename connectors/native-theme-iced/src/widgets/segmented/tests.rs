@@ -238,7 +238,56 @@ fn index_of_agrees_with_the_table() {
         assert_eq!(index_of(flags), Some(i), "{name}");
     }
     assert_eq!(index_of(WidgetState::CHECKED), None);
-    assert_eq!(index_of(WidgetState::DISABLED | WidgetState::HOVER), None);
+    assert_eq!(index_of(WidgetState::DISABLED | WidgetState::FOCUSED), None);
+}
+
+/// A disabled segment under the pointer is outlined in the line
+/// kde-breeze states for it, the Disabled group's highlight (kde-more.md
+/// K223), and the others stay as they are. Without the code it does not
+/// answer the pointer.
+#[test]
+fn a_disabled_segment_under_the_pointer_has_its_stated_line() -> TestResult {
+    let r = kde();
+    let (mut window, _) = window_of(&r, 0, false)?;
+    let s = segments(&window);
+    let (Some(middle), Some(last)) = (s.get(1), s.get(2)) else {
+        return Err("no segments".into());
+    };
+    let line = |flags: WidgetState| {
+        line_color(&segment_part(
+            &r,
+            WidgetState::DISABLED | flags,
+            GroupPosition::Last,
+        ))
+    };
+    let rest = line(WidgetState::NONE).ok_or("no line")?;
+    let hovered = line(WidgetState::HOVER).ok_or("no hovered line")?;
+    assert_ne!(rest, hovered);
+    let away = window.shot(1.0);
+    let over = window.shot_under(1.0, mouse::Cursor::Available(last.center()));
+    for (shot, want) in [(&away, rest), (&over, hovered)] {
+        let drawn = px(&window, shot, last.center_x(), last.y);
+        assert!(near(drawn, want, 2.0), "{drawn:?}, not {want:?}");
+        let other = px(&window, shot, middle.center_x(), middle.y);
+        assert!(near(other, rest, 2.0), "{other:?}, not {rest:?}");
+    }
+    Ok(())
+}
+
+/// A disabled segment the theme draws under the pointer as at rest is faded
+/// as there, and the separators beside it stay. Compared with the enabled
+/// hovered one alone it was drawn unfaded.
+#[test]
+fn a_disabled_segment_a_theme_keeps_is_faded_under_the_pointer() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let sc = &r.segmented_control;
+    assert!(sc.disabled_opacity.is_some_and(|opacity| opacity < 1.0));
+    let (mut window, _) = window_of(&r, 0, false)?;
+    let last = *segments(&window).get(2).ok_or("no segment")?;
+    let away = window.shot(1.0);
+    let over = window.shot_under(1.0, mouse::Cursor::Available(last.center()));
+    assert!(over == away, "it answers the pointer");
+    Ok(())
 }
 
 /// A segment narrower than high is square, where the theme says so.

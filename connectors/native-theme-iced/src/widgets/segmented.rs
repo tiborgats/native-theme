@@ -68,8 +68,8 @@ const FOCUS: [WidgetState; 3] = [
 
 /// How many states a position's table holds: unselected and selected, each
 /// in every pointer's and focus's state, then disabled, unselected and
-/// selected.
-pub(crate) const STATES: usize = 2 * POINTER.len() * FOCUS.len() + 2;
+/// selected, without the pointer on it and with it.
+pub(crate) const STATES: usize = 2 * POINTER.len() * FOCUS.len() + 4;
 
 /// The flags a highlighted segment holds: it is drawn after the others,
 /// so that its line lies whole over its neighbours' (K25).
@@ -80,7 +80,8 @@ const HIGHLIGHTED: WidgetState = WidgetState::HOVER
 
 /// Every state of a position's table, in order, its flags and its name:
 /// unselected, then selected, each in every pointer's state and in every
-/// focus's state; then disabled, unselected and selected.
+/// focus's state; then disabled, unselected and selected, and the same under
+/// the pointer (Breeze's disabled one answers it, kde-more.md K223).
 fn table_states() -> Vec<(WidgetState, String)> {
     let mut states = Vec::with_capacity(STATES);
     for (selected, chosen) in [
@@ -97,11 +98,20 @@ fn table_states() -> Vec<(WidgetState, String)> {
             }
         }
     }
-    states.push((WidgetState::DISABLED, "disabled".to_owned()));
-    states.push((
-        WidgetState::DISABLED | WidgetState::SELECTED,
-        "disabled, selected".to_owned(),
-    ));
+    for (pointer, pointer_name) in [
+        (WidgetState::NONE, ""),
+        (WidgetState::HOVER, ", under the pointer"),
+    ] {
+        for (selected, chosen) in [
+            (WidgetState::NONE, ""),
+            (WidgetState::SELECTED, ", selected"),
+        ] {
+            states.push((
+                WidgetState::DISABLED | selected | pointer,
+                format!("disabled{chosen}{pointer_name}"),
+            ));
+        }
+    }
     states
 }
 
@@ -118,8 +128,10 @@ fn index_of(flags: WidgetState) -> Option<usize> {
     let selected = flags & WidgetState::SELECTED;
     let chosen = usize::from(!selected.is_empty());
     if flags.contains(WidgetState::DISABLED) {
-        return (flags == WidgetState::DISABLED | selected)
-            .then(|| ENABLED.checked_add(chosen))
+        let hovered = flags & WidgetState::HOVER;
+        let pair = if hovered.is_empty() { 0 } else { 2 };
+        return (flags == WidgetState::DISABLED | selected | hovered)
+            .then(|| ENABLED.checked_add(pair)?.checked_add(chosen))
             .flatten();
     }
     let pointer = flags & (WidgetState::HOVER | WidgetState::PRESSED);
@@ -262,16 +274,25 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                         };
                         let ink = |flags| text_color_of(&sc.label(at(flags)));
                         let (mut look, mut label) = (segment(flags)?, ink(flags));
+                        // The enabled one's, and under the pointer the one's
+                        // at rest, as a theme may keep a disabled segment.
+                        let enabled = flags.difference(WidgetState::DISABLED);
+                        let at_rest = enabled.difference(WidgetState::HOVER);
+                        let kept = label == ink(enabled) || label == ink(at_rest);
                         if flags.contains(WidgetState::DISABLED)
                             && let (Some(opacity), Some(backdrop)) = (opacity, backdrop)
                         {
-                            let enabled = flags.difference(WidgetState::DISABLED);
                             let rest = segment(enabled)?;
+                            let rest = if look == rest {
+                                rest
+                            } else {
+                                segment(at_rest)?
+                            };
                             let under = look.fill().map_or(backdrop, |fill| {
                                 crate::toolkit::styles::composite_over(fill, backdrop)
                             });
                             let ground = if look == rest { backdrop } else { under };
-                            if label == ink(enabled) {
+                            if kept {
                                 label = label.map(|color| {
                                     crate::toolkit::styles::faded_as_one(
                                         ground, under, color, opacity,
@@ -283,9 +304,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                             } else {
                                 look.dimmed_over(&rest, backdrop, opacity)
                             };
-                        } else if flags.contains(WidgetState::DISABLED)
-                            && label == ink(flags.difference(WidgetState::DISABLED))
-                        {
+                        } else if flags.contains(WidgetState::DISABLED) && kept {
                             label = if flags.contains(WidgetState::SELECTED) {
                                 off_chosen
                             } else {
@@ -419,7 +438,10 @@ fn track_look(
 /// [`crate::styles::segmented_control`]'s track round the segments of
 /// [`crate::styles::segment`]. A segment the pointer holds is drawn as
 /// `HOVER` with `PRESSED` states it: under ios-13, which states a pressed
-/// label alone, in that label over the hovered fill. Between two segments lies
+/// label alone, in that label over the hovered fill. Where the theme states a
+/// gap, a disabled segment under the pointer is drawn as `DISABLED` with
+/// `HOVER` states it (kde-breeze's line, kde-more.md K223). Between two
+/// segments lies
 /// `segmented_control.separator` as the two's states together state it,
 /// `separator_width` wide, as high as its `min_size` says or as the
 /// segments, and along a segment's bottom the
@@ -555,7 +577,8 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
 
     /// Each segment's state flags: one the pointer holds is hovered too
     /// ([`HELD`]), so that where the theme states no pressed fill the press
-    /// takes no hovered one away.
+    /// takes no hovered one away. A disabled one is told from the others by
+    /// the pointer alone.
     fn flags(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Vec<WidgetState> {
         let hit = Self::segment_at(layout, cursor);
         (0..self.labels.len())
@@ -565,15 +588,20 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                 } else {
                     WidgetState::NONE
                 };
+                let over = hit == Some(i);
                 if !self.enabled {
-                    return flags | WidgetState::DISABLED;
+                    let pointer = if over {
+                        WidgetState::HOVER
+                    } else {
+                        WidgetState::NONE
+                    };
+                    return flags | WidgetState::DISABLED | pointer;
                 }
                 let held = state.key_held == Some(i)
                     && state
                         .focus
                         .get(i)
                         .is_some_and(|focus| focus.field && focus.window);
-                let over = hit == Some(i);
                 let pressed = state.pressed == Some(i);
                 if held || (pressed && over) {
                     flags |= WidgetState::PRESSED;
