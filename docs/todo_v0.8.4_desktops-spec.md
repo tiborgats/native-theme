@@ -334,9 +334,9 @@ with the setting on and an accent of the user's own.
 | setting | read by | effect |
 |---|---|---|
 | reduced transparency | read already | the opaque look of the panels, above |
-| differentiate without colour | `accessibilityDisplayShouldDifferentiateWithoutColor`, safe | run RM8 |
-| the shapes of toolbar buttons | no public call is known; run RM8 looks for the user default | run RM8; L194 |
-| bold text | run RM8 looks whether macOS has it; if not, the flag's documentation says so | - |
+| differentiate without colour | `accessibilityDisplayShouldDifferentiateWithoutColor`, safe | only the switches change: a bar in one that is on, a ring in one that is off (MAC-53.1 to 53.3; macOS 27 as 26, MAC-56.3) |
+| the shapes of toolbar buttons | no public call is known; the user default `showToolbarButtonShapes` of `com.apple.universalaccess`, 1 is on, absent before (MAC-54.1); that an application can read it is not verified | macOS 15: a button with only an icon gets the 1 pt outline a titled one has at rest (MAC-54.2, L194); 26: none seen (MAC-54.3); 27: `[unknown]`, the switch is gone and a switch "Show borders" was not pressed (run 53059862067, MAC-56.4) |
+| bold text | no such setting found on macOS 15, 26 or 27 (Accessibility, Display, and AppKit's headers; MAC-55.1, 56.5) | none; the flag's documentation says so |
 | full keyboard access | the user default `AppleKeyboardUIMode`: 2 is on (MAC-21.1, 30.1). Not `NSApplication`'s own call: it creates the application object before gpui does, and gpui then finds the wrong one | which controls take the focus by Tab (E19): `toolbar.button_focus` |
 | font smoothing | the user default `AppleFontSmoothing`, safe; absent means unstated | `typography.rendering.smoothing` |
 | colours beyond sRGB | convert to `NSColorSpace::extendedSRGBColorSpace` and keep the numbers, not 8 bits (L180) | a connector that takes sRGB alone clamps |
@@ -389,10 +389,10 @@ three questions decided there.
 Made in advance, from 24 to 27 December, each with its rows: GNOME (runs on this machine and in a GNOME session), Windows RW1 to
 RW6 but for what follows, macOS RM1 to RM6. What is left:
 
-| run | what | state on 31 December |
+| run | what | state on 31 December, the first two rows on 1 January |
 |---|---|---|
-| RM7, RM8 and RM1's rest | the controls and an open menu under each accent and a highlight colour; the three switches of §5; L193, L195, L199; a tooltip with reduced transparency | being prepared, macOS 15 and 26 |
-| RM10 | every pass on macOS 27 | started 23:50, waits for GitHub's Mac |
+| RM7, RM8 and RM1's rest | the controls and an open menu under each accent and a highlight colour; the three switches of §5; L193, L195, L199; a tooltip with reduced transparency | found, macOS 15, 26 and 27: MAC-50 to MAC-56 (runs 53052267363, 53055070374, 52070988181, 53059862067, 53068466399), the fits in [fits-accents.md](todo_v0.8.3_correct-values-facts/fits-accents.md). `[unknown]` on 27: the dark tooltip with reduced transparency (none showed in runs 53059862067 and 53068466399) and what "Show borders" does (run 53059862067, not pressed) |
+| RM10 | every pass on macOS 27 | accents, settings and the tooltip with reduced transparency found: the row above. The other passes: run 53051111562, its rows not written yet |
 | RM9 | accent, scroll bar style and contrast changed by a script while our watcher runs; the version without the `macos` feature. What needs a display at 2x cannot be had on a runner: `[unknown]` | with M3 and M4, it runs our own code |
 | RW7 | a Chinese line and the text rendering in each toolkit; W5's test; the ring after a return to the window; a press outside a context menu; the wheel's lines a notch | with W3 and W5 |
 | GNOME | the popover's arrow, a tooltip's greatest width, a toast's shadow | F1, on this machine |
