@@ -51,6 +51,19 @@ fn path(shape: &Shape) -> bool {
     matches!(shape, Shape::Path(_))
 }
 
+/// Whether a mesh has a vertex in `color`.
+fn in_color(shape: &Shape, color: egui::Color32) -> bool {
+    matches!(shape, Shape::Mesh(m) if m.vertices.iter().any(|v| v.color == color))
+}
+
+fn green(shape: &Shape) -> bool {
+    in_color(shape, egui::Color32::from_rgb(0, 255, 0))
+}
+
+fn magenta(shape: &Shape) -> bool {
+    in_color(shape, egui::Color32::from_rgb(255, 0, 255))
+}
+
 /// Draws an egui button in the button role's scope, disabled where `off`, and keeps its place.
 fn button(place: &mut Rect, off: bool) -> impl FnMut(&mut Ui) + '_ {
     move |ui| {
@@ -97,6 +110,46 @@ fn eguis_button_is_drawn_as_its_part_states_it() -> TestResult {
     Ok(())
 }
 
+/// A button and a text field whose parts state one line, one radius and one fill but another
+/// lower line each, as windows-11's do, are each drawn with their own: the field's frame is told
+/// by its widget's rectangle.
+#[test]
+fn a_button_and_a_field_alike_but_for_a_side_are_each_drawn_as_stated() -> TestResult {
+    let sided = |widget: &str, part: &str, lower: &str| {
+        let grey = "{ width = 1.0, paint = \"#808080\" }";
+        let lower = format!("{{ width = 1.0, paint = \"{lower}\" }}");
+        format!(
+            "[[widgets.{widget}.rules]]\nstates = []\n\
+             {part}.corners = {{ radius = 6.0, curve = \"circular\" }}\n\
+             {part}.fill = \"#ffffff\"\n\
+             {part}.stroke = {{ top = {grey}, right = {grey}, bottom = {lower}, left = {grey}, align = \"inside\" }}\n"
+        )
+    };
+    let [button_line, field_line] = ["#00ff00", "#ff00ff"];
+    let theme = patched(
+        Preset::KdeBreeze,
+        &format!(
+            "{}{}",
+            sided("button", "body", button_line),
+            sided("input", "field", field_line)
+        ),
+    )?;
+    let [mut at_button, mut at_field] = [Rect::NOTHING; 2];
+    let shapes = drawn(&theme, |ui| {
+        button(&mut at_button, false)(ui);
+        ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+            at_field = ui
+                .add(egui::TextEdit::singleline(&mut String::from("Field")))
+                .rect;
+        });
+    })?;
+    assert_eq!(count(&shapes, at_button, green), (1, 0));
+    assert_eq!(count(&shapes, at_button, magenta), (0, 0));
+    assert_eq!(count(&shapes, at_field, magenta), (1, 0));
+    assert_eq!(count(&shapes, at_field, green), (0, 0));
+    Ok(())
+}
+
 /// A card whose theme states a line on its lower side alone round corners of 6 draws it, its
 /// frame stroking none, where egui's frame keeps its stock line and the atlas noted the
 /// stroke unmapped; and a card with continuous corners is drawn on them.
@@ -127,10 +180,6 @@ fn a_cards_box_is_drawn_as_its_part_states_it() -> TestResult {
             })?;
             Ok(count(&shapes, rect, is))
         };
-    let magenta = |shape: &Shape| {
-        matches!(shape, Shape::Mesh(m)
-            if m.vertices.iter().any(|v| v.color == egui::Color32::from_rgb(255, 0, 255)))
-    };
     assert_eq!(show(&sided, magenta)?, (1, 0));
     assert!(show(&curved, path)?.0 > 0);
     let atlas = theme_atlas(&sided)?;
