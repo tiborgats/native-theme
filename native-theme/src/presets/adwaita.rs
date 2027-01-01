@@ -3850,7 +3850,7 @@ fn window(
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     let mut frame_maximized = PartStyle::default();
-    for prop in roles.window.background.map(fill) {
+    if let Some(prop) = roles.window.background.map(fill) {
         frame.apply(&prop);
         frame_maximized.apply(&prop);
     }

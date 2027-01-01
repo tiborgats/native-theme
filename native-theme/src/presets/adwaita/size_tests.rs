@@ -533,7 +533,8 @@ fn the_widgets_answer_as_gtk_s() {
 /// sheet's `frame__rest`; GN-60).
 #[test]
 fn the_group_box_the_message_and_the_badge_are_gnome_s() {
-    use crate::query::{StatusKind, StatusQuery};
+    use crate::query::StatusQuery;
+    use crate::roles::StatusKind;
     for theme in both_schemes() {
         let rest = WidgetState::NONE;
         let frame = theme.group_box.container(rest);
