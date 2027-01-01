@@ -1821,8 +1821,8 @@ pub enum TooltipDismissal {
     /// Not measured: a touch, another button, a click or a key off the
     /// control, what each does to a tooltip that is still waiting to be
     /// shown, a change of the focus by the application, whether a first
-    /// tooltip comes in a window without the focus, the window getting the focus back, and the window's focus under
-    /// GNOME's own compositor.
+    /// tooltip comes in a window without the focus, the window getting the
+    /// focus back, and the window's focus under GNOME's own compositor.
     GtkTooltip,
     /// WinUI 3's `ToolTip`, as the source of WinUI 2.7.2 has it
     /// (windows-rows.md W-125, W-126):
