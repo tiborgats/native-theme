@@ -404,9 +404,11 @@ const INSPECTOR_TABS_ID: &str = "showcase-inspector-tabs";
 /// it states no such distance, and nothing is invented for it: none is drawn,
 /// as the gpui showcase draws none (`geometry::section_gap` and the others,
 /// `None` through `with_gap`), and the inspector's Theme tab says the
-/// distance is not stated. The chrome bars and the dialog are the
-/// exceptions, each falling back on gpui's own value where the theme states
-/// none ([`MENU_BAR_PADDING`], [`TOOLBAR_PADDING`], [`TOOLBAR_GAP`],
+/// distance is not stated. The exceptions are the page's sections, which
+/// touched with no space between them and take the showcase's own
+/// ([`own_section_gap`]), and the chrome bars and the dialog, each falling
+/// back on gpui's own value where the theme states none
+/// ([`MENU_BAR_PADDING`], [`TOOLBAR_PADDING`], [`TOOLBAR_GAP`],
 /// [`THEME_SETTINGS_GAP`], [`status_bar_padding`], [`DIALOG_PADDING_PX`]).
 struct Gaps {
     /// Space between adjacent widgets, `layout.widget_gap`.
@@ -416,36 +418,31 @@ struct Gaps {
     container: f32,
     /// Padding inside the main window, `layout.window_margin`.
     window: f32,
-    /// Space between major content sections, `layout.section_gap`.
+    /// Space between major content sections, `layout.section_gap`, or the
+    /// showcase's own where that is unstated ([`own_section_gap`]).
     section: f32,
 }
 
 impl Gaps {
-    /// The four distances of the installed 0.8.0 theme's `layout`
+    /// The four distances on the installed 0.8.0 theme `r`, its `layout`'s
     /// (`LayoutMetrics`).
-    fn from_next(layout: &native_theme::LayoutMetrics) -> Self {
-        Self::stated(
-            layout.widget_gap,
-            layout.container_margin,
-            layout.window_margin,
-            layout.section_gap,
-        )
-    }
-
-    /// The four distances, none drawn for one the theme leaves unstated.
-    fn stated(
-        widget: Option<f32>,
-        container: Option<f32>,
-        window: Option<f32>,
-        section: Option<f32>,
-    ) -> Self {
+    fn from_next(r: &native_theme::ResolvedTheme) -> Self {
+        let layout = &r.layout;
         Self {
-            widget: widget.unwrap_or_default(),
-            container: container.unwrap_or_default(),
-            window: window.unwrap_or_default(),
-            section: section.unwrap_or_default(),
+            widget: layout.widget_gap.unwrap_or_default(),
+            container: layout.container_margin.unwrap_or_default(),
+            window: layout.window_margin.unwrap_or_default(),
+            section: layout.section_gap.unwrap_or_else(|| own_section_gap(r)),
         }
     }
+}
+
+/// The space between a page's sections where the theme states none
+/// (macos-tahoe: no source gives macOS 26's, `docs/platform-facts.md`
+/// §2.20), the showcase's own: a blank line of the body's text, which grows
+/// with it. The pages' Widget Info names it ([`layout_gap_route`]).
+fn own_section_gap(r: &native_theme::ResolvedTheme) -> f32 {
+    line_box(&r.typography, &r.typography.body)
 }
 
 /// How one layout distance reads in the inspector's Theme tab: the
@@ -12587,7 +12584,10 @@ fn layout_gap_route(home: &str) -> Option<&'static str> {
     Some(match home {
         "layout.widget_gap" => "Row/Column::spacing between the items",
         "layout.window_margin" => "the page's padding",
-        "layout.section_gap" => "Column::spacing between the groups",
+        "layout.section_gap" => {
+            "Row/Column::spacing between the columns and between the groups; where unstated the \
+             showcase's own, a line of typography.body (own_section_gap)"
+        }
         _ => return None,
     })
 }
@@ -14307,7 +14307,7 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
 /// and their sizes in the unit their source stated, and the window.
 fn inspector_theme(state: &State) -> Element<'_, Message> {
     let r = state.shown();
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     let px = |v: f32| format!("{v}px");
     let sides = |p: Padding| {
         format!(
@@ -14478,7 +14478,7 @@ fn palette_groups(state: &State) -> Vec<(&'static str, Vec<PaletteEntry>)> {
 /// (`layout.overlay_dialog_placement`, kde-more.md K269, K412).
 fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     let r = state.shown();
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     let (title, body) = match overlay {
         Overlay::CommandPalette => ("Command Palette", command_palette(state)),
         Overlay::Preferences => ("Preferences", preferences(state)),
@@ -14607,7 +14607,7 @@ fn dialog_padding(state: &State) -> Padding {
 /// Enter runs the first entry; running one closes the palette.
 fn command_palette(state: &State) -> Element<'_, Message> {
     let r = state.shown();
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     let field = r.input.field(WidgetState::NONE);
     let label = r.input.text(WidgetState::NONE);
     let inp_pad = input_padding(r);
@@ -14675,7 +14675,7 @@ fn preference<'a>(
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
     let r = state.shown();
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     row![
         column![
             text(title).text(&r.dialog.body, &r.typography),
@@ -14701,7 +14701,7 @@ fn preference<'a>(
 fn preferences(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let a11y = &state.accessibility;
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     let switch = |on: bool, message: fn(bool) -> Message| -> Element<'_, Message> {
         switch(r, on, Some(message(!on))).0
     };
@@ -14778,7 +14778,7 @@ fn preferences(state: &State) -> Element<'_, Message> {
 /// installed 0.8.0 theme.
 fn about(state: &State) -> Element<'_, Message> {
     let r = state.shown();
-    let gap = Gaps::from_next(&r.layout);
+    let gap = Gaps::from_next(r);
     let body = &r.dialog.body;
     let t = &r.typography;
     let link = r.link.label(WidgetState::NONE);
@@ -15885,7 +15885,7 @@ fn basic_column_count(
         window: margin,
         section: gap,
         ..
-    } = Gaps::from_next(&r.layout);
+    } = Gaps::from_next(r);
     let (groove, _) = bar_widths(r);
     let floats = r.scrollbar.overlay_mode;
     let gutter = if floats { 0.0 } else { groove };
@@ -16263,7 +16263,7 @@ fn expander_arrow_size(r: &native_theme::ResolvedTheme) -> f32 {
 /// the page tab strip's tabs ([`tab_button`]).
 fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     // A group: its heading, tagged `<group>.heading`, in the section title
     // of the installed 0.8.0 theme ([`section_title`]), over its
     // controls, each of which carries its own tags.
@@ -18841,7 +18841,7 @@ fn disabled_buttons_info(state: &State) -> String {
 
 fn view_buttons(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let typography = &next.typography;
 
     // A push button of the page as the Basic page's are, on the installed
@@ -19232,7 +19232,7 @@ fn text_editor_info(state: &State) -> String {
 
 fn view_inputs(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let typography = &next.typography;
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
 
@@ -20363,7 +20363,7 @@ fn selection_combo_box<'a>(
 
 fn view_selection(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let typography = &next.typography;
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let caption = |content: String| caption_text(state, content, None);
@@ -21115,7 +21115,7 @@ fn themed_slider<'a>(
 
 fn view_range(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), &next.typography);
     let caption = |content: &'static str| caption_text(state, content, None);
 
@@ -21488,7 +21488,7 @@ const STATUS_ROLES: [(styles::StatusRole, &str); 5] = [
 /// own class where the connector maps none.
 fn status_classes(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = text("Status Classes").text(&section_title(next), &next.typography);
     let boxes = row(STATUS_ROLES.map(|(role, name)| {
         container(text(name).body(next))
@@ -21895,7 +21895,7 @@ fn margin_where_unstated(r: &native_theme::ResolvedTheme, part: &PartStyle) -> P
 /// connector cannot draw shows its name and why, unboxed.
 fn boxes(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = text("Boxes").text(&section_title(next), &next.typography);
     let items = row(BOXES.iter().map(|shown| {
         let name = shown.name;
@@ -22058,7 +22058,7 @@ fn box_lines(part: &PartStyle) -> Vec<(&'static str, f32, Color)> {
 fn view_display(state: &State) -> Element<'_, Message> {
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let caption = |content: String| caption_text(state, content, None);
     // The corners the caption names: the card's own where the theme states
@@ -22747,7 +22747,7 @@ fn layout_head_align(r: &native_theme::ResolvedTheme) -> iced::alignment::Horizo
 fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let thickness = next.separator.thickness;
     let divider = || rule::horizontal(thickness).style(native_theme_iced::styles::rule(next));
@@ -23219,7 +23219,7 @@ fn places_a_rows_box(r: &native_theme::ResolvedTheme) -> bool {
 fn check_list_demo<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let (checks, selected) = state.check_rows;
     let mut rows = iced::widget::Column::new().width(Length::Fixed(CHECK_LIST_WIDTH));
     for (at, (words, checked)) in CHECK_ROWS.iter().zip(checks).enumerate() {
@@ -23385,7 +23385,7 @@ fn selection_tables_demo(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Table};
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let item_label = next.list.item_label(WidgetState::NONE);
     let titled = || {
         ["Name", "Size"]
@@ -23967,7 +23967,7 @@ fn markdown_settings(
 fn view_graphics(state: &State) -> Element<'_, Message> {
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
 
     let header = section_header(
@@ -25640,7 +25640,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     use native_theme_iced::widgets::number_arrows;
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let caption = |content: &'static str| caption_text(state, content, None);
 
@@ -26513,7 +26513,7 @@ const LONG_MENU_ROWS: usize = 40;
 fn long_menu_demo<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
     let typography = &next.typography;
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let underlay = themed_card(next, || {
         container(
             column![
@@ -26570,7 +26570,7 @@ fn long_menu_demo<'a>(state: &'a State) -> Element<'a, Message> {
 
 fn view_icons(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let loaded_count = state
         .loaded_icons
         .iter()
@@ -26644,7 +26644,7 @@ fn view_icons(state: &State) -> Element<'_, Message> {
 /// motion, drawn by the connector's `Spinner` (`Indicator`).
 fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = text("Animated Icons").text(&section_title(next), &next.typography);
     let divider = separator_line(next);
     let set_name = state
@@ -26855,7 +26855,7 @@ fn base_palette_info(state: &State) -> String {
 
 fn view_theme_map(state: &State) -> Element<'_, Message> {
     let next = state.shown();
-    let gap = Gaps::from_next(&next.layout);
+    let gap = Gaps::from_next(next);
     let title = |label: &'static str| text(label).text(&section_title(next), &next.typography);
     let header = section_header(
         "Theme Map",
@@ -27972,7 +27972,7 @@ fn section_header<'a>(
         text(description).body(next),
         rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next)),
     ]
-    .spacing(Gaps::from_next(&next.layout).widget)
+    .spacing(Gaps::from_next(next).widget)
     .into()
 }
 
@@ -33336,7 +33336,7 @@ mod tests {
     /// showcase's `no_page_spaces_by_a_bare_rem_multiple`): a page's sections
     /// take `layout.section_gap`, its rows `layout.widget_gap` and its
     /// containers `layout.container_margin` ([`Gaps`]), each none where the
-    /// theme states none, a widget its own stated padding, and a distance of
+    /// theme states none but for the sections', a widget its own stated padding, and a distance of
     /// another role is a named constant of the showcase's, with its comment
     /// and its Widget Info line (unstated-sizes spec §3.1). A zero passes: it spaces nothing.
     #[test]
@@ -49895,7 +49895,7 @@ mod tests {
     /// The Basic page never needs sideways scrolling under any preset the
     /// Theme row installs ([`installed_presets`])
     /// in either mode (M9-074: macos-tahoe states no `layout.section_gap`, and
-    /// the column count takes none), nor in light at the largest text scale,
+    /// the column count takes the showcase's own), nor in light at the largest text scale,
     /// 2.25 (item 15(1) of the round 2-3 review): laid out in the page area of a 1280 x
     /// 720 window, every element ends inside the page's scroll area, and the
     /// page has the columns its rule counts from the content panel's width.
@@ -50271,27 +50271,35 @@ mod tests {
     }
 
     /// M9-074 and M9-134: the four layout distances are the theme's or none,
-    /// as gpui lays them out. A layout that states nothing gives none of the
-    /// four; macos-tahoe, which states only `widget_gap` and `window_margin`,
-    /// gives those two and no section gap or container margin.
+    /// as gpui lays them out, but for the space between sections, which is a
+    /// line of the body's text where unstated: with none the sections
+    /// touched. macos-tahoe states only `widget_gap` and `window_margin`; the
+    /// same theme stating nothing gives none of its first three.
     #[test]
     fn the_gaps_are_the_stated_distances_or_none() {
-        let none = Gaps::stated(None, None, None, None);
-        assert_eq!(
-            [none.widget, none.container, none.window, none.section],
-            [0.0; 4],
-            "a layout that states nothing"
-        );
-        let layout = native_theme::Theme::preset(Preset::MacosTahoe)
-            .resolve(&ThemeContext::default())
-            .layout;
+        let mut theme =
+            native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::default());
+        let layout = theme.layout.clone();
         assert_eq!(
             (layout.section_gap, layout.container_margin),
             (None, None),
             "macos-tahoe states a section gap or a container margin: this test needs a preset \
              that leaves both unstated"
         );
-        let tahoe = Gaps::from_next(&layout);
+        let line = line_box(&theme.typography, &theme.typography.body);
+        assert!(line > 0.0, "macos-tahoe's body line is {line}");
+        let tahoe = Gaps::from_next(&theme);
+        theme.layout.section_gap = Some(3.0);
+        assert_eq!(Gaps::from_next(&theme).section, 3.0, "a stated section gap");
+        theme.layout.widget_gap = None;
+        theme.layout.window_margin = None;
+        theme.layout.section_gap = None;
+        let none = Gaps::from_next(&theme);
+        assert_eq!(
+            [none.widget, none.container, none.window, none.section],
+            [0.0, 0.0, 0.0, line],
+            "a layout that states nothing"
+        );
         assert_eq!(
             Some(tahoe.widget),
             layout.widget_gap,
@@ -50304,8 +50312,43 @@ mod tests {
         );
         assert_eq!(
             [tahoe.section, tahoe.container],
-            [0.0; 2],
+            [line, 0.0],
             "macos-tahoe's section gap and container margin"
+        );
+    }
+
+    /// Under macos-tahoe, which states no `layout.section_gap`, the Basic
+    /// page's groups stand a line of the body's text apart, and its columns
+    /// too; drawn with none between them they touched.
+    #[test]
+    fn unstated_sections_stand_a_line_apart() {
+        let mut state = loaded("macos-tahoe", false);
+        state.active_tab = Tab::Basic;
+        state.side_panel_visible = false;
+        let line = own_section_gap(state.shown());
+        let (_, rects, _) = basic_frame(&state);
+        let rect = |id: &str| match rects.get(id) {
+            Some(rect) => *rect,
+            None => panic!("{id} is not drawn"),
+        };
+        let (first, second) = (rect("basic.column_1"), rect("basic.column_2"));
+        let apart = second.x - (first.x + first.width);
+        assert!(
+            (apart - line).abs() < 0.01,
+            "the columns stand {apart} apart, a line is {line}"
+        );
+        let heading = rect("basic.checkboxes.heading");
+        let above = rects
+            .iter()
+            .filter(|(id, rect)| {
+                id.starts_with("basic.buttons.") && rect.y + rect.height <= heading.y + 0.01
+            })
+            .map(|(_, rect)| rect.y + rect.height)
+            .fold(0.0, f32::max);
+        assert!(
+            above > 0.0 && heading.y - above >= line - 0.01,
+            "the buttons end at {above}, the next heading starts at {}",
+            heading.y
         );
     }
 
