@@ -15,9 +15,8 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle,
-    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
-    WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogInteraction, Direction, Edges,
+    OverlayDialogPlacement, ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -35,6 +34,7 @@ use crate::{Mapped, Unmapped, text_color_of, to_color};
 mod focus;
 mod footer;
 mod inside;
+mod stand;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +42,7 @@ pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
 use footer::Footer;
 use inside::{Measured, Within};
+use stand::{Stand, Start};
 
 /// What a [`Dialog`] draws and how it lays out, read once from the theme.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,8 +67,8 @@ pub(crate) struct DialogLook {
     button_align: Option<DialogButtonAlign>,
     rtl: bool,
     comings: Comings,
-    /// How far below its place the panel stands at no opacity.
-    rise: f32,
+    /// What the panel comes in from beside its opacity.
+    start: Option<Start>,
     /// Whether the theme states Kirigami's placement of a dialog in its
     /// window's overlay (`layout.overlay_dialog_placement`,
     /// `RoundedHalfUp`: kde-more.md K412, K269 (3)): the overlay the
@@ -285,10 +286,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
-        rise: match d.entrance {
-            Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
-            _ => 0.0,
-        },
+        start: Start::of(r)?,
         kirigami: matches!(
             r.layout.overlay_dialog_placement,
             Some(OverlayDialogPlacement::RoundedHalfUp)
@@ -356,7 +354,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
-/// at once. It comes in by the theme's entrance (`dialog.entrance`) and
+/// at once. It comes in by the theme's entrance (`dialog.entrance`; a
+/// `ScaleFade` grows from `dialog.entrance_scale` about the panel's middle,
+/// past its size where its curve passes its end, and only fades where the
+/// theme states no scale) and
 /// leaves by the same way back over `dialog.exit_transition`; while it
 /// leaves, keep its content in the view too.
 ///
@@ -746,24 +747,6 @@ fn split(tree: &mut Tree) -> Option<(&mut State, &mut Tree, &mut [Tree])> {
     Some((state.downcast_mut::<State>()?, base, panel))
 }
 
-/// `cursor` as what is drawn `shift` lower meets it.
-fn raised(cursor: mouse::Cursor, shift: f32) -> mouse::Cursor {
-    let up = |point: Point| Point::new(point.x, point.y - shift);
-    match cursor {
-        mouse::Cursor::Available(point) => mouse::Cursor::Available(up(point)),
-        mouse::Cursor::Levitating(point) => mouse::Cursor::Levitating(up(point)),
-        mouse::Cursor::Unavailable => mouse::Cursor::Unavailable,
-    }
-}
-
-/// `viewport` as what is drawn `shift` lower meets it.
-fn raised_view(viewport: &Rectangle, shift: f32) -> Rectangle {
-    Rectangle {
-        y: viewport.y - shift,
-        ..*viewport
-    }
-}
-
 /// The footer's place among the parts after the base.
 const FOOTER: usize = 2;
 
@@ -880,9 +863,9 @@ where
         state.appear.opacity(self.open, &self.look.comings)
     }
 
-    /// How far below its place the panel stands in this frame.
-    fn shift(&self, state: &State) -> f32 {
-        (1.0 - self.opacity(state)) * self.look.rise
+    /// How far the panel has come in this frame ([`Stand::of`]).
+    fn progress(&self, state: &State) -> f32 {
+        state.appear.progress(self.open, &self.look.comings)
     }
 
     /// The close button of a dialog that is there, made at its first layout
@@ -1373,7 +1356,7 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. })
         );
         let is_taken = is_press && state.taken.take();
-        let shift = self.shift(state);
+        let progress = self.progress(state);
         let mut layouts = layout.children();
         let Some(at) = layouts.next() else {
             return;
@@ -1456,12 +1439,13 @@ where
             shell.capture_event();
             return;
         }
+        let stand = Stand::of(self.look.start, progress, panel.bounds());
         let cursor = if self.open {
-            raised(cursor, shift)
+            stand.cursor(cursor)
         } else {
             mouse::Cursor::Unavailable
         };
-        let view = raised_view(viewport, shift);
+        let view = stand.view(viewport);
         for ((part, tree), layout) in parts.iter_mut().zip(&mut *trees).zip(panel.children()) {
             part.as_widget_mut().update(
                 tree, event, layout, cursor, renderer, clipboard, shell, &view,
@@ -1573,14 +1557,14 @@ where
         let Some(clip) = covered.intersection(viewport) else {
             return;
         };
-        let shift = self.shift(state);
+        let bounds = panel.bounds();
+        let stand = Stand::of(self.look.start, self.progress(state), bounds);
         let cursor = if self.open {
-            raised(cursor, shift)
+            stand.cursor(cursor)
         } else {
             nowhere
         };
-        let view = raised_view(viewport, shift);
-        let bounds = panel.bounds();
+        let view = stand.view(viewport);
         with_opacity(self.opacity(state), || {
             renderer.with_layer(clip, |renderer| {
                 let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
@@ -1593,7 +1577,7 @@ where
                 if let Some(scrim) = self.look.scrim {
                     fill(renderer, covered, scrim);
                 }
-                renderer.with_translation(Vector::new(0.0, shift), |renderer| {
+                stand.draw(renderer, |renderer| {
                     // Kirigami's panel, an item of Qt Quick's scene graph,
                     // where the theme states its placement (K412, K269 (3)).
                     if self.look.kirigami {
@@ -1655,8 +1639,8 @@ where
             let base = base.as_widget();
             return base.mouse_interaction(base_tree, at, cursor, viewport, renderer);
         };
-        let shift = self.shift(state);
-        let (cursor, view) = (raised(cursor, shift), raised_view(viewport, shift));
+        let stand = Stand::of(self.look.start, self.progress(state), panel.bounds());
+        let (cursor, view) = (stand.cursor(cursor), stand.view(viewport));
         (parts.iter().zip(trees).zip(panel.children()))
             .filter(|_| self.open)
             .map(|((part, tree), layout)| {
@@ -1675,7 +1659,7 @@ where
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let (state, base_tree, trees) = split(tree)?;
-        let shift = self.shift(state);
+        let progress = self.progress(state);
         let mut layouts = layout.children();
         let at = layouts.next()?;
         let [base, parts @ ..] = &mut self.parts;
@@ -1686,7 +1670,8 @@ where
         if !self.open {
             return None;
         }
-        let translation = Vector::new(translation.x, translation.y + shift);
+        let stand = Stand::of(self.look.start, progress, panel.bounds());
+        let translation = translation + stand.overlay_shift();
         let overlays: Vec<_> = (parts.iter_mut().zip(trees).zip(panel.children()))
             .filter_map(|((part, tree), layout)| {
                 part.as_widget_mut()

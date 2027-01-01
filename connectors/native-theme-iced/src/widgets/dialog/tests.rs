@@ -6,12 +6,16 @@ use iced_core::widget::operation::{self, Focusable, TextInput, focusable};
 use iced_core::{InputMethod, clipboard, window};
 use iced_test::runtime::user_interface::{Cache, State as UiState, UserInterface};
 use iced_widget::{column, container, text};
-use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing};
+use native_theme::{
+    DialogEntranceStyle, MotionPreference, Preset, Theme as Model, ThemeContext, Timing,
+};
 
 use super::*;
 use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans};
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
+
+mod entrance;
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
@@ -668,8 +672,8 @@ fn durations_of_zero_show_it_at_once() -> TestResult {
     Ok(())
 }
 
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from.
-/// The panel stands in its place in every frame.
+/// `ScaleFade` is drawn as `Fade` where the theme states no scale to start
+/// from: the panel stands in its place in every frame.
 #[test]
 fn a_scale_fade_is_drawn_as_a_fade() -> TestResult {
     for entrance in [DialogEntranceStyle::ScaleFade, DialogEntranceStyle::Fade] {

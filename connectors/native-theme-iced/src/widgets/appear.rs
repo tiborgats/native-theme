@@ -123,7 +123,13 @@ struct Run {
 
 impl Run {
     fn opacity(&self) -> f32 {
-        self.fade.look(self.at).clamp(0.0, 1.0)
+        self.progress().clamp(0.0, 1.0)
+    }
+
+    /// The opacity as the curve has it, past its end where the curve passes
+    /// it.
+    fn progress(&self) -> f32 {
+        self.fade.look(self.at)
     }
 }
 
@@ -137,7 +143,7 @@ impl Appear {
             at: now,
         });
         if run.open != open {
-            run.fade = Fade::new(run.opacity(), now);
+            run.fade = Fade::new(run.progress(), now);
             run.open = open;
         }
         let end = if open { 1.0 } else { 0.0 };
@@ -170,8 +176,14 @@ impl Appear {
     /// The panel's opacity at the last frame; before the first frame after a
     /// change to a side that is reached at once, that side's.
     pub(crate) fn opacity(&self, open: bool, comings: &Comings) -> f32 {
+        self.progress(open, comings).clamp(0.0, 1.0)
+    }
+
+    /// How far the panel has come at the last frame, its opacity as the curve
+    /// of its motion has it: above 1 where a spring passes its end.
+    pub(crate) fn progress(&self, open: bool, comings: &Comings) -> f32 {
         match &self.0 {
-            Some(run) if run.open == open || comings.towards(open).is_some() => run.opacity(),
+            Some(run) if run.open == open || comings.towards(open).is_some() => run.progress(),
             None if comings.towards(open).is_some() => 0.0,
             _ if open => 1.0,
             _ => 0.0,

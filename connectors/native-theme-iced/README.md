@@ -1236,7 +1236,8 @@ let controls: Column<'_, Message> = column![
   `dialog.width_from_content` says so, inside the panel's least and greatest
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
-  It comes in by `dialog.entrance` and leaves the same way back over
+  It comes in by `dialog.entrance`, a `ScaleFade` growing from
+  `dialog.entrance_scale` by its curve, and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
   window behind takes no input, and a focus the application sets as it
   opens it stays. Its keys and focus are the rule `dialog.interaction`
@@ -1875,8 +1876,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   A context menu scrolls as QMenu does; its scrollers' arrows are
   `marks.arrow`, on K1005's chevrons, where `menu.scroller_arrow` states
   a pen, as kde-breeze does (K42's), and else the renderer's own chevron.
-- **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
-  states the size it starts from.
+- **A dialog's entrance:** a `ScaleFade` is drawn as a fade where the theme
+  states no `dialog.entrance_scale`. A list opened in a dialog that still
+  grows opens where the dialog will stand, at its own size: iced lays an
+  overlay out at a translation alone.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own
   `text_input` that gets the focus back has its caret there; a
