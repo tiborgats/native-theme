@@ -573,6 +573,10 @@ struct SchemeColors {
     segment_shadow: Option<Shadow>,
     /// The alert's shadow where it is not the active window's.
     dialog_shadow: Option<Shadow>,
+    /// The black of the line outside the menu, the popover and the alert
+    /// under Increase Contrast, read with Reduce Transparency off and so laid
+    /// over their shadows there alone ([`lay_outer_lines_over`]).
+    contrast_outer_lines: Option<[f32; 3]>,
     /// The line between two groups of a menu; `None` where it is the border.
     menu_separator: Option<Color>,
     contrast_edges: ContrastEdges,
@@ -1205,6 +1209,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
         shadow_layer(1.0, 2.05, -1.46, 1.04),
     ]),
     dialog_shadow: None,
+    contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     translucent: translucent::MONTEREY_LIGHT,
@@ -1691,6 +1696,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // the dark segment's light line and shadow were not fitted (fits.md S23)
     segment_shadow: None,
     dialog_shadow: None,
+    contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     translucent: translucent::MONTEREY_DARK,
@@ -2129,6 +2135,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     checkbox_shadow: None,
     segment_shadow: None,
     dialog_shadow: None,
+    contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     translucent: translucent::TAHOE_LIGHT,
@@ -2583,6 +2590,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     checkbox_shadow: None,
     segment_shadow: None,
     dialog_shadow: None,
+    contrast_outer_lines: None,
     menu_separator: None,
     contrast_edges: ContrastEdges::NONE,
     translucent: translucent::TAHOE_DARK,
@@ -4237,8 +4245,11 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         (_, Scheme::Light) => g.light_increased,
         (_, Scheme::Dark) => g.dark_increased,
     };
-    if ctx.backdrop_blur && !ctx.reduced_transparency {
-        lay_translucent_over(&mut scheme_colors);
+    if !ctx.reduced_transparency {
+        lay_outer_lines_over(&mut scheme_colors);
+        if ctx.backdrop_blur {
+            lay_translucent_over(&mut scheme_colors);
+        }
     }
     if ctx.button_shapes {
         show_button_shapes(&mut scheme_colors);
@@ -4544,6 +4555,22 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
 /// level beside it.
 fn same_srgb8(a: Color, b: Color) -> bool {
     a.to_srgb8() == b.to_srgb8()
+}
+
+/// Gives the line outside the menu, the popover and the alert its black under
+/// Increase Contrast: the first layer of each one's shadow, the alert's being
+/// the window's with that line.
+fn lay_outer_lines_over(c: &mut SchemeColors) {
+    let Some([menu, popover, dialog]) = c.contrast_outer_lines else {
+        return;
+    };
+    let lined = |[line, shadow]: Shadow, alpha: f32| {
+        let color = line.color.with_alpha(alpha);
+        [ShadowLayer { color, ..line }, shadow]
+    };
+    c.menu_shadow = lined(c.menu_shadow, menu);
+    c.popover_shadow = lined(c.popover_shadow, popover);
+    c.dialog_shadow = Some(lined(c.dialog_shadow.unwrap_or(c.window_shadow), dialog));
 }
 
 /// Gives a toolbar button that is not checked the line it has while the user

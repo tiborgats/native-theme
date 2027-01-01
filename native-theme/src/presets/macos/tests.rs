@@ -4572,7 +4572,6 @@ fn increase_contrast_strengthens_the_panels_edges() {
         let both = panels(&ctx);
         let opaque = panels(&normal);
         let got = panels(&ctx.with_backdrop_blur(true));
-        let normal = panels(&normal.with_backdrop_blur(true));
         for (part, (got, (fill, line))) in got.iter().zip(fills.into_iter().zip(lines)).enumerate()
         {
             let [_, side, _] = line_colours(&got.stroke);
@@ -4587,17 +4586,50 @@ fn increase_contrast_strengthens_the_panels_edges() {
                 assert_eq!(got.stroke, both.stroke, "{at}, part {part}");
             }
         }
-        // The line outside the edge is the first layer of the shadow.
-        let outside = |panel: &PartStyle| layers(panel).first().map(|[.., alpha]| *alpha);
-        for (part, (got, normal)) in got.iter().zip(&normal).enumerate() {
-            let same = preset == Preset::MacosGoldenGate && scheme == Scheme::Light;
-            assert_eq!(
-                outside(got) == outside(normal),
-                same,
-                "{at}, part {part}: {:?}",
-                outside(got)
-            );
+    }
+}
+
+/// The black line outside a panel's edge, the first layer of its shadow, under
+/// Increase Contrast: with the shadow under it, it gives the pixels read
+/// outside the left and the top edge (RUNA-1.2, RUNA-1.6, RUNA-1.10, RUNA-1.11,
+/// RUNA-1.13, MAC-58.7, MAC-58.15). Before, macOS 15's dark alert had 0.67,
+/// whose pixels are #000000c8 and #000000b5 where #000000ce and #000000be were
+/// read, and macOS 27's dark popover 0.11, #0000003c where #0000006b was. They
+/// were read with Reduce Transparency off; with it on each panel casts the
+/// normal level's shadow.
+#[test]
+fn increase_contrast_darkens_the_line_outside_a_panel() {
+    for ((preset, scheme), lines) in every_scheme().into_iter().zip([
+        // The menu's, the popover's and the alert's.
+        [0.70, 0.70, 0.70],
+        [0.69, 0.69, 0.71],
+        [0.69, 0.70, 0.67],
+        [0.69, 0.70, 0.67],
+        [0.12, 0.20, 0.12],
+        [0.12, 0.32, 0.12],
+    ]) {
+        let at = format!("{preset:?} {scheme:?}");
+        let shadows = |ctx: &ThemeContext| {
+            let theme = Theme::preset(preset).resolve(ctx);
+            [
+                layers(&theme.menu.panel(WidgetState::NONE)),
+                layers(&theme.popover.panel),
+                layers(&theme.dialog.panel),
+            ]
+        };
+        let normal = shadows(&ThemeContext::default().with_scheme(scheme));
+        let mut want = normal.clone();
+        for (layers, line) in want.iter_mut().zip(lines) {
+            if let Some([.., alpha]) = layers.first_mut() {
+                *alpha = line;
+            }
         }
+        let ctx = increased(scheme);
+        assert_eq!(shadows(&ctx), want, "{at}");
+        let blurred = ctx.clone().with_backdrop_blur(true);
+        assert_eq!(shadows(&blurred), want, "{at}");
+        let opaque = ctx.with_reduced_transparency(true);
+        assert_eq!(shadows(&opaque), normal, "{at}");
     }
 }
 

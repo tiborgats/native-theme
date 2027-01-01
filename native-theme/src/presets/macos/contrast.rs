@@ -9,7 +9,7 @@
 //! one at rest. Increase Contrast and Reduce Transparency were not read on
 //! together: in their opaque look a menu, a popover and an alert have the
 //! normal level's opaque fill and, on `macos-monterey` and `macos-tahoe`, the
-//! contrast line.
+//! contrast line; with Reduce Transparency on, the normal level's shadow.
 //!
 //! "probe-ic" in the citations is the OS probe's report with Increase
 //! Contrast on, `docs/evidence/os-probe/2026-10-26-run-40348854007/`
@@ -18,7 +18,7 @@
 //! presets is the same in both.
 
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
-use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, panel_shadow, srgb8};
+use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, srgb8};
 
 /// What the three presets share in light, laid over `normal`.
 const fn light(normal: SchemeColors) -> SchemeColors {
@@ -164,9 +164,8 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
 
 /// `macos-monterey`'s light scheme, read on macOS 15.
 pub(super) const MONTEREY_LIGHT: SchemeColors = {
-    // the contrast line inside the edge, the black one outside it in the shadow's first layer,
-    // whose alpha is fitted to the pixels outside the frame (measured, measured/macos-rows.md
-    // RUNA-1.2, RUNA-1.10, RUNA-1.11)
+    // the contrast line inside the edge (measured, measured/macos-rows.md RUNA-1.2, RUNA-1.10,
+    // RUNA-1.11)
     let menu_rim = lit_top(0xf4f4_f4ee, 0xf6f6_f6ed);
     let popover_rim = lit_top(0xf8f8_f8e4, 0xf5f5_f5e5);
     let dialog_rim = lit_top(0xf8f8_f8eb, 0xf6f6_f6e4);
@@ -244,9 +243,10 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         menu_rim,
         popover_rim,
         dialog_rim,
-        menu_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
-        popover_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
-        dialog_shadow: Some(panel_shadow(0.70, 0.4, 40.0, 18.0)),
+        // each from the pixels outside the left and the top edge, #000000bd and #000000b7,
+        // #000000bc and #000000b6, #000000c1 and #000000b8 (derived, the shadow's own share taken
+        // off, measured/macos-rows.md RUNA-1.2, RUNA-1.11, RUNA-1.10)
+        contrast_outer_lines: Some([0.70, 0.70, 0.70]),
         // the three fills are the normal level's (the same rows, RUNA-1.1, RUNA-1.9)
         translucent: TranslucentLook {
             menu_row,
@@ -318,9 +318,8 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         menu_rim,
         popover_rim,
         dialog_rim,
-        menu_shadow: panel_shadow(0.70, 0.31, 16.0, 4.0),
-        popover_shadow: panel_shadow(0.70, 0.3, 16.0, 4.0),
-        dialog_shadow: Some(panel_shadow(0.67, 0.7, 40.0, 18.0)),
+        // #000000bd and #000000b7, #000000bc and #000000b8, #000000ce and #000000be
+        contrast_outer_lines: Some([0.69, 0.69, 0.71]),
         translucent: TranslucentLook {
             menu_row,
             menu_rim,
@@ -381,9 +380,9 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         menu_rim,
         popover_rim,
         dialog_rim,
-        menu_shadow: panel_shadow(0.68, 0.25, 16.0, 4.0),
-        popover_shadow: panel_shadow(0.70, 0.25, 16.0, 4.0),
-        dialog_shadow: Some(panel_shadow(0.68, 0.4, 40.0, 18.0)),
+        // #000000b9 and #000000b5, #000000bc and #000000b8, #000000bc and #000000b2 (derived,
+        // measured/macos-rows.md RUNA-1.6, RUNA-1.13)
+        contrast_outer_lines: Some([0.69, 0.70, 0.67]),
         translucent: TranslucentLook {
             // (measured, measured/macos-rows.md RUNA-1.5, MAC-58.15)
             menu_background: srgb8(0xf8f8_f8f1),
@@ -431,9 +430,8 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         menu_rim,
         popover_rim,
         dialog_rim,
-        menu_shadow: panel_shadow(0.68, 0.31, 16.0, 4.0),
-        popover_shadow: panel_shadow(0.70, 0.3, 16.0, 4.0),
-        dialog_shadow: Some(panel_shadow(0.68, 0.7, 40.0, 18.0)),
+        // #000000bb and #000000b6, #000000be and #000000b9, #000000c8 and #000000b6
+        contrast_outer_lines: Some([0.69, 0.70, 0.67]),
         translucent: TranslucentLook {
             menu_background: srgb8(0x1515_15f6),
             menu_rim,
@@ -480,6 +478,9 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         side: srgb8(0xc3c3_c3ff),
         bottom: srgb8(0xeaea_eaff),
     }),
+    // from the pixel outside the left edge, the only one read, #0000003a, and #0000004b for both
+    // the popover and the alert (derived, measured/macos-rows.md MAC-58.15, MAC-58.7)
+    contrast_outer_lines: Some([0.12, 0.20, 0.12]),
     translucent: TranslucentLook {
         // (measured, measured/macos-rows.md MAC-58.15)
         menu_background: srgb8(0xffff_ffb9),
@@ -519,11 +520,8 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // 20 levels above the one at rest, hovered and held alike
     toolbar_button_hover: srgb8(0x3333_33ff),
     toolbar_button_pressed: srgb8(0x3333_33ff),
-    // the black line outside the menu, the popover and the alert is fainter here than on the normal
-    // level, fitted to the pixels MAC-58.7 and MAC-58.15 give
-    menu_shadow: panel_shadow(0.10, 0.31, 16.0, 4.0),
-    popover_shadow: panel_shadow(0.11, 0.3, 16.0, 4.0),
-    dialog_shadow: Some(panel_shadow(0.11, 0.7, 40.0, 18.0)),
+    // #00000040, and #0000006b for both the popover and the alert
+    contrast_outer_lines: Some([0.12, 0.32, 0.12]),
     translucent: TranslucentLook {
         menu_background: srgb8(0x1e1e_1eec),
         menu_rim: lit_ends(0x7070_70f1, 0x4e4e_4ef0),
