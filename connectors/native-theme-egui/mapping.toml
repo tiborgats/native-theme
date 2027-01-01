@@ -573,6 +573,8 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
   { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
   { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of the least height is above the field's padding (style::roles::field_height)" },
 ]
 note    = "a home of the 0.8.0 model alone: 0.7.2 had the multiplier only; the body's line box as it is stated, in logical pixels, in place of typography.line_height_multiplier times the size (the 0.8.3 spec's S §3.1, the text line); egui has one extra_text_line_spacing for every text in a scope, so the body's line is every text's but a field's (input.text(NONE).line_height)"
 
@@ -594,6 +596,9 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
   { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
   { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of the least height is above the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "slider", when = "half of what the Body row leaves of the button's least height is above the button's padding: the box of the slider's number (style::roles::slider)" },
 ]
 
 ["typography.body.style"]
@@ -682,6 +687,8 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
   { path = "spacing.interact_size.y", scope = "checkbox", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
   { path = "spacing.interact_size.y", scope = "radio", when = "the container states its padding above and below round the label's line (style::roles::check_row, K824)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of the least height is above the field's padding (style::roles::field_height)" },
 ]
 
 ["typography.monospace.color"]
@@ -1062,7 +1069,10 @@ tested_by = "T18(a)"
 ["dialog.panel.corners"]
 leaf    = "dialog.border.corner_radius"
 verdict = "scoped"
-sinks   = [{ path = "corner_radius", surface = "dialog" }]
+sinks   = [
+  { path = "corner_radius", surface = "dialog" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+]
 
 ["dialog.panel.fill"]
 leaf    = "dialog.background_color"
@@ -1573,6 +1583,9 @@ sinks   = [
   { path = "visuals.popup_shadow.blur" },
   { path = "visuals.popup_shadow.spread", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.popup_shadow.color" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+  { path = "shadow.blur", surface = "popover", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+  { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -1867,6 +1880,7 @@ sinks   = [
   { path = "corner_radius", surface = "popover" },
   { path = "visuals.menu_corner_radius", scope = "menu", when = "menu.panel(NONE) states no corners (style::roles::popup_frame)" },
   { path = "visuals.menu_corner_radius", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states corners (style::roles::popup_frame)" },
+  { path = "shadow.blur", surface = "popover", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 
 ["popover.panel.fill"]
@@ -1925,6 +1939,8 @@ sinks   = [
   { path = "visuals.popup_shadow.blur", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
   { path = "visuals.popup_shadow.spread", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
   { path = "visuals.popup_shadow.color", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+  { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 probe   = []
 
@@ -2091,6 +2107,7 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.window_corner_radius" },
   { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 
 ["window.frame(normal).fill"]
@@ -2135,13 +2152,17 @@ sinks   = [
   { path = "visuals.window_shadow.blur" },
   { path = "visuals.window_shadow.spread", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.window_shadow.color" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 probe   = []
 
 ["window.frame(normal).stroke.color"]
 leaf    = "window.border.color"
 verdict = "scoped"
-sinks   = [{ path = "stroke.color", surface = "window" }]
+sinks   = [
+  { path = "stroke.color", surface = "window" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+]
 note    = "unstated (no stroke in the part's stated set, as kde-breeze under a title bar the system's colours leave unknown): no line, the window frame and the title frame stroked with none, egui's window_stroke (colors.window.border) not standing in (style::frames, mapping::build::frame_source's window_lined)"
 
 ["window.frame(normal).stroke.width"]
@@ -2150,6 +2171,7 @@ verdict = "scoped"
 sinks   = [
   { path = "stroke.width", surface = "window" },
   { path = "shadow.blur", surface = "window", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "shadow.blur", surface = "dialog", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 note    = "unstated: no line, as window.frame(normal).stroke.color, egui's window_stroke width (layout.border_width) not standing in"
 
@@ -5084,7 +5106,10 @@ tested_by = "T18(a)"
 ["input.field(NONE).padding.bottom"]
 leaf    = "input.border.padding.bottom"
 verdict = "scoped"
-sinks   = [{ path = "spacing.button_padding.y", scope = "input", when = "above half of what the field's line leaves of its least height, which it is at least (style::roles::field_height)" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "input", when = "above half of what the field's line leaves of its least height, which it is at least (style::roles::field_height)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+]
 
 ["input.field(NONE).padding.left"]
 leaf    = "input.border.padding.left"
@@ -5099,7 +5124,10 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "input" }]
 ["input.field(NONE).padding.top"]
 leaf    = "input.border.padding.top"
 verdict = "scoped"
-sinks   = [{ path = "spacing.button_padding.y", scope = "input", when = "above half of what the field's line leaves of its least height, which it is at least (style::roles::field_height)" }]
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "input", when = "above half of what the field's line leaves of its least height, which it is at least (style::roles::field_height)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+]
 
 ["input.field(NONE).shadows"]
 leaf    = "input.border.shadow_enabled"
@@ -5125,6 +5153,7 @@ sinks   = [
   { path = "visuals.widgets.open.bg_stroke.width", scope = "input" },
   { path = "spacing.button_padding.x", scope = "input", when = "a side of the pair is stated, §5 intro" },
   { path = "spacing.button_padding.y", scope = "input", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
 ]
 
 ["input.placeholder(NONE).color"]
@@ -5200,6 +5229,8 @@ tested_by = "T6(f)"
 verdict = "derived"
 sinks   = [
   { path = "spacing.extra_text_line_spacing", scope = "input", when = "the field's line box is taller than epaint's row of the field's font, §6.15 (style::roles::field_line)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of the least height is above the field's padding (style::roles::field_height)" },
 ]
 note    = "a home of the 0.8.0 model alone: the field's own line box, in logical pixels, in place of the body's text line; Qt lays a QLineEdit's and a QSpinBox's text at the font height (kde-more.md K174, K253)"
 
@@ -5211,6 +5242,8 @@ sinks   = [
   { path = "spacing.extra_text_line_spacing", scope = "input", when = "the theme states input.text(NONE).line_height, which is taller than epaint's row of the field's font at this size, §6.15 (style::roles::field_line)" },
   { path = "visuals.ime_composition.active_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
   { path = "visuals.ime_composition.inactive_underline_stroke.width", when = "the theme states typography.composition_underline as an Underline without a thickness, and the underline of the face the field's text is drawn in is another width at this size, rounded to a whole point (style::base::compose_lines)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "the field's line is spaced: the height is at least that line and the field's padding (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of the least height is above the field's padding (style::roles::field_height)" },
 ]
 
 ["input.text(NONE).style"]
@@ -7345,7 +7378,7 @@ sinks   = [
 ["tab.label(DISABLED|SELECTED).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no disabled selected label; the selected tab's where the theme states a tab's label for DISABLED by the two queries (mapping::build::disabled_tabs); with none, tab.label(SELECTED).color stays, which egui dims by disabled_alpha"
-sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab", variant = "disabled" }]
+sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab", variant = "disabled", when = "a rule states the label for DISABLED; else tab.label(SELECTED).color" }]
 
 ["tab.label(SELECTED).color"]
 leaf    = "tab.active_text_color"
@@ -7433,7 +7466,10 @@ probe   = 2.0
 ["tab.tab(DISABLED).fill"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no disabled fill; the fill a rule states for DISABLED (mapping::build::disabled_tabs); with none, the resting fill stays, which egui dims by disabled_alpha (0.8.0 spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "tab", variant = "disabled", when = "stated; else the resting fill stays" }]
+sinks   = [
+  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "tab", variant = "disabled", when = "stated; else the resting fill stays" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "tab", variant = "disabled", when = "the selected tab's outline, which the scope holds, is translucent and lies inside the box or across its edge: it is composited over the fill (stroke_color_over)" },
+]
 
 ["tab.tab(DISABLED|SELECTED).fill"]
 verdict = "scoped"

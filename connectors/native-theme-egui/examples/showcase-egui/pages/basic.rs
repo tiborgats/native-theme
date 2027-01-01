@@ -2017,8 +2017,8 @@ pub(crate) fn list_frame(
 /// its current item, its keys and the selection it keeps, one row at a time. The row
 /// `DemoState::basic_list` holds is told the list where it is not the one the list kept in the
 /// pass before, and read back; where the list keeps no selection, the row a left press goes down
-/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so its rows' is read from the first one laid, as
-/// the last pass laid it, and a pass it changed in is laid again.
+/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so it is read from the first rows laid, as
+/// the last pass laid them, and a pass it changed in is laid again.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
@@ -2085,8 +2085,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         }
                         ui.data_mut(|d| d.remove_temp::<Option<usize>>(kept_id));
                     }
-                    if let Some((_, first)) = rows.first() {
-                        let want = first.height() * LIST_VISIBLE as f32;
+                    // from the first row's top to the last one's foot, as a row whose text is laid
+                    // higher than its line (a line on whole pixels) puts the next one lower
+                    let last = LIST_VISIBLE.saturating_sub(1);
+                    if let (Some((_, first)), Some((_, last))) = (rows.first(), rows.get(last)) {
+                        let want = last.bottom() - first.top();
                         // egui lays each row's edges out on its grid
                         let grid = egui::emath::GUI_ROUNDING * LIST_VISIBLE as f32;
                         if height.is_none_or(|height| (height - want).abs() > grid) {

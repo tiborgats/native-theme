@@ -34,12 +34,16 @@ impl Laid {
     }
 
     /// Paints it at `share` of its opacity, moved with its widget since it was laid. Whether its
-    /// widget is there in this pass: else nothing is painted.
+    /// widget is there in this pass: else nothing is painted. A widget that can take no focus is
+    /// another one, which egui gave the same automatic id as it stands in the place of the first.
     fn paint(&self, ctx: &Context, share: f32) -> bool {
         let (id, from) = self.widget;
         let found = ctx.viewport(|viewport| {
             let widgets = &viewport.this_pass.widgets;
             let widget = widgets.get(id).copied()?;
+            if !widget.sense.is_focusable() {
+                return None;
+            }
             let parent = widgets.get(widget.parent_id).filter(|_| self.in_parent);
             Some((widget, parent.map(|parent| parent.interact_rect)))
         });

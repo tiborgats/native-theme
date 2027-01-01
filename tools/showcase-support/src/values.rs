@@ -847,7 +847,8 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 87] = [
+const LENGTHS: [&str; 88] = [
+    "track_painted_width",
     "button_stack_gap",
     "max_diameter",
     "line_inset",

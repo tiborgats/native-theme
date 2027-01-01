@@ -271,6 +271,9 @@ pub(crate) fn keep_clock(
     let ends = |range: CCursorRange| (range.primary.index, range.secondary.index);
     let times = last.map_or(new, |last| {
         let was = last.modifiers;
+        // the first range egui gives a field the focus came to is no change of it: the blink goes
+        // on from the focus
+        let moved = last.range.is_some() && last.range.map(ends) != range.map(ends);
         let what = Happened {
             pressed,
             released: released
@@ -278,11 +281,11 @@ pub(crate) fn keep_clock(
                 || (was.ctrl && !modifiers.ctrl)
                 || (was.shift && !modifiers.shift)
                 || (was.mac_cmd && !modifiers.mac_cmd),
-            changed: last.range != range || pointer || deleted,
+            changed: moved || pointer || deleted,
             pointer,
             arrow,
             click,
-            moved: last.range.map(ends) != range.map(ends),
+            moved,
         };
         last.times.answered(typing, what, now, blink)
     });

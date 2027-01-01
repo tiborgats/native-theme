@@ -880,9 +880,10 @@ impl Column {
         stated.unwrap_or_else(|| {
             let (width, gap) = arrow_box(ui);
             let arrow = Arrow::of(r, &r.input.step_arrow(WidgetState::NONE));
+            let one = arrow.size().unwrap_or(width);
             Self {
                 distance: field_end(ui, Some(r)),
-                width: across * arrow.size().unwrap_or(width),
+                width: if buttons::in_a_row(r) { one + one } else { one },
                 height: None,
                 gap,
             }

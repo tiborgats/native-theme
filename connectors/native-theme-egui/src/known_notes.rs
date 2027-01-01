@@ -53,14 +53,18 @@ const MACOS_MONTEREY: &[(&str, &str)] = &[
     ("Unmapped", "segmented_control.segment(HOVER).stroke.width"),
 ];
 
-/// macos-golden-gate's: macos-tahoe's, and the lines its chosen tab and its tool button state at
-/// their sides, which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them).
+/// macos-golden-gate's: macos-tahoe's, the lines its chosen tab and its tool button state at
+/// their sides, which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them), and those
+/// of its dark menu's and open list's panels, where egui's own popups keep one outline
+/// (`style::roles`, `popup_frame`).
 const MACOS_GOLDEN_GATE: &[(&str, &str)] = &[
     ("Unmapped", "layout.scroll_chaining"),
     ("Unread", "menu_bar.item_label(NONE).color"),
     ("Unread", "menu_bar.item_label(DISABLED).color"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),
     ("Unmapped", "toolbar.button(NONE).stroke.width"),
+    ("Unmapped", "menu.panel(NONE).stroke.width"),
+    ("Unmapped", "combo_box.list(NONE).stroke.width"),
 ];
 
 /// The notes of `preset`'s own values, as `(kind, path)`.

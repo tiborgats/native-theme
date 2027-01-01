@@ -1041,8 +1041,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   corner on the curve measured of macOS 26, at the radius the theme states: on
   every surface and popup, and on a frame egui's own button, drop-down field,
   text field, group or menu row draws, which the plugin knows by the line, the
-  corners and the fill the atlas wrote for it. Two parts that share those and
-  differ in such a box are drawn as egui's rectangles, and a
+  corners and the fill the atlas wrote for it, a text field's also by its place
+  and the keyboard's focus. Two parts that share those and differ in such a box
+  are drawn as egui's rectangles, and a
   `Note::FramePathShared` says so; so is a frame an application gave a fill or
   a line of its own (`DefaultButton`'s too). egui's own check box, radio
   button, slider and progress bar are egui's: those of

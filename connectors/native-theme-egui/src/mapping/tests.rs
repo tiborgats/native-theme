@@ -2313,7 +2313,8 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
 /// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
-/// (ios-13's), on egui's popups; an inset layer alone casts no shadow.
+/// (ios-13's), on egui's popups; an inset layer alone casts no shadow. The card, another box, has
+/// a blur of its own: two boxes of one shadow are told apart by it (the 0.8.3 spec, E10).
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
     let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
@@ -2323,25 +2324,31 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
             .stated
             .contains(native_theme::PartStated::SHADOWS)
     );
-    let layers = "[{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }, \
-                  { offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = \"#00ff00\" }]";
-    let want = egui::Shadow {
+    let layers = |blur: u8| {
+        format!(
+            "[{{ offset_x = 1.0, offset_y = 3.0, blur = 2.0, spread = 1.0, color = \"#ff00ff\", inset = true }}, \
+              {{ offset_x = 2.0, offset_y = 4.0, blur = {blur}.0, spread = 3.0, color = \"#00ff00\" }}]"
+        )
+    };
+    let want = |blur: u8| egui::Shadow {
         offset: [2, 4],
-        blur: 18,
+        blur,
         spread: 3,
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
         Preset::Ios13,
         &format!(
-            "[widgets.popover]\npanel.shadows = {layers}\n\
-             [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
+            "[widgets.popover]\npanel.shadows = {}\n\
+             [[widgets.card.rules]]\ncontainer.shadows = {}\n",
+            layers(18),
+            layers(12)
         ),
     )?;
     let styles = atlas.scheme(egui::Theme::Light);
-    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want);
-    assert_eq!(styles.base.visuals.popup_shadow, want);
-    assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
+    assert_eq!(styles.frame(crate::Surface::Popover).shadow, want(18));
+    assert_eq!(styles.base.visuals.popup_shadow, want(18));
+    assert_eq!(styles.frame(crate::Surface::Card).shadow, want(12));
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
         Preset::Ios13,
@@ -3731,14 +3738,14 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
     Ok(())
 }
 
-/// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
-/// 1 and 2 px wide, is one rectangle of the line's colour along the inside of that side, on
-/// whole pixels, whatever the stroke's alignment, and nothing is painted on the other three;
-/// `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
+/// `paint_edges` on a field of square corners (0.8.3 spec, the egui part, E8): a line on one side
+/// at a time, 1 and 2 px wide, is one rectangle of the line's colour along the inside of that
+/// side, on whole pixels, whatever the stroke's alignment, and nothing is painted on the other
+/// three; `edge_strokes_of` gives that side alone, and `fill_insets_of` ends the fill there at the
 /// line's outer edge, its centre line or its inner edge, as the alignment says.
 #[test]
 fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::{InputRule, WidgetPatchMap};
+    use native_theme::{Corners, InputRule, WidgetPatchMap};
     let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
     let colour = super::to_color32(LINE);
     for side in 0..4 {
@@ -3749,14 +3756,13 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                 StrokeAlign::Outside,
             ] {
                 let at = format!("{width} px on side {side}, {align:?}");
-                let patch = ThemePatch::new().widget_rules(
-                    WidgetPatchMap::new().input(
-                        native_theme::InputPatch::new().rule(
-                            InputRule::new()
-                                .field(PartPatch::new().stroke(one_side(side, width, align))),
-                        ),
-                    ),
-                );
+                let stated = PartPatch::new()
+                    .stroke(one_side(side, width, align))
+                    .corners(Corners::uniform(0.0));
+                let patch =
+                    ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+                        native_theme::InputPatch::new().rule(InputRule::new().field(stated)),
+                    ));
                 let r = Theme::preset(Preset::KdeBreeze)
                     .with_patch(patch)
                     .resolve(&ThemeContext::light());
@@ -4173,14 +4179,22 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
 /// hands each to egui as stated, its alpha kept: the base style's frame and separator line
 /// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
 /// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
-/// egui composites each over the pixels it is drawn on; under `Contrast::High` the unchecked
-/// box's outline (`Role::Checkbox`), laid inside its own opaque fill, is over that fill alone.
+/// egui composites each over the pixels it is drawn on. Under `Contrast::High` so is the unchecked
+/// box's outline (`Role::Checkbox`), whose box has no fill (gnome.md, row 1.16); with an opaque
+/// one patched under it, the outline, laid inside it, is over that fill alone.
 #[test]
 fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
     use native_theme::Contrast;
-    let theme = Theme::preset(Preset::Adwaita);
-    for contrast in [Contrast::Normal, Contrast::High] {
+    let own = Theme::preset(Preset::Adwaita);
+    let filled = own.clone().with_patch(ThemePatch::from_toml(
+        "[[widgets.checkbox.rules]]\nstates = []\nindicator.fill = \"#4080c0\"\n",
+    )?);
+    for (theme, contrast, box_alpha) in [
+        (&own, Contrast::Normal, 0),
+        (&own, Contrast::High, 0),
+        (&filled, Contrast::High, u8::MAX),
+    ] {
         let [light, light_inactive, dark, dark_inactive] = [
             ThemeContext::light(),
             ThemeContext::light().with_window_active(false),
@@ -4190,7 +4204,7 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
         .map(|ctx| theme.resolve(&ctx.with_contrast(contrast)));
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
         for (scheme, r) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
-            let case = format!("{contrast:?} {scheme:?}");
+            let case = format!("{contrast:?} {scheme:?}, a box of alpha {box_alpha}");
             let styles = atlas.scheme(scheme);
             let separator = super::to_color32(r.separator.color);
             assert!(separator.a() < u8::MAX, "{case}: the separator translucent");
@@ -4232,8 +4246,8 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .bg_stroke
                 .color;
             assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
-            // the unchecked box's outline, which lies inside its opaque fill, over that fill
-            // alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
+            // the unchecked box's outline, as stated over no fill; inside an opaque fill over that
+            // fill alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
             // never over a guessed ground
             let part = r.checkbox.indicator(WidgetState::NONE);
             let stated = crate::stroke_color_of(&part)
@@ -4243,9 +4257,10 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 "{case}: the unchecked outline translucent"
             );
             let fill = super::fill_color(&part);
-            assert!(
-                fill.is_some_and(|fill| fill.a() == u8::MAX),
-                "{case}: the unchecked box filled opaque: {fill:?}"
+            assert_eq!(
+                fill.map(|fill| fill.a()),
+                Some(box_alpha),
+                "{case}: the unchecked box's fill"
             );
             let drawn = styles
                 .cell(Role::Checkbox, RoleVariant::Normal)
@@ -4256,6 +4271,7 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .color;
             let want = crate::stroke_color_over(&part, stated, fill);
             assert_eq!(drawn, want, "{case}: the unchecked outline");
+            assert_eq!(want == stated, box_alpha == 0, "{case}: {want:?}");
         }
     }
     Ok(())

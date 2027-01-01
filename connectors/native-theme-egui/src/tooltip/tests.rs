@@ -344,7 +344,7 @@ fn key(key: egui::Key) -> egui::Event {
 fn shows_at(ctx: &egui::Context, which: usize, (from, until): (f64, f64)) -> Option<f64> {
     let mut t = from;
     while t < until {
-        t += 0.001;
+        t = (t + 0.001).min(until);
         if pass(ctx, t, None, false, None).shown[which] {
             return Some(t);
         }
