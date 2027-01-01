@@ -224,6 +224,10 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
     let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(rgb(0, 0, b)));
     let japanese_family = || Ok("Yu Gothic UI".to_owned());
     let unwatched = || default_windows_settings().unwatched;
+    let accent_on_title_bars = || UnwatchedWindowsSettings {
+        accent_on_title_bars: Ok(Some(1)),
+        ..unwatched()
+    };
     let blink_time = |caret_blink_time| WindowsSettings {
         unwatched: UnwatchedWindowsSettings {
             caret_blink_time,
@@ -341,6 +345,35 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         ("a caret blink time", blink_time(530)),
         ("another caret blink time", blink_time(1200)),
         ("a caret that does not blink", blink_time(CARET_BLINK_NONE)),
+        (
+            "other pointer times, scroll bars that stay",
+            WindowsSettings {
+                unwatched: UnwatchedWindowsSettings {
+                    auto_hide_scroll_bars: Ok(false),
+                    hover_time: Ok(300),
+                    double_click_time: Ok(450),
+                    drag_distance: 7.0,
+                    menu_show_delay: Ok(Some("250".to_owned())),
+                    ..unwatched()
+                },
+                ..base()
+            },
+        ),
+        (
+            "the accent on title bars, light",
+            WindowsSettings {
+                unwatched: accent_on_title_bars(),
+                ..base()
+            },
+        ),
+        (
+            "the accent on title bars, dark",
+            WindowsSettings {
+                foreground: white,
+                unwatched: accent_on_title_bars(),
+                ..base()
+            },
+        ),
         (
             "animations and transparency off, a text scale",
             WindowsSettings {
@@ -860,7 +893,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 16 + 19 + 8);
+        assert_eq!(cases.len(), 24 + 19 + 19 + 8);
         Ok(())
     }
 }

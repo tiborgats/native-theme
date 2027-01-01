@@ -30367,6 +30367,51 @@ value = "on and off the blink time, at most 10000 ms; the time-out the whole per
 source = "windows.md V9 and D37; CTextBoxView::CheckCaretBlinkTimeout, CTextBoxHelpers::GetCaretBlinkingPeriod, m_rCaretBlinkTimeout (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
 test = "src/windows.rs::a_blink_time_states_both_durations_and_the_whole_periods"
 
+[[entry]]
+row = "Windows V8"
+release = "0.8.4"
+preset = "windows-11"
+at = "scrollbar.overlay_mode, from SystemOverrides::overlay_scrollbars"
+value = "UISettings.AutoHideScrollBars"
+source = "windows.md V8"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V10"
+release = "0.8.4"
+preset = "windows-11"
+at = "timings.tooltip_show_ms and timings.tooltip_reshow_delay_ms, from the SystemOverrides fields of the same names"
+value = "twice UISettings.MouseHoverTime, and once"
+source = "windows.md V10; W-85 (MouseHoverTime is live); W-17"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
+[[entry]]
+row = "Windows V11"
+release = "0.8.4"
+preset = "windows-11"
+at = "every text's size s at the text scale f"
+value = "s + max(18 - e ln s, 0) (f - 1), s at least 1; the line the font's factor times that"
+source = "windows.md V11; W-43 (nine sizes at 150 %); TextFormatting::GetScaledFontSize (microsoft-ui-xaml 2.7.2, as 2.5.1's)"
+test = "src/presets/windows/tests.rs::at_150_percent_each_text_is_as_large_as_winuis"
+
+[[entry]]
+row = "Windows V13"
+release = "0.8.4"
+preset = "windows-11"
+at = "window.title_bar(normal).fill and window.title(normal).color of an active window, from SystemOverrides::color_schemes"
+value = "with ColorPrevalence on, the accent under #ffffff, in light and dark; off or missing, and in an inactive window, the preset's"
+source = "windows.md V13; W-86 (light) and W-97 (dark)"
+test = "src/presets/windows/tests.rs::the_system_s_title_bar_is_an_active_window_s"
+
+[[entry]]
+row = "Windows E22"
+release = "0.8.4"
+preset = "windows-11"
+at = "timings.menu_hover_open_ms and timings.menu_hover_close_ms, from SystemOverrides::menu_hover_open_ms"
+value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and the preset's 400 stands"
+source = "windows.md E22; W-5, W-47 and W-85"
+test = "src/presets/windows/tests.rs::the_system_s_times_and_scroll_bars_reach_the_theme"
+
 # 0.8.4, units W1 and W2: Windows' values (windows.md, *Measured in December 2026*, measured/windows-rows.md)
 
 # windows.md, *Disputed values*
@@ -31510,56 +31555,12 @@ row = "Windows U12"
 reason = "the preset already holds the row; no value changes"
 
 [[not_taken]]
-row = "Windows E22"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
 row = "Windows E23"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V1"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V2"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V3"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V4"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V5"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V6"
-reason = "what the running system says: laid by unit W3"
+reason = "open: the fallback is by script, and for Han by language; the model holds one ordered list, which no connector reads (W-42)"
 
 [[not_taken]]
 row = "Windows V7"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V8"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V9"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V10"
-reason = "what the running system says: laid by unit W3"
-
-[[not_taken]]
-row = "Windows V11"
-reason = "what the running system says: laid by unit W3"
+reason = "the reader already holds the row; no value changes"
 
 # windows.md, *More errors* and *Rows of the second reading*
 

@@ -77,10 +77,6 @@ pub(crate) mod qt_lighter;
 pub(crate) mod qt_tint;
 #[cfg(test)]
 pub(crate) mod vectors;
-#[allow(
-    dead_code,
-    reason = "the `windows-11` builder takes it with the values of its type ramp"
-)]
 pub(crate) mod winui_text_scale;
 
 /// The kind of colour role a KDE effect applies to (`kde_selection_inactive`'s

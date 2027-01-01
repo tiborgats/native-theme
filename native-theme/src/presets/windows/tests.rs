@@ -700,49 +700,58 @@ fn right_to_left_mirrors_the_unequal_sides() {
     }
 }
 
-/// The text scale of the test below.
-const TEXT_SCALE_TWO: f32 = 2.0;
-
-/// The text scale is linear on Windows and not rounded: at 2.0 every font
-/// size and line height is twice the one at 1.0, each `defined_size` stays
-/// the unscaled size, and nothing but the text changes.
+/// At a text scale of 150 % each text is as large as WinUI draws it: the
+/// lines W-43 of the 0.8.3 facts' `measured/windows-rows.md` measured at 12,
+/// 14, 20, 28 and 68 px, over the font's factor. A line stays the font's
+/// multiple of its size, each `defined_size` stays the unscaled size, and
+/// nothing but the text changes.
 #[test]
-fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
+fn at_150_percent_each_text_is_as_large_as_winuis() -> TestResult {
+    const LINE_12: f32 = 23.44;
+    const LINE_14: f32 = 25.82;
+    const LINE_20: f32 = 33.16;
+    const LINE_28: f32 = 43.19;
+    const LINE_68: f32 = 94.79;
     for scheme in [Scheme::Light, Scheme::Dark] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let base = Theme::preset(Preset::Windows11).resolve(&ctx);
-        let double = Theme::preset(Preset::Windows11).resolve(&ctx.with_text_scale(TEXT_SCALE_TWO));
-        let slots = |t: &ResolvedTheme| -> Result<Vec<TextStyle>, String> {
+        let scaled = Theme::preset(Preset::Windows11).resolve(&ctx.with_text_scale(1.5));
+        let slots = |t: &ResolvedTheme| -> Result<Vec<(TextStyle, f32)>, String> {
             let entry = |slot: &Option<TextStyle>, name: &str| {
                 slot.clone().ok_or_else(|| format!("no {name}"))
             };
             Ok(vec![
-                t.typography.body.clone(),
-                t.typography.monospace.clone(),
-                entry(&t.typography.display, "display")?,
-                entry(&t.typography.title1, "title1")?,
-                entry(&t.typography.headline, "headline")?,
-                entry(&t.typography.caption, "caption")?,
-                t.button.label(ButtonQuery::new(WidgetState::NONE)),
-                t.tooltip.text.clone(),
-                t.dialog.title.clone(),
-                t.window.title(WindowState::default()),
+                (t.typography.body.clone(), LINE_14),
+                (t.typography.monospace.clone(), LINE_14),
+                (entry(&t.typography.display, "display")?, LINE_68),
+                (entry(&t.typography.title1, "title1")?, LINE_28),
+                (entry(&t.typography.headline, "headline")?, LINE_20),
+                (entry(&t.typography.caption, "caption")?, LINE_12),
+                (t.button.label(ButtonQuery::new(WidgetState::NONE)), LINE_14),
+                (t.tooltip.text.clone(), LINE_12),
+                (t.window.title(WindowState::default()), LINE_12),
             ])
         };
-        for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
-            let size = one.defined_size.ok_or("no defined size")?;
-            assert_eq!(two.defined_size, Some(size), "{scheme:?}");
-            assert_eq!(two.size_px, one.size_px * TEXT_SCALE_TWO, "{scheme:?}");
-            assert_eq!(
-                two.line_height,
-                one.line_height * TEXT_SCALE_TWO,
-                "{scheme:?}"
+        for ((one, line), (large, _)) in slots(&base)?.into_iter().zip(slots(&scaled)?) {
+            assert_eq!(large.defined_size, one.defined_size, "{scheme:?}");
+            let drawn = large.size_px * LINE_HEIGHT;
+            assert!(
+                (drawn - line).abs() < 0.01,
+                "{scheme:?}: {drawn}, not {line}"
             );
+            if one.stated.contains(TextStated::LINE_HEIGHT) {
+                let factor = one.line_height / one.size_px;
+                let got = large.line_height / large.size_px;
+                assert!(
+                    (got - factor).abs() < 1e-5,
+                    "{scheme:?}: {got}, not {factor}"
+                );
+            }
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
-        assert_eq!(double.button.body(rest), base.button.body(rest));
-        assert_eq!(double.layout, base.layout);
-        assert_eq!(double.icons, base.icons);
+        assert_eq!(scaled.button.body(rest), base.button.body(rest));
+        assert_eq!(scaled.layout, base.layout);
+        assert_eq!(scaled.icons, base.icons);
     }
     Ok(())
 }
@@ -2724,5 +2733,115 @@ fn an_application_s_own_shades_run_the_system_s_rule() {
             assert_eq!(got, Some(fill), "{scheme:?} {name}");
         }
         assert_eq!(link_trio(&theme), link, "{scheme:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The system's settings
+// ---------------------------------------------------------------------------
+
+/// Each of the pointer's, the tooltip's, the submenu's and the caret's times,
+/// the drag distance and whether the scroll bars lie over the content is the
+/// system's where it states one; a submenu closes after the time it opens
+/// after.
+#[test]
+fn the_system_s_times_and_scroll_bars_reach_the_theme() {
+    let system = SystemOverrides {
+        tooltip_show_ms: Some(600),
+        tooltip_reshow_delay_ms: Some(300),
+        double_click_ms: Some(450),
+        drag_threshold_px: Some(7.0),
+        menu_hover_open_ms: Some(250),
+        overlay_scrollbars: Some(false),
+        caret_blink_on_ms: Some(1200),
+        caret_blink_off_ms: Some(1200),
+        caret_blink_timeout_ms: Some(4800),
+        ..SystemOverrides::default()
+    };
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let preset = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_system_overrides(system.clone())
+            .resolve(&ctx);
+        let mut timings = preset.timings;
+        timings.tooltip_show_ms = Some(600);
+        timings.tooltip_reshow_delay_ms = Some(300);
+        timings.double_click_ms = Some(450);
+        timings.drag_threshold_px = Some(7.0);
+        timings.menu_hover_open_ms = Some(250);
+        timings.menu_hover_close_ms = Some(250);
+        assert_eq!(theme.timings, timings);
+        let mut caret = preset.caret;
+        caret.blink_on_ms = Some(1200);
+        caret.blink_off_ms = Some(1200);
+        caret.blink_timeout_ms = Some(4800);
+        assert_eq!(theme.caret, caret);
+        assert!(preset.scrollbar.overlay_mode);
+        assert!(!theme.scrollbar.overlay_mode);
+    }
+}
+
+/// A caret that never hides, which is how the system states one that does not
+/// blink, has no time-out; where the system states no caret time the preset's
+/// stand.
+#[test]
+fn a_caret_that_does_not_blink_has_no_time_out() {
+    let caret = |caret_blink_off_ms| {
+        let theme = Theme::preset(Preset::Windows11)
+            .with_system_overrides(SystemOverrides {
+                caret_blink_off_ms,
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light());
+        (theme.caret.blink_off_ms, theme.caret.blink_timeout_ms)
+    };
+    assert_eq!(caret(Some(0)), (Some(0), None));
+    assert_eq!(
+        caret(None),
+        (Some(CARET_BLINK_OFF_MS), Some(CARET_BLINK_TIMEOUT_MS))
+    );
+}
+
+/// The accent on title bars is an active window's alone, and a palette
+/// stands over it (windows.md V13, W-86, W-97).
+#[test]
+fn the_system_s_title_bar_is_an_active_window_s() {
+    use crate::reader::{OsColors, OsSurfaceOverrides};
+    let (accent, white) = (hex(PURPLE), hex(0xffffff));
+    let colors = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            title_bar: Some(SurfaceColors {
+                background: Some(accent),
+                foreground: Some(white),
+                ..SurfaceColors::default()
+            }),
+            ..OsSurfaceOverrides::default()
+        }),
+        ..OsColors::default()
+    };
+    let system = SystemOverrides {
+        color_schemes: [Scheme::Light, Scheme::Dark]
+            .map(|scheme| ((scheme, Contrast::Normal), colors.clone()))
+            .into(),
+        ..SystemOverrides::default()
+    };
+    let state = WindowState::default();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let preset = Theme::preset(Preset::Windows11);
+        let theme = preset.clone().with_system_overrides(system.clone());
+        let active = theme.resolve(&ctx).window;
+        assert_eq!(active.title_bar(state).fill, Paint::Solid(accent));
+        assert_eq!(active.title(state).color, white);
+        let inactive = ctx.clone().with_window_active(false);
+        assert_eq!(
+            theme.resolve(&inactive).window,
+            preset.resolve(&inactive).window
+        );
+        let palette = distinct_palette(scheme);
+        assert_eq!(
+            theme.with_palette(palette.clone()).resolve(&ctx).window,
+            preset.with_palette(palette).resolve(&ctx).window
+        );
     }
 }

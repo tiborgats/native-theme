@@ -111,6 +111,52 @@ fn windows_own_settings_reach_their_slots() {
     assert_eq!(snapshot.overrides, expected);
 }
 
+/// The settings of a Windows 11 nobody changed resolve to the preset, in both
+/// schemes, but for the family, which the preset leaves to the reader. The
+/// accent and its shades are those of Windows 11 25H2 (the OS probe's
+/// `probe.toml` of `os-probe-windows-2025`).
+#[test]
+fn windows_own_settings_are_the_preset_but_for_the_family() {
+    use crate::preset::Theme;
+    let hex = |color: u32| {
+        let [_, r, g, b] = color.to_be_bytes();
+        rgb(r, g, b)
+    };
+    for (scheme, foreground) in [
+        (Scheme::Light, rgb(0, 0, 0)),
+        (Scheme::Dark, rgb(255, 255, 255)),
+    ] {
+        let mut snapshot = snapshot_from_settings(&WindowsSettings {
+            accent: hex(0x0078d4),
+            foreground,
+            accent_shades: [0x0067c0, 0x003e92, 0x001a68, 0x0091f8, 0x4cc2ff, 0x99ebff]
+                .map(|shade| Some(hex(shade))),
+            accessibility: Some(AccessibilityData {
+                text_scaling_factor: Some(1.0),
+                high_contrast: Some(false),
+                advanced_effects_enabled: Some(true),
+            }),
+            ..light_read()
+        });
+        assert!(snapshot.overrides.diagnostics.is_empty());
+        let preset =
+            Theme::preset(Preset::Windows11).resolve(&ThemeContext::default().with_scheme(scheme));
+        let resolve = |overrides| {
+            Theme::preset(snapshot.preset)
+                .with_system_overrides(overrides)
+                .resolve(&snapshot.context)
+        };
+        let family = resolve(snapshot.overrides.clone()).typography.body.family;
+        assert_eq!(&*family, "Segoe UI Variable");
+        assert_ne!(family, preset.typography.body.family);
+        snapshot.overrides.ui_font = None;
+        assert!(
+            resolve(snapshot.overrides) == preset,
+            "{scheme:?}: the theme differs from the preset"
+        );
+    }
+}
+
 /// A white foreground is the dark scheme, in the context and the slot.
 #[test]
 fn a_light_foreground_is_the_dark_scheme() {
