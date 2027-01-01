@@ -3348,37 +3348,6 @@ connectors/native-theme-gpui/README.md*.
       If one exists, `ResolvedBorderSpec` would need a per-size radius and
       `geometry::button` / `input_group_button` would follow it; today both
       restore the widget's single radius, which is what the model carries.
-- [ ] [error 0.8.4] (backlog 3209) `Toggle` needs a token of its own for the pressed state: it reads
-      `tokens.accent` (`button/toggle.rs:155, 202`), the item highlight of
-      menus and lists. Since v0.5.9 the connector feeds that token the
-      platform's menu hover pair, which on Adwaita, Windows 11 and Material is
-      a subtle fill, while those platforms' `segmented_control.active_background`
-      is the accent colour. KDE and macOS are unaffected (both are the
-      selection colour).
-      *Issue #4 (0.7.1):* KDE is affected now: kde-breeze's menu hover is the 30 % tint
-      #3daee94d under window text, so a KDE toggle's hover and checked fill are that
-      tint; macOS is still unaffected.
-      *GPUI Kit 0.9.1 (2026-11-17):* still so; `Toggle` reads `tokens.accent` for its
-      pressed fill and its hover (gpui-component 0.9.1 `src/button/toggle.rs:163`,
-      `:216`).
-      *GPUI Kit 1.0.0 (0.8.3, read 2026-12-15):* still no pressed token on `Toggle`; the new `Button::active` gives
-      `Button`, not `Toggle`, a caller's pressed refinement (gpui-component 1.0.0 `src/button/button.rs`).
-      *gpui round 26 (2026-12-24):* `widgets::Button` draws a checked button's own fill and its hover and press
-      (tests `a_checked_button_answers_the_pointer`, `every_button_state_draws_its_body`,
-      `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own `Toggle` still fills its pressed state
-      with `accent`; no limits.md row records it apart from this entry.
-      *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
-      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
-      in gpui-component 1.2.0. The kit's `Toggle` has no colour of its own for "on"; only its disabled look changes in
-      1.2.0.
-      *Class changed 2027-01-01 ([toolkit] before; unit P10 of 0.8.4):* not the kit's: an application can colour a
-      `Toggle` that is on. gpui-component 1.2.0 lays the caller's style last in its pressed and its disabled look
-      (`src/button/toggle.rs`, `RenderOnce for Toggle`). Nothing of ours does it: `geometry::toggle` carries the text
-      alone, and the showcase's `demo::toggle` and `demo::segmented_toggle_group` keep the menu's highlight, as their
-      Widget Info says (`info/buttons.rs`, `toggle_checked`). To do, size S: refine a `Toggle` that is on with
-      `geometry::button_checked` after `geometry::toggle`, in the two samples and in the README, and correct that
-      Widget Info. Left for the kit is the hover of one that is off, `accent`; limits.md: "The kit's own widgets (unit
-      P10, 2027-01-01)". Crate: gpui; no unit yet.
 - [ ] [error 0.8.4] (backlog 3222) `TabVariant::Outline` hovers with `tokens.secondary_hover`, the *button*
       hover (`tab/tab.rs:233` in gpui-component 0.8.0, `:187` in 0.7.3); every
       preset has a different
@@ -5191,8 +5160,8 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
       files). Unit T9d starts from them, and holds `(GPUI Kit 1.0.0, D32)`, the dock, with this entry.
 - [ ] [wish] (GPUI Kit 1.0.0, D1) `Button::active` takes a caller's refinement of the pressed style (gpui-component
       1.0.0 `src/button/button.rs`); without one a button draws as in 0.13.0. Recorded: an API for callers that
-      draws nothing new; backlog 3209 notes it does not reach `Toggle`. Crate: gpui; size -; checked: the
-      rationale's M6; release in the sorting: -.
+      draws nothing new; backlog 3209 (closed, docs/archive/todo_closed.md) notes it does not reach `Toggle`. Crate:
+      gpui; size -; checked: the rationale's M6; release in the sorting: -.
 - [ ] [wish] (GPUI Kit 1.0.0, driver) gpui-kit 1.0.0's `driver` (feature `driver`, debug builds, `GPUI_KIT_DRIVER`
       set) drives an application's real windows from stdin or a socket: input, element queries, screenshots and
       recordings (`src/driver.rs`). Recorded: it draws nothing, and the showcases' captures do not need it (the

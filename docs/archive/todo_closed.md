@@ -12388,3 +12388,44 @@ From docs/todo_v0.8.4_open-entries.md, whose item each names in quotes; none had
   *Closed 2027-01-01, moved; unit P10 of 0.8.4:* into the entry "(limits, design run 4: Glyph shapes and text widths
       under hint style medium and full are the toolkit's own)". The trial needs no run: the sources answer it, as that
       entry says.
+
+### Closed items from native-theme-gpui connector (unit P11, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 3209) `Toggle` needs a token of its own for the pressed state: it reads
+      `tokens.accent` (`button/toggle.rs:155, 202`), the item highlight of
+      menus and lists. Since v0.5.9 the connector feeds that token the
+      platform's menu hover pair, which on Adwaita, Windows 11 and Material is
+      a subtle fill, while those platforms' `segmented_control.active_background`
+      is the accent colour. KDE and macOS are unaffected (both are the
+      selection colour).
+      *Issue #4 (0.7.1):* KDE is affected now: kde-breeze's menu hover is the 30 % tint
+      #3daee94d under window text, so a KDE toggle's hover and checked fill are that
+      tint; macOS is still unaffected.
+      *GPUI Kit 0.9.1 (2026-11-17):* still so; `Toggle` reads `tokens.accent` for its
+      pressed fill and its hover (gpui-component 0.9.1 `src/button/toggle.rs:163`,
+      `:216`).
+      *GPUI Kit 1.0.0 (0.8.3, read 2026-12-15):* still no pressed token on `Toggle`; the new `Button::active` gives
+      `Button`, not `Toggle`, a caller's pressed refinement (gpui-component 1.0.0 `src/button/button.rs`).
+      *gpui round 26 (2026-12-24):* `widgets::Button` draws a checked button's own fill and its hover and press
+      (tests `a_checked_button_answers_the_pointer`, `every_button_state_draws_its_body`,
+      `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own `Toggle` still fills its pressed state
+      with `accent`; no limits.md row records it apart from this entry.
+      *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
+      in gpui-component 1.2.0. The kit's `Toggle` has no colour of its own for "on"; only its disabled look changes in
+      1.2.0.
+      *Class changed 2027-01-01 ([toolkit] before; unit P10 of 0.8.4):* not the kit's: an application can colour a
+      `Toggle` that is on. gpui-component 1.2.0 lays the caller's style last in its pressed and its disabled look
+      (`src/button/toggle.rs`, `RenderOnce for Toggle`). Nothing of ours does it: `geometry::toggle` carries the text
+      alone, and the showcase's `demo::toggle` and `demo::segmented_toggle_group` keep the menu's highlight, as their
+      Widget Info says (`info/buttons.rs`, `toggle_checked`). To do, size S: refine a `Toggle` that is on with
+      `geometry::button_checked` after `geometry::toggle`, in the two samples and in the README, and correct that
+      Widget Info. Left for the kit is the hover of one that is off, `accent`; limits.md: "The kit's own widgets (unit
+      P10, 2027-01-01)". Crate: gpui; no unit yet.
+  *Closed 2027-01-01, built; unit P11 of 0.8.4:* `geometry::toggle_checked` gives a `Toggle` that is on the theme's
+      checked push button, disabled too, and `geometry::toggle_segment_checked` one in a segmented `ToggleGroup` the
+      theme's selected segment; the showcase draws both, and their Widget Info names them. Tests: those of the
+      connector's module `mapping::toggles`, and `a_toggle_that_is_on_is_drawn_as_the_checked_button`,
+      `a_segment_that_is_on_is_drawn_as_the_selected_segment` and `a_disabled_toggle_that_is_on_is_drawn_disabled` in
+      the showcase. Left to the kit: a `Toggle` that is off hovers in `accent` (limits.md, "gpui-component's own
+      `Toggle` that is off hovers in `accent`").
