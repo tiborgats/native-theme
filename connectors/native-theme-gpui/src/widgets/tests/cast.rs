@@ -9,28 +9,97 @@ use crate::widgets::Tooltip;
 
 /// What the last frame painted of a shadow cut out of `panel`: the alpha of
 /// the quad a pixel below the middle of its lower edge, and whether a quad
-/// that does not hold the whole panel lies under it, further in than a
-/// pixel.
+/// that does not hold the whole panel lies under it: further in than the
+/// pixels its edge cuts, whose far corner is the diagonal of one away. Its
+/// corners are round by the greatest radius of the quads that do hold it:
+/// what lies in a corner of its box and outside the curve is beside the
+/// panel, not under it.
 pub(super) fn cut_shadow(cx: &mut VisualTestContext, panel: Bounds<Pixels>) -> (Option<f32>, bool) {
     cx.update(|window, _| {
         let panel = panel.scale(window.scale_factor());
-        let one = gpui::ScaledPixels(1.0);
         let below = point(panel.center().x, panel.bottom() + gpui::ScaledPixels(0.5));
-        let quads: Vec<_> = scene_quads(window)
+        let (holding, others): (Vec<_>, Vec<_>) = scene_quads(window)
             .into_iter()
-            .filter(|quad| !quad.bounds.contains(&panel.center()))
+            .partition(|quad| quad.bounds.contains(&panel.center()));
+        let radius = holding
+            .iter()
+            .map(|quad| quad.corner_radii.top_left.0)
+            .fold(0.0, f32::max);
+        let quads: Vec<_> = others
+            .into_iter()
             .filter_map(|quad| Some((quad.bounds, quad.background.as_solid()?.a)))
             .filter(|(_, alpha)| *alpha > 0.0)
             .collect();
-        let under = panel.dilate(-one);
         (
             quads
                 .iter()
                 .find(|(bounds, _)| bounds.contains(&below))
                 .map(|(_, alpha)| *alpha),
-            quads.iter().any(|(bounds, _)| bounds.intersects(&under)),
+            quads
+                .iter()
+                .any(|(bounds, _)| reaches_in(*bounds, panel, radius, 1.5)),
         )
     })
+}
+
+/// Whether `quad` reaches further than `depth` into `panel`, whose corners
+/// are round by `radius`: into the panel less `depth` on every side, a box
+/// whose corners are round by as much less.
+fn reaches_in(
+    quad: Bounds<gpui::ScaledPixels>,
+    panel: Bounds<gpui::ScaledPixels>,
+    radius: f32,
+    depth: f32,
+) -> bool {
+    let round = (radius - depth).max(0.0);
+    // Per axis, how far the quad lies from the span of the corners' middles.
+    let away = |low: f32, high: f32, from: f32, to: f32| {
+        let (from, to) = (from + depth + round, to - depth - round);
+        (from - high).max(low - to).max(0.0)
+    };
+    let across = away(
+        quad.left().0,
+        quad.right().0,
+        panel.left().0,
+        panel.right().0,
+    );
+    let down = away(
+        quad.top().0,
+        quad.bottom().0,
+        panel.top().0,
+        panel.bottom().0,
+    );
+    if round > 0.0 {
+        across.hypot(down) < round
+    } else {
+        across <= 0.0 && down <= 0.0
+    }
+}
+
+/// [`reaches_in`] on a panel of 40 by 30 round by 9: the pixel in its box's
+/// corner lies outside the curve, one further along the diagonal and one a
+/// few pixels in from a side lie under the panel.
+#[test]
+fn a_pixel_in_a_round_corner_is_beside_the_panel() {
+    let at = |x: f32, y: f32, w: f32, h: f32| {
+        Bounds::new(point(px(x), px(y)), size(px(w), px(h))).scale(1.0)
+    };
+    let panel = at(10., 10., 40., 30.);
+    for (quad, under) in [
+        (at(10., 10., 2., 2.), false),
+        (at(11., 11., 1., 1.), false),
+        (at(14., 14., 1., 1.), true),
+        (at(10., 20., 1., 5.), false),
+        (at(12., 20., 1., 5.), true),
+        (at(0., 41., 60., 4.), false),
+        (at(0., 35., 60., 4.), true),
+    ] {
+        assert_eq!(reaches_in(quad, panel, 9.0, 1.5), under, "{quad:?}");
+    }
+    assert!(
+        reaches_in(at(11., 11., 1., 1.), panel, 0.0, 0.5),
+        "a square corner"
+    );
 }
 
 /// Round an opaque panel with continuous corners of 13, as a dialog's under

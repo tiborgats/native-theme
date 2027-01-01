@@ -806,13 +806,9 @@ mod shadows {
             inner: "native-sheet",
             layers: MODAL,
             ink: Ink::Component,
-            silent: &[
-                Preset::MacosMonterey,
-                Preset::MacosTahoe,
-                Preset::MacosGoldenGate,
-                Preset::Material3,
-                Preset::Ios13,
-            ],
+            // The sheet is drawn as `card.container`, whose shadow macOS
+            // states as none (measured/macos-rows.md MAC-60.20).
+            silent: SILENT,
         },
     ];
 
