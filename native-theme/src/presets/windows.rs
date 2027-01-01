@@ -277,7 +277,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
-    SidebarInteraction,
+    SidebarInteraction, TooltipDismissal,
 };
 use crate::window::WindowChrome;
 
@@ -4839,6 +4839,9 @@ fn tooltip(
         ),
     );
     tooltip.glides = Some(TOOLTIP_GLIDES);
+    // `tooltip.dismissal`: windows-rows.md W-125, W-126: the service closes it at the press that
+    // captures the pointer, at Ctrl alone, as the control moves and as the focus leaves it
+    tooltip.dismissal = Some(TooltipDismissal::WinUiToolTip);
     tooltip
 }
 

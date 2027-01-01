@@ -87387,3 +87387,41 @@ scheme = "dark"
 at = "dialog.panel.padding.bottom"
 value = 24.0
 source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
+
+# 0.8.4, unit N4: what closes a tooltip
+
+[[entry]]
+row = "GNOME E147"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.dismissal"
+value = "gtk_tooltip"
+source = "gnome.md E147: measured/gnome-rows.md GN-92.19, GN-92.20, GN-92.21: a press of either button, any key and the wheel close it at once, the window's loss of the focus does not; the pointer's next move on the same control brings it back; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "GNOME E147"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.dismissal"
+value = "gtk_tooltip"
+source = "gnome.md E147: measured/gnome-rows.md GN-92.19, GN-92.20, GN-92.21: a press of either button, any key and the wheel close it at once, the window's loss of the focus does not; the pointer's next move on the same control brings it back; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.dismissal"
+value = "win_ui_tool_tip"
+source = "measured/windows-rows.md W-125, W-126: the left button's press, Ctrl alone at its release, the control moved by a scroll, and the focus leaving the control close it; not again before the pointer has left the control; a behaviour of the toolkit, the same datum in both schemes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.dismissal"
+value = "win_ui_tool_tip"
+source = "measured/windows-rows.md W-125, W-126: the left button's press, Ctrl alone at its release, the control moved by a scroll, and the focus leaving the control close it; not again before the pointer has left the control; a behaviour of the toolkit, the same datum in both schemes"

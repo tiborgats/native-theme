@@ -1764,7 +1764,13 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().tooltip(TooltipPatch::new().glides(false)));
     widgets(WidgetPatchMap::new().tooltip(
         TooltipPatch::new().dismissal(crate::TooltipDismissal::QToolTip),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-125, W-126
+        Windows11 => crate::TooltipDismissal::WinUiToolTip,
+        // gnome-rows.md GN-92.19 to GN-92.21
+        Adwaita => crate::TooltipDismissal::GtkTooltip,
+    ]
 }
 
 a_patch_states! {

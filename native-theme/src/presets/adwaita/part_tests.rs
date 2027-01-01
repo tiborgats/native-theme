@@ -452,6 +452,18 @@ fn the_next_tooltip_comes_sooner_after_a_closing() {
     assert_eq!(timings.tooltip_reshow_delay_ms, Some(61));
 }
 
+/// A press, any key and the wheel close a tooltip, the window's loss of the focus does not (GN-92.19
+/// to GN-92.21). Unstated, each connector closed it by a rule of its own.
+#[test]
+fn a_tooltip_closes_by_gtk_s_rule() {
+    for theme in both_schemes().into_iter().chain(high_contrast()) {
+        assert_eq!(
+            theme.tooltip.dismissal,
+            Some(crate::widgets::TooltipDismissal::GtkTooltip)
+        );
+    }
+}
+
 /// A drop-down with nothing chosen shows the field's own text colour, not a paler one (GN-92.14).
 #[test]
 fn a_drop_down_s_placeholder_is_its_own_text() {

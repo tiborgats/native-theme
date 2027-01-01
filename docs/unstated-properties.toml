@@ -564,11 +564,16 @@ properties = [
   "switch.{slide_fill,thumb_inset}",
   "timings.tab_slide",
   "toolbar.{button_label_spaces,extension_arrow,extension_button,handle,layout,menu_arrow_room}",
-  "tooltip.dismissal",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["tooltip.dismissal"]
+row = "measured/macos-rows.md EVENTS-1.1 to EVENTS-1.4"
+reason = "the runs moved the pointer alone: no press, key, wheel or loss of the focus was tried on a shown tooltip"
 
 [[reason]]
 presets = ["windows-11", "macos-*"]

@@ -220,6 +220,7 @@ use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
     RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    TooltipDismissal,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -4467,6 +4468,9 @@ fn tooltip(
     // `tooltip.glides`: gnome.md E65; gnome-rows.md GN-84.3 (measured): one goes, the next appears
     // in its own place
     tooltip.glides = Some(false);
+    // `tooltip.dismissal`: gnome.md E147; gnome-rows.md GN-92.19 to GN-92.21 (measured): a press,
+    // any key and the wheel close it, the window's focus does not
+    tooltip.dismissal = Some(TooltipDismissal::GtkTooltip);
     tooltip
 }
 

@@ -5194,7 +5194,7 @@
     "origin": "native",
     "glides": false,
     "exit_transition": null,
-    "dismissal": null,
+    "dismissal": "win_ui_tool_tip",
     "panel": {
       "fill": "#2c2c2c",
       "stroke": {

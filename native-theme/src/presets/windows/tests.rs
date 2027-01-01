@@ -36,6 +36,18 @@ fn a_tag_and_the_exits_without_a_source_are_unstated() {
     }
 }
 
+/// The left button's press, Ctrl alone, the control moved and the focus leaving it close a tooltip
+/// (W-125, W-126). Unstated, each connector closed it by a rule of its own.
+#[test]
+fn a_tooltip_closes_by_winui_s_rule() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.tooltip.dismissal,
+            Some(crate::widgets::TooltipDismissal::WinUiToolTip)
+        );
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
