@@ -1794,6 +1794,8 @@ a_patch_states! {
         DialogPatch::new().area_line_placement(crate::DialogAreaLinePlacement::HeaderAndFooter),
     ));
     also: [
+        // windows-rows.md W-16, W-39
+        Windows11 => crate::DialogAreaLinePlacement::FooterAlways,
         // gnome-rows.md GN-92.11
         Adwaita => crate::DialogAreaLinePlacement::FooterOverMore,
     ]
