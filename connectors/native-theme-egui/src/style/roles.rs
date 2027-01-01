@@ -2479,10 +2479,15 @@ mod tests {
                 corners_or(&item, sw.inactive.corner_radius)
             );
         }
-        // the menu panel's own padding (adwaita), and where the theme states none (material-3)
-        // the popover's (the 0.8.3 spec's E3)
+        // the menu panel's own padding (adwaita, whose 6 is egui's own too, and windows-11), and
+        // where the theme states none (material-3) the popover's (the 0.8.3 spec's E3)
+        let windows = resolved(Preset::Windows11, egui::Theme::Light);
         let silent = resolved(Preset::Material3, egui::Theme::Light);
-        for (r, own) in [(&r, true), (&silent, false)] {
+        for (r, own, as_egui) in [
+            (&r, true, true),
+            (&windows, true, false),
+            (&silent, false, false),
+        ] {
             let (c, base, _) = cell(r, egui::Theme::Light, Role::Menu);
             let panel = r.menu.panel(S::NONE);
             assert_eq!(
@@ -2505,7 +2510,7 @@ mod tests {
                     bottom: i8_from_f32_saturating(p.bottom),
                 }
             );
-            assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
+            assert_eq!(c.spacing.menu_margin == base.spacing.menu_margin, as_egui);
         }
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
@@ -2794,26 +2799,30 @@ mod tests {
             let own = scheme.default_style().visuals.widgets;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| k.indicator(s));
             let rest_fill = fill_of(&rest, "checkbox.indicator(NONE).fill")?;
-            // The one note a preset may cause here: an unchecked box with no container
-            // (material-3, docs/platform-facts.md §2.5), a transparent fill written as given.
-            let transparent_box = rest_fill.is_some_and(|c| c.a() == 0);
-            assert!(
-                unknown(preset, &notes).into_iter().all(|n| transparent_box
-                    && *n
-                        == Note::TransparentFill {
-                            path: "checkbox.indicator(NONE).fill"
-                        }),
-                "{at}: {notes:?}"
+            let stated = [
+                rest_fill,
+                state_fill_of(&hover, "checkbox.indicator(HOVER).fill")?,
+                state_fill_of(&press, "checkbox.indicator(PRESSED).fill")?,
+            ];
+            // The notes a preset may cause here: an unchecked box with no fill (material-3 at
+            // rest, docs/platform-facts.md §2.5; adwaita at rest and hovered, gnome.md row 1.16),
+            // a transparent fill written as given.
+            let clear: Vec<Note> = stated
+                .iter()
+                .zip([
+                    "checkbox.indicator(NONE).fill",
+                    "checkbox.indicator(HOVER).fill",
+                    "checkbox.indicator(PRESSED).fill",
+                ])
+                .filter(|(fill, _)| fill.is_some_and(|f| f.a() == 0))
+                .map(|(_, path)| Note::TransparentFill { path })
+                .collect();
+            assert_eq!(
+                unknown(preset, &notes),
+                clear.iter().collect::<Vec<_>>(),
+                "{at}"
             );
-            let fills = states(
-                [
-                    rest_fill,
-                    state_fill_of(&hover, "checkbox.indicator(HOVER).fill")?,
-                    state_fill_of(&press, "checkbox.indicator(PRESSED).fill")?,
-                ],
-                bw.inactive.bg_fill,
-                three(&own, |e| e.bg_fill),
-            );
+            let fills = states(stated, bw.inactive.bg_fill, three(&own, |e| e.bg_fill));
             assert_eq!(three(w, |e| e.bg_fill), fills, "{at}");
             assert_eq!(
                 w.open.bg_fill,
@@ -4434,8 +4443,9 @@ mod tests {
 
     /// K824: kde-breeze's check box and radio button rows are the container's padding, 2 above
     /// and 2 below, round the label's line, and at least its least height, 20; where the theme
-    /// states neither, the indicator's width (macos-tahoe, windows-11: 0.8.2's rows), and egui's
-    /// own row where that is unstated too.
+    /// states no padding, the container's least height (windows-11's 32, windows-rows.md W-8);
+    /// where it states neither, the indicator's width (material-3, ios-13: 0.8.2's rows), and
+    /// egui's own row where that is unstated too.
     #[test]
     fn a_check_rows_height_is_its_containers() {
         let scheme = egui::Theme::Light;
@@ -4471,19 +4481,33 @@ mod tests {
                 "{role:?}"
             );
         }
-        for preset in [Preset::MacosTahoe, Preset::Windows11] {
+        for (preset, stated) in [
+            (Preset::Windows11, Some(32.0)),
+            (Preset::Material3, None),
+            (Preset::Ios13, None),
+        ] {
             let r = resolved(preset, scheme);
             let mut notes = Vec::new();
             let base = base_of(scheme, &r, &mut notes);
             let src = cell_source(&r, &mut notes);
-            for (role, indicator) in [
-                (Role::Checkbox, r.checkbox.indicator(S::NONE)),
-                (Role::Radio, r.radio.indicator(S::NONE)),
+            for (role, container, indicator) in [
+                (
+                    Role::Checkbox,
+                    r.checkbox.container(S::NONE),
+                    r.checkbox.indicator(S::NONE),
+                ),
+                (
+                    Role::Radio,
+                    r.radio.container(S::NONE),
+                    r.radio.indicator(S::NONE),
+                ),
             ] {
+                assert_eq!(container.min_size[1], stated, "{preset:?} {role:?}");
                 let c = cell_from(scheme, role, &base, &src, Some(&defs), &mut notes);
+                assert!(indicator.min_size[0].is_some(), "{preset:?} {role:?}");
                 assert_eq!(
                     Some(c.spacing.interact_size.y),
-                    indicator.min_size[0],
+                    stated.or(indicator.min_size[0]),
                     "{preset:?} {role:?}"
                 );
             }
