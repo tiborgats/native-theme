@@ -946,6 +946,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line betwee
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
 
+["dialog.area_line_shade"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no line between its areas; how far above the footer's line its colour runs out into nothing (gnome-rows.md GN-92.11), drawn whenever that line is"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
+
 ["dialog.body.color"]
 leaf   = "dialog.body_font.color"
 verdict = "scoped"

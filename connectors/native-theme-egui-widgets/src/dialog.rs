@@ -61,7 +61,8 @@ use width::{Needs, Width};
 /// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
 /// and above the footer; where `dialog.area_line_placement` is `FooterOverMore`, above the footer
 /// alone, while more of the body lies below; where it is `FooterAlways`, above the footer alone,
-/// always, in a row of its own over the footer's fill.
+/// always, in a row of its own over the footer's fill. Over the footer's line its colour runs out
+/// upwards in `dialog.area_line_shade`, where the theme states that.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
@@ -663,6 +664,29 @@ enum Footer {
     High(f32),
 }
 
+/// `rect` in `color` at its foot, running out into nothing at its top.
+fn runs_out(rect: egui::Rect, color: egui::Color32) -> egui::Mesh {
+    let (begins, ends) = (
+        (rect.left_top(), egui::Color32::TRANSPARENT),
+        (rect.right_bottom(), color),
+    );
+    // its two triangles
+    let vertices = [
+        begins,
+        (rect.right_top(), egui::Color32::TRANSPARENT),
+        ends,
+        begins,
+        ends,
+        (rect.left_bottom(), color),
+    ];
+    let mut mesh = egui::Mesh::default();
+    for (index, (place, color)) in (0..).zip(vertices) {
+        mesh.colored_vertex(place, color);
+        mesh.indices.push(index);
+    }
+    mesh
+}
+
 /// What the dialog's areas take of the theme.
 #[derive(Clone, Copy, Debug, Default)]
 struct Areas {
@@ -677,6 +701,8 @@ struct Areas {
     line: Option<egui::Stroke>,
     /// Which lines that is and when they are drawn, `dialog.area_line_placement`.
     lines: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's line its colour runs out, `dialog.area_line_shade`.
+    shade: Option<f32>,
     close: bool,
     rtl: bool,
     /// Where the title and the body's text stand, `dialog.text_align`.
@@ -706,6 +732,7 @@ impl Areas {
             footer: under_line(egui::Margin::ZERO),
             line: area_line,
             lines: d.area_line_placement,
+            shade: d.area_line_shade.and_then(scope::length),
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
             text: d.text_align,
@@ -1560,6 +1587,11 @@ impl Panel<'_> {
                 let rows = top..=top + line.width;
                 let rect = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
                 ui.painter().rect_filled(rect, 0.0, line.color);
+            }
+            if let Some((top, shade)) = above.zip(areas.shade) {
+                let rows = top - shade..=top;
+                let over = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
+                ui.painter().add(runs_out(over, line.color));
             }
         }
         ((answer, footer), Needs { wide, over })

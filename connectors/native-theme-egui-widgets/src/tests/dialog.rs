@@ -898,6 +898,54 @@ fn the_line_above_the_footer_goes_at_the_bodys_end() -> TestResult {
     Ok(())
 }
 
+/// Over the footer's line its colour runs out into nothing `dialog.area_line_shade` above it, as
+/// wide as the line, and only while the line is there. Without the code the line stands alone.
+#[test]
+fn the_footers_line_runs_out_upwards() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\narea_line_placement = \"footer_over_more\"\narea_line_shade = 4.0\n",
+    );
+    let color = egui::Color32::from_rgb(0xc2, 0xc5, 0xc9);
+    for (tall, stands) in [(900.0, true), (60.0, false)] {
+        let mut stage = Stage::of(&theme);
+        stage.body.y = tall;
+        let shown = stage.settled();
+        let shades: Vec<egui::Mesh> = flat(&shown.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Mesh(mesh) if mesh.vertices.iter().any(|v| v.color == color) => {
+                    Some((*mesh).clone())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shades.len(), usize::from(stands), "{tall}");
+        let Some(shade) = shades.first() else {
+            continue;
+        };
+        let line = rects(&shown.out)
+            .into_iter()
+            .find(|r| r.fill == color)
+            .ok_or("no line")?
+            .rect;
+        let over = shade.calc_bounds();
+        assert!(close_to(over.bottom(), line.top()), "{over:?} {line:?}");
+        assert!(close_to(over.height(), 4.0), "{over:?}");
+        assert!(close_to(over.width(), line.width()), "{over:?} {line:?}");
+        for v in &shade.vertices {
+            let at_line = close_to(v.pos.y, line.top());
+            let wanted = if at_line {
+                color
+            } else {
+                egui::Color32::TRANSPARENT
+            };
+            assert_eq!(v.color, wanted, "{v:?}");
+        }
+    }
+    Ok(())
+}
+
 /// The line goes in the pass that paints the body at its end, not in the one before it, which has
 /// the wheel's way and paints the body where it was: in each pass it stands while the body's end
 /// is painted below the edge it scrolls under.
