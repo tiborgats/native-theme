@@ -39,12 +39,14 @@ use native_theme::icons::{
     AnimatedIcon, FreedesktopLoader, IconData, IconRole, IconSetChoice, TransformAnimation,
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
+#[cfg(any(test, feature = "watch"))]
+use native_theme::watch::UnwatchedSettings;
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 #[cfg(feature = "svg-rasterize")]
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons, WidgetIconsReport};
 use native_theme_gpui::icons::{animated_frames_to_image_sources_for, to_image_source};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
-use native_theme_showcase_support::rows;
+use native_theme_showcase_support::{rows, title_bar};
 
 use crate::chrome;
 use crate::elements;
@@ -361,6 +363,12 @@ fn on_choice<D: SearchableListDelegate>(
     )
     .detach();
 }
+
+/// Whether the window's title bar is given the theme's mode and an
+/// activation of the window reads the settings no event reports: both are
+/// Windows' alone, and elsewhere an activation does nothing. A self-test
+/// takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
 
 // ---------------------------------------------------------------------------
 // Main view
@@ -806,6 +814,24 @@ pub(crate) struct Showcase {
     /// stops when this is dropped.
     #[cfg(feature = "watch")]
     pub(crate) _theme_watcher: Option<native_theme_gpui::ThemeSubscription>,
+
+    /// Whether the run follows the OS theme's changes: an interactive one
+    /// does (`CliArgs::follows_os`), a self-test only where it says so.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) follows_os: bool,
+    /// The settings no event of the OS reports, as they were before the OS
+    /// theme was last read: each activation of the window compares them
+    /// (`Showcase::on_unwatched_settings`). `None` where none were read.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings the last activation started; dropped,
+    /// it ends.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) unwatched_read: Option<Task<()>>,
+    /// The title bar given the scheme shown again where gpui gives it the
+    /// system's, and at each activation of the window; `None` off Windows
+    /// (`ON_WINDOWS`).
+    _title_bar: Option<[Subscription; 2]>,
 }
 
 /// The icon-theme Select's row for gpui-component's own icons, which no
@@ -1862,6 +1888,16 @@ impl Showcase {
         // view is built; where it cannot be read, gpui-component's built-in
         // theme, so the window still renders.
         let is_dark = color_mode.is_dark();
+        // Following the OS theme (feature `watch`) is for an interactive run
+        // only (`CliArgs::follows_os`): a capture and a layout dump show the
+        // theme the run started with.
+        #[cfg(any(test, feature = "watch"))]
+        let follows_os =
+            !cfg!(test) && crate::CliArgs::parse(std::env::args().skip(1)).follows_os();
+        // Read before the theme, so that a change that comes between the two
+        // reads shows at the next activation and is not lost.
+        #[cfg(any(test, feature = "watch"))]
+        let unwatched = (ON_WINDOWS && follows_os).then(UnwatchedSettings::read);
         let system = crate::support::read_system_theme();
         let initial_default_preset = match &system {
             Ok(system) => system.preset_id().as_str().to_string(),
@@ -2201,28 +2237,38 @@ impl Showcase {
             this.focus_handle.focus(window, cx)
         });
 
-        // Follow the OS theme's changes (feature `watch`, `on_os_theme_change`),
-        // in an interactive run only (`CliArgs::follows_os`): a
-        // capture and a layout dump show the theme the run started with, and
-        // under `--screenshot` the watcher's background thread cleanup races
-        // with the Cocoa runtime on macOS CI, causing SIGTRAP on exit, so it
-        // is never started there. Skip under `cargo test` too: the watcher
-        // puts a file watch on the desktop's own configuration, and the
-        // self-tests below build this view for real. Nothing they assert
-        // depends on it.
+        // Follow the OS theme's changes (feature `watch`, `on_os_theme_change`)
+        // where the run does (`follows_os`): under `--screenshot` the
+        // watcher's background thread cleanup races with the Cocoa runtime on
+        // macOS CI, causing SIGTRAP on exit, so it is never started there.
+        // Skip under `cargo test` too: the watcher puts a file watch on the
+        // desktop's own configuration, and the self-tests below build this
+        // view for real. Nothing they assert depends on it.
         #[cfg(feature = "watch")]
-        let _theme_watcher =
-            if cfg!(test) || !crate::CliArgs::parse(std::env::args().skip(1)).follows_os() {
-                None
-            } else {
-                let showcase = cx.weak_entity();
-                // The showcase's one window, so it watches as long as it runs.
-                native_theme_gpui::on_theme_change(window, cx, move |_event, window, cx| {
-                    // Gone once the window closed; nothing to follow then.
-                    let _ = showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx));
-                })
-                .ok()
-            };
+        let _theme_watcher = if follows_os {
+            let showcase = cx.weak_entity();
+            // The showcase's one window, so it watches as long as it runs.
+            native_theme_gpui::on_theme_change(window, cx, move |_event, window, cx| {
+                // Gone once the window closed; nothing to follow then.
+                let _ = showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx));
+            })
+            .ok()
+        } else {
+            None
+        };
+
+        let _title_bar = ON_WINDOWS.then(|| {
+            [
+                cx.observe_window_appearance(window, |_: &mut Self, window, cx| {
+                    Self::show_title_bar(window, cx)
+                }),
+                cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+                    if window.is_window_active() {
+                        this.on_window_activated(window, cx);
+                    }
+                }),
+            ]
+        });
 
         // The install below is made before this observer is active (gpui
         // activates it at the end of this update), so the first frame builds
@@ -2410,6 +2456,13 @@ impl Showcase {
             error_message: None,
             #[cfg(feature = "watch")]
             _theme_watcher,
+            #[cfg(any(test, feature = "watch"))]
+            follows_os,
+            #[cfg(any(test, feature = "watch"))]
+            unwatched,
+            #[cfg(any(test, feature = "watch"))]
+            unwatched_read: None,
+            _title_bar,
         };
         // Where the desktop's theme does not install -- its read failed, or
         // it cannot be installed -- the error is reported (`Showcase::install`
@@ -2429,7 +2482,7 @@ impl Showcase {
             Theme::sync_system_appearance(Some(window), cx);
             showcase.current_icon_theme = system_icon_theme().ok();
         }
-        showcase.show_window_appearance(cx);
+        showcase.show_window_appearance(window, cx);
         showcase.show_icon_choice(window, cx);
         showcase.reload_icons(window, cx);
         showcase
@@ -2777,7 +2830,7 @@ impl Showcase {
         } else {
             self.keep_installed_theme(window, cx);
         }
-        self.show_window_appearance(cx);
+        self.show_window_appearance(window, cx);
         self.show_installed_theme(window, cx);
         self.show_icon_choice(window, cx);
         self.reload_icons(window, cx);
@@ -2790,19 +2843,16 @@ impl Showcase {
     /// first install (`Showcase::new`).
     ///
     /// gpui's `App::set_window_appearance` sets `NSApplication.appearance` on
-    /// macOS (gpui-pre-macos 0.3.12 `src/platform.rs:787-803`, gpui-fast-macos
-    /// 0.1.15 `:788-804`), which the system's own dark-mode reading does
-    /// not follow: `native_theme::detect::system_is_dark` reads the global
+    /// macOS (gpui_platform_macos 0.3.0 and gpui-fast-macos 0.1.25), which
+    /// the system's own dark-mode reading does not follow:
+    /// `native_theme::detect::system_is_dark` reads the global
     /// `AppleInterfaceStyle` default. It is a no-op on every other platform
-    /// (the trait's default, gpui-pre 0.3.12 `src/platform.rs:439`, gpui-fast
-    /// 0.1.15 `:440`). On Windows gpui gives the title bar the system's mode
-    /// alone, when the window opens and when the system's changes
-    /// (gpui-pre-windows 0.3.12 `src/window.rs:576`, `src/events.rs:1240-1251`;
-    /// gpui-fast-windows 0.1.15 `src/window.rs:581`, `src/events.rs:1239-1250`),
-    /// so a Windows title bar stays in the system's mode:
-    /// docs/todo.md, *native-theme-gpui connector*, "PR: let an application
-    /// set the window's appearance on Windows".
-    fn show_window_appearance(&mut self, cx: &App) {
+    /// (`Platform::set_window_appearance`'s default, gpui 0.3.0 and gpui-fast
+    /// 0.1.25): Windows' title bar is `show_title_bar`'s.
+    fn show_window_appearance(&mut self, window: &Window, cx: &App) {
+        if ON_WINDOWS {
+            Self::show_title_bar(window, cx);
+        }
         let appearance = if cx.theme().mode.is_dark() {
             gpui::WindowAppearance::Dark
         } else {
@@ -2812,6 +2862,65 @@ impl Showcase {
         #[cfg(test)]
         {
             self.window_appearance_asked = Some(appearance);
+        }
+    }
+
+    /// Give the title bar Windows draws the mode the installed theme is
+    /// drawn in (`title_bar::show_scheme`).
+    ///
+    /// gpui gives it the system's mode when the window opens and when the
+    /// system's changes (`configure_dwm_dark_mode`, gpui_platform_windows
+    /// 0.3.0 and gpui-fast-windows 0.1.25). So it is given the theme's with
+    /// every install, and again when gpui tells the window's appearance
+    /// changed: gpui does so from a task it spawns while it handles the
+    /// system's message, and its own call, made in that message, is over by
+    /// then.
+    fn show_title_bar(window: &Window, cx: &App) {
+        let scheme = if cx.theme().mode.is_dark() {
+            Scheme::Dark
+        } else {
+            Scheme::Light
+        };
+        title_bar::show_scheme(window, scheme);
+    }
+
+    /// The window became the active one: its title bar takes the theme's
+    /// mode again, which a change no event reported may have replaced, and,
+    /// where the run follows the OS, the settings no event reports are read
+    /// again, on a background thread, so that a slow read does not hold the
+    /// window.
+    pub(crate) fn on_window_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        Self::show_title_bar(window, cx);
+        #[cfg(any(test, feature = "watch"))]
+        if self.follows_os {
+            let read = cx
+                .background_executor()
+                .spawn(async { UnwatchedSettings::read() });
+            // In the place of an earlier read still under way, which would
+            // else come after this one with older settings.
+            self.unwatched_read = Some(cx.spawn_in(window, async move |this, cx| {
+                let now = read.await;
+                // An error is a window closed, and nothing to follow then.
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.on_unwatched_settings(now, window, cx)
+                });
+            }));
+        }
+    }
+
+    /// Where `now`, the settings no event reports as just read, differ from
+    /// the last ones read, the OS theme changed, and is read again as after
+    /// an event of the watcher's.
+    #[cfg(any(test, feature = "watch"))]
+    pub(crate) fn on_unwatched_settings(
+        &mut self,
+        now: UnwatchedSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.unwatched.as_ref() != Some(&now) {
+            self.unwatched = Some(now);
+            self.on_os_theme_change(window, cx);
         }
     }
 

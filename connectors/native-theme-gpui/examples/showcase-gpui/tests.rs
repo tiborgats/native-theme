@@ -39768,6 +39768,113 @@ fn the_window_frame_takes_the_installed_themes_mode(cx: &mut TestAppContext) {
     }
 }
 
+/// The title bar Windows draws takes the installed theme's mode, not the
+/// system's, with each install, at each activation of the window and after a
+/// change of the OS theme (backlog 4946). The system is light here, as gpui's
+/// test window says it is, and the theme a fixed dark one. Without the calls
+/// gpui's own, in the system's mode, is the last. That gpui's event for a
+/// changed system mode leads to the call is a run on Windows to show: no
+/// public function of gpui's makes a test window change its appearance.
+#[gpui::test]
+fn a_dark_themes_title_bar_stays_dark_under_a_light_system(cx: &mut TestAppContext) {
+    use native_theme::Scheme;
+    use native_theme_showcase_support::title_bar;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    assert_eq!(
+        cx.update(|window, _| window.appearance()),
+        gpui::WindowAppearance::Light,
+        "the system is not light, so the test proves nothing"
+    );
+    // The calls of `title_bar::show_scheme`, and the last one's scheme.
+    let asked = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        title_bar::take_asked()
+    };
+    let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
+    asked(&mut cx);
+
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.install_in_mode("windows-11", AppColorMode::Dark, window, cx)
+        })
+    });
+    assert_eq!(asked(&mut cx), dark, "an install");
+    activate(&mut cx);
+    assert_eq!(asked(&mut cx), dark, "an activation");
+    cx.deactivate_window();
+    assert_eq!(asked(&mut cx), (0, None), "the window left");
+    activate(&mut cx);
+    assert_eq!(asked(&mut cx), dark, "a second activation");
+    cx.update(|window, cx| showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx)));
+    assert_eq!(asked(&mut cx), dark, "the watcher's event");
+
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.install_in_mode("windows-11", AppColorMode::Light, window, cx)
+        })
+    });
+    assert_eq!(asked(&mut cx), light, "a light theme");
+}
+
+/// An activation of the window reads the settings no event reports, and the
+/// OS theme with them only where they differ from the last ones read
+/// (`Showcase::on_unwatched_settings`). `None`, no reading yet, stands for
+/// other settings, as every reading differs from it: on a platform whose
+/// events report everything two readings are always equal. Without the
+/// comparison each activation would read the theme, without the reading none
+/// would; a run that does not follow the OS, a capture, reads neither.
+#[gpui::test]
+fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed(cx: &mut TestAppContext) {
+    use native_theme::watch::UnwatchedSettings;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    set_preset(&mut cx, &showcase, "default");
+    let mut reads_of = |follows_os: bool, last: Option<UnwatchedSettings>| {
+        cx.deactivate_window();
+        cx.update(|_, cx| {
+            showcase.update(cx, |this, _| {
+                this.follows_os = follows_os;
+                this.unwatched = last;
+            })
+        });
+        let (before, _) = reads_and_loads();
+        activate(&mut cx);
+        let kept = read(&mut cx, &showcase, |this, _| this.unwatched.clone());
+        (reads_and_loads().0 - before, kept)
+    };
+    let now = UnwatchedSettings::read();
+    assert_eq!(
+        reads_of(true, Some(now.clone())),
+        (0, Some(now.clone())),
+        "unchanged settings"
+    );
+    assert_eq!(reads_of(true, None), (1, Some(now)), "changed settings");
+    assert_eq!(reads_of(false, None), (0, None), "a captured run");
+}
+
+/// A reading of the settings no event reports ends where it is let go, as
+/// the next activation's takes its place: detached, an older one could come
+/// after a newer one and be kept as the last, and a later activation would
+/// miss the change back to it.
+#[gpui::test]
+fn a_reading_let_go_is_not_taken(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let mut taken = |let_go: bool| {
+        cx.update(|window, cx| {
+            showcase.update(cx, |this, cx| {
+                this.follows_os = true;
+                this.on_window_activated(window, cx);
+                if let_go {
+                    this.unwatched_read = None;
+                }
+            })
+        });
+        cx.run_until_parked();
+        read(&mut cx, &showcase, |this, _| this.unwatched.is_some())
+    };
+    assert!(!taken(true), "a reading let go was taken");
+    assert!(taken(false), "the last reading was not taken");
+}
+
 /// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
 /// -- the macOS runners' -- the Basic page's Separator is one device pixel
 /// thick, as gpui draws the preset's 0.5 px frames, where it took no room
