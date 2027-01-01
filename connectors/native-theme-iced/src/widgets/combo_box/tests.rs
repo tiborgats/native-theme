@@ -9,7 +9,8 @@ use crate::widgets::drop_down::tests::{
     not_static_noto_sans, press, px, send, shot,
 };
 use crate::widgets::text_field::tests::{
-    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
+    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde,
+    lined, reddened,
 };
 
 mod place;
@@ -837,10 +838,14 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         let look = drop_down_look(&r)?;
-        let [at_rest, on_column, off] = look.edit_arrow;
-        assert_eq!(at_rest.color, Some(hex(rest)), "at rest");
-        assert_eq!(on_column.color, Some(hex(hover)), "on the column");
-        assert_eq!(off.color, Some(hex(disabled)), "disabled");
+        let color = |state| look.edit_arrow.at(state).color;
+        assert_eq!(color(WidgetState::NONE), Some(hex(rest)), "at rest");
+        assert_eq!(color(WidgetState::HOVER), Some(hex(hover)), "on the column");
+        assert_eq!(
+            color(WidgetState::DISABLED),
+            Some(hex(disabled)),
+            "disabled"
+        );
     }
     let r = kde();
     let all = fruit();
@@ -1020,6 +1025,98 @@ fn the_arrow_fades_with_the_pointer_on_its_column() -> TestResult {
     let _ = t.at(370, over);
     assert_between(arrow(t.at(390, over)), blue, red, 0.5, "turned round");
     assert_eq!(arrow(t.at(440, over)), blue);
+    assert!(!t.redraw);
+    Ok(())
+}
+
+/// The editable box's arrow has `combo_box.edit_chevron`'s colour of a press
+/// on its column while the box has the focus by Tab, held as long as the
+/// button is, and not its colour where no key gave the focus. Without the
+/// state asked it would keep the hovered arrow's.
+#[test]
+fn the_arrow_is_drawn_pressed_with_the_focus() -> TestResult {
+    let green = native_theme::Color::rgb(0.0, 1.0, 0.0);
+    let pressed = ComboBoxRule::new()
+        .states(WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE)
+        .edit_chevron(IconPatch::new().color(green));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(pressed))
+        .resolve(&ThemeContext::light());
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let all = fruit();
+    for by_key in [true, false] {
+        let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let column = Rectangle {
+            x: at.x + at.width - look.padding.right - column_width,
+            y: at.y,
+            width: column_width,
+            height: at.height,
+        };
+        let position = column.center();
+        let on = mouse::Cursor::Available(position);
+        let is_green = |window: &mut Window<'_>| {
+            let now = Instant::now();
+            for at in [now, now + Duration::from_secs(1)] {
+                let _ = window.frame(at, on);
+            }
+            let shot = window.shot_under(1.0, on);
+            let green = crate::to_color(green);
+            near(nearest(&shot, column, green), green, 60.0)
+        };
+        if by_key {
+            let _ = named(&mut window, key::Named::Tab);
+            window.operate_chained(widget::operation::focusable::focus_next::<()>());
+            assert!(window.holds_focus(), "precondition");
+        }
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved, on);
+        assert!(!is_green(&mut window), "hovered, by a key {by_key}");
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let _ = send(&mut window, down, on);
+        assert_eq!(is_green(&mut window), by_key, "pressed, by a key {by_key}");
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, up, on);
+        assert!(!is_green(&mut window), "let go, by a key {by_key}");
+    }
+    Ok(())
+}
+
+/// The box behind adwaita's arrow goes along the transition
+/// `combo_box.edit_arrow_button` states from white to red as the pointer comes
+/// to the arrow, and back from where it stands. Without the code it is red
+/// at the first frame.
+#[test]
+fn the_arrows_box_goes_along_its_transition() -> TestResult {
+    let r = reddened(
+        Preset::Adwaita,
+        WidgetState::HOVER,
+        |patch, states, part| {
+            patch.combo_box(ComboBoxRule::new().states(states).edit_arrow_button(part))
+        },
+    );
+    let all = fruit();
+    let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
+    let mut t = Timed::new(ours.into(), SIZE)?;
+    let at = t.window.node.bounds();
+    let point = ((at.x + at.width - 30.0) as u32, at.center_y() as u32);
+    let over = mouse::Cursor::Available(Point::new(at.x + at.width - 18.0, at.center_y()));
+    let none = mouse::Cursor::Unavailable;
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    for (ms, cursor, share) in [
+        (0, none, 0.0),
+        (1000, over, 0.0),
+        (1050, over, 0.5),
+        (1200, over, 1.0),
+        (2000, none, 1.0),
+        (2050, none, 0.5),
+        (2200, none, 0.0),
+    ] {
+        let shown = t.at(ms, cursor).px(point);
+        assert_between(shown, white, red, share, &format!("{ms}"));
+    }
     assert!(!t.redraw);
     Ok(())
 }

@@ -159,17 +159,24 @@ impl EndButton {
         }
     }
 
-    /// Draws the box at the end of `field`, whose arrow's column is `column`.
+    /// Its fill, its line and its corners.
+    pub(crate) fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// Draws the box at the end of `field`, whose arrow's column is `column`,
+    /// in `look`: its own, or one on the way to it.
     pub(crate) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         field: Rectangle,
         column: Rectangle,
         rtl: bool,
+        look: &Look,
     ) {
         let bounds = self.within(field, column, rtl);
         if bounds.width > 0.0 && bounds.height > 0.0 {
-            paint_part(renderer, bounds, &self.look);
+            paint_part(renderer, bounds, look);
         }
     }
 }

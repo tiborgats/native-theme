@@ -119,6 +119,71 @@ const FOCUS: [WidgetState; 3] = [
     WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
 ];
 
+/// The focus's part of a query, one of [`FOCUS`]: none in a window without
+/// the OS's focus.
+pub(crate) fn focus_flags(focus: Focus) -> WidgetState {
+    let [none, focused, by_key] = FOCUS;
+    match (focus.field && focus.window, focus.by_key) {
+        (false, _) => none,
+        (true, false) => focused,
+        (true, true) => by_key,
+    }
+}
+
+/// What the editable box's arrow, or the box behind it, is in each of its
+/// states.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EditStates<T> {
+    /// By the combo box's focus ([`FOCUS`]), in each at rest, with the
+    /// pointer on the arrow, pressed without it, which only a fade between
+    /// two states asks for, and pressed.
+    states: [[T; 4]; 3],
+    disabled: T,
+}
+
+impl<T> EditStates<T> {
+    /// What `make` gives in each state.
+    fn of(make: impl Fn(WidgetState) -> Mapped<T>) -> Mapped<Self> {
+        let by_pointer = |focus: WidgetState| -> Mapped<[T; 4]> {
+            Ok([
+                make(focus)?,
+                make(focus | WidgetState::HOVER)?,
+                make(focus | WidgetState::PRESSED)?,
+                make(focus | WidgetState::HOVER | WidgetState::PRESSED)?,
+            ])
+        };
+        let [none, focused, by_key] = FOCUS;
+        Ok(Self {
+            states: [by_pointer(none)?, by_pointer(focused)?, by_pointer(by_key)?],
+            disabled: make(WidgetState::DISABLED)?,
+        })
+    }
+
+    /// The one at `state`.
+    pub(crate) fn at(&self, state: WidgetState) -> &T {
+        if state.contains(WidgetState::DISABLED) {
+            return &self.disabled;
+        }
+        let [none, focused, by_key] = &self.states;
+        let [rest, hover, held, pressed] = if state.contains(WidgetState::FOCUS_VISIBLE) {
+            by_key
+        } else if state.contains(WidgetState::FOCUSED) {
+            focused
+        } else {
+            none
+        };
+        match (
+            state.contains(WidgetState::HOVER),
+            state.contains(WidgetState::PRESSED),
+        ) {
+            (false, false) => rest,
+            (true, false) => hover,
+            (false, true) => held,
+            (true, true) => pressed,
+        }
+    }
+}
+
 /// What the open list draws and how it lays out, read once.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ListLook {
@@ -261,22 +326,19 @@ pub(crate) struct DropDownLook {
     pub(crate) fade: Option<(f32, Option<Color>)>,
     /// The open list.
     pub(crate) list: ListLook,
-    /// The editable box's arrow at rest, under the pointer and disabled
-    /// (`combo_box.edit_chevron`).
-    pub(crate) edit_arrow: [MarkPaint; 3],
+    /// The editable box's arrow (`combo_box.edit_chevron`).
+    pub(crate) edit_arrow: EditStates<MarkPaint>,
     /// That arrow's fades, where the theme states them.
     pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
-    /// The box behind the editable box's arrow, in the states of
-    /// `edit_arrow`.
+    /// The box behind the editable box's arrow at rest, with the pointer on
+    /// the arrow and disabled.
     pub(crate) edit_button: [Option<ArrowButton>; 3],
     /// The box of its own the editable box's arrow has in place of that
     /// where the theme states one (`combo_box.edit_arrow_button`): the list
-    /// closed and open, in each the field without the focus and with it, and
-    /// in each of these at rest, with the pointer on the arrow and pressed
-    /// there.
-    pub(crate) edit_end: [[[Option<EndButton>; 3]; 2]; 2],
-    /// That box of a disabled combo box.
-    pub(crate) edit_end_off: Option<EndButton>,
+    /// closed and open ([`Self::edit_end_at`]).
+    edit_end: [EditStates<Option<EndButton>>; 2],
+    /// How that box goes from one state's fill and line to the next's.
+    pub(crate) edit_end_moves: Option<PartMoves>,
     /// Whether the editable box's arrow is a part of its own, with a focus
     /// ring of its own (`combo_box.edit_arrow_focus` stated): its column is
     /// then the field's whole end, the arrow in its middle
@@ -608,18 +670,21 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .disabled_opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
-    let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
     let edit_button = |flags: WidgetState| ArrowButton::of(&c.arrow_button(flags));
     let edit_rest = edit_button(WidgetState::NONE)?;
     let edit_off = edit_button(WidgetState::DISABLED)?.map(|button| match fade {
         Some((opacity, Some(window))) => button.dimmed(edit_rest.as_ref(), window, opacity),
         _ => button,
     });
-    let edit_end = |part: WidgetState| -> Mapped<[Option<EndButton>; 3]> {
-        let end = |flags: WidgetState| EndButton::of(&c.edit_arrow_button(part | flags));
-        Ok([end(rest)?, end(hover)?, end(hover | pressed)?])
-    };
     let open = WidgetState::OPEN;
+    let edit_end = |part: WidgetState| {
+        EditStates::of(|flags| EndButton::of(&c.edit_arrow_button(part | flags)))
+    };
+    let edit_states = FOCUS.into_iter().flat_map(|focus| {
+        [rest, hover, hover | pressed]
+            .into_iter()
+            .flat_map(move |pointer| [focus | pointer, focus | pointer | open])
+    });
     let field_states = [no_focus, focused, by_key].into_iter().flat_map(|focus| {
         POINTER
             .into_iter()
@@ -636,11 +701,16 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             |state| c.field(state),
         ),
         edit_button: [edit_rest, edit_button(WidgetState::HOVER)?, edit_off],
-        edit_end: [
-            [edit_end(no_focus)?, edit_end(focused)?],
-            [edit_end(open | no_focus)?, edit_end(open | focused)?],
-        ],
-        edit_end_off: EndButton::of(&c.edit_arrow_button(WidgetState::DISABLED))?,
+        edit_end: [edit_end(WidgetState::NONE)?, edit_end(open)?],
+        edit_end_moves: PartMoves::of(
+            r,
+            (
+                "combo_box.edit_arrow_button(NONE).transition",
+                "combo_box.edit_arrow_button(NONE).fades",
+            ),
+            edit_states.chain([WidgetState::DISABLED]),
+            |state| c.edit_arrow_button(state),
+        ),
         edit_apart: c.edit_arrow_focus.is_some(),
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
@@ -689,11 +759,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         qt_metrics: bounding::qt_metrics(r),
         fade,
         list: list_look(r)?,
-        edit_arrow: [
-            edit(WidgetState::NONE),
-            edit(WidgetState::HOVER),
-            edit(WidgetState::DISABLED),
-        ],
+        edit_arrow: EditStates::of(|flags| Ok(MarkPaint::of(&c.edit_chevron(flags))))?,
         edit_fades: FlagRuns::of(
             r,
             c.edit_chevron(WidgetState::NONE).stated_fades(),
@@ -1129,6 +1195,18 @@ impl DropDownLook {
             width,
             ..bounds
         }
+    }
+
+    /// The box of its own the editable box's arrow has at `state`, `OPEN`
+    /// while the list is open; `None` where the theme states none.
+    pub(crate) fn edit_end_at(&self, state: WidgetState) -> Option<&EndButton> {
+        let [closed, open] = &self.edit_end;
+        let by_state = if state.contains(WidgetState::OPEN) {
+            open
+        } else {
+            closed
+        };
+        by_state.at(state).as_ref()
     }
 
     /// How wide the editable box's arrow is as a part of its own

@@ -487,7 +487,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 27] = [
+const STILL_PARTS: [((&str, &str), Part); 26] = [
     (
         (
             "card.container(NONE).transition",
@@ -541,13 +541,6 @@ const STILL_PARTS: [((&str, &str), Part); 27] = [
             "combo_box.arrow_button(NONE).fades",
         ),
         |r, s| r.combo_box.arrow_button(s),
-    ),
-    (
-        (
-            "combo_box.edit_arrow_button(NONE).transition",
-            "combo_box.edit_arrow_button(NONE).fades",
-        ),
-        |r, s| r.combo_box.edit_arrow_button(s),
     ),
     (
         (
@@ -973,19 +966,15 @@ mod tests {
         assert_eq!(named.len(), 9 + still.len());
     }
 
-    /// adwaita's editable combo box's arrow changes at once, its 200 ms
-    /// named under full motion alone.
+    /// adwaita's editable combo box's arrow states 200 ms for the box behind
+    /// it, which the arrow goes along: it is not named.
     #[test]
-    fn adwaitas_editable_arrow_names_its_transition() {
+    fn adwaitas_editable_arrow_goes_along_its_transition() {
+        let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let stated = r.combo_box.edit_arrow_button(WidgetState::NONE).transition;
+        assert_eq!(stated.map(|stated| stated.duration_ms), Some(200));
         let arrow = Unmapped("combo_box.edit_arrow_button(NONE).transition");
-        for (motion, named) in [
-            (MotionPreference::Full, true),
-            (MotionPreference::Reduced, false),
-        ] {
-            let context = ThemeContext::light().with_motion(motion);
-            let r = Theme::preset(Preset::Adwaita).resolve(&context);
-            assert_eq!(transitions_unmapped(&r).contains(&arrow), named);
-        }
+        assert!(!transitions_unmapped(&r).contains(&arrow));
     }
 
     /// A part or an icon the widgets draw without motion names every fade
@@ -1067,7 +1056,7 @@ mod tests {
 
     /// A part whose look goes along its transition names none, nor a fade of
     /// its fill: a segment of a segmented control, a drop-down's field and
-    /// its rows, a list's, a table's and a side bar's rows, a number field's
+    /// its rows, the box of its own behind an editable one's arrow, a list's, a table's and a side bar's rows, a number field's
     /// step buttons, an expander's header, a tab bar's indicator and scroll
     /// buttons, a splitter's line, a slider's groove, a menu's rows and a
     /// menu bar's titles. Without the code each is named.
@@ -1082,7 +1071,12 @@ mod tests {
             patched(
                 ThemePatch::new()
                     .segmented_control(SegmentedControlRule::new().segment(p()))
-                    .combo_box(ComboBoxRule::new().field(p()).item(p()))
+                    .combo_box(
+                        ComboBoxRule::new()
+                            .field(p())
+                            .item(p())
+                            .edit_arrow_button(p()),
+                    )
                     .list(rows)
                     .input(InputRule::new().step_button(p()))
                     .expander(ExpanderRule::new().header(p()).arrow_button(p()))

@@ -2792,10 +2792,9 @@ moves = [
 ]
 
 [homes."combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
-named = "UNREAD_HOMES"
-entry = "combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).*"
-kind = "not read"
-why = "`widgets::ComboBox` draws its arrow at rest, with the pointer on its column and disabled (src/widgets/combo_box.rs, `arrow_state`)"
+moves = [
+  { row = "crate::widgets::ComboBox (arrow)" },
+]
 
 [homes."combo_box.edit_focus.stroke.color"]
 moves = [
@@ -9507,7 +9506,7 @@ homes = ["checkbox.container(NONE).focus.stroke.color"]
 homes = ["combo_box.arrow_button(NONE).fill"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
-homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
+homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color", "combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
 
 [rows."crate::widgets::ComboBox (ring)"]
 homes = ["combo_box.edit_focus.stroke.color"]
