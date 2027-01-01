@@ -716,8 +716,9 @@ impl ComboBoxWidget {
     /// middle of the arrow's column. It is asked as
     /// [`edit_chevron`](Self::edit_chevron) is: `HOVER` and `PRESSED` with
     /// the pointer on that column alone, `FOCUSED` while the text has the
-    /// focus. Where it states nothing, as where no source states it, an
-    /// editable combo box has the plain one's box.
+    /// focus; and with `OPEN` while the list is open. Where it states
+    /// nothing, as where no source states it, an editable combo box has the
+    /// plain one's box.
     #[must_use]
     pub fn edit_arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.edit_arrow_area.eval(&query.into())

@@ -87683,3 +87683,113 @@ scheme = "dark"
 at = "combo_box.edit_arrow_focus.trigger"
 value = "keyboard_only"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: only where focus-visible is true: none as the pointer presses the arrow"
+
+# 0.8.4, unit N6: the fills of the arrow of GNOME's editable combo box
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).fill"
+value = "none"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#0000060b"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(HOVER).fill"
+value = "#ffffff0e"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#0000062c"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(PRESSED).fill"
+value = "#ffffff39"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(OPEN).fill"
+value = "#0000062c"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(OPEN).fill"
+value = "#ffffff39"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).corners"
+value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
