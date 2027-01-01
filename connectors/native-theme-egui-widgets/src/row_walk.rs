@@ -163,6 +163,7 @@ impl Walk {
 
     /// Whether the model is one of GTK's, whose secondary and middle buttons select nothing and
     /// move no focus (GN-89.9, GN-89.14).
+    #[cfg(feature = "tables")]
     pub(crate) fn gtk(self) -> bool {
         matches!(self, Self::Gtk | Self::GtkView | Self::GtkPane)
     }

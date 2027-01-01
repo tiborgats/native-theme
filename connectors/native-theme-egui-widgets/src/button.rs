@@ -197,6 +197,7 @@ impl<'a> Button<'a> {
 
     /// Draws a tool button that shows a text without `toolbar.text_button_stroke`, for one that
     /// stands in no tool bar.
+    #[cfg(any(feature = "datepicker", test))]
     pub(crate) fn unlined(mut self) -> Self {
         self.unlined = true;
         self
