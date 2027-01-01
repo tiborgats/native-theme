@@ -99,7 +99,7 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
     Ok(())
 }
 
-/// Where the container states the control's focus and the indicator says nothing of it (adwaita's),
+/// Where the container states the control's focus and the indicator says nothing of it (ios-13's),
 /// the scheme's ring is not drawn beside what the container states: none at all, a line under the
 /// label, which the widgets crate draws, or a fill, which nothing draws and a note names at its
 /// home. Without the container's read each has the scheme's ring, and the fill no note.
@@ -127,7 +127,7 @@ fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
                     .states(WidgetState::FOCUSED)
                     .container(part),
             );
-        let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+        let (ctx, atlas, _) = ring_harness_on(Preset::Ios13, patch)?;
         for (role, widget) in roles {
             for variant in [RoleVariant::Normal, RoleVariant::Selected] {
                 let rings = atlas.scheme(ctx.theme()).part_rings(role, variant);
@@ -147,9 +147,9 @@ fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
         }
     }
 
-    let (ctx, adwaita, _) = ring_harness_on(Preset::Adwaita, ThemePatch::new())?;
+    let (ctx, ios, _) = ring_harness_on(Preset::Ios13, ThemePatch::new())?;
     for (role, _) in roles {
-        let rings = adwaita
+        let rings = ios
             .scheme(ctx.theme())
             .part_rings(role, RoleVariant::Normal);
         assert_eq!(rings.keyboard, PartRing::Global, "the premise: {role:?}");

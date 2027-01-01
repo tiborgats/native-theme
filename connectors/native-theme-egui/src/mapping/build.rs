@@ -1303,7 +1303,7 @@ fn opacity_at(v: Option<f32>, home: &'static str) -> Read<f32> {
 
 /// Whether `r` states any look of a menu bar's title in any state: a fill, a line, corners or
 /// the label's colour.
-fn states_title_look(r: &ResolvedTheme) -> bool {
+pub(crate) fn states_title_look(r: &ResolvedTheme) -> bool {
     use WidgetState as S;
     let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
     [S::NONE, S::HOVER, S::PRESSED, S::OPEN, S::DISABLED]

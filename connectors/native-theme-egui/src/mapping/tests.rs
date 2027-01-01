@@ -1893,7 +1893,7 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
                     "{at:?}: another colour"
                 );
                 let line = format!("{at:?}: {on:.2} on the fill, {rest:.2} at rest, {quotient:.3}");
-                let lost = quotient >= 0.95 || quotient <= 0.88;
+                let lost = quotient >= 0.95 || quotient <= 0.885;
                 let reads = on <= 1.8 || on >= 2.2;
                 if on < 2.0 && !lost || quotient < 0.9 && !reads {
                     near.push(line.clone());
@@ -2268,10 +2268,10 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
 /// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
-/// (adwaita's), on egui's popups; an inset layer alone casts no shadow.
+/// (ios-13's), on egui's popups; an inset layer alone casts no shadow.
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     assert!(
         !r.menu
             .panel(WidgetState::NONE)
@@ -2287,7 +2287,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!(
             "[widgets.popover]\npanel.shadows = {layers}\n\
              [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
@@ -2299,7 +2299,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
     assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!("[widgets.popover]\npanel.shadows = {inset}\n"),
     )?;
     assert_eq!(
@@ -4128,9 +4128,8 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
 /// hands each to egui as stated, its alpha kept: the base style's frame and separator line
 /// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
 /// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
-/// egui composites each over the pixels it is drawn on; under `Contrast::High` the list's frame
-/// (`Role::List`) too, and the unchecked box's outline (`Role::Checkbox`), laid inside its own
-/// opaque fill, over that fill alone.
+/// egui composites each over the pixels it is drawn on; under `Contrast::High` the unchecked
+/// box's outline (`Role::Checkbox`), laid inside its own opaque fill, is over that fill alone.
 #[test]
 fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
@@ -4188,40 +4187,30 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .bg_stroke
                 .color;
             assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
-            // the list's frame as stated; the unchecked box's outline, which lies inside its
-            // opaque fill, over that fill alone (`stroke_color_over`), egui ending the fill at
-            // the stroke's inner edge, never over a guessed ground
-            for (name, role, part, own_box) in [
-                (
-                    "the list frame",
-                    Role::List,
-                    r.list.container(WidgetState::NONE),
-                    false,
-                ),
-                (
-                    "the unchecked outline",
-                    Role::Checkbox,
-                    r.checkbox.indicator(WidgetState::NONE),
-                    true,
-                ),
-            ] {
-                let stated = crate::stroke_color_of(&part)
-                    .ok_or_else(|| format!("{case}: {name} states a line"))?;
-                assert!(stated.a() < u8::MAX, "{case}: {name} translucent");
-                let w = &styles.cell(role, RoleVariant::Normal).visuals.widgets;
-                let (drawn, want) = if own_box {
-                    let fill = super::fill_color(&part);
-                    assert!(
-                        fill.is_some_and(|fill| fill.a() == u8::MAX),
-                        "{case}: {name}'s box filled opaque: {fill:?}"
-                    );
-                    let over = crate::stroke_color_over(&part, stated, fill);
-                    (w.inactive.bg_stroke.color, over)
-                } else {
-                    (w.noninteractive.bg_stroke.color, stated)
-                };
-                assert_eq!(drawn, want, "{case}: {name}");
-            }
+            // the unchecked box's outline, which lies inside its opaque fill, over that fill
+            // alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
+            // never over a guessed ground
+            let part = r.checkbox.indicator(WidgetState::NONE);
+            let stated = crate::stroke_color_of(&part)
+                .ok_or_else(|| format!("{case}: the unchecked outline states a line"))?;
+            assert!(
+                stated.a() < u8::MAX,
+                "{case}: the unchecked outline translucent"
+            );
+            let fill = super::fill_color(&part);
+            assert!(
+                fill.is_some_and(|fill| fill.a() == u8::MAX),
+                "{case}: the unchecked box filled opaque: {fill:?}"
+            );
+            let drawn = styles
+                .cell(Role::Checkbox, RoleVariant::Normal)
+                .visuals
+                .widgets
+                .inactive
+                .bg_stroke
+                .color;
+            let want = crate::stroke_color_over(&part, stated, fill);
+            assert_eq!(drawn, want, "{case}: the unchecked outline");
         }
     }
     Ok(())

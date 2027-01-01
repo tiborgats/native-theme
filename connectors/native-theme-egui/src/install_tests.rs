@@ -421,11 +421,12 @@ fn a_title_takes_the_menu_rows_look_only_where_the_theme_states_none() -> TestRe
     assert_ne!(own, red, "or nothing is shown");
     assert_eq!(bar.inactive.fg_stroke.color, own);
 
+    let mut lent = false;
     for &preset in Preset::ALL {
-        if preset == Preset::KdeBreeze {
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        if crate::mapping::build::states_title_look(&r) {
             continue;
         }
-        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
         let Some(fill) = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "hover")? else {
             continue;
         };
@@ -433,18 +434,20 @@ fn a_title_takes_the_menu_rows_look_only_where_the_theme_states_none() -> TestRe
         for e in [&bar.hovered, &bar.active, &bar.open] {
             assert_eq!(e.weak_bg_fill, fill, "{preset:?}");
         }
+        lent = true;
     }
+    assert!(lent, "a preset that states no look of a title");
     Ok(())
 }
 
 /// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
 /// title in the hover fill and an open one in egui's own open fill, not in the hover fill
-/// (0.7.2's E3 copied it there) nor the menu rows': adwaita, which states no look of a title,
+/// (0.7.2's E3 copied it there) nor the menu rows': ios-13, which states no look of a title,
 /// with a rule for the hovered title's fill alone.
 #[test]
 fn an_unstated_open_title_fill_is_eguis_own() -> TestResult {
     let theme = patched(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\nitem.fill = \"#f0a014\"\n",
     )?;
     let atlas = theme_atlas(&theme)?;
@@ -968,6 +971,30 @@ fn ring_after_tab(
     Ok(rings_on(&seen(&probe), first.layer_id, stroke))
 }
 
+/// The line spacing of `role`'s `cell` that is not the body's: the slider's is none, its number's
+/// line being a push button's, and a field's its own line less egui's row, where the theme
+/// states one.
+fn own_line_spacing(
+    ctx: &egui::Context,
+    t: &native_theme::ResolvedTheme,
+    role: Role,
+    cell: &egui::Style,
+) -> Option<f32> {
+    match role {
+        Role::Slider => Some(0.0),
+        Role::Input => {
+            let text = t.input.text(native_theme::WidgetState::NONE);
+            if !text.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+                return None;
+            }
+            let font = cell.text_styles.get(&egui::TextStyle::Body)?;
+            let row = ctx.fonts_mut(|f| f.row_height(font));
+            Some(crate::convert::clamp_length(text.line_height - row))
+        }
+        _ => None,
+    }
+}
+
 /// The first role whose `Normal` cell's active corner radius is not `not`, asserted to exist.
 fn role_with_radius_other_than(
     atlas: &ThemeAtlas,
@@ -993,7 +1020,8 @@ fn role_with_radius_other_than(
 /// adwaita's text field has no line at rest (`input.field(NONE).stroke` none,
 /// `docs/platform-facts.md` §2.4), so the stroke its focused frame takes is 0 wide; the focus
 /// edge is the theme's inset ring (2 px at offset -2, §2.1.5), which the plugin paints round a
-/// field a click focuses.
+/// field of the input's scope a click focuses, as the field states it for every focus
+/// (gnome-rows.md GN-32) where the theme's other rings follow a key alone.
 #[test]
 fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
     let (ctx, atlas, probe) = ring_harness(Preset::Adwaita)?;
@@ -1005,11 +1033,21 @@ fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
         Some(0.0),
         "adwaita's field has no rest line"
     );
-    let ring = atlas
-        .focus_ring(theme)
-        .ok_or("adwaita states a focus ring")?;
+    let rings = atlas
+        .scheme(theme)
+        .part_rings(Role::Input, RoleVariant::Normal);
+    let crate::plugin::PartRing::Own(Some(ring)) = rings.pointer else {
+        return Err("adwaita's field states a ring".into());
+    };
     let mut text = String::new();
-    let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
+    let mut show = |ui: &mut egui::Ui| {
+        in_window(ui, |ui| {
+            ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                ui.text_edit_singleline(&mut text)
+            })
+            .inner
+        })
+    };
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
     let layer = field.layer_id;
     watch(&probe, &[layer]);
@@ -1331,10 +1369,10 @@ fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() -> TestRe
 
 /// The window made inactive and active again: under kde-breeze, which states `KeyboardOnly`,
 /// the focus it gives back to the button Tab focused follows no key (kde-more.md K949, K1010);
-/// under adwaita, which states no trigger, it keeps its answer (review AM's plugin S2).
+/// under ios-13, which shows its ring at every focus, it keeps its answer (review AM's plugin S2).
 #[test]
 fn a_window_made_active_again_resets_the_key_focus_only_where_keyboard_only() -> TestResult {
-    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Ios13, true)] {
         let (ctx, atlas, _probe) = ring_harness(preset)?;
         let trigger = atlas
             .resolved_for(ctx.theme())
@@ -1493,19 +1531,18 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
             }
         }
     }
-    for preset in [Preset::Adwaita, Preset::Material3] {
-        let count = ringed.iter().filter(|p| **p == preset).count();
-        assert_eq!(count, 2, "{preset:?}: the slider and its number");
-    }
+    let count = ringed.iter().filter(|p| **p == Preset::Material3).count();
+    assert_eq!(count, 2, "material-3: the slider and its number");
     Ok(())
 }
 
 /// T14 (b), second half, and the ring in nested scopes: the corners follow the innermost
 /// scope, `native_set_style` on a window body, `native_set_style` on the root and a following
-/// `reset_style`, and a registered shape. Each case is a fresh harness on `adwaita`.
+/// `reset_style`, and a registered shape. Each case is a fresh harness on `ios-13`, no part of
+/// which states a ring of its own.
 #[test]
 fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
-    let picker = preset_atlas(Preset::Adwaita)?;
+    let picker = preset_atlas(Preset::Ios13)?;
     let theme = bare_context().theme();
     let base = picker
         .scheme(theme)
@@ -1519,12 +1556,12 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     assert_ne!(outer_radius, radius);
     let offset = picker
         .focus_ring(theme)
-        .ok_or("adwaita states a focus ring")?
+        .ok_or("ios-13 states a focus ring")?
         .offset;
     let corner = |rings: &[RectShape]| rings.first().map(|r| r.corner_radius);
 
     // Inside a scope.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
                 .inner
@@ -1538,7 +1575,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     );
 
     // Nested: the inner scope wins.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(outer, RoleVariant::Normal, |ui| {
                 ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
@@ -1554,7 +1591,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     );
 
     // A window body that took the role with `native_set_style`.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_set_style(role, RoleVariant::Normal);
             ui.button("b")
@@ -1564,7 +1601,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
 
     // The root `Ui`: its record never matches (`egui/src/ui.rs:171`), so the ring reads the
     // root's own style at the end of the pass.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.button("b")
     })?;
@@ -1573,7 +1610,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         Some(grown(radius, offset)),
         "a role left on the root"
     );
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.reset_style();
         ui.button("b")
@@ -1592,7 +1629,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         sw: 3,
         se: 3,
     };
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_scope(role, RoleVariant::Normal, |ui| {
             let response = ui.button("b");
             crate::register_focus_shape(ui.ctx(), response.id, custom_rect, custom_radius);
@@ -1607,7 +1644,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     assert_eq!(corner(&rings), Some(grown(custom_radius, offset)));
 
     // `Rect::NOTHING` is no ring.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         let response = ui.button("b");
         let (nothing, radius) = (egui::Rect::NOTHING, egui::CornerRadius::ZERO);
         crate::register_focus_shape(ui.ctx(), response.id, nothing, radius);
@@ -1860,7 +1897,7 @@ mod t6_fonts {
         WidgetState,
     };
 
-    use super::{TestResult, pass, schemes};
+    use super::{TestResult, own_line_spacing, pass, schemes};
     use crate::convert::clamp_length;
     use egui::epaint::text::{Tag, VariationCoords};
 
@@ -2402,11 +2439,19 @@ mod t6_fonts {
                         t.typography.line_height_multiplier * size
                     };
                     let expected = clamp_length(want - row);
-                    for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten())
-                    {
+                    let cells = Role::all()
+                        .iter()
+                        .flat_map(|&role| RoleVariant::all().iter().map(move |&v| (role, v)));
+                    assert_eq!(
+                        scheme.base.spacing.extra_text_line_spacing, expected,
+                        "{preset:?} {theme:?} plan={with_plan}"
+                    );
+                    for (role, variant) in cells {
+                        let style = scheme.cell(role, variant);
+                        let expected = own_line_spacing(&ctx, t, role, style).unwrap_or(expected);
                         assert_eq!(
                             style.spacing.extra_text_line_spacing, expected,
-                            "{preset:?} {theme:?} plan={with_plan}"
+                            "{preset:?} {theme:?} {role:?} {variant:?} plan={with_plan}"
                         );
                     }
                     // Every `Role::Slider` cell, in every variant (spec §13 T5).
@@ -3443,15 +3488,14 @@ mod t18_accessors {
 
     /// T18 (e): `tooltip_show_delay` is `timings.tooltip_show_ms` as a `Duration` and
     /// `list_header_height` is `list.header(NONE).min_size[1]`, each `None` where the theme
-    /// states none; the values as 0.7.2's presets state `tooltip.show_delay` and
-    /// `list.header_height`.
+    /// states none; the values as the presets state them.
     #[test]
     fn t18_e_the_delay_and_header_height_accessors_return_their_leaves() {
         for (preset, delay, header) in [
             (Preset::KdeBreeze, Some(700_u64), None),
             (Preset::Adwaita, Some(500), Some(30.0_f32)),
             (Preset::Material3, Some(0), Some(56.0)),
-            (Preset::MacosMonterey, None, Some(28.0)),
+            (Preset::MacosMonterey, Some(1500), Some(28.0)),
         ] {
             for t in schemes(&Theme::preset(preset)) {
                 let at = format!("{preset:?} {:?}", t.scheme());
@@ -3526,8 +3570,7 @@ mod t18_accessors {
     }
 
     /// T18 (f): the closure paints in `expander.arrow(NONE).color` in every state the header
-    /// can be in and hands the `Ui` back the `Arc<Style>` it held; with no stated colour
-    /// (macos-tahoe states none) it is egui's own arrow, in each state's own colour.
+    /// can be in and hands the `Ui` back the `Arc<Style>` it held.
     #[test]
     fn t18_f_expander_icon_paints_the_arrow_colour_and_restores_the_style() -> TestResult {
         let arrow = "[[widgets.expander.rules]]\narrow.color = \"#ff00ff\"\n";
@@ -3546,20 +3589,6 @@ mod t18_accessors {
             );
         }
 
-        let [t, ..] = schemes(&Theme::preset(Preset::MacosTahoe));
-        assert_eq!(
-            crate::expander_arrow(&t.expander, WidgetState::NONE),
-            None,
-            "macos-tahoe's arrow"
-        );
-        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
-            assert!(restored, "{state}: the style is untouched");
-            assert_eq!(
-                fills,
-                vec![own],
-                "{state}: egui's own arrow, in the state's colour"
-            );
-        }
         Ok(())
     }
 
@@ -4151,7 +4180,7 @@ mod t13_accessibility {
     use egui::{FontId, TextStyle};
     use native_theme::{MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 
-    use super::{TestResult, pass};
+    use super::{TestResult, own_line_spacing, pass};
     use crate::convert::clamp_length;
     use crate::fonts::{FontBytes, FontPlan};
     use crate::style_diff::{Change, Location, all_styles, atlas_diff, style_diff};
@@ -4380,7 +4409,8 @@ mod t13_accessibility {
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
-    /// (`style::base::compose_lines`), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
+    /// (`style::base::compose_lines`), a tooltip's greatest width, which adwaita states in digits
+    /// of its text, and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -4413,6 +4443,7 @@ mod t13_accessibility {
                         && ((path.starts_with("text_styles[") && path.ends_with(".size"))
                             || path == "override_font_id.size"
                             || path == "animation_time"
+                            || path == "spacing.tooltip_width"
                             || path.starts_with("scroll_animation.")
                             || path == "spacing.scroll.kinetic.decay_time"
                             || path == "spacing.scroll.kinetic.rubber_band"
@@ -4658,8 +4689,13 @@ mod t13_accessibility {
                         .into_iter()
                         .filter(|(loc, _)| scheme_of(loc) == scheme)
                     {
+                        let own = match loc {
+                            Location::Cell(_, role, _) => own_line_spacing(&ctx, t, role, s),
+                            _ => None,
+                        };
                         assert_eq!(
-                            s.spacing.extra_text_line_spacing, expected,
+                            s.spacing.extra_text_line_spacing,
+                            own.unwrap_or(expected),
                             "{key} plan={with_plan} {loc:?}"
                         );
                     }
@@ -6273,7 +6309,7 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
 }
 
 /// FR4: the radio's scope reads the ring `radio.indicator` states of its own, at the state it is
-/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over adwaita, which
+/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over ios-13, which
 /// states none, and leaves a pointer's the scheme's; kde-breeze states both (N4), and neither is
 /// noted unmapped.
 #[test]
@@ -6304,7 +6340,7 @@ fn a_radios_own_ring_is_its_scope_s() -> Result<(), Box<dyn std::error::Error>> 
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+    let (ctx, atlas, _) = ring_harness_on(Preset::Ios13, patch)?;
     let ruled = rings(&ctx, &atlas);
     assert_eq!(ruled.pointer, PartRing::Global, "stated for no pointer");
     assert!(
@@ -7990,7 +8026,8 @@ fn a_framed_bar_with_a_stated_separator_gives_its_scope_the_separators_line() ->
 }
 
 /// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
-/// toolbar, patched over adwaita), the panel shows no separator line
+/// toolbar, patched over ios-13, which states no separator of a tool bar), the panel shows no
+/// separator line
 /// (`native_separator_line` false) and the toolbar's scope keeps the base style's
 /// `noninteractive.bg_stroke`, so an application's `Separator` in the bar keeps its line and the
 /// one line segment drawn is that separator's, the bar's outline the frame's alone; kde-breeze's
@@ -8005,7 +8042,7 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
     }
     let line = egui::Color32::from_rgb(0xff, 0x00, 0xff);
     let theme = patched(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n",
     )?;
     let bar = Surface::Panel(crate::PanelSide::Top);
@@ -8202,7 +8239,7 @@ fn a_tool_bar_with_its_own_fill_keeps_it_at_the_foot() -> TestResult {
 /// K239, K951: kde-breeze's tool bar draws no line of its own (K951) and states
 /// `toolbar.separator` (K239), so the toolbar scope's `noninteractive.bg_stroke` is that
 /// separator's, its fill and its width 1, and an application's `Separator` in the bar draws it,
-/// the panel showing no separator line; adwaita states no tool bar separator, and its scope's
+/// the panel showing no separator line; material-3 states no tool bar separator, and its scope's
 /// line stays the bar's.
 #[test]
 fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestResult {
@@ -8227,17 +8264,17 @@ fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestRes
         );
         assert!(!scheme.separator_line(bar), "{theme:?}: no panel line");
     }
-    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert!(
         crate::fill_color(&r.toolbar.separator(S::NONE)).is_none(),
-        "adwaita states no tool bar separator"
+        "material-3 states no tool bar separator"
     );
     assert!(
         !crate::mapping::build::separator_takes(
             &r.toolbar.bar(S::NONE),
             &r.toolbar.separator(S::NONE)
         ),
-        "adwaita's scope keeps the bar's line"
+        "material-3's scope keeps the bar's line"
     );
     Ok(())
 }

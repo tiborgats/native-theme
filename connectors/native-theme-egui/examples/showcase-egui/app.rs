@@ -364,13 +364,16 @@ pub(crate) const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 
      themselves) are all read from the 0.8.0 theme with the palette, in the palette's scheme.";
 
 /// The desktop's settings as the 0.8.0 model reads them (`Theme::from_system`), or the
-/// error to report where the read failed. No preset stands in for them.
-pub(crate) type System = Result<native_theme::Theme, String>;
+/// error to report where the read failed. No preset stands in for them. Boxed, as a theme is
+/// some 180 KB, which [`App`] would hold and a debug build copy from one stack frame to the next.
+pub(crate) type System = Result<Box<native_theme::Theme>, String>;
 
 /// The 0.8.0 model's read of the desktop ([`System`]), its error worded as the 0.7.2 read's
 /// is reported.
 pub(crate) fn read_system() -> System {
-    native_theme::Theme::from_system().map_err(|e| format!("Failed to load OS theme: {e}"))
+    native_theme::Theme::from_system()
+        .map(Box::new)
+        .map_err(|e| format!("Failed to load OS theme: {e}"))
 }
 
 /// Why an install did not build, as the 0.8.0 model's text to report (a failed desktop read, a
@@ -1007,7 +1010,7 @@ impl App {
             ThemeChoice::Default => {
                 let system = system.clone().map_err(BuildError)?;
                 let preset = system.preset_id().as_str().to_owned();
-                (system, Some(preset))
+                (*system, Some(preset))
             }
             ThemeChoice::Preset(name) => (
                 native_theme::Theme::preset(Preset::from_name(name).ok_or_else(|| {

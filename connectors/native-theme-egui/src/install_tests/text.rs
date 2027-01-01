@@ -66,13 +66,13 @@ fn the_caret_is_the_themes_width() -> Res<()> {
     };
     let breeze = themes(Preset::KdeBreeze, |_| {});
     assert_eq!(breeze[0].caret.width, Some(1.0), "the premise");
-    let adwaita = themes(Preset::Adwaita, |_| {});
-    assert_eq!(adwaita[0].caret.width, None, "the premise");
+    let ios = themes(Preset::Ios13, |_| {});
+    assert_eq!(ios[0].caret.width, None, "the premise");
     for scheme in SCHEMES {
         let own = scheme.default_style().visuals.text_cursor.stroke.width;
         assert_ne!(own, 1.0, "the premise: egui's own is another");
         assert_eq!(width(&atlas(&breeze, None)?, scheme), 1.0);
-        assert_eq!(width(&atlas(&adwaita, None)?, scheme), own);
+        assert_eq!(width(&atlas(&ios, None)?, scheme), own);
         for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             let atlas = atlas(
                 &themes(Preset::KdeBreeze, |r| r.caret.width = Some(bad)),

@@ -17,17 +17,50 @@ const KDE_BREEZE: &[(&str, &str)] = &[
     ("Unmapped", "scrollbar.thumb(NONE).transition"),
 ];
 
-/// Every other preset's: its menu bar's titles, whose colours at rest and disabled it states
-/// none of (`widgets::menu_bar_title_unmapped`), drawn in the menu rows' resting text.
+/// adwaita's: its scroll bar handle's transition, as kde-breeze's.
+const ADWAITA: &[(&str, &str)] = &[("Unmapped", "scrollbar.thumb(NONE).transition")];
+
+/// windows-11's: a scroll area at its end keeps the wheel (`layout.scroll_chaining`), where egui
+/// hands it to the one round it.
+const WINDOWS_11: &[(&str, &str)] = &[("Unmapped", "layout.scroll_chaining")];
+
+/// Those of a theme that states no colour of its menu bar's titles at rest and disabled
+/// (`widgets::menu_bar_title_unmapped`), drawn in the menu rows' resting text: ios-13's and
+/// material-3's.
 const UNSTATED_TITLES: &[(&str, &str)] = &[
     ("Unread", "menu_bar.item_label(NONE).color"),
     ("Unread", "menu_bar.item_label(DISABLED).color"),
+];
+
+/// The macOS presets': windows-11's and the unstated titles', macOS drawing its own menu bar.
+const MACOS_TAHOE: &[(&str, &str)] = &[
+    ("Unmapped", "layout.scroll_chaining"),
+    ("Unread", "menu_bar.item_label(NONE).color"),
+    ("Unread", "menu_bar.item_label(DISABLED).color"),
+];
+
+/// macos-monterey's: those, and the lines its dark field and segmented control state side by side,
+/// which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them).
+const MACOS_MONTEREY: &[(&str, &str)] = &[
+    ("Unmapped", "layout.scroll_chaining"),
+    ("Unread", "menu_bar.item_label(NONE).color"),
+    ("Unread", "menu_bar.item_label(DISABLED).color"),
+    ("Unmapped", "input.field(NONE).stroke.width"),
+    ("Unmapped", "input.field(HOVER).stroke.width"),
+    ("Unmapped", "input.field(PRESSED).stroke.width"),
+    ("Unmapped", "input.field(DISABLED).stroke.width"),
+    ("Unmapped", "segmented_control.track(NONE).stroke.width"),
+    ("Unmapped", "segmented_control.segment(HOVER).stroke.width"),
 ];
 
 /// The notes of `preset`'s own values, as `(kind, path)`.
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
     match preset {
         Preset::KdeBreeze => KDE_BREEZE,
+        Preset::Adwaita => ADWAITA,
+        Preset::Windows11 => WINDOWS_11,
+        Preset::MacosMonterey => MACOS_MONTEREY,
+        Preset::MacosTahoe => MACOS_TAHOE,
         _ => UNSTATED_TITLES,
     }
 }

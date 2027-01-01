@@ -31,9 +31,11 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 /// to a `bg_fill` (`Note::TransparentFill`), as the bundled presets and the readers' data state it.
 const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "checkbox.indicator(NONE).fill"),
+    ("TransparentFill", "checkbox.indicator(HOVER).fill"),
     ("TransparentFill", "checkbox.indicator(DISABLED).fill"),
     ("TransparentFill", "list.highlight(HOVER).fill"),
     ("TransparentFill", "radio.indicator(NONE).fill"),
+    ("TransparentFill", "radio.indicator(HOVER).fill"),
     ("TransparentFill", "radio.indicator(CHECKED).fill"),
     ("TransparentFill", "radio.indicator(HOVER|CHECKED).fill"),
     ("TransparentFill", "radio.indicator(PRESSED|CHECKED).fill"),

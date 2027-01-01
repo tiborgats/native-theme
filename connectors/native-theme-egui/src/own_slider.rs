@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use egui::emath::GuiRounding as _;
 use egui::epaint::{StrokeKind, WHITE_UV};
 use egui::layers::ShapeIdx;
 use egui::style::WidgetVisuals;
@@ -18,6 +19,24 @@ use crate::{fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
 
 /// How far two lengths egui computed apart may lie and still be one, in points.
 const SAME: f32 = 0.01;
+
+/// The slider's `cell` with its number's line on whole pixels of `ctx`
+/// (`spacing.extra_text_line_spacing`, which the cell has at 0): egui lays the row of the number
+/// at rest on them, and gives the field a click turns it into the font's own row height, which is
+/// up to half a pixel more and would move what lies under it.
+pub(crate) fn number_on_pixels(ctx: &egui::Context, cell: Arc<egui::Style>) -> Arc<egui::Style> {
+    let Some(font) = cell.text_styles.get(&cell.drag_value_text_style) else {
+        return cell;
+    };
+    let row = ctx.fonts_mut(|f| f.row_height(font));
+    let over = row - row.round_to_pixels(ctx.pixels_per_point());
+    if over <= 0.0 {
+        return cell;
+    }
+    let mut cell = egui::Style::clone(&cell);
+    cell.spacing.extra_text_line_spacing = -over;
+    Arc::new(cell)
+}
 
 /// The sliders a slider's scope holds, from before its contents are added
 /// ([`OwnSliders::begin`]) to after ([`OwnSliders::finish`]).

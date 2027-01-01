@@ -731,8 +731,8 @@ fn content_keeps_the_caller_s_style_and_ring() {
 /// where it turned egui's fade off, under a theme that states nothing of it.
 #[test]
 fn content_fades_at_an_edge_as_the_caller_says() {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.layout.scroll_edge_fade, None, "the premise");
+    let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.layout.scroll_edge_fade = None;
     let ctx = installed(&r);
     let fades = |strength: Option<f32>| {
         let mut meshes = 0;

@@ -750,8 +750,8 @@ pub fn custom_icon_to_lightened_image(
 /// the colour as the key's tint asks. `None` where the icon is not so drawn in one colour, so
 /// that the caller draws it in its own colours with no tint ([`custom_icon_to_image`]): an SVG
 /// that after the colouring still paints a fill, a stroke or a gradient stop in another colour
-/// (a fill in a `style` attribute, `style="fill:#000000"`, which the colouring does not reach; a
-/// grey or a colour written in it; a gradient), one whose elements take two of Breeze's
+/// (a grey or a colour written in it, as an attribute or in a style; a gradient), one whose
+/// elements take two of Breeze's
 /// colour-scheme classes (`ColorScheme-Text` and `ColorScheme-Highlight`, say), and a raster of
 /// a freedesktop theme; and where [`custom_icon_to_image`] gives `None`. Not told apart: an
 /// element with no fill of its own in an SVG that colours others, which stays black.
@@ -1764,11 +1764,11 @@ mod tests {
             let atlas = crate::install_tests::preset_atlas(native_theme::Preset::Adwaita)?;
             atlas.install(&ctx);
             ctx.set_theme(egui::Theme::Light);
-            let text = hex_rgb(
-                atlas
-                    .text_color(egui::Theme::Light)
-                    .ok_or("the atlas states no text colour")?,
-            );
+            let text = atlas
+                .text_color(egui::Theme::Light)
+                .ok_or("the atlas states no text colour")?;
+            assert!(text.a < u8::MAX, "the case: a translucent text");
+            let text = format!("{}{:02x}", hex_rgb(text), text.a);
             let tint = egui::Color32::from_rgb(0x12, 0x34, 0x56);
             let loaded = |icon: &'static str, key: &IconKey| {
                 custom_icon_to_image_source(&ctx, &named(icon), key)
@@ -2175,9 +2175,9 @@ mod tests {
     }
 
     /// Review O, minor 2: an icon is made white for a tint only where it then paints in white
-    /// alone: Breeze's one-class icon, an implicit fill and a black stroke are; a fill in a
-    /// `style` attribute the colouring does not reach, a grey, a second colour, a gradient and
-    /// two colour-scheme classes are not.
+    /// alone: Breeze's one-class icon, an implicit fill, a black stroke and a black fill in a
+    /// `style` attribute are; a grey, as an attribute or in a style, a second colour, a gradient
+    /// and two colour-scheme classes are not.
     #[test]
     fn an_icon_of_one_colour_alone_is_made_white() {
         let white = native_theme::Color::from_srgb8(255, 255, 255, 255);
@@ -2193,10 +2193,13 @@ mod tests {
         assert!(one(
             br##"<svg viewBox="0 0 16 16"><path fill="none" stroke="#000" d="M2 2h12"/></svg>"##
         ));
+        assert!(one(
+            br##"<svg viewBox="0 0 16 16"><path style="fill:#000000" d="M2 2h12"/></svg>"##
+        ));
         for (svg, what) in [
             (
-                &br##"<svg viewBox="0 0 16 16"><path style="fill:#000000" d="M2 2h12"/></svg>"##[..],
-                "a fill in a style attribute",
+                &br##"<svg viewBox="0 0 16 16"><path style="fill:#444444" d="M2 2h12"/></svg>"##[..],
+                "a grey in a style attribute",
             ),
             (
                 br##"<svg viewBox="0 0 16 16"><path fill="#444444" d="M2 2h12"/></svg>"##,

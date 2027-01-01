@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::atlas::carry_name_keys;
 use crate::caret_typing::TypedCaret;
 use crate::own_progress::OwnProgress;
-use crate::own_slider::OwnSliders;
+use crate::own_slider::{OwnSliders, number_on_pixels};
 use crate::plugin::{ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
 use crate::scroll::ScrollBars;
@@ -211,6 +211,10 @@ impl NativeThemeUiExt for egui::Ui {
         let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
+        let style = match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        };
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
@@ -263,7 +267,10 @@ impl NativeThemeUiExt for egui::Ui {
         let look = ScopeLook::of(role, &style, &styles.base, rings);
         record_scope(self.ctx(), self.unique_id(), look, true);
         register_popup(self, role);
-        self.set_style(style);
+        self.set_style(match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        });
     }
 
     fn native_set_style_with_ring(&mut self, style: impl Into<std::sync::Arc<egui::Style>>) {

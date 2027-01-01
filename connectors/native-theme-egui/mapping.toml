@@ -2273,6 +2273,8 @@ sinks   = [
   { path = "spacing.interact_size.y" },
   { path = "spacing.interact_size.y", scope = "button" },
   { path = "spacing.button_padding.y", scope = "slider", when = "a button's padding round the Body row is less high: the box of the slider's number has the button's least height by its padding (style::roles::slider)" },
+  { path = "spacing.interact_size.y", scope = "input", when = "above the field's line and its padding, which it is at least where that line is spaced (style::roles::field_height)" },
+  { path = "spacing.button_padding.y", scope = "input", when = "half of what the field's line leaves of it is above the field's padding (style::roles::field_height)" },
 ]
 
 ["button.body(NONE).padding.bottom"]

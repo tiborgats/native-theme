@@ -228,17 +228,17 @@ fn escape_leaves_a_focused_field_as_it_is() -> Res<()> {
     Ok(())
 }
 
-/// N5 (`input.interaction`): adwaita states none, so its field is egui's at Escape: the first
+/// N5 (`input.interaction`): ios-13 states none, so its field is egui's at Escape: the first
 /// press lets the focus go, where kde-breeze's (`QLineEdit`) keeps it.
 #[test]
 fn escape_is_eguis_where_the_theme_states_no_line_edit() -> Res<()> {
-    let adwaita = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+    let ios = native_theme::Theme::preset(native_theme::Preset::Ios13)
         .resolve(&native_theme::ThemeContext::light());
-    assert_eq!(adwaita.input.interaction, None, "adwaita states none");
+    assert_eq!(ios.input.interaction, None, "ios-13 states none");
     for kind in [Kind::Single, Kind::Multi] {
-        let seen = escaped_under(native_theme::Preset::Adwaita, kind, true)?;
+        let seen = escaped_under(native_theme::Preset::Ios13, kind, true)?;
         let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
-        assert_eq!(focus, [false, false, false], "{kind:?}: adwaita");
+        assert_eq!(focus, [false, false, false], "{kind:?}: ios-13");
         let seen = escaped_under(native_theme::Preset::KdeBreeze, kind, true)?;
         let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
         assert_eq!(focus, [true, true, true], "{kind:?}: kde-breeze");

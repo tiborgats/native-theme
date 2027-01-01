@@ -17008,7 +17008,9 @@ fn a_set_preference_is_a_selected_switch() -> Result<(), String> {
     let preset = native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
     let mut os = native_theme::ThemeContext::light();
     os.motion = native_theme::MotionPreference::Reduced;
-    let system = Ok(native_theme::Theme::preset(preset).with_context(os));
+    let system = Ok(Box::new(
+        native_theme::Theme::preset(preset).with_context(os),
+    ));
     let atlas = preset_atlas_on(TEST_PRESET, &system).map_err(|e| e.to_string())?;
     assert!(atlas.asked().reduce_motion, "the OS's request is asked for");
     harness.state_mut().settings.prefs = None;
