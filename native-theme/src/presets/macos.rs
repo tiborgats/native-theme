@@ -660,13 +660,13 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     button_checked_mix_with: None,
     button_checked_foreground: None,
     button_checked_disabled_foreground: None,
-    // the borderless button's labels: #00000080 at rest, #000000d9 pressed (measured, os-probe run
-    // 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
+    // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
+    // #000000d9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
     // `key.styles_b.aqua.{normal,pressed}.*-flat.label`; `docs/facts/macos/button.toml` on
     // `v0.8.0-rc1` at `78ee0efd`, `button.label.text.fill` preset:macos-monterey variants [flat],
     // row MAC-B01); disabled, the push button's: the facts state no disabled label of its own,
     // the push button's (`states = ["disabled"]`, read on the push bezel) holding for it
-    button_flat_foreground: Some((srgb8(0x0000_0080), srgb8(0x0000_00d9), None)),
+    button_flat_foreground: Some((srgb8(0x0000_0080), srgb8(0x0000_00d8), None)),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, the unchecked
     // box measured white on macOS 14 and 15 (os-probe run 40348854007,
     // renders/aqua/checkbox-regular-off@2x.png; the radio's the same)
@@ -1091,12 +1091,12 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     button_checked_mix_with: None,
     button_checked_foreground: None,
     button_checked_disabled_foreground: None,
-    // the borderless button's labels: #ffffff8c at rest, #ffffffd9 pressed (measured, os-probe run
-    // 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
+    // the borderless button's labels: #ffffff8c at rest, labelColor pressed, its #ffffffd8 drawn as
+    // #ffffffd9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
     // `key.styles_b.darkAqua.{normal,pressed}.*-flat.label`; `docs/facts/macos/button.toml` on
     // `v0.8.0-rc1` at `78ee0efd`, `button.label.text.fill` preset:macos-monterey scheme:dark
     // variants [flat], row MAC-B01); disabled, the push button's, as in the light scheme
-    button_flat_foreground: Some((srgb8(0xffff_ff8c), srgb8(0xffff_ffd9), None)),
+    button_flat_foreground: Some((srgb8(0xffff_ff8c), srgb8(0xffff_ffd8), None)),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, white at alpha
     // 55/255 at the box's centre, a gradient from 40/255 at its top to 71/255 at its bottom, not
     // controlBackgroundColor (measured, os-probe run 40348854007,
@@ -1235,9 +1235,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     tab_pressed: srgb8(0xffff_ff64),
     tab_selected: None,
     // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: the selected tab white at alpha
-    // 73/255, lettered white at alpha 217/255 (measured, os-probe run 45252258079, macOS 15,
-    // Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
-    tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd9))),
+    // 73/255, lettered in labelColor, white at alpha 216/255, drawn as 217 (measured, os-probe run
+    // 45252258079, macOS 15, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
+    tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd8))),
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -1541,14 +1541,14 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `os-probe-macos-26/layers-key-push.toml`, `key.push.aqua.disabled.*-toggle_on.label`; under
     // the red accent too, `tiebreak-derivations.toml`, `derivation.checked_disabled_label_light_*`)
     button_checked_disabled_foreground: Some(srgb8(0xffff_ff20)),
-    // the borderless button's labels: #00000080 at rest, #000000d9 pressed, #00000040 disabled
-    // (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
+    // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
+    // #000000d9, #00000040 disabled (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
     // `key.styles_b.aqua.{normal,pressed,disabled}.*-flat.label`; `docs/facts/macos/button.toml`
     // on `v0.8.0-rc1` at `78ee0efd`, `button.label.text.fill` preset:macos-tahoe scheme:light
     // variants [flat], row MAC-B01)
     button_flat_foreground: Some((
         srgb8(0x0000_0080),
-        srgb8(0x0000_00d9),
+        srgb8(0x0000_00d8),
         Some(srgb8(0x0000_0040)),
     )),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): macOS 26: the unchecked box is one
@@ -1963,14 +1963,14 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // facts' tolerance of 2 levels; under the red accent too, `tiebreak-derivations.toml`,
     // `derivation.checked_disabled_label_dark_*`)
     button_checked_disabled_foreground: Some(srgb8(0xffff_ff20)),
-    // the borderless button's labels: #ffffff8c at rest, #ffffffd9 pressed, #ffffff40 disabled
-    // (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
+    // the borderless button's labels: #ffffff8c at rest, labelColor pressed, its #ffffffd8 drawn as
+    // #ffffffd9, #ffffff40 disabled (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
     // `key.styles_b.darkAqua.{normal,pressed,disabled}.*-flat.label`;
     // `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`, `button.label.text.fill`
     // preset:macos-tahoe scheme:dark variants [flat], row MAC-B01)
     button_flat_foreground: Some((
         srgb8(0xffff_ff8c),
-        srgb8(0xffff_ffd9),
+        srgb8(0xffff_ffd8),
         Some(srgb8(0xffff_ff40)),
     )),
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): macOS 26: the unchecked box is one
@@ -2422,6 +2422,10 @@ struct Generation {
     switch_track_height: f32,
     switch_track_radius: f32,
     switch_thumb_diameter: f32,
+    /// The switch's track, its width and height, and its knob's diameter in
+    /// each other control size where both were read; the large one is the
+    /// regular one where it is missing.
+    switch_sizes: &'static [(ControlSize, [f32; 2], f32)],
     switch_disabled_checked_alpha: u8,
     /// The sheet's corners.
     dialog_corner_radius: f32,
@@ -2448,6 +2452,9 @@ struct Generation {
     /// `false` where the measurement reads no stroke.
     combo_outlined: bool,
     segment_height: f32,
+    /// A segment's least height in each other control size, and the track's
+    /// corners there where they were read.
+    segment_sizes: [(ControlSize, f32, Option<f32>); 3],
     segment_separator_width: f32,
     /// The height of the line between two segments.
     segment_separator_height: f32,
@@ -2777,6 +2784,13 @@ const MONTEREY: Generation = Generation {
     switch_track_radius: 11.0,
     // `switch.thumb_diameter`: platform-facts.md (§2.21): the knob's fill, 20 (measured)
     switch_thumb_diameter: 20.0,
+    // `switch.track`, `switch.thumb` in the other control sizes: 26 x 15 with a knob of 13,
+    // 32 x 18 with one of 16, the large one the regular one (measured, macos.md E48,
+    // measured/macos-rows.md MAC-RDS-1.9)
+    switch_sizes: &[
+        (ControlSize::Mini, [26.0, 15.0], 13.0),
+        (ControlSize::Small, [32.0, 18.0], 16.0),
+    ],
     // `switch.disabled_checked_background`: platform-facts.md (§2.21): accent_color at alpha
     // 128/255, as macOS draws the enabled on track at one half (measured in a key window, os-probe
     // run 40348854007, os-probe-macos-14/probe.toml); the macOS reader writes the user's accent at
@@ -2830,6 +2844,13 @@ const MONTEREY: Generation = Generation {
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
     // the alignment rect (probe)
     segment_height: 22.0,
+    // `segmented_control.segment.min_size` in the other control sizes: 15, 18 and 30 (measured,
+    // macos.md E48, measured/macos-rows.md MAC-RDS-1.5); their corners were not read
+    segment_sizes: [
+        (ControlSize::Mini, 15.0, None),
+        (ControlSize::Small, 18.0, None),
+        (ControlSize::Large, 30.0, None),
+    ],
     // `segmented_control.separator_width`: 1 (measured, macos.md 95)
     segment_separator_width: 1.0,
     // `segmented_control.separator.min_size`: 12 high (measured, macos.md 95, E28)
@@ -3170,6 +3191,9 @@ const TAHOE: Generation = Generation {
     // `switch.thumb_diameter`: platform-facts.md (§2.21): the knob is a 32 x 20 capsule (measured);
     // its 20 across the track (docs/archive/todo_v0.7.0_code-review-findings.md, M2a Steps 8-12)
     switch_thumb_diameter: 20.0,
+    // `switch.track` in the other control sizes: 36 x 16, 44 x 20 and 64 x 28 (macos.md E48,
+    // measured/macos-rows.md MAC-RDS-1.9), not stated, as their knobs were not read
+    switch_sizes: &[],
     // `switch.disabled_checked_background`: platform-facts.md (§2.21): accent_color at alpha
     // 115/255, as macOS 26 draws the enabled on track at about 0.45 (measured in a key window,
     // os-probe run 40348854007, os-probe-macos-26/probe.toml); the macOS reader writes the user's
@@ -3222,6 +3246,14 @@ const TAHOE: Generation = Generation {
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
     segment_height: 24.0,
+    // `segmented_control.segment.min_size`, `segmented_control.track.corners` in the other control
+    // sizes: 16, 20 and 28 high, rounded 3.875, 4.875 and 14 (measured, macos.md E48,
+    // measured/macos-rows.md MAC-RDS-1.4, MAC-RDS-2.2)
+    segment_sizes: [
+        (ControlSize::Mini, 16.0, Some(3.875)),
+        (ControlSize::Small, 20.0, Some(4.875)),
+        (ControlSize::Large, 28.0, Some(14.0)),
+    ],
     // `segmented_control.separator_width`: 1 (measured, macos.md 95)
     segment_separator_width: 1.0,
     // `segmented_control.separator.min_size`: 14 high (measured, macos.md 95, E28)
@@ -5960,14 +5992,27 @@ fn switch(
         .accent
         .fill
         .with_alpha(f32::from(g.switch_disabled_checked_alpha) / f32::from(u8::MAX));
-    let track = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.switch_unchecked),
-            PartProp::Stroke(Stroke::None),
-            PartProp::Corners(Corners::uniform(g.switch_track_radius)),
-            PartProp::MinSize(size),
-            PartProp::MaxSize(size),
-        ])
+    let track = RuleBuilder::new(PartStyle::default()).base([
+        fill(c.switch_unchecked),
+        PartProp::Stroke(Stroke::None),
+        PartProp::Corners(Corners::uniform(g.switch_track_radius)),
+        PartProp::MinSize(size),
+        PartProp::MaxSize(size),
+    ]);
+    // In the other control sizes the track's ends are half circles too.
+    let track = g
+        .switch_sizes
+        .iter()
+        .fold(track, |track, &(size, [width, height], _)| {
+            track.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [
+                    PartProp::Corners(Corners::uniform(height / 2.0)),
+                    PartProp::MinSize([Some(width), Some(height)]),
+                    PartProp::MaxSize([Some(width), Some(height)]),
+                ],
+            )
+        })
         // Hovered, the off track as at rest (os-probe run 45208260830, macOS 15, and 45217592058,
         // macOS 26, `*.hovered.switch_off` differs from the normal capture in 0 pixels), where
         // 0.7.2 macos-monterey.toml states an uncited hover fill (#c8c8cd / #4a4a4c); pressed, the
@@ -6008,13 +6053,25 @@ fn switch(
             PartProp::MinSize([Some(g.switch_thumb_diameter); 2]),
             PartProp::MaxSize([Some(g.switch_thumb_diameter); 2]),
         ],
-    )
-    .rules(
-        c.switch_disabled_thumb
-            .map(|_| RuleSelector::on(WidgetState::DISABLED)),
-        c.switch_disabled_thumb.map(fill),
-    )
-    .build();
+    );
+    let thumb = g
+        .switch_sizes
+        .iter()
+        .fold(thumb, |thumb, &(size, _, diameter)| {
+            thumb.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [
+                    PartProp::MinSize([Some(diameter); 2]),
+                    PartProp::MaxSize([Some(diameter); 2]),
+                ],
+            )
+        })
+        .rules(
+            c.switch_disabled_thumb
+                .map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            c.switch_disabled_thumb.map(fill),
+        )
+        .build();
     // The label: a text label in labelColor (platform-facts.md (§2.1.1) `color`), the system font
     // at its size and weight (platform-facts.md (§2.1.1) `family`, `size`, `weight`; AppKit's
     // `NSTextField(labelWithString:)` "uses the system default font"). It leads and keeps to the
@@ -6267,10 +6324,29 @@ fn segmented_control(
             segment_edge.clone(),
             corners(layout),
         ])
-        .base(no_shadow(g.segmented_shadow_enabled))
+        .base(no_shadow(g.segmented_shadow_enabled));
+    let track = g
+        .segment_sizes
+        .into_iter()
+        .filter_map(|(size, _, radius)| Some((size, radius?)))
+        .fold(track, |track, (size, radius)| {
+            track.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [PartProp::Corners(Corners::uniform(radius))],
+            )
+        })
         .build();
-    let segment = RuleBuilder::new(PartStyle::default())
-        .base([PartProp::MinSize([None, Some(g.segment_height)])])
+    let segment = g.segment_sizes.into_iter().fold(
+        RuleBuilder::new(PartStyle::default())
+            .base([PartProp::MinSize([None, Some(g.segment_height)])]),
+        |segment, (size, height, _)| {
+            segment.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [PartProp::MinSize([None, Some(height)])],
+            )
+        },
+    );
+    let segment = segment
         .base(
             g.segment_padding_vertical
                 .map(|v| PartProp::PaddingSides(Edges::all(v), EdgeFlags::TOP | EdgeFlags::BOTTOM)),

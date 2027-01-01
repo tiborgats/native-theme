@@ -295,6 +295,58 @@ fn the_control_sizes_state_their_heights() {
     }
 }
 
+/// The segments and, where its knob was read, the switch follow the control
+/// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9, 2.2): without the
+/// size rules every size is the regular one.
+#[test]
+fn the_segments_and_the_switch_follow_the_control_size() {
+    let sizes = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+    ];
+    for (preset, heights, corners, tracks, knobs) in [
+        (
+            Preset::MacosMonterey,
+            [15.0, 18.0, 22.0, 30.0],
+            [5.0; 4],
+            [[26.0, 15.0], [32.0, 18.0], [38.0, 22.0], [38.0, 22.0]],
+            [13.0, 16.0, 20.0, 20.0],
+        ),
+        (
+            Preset::MacosTahoe,
+            [16.0, 20.0, 24.0, 28.0],
+            [3.875, 4.875, 6.0, 14.0],
+            [[54.0, 24.0]; 4],
+            [20.0; 4],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::light());
+        for (i, size) in sizes.into_iter().enumerate() {
+            let query: StyleQuery = StyleQuery::new(WidgetState::NONE).size(size);
+            let control = &theme.segmented_control;
+            assert_eq!(
+                (
+                    control.segment(query).min_size[1],
+                    control.track(query).corners
+                ),
+                (Some(heights[i]), Corners::uniform(corners[i])),
+                "{preset:?} {size:?}"
+            );
+            let on: StyleQuery = StyleQuery::new(WidgetState::CHECKED).size(size);
+            let track = theme.switch.track(on);
+            assert_eq!(track.min_size, tracks[i].map(Some), "{preset:?} {size:?}");
+            assert_eq!(track.corners, Corners::uniform(tracks[i][1] / 2.0));
+            assert_eq!(
+                theme.switch.thumb(on).min_size,
+                [Some(knobs[i]); 2],
+                "{preset:?} {size:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_primary_button_keeps_the_accent_fill_until_disabled() {
     for (preset, theme) in every_theme() {
@@ -386,25 +438,25 @@ fn the_flat_button_takes_its_measured_labels() {
         (
             Preset::MacosTahoe,
             Scheme::Light,
-            [0x0000_0080_u32, 0x0000_00d9],
+            [0x0000_0080_u32, 0x0000_00d8],
             Some(0x0000_0040_u32),
         ),
         (
             Preset::MacosTahoe,
             Scheme::Dark,
-            [0xffff_ff8c, 0xffff_ffd9],
+            [0xffff_ff8c, 0xffff_ffd8],
             Some(0xffff_ff40),
         ),
         (
             Preset::MacosMonterey,
             Scheme::Light,
-            [0x0000_0080, 0x0000_00d9],
+            [0x0000_0080, 0x0000_00d8],
             None,
         ),
         (
             Preset::MacosMonterey,
             Scheme::Dark,
-            [0xffff_ff8c, 0xffff_ffd9],
+            [0xffff_ff8c, 0xffff_ffd8],
             None,
         ),
     ] {
