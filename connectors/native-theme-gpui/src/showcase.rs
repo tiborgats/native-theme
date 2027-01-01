@@ -38,6 +38,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo_charts.rs"),
     ),
     (
+        "demo_diff.rs",
+        include_str!("../examples/showcase-gpui/demo_diff.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -57,6 +61,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/chrome.rs",
         include_str!("../examples/showcase-gpui/info/chrome.rs"),
+    ),
+    (
+        "info/code.rs",
+        include_str!("../examples/showcase-gpui/info/code.rs"),
     ),
     (
         "info/data.rs",
@@ -1466,7 +1474,7 @@ fn is_public(code: &str, at: usize) -> bool {
 
 /// The files whose helpers build the widgets and report them (showcase-app spec §5.3):
 /// `chrome.rs`, and `demo.rs` with the files that hold some of its samples.
-const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs", "demo_charts.rs"];
+const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs", "demo_charts.rs", "demo_diff.rs"];
 
 /// The inspector, whose content is built without `.info()` so that the
 /// pointer can move into it without replacing what it shows (showcase-app spec §4.4): the

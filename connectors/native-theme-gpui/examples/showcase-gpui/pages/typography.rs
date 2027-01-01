@@ -5,6 +5,7 @@ use gpui_component::{h_flex, v_flex};
 
 use crate::app::Showcase;
 use crate::demo::{self, DecorationKind, HeadingLevel, LabelKind, TextSize, WeightKind};
+use crate::demo_diff;
 use crate::pages::page_root;
 use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
 use crate::{
@@ -264,6 +265,19 @@ impl Showcase {
                 "typography-diff",
                 &self.diff_state,
                 px(240.0),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "typography-heading-diff-split",
+                "Diff (side by side, annotated)",
+            ))
+            .child(demo_diff::split_diff(
+                ui,
+                cx,
+                "typography-diff-split",
+                &self.split_diff_state,
+                px(320.0),
             ))
     }
 }

@@ -42,9 +42,9 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info, `demo_charts.rs` beside them the helpers of three more charts;
-//! `info/` what each widget reports; `inspector.rs` the
-//! inspector; `elements.rs` the elements the three showcases share; `host.rs`
+//! its info, `demo_charts.rs` and `demo_diff.rs` beside them the helpers of
+//! three more charts and a second Diff; `info/` what each widget reports;
+//! `inspector.rs` the inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform
 //! and SpeechIndicator run on; `tests.rs` the self-tests; and `support.rs`
@@ -62,6 +62,7 @@ mod app;
 mod chrome;
 mod demo;
 mod demo_charts;
+mod demo_diff;
 mod elements;
 #[cfg(feature = "widgets")]
 mod frames;

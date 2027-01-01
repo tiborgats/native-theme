@@ -54,6 +54,7 @@ use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 use native_theme_showcase_support::rows;
 
 use crate::chrome;
+use crate::demo_diff;
 use crate::elements;
 use crate::info::InfoRegistry;
 use crate::inspector::{Inspector, PanelLook};
@@ -662,6 +663,9 @@ pub(crate) struct Showcase {
     pub(crate) editor_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
+    /// The Typography page's second `Diff`, over
+    /// `demo_diff::SPLIT_DIFF_SAMPLE`, side by side.
+    pub(crate) split_diff_state: Entity<DiffState>,
 
     // Data page
     pub(crate) table_state: Entity<SampleTableState>,
@@ -2168,6 +2172,7 @@ impl Showcase {
         });
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
+        let split_diff_state = cx.new(demo_diff::split_diff_state);
 
         // Set up application menus: `cx.set_menus` hands them to the
         // platform's own menu bar, which on macOS takes Apple's list
@@ -2339,6 +2344,7 @@ impl Showcase {
             settings_state,
             editor_state,
             diff_state,
+            split_diff_state,
             table_state,
             list_state,
             tree_state,

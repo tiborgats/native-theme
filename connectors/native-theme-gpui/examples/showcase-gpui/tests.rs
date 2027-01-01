@@ -14108,6 +14108,91 @@ fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     );
 }
 
+/// The second Diff's sample is one file of two hunks, and its two
+/// annotations stand under the changed lines they are about: a line number
+/// that missed its line would leave its annotation undrawn, and a patch that
+/// did not parse would leave the Diff empty.
+#[test]
+fn the_second_diffs_annotations_stand_under_their_lines() {
+    use crate::demo_diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
+
+    let files = gpui_component::diff::DiffFile::parse(SPLIT_DIFF_SAMPLE);
+    let files = files.unwrap_or_default();
+    let paths: Vec<_> = files.iter().map(|file| file.path().to_string()).collect();
+    let hunks = SPLIT_DIFF_SAMPLE
+        .lines()
+        .filter(|line| line.starts_with("@@"))
+        .count();
+    assert_eq!(
+        (paths, hunks),
+        (vec![SPLIT_DIFF_PATH.to_string()], 2),
+        "the second Diff's sample is not one file of two hunks"
+    );
+    let under: Vec<_> = annotations()
+        .iter()
+        .map(|annotation| {
+            let line = files
+                .iter()
+                .flat_map(|file| file.source_lines())
+                .find(|(position, _)| Some(position) == annotation.position())
+                .map(|(_, text)| text.trim().to_string());
+            (line, annotation.is_full_width())
+        })
+        .collect();
+    assert_eq!(
+        under,
+        [
+            (
+                Some("use native_theme::{Scheme, Theme};".to_string()),
+                false
+            ),
+            (Some("apply(&shown, cx)?;".to_string()), true),
+        ],
+        "the annotations are not under the changed `use` and the changed `apply`"
+    );
+}
+
+/// The second Diff draws one annotation across both columns and one in the
+/// modified side's, both on the ground its Widget Info claims, and no hunk
+/// separator: `DiffAnnotation::full_width` left out would give two of one
+/// width, and the default separator a band of `muted` at 35% before each
+/// hunk.
+#[gpui::test]
+fn the_second_diff_has_a_wide_annotation_and_no_separator(cx: &mut TestAppContext) {
+    const DIFF: &str = "typography-diff-split";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settled_claim(&mut cx, &showcase, DIFF, "annotations' bg, at 18%");
+    assert!(
+        claimed.is_some(),
+        "the second Diff's info claims no annotation ground"
+    );
+    let mut widths: Vec<f32> = claimed
+        .map(|colour| quads_filled_in(&mut cx, DIFF, colour))
+        .unwrap_or_default()
+        .iter()
+        .map(|quad| quad.size.width.0)
+        .collect();
+    widths.sort_by(f32::total_cmp);
+    let (narrow, wide) = (widths.first().copied(), widths.last().copied());
+    let scale = cx.update(|window, _| window.scale_factor());
+    let whole = bounds_of(&mut cx, DIFF).size.width.as_f32() * scale;
+    assert!(
+        widths.len() == 2
+            && wide.is_some_and(|wide| wide > whole * 0.9)
+            && narrow.is_some_and(|narrow| narrow > whole * 0.4 && narrow < whole * 0.6),
+        "the annotations are not one {whole} wide and one half that: {widths:?}"
+    );
+    let separator = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).muted.opacity(0.35)
+    });
+    assert_eq!(
+        quads_filled_in(&mut cx, DIFF, separator).len(),
+        0,
+        "a hunk separator is drawn"
+    );
+}
+
 /// The Diff's highlighted span is painted in the colour its Widget Info
 /// claims, upstream's default span fill, warning at 50% (gpui-component
 /// diff/mod.rs, line_highlights), on a quad of its own apart from the
