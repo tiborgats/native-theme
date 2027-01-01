@@ -477,7 +477,7 @@ fn a_disabled_control_asks_every_part_with_disabled() -> TestResult {
 }
 
 /// The same of a control in one frame: the track, the dividers, the segments and the labels of
-/// a disabled one take what a rule for `DISABLED` states.
+/// a disabled one take what a rule for `DISABLED` states. Material-3's is one frame.
 #[test]
 fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
     let patch = "[widgets.segmented_control]\ndisabled_opacity = 1.0\n\
@@ -486,7 +486,7 @@ fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
                  label.color = \"#404040\"\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
                  segment.fill = \"#505050\"\nlabel.color = \"#606060\"\n";
-    let ctx = installed(&patched_theme(Preset::Adwaita, patch));
+    let ctx = installed(&patched_theme(Preset::Material3, patch));
     let add = |enabled| {
         move |ui: &mut egui::Ui| {
             ui.add_enabled(enabled, SegmentedControl::new(&mut 0, ["Day", "Week"]))
@@ -533,7 +533,7 @@ fn a_disabled_framed_control_fades_no_colour_of_its_own() -> TestResult {
                   [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
                   label.color = \"#c0c04080\"\n";
     for (patch, stated) in [(fills.to_owned(), false), ([fills, labels].concat(), true)] {
-        let theme = patched_theme(Preset::Adwaita, &patch);
+        let theme = patched_theme(Preset::Material3, &patch);
         let r = light(&theme);
         let ctx = installed(&theme);
         let (out, control) = response(&ctx, at(0.0), |ui| {
@@ -716,19 +716,26 @@ fn one_segment_is_single_and_takes_what_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no space between two segments the control is one frame round them
-/// all; kde-breeze alone states it.
+/// Where the theme states no space between two segments, or not each one's padding all round, as
+/// macOS' presets, whose space is 0 (macos.md E30), the control is one frame round them all with
+/// the theme's line between two that are not chosen. Were the line left out wherever a space is
+/// stated, macOS' would have none.
 #[test]
 fn other_presets_keep_one_frame() -> TestResult {
-    let mut framed = 0;
+    let (mut framed, mut spaced) = (0, 0);
     for preset in Preset::ALL {
         let theme = NtTheme::preset(*preset);
-        let gap = light(&theme).segmented_control.segment_gap;
-        assert_eq!(gap.is_some(), *preset == Preset::KdeBreeze, "{preset:?}");
-        if gap.is_some() {
+        let r = light(&theme);
+        let sc = &r.segmented_control;
+        let sides = native_theme_egui::padding_of(&sc.segment(S::NONE));
+        let boxed = sc.segment_gap.is_some() && sides.iter().all(Option::is_some);
+        let stated = crate::segmented_control::boxes::stated(&r);
+        assert_eq!(stated, boxed, "{preset:?}");
+        if boxed {
             continue;
         }
         framed += 1;
+        spaced += i32::from(sc.segment_gap.is_some());
         let ctx = installed(&theme);
         let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, THREE));
         let (out, control) = response(&ctx, at(0.0), add);
@@ -736,8 +743,21 @@ fn other_presets_keep_one_frame() -> TestResult {
         assert!(frame, "{preset:?}: no frame round the segments");
         let parts = Parts::of(&control).ok_or("no parts")?;
         assert!(parts.get("divider_0").is_some(), "{preset:?}");
+        let (second, third) = (parts.get("segment_1"), parts.get("segment_2"));
+        let (second, third) = second.zip(third).ok_or("no third segment")?;
+        if let Some(gap) = sc.segment_gap {
+            let apart = third.left() - second.right();
+            assert!((apart - gap).abs() < 0.1, "{preset:?}: {apart} apart");
+        }
+        let middle = 0.5 * (second.right() + third.left());
+        let line = rects(&out).into_iter().any(|s| {
+            s.fill != egui::Color32::TRANSPARENT
+                && (s.rect.width() - sc.separator_width).abs() < 0.1
+                && (s.rect.center().x - middle).abs() < 0.6
+        });
+        assert!(line, "{preset:?}: no line at {middle}");
     }
-    assert!(framed > 0);
+    assert!(framed > spaced && spaced > 0, "{framed}, {spaced}");
     Ok(())
 }
 

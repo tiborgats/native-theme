@@ -399,19 +399,20 @@ fn a_segment_is_chosen_on_spaces_release_and_not_by_enter() -> TestResult {
 
 /// A focused segment at rest is drawn in its resting look, not in the fill the theme states for
 /// a hovered or pressed one (a focus is no press, where egui draws a focus in its pressed
-/// entry); while Space holds it, in that fill: on the first bundled preset that states one for a
-/// control in one frame (kde-breeze's boxes: `tests/segments.rs`).
+/// entry); while Space holds it, in the pressed one: under material-3, whose control is one frame
+/// and states the two apart (kde-breeze's boxes: `tests/segments.rs`).
 #[test]
 fn a_focused_segment_is_drawn_pressed_only_while_held() -> TestResult {
-    // the first preset that states a segment hover, with Qt's button keys stated
-    let (theme, hover) = Preset::ALL
-        .iter()
-        .map(|preset| patched_theme(*preset, QT_KEYS))
-        .find_map(|theme| {
-            let hover = crate::segmented_control::Look::of(&light(&theme)).hover?;
-            Some((theme, hover))
-        })
-        .ok_or("no bundled preset states a segment hover")?;
+    use native_theme_egui::native_theme::WidgetState;
+    let theme = patched_theme(Preset::Material3, QT_KEYS);
+    let r = light(&theme);
+    assert!(!crate::segmented_control::boxes::stated(&r), "one frame");
+    let fill = |state: WidgetState| {
+        native_theme_egui::fill_of(&r.segmented_control.segment(state), "segment")
+    };
+    let hover = fill(WidgetState::HOVER)?.ok_or("no hover fill")?;
+    let press = fill(WidgetState::PRESSED)?.ok_or("no pressed fill")?;
+    assert_ne!(hover, press, "the case");
     let ctx = installed(&theme);
     let mut selected = 0usize;
     let mut add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut selected, ["One", "Two"]));
@@ -422,15 +423,17 @@ fn a_focused_segment_is_drawn_pressed_only_while_held() -> TestResult {
     let segment = Parts::of(&rest.response)
         .and_then(|parts| parts.get("segment_1"))
         .ok_or("no second segment")?;
-    let in_hover = |out: &egui::FullOutput| {
+    let filled = |out: &egui::FullOutput, fill: egui::Color32| {
         rects(out)
             .iter()
-            .any(|r| r.rect == segment && r.fill == hover)
+            .any(|r| r.rect == segment && r.fill == fill)
     };
-    assert!(!in_hover(&rest.out), "focused at rest");
+    for fill in [hover, press] {
+        assert!(!filled(&rest.out, fill), "focused at rest");
+    }
     let _ = run(&ctx, key(egui::Key::Space, true), &mut add)?;
     let held = run(&ctx, idle(), &mut add)?;
-    assert!(in_hover(&held.out), "held by Space");
+    assert!(filled(&held.out, press), "held by Space");
     Ok(())
 }
 

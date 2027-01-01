@@ -2468,12 +2468,13 @@ fn a_disabled_translucent_knob_fades_over_the_backdrop() -> TestResult {
 /// control's own `disabled_opacity` (the scope's `disabled_alpha`) over its backdrop, as the
 /// model defines the opacity, for the entire widget (`docs/platform-facts.md` §2.1.6): the group
 /// fill and the outline over the backdrop, the dividers and the selected segment's fill over
-/// the group, each label over its segment, each faded over the backdrop, painted at opacity 1. On
-/// adwaita (0.5) and on windows-11 (0.55, which the calling `Ui`'s own `disabled_alpha` of 1
-/// would not have applied), on the window and on a backdrop of the caller's.
+/// the group, each label over its segment, each faded over the backdrop, painted at opacity 1. In
+/// one frame, ios-13's (0.3, which the calling `Ui`'s own `disabled_alpha` of 1 would not have
+/// applied; adwaita's and windows-11's boxes: [`a_disabled_control_of_boxes_fades_as_one`]), on
+/// the window and on a backdrop of the caller's.
 #[test]
 fn a_disabled_segmented_control_fades_as_one() -> TestResult {
-    for (preset, opacity) in [(Preset::Adwaita, 0.5), (Preset::Windows11, 0.55)] {
+    for (preset, opacity) in [(Preset::Ios13, 0.3)] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
         assert_eq!(
@@ -2573,6 +2574,56 @@ fn a_disabled_segmented_control_fades_as_one() -> TestResult {
                 fade(selected.blend(v.selection.stroke.color)),
                 "{at_name}"
             );
+        }
+    }
+    Ok(())
+}
+
+/// The same of a control whose segments are boxes of their own, on adwaita (0.5) and on
+/// windows-11 (0.55): the group's fill over the backdrop and the chosen segment's over the
+/// group, each faded over the backdrop.
+#[test]
+fn a_disabled_control_of_boxes_fades_as_one() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    for (preset, opacity) in [(Preset::Adwaita, 0.5_f32), (Preset::Windows11, 0.55)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let sc = &r.segmented_control;
+        assert!(crate::segmented_control::boxes::stated(&r), "{preset:?}");
+        assert_eq!(sc.disabled_opacity, Some(opacity), "{preset:?}");
+        let fill = |part| native_theme_egui::fill_of(&part, "a fill").ok().flatten();
+        let track = fill(sc.track(WidgetState::NONE)).ok_or("no group fill")?;
+        let chosen = fill(sc.segment(WidgetState::SELECTED)).ok_or("no chosen fill")?;
+        let window = crate::segmented_control::Look::of(&r).background;
+        let window = window.ok_or("no window background")?;
+        let ctx = installed(&theme);
+        for (ground, backdrop) in [(window, None), (BACKDROP, Some(BACKDROP))] {
+            let (out, control) = response(&ctx, at(0.0), |ui| {
+                let mut chosen = 0;
+                let control = SegmentedControl::new(&mut chosen, ["Day", "Week"]);
+                let control = match backdrop {
+                    Some(b) => control.backdrop(b),
+                    None => control,
+                };
+                ui.add_enabled(false, control)
+            });
+            let parts = Parts::of(&control).ok_or("no parts")?;
+            let fade = |c: egui::Color32| ground.lerp_to_gamma(c, opacity);
+            let group = ground.blend(track);
+            // the fill painted in `within`'s middle, its edges no further in than a line's width
+            let painted = |within: egui::Rect| {
+                let near = |s: &egui::epaint::RectShape| {
+                    s.fill != egui::Color32::TRANSPARENT
+                        && within.expand(0.1).contains_rect(s.rect)
+                        && s.rect.expand(1.1).contains_rect(within)
+                };
+                rects(&out).into_iter().find(near).map(|s| s.fill)
+            };
+            let name = format!("{preset:?} on {ground:?}");
+            assert_eq!(painted(control.rect), Some(fade(group)), "{name}");
+            let first = parts.get("segment_0").ok_or("no first segment")?;
+            let want = fade(group.blend(chosen));
+            assert_eq!(painted(first), Some(want), "{name}: the chosen one");
         }
     }
     Ok(())
@@ -3392,9 +3443,10 @@ fn segment_lines(r: &Resolved, idle: &egui::style::WidgetVisuals) -> egui::Color
         .unwrap_or(idle.bg_stroke.color)
 }
 
-/// The segments are `segmented_control.separator_width` apart, each
-/// `segmented_control.segment(NONE)`'s minimum height tall where the theme states no segment
-/// padding: every preset that keeps its segments in one frame.
+/// The segments are `segmented_control.segment_gap` apart where the theme states it, else
+/// `segmented_control.separator_width`, each `segmented_control.segment(NONE)`'s minimum height
+/// tall where the theme states no segment padding: every preset that keeps its segments in one
+/// frame.
 #[test]
 fn the_segments_are_separator_width_apart() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
@@ -3427,10 +3479,11 @@ fn the_segments_are_separator_width_apart() -> TestResult {
         assert_eq!(buttons.len(), 3, "{preset:?}");
         for pair in buttons.windows(2) {
             if let [a, b] = pair {
-                assert_eq!(b.x0 - a.x1, f64::from(sc.separator_width), "{preset:?}");
+                let apart = sc.segment_gap.unwrap_or(sc.separator_width);
+                assert_eq!(b.x0 - a.x1, f64::from(apart), "{preset:?}");
             }
         }
-        if sc.separator_width > 0.0 {
+        if sc.segment_gap.is_none() && sc.separator_width > 0.0 {
             gapped += 1;
         }
         // No segment padding stated: the scope's, the button's, is narrowed until the segment
@@ -3557,62 +3610,70 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let _ = response(&ctx, at(0.0), add);
         let (out, control) = response(&ctx, at(0.0), add);
         let all = rects(&out);
-        let frame: Vec<_> = all.iter().filter(|r| r.rect == control.rect).collect();
-        let [frame] = frame.as_slice() else {
-            return Err(format!("not one frame in {all:#?}").into());
-        };
-        assert_eq!(frame.fill, group, "{scheme:?}");
+        // the group ends at the inner edge of its line, 1 wide and outside it
+        let inside = control.rect.shrink(1.0);
+        let none = egui::Color32::TRANSPARENT;
+        let frame: Vec<_> = all
+            .iter()
+            .filter(|r| r.rect.contains_rect(inside) && r.fill != none)
+            .map(|r| (r.rect, r.fill))
+            .collect();
+        assert_eq!(frame, vec![(inside, group)], "{scheme:?}");
         let parts = Parts::of(&control).ok_or("no parts")?;
-        let fill_of = |name: &str| -> Result<egui::Color32, String> {
-            let rect = parts.get(name).ok_or(format!("no {name}"))?;
-            all.iter()
-                .find(|r| r.rect == rect)
+        // what fills a segment from side to side, its margins and its line left out
+        let fills_of = |name: &str| -> Result<Vec<egui::Color32>, String> {
+            let place = parts.get(name).ok_or(format!("no {name}"))?;
+            Ok(all
+                .iter()
+                .filter(|r| {
+                    place.contains_rect(r.rect)
+                        && r.rect.width() > 0.5 * place.width()
+                        && r.rect.height() > 0.5 * place.height()
+                        && r.fill != none
+                })
                 .map(|r| r.fill)
-                .ok_or(format!("{name} not painted"))
+                .collect())
         };
-        assert_eq!(
-            fill_of("segment_0")?,
-            egui::Color32::TRANSPARENT,
-            "{scheme:?}"
-        );
-        assert_eq!(fill_of("segment_1")?, selected, "{scheme:?}");
-        assert_eq!(
-            fill_of("segment_2")?,
-            egui::Color32::TRANSPARENT,
-            "{scheme:?}"
-        );
+        assert_eq!(fills_of("segment_0")?, vec![], "{scheme:?}");
+        assert_eq!(fills_of("segment_1")?, vec![selected], "{scheme:?}");
+        assert_eq!(fills_of("segment_2")?, vec![], "{scheme:?}");
     }
     Ok(())
 }
 
 /// D13b: a hovered unselected segment lays `segmented_control.segment(HOVER).fill` over the
-/// group as given (`lay_over_group`), not composited over the group a second time, on the first
-/// bundled preset that states one (kde-breeze's segment fades only towards the highlighted one,
-/// K34).
+/// group as given (`lay_over_group`), not composited over the group a second time: in one frame
+/// on material-3, in boxes of their own on adwaita (kde-breeze's segment fades only towards the
+/// highlighted one, K34).
 #[test]
 fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
-    let (theme, hover) = Preset::ALL
-        .iter()
-        .map(|preset| NtTheme::preset(*preset))
-        .find_map(|theme| {
-            let hover = crate::segmented_control::Look::of(&light(&theme)).hover?;
-            Some((theme, hover))
-        })
-        .ok_or("no bundled preset states a segment hover")?;
-    let ctx = installed(&theme);
-    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week", "Month"]));
-    let (_, control) = response(&ctx, at(0.0), add);
-    let week = Parts::of(&control)
-        .and_then(|parts| parts.get("segment_1"))
-        .ok_or("no segment_1")?;
-    let _ = response(&ctx, moved(week.center()), add);
-    let (out, _) = response(&ctx, moved(week.center()), add);
-    let fill = rects(&out)
-        .into_iter()
-        .find(|s| s.rect == week)
-        .map(|s| s.fill)
-        .ok_or("the segment is not painted")?;
-    assert_eq!(fill, hover);
+    for (preset, boxed) in [(Preset::Material3, false), (Preset::Adwaita, true)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        assert_eq!(
+            crate::segmented_control::boxes::stated(&r),
+            boxed,
+            "{preset:?}"
+        );
+        let hover = crate::segmented_control::Look::of(&r).hover;
+        let hover = hover.ok_or("the preset states no segment hover")?;
+        assert!(!hover.is_opaque(), "{preset:?}: the case");
+        let ctx = installed_still(&theme);
+        let add =
+            |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week", "Month"]));
+        let (_, control) = response(&ctx, at(0.0), add);
+        let week = Parts::of(&control)
+            .and_then(|parts| parts.get("segment_1"))
+            .ok_or("no segment_1")?;
+        let _ = response(&ctx, moved(week.center()), add);
+        let (out, _) = response(&ctx, moved(week.center()), add);
+        let fill = rects(&out)
+            .into_iter()
+            .find(|s| s.rect == week)
+            .map(|s| s.fill)
+            .ok_or("the segment is not painted")?;
+        assert_eq!(fill, hover, "{preset:?}");
+    }
     Ok(())
 }
 
@@ -3776,10 +3837,11 @@ fn segments_of_two_heights_share_a_row() -> TestResult {
 
 /// A wrapped control in a `Ui` that is not shown asks egui for no discarded pass, as egui's
 /// `Grid` asks for none there; and where egui declines the discard (`max_passes` 1), it asks
-/// for a repaint, so the next pass corrects the corners it guessed.
+/// for a repaint, so the next pass corrects the corners it guessed. In one frame, material-3's:
+/// boxes of their own guess no corner.
 #[test]
 fn a_wrapped_control_corrects_its_guess_once_shown() -> TestResult {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     let narrow = |ui: &mut egui::Ui, width: f32| {
         ui.allocate_ui(egui::vec2(width, f32::INFINITY), |ui| {
@@ -3926,30 +3988,34 @@ fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
 fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let ctx = installed(&theme);
-    let (out, control) = response(&ctx, at(0.0), |ui| {
-        ui.add(SegmentedControl::new(&mut 1, ["Day", "Week", "Month"]))
-    });
-    assert_eq!(control.rect.height(), 34.0, "{:?}", control.rect);
-    let parts = Parts::of(&control).ok_or("no parts")?;
-    let all = rects(&out);
-    let six = egui::CornerRadius::same(6);
+    // each chosen in turn, the one that is painted at rest
     for i in 0..3 {
+        let ctx = installed(&theme);
+        let (out, control) = response(&ctx, at(0.0), |ui| {
+            let mut chosen = i;
+            ui.add(SegmentedControl::new(&mut chosen, ["Day", "Week", "Month"]))
+        });
+        assert_eq!(control.rect.height(), 34.0, "{:?}", control.rect);
+        let parts = Parts::of(&control).ok_or("no parts")?;
         let segment = parts
             .get(&format!("segment_{i}"))
             .ok_or(format!("no segment_{i}"))?;
         assert_eq!(segment.top() - control.rect.top(), 3.0, "segment_{i}");
         assert_eq!(control.rect.bottom() - segment.bottom(), 3.0, "segment_{i}");
-        let painted = all
-            .iter()
-            .find(|s| s.rect == segment)
+        let painted = rects(&out)
+            .into_iter()
+            .find(|s| s.rect == segment && s.fill != egui::Color32::TRANSPARENT)
             .ok_or(format!("segment_{i} not painted"))?;
-        assert_eq!(painted.corner_radius, six, "segment_{i}");
+        assert_eq!(
+            painted.corner_radius,
+            egui::CornerRadius::same(6),
+            "segment_{i}"
+        );
+        let first = parts.get("segment_0").ok_or("no segment_0")?;
+        let last = parts.get("segment_2").ok_or("no segment_2")?;
+        assert_eq!(first.left() - control.rect.left(), 3.0);
+        assert_eq!(control.rect.right() - last.right(), 3.0);
     }
-    let first = parts.get("segment_0").ok_or("no segment_0")?;
-    let last = parts.get("segment_2").ok_or("no segment_2")?;
-    assert_eq!(first.left() - control.rect.left(), 3.0);
-    assert_eq!(control.rect.right() - last.right(), 3.0);
     assert_eq!(
         r.segmented_control
             .segment(native_theme_egui::native_theme::WidgetState::NONE)
@@ -4039,13 +4105,16 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
             ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
         });
         let all = rects(&out);
-        let frame = all
-            .iter()
-            .find(|s| s.rect == control.rect)
-            .ok_or_else(|| format!("{scheme:?}: no frame in {all:#?}"))?;
+        let none = || format!("{scheme:?}: no frame in {all:#?}");
+        let line = all.iter().find(|s| s.rect == control.rect);
+        let line = line.ok_or_else(none)?;
+        // the group ends at the inner edge of its line, 1 wide and outside it
+        let inside = control.rect.shrink(1.0);
+        let fill = all.iter().find(|s| s.rect == inside).ok_or_else(none)?;
         let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
-        assert_eq!(rgb(frame.fill), group, "{scheme:?}: the group");
-        assert_eq!(rgb(frame.stroke.color), edge, "{scheme:?}: the edge");
+        assert_eq!(rgb(fill.fill), group, "{scheme:?}: the group");
+        assert_eq!(line.stroke.width, 1.0, "{scheme:?}");
+        assert_eq!(rgb(line.stroke.color), edge, "{scheme:?}: the edge");
     }
     Ok(())
 }

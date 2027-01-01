@@ -50,11 +50,14 @@ mod lines;
 ///   else in the border's colour: the one thing it paints itself, but for the two
 ///   lines below. Where the theme states the separator's height
 ///   (`min_size`) or a fill of it beside a selected, hovered or pressed segment,
-///   the gaps show the track and each line is drawn in its own.
+///   the gaps show the track and each line is drawn in its own; so it is where the
+///   theme states the space between two segments (`segment_gap`), which is then
+///   as wide as stated, the line in its middle.
 /// * A segment paints no stroke and, at rest, no fill, so a translucent track
-///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
+///   fill shows once; hovered it lays `segmented_control.segment(HOVER)`'s
 ///   fill over the track where a rule for `HOVER` states it, and selected the
-///   scope's selection fill; from one to the other it fades over the segment's
+///   scope's selection fill; pressed, selected or not, `segment(PRESSED)`'s where
+///   stated; from one to the other it fades over the segment's
 ///   `transition`, its label changing at once.
 /// * Each segment is rounded by `segmented_control.segment(NONE)`'s corners
 ///   where stated, else only on the corners it shares with the frame,
@@ -158,10 +161,13 @@ pub(crate) struct Look {
     /// The dividers' colour, `segmented_control.separator(NONE).fill` of a 0.8.0 theme; `None`,
     /// the outline's.
     pub(crate) separator: Option<egui::Color32>,
-    /// Whether there are dividers: none where the theme states the space between two segments
-    /// (`segmented_control.segment_gap`), as its segments are boxes there, each with a line of
-    /// its own ([`boxes`]).
+    /// Whether there are dividers as parts: none where the segments are boxes of their own, each
+    /// with a line of its own ([`boxes`]).
     pub(crate) divided: bool,
+    /// The space between two segments in one frame, `segmented_control.segment_gap` where
+    /// stated, the lines then in its middle ([`lines::between`]); `None`, the
+    /// `segmented_control.separator_width` a line fills.
+    pub(crate) gap: Option<f32>,
     /// What a disabled control in one frame draws otherwise.
     disabled: DisabledLook,
     /// `segmented_control.track(NONE)`'s padding round the segments, inside the outline, top,
@@ -363,7 +369,8 @@ impl Look {
                 "segmented_control.separator(NONE).fill",
                 unmapped,
             ),
-            divided: sc.segment_gap.is_none(),
+            divided: !boxes::stated(r),
+            gap: sc.segment_gap.and_then(crate::scope::length),
             disabled: DisabledLook::noted(r, unmapped),
             track_padding: {
                 let [top, right, bottom, left] = padding_of(&sc.track(WidgetState::NONE));
@@ -471,6 +478,9 @@ impl egui::Widget for SegmentedControl<'_> {
                         }
                         ui.set_opacity(before);
                     }
+                    if let Some(gap) = look.gap {
+                        ui.spacing_mut().item_spacing.x = gap;
+                    }
                     let rtl = r.context.direction == Direction::Rtl;
                     let contents = |ui: &mut egui::Ui| {
                         let count = segments.len();
@@ -516,9 +526,9 @@ impl egui::Widget for SegmentedControl<'_> {
                             None => color,
                         };
                         let painter = ui.painter();
-                        if look.divided && lines::stated(r) {
+                        if look.gap.is_some() || lines::stated(r) {
                             painter.extend(lines::between(painter, r, &segments, shown));
-                        } else if look.divided {
+                        } else {
                             outline.paint_lines(painter, inside, &rects);
                         }
                         for (i, (rect, state)) in segments.into_iter().enumerate() {
@@ -827,10 +837,11 @@ fn margin_of(
 
 /// The scope's segment colours as what a segment lays over the group fill: an unselected
 /// segment paints no fill at rest (`inactive` and `open`, egui's resting cells for a button) and
-/// `hover`, `segmented_control.segment(HOVER)`'s fill as given, hovered and pressed, nothing
-/// where it is `None`; the selected one paints `selection.bg_fill`, the connector's
-/// `segmented_control.segment(SELECTED)` fill, which already lies over the group
-/// (`egui/src/widget_style.rs:150-155`). The group fill itself is the frame's ([`Outline`]).
+/// `hover`, `segmented_control.segment(HOVER)`'s fill as given, hovered, and pressed where the
+/// theme states no fill for that ([`row`]), nothing where it is `None`; the selected one paints
+/// `selection.bg_fill`, the connector's `segmented_control.segment(SELECTED)` fill, which already
+/// lies over the group (`egui/src/widget_style.rs:150-155`). The group fill itself is the
+/// frame's ([`Outline`]).
 fn lay_over_group(v: &mut egui::Visuals, hover: Option<egui::Color32>) {
     let w = &mut v.widgets;
     w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
@@ -1122,7 +1133,14 @@ fn row(
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
                     let part = |state: WidgetState| r.segmented_control.segment(state);
                     let fill = |state: WidgetState| {
-                        let fill = if state.contains(WidgetState::SELECTED) {
+                        let pressed = state.contains(WidgetState::PRESSED).then(|| part(state));
+                        let pressed = pressed.and_then(|look| {
+                            let home = "segmented_control.segment(PRESSED).fill";
+                            reads::ruled_fill(&look, &look, home, &mut Vec::new())
+                        });
+                        let fill = if let Some(pressed) = pressed {
+                            pressed
+                        } else if state.contains(WidgetState::SELECTED) {
                             ui.visuals().selection.bg_fill
                         } else if state.intersects(WidgetState::HOVER | WidgetState::PRESSED) {
                             kept.hovered.weak_bg_fill
