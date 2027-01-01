@@ -1485,12 +1485,17 @@ let controls: Column<'_, Message> = column![
   that before where `tooltip_reshow_from` is `Closed`), gone
   `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
-  a press, a key, the wheel or when the window loses the focus; where the
-  theme states `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none
-  (K930), the control's gaining or losing the focus does, and after a key
-  that came while one still waited (K1284), or after the
-  window was not the active one, the next waits for a move of the pointer
-  (K974). It fades in
+  what `tooltip.dismissal` says: under `QToolTip` (kde-breeze) a press, the
+  wheel, the window's loss of the focus and the control's gaining or losing
+  it, but no key (K930), and after a key that came while one still waited
+  (K1284), or after the window was not the active one, the next waits for a
+  move of the pointer (K974); under `GtkTooltip` (adwaita) a press, a key and
+  the wheel, and the next move on the control brings it back (GN-92.19 to
+  GN-92.21); under `WinUiToolTip` (windows-11) the left button's press that
+  the control takes, Ctrl alone at its release, the control's losing the focus
+  and its moving in the window, until the pointer has left the control (W-125,
+  W-126); and where nothing is stated a press, a key, the wheel and the
+  window's loss of the focus. It fades in
   over the panel's transition and out over `tooltip.exit_transition`. One
   stands at a time: of two controls with a tooltip, one inside the other, the
   inner one shows its own while the pointer is on it.
