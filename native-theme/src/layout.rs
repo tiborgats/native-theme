@@ -674,8 +674,11 @@ pub enum DialogTextAlign {
     Start,
     /// Centred, every line of them.
     Center,
-    /// At the leading edge where the dialog has a body text or another
-    /// control under its title, and centred where it has the title alone.
+    /// At the leading edge where the dialog has a body text under its title,
+    /// or the check box that keeps it from being shown again; else centred.
+    /// Another control of the application's in it changes nothing: with the
+    /// title and that control alone they are centred (macOS 26's `NSAlert`
+    /// with an accessory view, macos-rows.md F2D-3.3, MAC-58.8).
     StartWithBody,
 }
 
