@@ -14,8 +14,8 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, WidgetState};
 
 use super::drop_down::{
-    DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, moved,
-    row_for_key, text_size,
+    DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, field_in,
+    field_margin, moved, row_for_key, text_size,
 };
 use super::mark::faded_paint;
 use super::text_field::{
@@ -39,7 +39,9 @@ mod tests;
 /// (`marks.arrow` at `combo_box.chevron(NONE)`'s size and stroke, in
 /// `combo_box.edit_chevron`'s colour at rest, with the pointer on the
 /// column and disabled; the field's text colour where it states none), and
-/// the list of [`super::DropDown`] under it. From right to left the arrow
+/// the list of [`super::DropDown`] under it, where the theme states
+/// `combo_box.edit_list_as_plain` where a drop-down of the same size has its
+/// own (kde-breeze, kde-more.md K909). From right to left the arrow
 /// stands at the field's left; the text it edits stays left-aligned, as
 /// Qt's does. The focus ring round the whole widget is
 /// `combo_box.edit_focus`'s where the theme states it (kde-breeze: the
@@ -110,7 +112,10 @@ where
         value: &str,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
-        let look = Box::new(drop_down_look(r)?);
+        let mut look = Box::new(drop_down_look(r)?);
+        if r.combo_box.edit_list_as_plain == Some(true) {
+            look.margin = field_margin(r)?;
+        }
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
         let base = crate::input_padding(r)?;
         let label = r.input.text(WidgetState::NONE);
@@ -644,7 +649,7 @@ where
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
-            moved(layout.bounds(), translation),
+            moved(field_in(layout.bounds(), self.look.margin), translation),
             self.options,
             &self.texts,
             Swatches::default(),

@@ -172,8 +172,11 @@ pub(crate) struct DropDownLook {
     pub(crate) padding: Padding,
     /// The room round the drawn field inside the widget's box: a
     /// drop-down's [`field_margin`], as Breeze draws a plain `QComboBox`'s
-    /// frame 1 inside its widget (kde-more.md K250, K254); none in an
-    /// editable combo box, whose frame is its whole widget (K254).
+    /// frame 1 inside its widget (kde-more.md K250, K254). An editable combo
+    /// box's frame is its whole widget (K254): there it is the same where
+    /// its list stands round the widget as a plain box's does
+    /// (`combo_box.edit_list_as_plain`, K909) and only its list goes by it,
+    /// else none.
     pub(crate) margin: Padding,
     /// `combo_box.field(NONE).min_size`.
     pub(crate) min: [Option<f32>; 2],
@@ -415,7 +418,7 @@ fn room_after_text(look: &DropDownLook) -> Mapped<()> {
 
 /// The field drawn in a widget's box `bounds`, `margin` inside it; none
 /// wide or high where the margins leave no room.
-fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
+pub(crate) fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
     let field = bounds.shrink(margin);
     Rectangle {
         width: field.width.max(0.0),

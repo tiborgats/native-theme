@@ -531,6 +531,8 @@ let controls: Column<'_, Message> = column![
   `QFocusFrame`'s band, for a focus by Tab alone, none once the window is
   made inactive and active again, K948, K949), elsewhere by
   the plain box's ring, `combo_box.field`'s, as `widgets::DropDown` is.
+  Its list stands where a drop-down's of the same size does where
+  `combo_box.edit_list_as_plain` is true (kde-breeze, K909).
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
