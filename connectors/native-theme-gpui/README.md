@@ -677,10 +677,11 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   theme's trigger, and on any focus where the theme states none. A click on a
   `TabBar` tab focuses it and, where the theme shows the ring for keyboard
   focus only, draws no ring.
-  A ring whose theme states a time for it (`focus_ring.timeout_ms`, or a
-  part's own `focus.timeout_ms`) goes that long after the last key press in
-  its window and comes back with the next; the ring of a focus a click gave
-  stays until a key is pressed.
+  A ring, or a line under a label, whose theme states a time for it
+  (`focus_ring.timeout_ms`, or a part's own `focus.timeout_ms`) goes that
+  long after the last key press in its window and comes back with the next, a
+  modifier alone being none; that of a focus a click gave stays until a key
+  is pressed.
 
 ## Common recipes
 

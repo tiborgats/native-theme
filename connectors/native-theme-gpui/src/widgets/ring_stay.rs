@@ -1,5 +1,6 @@
-//! A focus ring that goes a stated time after the last key press and comes
-//! back with the next one (native-theme `FocusIndicator::timeout_ms`).
+//! A focus ring, or a focus line, that goes a stated time after the last key
+//! press and comes back with the next one (native-theme
+//! `FocusIndicator::timeout_ms`).
 
 use std::time::Duration;
 
@@ -9,20 +10,23 @@ use gpui::{
 };
 use native_theme::FocusIndicator;
 
-/// How long a ring stays, where its theme states a time.
+/// How long a ring or a line stays, where its theme states a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Stay {
     /// The time after the last key press, `timeout_ms`, in milliseconds.
     after: u32,
     /// Whether the focus it shows followed a key press: one that followed
     /// none, a click's, has had no key, so it stays until one is pressed.
-    by_key: bool,
+    /// `None` where the focus has left and its line is fading out, shown or
+    /// gone as it was.
+    by_key: Option<bool>,
 }
 
 impl Stay {
     /// The time the indicator `f` states, for a focus that followed a key
-    /// press or not; `None` where it states none, and the ring stays.
-    pub(super) fn of(f: &FocusIndicator, by_key: bool) -> Option<Self> {
+    /// press or not, or has left (`None`); `None` where it states none, and
+    /// the indicator stays.
+    pub(super) fn of(f: &FocusIndicator, by_key: Option<bool>) -> Option<Self> {
         f.timeout_ms.map(|after| Self { after, by_key })
     }
 }
@@ -41,7 +45,22 @@ pub(super) fn staying(stay: Option<Stay>, bands: impl IntoIterator<Item = Div>) 
     }
 }
 
-/// A ring's bands, shown until its time has passed since the last key press.
+/// The focus line `line`, laid over the whole of its widget, as
+/// [`staying`]'s bands.
+pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyElement {
+    let line = line.into_any_element();
+    match stay {
+        Some(stay) => Staying {
+            stay,
+            bands: vec![line],
+        }
+        .into_any_element(),
+        None => line,
+    }
+}
+
+/// A ring's bands, or a line, shown until its time has passed since the last
+/// key press.
 struct Staying {
     stay: Stay,
     bands: Vec<AnyElement>,
@@ -54,8 +73,10 @@ impl RenderOnce for Staying {
         let Self { stay, bands } = self;
         let key = ElementId::NamedInteger("native-focus-ring-stay".into(), stay.after.into());
         let last = window.use_keyed_state(key, cx, |window, cx| LastKey::new(stay, window, cx));
-        if last.read(cx).by_key != stay.by_key {
-            last.update(cx, |last, cx| last.focused(stay.by_key, cx));
+        if let Some(by_key) = stay.by_key
+            && last.read(cx).by_key != by_key
+        {
+            last.update(cx, |last, cx| last.focused(by_key, cx));
         }
         let gone = last.read(cx).gone;
         div()
@@ -88,14 +109,15 @@ impl LastKey {
                 let _ = ring.update(cx, Self::pressed);
             }
         });
+        let by_key = stay.by_key == Some(true);
         let mut last = Self {
             after: Duration::from_millis(stay.after.into()),
-            by_key: stay.by_key,
+            by_key,
             gone: false,
             _wait: None,
             _keys: keys,
         };
-        last.focused(stay.by_key, cx);
+        last.focused(by_key, cx);
         last
     }
 

@@ -15,6 +15,7 @@ use native_theme::{
 };
 
 use super::frame::{Clocks, Runs, device_scale, round_half_toward_zero, snapped_stroke, thin_pen};
+use super::ring_stay::{Stay, staying_line};
 use super::{RingHomes, focus_state, part_focus};
 
 /// Where an underline's text box is kept between its layout and its paint.
@@ -32,6 +33,10 @@ pub(super) struct Underline {
     /// `layout.raster_rule`: whether below scale 1 the line is Qt's thin
     /// pen ([`thin_pen`]).
     raster_rule: Option<native_theme::RasterRule>,
+    /// How long it stays after the last key press, its `timeout_ms`, as
+    /// [`shown`](Self::shown) and [`fading`](Self::fading) read it; `None`
+    /// where it stays.
+    stay: Option<Stay>,
 }
 
 impl Underline {
@@ -53,6 +58,7 @@ impl Underline {
             width,
             offset: f.offset,
             raster_rule,
+            stay: None,
         })
     }
 
@@ -70,7 +76,10 @@ impl Underline {
     ) -> Option<Self> {
         let part = part(r, focus_state(by_key) | at);
         let (f, _) = part_focus(r, &part, homes)?;
-        let line = Self::of(f, r.layout.raster_rule)?;
+        let line = Self {
+            stay: Stay::of(f, Some(by_key)),
+            ..Self::of(f, r.layout.raster_rule)?
+        };
         (by_key || !keyboard_only(f)).then_some(line)
     }
 
@@ -117,6 +126,7 @@ impl Underline {
             .sum();
         Some(Self {
             color: line.color.opacity(share),
+            stay: Stay::of(f, focus),
             ..line
         })
     }
@@ -242,7 +252,7 @@ impl Underline {
         border: [Pixels; 4],
         room: Option<([Pixels; 4], Option<[f32; 2]>)>,
     ) -> impl IntoElement {
-        canvas(
+        let line = canvas(
             move |widget, window: &mut Window, cx: &mut App| {
                 let boxed = text.get()?;
                 let scale = window.scale_factor();
@@ -331,7 +341,8 @@ impl Underline {
         .top(px(-f32::from(border[0])))
         .right(px(-f32::from(border[1])))
         .bottom(px(-f32::from(border[2])))
-        .left(px(-f32::from(border[3])))
+        .left(px(-f32::from(border[3])));
+        staying_line(self.stay, line)
     }
 }
 
