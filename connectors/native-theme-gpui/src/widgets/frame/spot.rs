@@ -343,6 +343,20 @@ mod tests {
         );
     }
 
+    /// A box that states its size alone is there, for the mark that stands in
+    /// its middle.
+    #[test]
+    fn a_box_of_a_size_alone_keeps_its_place() {
+        let mut sized = PartStyle::default();
+        sized.min_size = [Some(16.0), Some(18.0)];
+        let parts = FrameParts::of(native_theme::WidgetState::NONE, |_| sized.clone());
+        let size = |spot: Mapped<Option<Spot>>| spot.ok().flatten().map(|spot| spot.size());
+        let boxed = Spot::boxed(&parts, "test.part", Place::Middle);
+        assert_eq!(size(boxed), Some([16.0, 18.0]));
+        let bar = Spot::of(&parts, "test.part", Place::Start);
+        assert_eq!(size(bar), None, "a bar is its fill");
+    }
+
     /// A part that states no fill draws nothing, one of a line alone its box
     /// where it is one.
     #[test]
