@@ -208,27 +208,28 @@ pub(crate) fn end_pass(ui: &egui::Ui, clock: &mut Option<CaretClock>) {
 }
 
 /// Draws the caret egui painted in the text field `widget` at `opacity`; whether it painted one.
-/// It is a vertical line in the field, the last on the field's layer in the style's `stroke`, or,
-/// where the application gave the caret a stroke of its own, the last.
+/// It is the last vertical line on the field's layer in the field and in `stroke`, the style's; no
+/// other line is taken for it, so a caret the application gave a stroke of its own stays as egui
+/// painted it.
 fn draw_at(ctx: &Context, widget: &egui::WidgetRect, stroke: egui::Stroke, opacity: f32) -> bool {
     // a caret at the text's start or end stands on the edge of a field without a margin
     let room = widget.rect.expand(2.0);
     ctx.graphics_mut(|graphics| {
         let list = graphics.entry(widget.layer_id);
-        let (mut own, mut other) = (None, None);
+        let mut caret = None;
         for (at, clipped) in list.all_entries().enumerate() {
             if let Shape::LineSegment {
                 points: [top, bottom],
                 stroke: of,
             } = &clipped.shape
+                && *of == stroke
                 && top.x == bottom.x
                 && room.contains(top.lerp(*bottom, 0.5))
             {
-                let found = if *of == stroke { &mut own } else { &mut other };
-                *found = Some(at);
+                caret = Some(at);
             }
         }
-        let Some(at) = own.or(other) else {
+        let Some(at) = caret else {
             return false;
         };
         list.mutate_shape(ShapeIdx(at), |clipped| {
@@ -325,6 +326,48 @@ mod tests {
         let blink = blink_of(0, Some(1875)).ok_or("a blink with a time-out")?;
         assert_eq!(looks(blink, 1.75), (1000, Some(125)), "the time-out first");
         Ok(())
+    }
+
+    /// Of the upright lines in a field only the caret's, by its stroke, takes the opacity: a line
+    /// of another colour painted after it keeps its own, and where there is no caret nothing is
+    /// faded. Were any upright line taken for it, the other would fade in a field without one.
+    #[test]
+    fn only_the_caret_s_own_line_fades() {
+        let stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(200, 100, 0));
+        let other = egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 100, 200));
+        let half = egui::Stroke::new(1.0, stroke.color.gamma_multiply(0.5));
+        for (caret, drawn) in [(true, vec![half, other]), (false, vec![other])] {
+            let mut seen = None;
+            let _ = crate::install_tests::pass(&Context::default(), Default::default(), |ui| {
+                let field = ui.allocate_response(egui::vec2(40.0, 20.0), egui::Sense::click());
+                let mut line = |x: f32, stroke: egui::Stroke| {
+                    let x = field.rect.left() + x;
+                    ui.painter().line_segment(
+                        [
+                            egui::pos2(x, field.rect.top()),
+                            egui::pos2(x, field.rect.bottom()),
+                        ],
+                        stroke,
+                    );
+                };
+                if caret {
+                    line(10.0, stroke);
+                }
+                line(20.0, other);
+                let widget = ui
+                    .ctx()
+                    .viewport(|v| v.this_pass.widgets.get(field.id).copied());
+                let found = widget.map(|widget| draw_at(ui.ctx(), &widget, stroke, 0.5));
+                let mut lines = Vec::new();
+                ui.painter().for_each_shape(|clipped| {
+                    if let Shape::LineSegment { stroke, .. } = &clipped.shape {
+                        lines.push(*stroke);
+                    }
+                });
+                seen = Some((found, lines));
+            });
+            assert_eq!(seen, Some((Some(caret), drawn)));
+        }
     }
 
     /// egui's own blink stays where the theme states neither a fade nor a time-out, a fade of 0

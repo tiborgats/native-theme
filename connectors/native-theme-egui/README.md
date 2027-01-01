@@ -1014,7 +1014,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   asked for at its next change alone and none after the time-out. A
   `text_cursor` with `blink` off, or with times of the application's own, in
   the base style or in a style given to `native_set_style_with_ring`, is left
-  to egui; one changed on a `Ui` inside a role's scope is not seen. In a menu or
+  to egui; one changed on a `Ui` inside a role's scope is not seen: a caret in
+  another stroke than the scope's is then shown without a blink. In a menu or
   a popup styled by `role_modifier` egui's own clock goes on beside the fade,
   after the time-out too. A field with a clock of its own hands the plugin the start
   of its blink with `caret_blink_from`.
