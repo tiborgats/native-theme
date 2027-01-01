@@ -128,6 +128,9 @@ pub(crate) struct SliderLook {
     /// The parts by the pointer's state (at rest, hovered, pressed;
     /// [`POINTER`]) and the focus's ([`FOCUS`]).
     pub(crate) states: [[PartsLook; 3]; 3],
+    /// The parts pressed without `HOVER`, by the focus's state: never the
+    /// slider's own, asked for by a fade of `HOVER` while it is pressed.
+    held: [PartsLook; 3],
     /// The handle's fades, where the theme states them.
     thumb: Option<FadedPart>,
     /// How the groove, the filled part, the handle where it states no fades
@@ -180,13 +183,25 @@ pub(crate) struct SliderLook {
 }
 
 impl SliderLook {
-    /// The parts in an enabled slider's `state`, one of [`POINTER`]'s with
-    /// one of [`FOCUS`]'s; `None` in another.
-    fn enabled_at(&self, state: WidgetState) -> Option<&PartsLook> {
-        (self.states.iter().zip(POINTER)).find_map(|(row, pointer)| {
-            (row.iter().zip(FOCUS))
-                .find_map(|(parts, focus)| (pointer | focus == state).then_some(parts))
-        })
+    /// The parts in an enabled slider's `state`, as by a key where it holds
+    /// `FOCUS_VISIBLE`.
+    fn enabled_at(&self, state: WidgetState) -> &PartsLook {
+        let [rest, hovered, pressed] = &self.states;
+        let pointed = state.contains(WidgetState::HOVER);
+        let row = match (pointed, state.contains(WidgetState::PRESSED)) {
+            (false, false) => rest,
+            (true, false) => hovered,
+            (false, true) => &self.held,
+            (true, true) => pressed,
+        };
+        let [none, focused, by_key] = row;
+        if state.contains(WidgetState::FOCUS_VISIBLE) {
+            by_key
+        } else if state.contains(WidgetState::FOCUSED) {
+            focused
+        } else {
+            none
+        }
     }
 }
 
@@ -334,6 +349,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     Ok(SliderLook {
         states: [row(POINTER[0])?, row(POINTER[1])?, row(POINTER[2])?],
+        held: row(WidgetState::PRESSED)?,
         thumb: FadedPart::of(
             r,
             &rest,
@@ -1356,8 +1372,8 @@ where
         };
         let [slider, handle] = state.pointer.unwrap_or_default();
         let at = |state: WidgetState| -> PartsLook {
-            if let Some(parts) = look.enabled_at(state) {
-                return parts.clone();
+            if !state.contains(WidgetState::DISABLED) {
+                return look.enabled_at(state).clone();
             }
             let [[rest, ..], ..] = &look.states;
             match look.fade {

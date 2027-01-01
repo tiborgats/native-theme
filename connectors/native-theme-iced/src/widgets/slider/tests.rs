@@ -2120,6 +2120,53 @@ fn a_groove_with_no_stated_corners_has_round_ends() -> TestResult {
     Ok(())
 }
 
+/// A slider pressed while its groove fades to the hovered one's red stays on
+/// its way from the enabled groove's white, which the fade mixes at `PRESSED`
+/// without `HOVER`. Read as a state of no enabled slider, the disabled one's
+/// blue is mixed in.
+#[test]
+fn a_press_in_a_fade_keeps_the_enabled_groove() -> TestResult {
+    use native_theme::{Color as Shade, FadeDrawn, FlagFade, Timing, Transition};
+
+    let even = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Both,
+        even,
+    );
+    let rule = |states: WidgetState, r, g, b| {
+        let part = PartPatch::new()
+            .fill(Paint::Solid(Shade::rgb(r, g, b)))
+            .fades(Some([fade].into()));
+        SliderRule::new().states(states).track(part)
+    };
+    let patch = ThemePatch::new()
+        .slider(rule(WidgetState::NONE, 1.0, 1.0, 1.0))
+        .slider(rule(WidgetState::HOVER, 1.0, 0.0, 0.0))
+        .slider(rule(WidgetState::DISABLED, 0.0, 0.0, 1.0));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::Full));
+    let seen = Rc::new(Cell::new(5.0));
+    let mut timed = Timed::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+    let centre = bounds(&timed.window).ok_or("no slider")?.center();
+    let over = mouse::Cursor::Available(centre);
+    let groove = (centre.x as u32 + 70, centre.y as u32);
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let _ = timed.at(0, mouse::Cursor::Unavailable);
+    assert_between(timed.at(1000, over).px(groove), white, red, 0.0, "hovered");
+    let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+    let _ = timed.window.event(Event::Mouse(press), over);
+    assert_between(timed.at(1050, over).px(groove), white, red, 0.5, "pressed");
+    Ok(())
+}
+
 /// The groove past the value, the filled part, the handle and its dot each go
 /// from white to the red of the hovered one by its transition, 100 ms, and
 /// the dot, 6 wide at rest and 16 hovered, to its size with it. At once, each
