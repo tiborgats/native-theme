@@ -186,61 +186,60 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
 }
 
 /// The settings of 0.7.2's Windows reader tests (`windows.rs`, `light_reader`): light (a black
-/// foreground), the accent `#0078D7`, no shade, no font, no icon size, no accessibility setting, no
-/// system colour; the scrollbar and border metrics of the reader's test stub (`read_widget_sizing`) and
-/// no caret blink time.
+/// foreground), the accent `#0078D7`, no shade, no accessibility setting, no system colour; the family
+/// "Segoe UI", a border 1 px wide and no other setting no event reports.
 #[cfg(feature = "serde")]
 fn default_windows_settings() -> crate::windows::WindowsSettings {
-    use crate::windows::{AllFonts, CARET_BLINK_FAILED, WidgetSizing, WindowsSettings};
+    use crate::windows::{
+        CARET_BLINK_FAILED, FALLBACK_LANGUAGE, UnwatchedWindowsSettings, WindowsSettings,
+    };
     WindowsSettings {
         accent: rgb(0, 120, 215),
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
-        fonts: AllFonts {
-            msg: OsFont::default(),
-            caption: OsFont::default(),
-            menu: OsFont::default(),
-            status: OsFont::default(),
-        },
-        sizing: WidgetSizing {
-            scrollbar_width: 17.0,
-            min_thumb_length: 17.0,
-            border_width: 1.0,
-        },
-        icon_sizes: None,
+        ui_font_family: Ok("Segoe UI".to_owned()),
         accessibility: None,
         sys_colors: None,
-        caret_blink_time: CARET_BLINK_FAILED,
+        unwatched: UnwatchedWindowsSettings {
+            reduce_motion: None,
+            auto_hide_scroll_bars: Err("not read".to_owned()),
+            caret_blinking: true,
+            caret_blink_time: CARET_BLINK_FAILED,
+            hover_time: Err("not read".to_owned()),
+            double_click_time: Err("not read".to_owned()),
+            drag_distance: 0.0,
+            border_width: 1.0,
+            icon_sizes: (0.0, 0.0),
+            accent_on_title_bars: Ok(None),
+            menu_show_delay: Ok(None),
+            language: FALLBACK_LANGUAGE.to_owned(),
+        },
     }
 }
 
 /// Windows' reader cases: the data of 0.7.2's Windows reader tests (`windows.rs`: its `SHADES`,
-/// `named_fonts`, `distinct_sys_colors`, `reader_with_high_contrast` and caret times), and, where those
-/// tests use the preset's own value, another test input, so that a snapshot proves the builder reads the
-/// setting; each named.
+/// `distinct_sys_colors`, `reader_with_high_contrast` and caret times), a family of WinUI's rule, and,
+/// where those tests use the preset's own value, another test input, so that a snapshot proves the
+/// builder reads the setting; each named.
 #[cfg(feature = "serde")]
 pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSettings)> {
     use crate::windows::{
-        AccessibilityData, AllFonts, CARET_BLINK_NONE, SysColors, WidgetSizing, WindowsSettings,
+        AccessibilityData, CARET_BLINK_NONE, SysColors, UnwatchedWindowsSettings, WindowsSettings,
     };
     let white = rgb(255, 255, 255);
     let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(rgb(0, 0, b)));
-    let named_fonts = || {
-        let spec = |size, weight| {
-            OsFont::new(
-                Some("Segoe UI".into()),
-                Some(FontSize::Pt(size)),
-                Some(weight),
-                None,
-                None,
-            )
-        };
-        AllFonts {
-            msg: spec(9.0, 400),
-            caption: spec(9.0, 700),
-            menu: spec(9.0, 400),
-            status: spec(8.0, 400),
-        }
+    let japanese_family = || Ok("Yu Gothic UI".to_owned());
+    let unwatched = || default_windows_settings().unwatched;
+    let accent_on_title_bars = || UnwatchedWindowsSettings {
+        accent_on_title_bars: Ok(Some(1)),
+        ..unwatched()
+    };
+    let blink_time = |caret_blink_time| WindowsSettings {
+        unwatched: UnwatchedWindowsSettings {
+            caret_blink_time,
+            ..unwatched()
+        },
+        ..default_windows_settings()
     };
     let high_contrast = |foreground| WindowsSettings {
         foreground,
@@ -248,7 +247,6 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         accessibility: Some(AccessibilityData {
             text_scaling_factor: None,
             high_contrast: Some(true),
-            reduce_motion: None,
             advanced_effects_enabled: None,
         }),
         sys_colors: Some(SysColors {
@@ -313,59 +311,72 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             },
         ),
         (
-            "the named fonts, light",
+            "another family, light",
             WindowsSettings {
-                fonts: named_fonts(),
+                ui_font_family: japanese_family(),
                 ..base()
             },
         ),
         (
-            "the named fonts, dark",
+            "another family, dark",
             WindowsSettings {
                 foreground: white,
-                fonts: named_fonts(),
+                ui_font_family: japanese_family(),
                 ..base()
             },
         ),
         (
             "the icon sizes",
             WindowsSettings {
-                icon_sizes: Some((16.0, 32.0)),
+                unwatched: UnwatchedWindowsSettings {
+                    icon_sizes: (16.0, 32.0),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
         (
             "other icon sizes and metrics",
             WindowsSettings {
-                icon_sizes: Some((20.0, 40.0)),
-                sizing: WidgetSizing {
-                    scrollbar_width: 21.0,
-                    min_thumb_length: 23.0,
+                unwatched: UnwatchedWindowsSettings {
+                    icon_sizes: (20.0, 40.0),
                     border_width: 2.0,
+                    ..unwatched()
                 },
                 ..base()
             },
         ),
         ("high contrast, light", high_contrast(rgb(0, 0, 0))),
         ("high contrast, dark", high_contrast(white)),
+        ("a caret blink time", blink_time(530)),
+        ("another caret blink time", blink_time(1200)),
+        ("a caret that does not blink", blink_time(CARET_BLINK_NONE)),
         (
-            "a caret blink time",
+            "other pointer times, scroll bars that stay",
             WindowsSettings {
-                caret_blink_time: 530,
+                unwatched: UnwatchedWindowsSettings {
+                    auto_hide_scroll_bars: Ok(false),
+                    hover_time: Ok(300),
+                    double_click_time: Ok(450),
+                    drag_distance: 7.0,
+                    menu_show_delay: Ok(Some("250".to_owned())),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
         (
-            "another caret blink time",
+            "the accent on title bars, light",
             WindowsSettings {
-                caret_blink_time: 1200,
+                unwatched: accent_on_title_bars(),
                 ..base()
             },
         ),
         (
-            "a caret that does not blink",
+            "the accent on title bars, dark",
             WindowsSettings {
-                caret_blink_time: CARET_BLINK_NONE,
+                foreground: white,
+                unwatched: accent_on_title_bars(),
                 ..base()
             },
         ),
@@ -375,9 +386,12 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
                 accessibility: Some(AccessibilityData {
                     text_scaling_factor: Some(1.5),
                     high_contrast: Some(false),
-                    reduce_motion: Some(true),
                     advanced_effects_enabled: Some(false),
                 }),
+                unwatched: UnwatchedWindowsSettings {
+                    reduce_motion: Some(true),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
@@ -885,7 +899,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 16 + 19 + 8);
+        assert_eq!(cases.len(), 24 + 19 + 19 + 8);
         Ok(())
     }
 }

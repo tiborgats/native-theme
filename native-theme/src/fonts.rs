@@ -1092,7 +1092,7 @@ fn platform_substitute(family: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
     let system = crate::macos::system_ui_font(false, false).map(|font| font.family);
     #[cfg(target_os = "windows")]
-    let system = crate::windows::message_font_family();
+    let system = crate::windows::system_ui_font_family();
     let has = |family: &str| system_face(family, 400, FontStyle::Normal).is_some();
     system.filter(|system| !has(family) && has(system))
 }

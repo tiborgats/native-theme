@@ -1528,20 +1528,32 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
-/// A test that a datum kde-breeze states is stated by kde-breeze, by no other preset but adwaita,
-/// whose own values its tests hold, by a patch over a preset that states none (ios-13), and not by
-/// an empty patch or by `$other`, a neighbouring field alone.
+/// A test that a datum is stated by kde-breeze, by no other preset but those `also` names, each
+/// with its value, by a patch over a preset that states none (ios-13), and not by an empty patch or
+/// by `$other`, a neighbouring field alone.
 macro_rules! a_patch_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
+        a_patch_states! {
+            $(#[$doc])*
+            $name: $($field).+ = $value; $other; $stating; also: []
+        }
+    };
+    (
+        $(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr;
+        also: [$($preset:ident => $also:expr),* $(,)?]
+    ) => {
         $(#[$doc])*
         #[test]
         fn $name() {
             assert_eq!(patched([]).$($field).+, Some($value));
             for &preset in Preset::ALL {
-                if !matches!(preset, Preset::KdeBreeze | Preset::Adwaita) {
-                    let theme = Theme::preset(preset).resolve_current();
-                    assert_eq!(theme.$($field).+, None, "{preset:?}");
-                }
+                let want = match preset {
+                    Preset::KdeBreeze => Some($value),
+                    $(Preset::$preset => Some($also),)*
+                    _ => None,
+                };
+                let theme = Theme::preset(preset).resolve_current();
+                assert_eq!(theme.$($field).+, want, "{preset:?}");
             }
             let ios = |patch: ThemePatch| {
                 Theme::preset(Preset::Ios13)
@@ -1562,53 +1574,81 @@ fn widgets(map: WidgetPatchMap) -> ThemePatch {
 }
 
 a_patch_states! {
-    /// `list.interaction` (K267 to K569): a view's stripes alone state no model.
+    /// `list.interaction` (K267 to K569; Windows 11's E35 to E44): a view's stripes alone state no
+    /// model.
     a_patch_states_the_list_interaction:
     list.interaction = crate::ListInteraction::QtItemView;
     widgets(WidgetPatchMap::new().list(ListPatch::new().alternate_rows(true)));
     widgets(WidgetPatchMap::new().list(
         ListPatch::new().interaction(crate::ListInteraction::QtItemView),
-    ))
+    ));
+    also: [
+        Windows11 => crate::ListInteraction::WinUiListView,
+        // gnome.md E35
+        Adwaita => crate::ListInteraction::GtkListBox,
+    ]
 }
 
 a_patch_states! {
-    /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
+    /// `sidebar.interaction` (K278, K301, K360; Windows 11's E45 to E49): a sidebar's width alone
+    /// states no model.
     a_patch_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
     widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(SidebarWidth::Fixed(200.0))));
     widgets(WidgetPatchMap::new().sidebar(
         SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
-    ))
+    ));
+    also: [
+        Windows11 => crate::SidebarInteraction::WinUiNavigationView,
+        // gnome.md E35
+        Adwaita => crate::SidebarInteraction::GtkListBox,
+    ]
 }
 
 a_patch_states! {
-    /// `menu.interaction` (K555 to K578, K629 to K636, K642): a label inset alone states no
-    /// model.
+    /// `menu.interaction` (K555 to K578, K629 to K636, K642; Windows 11's E50 to E55): a label
+    /// inset alone states no model.
     a_patch_states_the_menu_interaction:
     menu.interaction = crate::MenuInteraction::QMenu;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)));
+    also: [
+        Windows11 => crate::MenuInteraction::WinUiMenuFlyout,
+        // gnome.md E35
+        Adwaita => crate::MenuInteraction::GtkPopoverMenu,
+    ]
 }
 
 a_patch_states! {
-    /// `combo_box.interaction` (K185, K132): a row limit alone states no model.
+    /// `combo_box.interaction` (K185, K132; Windows 11's E56 to E61): a row limit alone states no
+    /// model.
     a_patch_states_the_combo_box_interaction:
     combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
     widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().max_rows(5)));
     widgets(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
-    ))
+    ));
+    also: [
+        Windows11 => crate::ComboBoxInteraction::WinUiComboBox,
+        // gnome.md E35
+        Adwaita => crate::ComboBoxInteraction::GtkDropDown,
+    ]
 }
 
 a_patch_states! {
-    /// `input.interaction` (K264, K270, K243, K246): a number field's wheel alone states no
-    /// model.
+    /// `input.interaction` (K264, K270, K243, K246; Windows 11's E62 to E65, E67): a number
+    /// field's wheel alone states no model.
     a_patch_states_the_input_interaction:
     input.interaction = crate::InputInteraction::QLineEdit;
     widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
-    ))
+    ));
+    also: [
+        Windows11 => crate::InputInteraction::WinUiTextBox,
+        // gnome.md E35
+        Adwaita => crate::InputInteraction::GtkEntry,
+    ]
 }
 
 a_patch_states! {
@@ -1867,11 +1907,13 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `menu.shortcut_gap` (K816, K902): a label inset alone states no shortcut gap.
+    /// `menu.shortcut_gap` (K816, K902; on Windows 11 24, W-2): a label inset alone states no
+    /// shortcut gap.
     a_patch_states_the_menu_shortcut_gap:
     menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)));
+    also: [Windows11 => 24.0]
 }
 
 a_patch_states! {

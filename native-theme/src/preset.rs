@@ -2640,7 +2640,9 @@ mod tests {
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
     /// reading direction (K56; K532) and that a full-screen window has no title bar (K107);
     /// adwaita that its bar moves too (gnome.md E74) and that a full-screen window keeps its
-    /// header bar (E16); no other bundled preset states any of them.
+    /// header bar (E16); windows-11 that its bar moves too (windows.md E101), and the macOS
+    /// presets that their busy bar runs on under Reduce Motion (macos.md E49); no other bundled
+    /// preset states any of them.
     #[test]
     fn the_busy_bar_s_motion_and_the_full_screen_title_bar_are_stated_where_read() {
         for preset in Preset::ALL {
@@ -2648,9 +2650,11 @@ mod tests {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
                 let gnome = *preset == Preset::Adwaita;
+                let windows = *preset == Preset::Windows11;
+                let macos = matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe);
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
-                    (kde || gnome).then_some(true),
+                    (kde || gnome || windows || macos).then_some(true),
                     "{preset:?}"
                 );
                 assert_eq!(
@@ -2669,8 +2673,9 @@ mod tests {
 
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
     /// interval and the extra are: of the bundled presets only kde-breeze states both, 400 ms
-    /// (K83) and 100 ms, and so the wait, 500 ms. `adwaita` states the interval alone, 400 ms
-    /// (gnome.md E25) or the reader's, so KDE's rule reaches no other platform's theme.
+    /// (K83) and 100 ms, and so the wait, 500 ms; adwaita, windows-11 and the macOS presets state
+    /// the interval alone, 400 ms (gnome.md E25) or the reader's, and 500 ms (windows.md W-31,
+    /// macos.md E16), so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
@@ -2681,6 +2686,9 @@ mod tests {
                     match preset {
                         Preset::KdeBreeze => (Some(400), Some(500)),
                         Preset::Adwaita => (Some(400), None),
+                        // windows.md W-70; no wait (E42)
+                        Preset::Windows11 => (Some(500), None),
+                        Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
                         _ => (None, None),
                     },
                     "{preset:?}"

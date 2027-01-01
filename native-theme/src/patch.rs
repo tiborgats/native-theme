@@ -1431,6 +1431,8 @@ widget_patch! {
             shortcut_gap: f32 => size,
             trailing_padding_without_shortcuts: f32 => size,
             width_columns: [f32; 2] => sizes,
+            check_shape: MarkShape => mark,
+            submenu_arrow_shape: MarkShape => mark,
         }
     }
 }

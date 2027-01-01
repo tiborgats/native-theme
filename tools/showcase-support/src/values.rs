@@ -929,6 +929,15 @@ const LENGTHS: [&str; 84] = [
     "menu_arrow_room",
 ];
 
+/// The fields that hold a mark's shape beside `marks`, its numbers in a square
+/// of one by one.
+const MARK_SHAPES: [&str; 4] = [
+    "chevron_shape",
+    "arrow_shape",
+    "check_shape",
+    "submenu_arrow_shape",
+];
+
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
 /// (`combo_box.max_rows`), of characters
@@ -986,11 +995,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks")
-        || named
-            .iter()
-            .any(|name| ["chevron_shape", "arrow_shape"].contains(name))
-    {
+    if named.first() == Some(&"marks") || named.iter().any(|name| MARK_SHAPES.contains(name)) {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -2003,6 +2008,8 @@ mod tests {
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
             ("expander.arrow_shape.lines.lines.0.0.0", None),
+            ("menu.check_shape.lines.lines.0.0.0", None),
+            ("menu.submenu_arrow_shape.lines.lines.0.0.0", None),
             ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
             ("sidebar.width.fixed", Some("px")),

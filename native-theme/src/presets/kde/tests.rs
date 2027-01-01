@@ -5745,6 +5745,8 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
         let want = match preset {
             // gnome.md E26
             Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
+            // windows.md E24
+            Preset::Windows11 => Some(MnemonicUnderline::Never),
             _ => None,
         };
         assert_eq!(stated, want, "{preset:?}");

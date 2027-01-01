@@ -155,6 +155,43 @@ pub enum ComboBoxInteraction {
     /// An editable combo box (`NSComboBox`, F2I-5.2): Down alone opens the
     /// list, Option+Down does not; Space and letters are typed.
     NsPopUpButton,
+    /// WinUI 3's `ComboBox`, as the source of WinUI 2.7.2 has it
+    /// (windows.md), with what was measured of it (windows-rows.md W-91):
+    ///
+    /// * **Closed and plain** (E56): Enter, Space, F4, Alt+Down and Alt+Up
+    ///   open the list. Down and Up choose the next and the previous enabled
+    ///   row at once, Home and End the first and the last; nothing wraps.
+    ///   Page Up, Page Down, Left, Right and Escape go on to the parent.
+    /// * **Typed letters** (E57) choose at once the next row that begins
+    ///   with them, round the end of the list, the letters' case, accents
+    ///   and width not counted; 1000 ms without a letter start a new word.
+    ///   Until then Space is a letter of the word and Enter does nothing.
+    /// * **Closed and editable** (E58): Down and Up, with Alt or without,
+    ///   and F4 open the list. Typing completes the text with the first row
+    ///   that begins so, the added part selected. Enter takes the text,
+    ///   Escape brings back the value, Tab takes the text and goes on. Left,
+    ///   Right, Home, End and Space are the text's.
+    /// * **Open** (E59): Up, Down, Home, End and the page keys move the
+    ///   focused row, and the choice waits. Enter and Space choose the row
+    ///   and close the list. Escape, F4, Alt+Up and Alt+Down close it;
+    ///   Escape brings back the row chosen at the opening. Tab closes it and
+    ///   goes on. Left and Right are taken and do nothing. Ctrl with Enter
+    ///   or Space on the chosen row clears the choice.
+    /// * **The pointer** (E60) opens the list at the button's release, over
+    ///   the box alone (W-91), an editable box's only from its arrow, which
+    ///   closes it too. As it opens the chosen row is focused, the first
+    ///   where none is. The hovered row lights and the focused row keeps its
+    ///   mark, so two rows can be marked, and the pointer leaving the list
+    ///   changes neither. A row is chosen at the release. A press outside
+    ///   closes the list, nothing chosen.
+    /// * **The wheel** (E61): over a focused, closed box a notch chooses the
+    ///   next or the previous row; over one without the focus it scrolls
+    ///   what is round it. On the open list it scrolls nothing outside.
+    ///
+    /// Not read: typed letters on the open list, the page keys in an
+    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
+    /// row as they close the list.
+    WinUiComboBox,
 }
 
 /// A combo box, the button that opens a drop-down list: its field, the
