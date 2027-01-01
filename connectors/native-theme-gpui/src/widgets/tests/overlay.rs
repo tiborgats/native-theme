@@ -1421,6 +1421,31 @@ fn a_long_body_scrolls_between_two_area_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// A dialog grows to `dialog.panel`'s greatest height and no further, its
+/// body scrolling between its title and its buttons, and to what the window
+/// leaves it where the theme states more (backlog 3248). Without the limit
+/// the first is as high as the window, as gpui-component's dialog is.
+#[gpui::test]
+fn a_dialog_is_at_most_as_high_as_stated(cx: &mut TestAppContext) {
+    for (most, height) in [(300., 300.), (2000., 784.)] {
+        let mut r = kde();
+        r.dialog.panel.max_size[1] = Some(most);
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 2000.));
+        settle(&mut cx);
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        assert_eq!(panel.size.height, px(height), "at most {most}");
+        let footer = bounds(&mut cx, "native-dialog-footer");
+        assert!(footer.bottom() <= panel.bottom(), "the buttons inside");
+        assert_eq!(
+            bounds(&mut cx, "native-dialog-body").bottom(),
+            footer.top(),
+            "the body down to the buttons"
+        );
+    }
+}
+
 /// A body higher than its room scrolls under bars that lie over it too.
 #[gpui::test]
 fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
