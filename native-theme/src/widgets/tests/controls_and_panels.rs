@@ -8,6 +8,7 @@ use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, T
 use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
+use crate::rules::Patched;
 use std::sync::Arc;
 
 #[test]
