@@ -58,6 +58,7 @@ use scrolled::{Scroll, ScrolledRows, Scrollers};
 
 mod branches;
 mod keys;
+mod lit;
 mod press;
 mod scrolled;
 mod winui;
@@ -4465,7 +4466,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// pointer off the menus and the bar reaches none of them, so the menus
     /// stay until a press closes them, as Qt's do; where it states
     /// `WinUiMenuFlyout` the menus stay too (windows-rows.md W-76); else
-    /// they reach `iced_aw`, which closes the menus 50 pixels off.
+    /// they reach `iced_aw`, which closes the menus 50 pixels off. On a row
+    /// the pointer only lights it is beside the rows ([`lit`]).
     fn handed(
         &mut self,
         event: &Event,
@@ -4482,10 +4484,14 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             None => None,
         };
         let held = self.holds(event, cursor, shell);
+        let lit_alone = self.lit_alone(event, layout, cursor, renderer, clipboard);
         let laid = self.back(cursor);
         let winui = winui::is_rule(&self.look);
         let Some((close, left)) = left else {
             self.wait.left = None;
+            if let Some(beside) = lit_alone {
+                return beside;
+            }
             let keeps = winui || (self.look.qt_keys && self.close.is_some());
             let away = keeps && self.off_menus(layout, cursor);
             return if held || away {
@@ -4498,7 +4504,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let opens = {
             let record = self.spots.borrow();
             let spot = record.rows.iter().rev().find(|spot| on(spot.shown));
-            spot.is_some_and(|spot| spot.submenu)
+            spot.is_some_and(|spot| spot.submenu) && lit_alone.is_none()
         };
         let aside = left.aside.map_or(laid, mouse::Cursor::Available);
         match event {
@@ -4952,7 +4958,8 @@ where
 /// A row with a submenu opens it beside the row, as in a [`bar`]'s menu, and
 /// publishes nothing, a message of its own neither: under the pointer
 /// `timings.menu_hover_open_ms` after it came to rest on the row, at once
-/// where the theme states none and at a press; by Return, by its letter and
+/// where the theme states none, but under `menu.interaction`
+/// `GtkPopoverMenu` not at all then (GN-27), and at a press; by Return, by its letter and
 /// by the arrow towards it with its first row current. The submenu stays
 /// `timings.menu_hover_close_ms` after the pointer went elsewhere, unless it
 /// reached the submenu or came back to the row; where the theme states none
@@ -5930,7 +5937,8 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             Some(at) => shell.request_redraw_at(at),
             None => shell.request_redraw(),
         };
-        let opens = spot
+        let lit_alone = lit::is_rule(&self.look, self.delay) && !pressed;
+        let opens = (spot.filter(|_| !lit_alone))
             .filter(|spot| spot.submenu && open_from(self.wait, spot.depth) != Some(spot.index))
             .map(|spot| (spot.depth, spot.index));
         if let Some(row) = opens {

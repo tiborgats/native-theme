@@ -423,7 +423,8 @@ let controls: Column<'_, Message> = column![
   open and close submenus and move to the next title, Escape closes one
   menu. Under `GtkPopoverMenu` the first row is current as a menu opens,
   Down and Up stop at the ends, Right and Left open and close a submenu
-  and Escape closes every menu; under `NsMenu` no row is current at
+  and Escape closes every menu, and the pointer only lights a submenu's row
+  where no `menu_hover_open_ms` is stated, a click opening it; under `NsMenu` no row is current at
   first, and a letter makes the first row that begins with it current.
   Under `WinUiMenuFlyout` the first row has the focus as a menu opens,
   its ring showing where a key opened it or moved there; Down and Up wrap,
@@ -758,8 +759,9 @@ let controls: Column<'_, Message> = column![
   choose it and Ctrl+Space turns its choice over; a click chooses, shows the
   row whole and gives the focus at its release, the right button gives the
   focus alone, several rows are selected as in WinUI's mode Extended, where
-  one is selected Shift adds nothing to a key (E109), with no row chosen Tab
-  comes back to the row the focus left (E107), and
+  one is selected Shift adds nothing to a key (E109), Tab comes back to the
+  chosen row, of several to the first (E41), with none chosen to the row the
+  focus left (E107), and
   Shift+F10 and the Menu key's release open the context menu round the list
   at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press choose without the
   focus. Elsewhere a left press or a
@@ -2234,7 +2236,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **A press that leaves the focus:** where `list.takes_focus_at_press` is
   `false` a list and a table take no focus at a press, but a text field
   that holds it still lets it go: iced's `TextInput` drops its focus at any
-  press beside it, whatever the press falls on.
+  press beside it, whatever the press falls on. So under `WinUiListView` and
+  `WinUiNavigationView`, whose row takes the focus at the release (E40), a
+  press let go beside its row leaves the focus nowhere.
 - **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
   `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
   `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown`,

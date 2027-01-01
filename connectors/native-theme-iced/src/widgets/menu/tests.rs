@@ -10,6 +10,7 @@ use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 mod keys;
+mod lit;
 mod over_list;
 mod press;
 mod winui;
