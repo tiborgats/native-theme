@@ -241,6 +241,60 @@ fn a_popover_inside_a_popover_keeps_it_open(cx: &mut TestAppContext) {
     assert_eq!(open(cx), [false, false], "a press beside both");
 }
 
+/// A popover that grows from a stated size keeps its full one, panel and
+/// arrow, and fades along the growth's transition, whole where that passes
+/// its end; the size that is not drawn is named by its home, a full one and
+/// none are not. Without the report nothing says that it does not grow.
+#[gpui::test]
+fn a_popovers_growth_is_named_and_faded(cx: &mut TestAppContext) {
+    let spring = Transition {
+        duration_ms: 333,
+        delay_ms: 0,
+        timing: Timing::Spring {
+            mass: 1.,
+            stiffness: 505.,
+            damping: 28.,
+        },
+    };
+    let grows = |scale| {
+        gnome_arrow()
+            .panel(PartPatch::new().transition(Some(spring)))
+            .entrance_scale(scale)
+    };
+    let cx = popover_window(cx, grows(0.), gpui::Anchor::TopLeft);
+    let [panel, host] = ["native-popover-panel", "native-popover-host"].map(|at| bounds(cx, at));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut shares = Vec::new();
+    for _ in 0..4 {
+        later(cx, 60);
+        assert_eq!(bounds(cx, "native-popover-panel"), panel, "the panel's box");
+        assert_eq!(bounds(cx, "native-popover-host"), host, "the arrow's");
+        shares.extend(alpha(cx, &r, panel));
+    }
+    assert!(
+        shares.len() == 4
+            && shares.first().is_some_and(|share| *share < 0.9)
+            && shares.last().is_some_and(|share| *share > 0.99),
+        "the fade: {shares:?}"
+    );
+
+    for (scale, named) in [(Some(0.), true), (Some(1.), false), (None, false)] {
+        let mut r = r.clone();
+        r.popover.entrance_scale = scale;
+        let homes: Vec<_> = crate::widgets::entrance_scales_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .filter(|home| home.starts_with("popover."))
+            .collect();
+        let want: &[&str] = if named {
+            &["popover.entrance_scale"]
+        } else {
+            &[]
+        };
+        assert_eq!(homes, want, "{scale:?}");
+    }
+}
+
 /// A theme that states no arrow has none: the panel stands gpui-component's
 /// 0.25 rem from the trigger with no strip before it.
 #[gpui::test]

@@ -426,9 +426,16 @@ fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
     .config(
         "motion",
         format!(
-            "in: {}, popover.panel.transition; out: {}, popover.exit_transition; both at once under reduced motion (native-theme-gpui/widgets/popover.rs, PopoverLook)",
+            "in: {}, popover.panel.transition; out: {}, popover.exit_transition; both at once under reduced motion; {} (native-theme-gpui/widgets/popover.rs, PopoverLook)",
             over_text(r, "popover.panel.transition", r.popover.panel.transition),
             over_text(r, "popover.exit_transition", r.popover.exit_transition),
+            match r.popover.entrance_scale {
+                Some(scale) if scale != 1.0 => format!(
+                    "not drawn: its growth from {} of its size, popover.entrance_scale, as gpui scales no text (gpui/window.rs, paint_glyph)",
+                    px_text(scale)
+                ),
+                _ => "at its full size, as the theme has it".to_string(),
+            },
         ),
     );
     let sized = |side: Option<f32>| side.filter(|side| side.is_finite() && *side > 0.0);

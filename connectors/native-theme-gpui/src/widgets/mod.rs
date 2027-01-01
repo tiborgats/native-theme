@@ -1761,6 +1761,21 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         .collect()
 }
 
+/// The sizes `r` states an overlay grows from as it opens, and shrinks to as
+/// it closes, which gpui cannot draw, by their homes: a popover's
+/// (`popover.entrance_scale`), other than its full one. gpui scales no
+/// element: `Window::paint_glyph` paints every glyph at its own size. Such an
+/// overlay keeps its size and fades over the transition the growth has; empty
+/// where the theme states none.
+#[must_use]
+pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    let popover = r.popover.entrance_scale.filter(|scale| *scale != 1.0);
+    popover
+        .map(|_| Unmapped("popover.entrance_scale"))
+        .into_iter()
+        .collect()
+}
+
 /// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
 /// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
 /// their homes, of the parts the widgets draw (a button in every variant):
