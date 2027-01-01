@@ -8,8 +8,9 @@ use native_theme_egui::native_theme::{ListRule, PartStated, ThemePatch};
 
 /// The ring of `list.row` goes round the whole current row of a table, across every column and
 /// past the last one to the view's side, not round the cell that holds the focus, and there is no
-/// other; a key moves it with the current item, a press takes it away. Were the row not told for
-/// the cell, the ring would go round the cell alone.
+/// other; a key moves it with the current item, a press takes it away, on the row that has it too.
+/// Were the row not told for the cell, the ring would go round the cell alone; were the press not
+/// told where the focus stays, the ring would stay on the row pressed.
 #[test]
 fn a_table_s_current_row_has_its_ring() -> TestResult {
     for model in ["gtk_list_box", "win_ui_list_view"] {
@@ -40,9 +41,15 @@ fn a_table_s_current_row_has_its_ring() -> TestResult {
             );
             window.key(egui::Key::ArrowDown);
         }
-        window.click_cell(3, 1, false)?;
-        assert!(window.table_focused(), "{model}: the click");
-        assert_eq!(drawn(&window.out, &r)?, [], "{model}: the click");
+        // another cell of the row with the ring, the cell that holds the focus, another row
+        for (row, column) in [(2, 1), (3, 0), (3, 1)] {
+            let case = format!("{model}: the click on row {row}, cell {column}");
+            assert_eq!(drawn(&window.out, &r)?.len(), 1, "{case}: the ring before");
+            window.click_cell(row, column, false)?;
+            assert!(window.table_focused(), "{case}");
+            assert_eq!(drawn(&window.out, &r)?, [], "{case}");
+            window.key(egui::Key::ArrowDown);
+        }
     }
     Ok(())
 }

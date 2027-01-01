@@ -53,9 +53,10 @@ fn assert_round(window: &Window, r: &Resolved, row: usize, case: &str) -> TestRe
 }
 
 /// The ring of `list.row` goes round the current row, the one Tab finds and the one a key moves
-/// to, none after a press and again at the next key; and no ring goes round the list, whose
-/// container states none. Were the row not told for the cell that holds the focus, the ring would
-/// go round the cell.
+/// to, none after a press, on the row that has it too, and again at the next key; and no ring goes
+/// round the list, whose container states none. Were the row not told for the cell that holds the
+/// focus, the ring would go round the cell; were the press not told where the focus stays, the
+/// ring would stay on the row pressed.
 #[test]
 fn a_list_s_current_row_has_its_ring() -> TestResult {
     let none = egui::Modifiers::NONE;
@@ -67,11 +68,15 @@ fn a_list_s_current_row_has_its_ring() -> TestResult {
         let next = current(&window).ok_or("no row holds the focus")?;
         assert_ne!(next, first, "{model}: Down");
         assert_round(&window, &r, next, &format!("{model}: Down"))?;
-        window.click(4, none)?;
-        assert!(window.in_list(), "{model}: the click");
-        assert_eq!(drawn(&window.drawn(idle()), &r)?, [], "{model}: the click");
-        tapped(&window, none, egui::Key::ArrowDown);
-        assert_round(&window, &r, 5, &format!("{model}: Down after the click"))?;
+        // the row with the ring, then another one
+        for pressed in [next, 4] {
+            window.click(pressed, none)?;
+            let case = format!("{model}: the click on row {pressed}");
+            assert!(window.in_list(), "{case}");
+            assert_eq!(drawn(&window.drawn(idle()), &r)?, [], "{case}");
+            tapped(&window, none, egui::Key::ArrowDown);
+            assert_round(&window, &r, pressed + 1, &format!("{case}, then Down"))?;
+        }
     }
     Ok(())
 }
