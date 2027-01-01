@@ -15,12 +15,13 @@ use native_theme::MarkShape;
 /// `colour`.
 ///
 /// `Lines` are drawn by gpui's `PathBuilder::stroke` through the points
-/// scaled to `size`: round ends are discs as wide as the line on every
-/// point; square ends reach half the line's width beyond the last point,
-/// and corners are mitred. `Boxes` are quads, their corner radius scaled
-/// with them. An arrow is stated pointing down; [`Mark::pointing`] turns
-/// it, the one to the right mirrored from the one to the left, and in a
-/// right-to-left layout (`LayoutDirection::global`) an arrow to one side
+/// scaled to `size`, each line one path, so that a translucent colour is
+/// laid once: where `round`, its ends and its corners are round; else its
+/// ends are square and reach half the line's width beyond the last point,
+/// and its corners are mitred. `Boxes` are quads, their corner radius
+/// scaled with them. An arrow is stated pointing down; [`Mark::pointing`]
+/// turns it, the one to the right mirrored from the one to the left, and in
+/// a right-to-left layout (`LayoutDirection::global`) an arrow to one side
 /// points to the other. A shape this crate does not know draws nothing.
 /// The caller keeps the toolkit's own glyph where the theme has no shape.
 #[derive(Clone, Debug)]
@@ -65,8 +66,8 @@ impl Mark {
 
     /// The mark drawn `share` (0 to 1) of the way, as a check box draws its
     /// mark over its transition (kde-more.md K52): `Lines` the first `share`
-    /// of their whole length, in the order stated, square ends cut square at
-    /// the end reached; `Boxes` nothing below 1 and all of them at 1, as
+    /// of their whole length, in the order stated, the end reached square or
+    /// round as their ends are; `Boxes` nothing below 1 and all of them at 1, as
     /// Breeze draws the partial mark's squares only once its animation has
     /// ended (K52: their brush is still transparent while they would come).
     #[must_use]
@@ -197,6 +198,22 @@ pub(crate) fn lines_drawn(lines: Vec<Vec<[f32; 2]>>, share: f32) -> Vec<Vec<[f32
     out
 }
 
+/// How a line `width` wide is stroked: its ends and its corners round where
+/// `round`, else its ends square and its corners mitred.
+pub(crate) fn stroke_options(width: f32, round: bool) -> StrokeOptions {
+    let (line_cap, line_join) = if round {
+        (LineCap::Round, LineJoin::Round)
+    } else {
+        (LineCap::Square, LineJoin::Miter)
+    };
+    StrokeOptions {
+        line_width: width,
+        line_cap,
+        line_join,
+        ..StrokeOptions::default()
+    }
+}
+
 /// Paints `shape` turned to `to` in the square of `size` at `bounds`'
 /// origin, its strokes `stroke` wide, drawn `share` of the way
 /// ([`Mark::drawn`]).
@@ -213,22 +230,9 @@ fn paint(
     let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let at = |[x, y]: [f32; 2]| point(px(x0 + x * side), px(y0 + y * side));
     match shape {
-        MarkShape::Lines { lines, round_ends } => {
-            let width = f32::from(stroke);
+        MarkShape::Lines { lines, round } => {
+            let style = stroke_options(f32::from(stroke), *round);
             for line in lines_drawn(lines_pointing(lines, to), share) {
-                let style = if *round_ends {
-                    StrokeOptions {
-                        line_width: width,
-                        ..StrokeOptions::default()
-                    }
-                } else {
-                    StrokeOptions {
-                        line_width: width,
-                        line_cap: LineCap::Square,
-                        line_join: LineJoin::Miter,
-                        ..StrokeOptions::default()
-                    }
-                };
                 let mut path = PathBuilder::stroke(stroke).with_style(PathStyle::Stroke(style));
                 if let [first, rest @ ..] = line.as_slice() {
                     path.move_to(at(*first));
@@ -238,22 +242,6 @@ fn paint(
                 }
                 if let Ok(path) = path.build() {
                     window.paint_path(path, colour);
-                }
-                if *round_ends {
-                    let r = width / 2.0;
-                    for p in &line {
-                        let c = at(*p);
-                        window.paint_quad(
-                            gpui::fill(
-                                Bounds::new(
-                                    point(px(f32::from(c.x) - r), px(f32::from(c.y) - r)),
-                                    gpui::size(stroke, stroke),
-                                ),
-                                colour,
-                            )
-                            .corner_radii(px(r)),
-                        );
-                    }
                 }
             }
         }

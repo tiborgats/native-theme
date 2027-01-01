@@ -197,8 +197,7 @@ impl Look {
 fn turn(r: &NtResolvedTheme) -> Option<f64> {
     match r.spinner.period_ms {
         None => Some(1.0),
-        Some(ms) => (ms.is_finite() && ms > 0.0)
-            .then(|| f64::from(ms) * Duration::from_millis(1).as_secs_f64()),
+        Some(ms) => (ms.is_finite() && ms > 0.0).then(|| f64::from(ms) / 1000.0),
     }
 }
 

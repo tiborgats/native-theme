@@ -1271,6 +1271,7 @@ widget_patch! {
             placeholder: TextPatch,
             helper_text: TextPatch,
             step_arrow: IconPatch,
+            step_button: PartPatch,
         }
         set {}
         opt {
@@ -1370,7 +1371,11 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt { idle_line_weight: f32 => unit, interaction: ScrollbarInteraction => none }
+        opt {
+            idle_line_weight: f32 => unit,
+            track_painted_width: f32 => size,
+            interaction: ScrollbarInteraction => none,
+        }
     }
 }
 
@@ -1797,7 +1802,7 @@ widget_patch! {
             stroke_width: f32 => size,
         }
         opt {
-            period_ms: u32 => none,
+            period_ms: f32 => positive,
             kind: SpinnerKind => none,
             room: f32 => size,
             icon_sizes: Arc<[f32]> => ascending_sizes,
