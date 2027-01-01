@@ -247,6 +247,11 @@ part 2 builds these for egui and iced in its new units K7 and K8 and leaves gpui
 
 The way looked for was the same each time: a public setter, a style the caller gives, or a colour of the theme that this part alone reads. Either none was found, or a widget of ours is the way and draws it. P10 reads the rows marked "not verified" once at 1.2.0 before it writes the class.
 
+*2027-01-01, unit P10 read them all at GPUI Kit 1.2.0.* Three rows came out otherwise than sorted here: backlog 3209
+is ours to draw (the caller's style reaches a `Toggle` that is on), limits L28 no longer holds and is closed, and the
+font hinting needs no trial, its entry closed into the `[toolkit]` one. The entries in docs/todo.md hold what was
+read.
+
 **Becomes [toolkit]: 28 entries.** Reason: the kit's own widget is what is left, and nothing of ours can reach the part.
 - Menus and tooltips: backlog 3008, 3370.
 - Letter colours: backlog 3040 (selected row), 3055 (check box), 3089 (placeholder).
