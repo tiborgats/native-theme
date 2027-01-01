@@ -1188,13 +1188,14 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
 /// gpui's test API reports bounds, not corner radii, so the radius is
 /// asserted where it is built rather than where it is painted: on the
 /// refinement the showcase puts on both boxes. Two presets, because a
-/// radius that came from nowhere would still match one of them. None of
-/// the bundled presets states a zero radius, so the square-cornered end of
-/// the range is windows-11's 4px.
+/// radius that came from nowhere would still match one of them: material-3
+/// and ios-13, whose lists state a line and corners. Where a list states
+/// neither (adwaita, macOS, windows-11), only the connector's own frame
+/// (`widgets::ViewFrame`) draws none round the `DataTable`.
 #[gpui::test]
 fn the_list_frames_agree_with_the_list_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    for preset in ["material-3", "windows-11"] {
+    for preset in ["material-3", "ios-13"] {
         use_preset(&mut cx, &showcase, preset);
         let native = read(&mut cx, &showcase, |_this, cx| {
             let container = crate::support::resolved(cx)?
@@ -3040,7 +3041,8 @@ fn settings_trigger_min_width(
 /// control is a trigger that takes the settings' width and truncates its
 /// text (select.rs, `SelectState::render`; combobox.rs, `Combobox`), so its
 /// text never widens it, and the narrowest it can be is the minimum its
-/// builder gives it, which the settings have to be at least as wide as
+/// builder gives it, where the theme states one (macOS' states none), which
+/// the settings have to be at least as wide as
 /// (`settings_trigger_min_width`). Checked under every platform preset
 /// (`native_theme::Preset::ALL`; a palette laid over one changes its
 /// colours alone, none of the sizes measured here), whose font sizes differ
@@ -3065,6 +3067,7 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
         (CHROME_LABEL_MODE, PROBE_COLOR_MODE),
         (CHROME_LABEL_ICON_THEME, PROBE_ICON_THEME),
     ];
+    let mut least_widths = 0;
     for text_scale in [1.0, 2.0] {
         for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
             use_preset_scaled(&mut cx, &showcase, preset, text_scale);
@@ -3147,8 +3150,9 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
                 above = Some(c);
             }
             let min = settings_trigger_min_width(&mut cx, &showcase);
+            least_widths += usize::from(min.is_some());
             assert!(
-                min.is_some_and(|min| min <= settings.size.width),
+                min.is_none_or(|min| min <= settings.size.width),
                 "{at}: the settings' triggers are at least {min:?} wide, wider than the \
                  settings' {:?}",
                 settings.size.width
@@ -3258,6 +3262,11 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
             }
         }
     }
+
+    assert!(
+        least_widths > 0,
+        "no preset states a trigger's least width, so the settings' fit was not checked"
+    );
 
     // With widget_gap unstated, the gaps are the showcase's own, and the
     // settings' info says so, at text scale 2 and at 1: the inspector shows
@@ -5462,9 +5471,9 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 /// track's 9 less that padding, as libadwaita rounds every toggle
 /// (`_toggle-group.scss:29` at libadwaita 1.10.0), read from the scene's
 /// quads; each item of its framed expander is filled with
-/// `expander.container(NONE).fill` and casts the two layers of
-/// `expander.container(NONE).shadows` (§2.27), which its frame paints
-/// round it: in both schemes. The painted shadows are read on GPUI Fast
+/// `expander.container(NONE).fill` and casts the three layers of
+/// `expander.container(NONE).shadows`, the 1 px outline and the two soft
+/// ones (gnome.md 3.21), which its frame paints round it: in both schemes. The painted shadows are read on GPUI Fast
 /// alone, whose scene a test can read them from.
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -5544,9 +5553,9 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             }
         }
         hover(&mut cx, point(px(0.), px(0.)));
-        let (Some(fill), Some(2)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
+        let (Some(fill), Some(3)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
             faults.push(format!(
-                "{mode:?}: adwaita states no expander fill or not its two shadow layers: {:?}, {:?}",
+                "{mode:?}: adwaita states no expander fill or not its three shadow layers: {:?}, {:?}",
                 expander.fill, expander.shadows
             ));
             continue;
@@ -5653,34 +5662,33 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
 /// AccordionItem`): read from the drawn layout and the scene's quads.
 /// windows-11 frames each item on its own (`expander.frame_enabled`).
+/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander past
+/// the pane's bottom edge and so not painted there; it is read in
+/// [`TALL_WINDOW`].
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "windows-11", WINDOW_SIZE, Some(true));
+    unstated_track_padding_and_expander_fill(cx, "windows-11", Some(true));
 }
 
 /// [`an_unstated_track_padding_and_expander_fill_are_upstreams`] where the
 /// theme states no `expander.frame_enabled` either, so the items share
 /// upstream's one frame (`native_expander`'s shared frame): material-3.
-/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander
-/// below the window's bottom edge and so not painted there; it is read in
-/// [`TALL_WINDOW`].
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "material-3", TALL_WINDOW, None);
+    unstated_track_padding_and_expander_fill(cx, "material-3", None);
 }
 
-/// The two tests above under `preset` in a window of `window`, its
-/// expander's `frame_enabled` stated as `frame_enabled`.
+/// The two tests above under `preset`, its expander's `frame_enabled`
+/// stated as `frame_enabled`.
 #[cfg(feature = "widgets")]
 fn unstated_track_padding_and_expander_fill(
     cx: &mut TestAppContext,
     preset: &'static str,
-    window: gpui::Size<Pixels>,
     frame_enabled: Option<bool>,
 ) {
-    let (showcase, _root, mut cx) = open(cx, window);
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, preset);
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
@@ -5900,7 +5908,8 @@ fn the_cards_padding_line_names_where_each_side_comes_from() {
 /// (kde-breeze, KDE's expander draws none); where it is true each item
 /// framed on its own by `expander.container(NONE).stroke.color` at
 /// `expander.container(NONE).stroke.width`, `layout.widget_gap` from the next
-/// (adwaita, windows-11); each title row padded side by side by the
+/// (windows-11), and no line named where that stroke is stated as none
+/// (adwaita, whose item is edged by its shadows, gnome.md 3.21); each title row padded side by side by the
 /// `expander.header(NONE).padding` the header takes, upstream's px_3 on an
 /// unstated left or right and none on an unstated top or bottom; and the
 /// body's own padding where no `layout.widget_gap` parts it from its title:
@@ -5911,7 +5920,7 @@ fn the_cards_padding_line_names_where_each_side_comes_from() {
 #[gpui::test]
 fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContext) {
     use crate::info::px_text;
-    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
     let mut cases = (false, false, false, false, false);
     for (preset, no_gap) in [
@@ -5931,8 +5940,8 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
         })
         .flatten();
         assert!(
-            look.as_ref()
-                .is_some_and(|e| e.line.is_some() && e.line_width.is_some()),
+            look.as_ref().is_some_and(|e| e.line_width.is_some()
+                && e.line.is_some() == e.line_width.is_some_and(|width| width > 0.0)),
             "{preset}: no 0.8.0 theme is installed, or it states no expander frame"
         );
         let Some(e) = look else {
@@ -5982,7 +5991,11 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
                     );
                 }
             }
-            _ => {}
+            Some(true) => assert!(
+                edge.starts_with("none: expander.container(NONE).stroke.width is 0"),
+                "{preset}: the theme states no line round the items, and the edge line says {edge:?}"
+            ),
+            None => {}
         }
         let padding = note_of(&info.config, "padding").unwrap_or_default();
         let [top, right, bottom, left] = e.padding;
@@ -8246,9 +8259,13 @@ fn the_sidebar_toggle_collapses_its_sample(cx: &mut TestAppContext) {
 /// gives, and each reporting that builder and the home it reads. gpui-component's
 /// own set is chosen, so the icon is there to measure.
 ///
+/// Where the theme states no size (adwaita's dialog and panel, gnome.md
+/// 1.13) the icon is upstream's default, `Size::Medium`, 1 rem, and its
+/// size line says so.
+///
 /// A size platform-facts §2.1.8 documents none for on the installed native
 /// preset's platform says it has no platform source: adwaita's dialog and
-/// panel (platform-facts.md:1139-1140), and none of kde-breeze's. The preset
+/// panel given one here, and none of kde-breeze's. The preset
 /// is named the way the preset Combobox names it, which `use_preset`
 /// leaves alone. Under `default` the caveat is the preset's the desktop
 /// theme is built on: `default` standing for adwaita, as it does on GNOME,
@@ -8261,18 +8278,13 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
             this.select_icon_set("gpui-component built-in (Lucide)", window, cx);
         });
     });
-    for (chosen, preset, unsourced) in [
-        ("kde-breeze", "kde-breeze", &[][..]),
-        (
-            "adwaita",
-            "adwaita",
-            &[IconSizeContext::Dialog, IconSizeContext::Panel][..],
-        ),
-        (
-            "default",
-            "adwaita",
-            &[IconSizeContext::Dialog, IconSizeContext::Panel][..],
-        ),
+    let dialog_and_panel = [IconSizeContext::Dialog, IconSizeContext::Panel];
+    // The size given to the dialog's and the panel's icon, where one is.
+    for (chosen, preset, given) in [
+        ("kde-breeze", "kde-breeze", None),
+        ("adwaita", "adwaita", None),
+        ("adwaita", "adwaita", Some(48.0)),
+        ("default", "adwaita", Some(48.0)),
     ] {
         use_preset(&mut cx, &showcase, preset);
         // After the install, which names the theme it installed: `default`
@@ -8283,6 +8295,18 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
                 this.default_preset = preset.to_string();
             });
         });
+        if given.is_some() {
+            let r = theme(&mut cx, &showcase);
+            assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+            let Some(mut r) = r else { return };
+            r.icons.sizes.dialog = given;
+            r.icons.sizes.panel = given;
+            install_next(&mut cx, &r);
+        }
+        // adwaita states no size for the two where none is given them.
+        let unstated = |context: IconSizeContext| {
+            preset == "adwaita" && given.is_none() && dialog_and_panel.contains(&context)
+        };
         let preset = if chosen == preset {
             preset.to_string()
         } else {
@@ -8293,14 +8317,26 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
             let size = read(&mut cx, &showcase, |_this, cx| {
                 crate::support::value(cx, context.builder())
             });
-            let Some(Ok(gpui_component::Size::Size(size))) = size else {
-                panic!("{preset}: the {context:?} builder gives {size:?}, not a size");
+            let side = match size {
+                Some(Ok(gpui_component::Size::Size(size))) if !unstated(context) => Some(size),
+                Some(Ok(gpui_component::Size::Medium)) if unstated(context) => {
+                    Some(cx.update(|window, _| window.rem_size()))
+                }
+                _ => None,
             };
+            assert!(
+                side.is_some(),
+                "{preset}: the {context:?} builder gives {size:?}"
+            );
+            let Some(side) = side else { continue };
             let icon = bounds_of(&mut cx, context.icon_box());
-            assert_eq!(
-                (icon.size.width, icon.size.height),
-                (size, size),
-                "{preset}: the {context:?} icon is laid out at {:?}, its builder gives {size:?}",
+            // Within the device pixel the layout snaps each edge to.
+            let scale = cx.update(|window, _| window.scale_factor());
+            assert!(
+                [icon.size.width, icon.size.height]
+                    .iter()
+                    .all(|got| f32::from(*got - side).abs() * scale <= 1.0),
+                "{preset}: the {context:?} icon is laid out at {:?}, its builder gives {side:?}",
                 icon.size
             );
             let name = context.name();
@@ -8323,16 +8359,21 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
                 "{preset}: the {name} cell does not name its home, {}: {info:?}",
                 context.home()
             );
-            let marked = info
+            let line = info
                 .as_ref()
-                .and_then(|i| i.instance.iter().find(|n| n.what == "size"))
-                .is_some_and(|n| {
-                    n.text.contains("has no platform source")
-                        && n.text.contains("native-theme's adwaita preset")
-                });
+                .and_then(|i| i.instance.iter().find(|n| n.what == "size"));
+            assert_eq!(
+                line.is_some_and(|n| n.text.contains("Size::Medium")),
+                unstated(context),
+                "{preset}: the {name} cell's size line says whose size it is wrongly: {info:?}"
+            );
+            let marked = line.is_some_and(|n| {
+                n.text.contains("has no platform source")
+                    && n.text.contains("native-theme's adwaita preset")
+            });
             assert_eq!(
                 marked,
-                unsourced.contains(&context),
+                given.is_some() && dialog_and_panel.contains(&context),
                 "{preset}: the {name} cell's size line marks an unsourced number wrongly: {info:?}"
             );
         }
@@ -9671,14 +9712,21 @@ fn the_menu_bar_counts_its_stated_padding_once(cx: &mut TestAppContext) {
 /// The segment dividers are elements of the list only where the theme
 /// states no `segmented_control.segment_gap` (docs/showcase-elements.toml,
 /// their `when`): with kde-breeze's gap (K19, K25) the segments draw their
-/// own lines and the dump holds no divider; under adwaita, which states no
-/// gap, it holds both.
+/// own lines and the dump holds no divider; under adwaita, its gap taken
+/// out, it holds both.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_segment_dividers_are_dumped_only_without_a_segment_gap(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
+        if preset == "adwaita" {
+            let r = theme(&mut cx, &showcase);
+            assert!(r.is_some(), "adwaita: no 0.8.0 theme is installed");
+            let Some(mut r) = r else { return };
+            r.segmented_control.segment_gap = None;
+            install_next(&mut cx, &r);
+        }
         show(&mut cx, &showcase, Page::Basic);
         draw(&mut cx);
         let gap = theme(&mut cx, &showcase).map(|r| r.segmented_control.segment_gap.is_some());
@@ -10410,7 +10458,6 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
 
 /// The installed theme's list frame given a line of 1 and corners of 9,
 /// which GNOME's list does not state (gnome.md 1.24), and the frame drawn.
-#[cfg(feature = "widgets")]
 fn line_the_list_frame(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) {
     use native_theme::{Corners, ListRule, PartPatch, Stroke, ThemePatch};
     let r = theme(cx, showcase);
@@ -11778,7 +11825,8 @@ fn the_pagination_names_the_current_pages_drawn_fill(cx: &mut TestAppContext) {
         let away = gpui::point(px(1.), px(1.));
         cx.simulate_mouse_move(away, None, gpui::Modifiers::default());
         draw(&mut cx);
-        draw(&mut cx);
+        // The page the pointer left passes from its hovered fill.
+        pass_transitions(&mut cx);
         let area = bounds_of(&mut cx, DATA_PAGINATION);
         let painted: Vec<String> = cx.update(|window, _| {
             let area = area.scale(window.scale_factor());
@@ -14879,12 +14927,13 @@ fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
 
 /// The Overlays page names a mark only where the theme shapes it, and pads
 /// the panels an application fills by the theme's container margin where
-/// they state no padding of their own.
+/// they state no padding of their own: kde-breeze shapes the marks,
+/// material-3 none of them, and its card states no padding.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_part_frames_show_what_the_theme_has(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    for (preset, shaped) in [("kde-breeze", true), ("adwaita", false)] {
+    for (preset, shaped) in [("kde-breeze", true), ("material-3", false)] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Overlays);
         let (mark, none) = ("overlays-mark-check", "overlays-marks-none");
@@ -14896,9 +14945,8 @@ fn the_part_frames_show_what_the_theme_has(cx: &mut TestAppContext) {
     let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
     let margin = cx
         .update(|_, cx| crate::support::metric(cx, native_theme_gpui::geometry::container_margin));
-    let Some(margin) = margin else {
-        panic!("adwaita states a container margin");
-    };
+    assert!(margin.is_some(), "material-3 states a container margin");
+    let Some(margin) = margin else { return };
     assert!(
         text.contains(&format!(
             "left unstated, layout.container_margin's {margin}"
@@ -16880,7 +16928,7 @@ fn the_overlays_dialog_stands_on_whole_pixels_as_kirigamis(app: &mut TestAppCont
 /// The showcase applies the theme's dialog entrance and tooltip delay, and
 /// says so: under kde-breeze, which states both, the Overlays page's Dialog
 /// and AlertDialog record `geometry::dialog_entrance` and a toolbar Button's
-/// tooltip delay is the theme's 700ms; under macos-tahoe, here under the
+/// tooltip delay is the theme's 700ms; under ios-13, here under the
 /// catppuccin-mocha palette, which states neither, the dialogs keep
 /// upstream's slide and the tooltip gpui's 500ms (Review Focus 2). Motion is
 /// reduced, so the entrance is named and not drawn.
@@ -16891,7 +16939,7 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
     without_motion(&mut cx);
     for (preset, palette, stated) in [
         ("kde-breeze", crate::support::NO_PALETTE, true),
-        ("macos-tahoe", "catppuccin-mocha", false),
+        ("ios-13", "catppuccin-mocha", false),
     ] {
         use_preset_with_palette(&mut cx, &showcase, preset, palette);
         let stated_now = read(&mut cx, &showcase, |_, cx| {
@@ -27685,11 +27733,11 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
 /// Where the theme strokes no line, the native number field's and the
 /// Basic table's infos claim none (M9-001, M9-003). Under adwaita light the
 /// field's `input.field(NONE)` stroke is 0 wide: its info claims no edge,
-/// says so, and no edge is painted round it. adwaita strokes its list frame
-/// and states the separator's thickness, so the table's infos run their
-/// 0-width branches on its installed 0.8.0 theme with the frame's stroke
-/// patched to 0 wide and the thickness set to 0: no frame edge, no grid
-/// line.
+/// says so, and no edge is painted round it. adwaita's list frame states no
+/// line (gnome.md 1.24) and its separator states a thickness, so the table's
+/// infos run their 0-width branches on its installed 0.8.0 theme with the
+/// frame's stroke patched to a coloured line 0 wide and the thickness set to
+/// 0: no frame edge, no grid line.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
@@ -27741,21 +27789,13 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
     let Some(mut next) = theme(&mut cx, &showcase) else {
         return;
     };
-    let container = next.list.container(native_theme::WidgetState::NONE);
-    let edge = crate::info::stroke_color_of(&container);
-    assert!(
-        edge.is_some() && crate::info::stroke_width_of(&container).is_some_and(|w| w > 0.0),
-        "adwaita no longer strokes its list frame, so the patched 0 width proves nothing"
-    );
+    let edge = next.colors.window.border;
+    assert!(edge.is_some(), "adwaita states no border colour");
     let Some(edge) = edge else { return };
-    let edge = gpui::Rgba::from(edge);
     next.apply_patch(&native_theme::ThemePatch::new().list(
-        native_theme::ListRule::new().container(native_theme::PartPatch::new().stroke(
-            native_theme::Stroke::uniform(
-                0.,
-                native_theme::Color::new(edge.r, edge.g, edge.b, edge.a),
-            ),
-        )),
+        native_theme::ListRule::new().container(
+            native_theme::PartPatch::new().stroke(native_theme::Stroke::uniform(0., edge)),
+        ),
     ));
     next.separator.thickness = 0.0;
     // adwaita shows no grid, which would hide the lines whatever their width.
@@ -32127,7 +32167,7 @@ fn the_side_panels_info_names_the_padding_it_draws(cx: &mut TestAppContext) {
 }
 
 /// The side panel's Widget Info routes each `sidebar.container(NONE).padding`
-/// side as `demo::side_panel` draws it (Addendum I S2): under windows-11,
+/// side as `demo::side_panel` draws it (Addendum I S2): under material-3,
 /// which states the sidebar's left and right padding alone
 /// (`sidebar.container(NONE)`), the panel's top is padded by
 /// `layout.container_margin`, and the route the inspector shows and copies
@@ -32136,14 +32176,14 @@ fn the_side_panels_info_names_the_padding_it_draws(cx: &mut TestAppContext) {
 /// the panel then leaves unpadded.
 #[gpui::test]
 fn the_side_panels_padding_routes_name_the_margin_on_an_unstated_side(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "windows-11");
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "material-3");
     let p = theme(&mut cx, &showcase).map(|r| {
         native_theme_gpui::padding_of(&r.sidebar.container(native_theme::WidgetState::NONE))
     });
     assert!(
         p.is_some_and(|[top, _, _, left]| top.is_none() && left.is_some()),
-        "windows-11 no longer states its sidebar's left padding without its top: {p:?}"
+        "material-3 no longer states its sidebar's left padding without its top: {p:?}"
     );
     let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL);
     assert!(
@@ -32162,7 +32202,7 @@ fn the_side_panels_padding_routes_name_the_margin_on_an_unstated_side(cx: &mut T
         .unwrap_or_default();
     assert!(
         route.contains("a side it leaves unstated by layout.container_margin"),
-        "windows-11: the side panel's sidebar.container(NONE).padding.top route {route:?} does not \
+        "material-3: the side panel's sidebar.container(NONE).padding.top route {route:?} does not \
          say the margin pads the unstated top: {copied:?}"
     );
 }
@@ -32686,8 +32726,9 @@ fn the_row_fill_corner_routes_say_the_fills_are_rounded() {
 
 /// The fill of a row that meets a rounded list frame is rounded where it meets it, by the
 /// frame's inner radius (`list.container(NONE)`'s corner radius less its stroke width), as the egui
-/// (M9c T9) and iced (T9b) Basic pages round theirs, on either core: under adwaita the Basic
-/// table's header fill on its top corners, its last (selected) row's on its bottom corners,
+/// (M9c T9) and iced (T9b) Basic pages round theirs, on either core: under adwaita, its list
+/// frame given a line and round corners (`line_the_list_frame`), the Basic table's header
+/// fill on its top corners, its last (selected) row's on its bottom corners,
 /// and the List's first row, hovered, on its top corners; each square on its other corners.
 /// The fill is the quad of the row's own bounds the frame paints.
 #[gpui::test]
@@ -32695,13 +32736,15 @@ fn the_row_fills_are_rounded_where_they_meet_the_frame(cx: &mut TestAppContext) 
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     show(&mut cx, &showcase, Page::Basic);
     use_preset(&mut cx, &showcase, "adwaita");
-    without_motion(&mut cx);
+    line_the_list_frame(&mut cx, &showcase);
     let inner = theme(&mut cx, &showcase)
         .and_then(|r| crate::demo::list_inner_radius(&r))
         .map(f32::from);
-    assert!(
-        inner.is_some_and(|inner| inner > 0.0),
-        "adwaita's list frame is rounded inside its line"
+    without_motion(&mut cx);
+    assert_eq!(
+        inner,
+        Some(8.0),
+        "precondition: the corners inside the patched list frame's line"
     );
     let Some(inner) = inner else { return };
     let row = bounds_of(&mut cx, "basic-list-row-0");
@@ -37472,7 +37515,7 @@ fn the_disabled_tool_buttons_icon_is_the_grey_of_the_enabled_one(cx: &mut TestAp
 /// `toolbar.button_label(DISABLED).color`: the refinement
 /// `geometry::toolbar_button_disabled` gives, which `demo::icon_button`
 /// applies to the Button, carries that colour as its text colour, and
-/// Save's info line names it; under adwaita light, which states none, no
+/// Save's info line names it; under ios-13 light, which states none, no
 /// text colour and no label colour line. The built Button itself is not
 /// read: gpui keeps no record of a drawn sprite's colour.
 #[gpui::test]
@@ -37491,7 +37534,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
         ("kde-breeze", true),
         ("material-3", true),
         ("windows-11", true),
-        ("adwaita", false),
+        ("ios-13", false),
     ] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
@@ -38555,8 +38598,37 @@ fn toggle_icon_colour(
     })
 }
 
+/// The installed theme with the checked look of its flat button taken out:
+/// a last rule for every state states the resting fill and label over the
+/// checked ones, and one after it the pressed ones again; installed, and
+/// the frame drawn.
+fn unstate_the_checked_flat_button(
+    cx: &mut VisualTestContext,
+    showcase: &Entity<Showcase>,
+) -> Option<native_theme::ResolvedTheme> {
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, PartPatch, TextPatch, ThemePatch, WidgetState,
+    };
+    let r = theme(cx, showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let mut r = r?;
+    let look = |r: &native_theme::ResolvedTheme, state| {
+        let query = ButtonQuery::flat().state(state);
+        ButtonRule::new()
+            .variant(ButtonVariant::Flat)
+            .states(state)
+            .body(PartPatch::new().fill(r.button.body(query).fill.clone()))
+            .label(TextPatch::new().color(r.button.label(query).color))
+    };
+    let (rest, pressed) = (look(&r, WidgetState::NONE), look(&r, WidgetState::PRESSED));
+    r.apply_patch(&ThemePatch::new().button(rest).button(pressed));
+    install_next(cx, &r);
+    Some(r)
+}
+
 /// The open side panel's toggle under a theme that states no checked flat
-/// fill or label (macos-monterey light states none) is drawn in
+/// fill or label (macos-monterey light without its own,
+/// [`unstate_the_checked_flat_button`]) is drawn in
 /// gpui-component's own selected ghost's colours, `secondary_active` and
 /// `secondary_foreground` (0.8.0 spec §10, rule 0a), never in a pressed colour of
 /// the theme's. `apply` installs `secondary_active` from the flat button's
@@ -38571,16 +38643,15 @@ fn an_unstated_checked_toggle_is_the_selected_ghost_not_the_pressed_one(cx: &mut
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "macos-monterey");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    let r = unstate_the_checked_flat_button(&mut cx, &showcase);
     show(&mut cx, &showcase, Page::Basic);
-    let r = theme(&mut cx, &showcase);
-    assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let flat = |state| ButtonQuery::flat().state(state);
     let checked = flat(WidgetState::CHECKED);
     assert!(
         drawn_state_fill(&r.button.body(checked)).is_none()
             && state_text_color_of(&r.button.label(checked)).is_none(),
-        "macos-monterey light states a checked flat fill or label, so this test proves nothing"
+        "the patched theme states a checked flat fill or label, so this test proves nothing"
     );
     let pressed = drawn_state_fill(&r.button.body(flat(WidgetState::PRESSED)));
     let pressed_text = text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
@@ -39081,8 +39152,8 @@ fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
 }
 
 /// The open side panel's theme-drawn toggle under a theme that states no
-/// checked flat fill or label (macos-monterey light states none) is drawn in
-/// the look the theme resolves at `button.body(CHECKED; variant=Flat)` and
+/// checked flat fill or label (macos-monterey light without its own,
+/// [`unstate_the_checked_flat_button`]) is drawn in the look the theme resolves at `button.body(CHECKED; variant=Flat)` and
 /// `button.label(CHECKED; variant=Flat)`, never in its pressed look (0.8.0
 /// spec §10, rule 0a), and its info claims that look.
 #[cfg(feature = "widgets")]
@@ -39093,16 +39164,15 @@ fn an_unstated_checked_toggle_is_not_the_pressed_one(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "macos-monterey");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    let r = unstate_the_checked_flat_button(&mut cx, &showcase);
     show(&mut cx, &showcase, Page::Basic);
-    let r = theme(&mut cx, &showcase);
-    assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let flat = |state| ButtonQuery::flat().state(state);
     let checked = flat(WidgetState::CHECKED);
     assert!(
         drawn_state_fill(&r.button.body(checked)).is_none()
             && state_text_color_of(&r.button.label(checked)).is_none(),
-        "macos-monterey light states a checked flat fill or label, so this test proves nothing"
+        "the patched theme states a checked flat fill or label, so this test proves nothing"
     );
     let fill = crate::support::drawn_fill(&r.button.body(checked));
     let text = text_color_of(&r.button.label(checked));

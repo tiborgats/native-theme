@@ -2,7 +2,7 @@
 //! seen through: it lies outside the surface alone.
 
 use gpui::size;
-use native_theme::{Color, Paint, PartStated, ShadowLayer};
+use native_theme::{Color, Paint, PartStated, ShadowLayer, Stroke};
 
 use super::*;
 use crate::widgets::Tooltip;
@@ -80,20 +80,22 @@ fn a_dialogs_shadow_round_a_continuous_corner_is_gpuis(cx: &mut TestAppContext) 
     }
 }
 
-/// A tooltip 80 % opaque (GNOME's), whose theme states no shadow (ios-13)
-/// and then one: each lies outside the panel, and none of it under it. Cast under the
+/// A tooltip 80 % opaque (GNOME's), its shadow unstated and then stated:
+/// each lies outside the panel, and none of it under it. Cast under the
 /// whole box, as gpui casts one, it darkened the panel, and no quad of it
-/// lay outside.
+/// lay outside. The panel's line is opaque, a pixel wide, so that the quads
+/// under the panel can only be a shadow's.
 #[gpui::test]
 fn no_shadow_lies_under_a_tooltip_seen_through(cx: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::Ios13, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let panel = &mut r.tooltip.panel;
-    panel.fill = Paint::Solid(Color::new(0.0, 0.0, 0.02, 0.8));
-    panel.stated |= PartStated::FILL;
     assert!(
-        !panel.stated.contains(PartStated::SHADOWS),
-        "precondition: ios-13 states no shadow of it"
+        crate::fill_color(panel).is_some_and(|fill| (fill.a - 0.8).abs() < 1e-3),
+        "precondition: GNOME's tool tip is seen through"
     );
+    panel.stroke = Stroke::uniform(1.0, Color::from_srgb8(0xdc, 0xdc, 0xdd, 0xff));
+    panel.shadows = None;
+    panel.stated = panel.stated.difference(PartStated::SHADOWS);
     for stated in [false, true] {
         if stated {
             r.tooltip.panel.shadows = Some(
