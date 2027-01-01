@@ -7,6 +7,9 @@
 )]
 //! The showcase's self-tests (spec §13 T11): the real `eframe::App`, driven headlessly.
 
+#[cfg(feature = "material-icons")]
+mod chrome_icons;
+
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
 
@@ -25320,8 +25323,7 @@ fn the_messages_icon_keeps_its_shape_in_its_square() -> Result<(), String> {
     if !near(square.height(), side) {
         misses.push(format!("a square icon drawn {square:?}"));
     }
-    // from the message's corner: the chrome's toolbar above it takes its icons' own shape (the
-    // todo's [error 0.8.4] entry), so a wide one moves the message up
+    // from the message's corner: what stands above it is no part of this
     let from = |rect: egui::Rect, frame: egui::Rect| rect.translate(-frame.min.to_vec2());
     for wide in [true, false] {
         let (got_frame, got_text, picture) = shown(Some(wide))?;

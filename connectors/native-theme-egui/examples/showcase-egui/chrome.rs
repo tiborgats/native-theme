@@ -753,11 +753,14 @@ const DRAWN_BY_WIDGET: &str = "native-theme-egui-widgets button::Button";
 
 /// A Ghost button, as the gpui showcase's toolbar and status-bar buttons are (parity rule R4),
 /// for a `Ui` made Ghost with `demo::ghost`: unframed at rest (`frame_when_inactive(false)`) and
-/// filled on hover. Its icon where the set has one, else its tooltip's text as its label, as
-/// gpui's (`showcase-gpui/demo.rs:1367-1370`).
-fn ghost_button(image: Option<egui::Image<'static>>, label: &'static str) -> egui::Button<'static> {
+/// filled on hover. Its icon in its square (`demo::in_icon_square`) where the set has one, else
+/// its tooltip's text as its label, as gpui's (`showcase-gpui/demo.rs`).
+fn ghost_button(
+    image: Option<(egui::Image<'static>, f32)>,
+    label: &'static str,
+) -> egui::Button<'static> {
     match image {
-        Some(image) => egui::Button::image(image),
+        Some((image, size)) => egui::Button::new(demo::in_icon_square(image, size)),
         None => egui::Button::new(label),
     }
     .frame_when_inactive(false)
@@ -865,8 +868,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                             bar.add(registry, ui, kind, |ui| {
                                 // framed at rest where the theme fills it at rest, at least the
                                 // tool button's least size where stated
-                                let button = demo::tool_least_size(ghost_button(image, label), r)
-                                    .frame_when_inactive(filled);
+                                let button = ghost_button(image.zip(icon_size), label);
+                                let button =
+                                    demo::tool_least_size(button, r).frame_when_inactive(filled);
                                 let r = ui.add(button);
                                 r.widget_info(|| {
                                     egui::WidgetInfo::labeled(egui::Role::Button, true, label)
@@ -1080,8 +1084,8 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     RoleVariant::Normal,
                     kind,
                     |ui| {
-                        let atoms = match image {
-                            Some(image) => image.into_atoms(),
+                        let atoms = match image.zip(icon_size) {
+                            Some((image, size)) => demo::in_icon_square(image, size).into_atoms(),
                             None => label.into_atoms(),
                         };
                         let r = ui.add(
@@ -1889,8 +1893,8 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                     })
                 });
                 let drawn = caret.is_some().then_some(caret_size).flatten();
-                let button = match caret {
-                    Some(image) => egui::Button::image(image),
+                let button = match caret.zip(caret_size) {
+                    Some((image, size)) => egui::Button::new(demo::in_icon_square(image, size)),
                     None => egui::Button::new("Pages"),
                 }
                 .frame_when_inactive(false);
@@ -2169,9 +2173,13 @@ fn theme_error_banner(app: &mut App, ui: &mut egui::Ui, error: String) {
             ui.horizontal(|ui| {
                 let icon = size.and_then(|size| {
                     demo::role_image(ui, IconRole::DialogError, set, icon_theme.as_deref(), size)
+                        .map(|icon| (icon, size))
                 });
-                if let Some(icon) = icon {
-                    demo::base(reg, ui, "Image · theme error", |ui| ui.add(icon));
+                if let Some((icon, size)) = icon {
+                    // in its own shape in the middle of its square, as `message`'s
+                    demo::base(reg, ui, "Image · theme error", |ui| {
+                        ui.add_sized(egui::Vec2::splat(size), icon)
+                    });
                 }
                 demo::base(reg, ui, "theme error text", |ui| {
                     ui.colored_label(ui.visuals().error_fg_color, error)
