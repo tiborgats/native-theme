@@ -28,6 +28,10 @@ use native_theme::{
 
 use crate::paint::Look;
 
+mod part;
+
+pub(crate) use part::{PartFade, PartFades, PartMoves, Shares, ShownPart};
+
 /// A look that can stand part of the way between two others.
 pub(crate) trait Blend: Clone + PartialEq {
     /// The look `t` of the way from `self` to `to`, `t` in `0.0..=1.0` but
@@ -664,6 +668,11 @@ impl<P: Copy> FlagRuns<P> {
         &self.fades
     }
 
+    /// Whether any of them ever runs.
+    fn run(&self) -> bool {
+        self.motions.iter().any(Option::is_some)
+    }
+
     fn each(&self) -> impl Iterator<Item = (&FlagFade<P>, Option<Motion>)> {
         self.fades.iter().zip(self.motions.iter().copied())
     }
@@ -769,6 +778,13 @@ impl Progresses {
         if let Some(progress) = self.0.get_mut(index) {
             *progress = Progress::settled(progress.of, progress.on, now);
         }
+    }
+
+    /// Whether each fade is at its end at `now`, drawn or not.
+    fn stand<P: Copy>(&self, runs: &FlagRuns<P>, now: Instant) -> bool {
+        runs.each()
+            .zip(&self.0)
+            .all(|((_, motion), progress)| progress.at(motion, now) == end(progress.on))
     }
 
     /// For each fade, `Some(curve(o))` where it [`runs`](FlagFade::runs) at
@@ -1016,6 +1032,14 @@ pub(crate) fn faded_focus<L: PartialEq>(
 }
 
 impl Fades {
+    /// Whether each fade stood at its end at the last frame.
+    fn stand<P: Copy>(&self, runs: &FlagRuns<P>) -> bool {
+        match (&self.progress, self.shown) {
+            (Some(progress), Some((_, now))) => progress.stand(runs, now),
+            _ => true,
+        }
+    }
+
     /// Whether fade `index` is off and not yet at its end.
     fn leaves(&self, index: usize) -> bool {
         self.progress
