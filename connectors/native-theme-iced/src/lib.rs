@@ -91,6 +91,8 @@ mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]
+mod switch_track;
+#[cfg(feature = "widgets")]
 mod tab_flares;
 #[cfg(feature = "widgets")]
 mod tab_indicator;
@@ -227,11 +229,14 @@ pub(crate) struct SwitchLook {
 pub(crate) struct SwitchSlide {
     /// The motion to a state, off or on: at rest, hovered and disabled.
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
+    /// The track's own motions.
+    pub(crate) track: switch_track::TrackMotions,
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
     /// `switch.slide_fill` `BreezeTrack`: while the thumb slides the track
     /// is filled as the unchecked one, the checked fill from its off end to
-    /// the thumb's far edge (K190); else it is the target state's at once.
+    /// the thumb's far edge (K190); else it goes to the target state's by
+    /// `track`.
     pub(crate) breeze_fill: bool,
     /// `button.interaction` `QAbstractButton`: a press gives the switch the
     /// focus, and Space and Select toggle it at the key's release (K177);
@@ -328,6 +333,7 @@ struct SwitchState {
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
+    track: Option<switch_track::Track>,
 }
 
 /// Where a switch's thumb is, made at the first frame.
@@ -375,6 +381,51 @@ impl<Message> SwitchBox<'_, Message> {
         thumb.position.go(self.end(), motion, now);
         thumb.shown = (self.is_toggled, now);
         thumb.position.is_running(now)
+    }
+
+    /// What the track of a switch in `state` shows, the pointer `over` it or
+    /// not.
+    fn face(&self, state: Option<&SwitchState>, over: bool) -> (switch_track::Face, bool) {
+        use switch_track::Face;
+        let focused = state
+            .is_some_and(|state| state.focus.field && state.focus.window && state.focus.by_key);
+        let face = if self.on_toggle.is_none() {
+            if over {
+                Face::DisabledHovered
+            } else {
+                Face::Disabled
+            }
+        } else if !over && state.is_some_and(|state| state.key_held) {
+            Face::Pressed
+        } else {
+            match (focused, over) {
+                (false, false) => Face::Rest,
+                (false, true) => Face::Hovered,
+                (true, false) => Face::Focused,
+                (true, true) => Face::FocusedHovered,
+            }
+        };
+        (face, self.is_toggled)
+    }
+
+    /// The look of a switch that shows `face`, off or on.
+    fn look(
+        &self,
+        theme: &iced_core::Theme,
+        (face, is_toggled): (switch_track::Face, bool),
+    ) -> iced_widget::toggler::Style {
+        use iced_widget::toggler::Status;
+        use switch_track::Face;
+        let styles = &self.styles;
+        match face {
+            Face::Rest => (styles.own)(theme, Status::Active { is_toggled }),
+            Face::Hovered => (styles.own)(theme, Status::Hovered { is_toggled }),
+            Face::Focused => (styles.focused)(theme, Status::Active { is_toggled }),
+            Face::FocusedHovered => (styles.focused)(theme, Status::Hovered { is_toggled }),
+            Face::Pressed => (styles.pressed)(theme, is_toggled),
+            Face::Disabled => (styles.own)(theme, Status::Disabled { is_toggled }),
+            Face::DisabledHovered => (styles.pointed)(theme, Status::Disabled { is_toggled }),
+        }
     }
 
     /// Where the thumb stands while it slides, as the last frame showed it;
@@ -477,6 +528,7 @@ where
             key_held: false,
             last_status: None,
             thumb: None,
+            track: None,
         })
     }
 
@@ -620,7 +672,12 @@ where
         let shown = (status, cursor.is_over(bounds));
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(shown);
-            if self.slide(state, status, *now) {
+            let face = self.face(Some(&*state), cursor.is_over(bounds));
+            let blends = state
+                .track
+                .get_or_insert_with(|| switch_track::Track::new(face, *now))
+                .go(face, &self.slide.track, *now);
+            if self.slide(state, status, *now) || blends {
                 shell.request_redraw();
             }
         } else if state.last_status.is_some_and(|last| last != shown)
@@ -670,7 +727,6 @@ where
             Some(position) => self.parts(bounds, position),
             None => self.parts(bounds, self.end()),
         };
-        let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
         let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
             &self.styles.pointed
         } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
@@ -678,18 +734,18 @@ where
         } else {
             &self.styles.own
         };
-        let look = |is_toggled: bool| {
-            if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
-                return (self.styles.pressed)(theme, is_toggled);
-            }
-            let status = match self.status(bounds, cursor) {
-                Status::Active { .. } => Status::Active { is_toggled },
-                Status::Hovered { .. } => Status::Hovered { is_toggled },
-                Status::Disabled { .. } => Status::Disabled { is_toggled },
-            };
-            style(theme, status)
-        };
-        let t = look(is_toggled);
+        let state = widgets::state_of::<SwitchState>(tree);
+        let shown = self.face(state, cursor.is_over(bounds));
+        let look = |is_toggled: bool| self.look(theme, (shown.0, is_toggled));
+        let mut t = look(is_toggled);
+        if let Some((fill, line, width)) = state
+            .and_then(|state| state.track.as_ref())
+            .and_then(|track| track.between(shown, |look| self.look(theme, look)))
+        {
+            t.background = fill.into();
+            t.background_border_color = line;
+            t.background_border_width = width;
+        }
         // The thumb takes the Active or the Disabled foreground, as iced's
         // toggler draws one thumb in every enabled status, and its line its
         // own status'.

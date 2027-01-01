@@ -248,7 +248,8 @@ let controls: Column<'_, Message> = column![
   `switch.thumb`'s transition states, from where it stands when toggled
   back on the way; where the theme states `switch.slide_fill`
   `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
-  the unchecked one, else the track is the target state's at once, and
+  the unchecked one, else the track goes to its new fill and line by
+  `switch.track`'s transition, at once where it states none, and
   nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
@@ -541,7 +542,7 @@ let controls: Column<'_, Message> = column![
   motion (Limits); under less motion a connector animates nothing, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
   is drawn by them and its `transition` is not read: the popover, the
-  tooltip and the list come in, and a switch's thumb moves, at once, and a
+  tooltip and the list come in, and a switch's track and thumb change, at once, and a
   fade they state is named by `widgets::fades_unmapped`. A check box's or a
   radio button's check alone runs by its indicator's transition all the
   same.
@@ -550,7 +551,7 @@ let controls: Column<'_, Message> = column![
   that names a property its part does not mix (a part mixes its fill and its line; a
   check box's and a radio button's indicator and box, and a tab, their
   focus too; an icon its colour and its opacity), every one of a part drawn by its transition alone (the
-  popover's, the tooltip's and the list's panel, a switch's thumb, a
+  popover's, the tooltip's and the list's panel, a switch's track and thumb, a
   progress bar's fill) and, under full motion, of a part drawn without
   motion (Limits). What is named changes at once. Empty under every preset.
 - `widgets::group_box` — content under a title in `group_box.container`'s
@@ -1908,7 +1909,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   icons, a check box's mark, a button's icon, a tool button's icon, a tab
   bar's bar, indicator, scroll buttons and scroll arrows, a slider's
   groove, fill and ticks, a scroll bar's and a progress bar's groove, a
-  switch's track, a splitter's handle, a card, a group box, a dialog's
+  switch's track whose fill follows the thumb (`switch.slide_fill`), a splitter's handle, a card, a group box, a dialog's
   panel, a link's box, a tool bar, a status bar, rich text's code blocks,
   bullets and quotes, a message's box (`styles::container_status`'s
   success, warning and danger), the window's frame and its tools area, and

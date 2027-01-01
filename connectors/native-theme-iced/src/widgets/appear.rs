@@ -242,7 +242,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// connector animates nothing, so that is no gap), and the list
 /// of a part drawn by its `transition` alone, which draws none of it: the
 /// popover's, the tooltip's and the drop-down list's panel, a switch's
-/// thumb, a progress bar's fill. Every part and icon the widgets draw
+/// track and thumb, a progress bar's fill. Every part and icon the widgets draw
 /// without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a combo box's field, rows and arrow, a menu's panel, items, separators
@@ -310,6 +310,10 @@ fn read_motions(r: &ResolvedTheme) {
         .collect();
     for (homes, part) in STILL_PARTS {
         crate::fade::drawn_at_once(r, |state| part(r, state), &states, homes);
+    }
+    if r.switch.slide_fill.is_some() {
+        let track = |state| r.switch.track(state);
+        crate::fade::drawn_at_once(r, track, &states, crate::switch_track::HOMES);
     }
     let dot = |state: WidgetState| r.radio.dot(state);
     let grows = matches!(r.radio.dot_reveal, Some(DotReveal::BreezeGrow));
@@ -432,7 +436,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 45] = [
+const STILL_PARTS: [((&str, &str), Part); 44] = [
     (
         (
             "card.container(NONE).transition",
@@ -668,10 +672,6 @@ const STILL_PARTS: [((&str, &str), Part); 45] = [
             "splitter.handle(NONE).fades",
         ),
         |r, s| r.splitter.handle(s),
-    ),
-    (
-        ("switch.track(NONE).transition", "switch.track(NONE).fades"),
-        |r, s| r.switch.track(s),
     ),
     (
         ("tab.bar(NONE).transition", "tab.bar(NONE).fades"),

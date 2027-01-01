@@ -7,6 +7,7 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 mod ring_tests;
+mod switch_track;
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";

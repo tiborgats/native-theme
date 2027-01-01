@@ -1402,10 +1402,13 @@ fn switch_look_of(
 ///
 /// Toggled, its thumb slides to the other end as `switch.thumb`'s
 /// `transition` states, back from where it stands when toggled again on the
-/// way. While it slides the track holds the unchecked fill, over it the
+/// way. Where the theme states `switch.slide_fill` `BreezeTrack`, the track
+/// holds while it slides the unchecked fill, over it the
 /// checked one from the off end to the thumb's far edge, and the line of the
-/// state it goes to; nothing else fades. The change is at once where the
-/// transition is unstated, the thumb states its `fades` (its transition is
+/// state it goes to; elsewhere the track's fill and line go to their new look
+/// in every state by `switch.track`'s `transition`. Nothing else fades. A
+/// change is at once where its
+/// transition is unstated, the part states its `fades` (its transition is
 /// then not read) or the theme is resolved for less motion. From right to
 /// left off is the right end.
 ///
@@ -1486,6 +1489,7 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::HOVER),
             each(WidgetState::DISABLED),
         ],
+        track: crate::switch_track::TrackMotions::of(r),
         rtl: r.context.direction == native_theme::Direction::Rtl,
         breeze_fill: matches!(
             r.switch.slide_fill,
