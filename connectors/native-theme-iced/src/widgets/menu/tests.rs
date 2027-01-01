@@ -538,6 +538,7 @@ fn a_cut_row_gives_way_to_the_next() -> TestResult {
         last: None,
         shift: None,
         depth: 0,
+        opener: None,
         pad: [0.0; 2],
         lead: 0.0,
         spots: None,

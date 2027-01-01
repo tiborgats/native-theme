@@ -711,6 +711,10 @@ struct Shared {
     shift: Option<Shift>,
     /// How many menus lie above this one: 0 for a title's.
     depth: usize,
+    /// The row of the menu above whose submenu a bar's menu is; none for a
+    /// title's, and for a context menu's, which knows its own
+    /// ([`branches::Branch`]).
+    opener: Option<usize>,
     /// The padding `iced_aw` gives the menu above and below its entries.
     pad: [f32; 2],
     /// The room above the first entry inside its node
@@ -739,7 +743,8 @@ struct Shared {
 /// ([`winui`]). And what is cut off each open menu while it unrolls, by
 /// depth, and its opacity while it fades in ([`Motions::drawn`]), and where
 /// the menus leave what they draw, for the time a frame is drawn
-/// ([`Motions::drawings`]).
+/// ([`Motions::drawings`]). And, recorded as a bar's submenus are laid out,
+/// the row each one opened from, by its depth ([`Shared::opener`]).
 #[derive(Default)]
 struct Record {
     /// Whether Alt is held, which shows a mnemonic's line under
@@ -763,12 +768,24 @@ struct Record {
     cuts: Vec<Option<Cut>>,
     opacities: Vec<Option<f32>>,
     drawings: Option<Drawings>,
+    from: Vec<Option<usize>>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
 impl Record {
+    /// The submenu laid out at `depth` opened from the row at `opener` of the
+    /// menu above it.
+    fn opened(&mut self, depth: usize, opener: usize) {
+        if self.from.len() <= depth {
+            self.from.resize(depth.saturating_add(1), None);
+        }
+        if let Some(from) = self.from.get_mut(depth) {
+            *from = Some(opener);
+        }
+    }
+
     /// The open menus of a frame about to be drawn, each one's entries' box
     /// in `panels` by depth: each panel as `look` lays it as a window, how
     /// far that moved it, none painted yet, and the deepest under `cursor`.
@@ -1989,6 +2006,11 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         let mut shared = self.shared.borrow_mut();
+        if self.index == 0
+            && let (Some(spots), Some(opener)) = (&shared.spots, shared.opener)
+        {
+            spots.borrow_mut().opened(shared.depth, opener);
+        }
         let width = match shared.width {
             Some(width) if self.index != 0 => width,
             _ => {
@@ -2312,12 +2334,13 @@ where
 
 /// `entries` as one `iced_aw` menu of `look`, `offset` from the item that
 /// opens it where set (`iced_aw`'s own, none, where not), `depth` menus
-/// below a title's, its rows recorded in `spots` as drawn where set.
+/// below a title's, the submenu of the row at `opener` of the menu above it,
+/// its rows recorded in `spots` as drawn where set.
 fn menu_of<'a, Message, Renderer>(
     look: &Rc<MenuLook>,
     entries: Vec<Entry<'a, Message, Renderer>>,
     offset: Option<f32>,
-    (depth, spots): (usize, Option<&Spots>),
+    (depth, opener, spots): (usize, Option<usize>, Option<&Spots>),
 ) -> Menu<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
@@ -2355,6 +2378,7 @@ where
         last: None,
         shift: None,
         depth,
+        opener,
         pad: [pad_top, bottom],
         lead,
         spots: spots.cloned(),
@@ -2410,7 +2434,7 @@ where
                         look,
                         entries,
                         submenu_offset,
-                        (depth.saturating_add(1), spots),
+                        (depth.saturating_add(1), Some(index), spots),
                     ),
                 ),
                 None => Item::new(widget),
@@ -2472,7 +2496,7 @@ where
 {
     let look = Rc::new(menu_look(r)?);
     let [top, _] = look.vertical;
-    Ok((!entries.is_empty()).then(|| menu_of(&look, entries, Some(top), (0, None))))
+    Ok((!entries.is_empty()).then(|| menu_of(&look, entries, Some(top), (0, None, None))))
 }
 
 /// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s
@@ -2876,7 +2900,8 @@ where
         roots.push(if entries.is_empty() {
             Item::new(title)
         } else {
-            Item::with_menu(title, menu_of(&look, entries, Some(top), (0, Some(&spots))))
+            let menu = menu_of(&look, entries, Some(top), (0, None, Some(&spots)));
+            Item::with_menu(title, menu)
         });
     }
     let part = r.menu_bar.bar(WidgetState::NONE);
@@ -4270,8 +4295,9 @@ struct Delayed<'b, Message, Renderer> {
 
 impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// The menus open in `layout`, by depth: the title's by the title, below
-    /// the bar or above it, a submenu by where it stands, from the row of the
-    /// menu before it, as the last draw recorded them, that it is level with.
+    /// the bar or above it, a submenu by the row it opened from, as its layout
+    /// recorded it ([`Record::opened`]), up or down from the row of the menu
+    /// before it, as the last draw recorded them, that it is level with.
     fn openings(&self, layout: Layout<'_>) -> Vec<Option<Opening>> {
         let bar = layout.children().next().map(|bar| bar.bounds());
         let record = self.spots.borrow();
@@ -4280,7 +4306,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let items = items?;
                 let Some(opener) = depth.checked_sub(1) else {
                     return Some(Opening {
-                        of: (self.title?, Point::ORIGIN),
+                        of: self.title?,
                         down: bar.is_none_or(|bar| items.center_y() >= bar.center_y()),
                     });
                 };
@@ -4288,7 +4314,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                     .filter(|spot| spot.depth == opener && spot.submenu)
                     .map(|spot| spot.bounds);
                 Some(Opening {
-                    of: (depth, items.position()),
+                    of: record.from.get(depth).copied().flatten()?,
                     down: opens_down(items, rows),
                 })
             })
@@ -5879,6 +5905,7 @@ impl<Message: Clone> ContextRows<Message> {
             last: None,
             shift: None,
             depth,
+            opener: None,
             pad: [top, bottom],
             lead,
             spots: Some(Rc::clone(&self.spots)),
@@ -6448,10 +6475,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                     }
                     None => (0, items.center_y() >= self.pointer.y),
                 };
-                Some(Opening {
-                    of: (of, Point::ORIGIN),
-                    down,
-                })
+                Some(Opening { of, down })
             })
             .collect()
     }

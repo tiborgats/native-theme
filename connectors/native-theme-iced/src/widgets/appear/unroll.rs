@@ -4,7 +4,7 @@
 //! place, what the pointer meets and what the keys do are the whole panel's.
 
 use iced_core::time::Instant;
-use iced_core::{Point, Rectangle, Renderer, Vector};
+use iced_core::{Rectangle, Renderer, Vector};
 use native_theme::{PanelUnroll, ResolvedTheme, WidgetState};
 
 use super::{Appear, Comings};
@@ -169,8 +169,9 @@ pub(crate) fn drawn<R: Renderer>(
 /// whether it opened downward from its opener.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Opening {
-    /// Its opener's index, and where it stands where no index is known.
-    pub(crate) of: (usize, Point),
+    /// Its opener's index among the titles, or among the rows of the menu it
+    /// opened from.
+    pub(crate) of: usize,
     pub(crate) down: bool,
 }
 
@@ -264,12 +265,14 @@ impl Unrolls {
     }
 
     /// Forgets the menus that are open no more, `openings` those that are:
-    /// each by its depth and how far it had come.
+    /// each by its depth and how far it had come. A submenu goes with the
+    /// menu it opened from.
     pub(crate) fn closed(&mut self, openings: &[Option<Opening>]) -> Vec<(usize, Appear)> {
         let mut closed = Vec::new();
         for (depth, slot) in self.0.iter_mut().enumerate() {
             let now = openings.get(depth).copied().flatten();
-            let left = slot.take_if(|(was, _)| now.is_none_or(|now| now.of != was.of));
+            let goes = !closed.is_empty();
+            let left = slot.take_if(|(was, _)| goes || now.is_none_or(|now| now.of != was.of));
             closed.extend(left.map(|(_, appear)| (depth, appear)));
         }
         closed

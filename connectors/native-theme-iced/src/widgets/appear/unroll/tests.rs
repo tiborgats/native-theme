@@ -1,5 +1,5 @@
-use iced_core::Size;
 use iced_core::time::Duration;
+use iced_core::{Point, Size};
 use native_theme::{MotionPreference, Preset, Theme, ThemeContext, Timing, Transition};
 
 use super::*;
@@ -119,12 +119,7 @@ fn each_menu_unrolls_for_itself() {
     r.menu.submenu_unroll = Some(PanelUnroll::new(0.75, true, linear(200)));
     let comings = Comings::menus(&r);
 
-    let opening = |of: usize| {
-        Some(Opening {
-            of: (of, Point::ORIGIN),
-            down: true,
-        })
-    };
+    let opening = |of: usize| Some(Opening { of, down: true });
     let hidden = |cuts: Vec<Option<Cut>>| -> Vec<Option<f32>> {
         (cuts.into_iter())
             .map(|cut| cut.map(|cut| cut.hidden))
@@ -154,6 +149,25 @@ fn each_menu_unrolls_for_itself() {
         [None, Some(0.75)],
         "another row's"
     );
+}
+
+/// A submenu of a submenu goes with the one it opened from, though the one
+/// open in its place has a row at the same index. Told by its own row alone,
+/// it would count as the one still open.
+#[test]
+fn a_submenu_goes_with_its_menu() {
+    let r = unrolling(MotionPreference::Full);
+    let comings = Comings::menus(&r);
+    let opening = |of: usize| Some(Opening { of, down: true });
+    let mut unrolls = Unrolls::default();
+    let _ = unrolls.frame(
+        &[opening(0), opening(1), opening(2)],
+        &comings,
+        Instant::now(),
+    );
+    let closed = unrolls.closed(&[opening(0), opening(3), opening(2)]);
+    let depths: Vec<usize> = closed.iter().map(|(depth, _)| *depth).collect();
+    assert_eq!(depths, [1, 2]);
 }
 
 /// A submenu laid level with its row opened downward, one whose foot is level
