@@ -296,7 +296,12 @@ impl<'a> Sidebar<'a> {
         // that wraps, the view wrapped by its widest row with its text on one line where an
         // atlas is installed, as egui leaves its own area without one
         let focused = ui.memory(|m| m.has_focus(id));
-        let lay = |ui: &mut egui::Ui| ui.native_scroll(area, focused, |ui| self.rows(ui, id));
+        let lay = |ui: &mut egui::Ui| {
+            let fade = scope::stated_edge_fade(ui);
+            let scrolled = ui.native_scroll(area, focused, |ui| self.rows(ui, id));
+            ui.spacing_mut().scroll.fade = fade;
+            scrolled
+        };
         let scrolled = if ThemeAtlas::from_ctx(ui.ctx()).is_some() {
             scope::in_row(ui, scope::Room::Line, |ui| {
                 let scrolled = lay(ui);

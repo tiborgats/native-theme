@@ -1315,8 +1315,10 @@ impl Panel<'_> {
             .min_scrolled_width(0.0)
             .min_scrolled_height(0.0)
             .auto_shrink([false, true]);
+        let fade = scope::stated_edge_fade(ui);
         // the body is no view that takes the focus itself
         let scrolled = ui.native_scroll(area, false, |ui| {
+            ui.spacing_mut().scroll.fade = fade;
             ui.spacing_mut().item_spacing = gaps;
             let padded = egui::Frame::NONE.inner_margin(body_margin);
             let shown = padded.show(ui, |ui| {
@@ -1336,6 +1338,7 @@ impl Panel<'_> {
             let needs = shown.response.rect.width();
             (answer, needs, needs - body_margin.sum().x - room)
         });
+        ui.spacing_mut().scroll.fade = fade;
         let (answer, mut needs, beyond) = scrolled.inner;
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {

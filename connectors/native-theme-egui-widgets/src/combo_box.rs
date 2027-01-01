@@ -260,6 +260,7 @@ impl ComboBox {
         };
         let popup_style = popup_style.or_else(|| {
             native_theme_egui::role_modifier(ui, list_role(atlas.resolved(ui.ctx())), variant)
+                .map(|list| scope::with_stated_edge_fade(ui.ctx(), list))
         });
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.

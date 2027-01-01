@@ -97,6 +97,25 @@ fn an_open_lists_bar_is_the_focused_views() -> TestResult {
     Ok(())
 }
 
+/// An open list that scrolls fades its rows at its bottom edge where the theme states
+/// `layout.scroll_edge_fade`, and nowhere else: egui's own fade would hide the last row in view
+/// under a theme that states nothing.
+#[test]
+fn an_open_lists_rows_fade_only_where_the_theme_states_it() {
+    let model = "[widgets.combo_box]\ninteraction = \"q_combo_box\"\n";
+    for (name, theme, fades) in edge_fades(model) {
+        for kind in [Kind::Texts, Kind::Colors, Kind::Editable] {
+            let (out, _) = opened(&theme, kind, |_| idle());
+            let edges = faded_edges(&out);
+            assert_eq!(
+                edges.len(),
+                usize::from(fades),
+                "{name}, {kind:?}: {edges:?}"
+            );
+        }
+    }
+}
+
 fn moved_to(at: egui::Pos2) -> egui::RawInput {
     egui::RawInput {
         events: vec![egui::Event::PointerMoved(at)],

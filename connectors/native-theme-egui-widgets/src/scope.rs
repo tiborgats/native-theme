@@ -1,10 +1,8 @@
 //! What every widget does first: find the installed atlas, and open its role's scope.
 
-#[cfg(feature = "tables")]
-use native_theme_egui::ThemeAtlas;
 use native_theme_egui::convert::clamp_length;
 use native_theme_egui::egui;
-use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
+use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 
 /// Run `add` in `role`'s scope: the `Disabled` variant with `Ui::disable` called inside it
 /// when `enabled` is `false` or the calling `Ui` is disabled (`egui/src/ui.rs:497-502`), the
@@ -267,7 +265,6 @@ pub(crate) fn length(v: f32) -> Option<f32> {
 /// Whether the crate's own views fade their content at an edge it goes on past, as egui's scroll
 /// areas do by themselves: where the theme states `layout.scroll_edge_fade`, or no atlas is
 /// installed.
-#[cfg(feature = "tables")]
 fn fades_edges(ctx: &egui::Context) -> bool {
     let atlas = ThemeAtlas::from_ctx(ctx);
     let theme = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
@@ -277,13 +274,27 @@ fn fades_edges(ctx: &egui::Context) -> bool {
 /// Turns egui's fade off in `ui`, which a view of this crate is laid in next, where the theme
 /// does not state it ([`fades_edges`]); hands back the fade `ui` had, for what the application
 /// lays in the view or after it.
-#[cfg(feature = "tables")]
 pub(crate) fn stated_edge_fade(ui: &mut egui::Ui) -> egui::style::ScrollFadeStyle {
     let own = ui.spacing().scroll.fade;
     if !fades_edges(ui.ctx()) {
         ui.spacing_mut().scroll.fade.strength = 0.0;
     }
     own
+}
+
+/// [`stated_edge_fade`] for a popup egui lays itself: `modifier`, the popup's style, with the
+/// fade off where the theme does not state it.
+pub(crate) fn with_stated_edge_fade(
+    ctx: &egui::Context,
+    modifier: egui::style::StyleModifier,
+) -> egui::style::StyleModifier {
+    if fades_edges(ctx) {
+        return modifier;
+    }
+    egui::style::StyleModifier::new(move |style| {
+        modifier.apply(style);
+        style.spacing.scroll.fade.strength = 0.0;
+    })
 }
 
 #[cfg(test)]

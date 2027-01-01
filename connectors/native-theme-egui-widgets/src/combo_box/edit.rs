@@ -191,6 +191,7 @@ impl ComboBox {
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
                 let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
+                    scope::stated_edge_fade(ui);
                     ui.native_scroll(area, true, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         rows(ui, &items, chosen, qt)

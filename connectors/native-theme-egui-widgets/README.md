@@ -174,6 +174,11 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   an application puts in a dialog (its message too), a link, the cells it fills
   in a table (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
+- **A view's edges:** a table, a list, a dialog's body, a side bar, a
+  drop-down's list and a menu taller than the window fade what goes on past
+  their edge only where the theme states `layout.scroll_edge_fade`; egui's own
+  `ScrollArea` fades it unless the theme states it does not. A drop-down given
+  a `popup_style` keeps that style's.
 - **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
   size in the family the atlas draws that text style in
   (`ThemeAtlas::font_family`): its own face where it states another family,

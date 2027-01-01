@@ -248,6 +248,7 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
         room -= SHORT_OF_SCREEN;
     }
     let room = room.max(0.0);
+    scope::stated_edge_fade(ui);
     let Some(look) = look else {
         let out = egui::ScrollArea::vertical()
             .id_salt(key)
