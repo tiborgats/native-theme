@@ -445,6 +445,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how lon
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui closes a submenu as soon as the pointer is on another row and does not move towards it"
 
+["timings.menu_linger_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: how long a menu, and the list of a drop-down that is no text field, stays after a click ran one of its items, a submenu excepted; its last picture, which takes no input"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item and combo_box::row tell the plugin of the click (linger_popup); egui's popup is gone in the pass it is not shown"
+
 ["timings.tooltip_hide_ms"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no hide time; how long a tooltip stays"

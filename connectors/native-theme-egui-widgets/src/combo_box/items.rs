@@ -699,6 +699,9 @@ pub(super) fn rows(
         if response.clicked() || (at_press && response.is_pointer_button_down_on()) {
             clicked = Some(row);
         }
+        if !field && response.clicked_by(egui::PointerButton::Primary) {
+            native_theme_egui::linger_popup(ui);
+        }
         laid.push(response);
     }
     match model {

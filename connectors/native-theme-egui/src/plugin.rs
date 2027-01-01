@@ -321,6 +321,8 @@ pub(crate) struct FocusEntry {
     containers: Vec<(Id, Rect, Rect)>,
     /// The popups' layers, each with its role ([`crate::register_popup`]).
     pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
+    /// The popups' layers in which a click ran an item ([`crate::linger_popup`]).
+    pub(crate) ran: Vec<egui::LayerId>,
     /// The popovers' layers, each with its arrow's tip ([`crate::grow_popup_from`]).
     pub(crate) tips: Vec<(egui::LayerId, egui::Pos2)>,
     /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
@@ -348,6 +350,7 @@ impl FocusEntry {
             self.items.clear();
             self.containers.clear();
             self.popups.clear();
+            self.ran.clear();
             self.tips.clear();
             self.looks.clear();
             self.entering.clear();
@@ -1975,13 +1978,14 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             self.carets.insert(ctx.viewport_id());
         }
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
-        let (recorded, tips, looks, entering, placing) = ctx.data_mut(|data| {
+        let (recorded, ran, tips, looks, entering, placing) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
                 return Default::default();
             };
             entry.begin(pass_nr);
             let lists = (
                 std::mem::take(&mut entry.popups),
+                std::mem::take(&mut entry.ran),
                 std::mem::take(&mut entry.tips),
                 std::mem::take(&mut entry.looks),
                 std::mem::take(&mut entry.entering),
@@ -1992,7 +1996,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         });
         crate::popups::enter(ctx, entering);
         let popups = self.popups.entry(ctx.viewport_id()).or_default();
-        popups.end_pass(ctx, recorded, &tips, looks);
+        popups.end_pass(ctx, recorded, (&tips, &ran), looks);
         let leaving = popups.leaving();
         let placement = ThemeAtlas::from_ctx(ctx)
             .and_then(|atlas| atlas.resolved(ctx).and_then(|r| r.layout.popup_placement));

@@ -131,14 +131,37 @@ pub fn register_popup(ui: &egui::Ui, role: Role) {
     if !matches!(role, Role::Menu | Role::Popover | Role::ComboBoxList) {
         return;
     }
-    let area = ui.stack().iter().find(|stack| stack.is_area_ui());
-    if !area.is_some_and(|area| matches!(area.kind(), Some(UiKind::Menu | UiKind::Popup))) {
+    if !in_popup(ui) {
         return;
     }
     let layer = ui.layer_id();
     crate::plugin::with_entry(ui.ctx(), |entry| {
         if !entry.popups.iter().any(|(recorded, _)| *recorded == layer) {
             entry.popups.push((layer, role));
+        }
+    });
+}
+
+/// Whether the area `ui` is drawn in is a popup's or a menu's.
+fn in_popup(ui: &egui::Ui) -> bool {
+    let area = ui.stack().iter().find(|stack| stack.is_area_ui());
+    area.is_some_and(|area| matches!(area.kind(), Some(UiKind::Menu | UiKind::Popup)))
+}
+
+/// Record, for this pass, that a click of the primary button ran an item of the menu, or of the
+/// drop-down's list, `ui` is drawn in: where the theme states `timings.menu_linger_ms` the
+/// install plugin, once the popup has closed, draws it as it was for that long after the click
+/// before it vanishes ([`register_popup`]), a picture that takes no input. A submenu, and a popup
+/// that closes otherwise, goes without the wait. Call it in the pass of the click; nothing is
+/// recorded outside a popup.
+pub fn linger_popup(ui: &egui::Ui) {
+    if !in_popup(ui) {
+        return;
+    }
+    let layer = ui.layer_id();
+    crate::plugin::with_entry(ui.ctx(), |entry| {
+        if !entry.ran.contains(&layer) {
+            entry.ran.push(layer);
         }
     });
 }
@@ -540,6 +563,8 @@ struct Picture {
     layer: LayerId,
     popup: Popup,
     shapes: Vec<ClippedShape>,
+    /// Until when it stays once it has closed, a click having run one of its items.
+    stays: Option<f64>,
     /// How its opacity vanishes; `None`: it keeps it.
     exit: Option<Motion>,
     /// How it was cut, on its way from there where it rolls up.
@@ -581,7 +606,7 @@ impl Picture {
 pub(crate) struct Popups {
     /// Those the last pass showed.
     shown: Vec<Picture>,
-    /// Those that have closed, and when.
+    /// Those that have closed, and when they began to vanish, or are to.
     leaving: Vec<(Picture, f64)>,
     /// What they were painted with.
     ground: Option<Ground>,
@@ -643,7 +668,9 @@ impl Popups {
     /// `tips` ([`grow_popup_from`]) grows out of it and goes back into it on the way. The next
     /// frame is asked for while one of them changes. A menu and a drop-down's list unroll beside
     /// that as they appear, and the list rolls up as it vanishes (`PanelUnroll`): their shapes are
-    /// cut, and the pointer finds their widgets at their places at rest from the first frame on.
+    /// cut, and the pointer finds their widgets at their places at rest from the first frame on. A
+    /// menu and a list in which a click `ran` an item ([`linger_popup`]) begin to vanish
+    /// `timings.menu_linger_ms` after the click, a submenu without the wait.
     ///
     /// A popup open again is drawn afresh, its picture dropped, a popover on its way back into its
     /// arrow's tip from the size and the opacity it has there; and a tooltip that closes while
@@ -654,7 +681,7 @@ impl Popups {
         &mut self,
         ctx: &Context,
         recorded: Vec<(LayerId, Role)>,
-        tips: &[(LayerId, Pos2)],
+        (tips, ran): (&[(LayerId, Pos2)], &[LayerId]),
         looks: Vec<LayerLook>,
     ) {
         for look in looks {
@@ -763,7 +790,12 @@ impl Popups {
                 }
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
-            if exit.is_some() || rolls.is_some() {
+            let stays = r
+                .timings
+                .menu_linger_ms
+                .filter(|_| !submenu && ran.contains(&layer))
+                .map(|ms| now + f64::from(ms) / 1e3);
+            if exit.is_some() || rolls.is_some() || stays.is_some() {
                 let shapes = ctx.graphics(|g| {
                     g.get(layer)
                         .map(|list| list.all_entries().cloned().collect())
@@ -773,6 +805,7 @@ impl Popups {
                     layer,
                     popup,
                     shapes,
+                    stays,
                     exit,
                     cut,
                     rolls,
@@ -790,18 +823,22 @@ impl Popups {
         }
         let is_shown = |picture: &Picture| shown.iter().any(|now| now.layer == picture.layer);
         let closed = std::mem::take(&mut self.shown);
-        self.leaving.extend(
-            closed
-                .into_iter()
-                .filter(|picture| !is_shown(picture))
-                .map(|picture| (picture, now)),
-        );
+        self.leaving
+            .extend(
+                closed
+                    .into_iter()
+                    .filter(|picture| !is_shown(picture))
+                    .map(|picture| {
+                        let since = picture.stays.map_or(now, |until| until.max(now));
+                        (picture, since)
+                    }),
+            );
         if shown.iter().any(|picture| picture.popup == Popup::Tooltip) {
             self.leaving
                 .retain(|(picture, _)| picture.popup != Popup::Tooltip);
         }
         self.leaving
-            .retain(|(picture, since)| !picture.is_over(ms_between(*since, now)));
+            .retain(|(picture, since)| *since > now || !picture.is_over(ms_between(*since, now)));
         for (picture, since) in &self.leaving {
             let left = ms_between(*since, now);
             let gone = picture.gone(left);
@@ -826,7 +863,11 @@ impl Popups {
                     cut.apply(list, from);
                 }
             });
-            ctx.request_repaint();
+            if *since > now {
+                ctx.request_repaint_after_secs((*since - now) as f32);
+            } else {
+                ctx.request_repaint();
+            }
         }
         self.shown = shown;
     }

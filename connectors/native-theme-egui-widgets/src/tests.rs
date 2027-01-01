@@ -76,6 +76,7 @@ mod keys;
 mod layers;
 mod line_field;
 mod line_gap;
+mod linger;
 mod list_bars;
 mod list_check;
 #[cfg(feature = "tables")]

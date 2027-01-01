@@ -912,7 +912,11 @@ pub fn row<'a>(
     selected: bool,
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
-    list_row(ui, false, selected, atoms)
+    let response = list_row(ui, false, selected, atoms);
+    if response.clicked_by(egui::PointerButton::Primary) {
+        native_theme_egui::linger_popup(ui);
+    }
+    response
 }
 
 /// [`row`], which keeps a current row too where the theme states none but the list's keys move
