@@ -813,6 +813,64 @@ fn a_trees_left_goes_to_the_folder(base: &mut TestAppContext) {
     assert_eq!(entries(cx, &state), 6, "the folder still open");
 }
 
+/// The tree's current row.
+fn tree_current(cx: &mut VisualTestContext, selection: &Entity<TreeSelection>) -> Option<usize> {
+    redraw(cx);
+    cx.update(|_, cx| selection.read(cx).rows().current())
+}
+
+/// The tree's items replaced by roots "b" and "c" under a folder "a" of
+/// `children`, open where `open`.
+fn tree_items(
+    cx: &mut VisualTestContext,
+    state: &Entity<TreeState>,
+    children: &[&'static str],
+    open: bool,
+) {
+    let children = children.iter().map(|&id| TreeItem::new(id, id));
+    let items = vec![
+        TreeItem::new("a", "a").expanded(open).children(children),
+        TreeItem::new("b", "b"),
+        TreeItem::new("c", "c"),
+    ];
+    cx.update(|_, cx| state.update(cx, |tree, cx| tree.set_items(items, cx)));
+    redraw(cx);
+}
+
+/// K1262, K1278 in a `Tree`: the current entry a2 removed from it, the one
+/// above it is current, unselected, c still selected, and Shift+Down ranges
+/// from there; the first row below its folder removed, the folder is; an
+/// entry hidden by its folder closing leaves none current, and so do other
+/// items altogether. Without the code a removed entry would leave none
+/// either.
+#[gpui::test]
+fn a_trees_removed_entry_makes_the_one_above_current(base: &mut TestAppContext) {
+    let (cx, state, selection) = tree_window(base);
+    click_entry(cx, 5, Modifiers::none());
+    click_entry(cx, 2, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a2", "c"]);
+    tree_items(cx, &state, &["a1", "a3"], true);
+    assert_eq!(tree_current(cx, &selection), Some(1), "a1 current");
+    assert_eq!(tree_ids(cx, &selection), ["c"], "c kept");
+    tree_items(cx, &state, &["a3"], true);
+    assert_eq!(tree_current(cx, &selection), Some(0), "the folder current");
+    press(cx, "shift-down");
+    assert_eq!(
+        tree_ids(cx, &selection),
+        ["a", "a3", "c"],
+        "ranged from the folder, c beside it"
+    );
+    tree_items(cx, &state, &["a3"], false);
+    assert_eq!(tree_current(cx, &selection), None, "a3 hidden");
+
+    click_entry(cx, 1, Modifiers::none());
+    assert_eq!(tree_current(cx, &selection), Some(1), "b");
+    let others = vec![TreeItem::new("x", "x"), TreeItem::new("y", "y")];
+    cx.update(|_, cx| state.update(cx, |tree, cx| tree.set_items(others, cx)));
+    assert_eq!(tree_current(cx, &selection), None, "other items");
+    assert!(tree_ids(cx, &selection).is_empty(), "nothing selected");
+}
+
 /// K1218 and K1220 in a `Tree`: the Menu key opens at the centre of the
 /// current entry's cell, which starts after its indentation, the tree
 /// shorter than its view; with no current entry at the view's middle.

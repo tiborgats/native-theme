@@ -332,8 +332,20 @@ impl RowSelection {
         disabled: &dyn Fn(usize) -> bool,
     ) -> Option<usize> {
         self.count = self.count.map(|_| rows);
-        let act = self.current.removed_skipping(row, count, rows, disabled);
         self.selection.removed(row, count);
+        self.current_removed(row, count, rows, disabled)
+    }
+
+    /// [`RowSelection::removed`]'s current row, the rows having left the
+    /// selection.
+    fn current_removed(
+        &mut self,
+        row: usize,
+        count: usize,
+        rows: usize,
+        disabled: &dyn Fn(usize) -> bool,
+    ) -> Option<usize> {
+        let act = self.current.removed_skipping(row, count, rows, disabled);
         let CurrentAct::Select(next, _) = act else {
             return None;
         };
@@ -1110,8 +1122,9 @@ impl<D: ListSelection> IntoElement for SelectingList<D> {
 /// The current row and the selection of a gpui-component `Tree` that a
 /// [`SelectingTree`] draws, kept by the entries' ids: a folder opened or
 /// closed moves them with their items, and an entry a closed folder hides
-/// leaves them ([`RowSelection::remapped`]). It is notified at each change
-/// of either.
+/// leaves them ([`RowSelection::remapped`]); the current one's item removed
+/// from the tree, another is current as [`RowSelection::removed`] says. It
+/// is notified at each change of either.
 pub struct TreeSelection {
     rows: RowSelection,
     /// The tree's entries' ids, in their order, when it was last drawn.
@@ -1149,9 +1162,23 @@ impl TreeSelection {
             .collect()
     }
 
+    /// Whether the current row's item is no more in `tree`, whose entries
+    /// are now `ids`: neither among them nor in a closed folder.
+    fn current_gone(&self, ids: &[SharedString], tree: &TreeState) -> bool {
+        let Some(id) = self.rows.current().and_then(|row| self.ids.get(row)) else {
+            return false;
+        };
+        !ids.contains(id)
+            && !(0..)
+                .map_while(|row| tree.entry(row))
+                .filter(|entry| entry.is_root())
+                .any(|root| root.item().ancestors(id).is_some())
+    }
+
     /// The tree about to be drawn with the entries `ids`, its own selected
     /// entry `own`, `focused` whether it has the focus in the active window:
-    /// the current row and the selection follow their items; an entry the
+    /// the current row and the selection follow their items
+    /// ([`TreeSelection::follow`], `gone`); an entry the
     /// tree selected since without them, by its own Left and Right among the
     /// same entries or by the application before the first frame, is chosen
     /// ([`RowSelection::chosen`]); with the focus and no current row the
@@ -1159,13 +1186,14 @@ impl TreeSelection {
     fn drawn(
         &mut self,
         ids: Vec<SharedString>,
+        gone: bool,
         own: Option<usize>,
         focused: bool,
         disabled: &dyn Fn(usize) -> bool,
     ) {
         let stands = self.ids.is_empty() || ids == self.ids;
         let rows = ids.len();
-        self.follow(ids);
+        self.follow(ids, gone, disabled);
         let moved = stands && own != self.rows.own;
         if let Some(row) = own.filter(|_| moved) {
             self.rows.chosen(row, disabled);
@@ -1175,8 +1203,13 @@ impl TreeSelection {
     }
 
     /// The tree's entries are now `ids`: the current row and the selection
-    /// follow their items by id.
-    fn follow(&mut self, ids: Vec<SharedString>) {
+    /// follow their items by id. Where the current one's is `gone` from the
+    /// tree ([`TreeSelection::current_gone`]) and others still stand, the
+    /// current row is the one [`RowSelection::removed`] chooses among the
+    /// visible rows (measured in a table and a list, kde-more.md K1262,
+    /// K1278, under `Single` in a tree of one level, K280); where none
+    /// stands, the tree's items are others, and none is.
+    fn follow(&mut self, ids: Vec<SharedString>, gone: bool, disabled: &dyn Fn(usize) -> bool) {
         if ids == self.ids {
             return;
         }
@@ -1185,8 +1218,20 @@ impl TreeSelection {
                 ids.iter().enumerate().map(|(row, id)| (id, row)).collect();
             self.ids.iter().map(|id| at.get(id).copied()).collect()
         };
+        let current = self.rows.current();
+        let rows = ids.len();
         self.rows.remapped(|row| map.get(row).copied().flatten());
         self.ids = ids;
+        let stand = map.iter().any(Option::is_some);
+        if let Some(row) = current.filter(|_| gone && stand) {
+            // After the nearest row above that stands, else the first.
+            let above = map.iter().take(row).rev().flatten().next();
+            let place = above
+                .map(|above| above.saturating_add(1))
+                .unwrap_or_default();
+            self.rows.current.chosen(place, 0);
+            self.rows.current_removed(place, 1, rows, disabled);
+        }
     }
 }
 
@@ -1210,9 +1255,10 @@ fn change_tree<T>(
 ) -> T {
     let (ids, disabled) = tree_rows(tree.read(cx));
     let view = in_view(tree.read(cx).scroll_handle(), disabled.len());
+    let gone = selection.read(cx).current_gone(&ids, tree.read(cx));
     let (out, current) = selection.update(cx, |selection, cx| {
         let before = selection.rows.clone();
-        selection.follow(ids);
+        selection.follow(ids, gone, &off(&disabled));
         let out = change(&mut selection.rows, &disabled, view);
         selection.rows.own = selection.rows.current();
         if selection.rows != before {
@@ -1383,9 +1429,10 @@ impl RenderOnce for SelectingTree {
         let focused = window.is_window_active() && focus.contains_focused(window, cx);
         let (ids, disabled) = tree_rows(state.read(cx));
         let own = state.read(cx).selected_index();
+        let gone = selection.read(cx).current_gone(&ids, state.read(cx));
         let current = selection.update(cx, |selection, cx| {
             let before = selection.rows.clone();
-            selection.drawn(ids, own, focused, &off(&disabled));
+            selection.drawn(ids, gone, own, focused, &off(&disabled));
             if selection.rows != before {
                 cx.notify();
             }
@@ -1394,6 +1441,9 @@ impl RenderOnce for SelectingTree {
         state.update(cx, |tree, cx| {
             if tree.selected_index() != current {
                 tree.set_selected_index(current, cx);
+            }
+            if let Some(row) = current.filter(|_| gone) {
+                tree.scroll_to_item(row, ScrollStrategy::Nearest);
             }
         });
         let (rows_selection, rows_tree) = (selection.downgrade(), state.downgrade());
