@@ -7,7 +7,9 @@ use native_theme_egui::native_theme::{
     CalendarDay, CalendarQuery, CalendarWidget, PartStated, PartStyle, ResolvedTheme, TextStated,
     TextStyle, WidgetState,
 };
-use native_theme_egui::{Note, ThemeAtlas, edge_strokes_of, paint_edges, stroke_width_of};
+use native_theme_egui::{
+    Note, ThemeAtlas, edge_strokes_of, padding_of, paint_edges, stroke_width_of,
+};
 
 use super::grid::Letters;
 use crate::highlight::Highlight;
@@ -92,17 +94,20 @@ impl Day {
         reads::text_color_of(&self.label)
     }
 
-    /// Its box: the stated size in the middle of `cell`, an axis without one `own`'s.
-    pub(super) fn place(&self, cell: egui::Rect, own: egui::Rect) -> egui::Rect {
+    /// Its box: the stated size, its least, in the middle of `cell`, more where its number, `text`
+    /// large, needs it in the stated padding; an axis without a size `own`'s.
+    pub(super) fn place(&self, cell: egui::Rect, own: egui::Rect, text: egui::Vec2) -> egui::Rect {
         let [wide, high] = self.size();
+        let [top, right, bottom, left] =
+            padding_of(&self.part).map(|side| side.and_then(scope::length).unwrap_or_default());
         let mut rect = own;
         if let Some(wide) = wide {
-            let half = 0.5 * wide;
+            let half = 0.5 * wide.max(left + text.x + right);
             rect.min.x = cell.center().x - half;
             rect.max.x = cell.center().x + half;
         }
         if let Some(high) = high {
-            let half = 0.5 * high;
+            let half = 0.5 * high.max(top + text.y + bottom);
             rect.min.y = cell.center().y - half;
             rect.max.y = cell.center().y + half;
         }

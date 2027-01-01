@@ -24,9 +24,10 @@ struct Seen {
 /// which it hides, where egui's own opacity stands.
 ///
 /// It comes at a scroll of the view or a press on the bar and, under
-/// [`ScrollbarReveal::ScrollOrPointer`], at a move of the pointer in the view, each of which
-/// starts the wait again; a bar that is shown stays while the pointer is on it (gnome-rows.md
-/// GN-84.19). It comes and goes over the style's `animation_time`.
+/// [`ScrollbarReveal::ScrollOrPointer`], at a move of the pointer in the view, under
+/// [`ScrollbarReveal::ScrollOrBar`] at one on the bar's own strip, each of which starts the wait
+/// again; under every one a bar that is shown stays while the pointer is on it (gnome-rows.md
+/// GN-84.19) or holds it. It comes and goes over the style's `animation_time`.
 pub(super) fn share(
     ui: &Ui,
     r: &ResolvedTheme,
@@ -50,16 +51,21 @@ pub(super) fn share(
         since: None,
         shown: false,
     });
-    let in_view = {
-        let whole = ui.min_rect();
-        let view = if bar.is_vertical() {
-            Rect::from_x_y_ranges(whole.x_range(), bar.strip.y_range())
-        } else {
-            Rect::from_x_y_ranges(bar.strip.x_range(), whole.y_range())
-        };
-        ui.rect_contains_pointer(view)
+    // where a move of the pointer shows the bar
+    let reach = match reveal {
+        ScrollbarReveal::ScrollOrPointer => {
+            let whole = ui.min_rect();
+            Some(if bar.is_vertical() {
+                Rect::from_x_y_ranges(whole.x_range(), bar.strip.y_range())
+            } else {
+                Rect::from_x_y_ranges(bar.strip.x_range(), whole.y_range())
+            })
+        }
+        ScrollbarReveal::ScrollOrBar => Some(bar.strip),
+        _ => None,
     };
-    let moved = reveal == ScrollbarReveal::ScrollOrPointer && in_view && last.pointer != pointer;
+    let within = reach.is_some_and(|reach| ui.rect_contains_pointer(reach));
+    let moved = within && last.pointer != pointer;
     let came = last.place != place || moved || state.contains(WidgetState::PRESSED);
     let since = if came { Some(now) } else { last.since };
     let left = since

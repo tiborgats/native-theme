@@ -567,6 +567,7 @@ impl Look {
         let stated_row = r
             .and_then(|r| r.calendar.cell_min_height)
             .and_then(scope::length);
+        let days = Days::of(atlas, r);
         // `KDateTable`'s colours under its placement (K133, K187); under none egui_extras'
         // picker's: no ground of its own under the names or the days, the names in the label's
         // own colour, the line under them egui_extras' header line ([`Self::paint_names`])
@@ -606,7 +607,9 @@ impl Look {
             hovered,
             refused,
             margin,
-            row: stated_row.map_or(own_row, |row| row.max(line)),
+            row: stated_row
+                .map_or(own_row, |row| row.max(line))
+                .max(days.as_ref().map(Days::size).unwrap_or_default().y),
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
@@ -622,7 +625,7 @@ impl Look {
             },
             table,
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
-            days: Days::of(atlas, r),
+            days,
             day,
         }
     }
@@ -998,8 +1001,19 @@ pub(super) fn show(
             let refused = !known && !chosen && look.refused.is_some();
             let own = look.days.as_ref().map(|days| days.at(which, state));
             let own = own.as_ref().filter(|_| !refused);
+            let letters = if in_month && month.today == Some(date) {
+                &look.today
+            } else {
+                &look.day
+            };
+            let stated = look.days.as_ref().zip(own);
+            let stated = stated.and_then(|(days, day)| days.letters(ui, day, letters));
+            let letters = stated.as_ref().unwrap_or(letters);
+            let number = date.day().to_string();
             let inside = look.inside(cell);
-            let place = own.map_or(inside, |day| day.place(cell, inside));
+            let place = own.map_or(inside, |day| {
+                day.place(cell, inside, letters.size(ui, &number))
+            });
             let lit = match (chosen, known && over) {
                 (true, true) => Some(&look.chosen_hovered),
                 (true, false) => Some(&look.chosen),
@@ -1024,18 +1038,10 @@ pub(super) fn show(
             if let Some(day) = own {
                 day.paint_lines(ui, place);
             }
-            let letters = if in_month && month.today == Some(date) {
-                &look.today
-            } else {
-                &look.day
-            };
-            let stated = look.days.as_ref().zip(own);
-            let stated = stated.and_then(|(days, day)| days.letters(ui, day, letters));
-            let letters = stated.as_ref().unwrap_or(letters);
             let free = date.weekday() == Weekday::Sunday;
             let color = own.and_then(|day| look.stated_color(day, which, free));
             let color = color.unwrap_or_else(|| look.color(date, month.shown, month.today, known));
-            letters.paint(ui, cell, &date.day().to_string(), color, look.text_less());
+            letters.paint(ui, cell, &number, color, look.text_less());
         }
     }
     act

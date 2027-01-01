@@ -7,7 +7,7 @@ const CHOSEN: Date = date(2026, 12, 10);
 const PLAIN: Date = date(2026, 12, 16);
 const OTHER: Date = date(2026, 11, 30);
 
-const LOOK: &str = "[[widgets.calendar.rules]]\nday.min_size = [12.0, 10.0]\n\
+const LOOK: &str = "[[widgets.calendar.rules]]\nday.min_size = [36.0, 30.0]\n\
     [[widgets.calendar.rules]]\nvariant = \"today\"\nday.fill = \"#ff0000\"\n\
     day_label.color = \"#ffff00\"\n\
     day.stroke = { top = { width = 0.0, paint = \"none\" }, \
@@ -18,7 +18,7 @@ const LOOK: &str = "[[widgets.calendar.rules]]\nday.min_size = [12.0, 10.0]\n\
     [[widgets.calendar.rules]]\nstates = [\"hover\"]\nday.fill = \"#ff00ff\"\n\
     [[widgets.calendar.rules]]\nstates = [\"disabled\"]\nday_label.color = \"#800000\"\n";
 
-/// Today's box is red, 12 x 10 in the middle of its cell, with a green line 2 high along its
+/// Today's box is red, 36 x 30 in the middle of its cell, with a green line 2 high along its
 /// bottom and its number yellow; the chosen day's blue and as large; the day under the pointer's
 /// magenta; another month's number is cyan, a refused day's dark red. Without its reader today
 /// has no box and the chosen day's fills its cell.
@@ -40,7 +40,7 @@ fn a_day_has_the_box_and_number_the_theme_states() -> TestResult {
         let lit = picker.lit_in(cell);
         Ok(lit.into_iter().map(|(at, fill)| (from(at), fill)).collect())
     };
-    let whole = [0.0, 0.0, 12.0, 10.0];
+    let whole = [0.0, 0.0, 36.0, 30.0];
     let near = |got: &[f32; 4], want: [f32; 4]| {
         // a cell's middle can lie between two pixels
         got.iter().zip(want).all(|(a, b)| (a - b).abs() <= 1.0)
@@ -50,7 +50,7 @@ fn a_day_has_the_box_and_number_the_theme_states() -> TestResult {
         return Err(format!("today: {today:?}").into());
     };
     assert!(
-        near(&red, whole) && near(&line, [0.0, 4.0, 12.0, 2.0]),
+        near(&red, whole) && near(&line, [0.0, 14.0, 36.0, 2.0]),
         "{today:?}"
     );
     assert_eq!((fill, green), (egui::Color32::RED, egui::Color32::GREEN));
@@ -74,6 +74,27 @@ fn a_day_has_the_box_and_number_the_theme_states() -> TestResult {
         let number = colour(&picker.text_in(picker.day(day)?.0)?);
         assert_eq!(number, egui::Color32::from_rgb(r, g, b), "{day}");
     }
+    Ok(())
+}
+
+/// A day's size is its least: under 2 x 2 with a padding of 3 the chosen day's box is its number
+/// and 6 more each way. Without the code it is 2 x 2, or the whole cell.
+#[test]
+fn a_day_is_no_smaller_than_its_number() -> TestResult {
+    const LEAST: &str = "[widgets.calendar]\ncell_min_height = 60.0\n\
+        [[widgets.calendar.rules]]\nday.min_size = [2.0, 2.0]\n\
+        day.padding = { top = 3.0, right = 3.0, bottom = 3.0, left = 3.0 }\n\
+        [[widgets.calendar.rules]]\nstates = [\"selected\"]\nday.fill = \"#0000ff\"\n";
+    let theme = patched_theme(Preset::Adwaita, LEAST);
+    let picker = Picker::open(&theme, egui::Theme::Light, CHOSEN);
+    let cell = picker.day(CHOSEN)?.0;
+    let number = picker.text_in(cell)?.galley.size();
+    let lit = picker.lit_in(cell);
+    let [(place, _)] = lit[..] else {
+        return Err(format!("{lit:?}").into());
+    };
+    let more = place.size() - number;
+    assert!((more - egui::vec2(6.0, 6.0)).length() <= 1.5, "{more:?}");
     Ok(())
 }
 

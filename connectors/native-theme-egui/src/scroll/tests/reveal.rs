@@ -89,6 +89,32 @@ fn a_move_in_the_view_shows_the_bar_too() {
     assert_eq!(shows(&mut view, 21000.0, to(AWAY)), NEVER, "left");
 }
 
+/// Under `scroll_or_bar` a move in the view shows nothing, one on the bar's own strip shows the
+/// bar, which stays while the pointer rests there, and a notch shows it. Without the arm the strip
+/// shows nothing.
+#[test]
+fn the_pointer_on_the_hidden_bar_shows_it() {
+    let mut view = overlaid("reveal = \"scroll_or_bar\"\n");
+    assert_eq!(shows(&mut view, 1000.0, to(VIEW.center())), NEVER);
+    let on_the_bar = pos2(VIEW.right() - 3.0, VIEW.bottom() - 5.0);
+    assert!(shows(&mut view, 2000.0, to(on_the_bar)).0);
+    assert!(shows(&mut view, 20000.0, vec![]).0, "under the pointer");
+    assert_eq!(shows(&mut view, 21000.0, to(VIEW.center())), NEVER, "left");
+    assert!(shows(&mut view, 22000.0, notch()).0, "after the notch");
+}
+
+/// A bar a scroll alone shows stays under the pointer too, past its time. Without the code it
+/// hides 2000 ms after the notch.
+#[test]
+fn a_shown_bar_stays_under_the_pointer() {
+    let mut view = overlaid("reveal = \"scroll\"\n");
+    assert_eq!(shows(&mut view, 400.0, to(VIEW.center())), NEVER);
+    assert!(shows(&mut view, 1000.0, notch()).0, "after the notch");
+    let on_the_bar = pos2(VIEW.right() - 3.0, VIEW.bottom() - 5.0);
+    assert!(shows(&mut view, 2000.0, to(on_the_bar)).0);
+    assert!(shows(&mut view, 20000.0, vec![]).0, "under the pointer");
+}
+
 /// A theme that states no rule, or no time, keeps egui's: the bar shows while the pointer rests in
 /// the view.
 #[test]
