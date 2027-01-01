@@ -1995,9 +1995,9 @@ fn indicator_and_label(
 /// where gpui-component's are its own ([`CheckboxLook`]), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
 /// to the dialog where the theme states `button.interaction` (`space_only`)
-/// and toggles it elsewhere, as gpui-base's does, a pointer press does
-/// not move focus, a disabled one is inert, and it reports itself as a
-/// checkbox with its toggled state.
+/// and toggles it elsewhere, as gpui-base's does, a pointer press gives it
+/// the focus in the first case alone (`on_press`), a disabled one is inert,
+/// and it reports itself as a checkbox with its toggled state.
 ///
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click
