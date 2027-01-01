@@ -85,7 +85,7 @@ text that is not empty, except:
   `resolve`): `contrast` (`normal`, `increased`, `high`), `motion` (`full`,
   `reduced`, `none`), `direction` and `decoration_direction` (`ltr`, `rtl`),
   `text_scale` and `display_scale` (numbers), `reduced_transparency`,
-  `bold_text`, `button_shapes`, `differentiate_without_color` and
+  `backdrop_blur`, `bold_text`, `button_shapes`, `differentiate_without_color` and
   `window_active` (`true`, `false`), as the serde form of
   native-theme/src/query.rs's `ThemeContext` reads them, which denies other
   names; `reader_fixture` the name, without `.ini`, of one of the KDE reader's
@@ -551,6 +551,7 @@ CONTEXT_VALUES: dict[str, tuple[object, ...] | None] = {
     "contrast": ("normal", "increased", "high"),
     "motion": ("full", "reduced", "none"),
     "reduced_transparency": TRUTH,
+    "backdrop_blur": TRUTH,
     "bold_text": TRUTH,
     "button_shapes": TRUTH,
     "differentiate_without_color": TRUTH,

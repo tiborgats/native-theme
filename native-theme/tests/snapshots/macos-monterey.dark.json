@@ -6,6 +6,7 @@
     "contrast": "normal",
     "motion": "full",
     "reduced_transparency": false,
+    "backdrop_blur": false,
     "bold_text": false,
     "button_shapes": false,
     "differentiate_without_color": false,
@@ -366,7 +367,8 @@
         "left": {
           "width": 1.0,
           "paint": "#535353"
-        }
+        },
+        "align": "outside"
       },
       "corners": 10.0,
       "shadows": [
@@ -406,7 +408,8 @@
         "left": {
           "width": 1.0,
           "paint": "#535353"
-        }
+        },
+        "align": "outside"
       },
       "corners": 10.0,
       "shadows": [
@@ -1212,7 +1215,8 @@
           "left": {
             "width": 1.0,
             "paint": "#e6e6e61e"
-          }
+          },
+          "align": "outside"
         },
         "corners": 0.0,
         "shadows": "none",
@@ -1304,7 +1308,8 @@
               "left": {
                 "width": 1.0,
                 "paint": "#e6e6e61e"
-              }
+              },
+              "align": "outside"
             }
           }
         },
@@ -1333,7 +1338,8 @@
               "left": {
                 "width": 1.0,
                 "paint": "#e6e6e61e"
-              }
+              },
+              "align": "outside"
             }
           }
         },
@@ -1366,7 +1372,8 @@
               "left": {
                 "width": 1.0,
                 "paint": "#ededed0e"
-              }
+              },
+              "align": "outside"
             }
           }
         }
@@ -1461,7 +1468,8 @@
           "left": {
             "width": 1.0,
             "paint": "#e6e6e61e"
-          }
+          },
+          "align": "outside"
         },
         "corners": 0.0,
         "shadows": "none",
@@ -1497,7 +1505,8 @@
               "left": {
                 "width": 1.0,
                 "paint": "#e6e6e61e"
-              }
+              },
+              "align": "outside"
             }
           }
         },
@@ -1526,7 +1535,8 @@
               "left": {
                 "width": 1.0,
                 "paint": "#e6e6e61e"
-              }
+              },
+              "align": "outside"
             }
           }
         }
@@ -2443,7 +2453,7 @@
     "label_side": "leading",
     "label_gap": 8.0,
     "label_gap_stretches": false,
-    "show_state_glyphs": null,
+    "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
     "slide_fill": null,
@@ -4565,7 +4575,8 @@
           "left": {
             "width": 1.0,
             "paint": "#e6e6e61e"
-          }
+          },
+          "align": "outside"
         },
         "corners": 5.0,
         "shadows": "none"
@@ -4627,28 +4638,12 @@
             "hover"
           ],
           "not_states": [
+            "pressed",
             "disabled",
             "selected"
           ],
           "segment": {
-            "stroke": {
-              "top": {
-                "width": 1.0,
-                "paint": "#a0a0a03b"
-              },
-              "right": {
-                "width": 1.0,
-                "paint": "#e6e6e61e"
-              },
-              "bottom": {
-                "width": 1.0,
-                "paint": "#ffffff42"
-              },
-              "left": {
-                "width": 1.0,
-                "paint": "#e6e6e61e"
-              }
-            }
+            "stroke": "none"
           }
         },
         {
@@ -4873,7 +4868,8 @@
         "fill": "#ffffff08",
         "stroke": {
           "width": 1.0,
-          "color": "#ffffff26"
+          "color": "#ffffff26",
+          "align": "outside"
         },
         "corners": 5.0,
         "padding": {
@@ -5042,7 +5038,8 @@
       "fill": "#383838",
       "stroke": {
         "width": 1.0,
-        "color": "#565656"
+        "color": "#565656",
+        "align": "outside"
       },
       "corners": 0.0,
       "shadows": [
@@ -5213,7 +5210,8 @@
         "fill": "#ffffff08",
         "stroke": {
           "width": 1.0,
-          "color": "#ffffff26"
+          "color": "#ffffff26",
+          "align": "outside"
         },
         "corners": 5.0
       }

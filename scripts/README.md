@@ -1202,20 +1202,111 @@ is a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
 no line (a line number drifts with every edit above it), and a builder
-citation with no source, or a `(uncited)` in another form, fails. The
+citation with no source, or a `(uncited)` in another form, fails. In the
+builder of a corrected preset (`CORRECTED` in `fact_rows.py`) nothing is
+`(uncited)`, a shared default is cited where it is used, every fact row a
+comment names exists, and the values below a citation, or below a comment
+that names a row without a key, stand in the sources it names or are worked
+out from them in its words (`cited_values.py`). The
 script's docstring states the whole rule. Prints the counts of every
-builder, its citations by kind, and exits 0 when it reads every builder, 2
-on an input it cannot read (not UTF-8, a facts file with no Chapter 2 rows,
-or a citation the rule refuses). `--self-test` runs the rule on a synthetic
-facts file and builder. `check_release.sh` (every mode) and `ci.yml`'s
-parity job run it and its self-test.
+builder, its citations by kind and, for a corrected one, how its values
+stand, and exits 0 when every builder meets the rules, 2 on a fault, each on
+a line of its own, or on an input it cannot read (not UTF-8, a facts file
+with no Chapter 2 rows). `--without-row` lists, for a person to look up, the
+values of a corrected builder that its citations hold in their words alone,
+with a row or with an upstream file, and the constants that cite nothing.
+`--self-test` runs the rules on a synthetic facts file and builder.
+`check_release.sh` (every mode) and `ci.yml`'s parity job run it and its
+self-test.
 
-Requires Python 3.
+Requires Python 3.11+ (for `tomllib`).
 
 ```sh
 python3 scripts/check_preset_citations.py
 python3 scripts/check_preset_citations.py --self-test
+python3 scripts/check_preset_citations.py --without-row adwaita.rs
 ```
+
+## check_unstated_properties.py
+
+Checks that a property one corrected preset leaves out and another states has
+a reason; so has a side, a dimension or the value at rest of a property that
+is stated in part. It compares the snapshots of the corrected presets
+(`CORRECTED` in `fact_rows.py`), light and dark, and looks each case up in
+`docs/unstated-properties.toml`, whose groups name it with a fact row
+(`[[reason]]`) or with the question that is still open (`[[open]]`); an entry
+of `docs/value-findings.toml` with the value `"unstated"` is a reason too. A
+property named nowhere, a row that does not exist, a group that names nothing
+any more, and a preset with snapshots that no list of `fact_rows.py` names
+fail; whole, an open question and a preset that the release was to correct
+fail as well. The script's docstring states the record's form. Exits 0 when nothing fails, 1 when
+something does, 2 on an input it cannot read. `ci.yml`'s parity job and
+`check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
+full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
+whole; every one of the first two runs `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_unstated_properties.py
+python3 -I scripts/check_unstated_properties.py --version 0.8.4
+python3 -I scripts/check_unstated_properties.py --form
+python3 -I scripts/check_unstated_properties.py --cases adwaita
+python3 -I scripts/check_unstated_properties.py --self-test
+```
+
+## check_contrast.py
+
+The contrast of every text on its ground in the corrected presets
+(`CORRECTED` in `fact_rows.py`), from their snapshots, light and dark: the
+colour roles, and each widget's text on the stack of the fills below it, at
+rest and at every state set and variant a rule names and every union of the
+sets, by WCAG 2. An enabled text below 4.5, or one whose colour the preset
+leaves out, has to be named in `docs/contrast.toml` with its colours, and with
+its states where a reason speaks of one: as the platform's own, with the fact
+row (`[[reason]]`), or as a question that is still open (`[[open]]`). A text
+named nowhere, a row that does not exist, a
+group that names nothing any more, and a text or a filled part the script does
+not know the place of fail, and a preset in no list of `fact_rows.py`; whole,
+an open question, one of a palette too, and a preset that the release was to
+correct fail as well. The script's docstring states what is computed and the record's form. Exits 0 when
+nothing fails, 1 when something does, 2 on an input it cannot read.
+
+`--report PRESET` prints every pair of one preset, a preset that is not
+corrected yet too. `--palettes DIR` reads the bundled palettes over the
+corrected presets in place of the presets; the test `palette_themes` writes
+them, and `ci.yml`'s parity job alone runs the two. That job and
+`check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
+full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
+whole; CI and `check_release.sh` run `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_contrast.py
+python3 -I scripts/check_contrast.py --form
+python3 -I scripts/check_contrast.py --report adwaita
+NATIVE_THEME_PALETTE_THEMES=/tmp/palettes cargo test -p native-theme --features serde --test palette_themes
+python3 -I scripts/check_contrast.py --palettes /tmp/palettes
+python3 -I scripts/check_contrast.py --self-test
+```
+
+## fact_rows.py
+
+No program of its own: `check_preset_citations.py`,
+`check_unstated_properties.py` and `check_contrast.py` load it. It names the
+corrected presets with their builders (`CORRECTED`, where a new preset joins
+those checks) and the others with the release that corrects each (`LATER`),
+and reads the rows of the fact files by document and id and the two records'
+groups.
+
+## cited_values.py
+
+No program of its own: `check_preset_citations.py` loads it. It reads the
+literals below a citation and says whether the sources the citation names
+hold them: fact rows, the cells of `docs/platform-facts.md` in the preset's
+column, the OS probe's readings and the citation's own words. `PLATFORM` names
+each corrected builder's column and probe images.
 
 ## update_icons.sh
 
