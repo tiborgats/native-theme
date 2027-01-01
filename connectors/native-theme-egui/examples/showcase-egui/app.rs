@@ -185,6 +185,9 @@ struct TitleBarAt {
     shown: Scheme,
     /// The system's, with whose change winit gives the title bar the new one.
     system: Option<egui::Theme>,
+    /// egui's theme preference, with whose change egui gives the title bar the preference's
+    /// scheme, which a palette's may differ from.
+    preference: egui::ThemePreference,
     /// The watcher's rebuilds: each is of a changed setting, and winit 0.30.13 gives the title
     /// bar the system's scheme at each setting Windows reports changed.
     #[cfg(feature = "watch")]
@@ -809,6 +812,9 @@ pub(crate) struct App {
     activation: Option<f64>,
     /// What the title bar was last given its scheme at; `None` before the first pass.
     title_bar: Option<TitleBarAt>,
+    /// The frame at whose end egui gives the title bar the scheme of a changed theme preference,
+    /// until a later frame has given it the one shown again.
+    title_bar_command: Option<u64>,
     /// The macOS system menu bar, owned here: a muda `Menu` holds `Rc`s and is not `Send`.
     #[cfg(all(target_os = "macos", not(test)))]
     system_menu: Option<crate::chrome::system_menu::SystemMenu>,
@@ -949,6 +955,7 @@ impl App {
             unwatched_rx: None,
             activation: None,
             title_bar: None,
+            title_bar_command: None,
             #[cfg(all(target_os = "macos", not(test)))]
             system_menu: None,
             #[cfg(all(target_os = "macos", not(test)))]
@@ -1269,8 +1276,9 @@ impl App {
     /// Not by egui's `ViewportCommand::SetTheme`: egui-winit 0.38.1 sends a focused window two
     /// `WM_NCACTIVATE` messages with it on Windows, which winit reports as the focus lost and
     /// gained, so the command sent at each activation would bring on the next one for ever. egui
-    /// itself sends it after a pass that changed the theme preference, and the activation that
-    /// makes gives the title bar this scheme again.
+    /// itself sends it at the end of a frame that changed the theme preference, after this call,
+    /// so the next frame makes the call again: a window without the focus reports no activation
+    /// that would.
     fn show_title_bar(&mut self, ctx: &egui::Context, frame: &eframe::Frame, activated: bool) {
         let theme = ctx.theme();
         let at = TitleBarAt {
@@ -1283,10 +1291,20 @@ impl App {
                 |resolved| resolved.context.scheme,
             ),
             system: ctx.system_theme(),
+            preference: ctx.options(|options| options.theme_preference),
             #[cfg(feature = "watch")]
             rebuilds: self.rebuilds(),
         };
-        if activated || self.title_bar != Some(at) {
+        let frame_nr = ctx.cumulative_frame_nr();
+        let commanded = self.title_bar_command.is_some_and(|sent| sent < frame_nr);
+        if commanded {
+            self.title_bar_command = None;
+        }
+        if self.title_bar.map(|last| last.preference) != Some(at.preference) {
+            self.title_bar_command = Some(frame_nr);
+            ctx.request_repaint();
+        }
+        if activated || commanded || self.title_bar != Some(at) {
             self.title_bar = Some(at);
             title_bar::show_scheme(frame, at.shown);
         }

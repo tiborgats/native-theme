@@ -5131,11 +5131,14 @@ fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
         harness.run_steps(SETTLE);
         title_bar::take_asked()
     }
-    let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
+    let dark = (1, Some(Scheme::Dark));
     asked(&mut harness);
 
+    // The second call comes after egui's own command, which a change of the theme preference
+    // sends at the end of its frame.
     harness.state_mut().set_mode(ModeChoice::Dark, &ctx);
-    assert_eq!(asked(&mut harness), dark, "a switch to Dark");
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(asked(&mut harness), twice, "a switch to Dark");
     harness.event(egui::Event::WindowFocused(true));
     assert_eq!(asked(&mut harness), dark, "an activation");
     harness.event(egui::Event::WindowFocused(false));
@@ -5152,9 +5155,17 @@ fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
         assert_eq!(asked(&mut harness), dark, "the watcher's rebuild");
     }
     harness.state_mut().set_mode(ModeChoice::Light, &ctx);
-    assert_eq!(asked(&mut harness), light, "a switch to Light");
+    let twice = (2, Some(Scheme::Light));
+    assert_eq!(asked(&mut harness), twice, "a switch to Light");
     harness.state_mut().choose_palette(Some("nord"), &ctx);
     assert_eq!(asked(&mut harness), dark, "a dark palette");
+    harness.state_mut().set_mode(ModeChoice::System, &ctx);
+    let twice = (2, Some(Scheme::Dark));
+    assert_eq!(
+        asked(&mut harness),
+        twice,
+        "the system's light mode under the dark palette"
+    );
 }
 
 /// An activation of the window reads the settings no event reports, and the OS theme with them
