@@ -1,0 +1,192 @@
+//! The popover and its arrow (0.8.4 spec, K2), with GNOME's arrow (gnome.md
+//! E54) stated by a patch on a preset that states none, and without it.
+
+use std::time::Duration;
+
+use native_theme::{
+    Color, Paint, PartPatch, PopoverPatch, ThemePatch, Timing, Transition, WidgetPatchMap,
+};
+
+use super::*;
+
+const ARROW: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+
+/// An open popover anchored by `anchor` to a trigger 80 by 30 in the middle
+/// of the window, under Adwaita with `patch`.
+fn popover_window(
+    cx: &mut TestAppContext,
+    patch: PopoverPatch,
+    anchor: gpui::Anchor,
+) -> &mut VisualTestContext {
+    let patch = ThemePatch::new().widgets(WidgetPatchMap::new().popover(patch));
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |r| r.apply_patch(&patch),
+        Box::new(move |_, _| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Popover::new("p")
+                        .anchor(anchor)
+                        .default_open(true)
+                        .trigger_with(|_, _, _| {
+                            div()
+                                .debug_selector(|| "trigger".into())
+                                .w(px(80.))
+                                .h(px(30.))
+                                .into_any_element()
+                        })
+                        .content(|_, _, _| div().w(px(160.)).h(px(60.))),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// E54's arrow, 24 wide and 12 high, in a colour of its own here.
+fn gnome_arrow() -> PopoverPatch {
+    PopoverPatch::new().arrow(
+        PartPatch::new()
+            .fill(Paint::Solid(ARROW))
+            .min_size([Some(24.), Some(12.)]),
+    )
+}
+
+/// The panel stands the arrow's height from its trigger on each side, the
+/// arrow between them with its tip on the trigger's edge at the trigger's
+/// middle. Without the arrow's code the panel would stand 4 px away, with
+/// nothing painted in the arrow's colour. Official GPUI hands no path to a
+/// test; there the panel's place alone is read.
+#[gpui::test]
+fn a_stated_arrow_stands_between_the_panel_and_its_trigger(cx: &mut TestAppContext) {
+    use gpui::Anchor;
+    for anchor in [
+        Anchor::TopLeft,
+        Anchor::BottomCenter,
+        Anchor::LeftCenter,
+        Anchor::RightCenter,
+    ] {
+        let mut app = cx.clone();
+        let cx = popover_window(&mut app, gnome_arrow(), anchor);
+        let trigger = bounds(cx, "trigger");
+        let panel = bounds(cx, "native-popover-panel");
+        let (gap, arrow) = match anchor {
+            Anchor::TopLeft => (
+                panel.top() - trigger.bottom(),
+                [
+                    trigger.center().x - px(12.),
+                    trigger.bottom(),
+                    trigger.center().x + px(12.),
+                    panel.top() + px(1.),
+                ],
+            ),
+            Anchor::BottomCenter => (
+                trigger.top() - panel.bottom(),
+                [
+                    trigger.center().x - px(12.),
+                    panel.bottom() - px(1.),
+                    trigger.center().x + px(12.),
+                    trigger.top(),
+                ],
+            ),
+            Anchor::LeftCenter => (
+                panel.left() - trigger.right(),
+                [
+                    trigger.right(),
+                    trigger.center().y - px(12.),
+                    panel.left() + px(1.),
+                    trigger.center().y + px(12.),
+                ],
+            ),
+            _ => (
+                trigger.left() - panel.right(),
+                [
+                    panel.right() - px(1.),
+                    trigger.center().y - px(12.),
+                    trigger.left(),
+                    trigger.center().y + px(12.),
+                ],
+            ),
+        };
+        assert_eq!(gap, px(12.), "{anchor:?}");
+        #[cfg(feature = "gpui-fast")]
+        {
+            let scale = cx.update(|window, _| window.scale_factor());
+            let want = arrow.map(|edge| f32::from(edge) * scale);
+            let got = super::toggles::paths_in(cx, crate::hsla(ARROW));
+            assert_eq!(got.len(), 1, "{anchor:?}: one arrow: {got:?}");
+            for (g, w) in got[0].iter().zip(want) {
+                assert!(
+                    (g - w).abs() <= 1.01,
+                    "{anchor:?}: {got:?} against {want:?}"
+                );
+            }
+        }
+        let _ = arrow;
+    }
+}
+
+/// A press on the arrow is a press on the popover and leaves it open, one
+/// beside the popover closes it. With the panel alone under the pointer the
+/// first would close it and reach what lies under the arrow.
+#[gpui::test]
+fn a_press_on_the_arrow_stays_in_the_popover(cx: &mut TestAppContext) {
+    let cx = popover_window(cx, gnome_arrow(), gpui::Anchor::TopLeft);
+    let trigger = bounds(cx, "trigger");
+    let arrow = gpui::point(trigger.center().x, trigger.bottom() + px(8.));
+    cx.simulate_click(arrow, Modifiers::default());
+    redraw(cx);
+    assert!(cx.debug_bounds("native-popover-panel").is_some(), "open");
+    cx.simulate_click(gpui::point(px(2.), px(2.)), Modifiers::default());
+    redraw(cx);
+    assert!(cx.debug_bounds("native-popover-panel").is_none(), "closed");
+}
+
+/// A theme that states no arrow has none: the panel stands gpui-component's
+/// 0.25 rem from the trigger with no strip before it.
+#[gpui::test]
+fn a_silent_popover_has_no_arrow(cx: &mut TestAppContext) {
+    let cx = popover_window(cx, PopoverPatch::new(), gpui::Anchor::TopLeft);
+    let trigger = bounds(cx, "trigger");
+    let panel = bounds(cx, "native-popover-panel");
+    assert_eq!(panel.top() - trigger.bottom(), px(4.));
+    assert!(cx.debug_bounds("native-popover-host").is_none(), "no strip");
+}
+
+/// A panel's stated transition fades it in and then asks for no more frames;
+/// under reduced motion it stands there at once. Without the fade no frame
+/// would be asked for while it opens.
+#[gpui::test]
+fn a_popover_fades_in_as_stated(cx: &mut TestAppContext) {
+    for reduced in [false, true] {
+        let mut app = cx.clone();
+        app.update(|cx| cx.set_reduce_motion(reduced));
+        let panel = PartPatch::new().transition(Some(Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }));
+        let cx = popover_window(
+            &mut app,
+            PopoverPatch::new().panel(panel),
+            gpui::Anchor::TopLeft,
+        );
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(asked > 0, !reduced, "reduced {reduced}: on its way");
+        cx.executor().advance_clock(Duration::from_millis(250));
+        for _ in 0..3 {
+            redraw(cx);
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+        }
+        redraw(cx);
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(asked, 0, "reduced {reduced}: still");
+    }
+}

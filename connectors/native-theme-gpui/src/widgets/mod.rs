@@ -1528,6 +1528,13 @@ pub use tag::Tag;
 
 into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
 
+// The popover with its arrow (0.8.4 spec, K2).
+mod popover;
+
+pub use popover::Popover;
+
+into_element!(Popover);
+
 /// Every variant a button is drawn in.
 const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
     use native_theme::ButtonVariant;
