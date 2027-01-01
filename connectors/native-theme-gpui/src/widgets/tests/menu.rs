@@ -2887,7 +2887,7 @@ fn an_inline_menu_leaves_escape_and_tab(cx: &mut TestAppContext) {
 }
 
 /// Review 24 minor 1: a menu laid in place is no popup, so a letter its
-/// mnemonics do not mark goes on to the window's bindings; KQ-25.2's open
+/// mnemonics do not mark goes on to the window's bindings; K694's open
 /// menu that uses it up is a bar's.
 #[gpui::test]
 fn an_inline_menu_passes_an_unmarked_letter_on(cx: &mut TestAppContext) {
@@ -5383,7 +5383,7 @@ fn the_typed_character_is_the_letter_read(cx: &mut TestAppContext) {
 /// not reach it while a context menu has the focus, nor with the menus
 /// closed, where it opens the title's menu. A bar menu's submenu passes it
 /// on as a plain press that fires no shortcut, nothing opening or closing
-/// (K580, K605, K682, KQ-25.2): no binding takes it. Alt with a letter
+/// (K580, K605, K682, K694): no binding takes it. Alt with a letter
 /// nothing marks, which core leaves unmeasured, goes on to the binding.
 #[gpui::test]
 fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext) {
@@ -5439,7 +5439,7 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
         assert_eq!(
             pinged.get(),
             0,
-            "KQ-25.2: {press} in the submenu fired a shortcut"
+            "K694: {press} in the submenu fired a shortcut"
         );
         assert_eq!(
             opened(cx, &bar),
@@ -5587,7 +5587,7 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     tie(&second, 2, "K692: enabled again", cx);
 }
 
-/// K580, K682, KQ-25.2: with a text field focused and a bar's menu opened
+/// K580, K682, K694: with a text field focused and a bar's menu opened
 /// from it by Alt+F, a letter no entry marks and Alt with another title's
 /// letter go on as plain presses: nothing is typed into the field, the
 /// window's shortcut on Alt+E does not fire, and File's menu stays open;
@@ -5646,11 +5646,7 @@ fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field(cx: &mut TestApp
     );
     cx.simulate_keystrokes("alt-e");
     redraw(cx);
-    assert_eq!(
-        pinged.get(),
-        0,
-        "KQ-25.2: Alt+E fired the window's shortcut"
-    );
+    assert_eq!(pinged.get(), 0, "K694: Alt+E fired the window's shortcut");
     assert_eq!(value(cx), "", "K682: Alt+E typed into the field");
     assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K682: the menu");
     key(cx, "escape");
@@ -6069,7 +6065,7 @@ fn a_dialogs_control_alone_takes_a_letter_the_page_under_it_shares(cx: &mut Test
     assert_eq!(*log.borrow(), ["OK"], "K644: Alt+O");
 }
 
-/// Iced review 42 M2, checked in gpui (K692, KQ-25.1): presses made while
+/// Iced review 42 M2, checked in gpui (K692, K693): presses made while
 /// the bar is disabled, `&Find` alone clicked twice, keep no turn: enabled
 /// again, the next Alt+F goes to Find again, the tie's first turn, its
 /// focus alone, and opens no menu; the one after opens File.
@@ -6105,7 +6101,7 @@ fn presses_made_while_the_bar_is_disabled_keep_no_turn(cx: &mut TestAppContext) 
     bar.update_in(cx, |bar, window, cx| bar.set_disabled(false, window, cx));
     redraw(cx);
     key(cx, "alt-f");
-    assert_eq!(opened(cx, &bar), None, "KQ-25.1: Alt+F opened File");
+    assert_eq!(opened(cx, &bar), None, "K693: Alt+F opened File");
     assert_eq!(
         *log.borrow(),
         ["Find", "Find"],

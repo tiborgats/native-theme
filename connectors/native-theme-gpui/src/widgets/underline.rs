@@ -221,7 +221,7 @@ impl Underline {
     /// is centred down from the widget's top in that height and is that line
     /// high, as at scale 1, not in the box gpui laid on device pixels, and
     /// the line is cut to the widget's box reaching down to the device row
-    /// that height ends in (KQ-29.18: at 0.2 gpui lays a tab 30 high whose
+    /// that height ends in (K732: at 0.2 gpui lays a tab 30 high whose
     /// stated height is 30 to 34, and KDE's line lies on its row 6 under
     /// 12.5 to 14 pt). A line under the laid box is drawn past the mask of
     /// the row it stands in, over its layer and under that layer's popups,

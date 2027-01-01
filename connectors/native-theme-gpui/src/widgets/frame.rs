@@ -1911,7 +1911,7 @@ pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
 /// device pixels (rounded before it is painted, [`snapped`]), where the
 /// mask's edge is the box's, so the mask leaves the band from the edge in.
 /// Where KDE's edge falls inside a device pixel, its pixel there holds what
-/// the band covers of it on both sides of the edge (KQ-30.2: 0.875 at
+/// the band covers of it on both sides of the edge (K735: 0.875 at
 /// 1.25), a place gpui's layout does not give. Without a clip the
 /// band is whole, starting outside the edge where the inset is less than
 /// half the width. A clip this crate does not know is not mapped.

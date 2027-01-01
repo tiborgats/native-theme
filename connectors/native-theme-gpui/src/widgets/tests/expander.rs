@@ -489,7 +489,7 @@ fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
 }
 
 /// A closed item's content is out of the Tab order, an open one's in it
-/// between its title row and the next: probe Q63, KQ-63.7, read a collapsed
+/// between its title row and the next: probe Q63, K1177, read a collapsed
 /// KCollapsibleGroupBox taking its children out of the Tab order, which a
 /// closed `AccordionPanel` does by laying nothing out (gpui-base
 /// `accordion.rs`, `RenderOnce for AccordionPanel`, unless `keep_mounted`).

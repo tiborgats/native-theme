@@ -4302,9 +4302,9 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
 /// press on row 3, then two left presses on row 5, the second a double
 /// click, told, which ends the wait (K553); after the first three of
 /// K549's presses a fourth on row 5, the one double click, told
-/// (KQ-29.14); a left press on row 3, then a right one on row 5, none,
+/// (K728); a left press on row 3, then a right one on row 5, none,
 /// row 5 shown whole 500 ms after the right press, its own wait
-/// (KQ-29.15).
+/// (K729).
 #[gpui::test]
 fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Middle, Right};
@@ -4394,12 +4394,12 @@ fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
         cx,
         &[(four, Left), (five, Left), (five, Left), (five, Left)],
     );
-    assert_eq!(*doubles.borrow(), [5], "KQ-29.14: the fourth told");
+    assert_eq!(*doubles.borrow(), [5], "K728: the fourth told");
     let mut app = base.clone();
     let (cx, state, doubles, _) = open(&mut app, None, height);
     presses(cx, &[(three, Left), (mid, Right)]);
-    assert!(doubles.borrow().is_empty(), "KQ-29.15: none told");
-    shown_at(cx, &state, 500, "KQ-29.15: the right press's own wait");
+    assert!(doubles.borrow().is_empty(), "K729: none told");
+    shown_at(cx, &state, 500, "K729: the right press's own wait");
 }
 
 /// K362, K363: during the wait any key the table receives with the focus
@@ -6747,7 +6747,7 @@ impl TableSource for Boxed {
     }
 }
 
-/// KQ-29.17: a click on a widget in a cell of KDE's view
+/// K731: a click on a widget in a cell of KDE's view
 /// (`setIndexWidget`) makes its cell current, selects its row and gives the
 /// widget the focus, which acts on it; the view itself sees no press. So a
 /// press on a cell's content chooses its cell as a press on the cell does,
@@ -6832,7 +6832,7 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
             "{name}: the table took the content's focus"
         );
         // The connector's check box takes no focus on a press, so the
-        // field keeps it, where KDE's box takes it (KQ-29.17; the limits
+        // field keeps it, where KDE's box takes it (K731; the limits
         // row "A press on a check box gives it no focus", an error of
         // 0.8.3); the button takes it.
         match row {

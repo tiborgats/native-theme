@@ -2013,7 +2013,7 @@ fn shift_tab_and_the_wrap_into_a_kde_line_field_select_its_text(cx: &mut TestApp
     }
 }
 
-/// Probe Q63, KQ-63.1: in KDE's fields Ctrl+Insert copies, Shift+Insert
+/// Probe Q63, K1171: in KDE's fields Ctrl+Insert copies, Shift+Insert
 /// pastes and Shift+Delete cuts, and Shift+Delete with nothing selected
 /// does nothing, the clipboard kept; GPUI Kit 1.1.0 binds the three so off
 /// macOS (gpui-base `input/base/state.rs`, `init`, and `InputState::cut`,
