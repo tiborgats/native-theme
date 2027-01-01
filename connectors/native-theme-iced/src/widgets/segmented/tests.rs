@@ -1049,28 +1049,27 @@ fn todays_disabled_track_fades_its_sides() -> TestResult {
             .background
             .map(to_color)
             .ok_or("no window")?;
-        let form = Form::of(&r.segmented_control.track(WidgetState::NONE))
-            .dimmed_over(Some(window), Some(0.5));
-        let style = crate::styles::segmented_control(&r, true)?(&iced_core::Theme::Light);
-        let look = track_look(&style, Arc::from([]), &form);
-        let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(80.0, 30.0));
-        let mut recorder = crate::paint::tests::Recorder::default();
-        crate::scale::with_scale(Some(1.0), || paint_part(&mut recorder, bounds, &look));
-        let want = faded_as_one(window, window, to_color(blue), 0.5);
-        let at = Point::new(50.5, 39.5);
-        let foot = (recorder.0.iter())
-            .rev()
-            .find(|(quad, _)| quad.bounds.contains(at))
-            .and_then(|(_, fill)| match fill {
-                iced_core::Background::Color(color) => Some(*color),
-                iced_core::Background::Gradient(_) => None,
-            })
-            .ok_or("no line")?;
-        let apart = [foot.r - want.r, foot.g - want.g, foot.b - want.b];
-        assert!(
-            apart.iter().all(|d| d.abs() < 1.0 / 255.0) && foot.a == 1.0,
-            "{bottom}: {foot:?}, not {want:?}"
-        );
+        let faded = faded_as_one(window, window, to_color(blue), 0.5);
+        for (enabled, want) in [(true, to_color(blue)), (false, faded)] {
+            let labels = LABELS.iter().map(|t| whole(t)).collect();
+            let control = Segmented::new(&r, labels, 0, |_| {})?.enabled(enabled);
+            let placed = crate::widgets::window_scale(Some(1.0), framed(control, None));
+            let mut drawn = Window::new(placed, SIZE)?;
+            let bounds = (Layout::new(&drawn.node).children().next())
+                .map(|control| control.bounds())
+                .ok_or("no control")?;
+            let shot = drawn.shot(1.0);
+            let foot = px(
+                &drawn,
+                &shot,
+                bounds.center_x(),
+                bounds.y + bounds.height - 0.5,
+            );
+            assert!(
+                near(foot, want, 2.0),
+                "{bottom}, enabled {enabled}: {foot:?}, not {want:?}"
+            );
+        }
     }
     Ok(())
 }

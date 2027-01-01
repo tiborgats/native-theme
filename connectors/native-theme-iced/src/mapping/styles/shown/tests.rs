@@ -6,9 +6,9 @@ use std::sync::Arc;
 use iced_core::{Background, Color};
 use iced_widget::{button, checkbox, toggler};
 use native_theme::{
-    ButtonRule, CheckboxRule, Color as Model, GradientStop, InputRule, MenuRule, Paint, PaintLayer,
-    PartPatch, Preset, ResolvedTheme, SegmentedControlRule, Stroke, SwitchRule, TextPatch, Theme,
-    ThemeContext, ThemePatch, WidgetState,
+    ButtonRule, ButtonVariant, CheckboxRule, Color as Model, GradientStop, InputRule, MenuRule,
+    Paint, PaintLayer, PartPatch, Preset, RadioRule, ResolvedTheme, SegmentedControlRule, Stroke,
+    SwitchRule, TextPatch, Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::super::super::ramp::Ramp;
@@ -108,6 +108,108 @@ fn a_status_draws_its_own_gradient() -> TestResult {
     Ok(())
 }
 
+/// The primary button, the flat and the toolbar button, off and on, and the
+/// radio button draw each status's own gradient too, the hovered one that at
+/// rest turned round, so that the two are one colour halfway along. Handed
+/// their colours alone, each status was one colour; looked up by it, the
+/// hovered gradient was the one at rest.
+#[test]
+fn every_other_button_draws_its_statuses_gradients() -> TestResult {
+    use button::Status;
+    use iced_widget::radio;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let (on, off) = (WidgetState::CHECKED, WidgetState::DISABLED);
+    let gradients = [
+        (WidgetState::NONE, TOP, FOOT),
+        (hover, FOOT, TOP),
+        (pressed, FOOT, Model::WHITE),
+        (off, Model::WHITE, TOP),
+    ];
+    let mut themes = Theme::preset(Preset::Adwaita);
+    for flag in [WidgetState::NONE, on] {
+        for (state, top, foot) in gradients {
+            let paint = || fill(down(top, foot));
+            let states = flag | state;
+            let button = |variant| {
+                ButtonRule::new()
+                    .variant(variant)
+                    .states(states)
+                    .body(paint())
+            };
+            themes = themes.with_patch(
+                ThemePatch::new()
+                    .button(button(ButtonVariant::Primary))
+                    .button(button(ButtonVariant::Flat))
+                    .toolbar(ToolbarRule::new().states(states).button(paint()))
+                    .radio(RadioRule::new().states(states).indicator(paint())),
+            );
+        }
+    }
+    let mut r = themes.resolve(&ThemeContext::light());
+    r.button.disabled_opacity = Some(0.5);
+    let theme = to_theme(&r)?;
+    let [rest, hovered, held, disabled] = gradients.map(|(_, top, foot)| both(top, foot, |c| c));
+    let halved = both(TOP, FOOT, |c| old::faded(c, 0.5));
+
+    let primary = super::super::button_primary(&r)?;
+    let [flat, flat_on] = [
+        super::super::button_flat(&r, false)?,
+        super::super::button_flat(&r, true)?,
+    ];
+    let [tool, tool_on] = [
+        super::super::toolbar_button(&r, false)?,
+        super::super::toolbar_button(&r, true)?,
+    ];
+    let statuses = [
+        Status::Active,
+        Status::Hovered,
+        Status::Pressed,
+        Status::Disabled,
+    ];
+    let shown = |style: button::Style| style.background.and_then(stops);
+    // The disabled primary button is the plain one's fill, which adwaita
+    // states none of, so its own at rest, faded; a flat button has no fill
+    // at rest, and a disabled one is drawn unchecked.
+    assert_eq!(
+        statuses.map(|status| shown(primary(&theme, status))),
+        [rest.clone(), hovered.clone(), held.clone(), halved],
+        "primary"
+    );
+    assert_eq!(
+        statuses.map(|status| shown(flat(&theme, status))),
+        [None, hovered.clone(), held.clone(), None],
+        "flat"
+    );
+    assert_eq!(
+        statuses.map(|status| shown(flat_on(&theme, status))),
+        [rest.clone(), hovered.clone(), held.clone(), None],
+        "flat, on"
+    );
+    assert_eq!(
+        statuses.map(|status| shown(tool(&theme, status))),
+        [
+            rest.clone(),
+            hovered.clone(),
+            held.clone(),
+            disabled.clone()
+        ],
+        "toolbar"
+    );
+    assert_eq!(
+        statuses.map(|status| shown(tool_on(&theme, status))),
+        [rest.clone(), hovered.clone(), held, disabled],
+        "toolbar, on"
+    );
+    let circle = super::super::radio(&r)?;
+    for is_selected in [false, true] {
+        let active = circle(&theme, radio::Status::Active { is_selected });
+        assert_eq!(stops(active.background), rest, "radio, {is_selected}");
+        let pointed = circle(&theme, radio::Status::Hovered { is_selected });
+        assert_eq!(stops(pointed.background), hovered, "radio, {is_selected}");
+    }
+    Ok(())
+}
+
 /// Disabled at half its opacity, a button, a toggle that is on, a check
 /// box, a switch and the chosen segment draw the gradient at rest with each
 /// stop faded as their style fades a fill of one colour; a gradient of the
@@ -157,8 +259,18 @@ fn a_disabled_gradient_is_faded_stop_by_stop() -> TestResult {
         assert_eq!(stops(style.background), over, "switch, {on}");
     }
     let chosen = super::super::segment(&r, true, SegmentPosition::Only)?(&theme, off);
-    let drawn = stops(chosen.background.ok_or("no fill")?).ok_or("a flat segment")?;
-    assert_ne!(Some(drawn), both(TOP, FOOT, |c| c), "faded");
+    let window = (r.colors.window.background)
+        .map(to_color)
+        .ok_or("no window")?;
+    let Paint::Solid(track) = r.segmented_control.track(WidgetState::NONE).fill else {
+        return Err("a track of no one colour".into());
+    };
+    let group = old::composite_over(to_color(track), window);
+    assert_eq!(
+        stops(chosen.background.ok_or("no fill")?),
+        both(TOP, FOOT, |c| old::faded_as_one(window, group, c, 0.5)),
+        "the chosen segment"
+    );
 
     let own = ButtonRule::new()
         .states(WidgetState::DISABLED)
