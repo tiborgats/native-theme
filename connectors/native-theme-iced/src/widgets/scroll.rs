@@ -33,7 +33,7 @@ use crate::scale::with_scrolled;
 use crate::{Mapped, Unmapped};
 
 mod reveal;
-use reveal::{Reveal, Shown};
+use reveal::{After, Reveal, Shown};
 
 /// Which ways a [`ScrollArea`] scrolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -582,8 +582,10 @@ fn scroll_look_with(
 /// fill. Where `scrollbar.overlay_mode` is set the bars float over the
 /// content while the pointer is over the area or a handle is held; where
 /// `scrollbar.reveal` and `timings.scrollbar_auto_hide_ms` are stated too,
-/// while a handle is held and that long after the content last moved or,
-/// with `ScrollOrPointer`, the pointer last moved in the area. A groove
+/// while a handle is held or the pointer is on a bar that shows, and that
+/// long after either, after the content last moved and, with
+/// `ScrollOrPointer`, after the pointer last moved in the area; with
+/// `ScrollOrBar` the pointer on a hidden bar's strip shows it. A groove
 /// and a handle are as thick as the theme states them off the bar, on the
 /// groove, on the handle and held (GNOME's floating bar widens under the
 /// pointer): a bar grows from the area's edge over the content, whose room
@@ -1525,12 +1527,18 @@ where
         if let Some(offset) = self.reach(child, inner, renderer, None) {
             state.offset = offset;
         }
-        if let Some(reveal) = self.look.reveal {
-            let now = (state.offset, cursor.is_over(area), state.held.is_some());
-            state.shown.update(reveal, event, now, shell);
-        }
         let bars = self.bars_at(layout, state).unwrap_or_default();
         let pointer = pointer_of(&bars, state.held, cursor, area);
+        if let Some(reveal) = self.look.reveal {
+            let on = |bar: Option<Bar>| bar.is_some_and(|bar| cursor.is_over(bar.groove));
+            let after = After {
+                offset: state.offset,
+                over: cursor.is_over(area),
+                on_bar: on(bars.vertical) || on(bars.horizontal),
+                held: state.held.is_some(),
+            };
+            state.shown.update(reveal, event, after, shell);
+        }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             let look = self.look_now();

@@ -11955,8 +11955,9 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
                 .to_owned()
         }
         "scrollbar.reveal" => {
-            "widgets::scroll: what shows the bar, the rows moving and, for ScrollOrPointer, the \
-             pointer moving over the list, scrollbar.reveal"
+            "widgets::scroll: what shows the bar, the rows moving and, for ScrollOrBar, the \
+             pointer on the bar's strip, for ScrollOrPointer, the pointer moving over the list, \
+             scrollbar.reveal"
                 .to_owned()
         }
         "timings.scrollbar_auto_hide_ms" => {
@@ -11966,9 +11967,9 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
         }
         "scrollbar.overlay_mode" if s.overlay_mode && hides => {
             "widgets::scroll: the bar over the rows, drawn for a while after what \
-             scrollbar.reveal names and while its handle is held, scrollbar.overlay_mode being \
-             set"
-            .to_owned()
+             scrollbar.reveal names and while the pointer is on it or holds its handle, \
+             scrollbar.overlay_mode being set"
+                .to_owned()
         }
         "scrollbar.overlay_mode" if s.overlay_mode => {
             "widgets::scroll: the bar over the rows, drawn while the pointer is over the list or \

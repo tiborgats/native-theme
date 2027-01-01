@@ -50,6 +50,7 @@ fn a_hidden_bar_comes_with_a_scroll_and_goes_after_the_wait() -> TestResult {
     let inside = at(50.0, 50.0);
     for (reveal, by_pointer) in [
         (ScrollbarReveal::Scroll, false),
+        (ScrollbarReveal::ScrollOrBar, false),
         (ScrollbarReveal::ScrollOrPointer, true),
     ] {
         let r = hiding(Some(reveal), Some(1000));
@@ -87,8 +88,44 @@ fn a_hidden_bar_comes_with_a_scroll_and_goes_after_the_wait() -> TestResult {
     Ok(())
 }
 
-/// A handle held keeps the bar, and the wait starts at the last frame of
-/// the hold; a bar that is hidden takes no press.
+/// The pointer on a hidden bar's strip shows it under `ScrollOrBar`, and
+/// under `ScrollOrPointer` as a move in the view, not under `Scroll`; on a
+/// bar that shows it keeps it under each, and the 1000 ms start as it leaves.
+/// Without the strip's part the bar goes under the resting pointer.
+#[test]
+fn the_pointer_on_a_bar_keeps_it() -> TestResult {
+    let (strip, inside) = (at(190.0, 100.0), at(50.0, 50.0));
+    for (reveal, by_strip) in [
+        (ScrollbarReveal::Scroll, false),
+        (ScrollbarReveal::ScrollOrBar, true),
+        (ScrollbarReveal::ScrollOrPointer, true),
+    ] {
+        let mut window = window_of(&hiding(Some(reveal), Some(1000)))?;
+        let start = Instant::now();
+        let shows = |window: &mut Window<'_>, ms: u64, cursor| {
+            let (drawn, _) = bar_at(window, (start, ms), cursor);
+            drawn
+        };
+        assert!(!shows(&mut window, 0, mouse::Cursor::Unavailable));
+        let _ = move_to(&mut window, 190.0, 100.0);
+        assert_eq!(shows(&mut window, 100, strip), by_strip, "{reveal:?}");
+        assert_eq!(shows(&mut window, 9000, strip), by_strip, "{reveal:?}");
+
+        wheel(&mut window, mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 });
+        let _ = move_to(&mut window, 190.0, 100.0);
+        assert!(shows(&mut window, 9100, strip), "{reveal:?}: scrolled");
+        assert!(shows(&mut window, 20_000, strip), "{reveal:?}: resting");
+
+        let _ = move_to(&mut window, 50.0, 50.0);
+        assert!(shows(&mut window, 20_100, inside), "{reveal:?}: left");
+        assert!(shows(&mut window, 21_050, inside), "{reveal:?}: 950 after");
+        assert!(!shows(&mut window, 21_100, inside), "{reveal:?}: hidden");
+    }
+    Ok(())
+}
+
+/// A handle held keeps the bar, and the wait starts at the first frame after
+/// it is let go off the bar; a bar that is hidden takes no press.
 #[test]
 fn a_held_handle_keeps_the_bar() -> TestResult {
     let r = hiding(Some(ScrollbarReveal::Scroll), Some(1000));
