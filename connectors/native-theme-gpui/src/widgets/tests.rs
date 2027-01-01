@@ -3911,9 +3911,8 @@ fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
     assert_eq!((value.get(), calls.get()), (true, 1));
-    cx.update(|window, cx| assert!(window.focused(cx).is_none(), "a press moves no focus"));
+    cx.update(|window, cx| assert!(window.focused(cx).is_some(), "a press focuses it (K205)"));
     redraw(cx);
-    focus_next(cx);
     activate_key(cx, "enter");
     assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
