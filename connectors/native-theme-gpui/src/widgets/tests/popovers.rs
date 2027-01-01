@@ -1,12 +1,12 @@
 //! The popover and its arrow (0.8.4 spec, K2), with GNOME's arrow (gnome.md
 //! E54) stated by a patch on a preset that states none, and without it.
 
-use std::time::Duration;
-
 use native_theme::{
     Color, Paint, PartPatch, PopoverPatch, ThemePatch, Timing, Transition, WidgetPatchMap,
 };
 
+use super::overlay::later;
+use super::popover_leaves::alpha;
 use super::*;
 
 const ARROW: Color = Color::new(0.0, 0.0, 1.0, 1.0);
@@ -162,9 +162,11 @@ fn a_silent_popover_has_no_arrow(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("native-popover-host").is_none(), "no strip");
 }
 
-/// A panel's stated transition fades it in and then asks for no more frames;
-/// under reduced motion it stands there at once. Without the fade no frame
-/// would be asked for while it opens.
+/// A panel's stated transition of 200 ms fades it in, half drawn after 100,
+/// whole after 200 and then asking for no more frames; under reduced motion
+/// it is whole at once. Without the fade it would be whole at 100 too. The
+/// first frame delivered is the one gpui-base's `Popup` itself asks for where
+/// it is first laid out open.
 #[gpui::test]
 fn a_popover_fades_in_as_stated(cx: &mut TestAppContext) {
     for reduced in [false, true] {
@@ -180,15 +182,26 @@ fn a_popover_fades_in_as_stated(cx: &mut TestAppContext) {
             PopoverPatch::new().panel(panel),
             gpui::Anchor::TopLeft,
         );
-        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-        assert_eq!(asked > 0, !reduced, "reduced {reduced}: on its way");
-        cx.executor().advance_clock(Duration::from_millis(250));
-        for _ in 0..3 {
-            redraw(cx);
-            cx.update(|window, cx| window.simulate_next_frame(cx));
+        // The patch states no colour, so the panel's fill is the preset's.
+        let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+        later(cx, 0);
+        let panel = bounds(cx, "native-popover-panel");
+        for (ms, share) in [(100, 0.5), (101, 1.), (1, 1.)] {
+            if ms > 1 {
+                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                assert_eq!(asked > 0, !reduced, "reduced {reduced}, before {ms}");
+                redraw(cx);
+            }
+            later(cx, ms);
+            let want = if reduced { 1. } else { share };
+            let got = alpha(cx, &r, panel);
+            assert!(
+                got.is_some_and(|a| (a - want).abs() < 0.01),
+                "reduced {reduced}, {ms} on: {got:?} against {want}"
+            );
         }
-        redraw(cx);
         let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
         assert_eq!(asked, 0, "reduced {reduced}: still");
     }
+    cx.update(|cx| cx.set_reduce_motion(false));
 }

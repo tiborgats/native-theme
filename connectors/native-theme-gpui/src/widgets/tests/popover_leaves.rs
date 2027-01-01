@@ -132,7 +132,11 @@ fn opened(cx: &mut VisualTestContext, page: &Page) -> Bounds<Pixels> {
 
 /// The alpha of the fill `r` states for the popover's panel, painted on `b`,
 /// `None` where none is.
-fn alpha(cx: &mut VisualTestContext, r: &ResolvedTheme, b: Bounds<Pixels>) -> Option<f32> {
+pub(super) fn alpha(
+    cx: &mut VisualTestContext,
+    r: &ResolvedTheme,
+    b: Bounds<Pixels>,
+) -> Option<f32> {
     let fill = crate::fill(&r.popover.panel, "popover.panel.fill").ok()?;
     fills(cx)
         .into_iter()
