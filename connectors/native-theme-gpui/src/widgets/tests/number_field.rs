@@ -690,6 +690,9 @@ fn windowss_number_box_reads_its_text_when_it_is_taken(cx: &mut TestAppContext) 
     down(cx, "enter", false);
     let_go(cx, "enter");
     assert_eq!((f.value(cx), f.text(cx)), (100.0, "100".into()), "the end");
+    // An inactive window tells no focus that comes or goes.
+    activate(cx);
+    redraw(cx);
     let length = f.text(cx).len();
     let input = f.input(cx);
     cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..length, cx)));
@@ -706,8 +709,11 @@ fn windowss_number_box_reads_its_text_when_it_is_taken(cx: &mut TestAppContext) 
 #[gpui::test]
 fn windowss_focus_selects_the_number(cx: &mut TestAppContext) {
     let (cx, f) = draw_edited(cx, fifty_from_ten, false, windowss);
+    activate(cx);
+    redraw(cx);
     let text = centre(bounds(cx, "native-number-value"));
     cx.simulate_click(text, Modifiers::default());
+    redraw(cx);
     cx.run_until_parked();
     assert_eq!((f.focused(cx), f.selected(cx)), (true, 0..2));
 }

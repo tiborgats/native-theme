@@ -527,7 +527,8 @@ fn windowss_wheel_scrolls_nothing_outside(base: &mut TestAppContext) {
                 };
                 div()
                     .id("page")
-                    .size_full()
+                    .w_full()
+                    .h(px(300.))
                     .overflow_y_scroll()
                     .track_scroll(&tracked)
                     .child(div().h(px(5000.)).child(div().w(px(190.)).child(dd)))
@@ -682,6 +683,8 @@ fn windowss_editable(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     winui(&mut r);
     let (cx, edited) = edit_window_under(cx, &r);
+    // An inactive window tells no focus that comes or goes.
+    activate(cx);
     settle(cx);
     let input = edited.input();
     cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
