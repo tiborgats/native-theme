@@ -1,8 +1,9 @@
 //! The keys of an open menu where the theme states a `menu.interaction`
 //! other than `QMenu`, whose keys are [`Delayed::key`]'s and
 //! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu` and AppKit's `NsMenu`,
-//! in a bar's menus and in a context menu alike. A key no source reads goes
-//! on, as under a theme that states none.
+//! in a bar's menus and in a context menu alike. An open menu has the
+//! keyboard (gnome-rows.md GN-27, GN-84.8): a key no source reads does
+//! nothing in it, and only an application's shortcut goes on.
 
 use iced_core::keyboard::key::Named;
 use native_theme::MenuInteraction;
@@ -105,11 +106,11 @@ pub(super) fn act(
     else {
         return Act::PassOn;
     };
-    let (gtk, ns) = (
-        rule == MenuInteraction::GtkPopoverMenu,
-        rule == MenuInteraction::NsMenu,
-    );
-    if !gtk && !ns {
+    let ns = rule == MenuInteraction::NsMenu;
+    if !ns && rule != MenuInteraction::GtkPopoverMenu {
+        return Act::PassOn;
+    }
+    if crate::widgets::typed::is_shortcut(event) {
         return Act::PassOn;
     }
     if let Some(letter @ MnemonicKey::Char { .. }) = letter {
@@ -125,13 +126,13 @@ pub(super) fn act(
         let begins = |entry: &KeyEntry| entry.enabled && begins_with(&entry.label, typed);
         return (menu.entries.iter().position(begins))
             .filter(|_| ns && plain)
-            .map_or(Act::PassOn, Act::Current);
+            .map_or(Act::Nothing, Act::Current);
     }
     let keyboard::Key::Named(named) = key else {
-        return Act::PassOn;
+        return Act::Nothing;
     };
     if !modifiers.is_empty() {
-        return Act::PassOn;
+        return Act::Nothing;
     }
     let (into, out) = if menu.rtl {
         (Named::ArrowLeft, Named::ArrowRight)
@@ -143,16 +144,15 @@ pub(super) fn act(
     match *named {
         Named::ArrowDown => step(true),
         Named::ArrowUp => step(false),
-        Named::Home | Named::End if gtk => Act::Nothing,
         Named::Enter => match (opener, menu.current) {
             (Some(index), _) => Act::Open(index),
             (None, Some(index)) => Act::Run(index),
-            (None, None) => Act::PassOn,
+            (None, None) => Act::Nothing,
         },
         Named::Escape => Act::CloseAll,
-        key if key == into => opener.map_or(Act::PassOn, Act::Open),
+        key if key == into => opener.map_or(Act::Nothing, Act::Open),
         key if key == out && menu.submenu => Act::CloseSubmenu,
-        _ => Act::PassOn,
+        _ => Act::Nothing,
     }
 }
 
@@ -213,7 +213,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         });
         match act {
             Act::PassOn => return false,
-            Act::Nothing => {}
+            Act::Nothing => {
+                shell.capture_event();
+                return true;
+            }
             Act::Current(index) => keyed.current = Some(index),
             Act::Run(index) => {
                 if self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell) {
@@ -283,7 +286,10 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         let mut keyed = menu.current;
         match act {
             Act::PassOn => return false,
-            Act::Nothing => {}
+            Act::Nothing => {
+                shell.capture_event();
+                return true;
+            }
             Act::Current(index) => {
                 keyed = Some(index);
                 let moved = (self.scroll_at(deepest))

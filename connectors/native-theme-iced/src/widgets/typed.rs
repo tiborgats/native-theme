@@ -1,4 +1,22 @@
-//! Letters typed to find a row by the beginning of its label.
+//! Letters typed to find a row by the beginning of its label, and those an
+//! application has for its shortcuts.
+
+use iced_core::Event;
+use iced_core::keyboard::{self, Key};
+
+/// Whether `event` presses an application's shortcut: a letter with Ctrl or
+/// the logo key. An open menu or list, which has the keyboard, lets that
+/// alone go on.
+pub(crate) fn is_shortcut(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: Key::Character(_),
+            modifiers,
+            ..
+        }) if modifiers.control() || modifiers.logo()
+    )
+}
 
 /// Whether `label` begins with `typed`, in either case; not where nothing
 /// was typed.

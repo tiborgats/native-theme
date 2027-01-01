@@ -31,6 +31,12 @@ fn typed(letter: &str) -> Event {
     key_event(keyboard::Key::Character(letter.into()), Some(letter), false)
 }
 
+/// Ctrl and a letter, an application's shortcut.
+fn shortcut() -> Event {
+    let s = keyboard::Key::Character("s".into());
+    held_key(s, None, false, Modifiers::CTRL)
+}
+
 fn is_open(window: &Window<'_>) -> bool {
     state(window).is_some_and(|s| s.list.open)
 }
@@ -78,7 +84,9 @@ fn closed_keys_open_by_platform() -> TestResult {
 /// leaves current, whether the list is still open, what was chosen and
 /// whether the last key was the list's. AppKit's is a menu opened on the
 /// chosen row (MENUS-5.1, F2I-11.1, F2I-11.2); of GTK's Enter alone is
-/// read (GN-28), which takes the focused row, the first.
+/// read (GN-28), which takes the focused row. That this is the first row
+/// where the pointer was over none, and that a key no row reads does nothing
+/// in an open list, Ctrl and a letter going on, is the connector's choice.
 #[test]
 fn open_keys_move_take_and_close_by_platform() -> TestResult {
     use Named::{ArrowDown, ArrowUp, End, Enter, Escape, Home, Space};
@@ -91,10 +99,11 @@ fn open_keys_move_take_and_close_by_platform() -> TestResult {
         (vec![plain(ArrowDown); 4], Some(4), true, None, true),
         (vec![plain(ArrowUp); 4], Some(0), true, None, true),
         (vec![typed("b")], Some(1), true, None, true),
-        (vec![typed("z")], Some(2), true, None, false),
-        (vec![plain(Home)], Some(2), true, None, false),
-        (vec![plain(End)], Some(2), true, None, false),
-        (vec![plain(Space)], Some(2), true, None, false),
+        (vec![typed("z")], Some(2), true, None, true),
+        (vec![plain(Home)], Some(2), true, None, true),
+        (vec![plain(End)], Some(2), true, None, true),
+        (vec![plain(Space)], Some(2), true, None, true),
+        (vec![shortcut()], Some(2), true, None, false),
         (vec![plain(Escape)], Some(2), false, None, true),
         (
             vec![plain(ArrowDown), plain(Enter)],
@@ -106,9 +115,17 @@ fn open_keys_move_take_and_close_by_platform() -> TestResult {
     ];
     let gtk: Vec<Case> = vec![
         (vec![], Some(0), true, None, true),
-        (vec![plain(ArrowDown)], Some(0), true, None, false),
-        (vec![typed("b")], Some(0), true, None, false),
-        (vec![plain(Escape)], Some(0), true, None, false),
+        (vec![plain(ArrowDown)], Some(0), true, None, true),
+        (vec![typed("b")], Some(0), true, None, true),
+        (
+            vec![key(ArrowDown, Modifiers::CTRL)],
+            Some(0),
+            true,
+            None,
+            true,
+        ),
+        (vec![shortcut()], Some(0), true, None, false),
+        (vec![plain(Escape)], Some(0), true, None, true),
         (vec![plain(Enter)], Some(0), false, Some("Alpha"), true),
     ];
     let all = names();

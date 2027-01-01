@@ -1,7 +1,8 @@
 //! The keys and presses of a combo box where the theme states a
 //! `combo_box.interaction` other than `QComboBox`, whose own are the
 //! widgets' code: GTK's `GtkDropDown` and AppKit's `NsPopUpButton`. A key no
-//! source reads goes on, as under a theme that states none.
+//! source reads goes on from a closed box, as under a theme that states none,
+//! and does nothing in a drop-down's open list.
 
 use iced_core::Event;
 use iced_core::keyboard::key::Named;
@@ -9,7 +10,7 @@ use iced_core::keyboard::{self, Key, Modifiers};
 use native_theme::ComboBoxInteraction;
 
 use super::ListKeys;
-use crate::widgets::typed::begins_with;
+use crate::widgets::typed::{begins_with, is_shortcut};
 
 /// Whose keys and presses a combo box has, where they are not Qt's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +85,9 @@ impl Rule {
     /// What `event` does in the open list of rows `texts`, the one at
     /// `current` current: GTK's Enter alone is read; AppKit's list is a
     /// menu (F2I-11.1, F2I-11.2), whose letters an editable box's text
-    /// takes.
+    /// takes. A drop-down's open list has the keyboard, as a menu has it: a
+    /// key no source reads does nothing there; an editable box's is the
+    /// text's.
     pub(crate) fn act(
         self,
         event: &Event,
@@ -102,24 +105,30 @@ impl Rule {
             return Act::PassOn;
         };
         let ns = self == Self::Ns;
+        let all = keys == ListKeys::All;
+        let unread = if all && !is_shortcut(event) {
+            Act::Stay
+        } else {
+            Act::PassOn
+        };
         if let (Key::Character(_), Key::Character(typed)) = (key, modified_key) {
             let plain = modifiers.difference(Modifiers::SHIFT).is_empty();
             return (texts.iter().position(|text| begins_with(text, typed)))
-                .filter(|_| ns && plain && keys == ListKeys::All)
-                .map_or(Act::PassOn, Act::Current);
+                .filter(|_| ns && plain && all)
+                .map_or(unread, Act::Current);
         }
         let Key::Named(named) = key else {
-            return Act::PassOn;
+            return unread;
         };
         if !modifiers.is_empty() {
-            return Act::PassOn;
+            return unread;
         }
         let last = texts.len().checked_sub(1);
         let to = |row: Option<usize>| row.map_or(Act::Stay, Act::Current);
         match *named {
             Named::Enter => current
                 .filter(|row| *row < texts.len())
-                .map_or(Act::PassOn, Act::Take),
+                .map_or(unread, Act::Take),
             Named::ArrowDown if ns => to(match current {
                 None => last.map(|_| 0),
                 Some(row) => (row.checked_add(1)).filter(|next| Some(*next) <= last),
@@ -129,7 +138,7 @@ impl Rule {
                 Some(row) => row.checked_sub(1),
             }),
             Named::Escape if ns => Act::Close,
-            _ => Act::PassOn,
+            _ => unread,
         }
     }
 }

@@ -7,7 +7,7 @@ use iced_core::time::{Duration, Instant};
 use native_theme::{MenuInteraction, MnemonicUnderline};
 
 use super::*;
-use crate::widgets::drop_down::tests::key_event;
+use crate::widgets::drop_down::tests::{held_key, key_event};
 
 const GTK: MenuInteraction = MenuInteraction::GtkPopoverMenu;
 const NS: MenuInteraction = MenuInteraction::NsMenu;
@@ -23,14 +23,19 @@ fn ruled(rule: MenuInteraction) -> ResolvedTheme {
 #[derive(Clone, Copy, Debug)]
 enum Key {
     Named(Named),
+    Held(Named, Modifiers),
     Typed(&'static str),
+    /// Ctrl and a letter.
+    Shortcut,
 }
 
 impl Key {
     fn event(self) -> Event {
         match self {
             Self::Named(named) => key_event(keyboard::Key::Named(named), None, false),
+            Self::Held(named, held) => held_key(keyboard::Key::Named(named), None, false, held),
             Self::Typed(typed) => letter(typed, Modifiers::empty()),
+            Self::Shortcut => letter("s", Modifiers::CTRL),
         }
     }
 }
@@ -61,9 +66,10 @@ fn rows(r: &ResolvedTheme) -> Vec<Entry<'static, (), iced::Renderer>> {
 /// Each key in turn in one open menu, and what it leaves. GTK: GN-27, the
 /// letters not measured; AppKit: F2I-11.1 to F2I-11.4, MENUS-4.7. Enter and
 /// Up in both are not measured and act as the connector's own choice; every
-/// other key no row reads goes on.
+/// other key no row reads does nothing, the open menu having the keyboard
+/// (GN-27, GN-84.8), but a shortcut of the application, which goes on.
 fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
-    use Key::{Named as N, Typed};
+    use Key::{Held, Named as N, Shortcut, Typed};
     use Left::{At, Closed, GoesOn};
     let top = |row: usize| At(Vec::new(), Some(row));
     if rule == GTK {
@@ -74,10 +80,13 @@ fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
             (N(Named::ArrowUp), top(1)),
             (N(Named::End), top(1)),
             (N(Named::Home), top(1)),
-            (Typed("n"), GoesOn),
-            (N(Named::PageDown), GoesOn),
-            (N(Named::Space), GoesOn),
-            (N(Named::ArrowLeft), GoesOn),
+            (Typed("n"), top(1)),
+            (N(Named::PageDown), top(1)),
+            (N(Named::Space), top(1)),
+            (N(Named::ArrowLeft), top(1)),
+            (Held(Named::ArrowDown, Modifiers::CTRL), top(1)),
+            (Held(Named::ArrowDown, Modifiers::SHIFT), top(1)),
+            (Shortcut, GoesOn),
             (N(Named::ArrowRight), At(vec![1], Some(0))),
             (N(Named::ArrowDown), At(vec![1], Some(1))),
             (N(Named::ArrowLeft), top(1)),
@@ -91,10 +100,11 @@ fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
             (N(Named::ArrowDown), top(4)),
             (N(Named::ArrowDown), top(4)),
             (Typed("n"), top(0)),
-            (Typed("d"), GoesOn),
+            (Typed("d"), top(0)),
             (Typed("R"), top(1)),
-            (N(Named::Home), GoesOn),
-            (N(Named::End), GoesOn),
+            (N(Named::Home), top(1)),
+            (N(Named::End), top(1)),
+            (Shortcut, GoesOn),
             (N(Named::ArrowRight), At(vec![1], None)),
             (N(Named::ArrowDown), At(vec![1], Some(0))),
             (Typed("t"), At(vec![1], Some(1))),
@@ -184,6 +194,46 @@ fn an_open_menu_takes_the_stated_models_keys() -> TestResult {
                 Left::GoesOn => assert_eq!((captured, told), (false, 0), "{what}"),
             }
             assert_eq!(context_led(&window)?, was, "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// The keys of a focused list do not reach it while a context menu is open
+/// over it: each moved or chose a row behind the menu where a key no row
+/// reads went on.
+#[test]
+fn an_open_menu_keeps_the_keys_from_the_list_behind_it() -> TestResult {
+    use native_theme::ListInteraction;
+    let lists = [
+        (GTK, ListInteraction::GtkListView),
+        (NS, ListInteraction::NsTableView),
+    ];
+    for (rule, list) in lists {
+        let mut r = ruled(rule);
+        r.list.interaction = Some(list);
+        let (mut window, chosen) = context_over_list(&r, 12)?;
+        let place = Point::new(100.0, 80.0);
+        window.focus(LIST);
+        // The list has the keys: Down chooses in it.
+        let _ = key_at(&mut window, Named::ArrowDown, place);
+        assert_eq!(chosen.take().len(), 1, "{rule:?}: the list's Down");
+        right_click(&mut window, place);
+        let _ = shot(&mut window, at(place));
+        assert!(window.holds_focus(), "{rule:?}: the list's focus");
+        for key in [
+            Key::Named(Named::PageDown),
+            Key::Named(Named::End),
+            Key::Named(Named::Space),
+            Key::Held(Named::ArrowDown, Modifiers::SHIFT),
+            Key::Held(Named::ArrowDown, Modifiers::CTRL),
+            Key::Typed("r"),
+        ] {
+            let what = format!("{rule:?}, {key:?}");
+            let (captured, _) = send_told(&mut window, key.event(), at(place));
+            assert!(captured, "{what}: the menu's");
+            assert_eq!(*chosen.borrow(), [0_usize; 0], "{what}: the list's");
+            assert!(context_open(&mut window).is_some(), "{what}: open");
         }
     }
     Ok(())
