@@ -979,7 +979,7 @@ pub struct Button<'a, Message, Renderer> {
     /// A tool button drawn as a push button while it shows its text alone
     /// (`toolbar.text_button_as_push_button`): its tool button's form,
     /// which an icon given it brings back ([`Self::icon`]).
-    tool: Option<Box<Form<'a>>>,
+    tool: Option<Box<KindForm<'a>>>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1034,7 +1034,7 @@ where
             && r.toolbar.text_button_as_push_button == Some(true);
         let drawn = if pushed { ButtonKind::Plain } else { kind };
         let tool = if pushed {
-            Some(Box::new(Form::of(r, kind, true)?))
+            Some(Box::new(KindForm::of(r, kind, true)?))
         } else {
             None
         };
@@ -1046,12 +1046,12 @@ where
             }
             _ => label,
         };
-        let mut form = Form::of(r, drawn, label.is_some())?;
+        let mut form = KindForm::of(r, drawn, label.is_some())?;
         if let Some(tool) = &tool {
             form.look.takes_focus = tool.look.takes_focus;
             form.look.tool_focus = tool.look.tool_focus;
         }
-        let Form {
+        let KindForm {
             style,
             checked_style,
             look,
@@ -1091,7 +1091,7 @@ where
 
 /// What a button of a kind is drawn by: its styles, its look, its padding,
 /// its margin, its least size and a tool button's room beside its label.
-struct Form<'a> {
+struct KindForm<'a> {
     style: StyleFn<'a>,
     checked_style: StyleFn<'a>,
     look: Box<ButtonLook>,
@@ -1101,7 +1101,7 @@ struct Form<'a> {
     label_spaces: Option<(f32, (bool, bool))>,
 }
 
-impl<'a> Form<'a> {
+impl<'a> KindForm<'a> {
     /// The form of a `kind` button of `r`, one that shows a label where
     /// `labelled`.
     fn of(r: &ResolvedTheme, kind: ButtonKind, labelled: bool) -> Mapped<Self> {
@@ -1353,7 +1353,7 @@ where
     #[must_use]
     pub fn icon(mut self, icon: Icon) -> Self {
         if let Some(tool) = self.tool.take() {
-            let Form {
+            let KindForm {
                 style,
                 checked_style,
                 look,
