@@ -1183,7 +1183,10 @@ impl TimingsPatch {
 sparse! {
     /// A sparse [`CaretSpec`]: the fade it states.
     pub struct CaretPatch {
-        /// `fade_ms`.
+        /// `fade_ms`; without effect where the theme states no
+        /// [`blink_on_ms`](CaretSpec::blink_on_ms) and
+        /// [`blink_off_ms`](CaretSpec::blink_off_ms), which a theme file
+        /// cannot state: they come from the preset or the system.
         fade_ms: opt u32,
     }
 }
