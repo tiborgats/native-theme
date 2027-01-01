@@ -166,6 +166,29 @@ fn the_pop_up_button_casts_the_push_button_s_shadow() {
     }
 }
 
+/// The tooltip is opaque as every other panel is (macos-rows.md MAC-52.1),
+/// and as wide as the text at which it wraps, 247, with the padding beside it
+/// (MAC-42.1), which `macos-tahoe` does not state.
+#[test]
+fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let panel = &theme.tooltip.panel;
+        let fill = hex(if scheme == Scheme::Light {
+            0xf6f6f6
+        } else {
+            0x383838
+        });
+        assert_eq!(solid(&panel.fill), Some(fill), "{preset:?} {scheme:?}");
+        let width = if preset == Preset::MacosTahoe {
+            247.0
+        } else {
+            255.0
+        };
+        assert_eq!(panel.max_size, [Some(width), None], "{preset:?}");
+    }
+}
+
 /// No text is lettered in its own antialiased ink, which a toolkit would
 /// antialias once more: the light tooltip and the token are in labelColor,
 /// whose coverage gives the ink read (macos-rows.md MAC-52.1, MAC-CTL-6.1),

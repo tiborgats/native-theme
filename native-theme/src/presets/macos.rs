@@ -754,9 +754,11 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // os-probe run 45252258079, macOS 15, Reduce Transparency off, `*.normal.scroller_knob_legacy`
     // `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xfafa_faff),
-    // `tooltip.panel.fill`: #d9d9d9 at alpha 0.90, Reduce Transparency off (measured, macos.md 69,
-    // measured/macos.md R11, measured/macos-rows.md MAC-31.1)
-    tooltip_background: srgb8(0xd9d9_d9e6),
+    // `tooltip.panel.fill`: #f6f6f6, opaque, Reduce Transparency on, as the menu, the dialog and
+    // the popover are stated: the translucent fill with it off (#d9d9d9 at alpha 0.90) shows its
+    // blurred backdrop, which the model does not say (measured, measured/macos-rows.md MAC-52.1,
+    // MAC-31.1)
+    tooltip_background: srgb8(0xf6f6_f6ff),
     // `tooltip.text.color`: controlTextColor (macos.md 69), which the ink on both generations fits
     // (derived, measured/macos-rows.md MAC-52.1)
     tooltip_foreground: Some(srgb8(0x0000_00d8)),
@@ -1180,9 +1182,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xc9c9_c913),
-    // `tooltip.panel.fill`: #292929 at alpha 0.82, Reduce Transparency off (measured, macos.md 69,
-    // measured/macos.md R11, measured/macos-rows.md MAC-31.1)
-    tooltip_background: srgb8(0x2929_29d1),
+    // `tooltip.panel.fill`: #383838, opaque, Reduce Transparency on, as the menu, the dialog and
+    // the popover are stated: the translucent fill with it off (#292929 at alpha 0.82) shows its
+    // blurred backdrop, which the model does not say (measured, measured/macos-rows.md MAC-52.1,
+    // MAC-31.1)
+    tooltip_background: srgb8(0x3838_38ff),
     // `tooltip.text.color`: its ink, #ebebeb, is lighter than controlTextColor at any coverage, and
     // its own coverage is not known (measured/macos-rows.md MAC-52.1)
     tooltip_foreground: None,
@@ -1629,10 +1633,11 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0x0000_000c),
-    // `tooltip.panel.fill`: #e0e0e0 at alpha 0.90, Reduce Transparency off, the first of two tips
-    // read (the other: #dadada at 0.91; measured, measured/macos.md R11, measured/macos-rows.md
+    // `tooltip.panel.fill`: #f6f6f6, opaque, Reduce Transparency on, as the menu, the dialog and
+    // the popover are stated: the translucent fill with it off (#e0e0e0 at alpha 0.90) shows its
+    // blurred backdrop, which the model does not say (measured, measured/macos-rows.md MAC-52.1,
     // MAC-31.1)
-    tooltip_background: srgb8(0xe0e0_e0e6),
+    tooltip_background: srgb8(0xf6f6_f6ff),
     // `tooltip.text.color`: controlTextColor (macos.md 69), which the ink on both generations fits
     // (derived, measured/macos-rows.md MAC-52.1)
     tooltip_foreground: Some(srgb8(0x0000_00d8)),
@@ -2049,10 +2054,11 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
     // `*.normal.scroller_knob_legacy` `common`, the commonest colour after the knob's)
     scrollbar_track_legacy: srgb8(0xffff_ff0c),
-    // `tooltip.panel.fill`: #2b2b2b at alpha 0.82, Reduce Transparency off, the first of two tips
-    // read (the other: #292929 at 0.86; measured, measured/macos.md R11, measured/macos-rows.md
+    // `tooltip.panel.fill`: #383838, opaque, Reduce Transparency on, as the menu, the dialog and
+    // the popover are stated: the translucent fill with it off (#2b2b2b at alpha 0.82) shows its
+    // blurred backdrop, which the model does not say (measured, measured/macos-rows.md MAC-52.1,
     // MAC-31.1)
-    tooltip_background: srgb8(0x2b2b_2bd1),
+    tooltip_background: srgb8(0x3838_38ff),
     // `tooltip.text.color`: its ink, #ebebeb, is lighter than controlTextColor at any coverage, and
     // its own coverage is not known (measured/macos-rows.md MAC-52.1)
     tooltip_foreground: None,
@@ -2357,6 +2363,9 @@ struct Generation {
     /// The space left and right of the tooltip's text; `None` where it was
     /// not read.
     tooltip_padding_horizontal: Option<f32>,
+    /// The tooltip's greatest width, the padding beside its text included
+    /// where that is stated.
+    tooltip_max_width: f32,
     tooltip_font_size_pt: f32,
     title_bar_font_weight: u16,
     /// The plain window's title bar.
@@ -2660,6 +2669,9 @@ const MONTEREY: Generation = Generation {
     // `tooltip.border.padding.left`, `tooltip.border.padding.right`: platform-facts.md (§2.7):
     // NSToolTipManager 4; 4
     tooltip_padding_horizontal: Some(4.0),
+    // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
+    // measured/macos-rows.md MAC-42.1), with the padding of 4 on each side
+    tooltip_max_width: 255.0,
     // `tooltip.font.size`: platform-facts.md (§1.1.1) (§2.7): toolTipsFontOfSize: 11, probe
     tooltip_font_size_pt: 11.0,
     // `window.title_bar_font.weight`: platform-facts.md (§2.2): titleBarFontOfSize:, bold (probe;
@@ -3050,6 +3062,9 @@ const TAHOE: Generation = Generation {
     scrollbar_overlay_thumb_width: 6.0,
     scrollbar_overlay_active_thumb_width: 11.0,
     tooltip_padding_horizontal: None,
+    // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
+    // measured/macos-rows.md MAC-42.1); the padding beside it is not stated
+    tooltip_max_width: 247.0,
     // `tooltip.font.size`: platform-facts.md (§2.7): toolTipsFontOfSize: 11, probe
     tooltip_font_size_pt: 11.0,
     // `window.title_bar_font.weight`: platform-facts.md (§2.2): titleBarFontOfSize:, weight trait
@@ -3379,10 +3394,6 @@ const PANEL_LINE_WIDTH: f32 = 0.5;
 
 /// The space above and below a tooltip's text (macos.md 68; EVENTS-2.2).
 const TOOLTIP_PADDING_VERTICAL: f32 = 2.0;
-
-/// The widest tooltip read, its text wrapped at 247 (measured/macos.md R12;
-/// MAC-42.1).
-const TOOLTIP_MAX_WIDTH: f32 = 263.0;
 
 /// The menu panel's space above its first and below its last item, and an
 /// item's box from the panel's sides (measured/macos.md A28; MENUS-2.2, 3.1).
@@ -4950,7 +4961,7 @@ fn tooltip(
         // `tooltip.panel.corners`: square (measured, measured/macos.md A29,
         // measured/macos-rows.md MAC-31.1)
         PartProp::Corners(Corners::uniform(0.0)),
-        PartProp::MaxSize([Some(TOOLTIP_MAX_WIDTH), None]),
+        PartProp::MaxSize([Some(g.tooltip_max_width), None]),
         g.tooltip_padding_horizontal.map_or(
             PartProp::PaddingSides(
                 Edges::symmetric(TOOLTIP_PADDING_VERTICAL, 0.0),
