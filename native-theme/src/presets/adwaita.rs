@@ -2266,7 +2266,7 @@ fn standalone(c: Color, scheme: Scheme) -> Color {
 /// Lays `Contrast::High`'s lines over the scheme's colours `c`: the default
 /// border colour (every outline drawn in it, the list's grid and the menu
 /// bar's line), the menu's separator, the separator's line and the
-/// unchecked box's and circle's outline (`frame`), the side bar's edge, the
+/// unchecked box's and circle's outline (`frame`), the
 /// splitter's and the segmented control's line (`splitter_line`), and the line inside a window's
 /// and a dialog's edge (`window_inner_line`), each the window text at
 /// [`BORDER_OPACITY_HIGH`], translucent, as libadwaita's `$border_color`
@@ -2289,7 +2289,8 @@ fn lay_high_contrast_lines_over(c: &mut SchemeColors) {
     c.window_border = line;
     c.menu_separator = line;
     c.frame = line;
-    c.sidebar_border = line;
+    // `sidebar_border` stays: gnome.md 3.22 gives the side bar's edge a colour of its own
+    // (_colors.scss:52, :114), which is none of those gnome.md 1.37 lists under high contrast
     c.splitter_line = line;
     c.window_inner_line = line;
 }
