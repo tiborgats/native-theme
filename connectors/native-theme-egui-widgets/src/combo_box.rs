@@ -1068,11 +1068,10 @@ fn bare_row<'a>(
         if rtl {
             button::from_right(&mut atoms);
         }
-        // at rest the one current row shows its frame, in the other lists the chosen row where the
-        // theme states a fill for it (WinUI's; GNOME's has a mark alone)
-        let filled = look
-            .fill
-            .is_some_and(|fill| fill != egui::Color32::TRANSPARENT);
+        // at rest the one current row shows its frame, in the other lists the chosen row in the
+        // theme's fill (WinUI's), in egui's own where the theme states none, and not where it
+        // states that it has none (GNOME's, which has a mark alone)
+        let filled = look.fill != Some(egui::Color32::TRANSPARENT);
         let framed = is_current && (qt || filled);
         let button = egui::Button::selectable(selected, atoms).frame_when_inactive(framed);
         let first = text::next_shape(ui);

@@ -676,6 +676,32 @@ fn the_chosen_row_has_its_own_fill_at_rest_and_under_the_pointer() -> TestResult
     Ok(())
 }
 
+/// The chosen row at rest where the theme states the list and no fill of its rows (ios-13 with a
+/// stated row height) is in egui's own fill of what is chosen (spec §10, rule 0), and where it
+/// states that they have none (adwaita, GN-83.6) in no fill. Without the first half the list would
+/// not show which row is chosen.
+#[test]
+fn a_chosen_row_without_a_stated_fill_has_eguis_own_at_rest() -> TestResult {
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\nitem.min_size = [0.0, 30.0]\n";
+    for (theme, filled) in [
+        (patched_theme(Preset::Ios13, patch), true),
+        (NtTheme::preset(Preset::Adwaita), false),
+    ] {
+        let r = light(&theme);
+        let item = r.combo_box.item(WidgetState::SELECTED);
+        assert!(!item.stated.is_empty(), "the case");
+        let fill = crate::reads::fill_of(&item, "combo_box.item.fill").map_err(|_| "a fill")?;
+        let none = (!filled).then_some(egui::Color32::TRANSPARENT);
+        assert_eq!(fill, none, "the case");
+        let ctx = installed_still(&theme);
+        let own = ctx.style_of(egui::Theme::Light).visuals.selection.bg_fill;
+        let (out, _) = response(&ctx, idle(), |ui| combo_box::row(ui, true, "Row"));
+        let drawn = rects(&out).into_iter().any(|rect| rect.fill == own);
+        assert_eq!(drawn, filled, "{own:?}");
+    }
+    Ok(())
+}
+
 /// The open list's rows are `combo_box.item` and their text `combo_box.item_label` alone, no
 /// list view's row, highlight or label under them (kde-more.md K862: the popup's rows are no
 /// list view's): kde-breeze's rows hold nothing its item leaves unstated, and where a theme
