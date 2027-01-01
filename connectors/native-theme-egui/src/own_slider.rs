@@ -9,7 +9,7 @@ use egui::epaint::{RectShape, StrokeKind, WHITE_UV};
 use egui::layers::ShapeIdx;
 use egui::style::WidgetVisuals;
 use egui::widget_style::WidgetState as Entry;
-use egui::{Color32, Rect, Sense, Shape, Stroke, Ui, Vec2, WidgetRect};
+use egui::{Color32, Rect, Shape, Stroke, Ui, Vec2, WidgetRect};
 use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState as S};
 
 use crate::{fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
@@ -102,12 +102,10 @@ impl OwnSliders {
             let Some(down) = rail.down else {
                 continue;
             };
+            // the focus ring goes round the slider where it is drawn. The pointer finds the handle
+            // there by egui's `interact_radius`: a second `Ui::interact` of the slider, after the
+            // number's, would take the keyboard focus back from the number
             let lowered = rail.widget.rect.translate(Vec2::new(0.0, down));
-            // the pointer finds the handle where it is drawn, and the focus ring goes round it
-            if rail.widget.enabled {
-                let both = rail.widget.rect.union(lowered);
-                let _ = ui.interact(both, rail.widget.id, Sense::drag());
-            }
             let corners = base.visuals.widgets.active.corner_radius;
             crate::register_focus_shape(ctx, rail.widget.id, lowered, corners);
         }

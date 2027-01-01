@@ -10,6 +10,8 @@ use crate::{
     NativeThemeUiExt as _, Role, RoleVariant, stroke_color_of, stroke_width_of, text_color_of,
 };
 
+mod slider;
+
 fn light(preset: Preset) -> ResolvedTheme {
     Theme::preset(preset).resolve(&ThemeContext::light())
 }
