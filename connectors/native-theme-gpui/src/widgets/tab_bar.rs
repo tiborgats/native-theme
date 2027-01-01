@@ -2535,7 +2535,9 @@ impl RenderOnce for TabBar {
             })
         });
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
-        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
+        let round = (selects && self.pages.is_some())
+            .then(|| window.use_keyed_state(format!("{}-round", self.id), cx, |_, _| false));
+        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view, round));
         let line_painter =
             bar_line.map(|line| line::painter(line, stated_tabs, opening, kit_line, observer));
         div()
@@ -2582,7 +2584,11 @@ pub(super) mod line;
 // A movable bar's drag (`TabBar::on_reorder`).
 mod drag;
 
+// The page under the bar and its keys.
+mod page;
+
 pub use line::TabPages;
+pub use page::TabPage;
 
 /// What the keys do while a tab of the bar has the focus, before gpui-base's
 /// `Tabs` takes them, under a theme whose focus stays on the selected tab
@@ -2595,22 +2601,54 @@ pub use line::TabPages;
 /// stopping at the ends; Home and End do nothing (kde-more.md K231, K936),
 /// and gpui-base's `Tabs` does not take them either. Without an `on_click` no tab can be selected, and the focus
 /// stays. `probes` are the tabs' focus probes, in order.
+///
+/// Left and Right with Control do the same and, in a bar over its pages
+/// (`round`, `QTabWidget`'s), Ctrl+Tab makes the next tab current and
+/// Ctrl+Shift+Tab the previous, going round at the ends and the same right
+/// to left, the focus staying on the bar (K936). Each is dispatched again as
+/// the arrow it stands for, which gpui-base's `Tabs` moves the focus by, on
+/// handles of its own; `round` is set while that arrow goes round.
 fn keys_select(
     probes: Vec<gpui::FocusHandle>,
     rtl: bool,
     on_click: Option<TabClick>,
     scroll: ScrollHandle,
     view: gpui::EntityId,
+    round: Option<gpui::Entity<bool>>,
 ) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
     move |event, window, cx| {
-        if event.keystroke.modifiers.modified() {
+        let modifiers = &event.keystroke.modifiers;
+        let control_alone = gpui::Modifiers {
+            control: true,
+            ..gpui::Modifiers::default()
+        };
+        let arrow = match event.keystroke.key.as_str() {
+            key @ ("left" | "right") if *modifiers == control_alone => Some((key, None)),
+            _ => round
+                .as_ref()
+                .zip(page::control_tab(&event.keystroke))
+                .map(|(round, next)| {
+                    let key = if next == rtl { "left" } else { "right" };
+                    (key, Some(round.clone()))
+                }),
+        };
+        if arrow.is_none() && modifiers.modified() {
             return;
         }
+        let goes_round = round.as_ref().is_some_and(|round| *round.read(cx));
         let last = probes.len().saturating_sub(1);
+        let beside = |focused: usize, next: bool| {
+            if goes_round {
+                page::beside(focused, probes.len(), next)
+            } else if next {
+                Some(focused.saturating_add(1).min(last))
+            } else {
+                Some(focused.saturating_sub(1))
+            }
+        };
         let to = |focused: usize| match event.keystroke.key.as_str() {
-            "left" if rtl => Some(focused.saturating_add(1).min(last)),
-            "right" if !rtl => Some(focused.saturating_add(1).min(last)),
-            "left" | "right" => Some(focused.saturating_sub(1)),
+            "left" => beside(focused, rtl),
+            "right" => beside(focused, !rtl),
             "home" | "end" => Some(focused),
             _ => None,
         };
@@ -2623,6 +2661,15 @@ fn keys_select(
         let (Some(focused), None) = (within.next(), within.next()) else {
             return;
         };
+        if let Some((key, round)) = arrow {
+            cx.stop_propagation();
+            if let Ok(keystroke) = gpui::Keystroke::parse(key) {
+                window.defer(cx, move |window, cx| {
+                    arrow_again(keystroke, round, window, cx)
+                });
+            }
+            return;
+        }
         let Some(target) = to(focused) else {
             return;
         };
@@ -2633,6 +2680,31 @@ fn keys_select(
         scroll.scroll_to_item(target);
         cx.notify(view);
         on_click(&target, window, cx);
+    }
+}
+
+/// Dispatches the arrow `keystroke` to the focused tab, `round` set
+/// meanwhile where one is given ([`keys_select`]); as a key event alone, as
+/// `Window::dispatch_keystroke` would also type into a field.
+fn arrow_again(
+    keystroke: gpui::Keystroke,
+    round: Option<gpui::Entity<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let Some(round) = &round {
+        round.update(cx, |round, _| *round = true);
+    }
+    window.dispatch_event(
+        gpui::PlatformInput::KeyDown(gpui::KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        }),
+        cx,
+    );
+    if let Some(round) = &round {
+        round.update(cx, |round, _| *round = false);
     }
 }
 

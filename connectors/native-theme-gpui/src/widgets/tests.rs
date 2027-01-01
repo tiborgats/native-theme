@@ -63,6 +63,7 @@ mod splitter;
 mod status;
 mod tab_drag;
 mod tab_indicator;
+mod tab_keys;
 mod tab_line;
 mod tab_scroll;
 mod tab_underline;
