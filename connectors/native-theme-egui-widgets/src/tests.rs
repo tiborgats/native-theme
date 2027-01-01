@@ -50,6 +50,7 @@ mod disabled_rows;
 mod disabled_widgets;
 mod drawn;
 mod edges;
+mod expander_fill;
 #[cfg(feature = "tables")]
 mod faded_labels;
 mod field_escape;
