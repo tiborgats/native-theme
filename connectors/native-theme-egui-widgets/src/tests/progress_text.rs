@@ -240,13 +240,17 @@ fn the_text_stands_above_the_groove_where_the_theme_says_so() -> TestResult {
 }
 
 /// The text's baseline is on the row Qt puts it on, from the bar's middle, at three sizes of the
-/// system's font.
+/// system's font, and on GTK's from the middle of its box over the groove (gnome-rows.md GN-44).
 #[test]
 fn the_text_is_on_the_stated_row() -> TestResult {
+    let middle = |_: &Resolved, r: &egui::Response| {
+        let label = Parts::of(r).and_then(|parts| parts.get("label"));
+        label.unwrap_or(r.rect).center().y
+    };
     rows::on_the_row(
         |r| r.progress_bar.label(WidgetState::NONE),
         "40%",
         forty,
-        |_, r| r.rect.center().y,
+        middle,
     )
 }
