@@ -596,10 +596,12 @@ impl Given<'_> {
 }
 
 /// The widget with egui's focus, where the window is active and it lies in `rect` on `ui`'s layer,
-/// as the last pass laid it. It keeps the focus: egui takes it from a widget whose response is read
+/// as the last pass laid it, or is a cell of `body` out of view: egui_extras lays a row more than
+/// the view shows (`TableBody::rows`), whose cell, the last of them, a Shift+Tab into the table
+/// gives the focus. It keeps the focus: egui takes it from a widget whose response is read
 /// at a click beside it, and a row of another table clicked on its second cell has just asked for
 /// it on its first.
-fn focus_in(ui: &egui::Ui, rect: egui::Rect) -> Option<egui::Id> {
+fn focus_in(ui: &egui::Ui, rect: egui::Rect, body: Option<egui::Id>) -> Option<egui::Id> {
     let id = ui
         .memory(egui::Memory::focused)
         .filter(|_| ui.input(|i| i.focused))?;
@@ -607,7 +609,12 @@ fn focus_in(ui: &egui::Ui, rect: egui::Rect) -> Option<egui::Id> {
     if ui.memory(egui::Memory::focused) != Some(id) {
         ui.memory_mut(|memory| memory.request_focus(id));
     }
-    (held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())).then_some(id)
+    let parent = || {
+        ui.ctx()
+            .viewport(|v| v.prev_pass.widgets.get(id).map(|w| w.parent_id))
+    };
+    let own = rect.contains(held.interact_rect.center()) || body.is_some() && parent() == body;
+    (held.layer_id == ui.layer_id() && own).then_some(id)
 }
 
 /// Gives the view of the table `id` the focus where the pointer went down on its scroll bar or its
@@ -1563,7 +1570,11 @@ fn show_themed<R>(
         )
     });
     let own_focus = focused.is_none() && ui.is_enabled();
-    let held = before.and_then(|rect| focus_in(ui, rect));
+    let cursor_id = keep.with("cursor");
+    let body = ctx
+        .data(|d| d.get_temp::<Cursor>(cursor_id))
+        .and_then(|kept| kept.body);
+    let held = before.and_then(|rect| focus_in(ui, rect, body));
     let focused = focused.unwrap_or(held.is_some());
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
@@ -1597,7 +1608,6 @@ fn show_themed<R>(
     // the current item (kde-more.md K271), kept from pass to pass: the keys move it while a
     // cell of the body or the view's own stop holds egui's focus, a widget inside a cell keeping
     // its own keys; none under egui's own model
-    let cursor_id = keep.with("cursor");
     let kept = ctx
         .data(|d| d.get_temp::<Cursor>(cursor_id))
         .filter(|_| qt || walk.is_some())
@@ -1683,7 +1693,7 @@ fn show_themed<R>(
     // application selected one while the view had no focus; under WinUI's and in a `GtkListBox`
     // Tab into the list goes to the selected row (E41, GN-89.7)
     let shown_id = keep.with("shown");
-    let shown_before = if walk == Some(Walk::Gtk) && given.list && mode.is_none() {
+    let shown_before = if walk.is_some() && given.list && mode.is_none() {
         // a row out of view too, which no pass may have laid yet
         given.told
     } else {
@@ -2721,8 +2731,14 @@ fn show_themed<R>(
             // so a press on a disabled row, the header, the scroll bar or the room under the
             // rows gives the view no focus either (not measured); as the rows the table laid
             // last sense, in a pass that lays none too, a click where it has laid none yet;
-            // under Qt's model alone, the others not measured
-            let pressed = qt && pressed && rows_click.or(rows_click_before) != Some(false);
+            // under Qt's model alone. Under the others a press on a disabled row does nothing
+            // (GN-89.10 (a); AppKit's and WinUI's not measured): the focus the view has stays,
+            // which egui takes at a click beside its widget
+            let pressed = if qt {
+                pressed && rows_click.or(rows_click_before) != Some(false)
+            } else {
+                held.is_some() && look.disabled_pressed.get()
+            };
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
         (

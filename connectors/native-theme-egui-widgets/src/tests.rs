@@ -3634,9 +3634,9 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
                 .map(|r| r.fill)
                 .collect())
         };
-        assert_eq!(fills_of("segment_0")?, vec![], "{scheme:?}");
+        assert!(fills_of("segment_0")?.is_empty(), "{scheme:?}");
         assert_eq!(fills_of("segment_1")?, vec![selected], "{scheme:?}");
-        assert_eq!(fills_of("segment_2")?, vec![], "{scheme:?}");
+        assert!(fills_of("segment_2")?.is_empty(), "{scheme:?}");
     }
     Ok(())
 }

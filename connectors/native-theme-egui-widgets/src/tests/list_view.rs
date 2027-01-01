@@ -581,9 +581,10 @@ fn a_hovered_row_cut_by_the_view_is_outlined_as_the_whole_row() -> TestResult {
         "the first row cut: {now:?}"
     );
     let part = window.picture();
-    // the same points of the row in both, the frame's corners left out
+    // the same points of the row in both, the frame's corners left out, from the first pixel the
+    // view, which may start inside one, shows whole
     let seen = egui::Rect::from_min_max(
-        row.left_top() + egui::vec2(12.0, 0.0),
+        egui::pos2(row.left() + 12.0, row.top().ceil()),
         egui::pos2(row.right() - 12.0, now.bottom()),
     );
     let black = egui::Color32::BLACK;
