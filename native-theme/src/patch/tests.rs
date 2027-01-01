@@ -1589,6 +1589,7 @@ a_patch_states! {
         // macos-rows.md F2I-3.1
         MacosMonterey => crate::ListInteraction::NsTableView,
         MacosTahoe => crate::ListInteraction::NsTableView,
+        MacosGoldenGate => crate::ListInteraction::NsTableView,
     ]
 }
 
@@ -1608,6 +1609,7 @@ a_patch_states! {
         // macos-rows.md F2I-3.1
         MacosMonterey => crate::SidebarInteraction::NsOutlineView,
         MacosTahoe => crate::SidebarInteraction::NsOutlineView,
+        MacosGoldenGate => crate::SidebarInteraction::NsOutlineView,
     ]
 }
 
@@ -1625,6 +1627,7 @@ a_patch_states! {
         // macos-rows.md F2I-11.1
         MacosMonterey => crate::MenuInteraction::NsMenu,
         MacosTahoe => crate::MenuInteraction::NsMenu,
+        MacosGoldenGate => crate::MenuInteraction::NsMenu,
     ]
 }
 
@@ -1644,6 +1647,7 @@ a_patch_states! {
         // macos-rows.md F2I-5.1
         MacosMonterey => crate::ComboBoxInteraction::NsPopUpButton,
         MacosTahoe => crate::ComboBoxInteraction::NsPopUpButton,
+        MacosGoldenGate => crate::ComboBoxInteraction::NsPopUpButton,
     ]
 }
 
@@ -1663,6 +1667,7 @@ a_patch_states! {
         // macos-rows.md F2I-1.1
         MacosMonterey => crate::InputInteraction::NsTextField,
         MacosTahoe => crate::InputInteraction::NsTextField,
+        MacosGoldenGate => crate::InputInteraction::NsTextField,
     ]
 }
 
@@ -2138,6 +2143,7 @@ a_patch_states! {
         // macos-rows.md F2D-2.1, F2D-2.2
         MacosMonterey => crate::DialogButtonShares::Equal { least: 1 },
         MacosTahoe => crate::DialogButtonShares::Equal { least: 1 },
+        MacosGoldenGate => crate::DialogButtonShares::Equal { least: 1 },
     ]
 }
 
@@ -2256,7 +2262,12 @@ a_patch_states! {
     ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
     ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
     // gnome.md E25; macos.md E16
-    also: [Adwaita => true, MacosMonterey => true, MacosTahoe => true]
+    also: [
+        Adwaita => true,
+        MacosMonterey => true,
+        MacosTahoe => true,
+        MacosGoldenGate => true,
+    ]
 }
 
 a_patch_states! {

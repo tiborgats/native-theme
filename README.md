@@ -8,11 +8,11 @@
 
 Cross-platform native theme loading for Rust GUI applications. Reads live OS
 themes on Linux (KDE Plasma, GNOME/Budgie), macOS, and Windows — or builds any
-of **7 compiled platform presets** (`kde-breeze`, `adwaita`, `windows-11`,
-`macos-monterey`, `macos-tahoe`, `material-3`, `ios-13`), optionally recoloured
-with **15 bundled palettes** (Catppuccin, Nord, Dracula, Tokyo Night, and
-more) — and resolves a `ResolvedTheme` for the active context with every value
-the theme states and nothing invented where it does not.
+of **8 compiled platform presets** (`kde-breeze`, `adwaita`, `windows-11`,
+`macos-monterey`, `macos-tahoe`, `macos-golden-gate`, `material-3`, `ios-13`),
+optionally recoloured with **15 bundled palettes** (Catppuccin, Nord, Dracula,
+Tokyo Night, and more) — and resolves a `ResolvedTheme` for the active context
+with every value the theme states and nothing invented where it does not.
 
 **Contents:** [Pick your path](#pick-your-path) · [Quick start](#quick-start) · [How the 6 crates fit together](#how-the-6-crates-fit-together) · [How a theme resolves](#how-a-theme-resolves) · [Showcases](#see-it-in-action) · [Icon sets](#icon-sets) · [Project docs](#project-docs)
 
@@ -99,10 +99,10 @@ diagnostic that the desktop's settings are not read) and other Linux desktops;
   rule for the asked state wrote (`from_state`). A property the theme does not
   state is unstated, never a value made up for it, and a connector keeps its
   toolkit's own there.
-- **`Preset`** — one of the 7 compiled platform presets (`Preset::KdeBreeze`,
-  `Adwaita`, `Windows11`, `MacosMonterey`, `MacosTahoe`, `Material3`, `Ios13`),
-  built with `Theme::preset(Preset::KdeBreeze)`; `Preset::ALL` lists them,
-  `Preset::detect()` gives the running platform's and
+- **`Preset`** — one of the 8 compiled platform presets (`Preset::KdeBreeze`,
+  `Adwaita`, `Windows11`, `MacosMonterey`, `MacosTahoe`, `MacosGoldenGate`,
+  `Material3`, `Ios13`), built with `Theme::preset(Preset::KdeBreeze)`;
+  `Preset::ALL` lists them, `Preset::detect()` gives the running platform's and
   `Preset::from_name("kde-breeze")` finds one by name.
 - **`Palette`** — 20 colour slots that recolour any preset while keeping its
   platform geometry, fonts, and materials:

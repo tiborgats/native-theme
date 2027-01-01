@@ -3502,10 +3502,26 @@ fn button(
             primary(WidgetState::NONE),
             [TextProp::Color(roles.accent.foreground)],
         )
+        // Hovered, pressed and checked, the white text as at rest (gnome-rows.md GN-38, measured;
+        // platform-facts.md (§2.3), `checked_text_color`: no `:checked` rule sets a colour), stated
+        // after the rule at rest (spec §2, `from_state`).
+        .rules(
+            [
+                primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+                primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
+                primary(WidgetState::CHECKED),
+            ],
+            [TextProp::Color(roles.accent.foreground)],
+        )
         // The destructive action's text, the error's standalone colour (gnome.md E11;
-        // gnome-rows.md GN-38, measured: #c30000 light, #ff938c dark).
-        .rule(
-            destructive(WidgetState::NONE),
+        // gnome-rows.md GN-38, measured: #c30000 light, #ff938c dark), hovered and pressed as at
+        // rest, where only the fill changes.
+        .rules(
+            [
+                destructive(WidgetState::NONE),
+                destructive(WidgetState::HOVER).except(WidgetState::DISABLED),
+                destructive(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            ],
             [TextProp::Color(c.error_standalone)],
         )
         .rule(

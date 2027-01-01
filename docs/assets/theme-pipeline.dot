@@ -28,7 +28,7 @@ digraph theme_pipeline {
         penwidth=1.4;
         margin=12;
 
-        preset [label=<<FONT FACE="monospace"><B>1. Preset</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">7 compiled platform presets</FONT>>,
+        preset [label=<<FONT FACE="monospace"><B>1. Preset</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">8 compiled platform presets</FONT>>,
                 width=2.9, fillcolor="#eff6ff", color="#2563eb", fontcolor="#1e3a8a"];
 
         os [label=<<FONT FACE="monospace"><B>2. SystemOverrides</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">optional · live OS settings (<FONT FACE="monospace">from_system</FONT>)</FONT>>,

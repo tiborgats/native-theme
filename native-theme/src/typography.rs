@@ -90,8 +90,8 @@ pub struct Typography {
     /// each key's effect.
     pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
-    /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
-    /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
+    /// `macos-tahoe`, `macos-golden-gate`, `ios-13`) and 96.0 in the others,
+    /// unless the system's settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
     pub font_dpi: f32,
     /// Whether font sizes are rounded to whole pixels: `Some(true)` on
     /// Qt/KDE, `None` where unstated. It states the size alone: not how a
