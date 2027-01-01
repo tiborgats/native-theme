@@ -661,7 +661,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 36] = [
+const STATIC_PARTS: [(&str, &str, Within); 37] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -678,6 +678,7 @@ const STATIC_PARTS: [(&str, &str, Within); 36] = [
     ("status_bar", "separator", Within::Part),
     ("menu", "section_label", Within::Text),
     ("calendar", "title", Within::Text),
+    ("calendar", "weekday_label", Within::Text),
     ("calendar", "container", Within::Part),
     ("rich_text", "code", Within::Part),
     ("rich_text", "code_label", Within::Text),
@@ -888,7 +889,11 @@ fn ruled(
         ("switch", "track") => style(theme.switch.track(q.style()?)),
         ("switch", "thumb") => style(theme.switch.thumb(q.style()?)),
         ("switch", "label") => style(theme.switch.label(q.style()?)),
+        ("switch", "container") => style(theme.switch.container(q.style()?)),
+        ("switch", "on_mark") => style(theme.switch.on_mark(q.style()?)),
+        ("switch", "off_mark") => style(theme.switch.off_mark(q.style()?)),
         ("combo_box", "field") => style(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => style(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => style(theme.combo_box.label(q.style()?)),
         ("combo_box", "list") => style(theme.combo_box.list(q.style()?)),
         ("combo_box", "item") => style(theme.combo_box.item(q.style()?)),
@@ -914,11 +919,13 @@ fn ruled(
         ("expander", "header_label") => style(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => style(theme.expander.arrow(q.style()?)),
         ("expander", "arrow_button") => style(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => style(theme.expander.content(q.style()?)),
         ("group_box", "container") => style(theme.group_box.container(q.style()?)),
         ("group_box", "title") => style(theme.group_box.title(q.style()?)),
         ("message", "container") => style(theme.message.container(q.status()?)),
         ("message", "label") => style(theme.message.label(q.status()?)),
         ("message", "icon") => style(theme.message.icon(q.status()?)),
+        ("message", "symbol") => style(theme.message.symbol(q.status()?)),
         ("tag", "container") => style(theme.tag.container(q.style()?)),
         ("tag", "label") => style(theme.tag.label(q.style()?)),
         ("badge", "container") => style(theme.badge.container(q.status()?)),

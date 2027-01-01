@@ -3,6 +3,7 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Stroke;
 use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -156,6 +157,12 @@ pub struct ToolbarWidget {
     /// toolkit's own; [`button`](Self::button) where the connector draws the
     /// bar's buttons itself).
     pub text_button_as_push_button: Option<bool>,
+    /// The line of a button in the bar that shows a text, at rest and in
+    /// every state for which [`button`](Self::button) states no line of its
+    /// own (its `stated` holds no stroke: one stated as none takes this one
+    /// away); a button with an image alone has `button`'s alone. `None` where
+    /// no source states it: the two have the same line.
+    pub text_button_stroke: Option<Stroke>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -209,6 +216,7 @@ impl ToolbarWidget {
             menu_arrow_room: None,
             image_button_width: None,
             text_button_as_push_button: None,
+            text_button_stroke: None,
             bar,
             button,
             button_label,
@@ -249,7 +257,11 @@ impl ToolbarWidget {
         self.bar.eval(&query.into())
     }
 
-    /// A button's style for `query`.
+    /// A button's style for `query`. A button as wide as it is high whose
+    /// corners reach half its side is a circle, whatever
+    /// [`curve`](crate::Corners::curve) they state (macOS 27's button with an
+    /// image alone, macos-rows.md MAC-57.16): the continuous curve, cut at
+    /// half the height, is not one in a square.
     #[must_use]
     pub fn button(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.button.eval(&query.into())

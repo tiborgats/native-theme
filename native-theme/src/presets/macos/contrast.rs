@@ -680,9 +680,10 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     slider_disabled_fill: layer_above(srgb8(0xffff_ff66), srgb8(0xffff_ff4c)),
     tag_fill: Some(srgb8(0x2846_5fe5)),
     toolbar_checked_hover: None,
-    // the line under the header, of whose two rows a line holds the first (measured,
+    // the line under the header, two rows of a colour each: #868686, and #afafaf below it (measured,
     // measured/macos-rows.md MAC-57.31)
-    list_header_line: srgb8(0x8686_86ff),
+    list_header_line: srgb8(0xafaf_afff),
+    list_header_line_above: Some(srgb8(0x8686_86ff)),
     toolbar_button_rest: Some(srgb8(0x1f1f_1fff)),
     // 20 levels above the one at rest, hovered and held alike
     toolbar_button_hover: srgb8(0x3333_33ff),

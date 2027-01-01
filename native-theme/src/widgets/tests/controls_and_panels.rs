@@ -9,6 +9,7 @@ use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
 use crate::rules::Patched;
+use crate::style::FontSize;
 use std::sync::Arc;
 
 #[test]
@@ -16,7 +17,12 @@ fn switch_getters_evaluate_their_rule_sets() {
     let track = part_rules(RED, GREEN, BLUE, ());
     let thumb = part_rules(GREEN, BLUE, RED, ());
     let label = text_rules(BLUE, RED);
-    let switch = SwitchWidget::new(
+    let [container, on_mark, off_mark] = [
+        part_rules(BLUE, RED, GREEN, ()),
+        part_rules(RED, BLUE, GREEN, ()),
+        part_rules(BLUE, GREEN, RED, ()),
+    ];
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track.clone(),
         thumb.clone(),
@@ -27,6 +33,15 @@ fn switch_getters_evaluate_their_rule_sets() {
         Some(true),
         Some(1.0),
     );
+    for state in states() {
+        let parts = switch.parts(state);
+        for unstated in [parts.container, parts.on_mark, parts.off_mark] {
+            assert_eq!(unstated, PartStyle::default());
+        }
+    }
+    switch.container = container.clone();
+    switch.on_mark = on_mark.clone();
+    switch.off_mark = off_mark.clone();
     assert!(switch.is_native());
     assert_eq!(switch.label_side, Some(LabelSide::Trailing));
     assert_eq!(switch.label_gap, Some(6.0));
@@ -38,12 +53,18 @@ fn switch_getters_evaluate_their_rule_sets() {
         assert_eq!(switch.track(query), track.eval(&query));
         assert_eq!(switch.thumb(query), thumb.eval(&query));
         assert_eq!(switch.label(query), label.eval(&query));
+        assert_eq!(switch.container(query), container.eval(&query));
+        assert_eq!(switch.on_mark(query), on_mark.eval(&query));
+        assert_eq!(switch.off_mark(query), off_mark.eval(&query));
         assert_eq!(
             switch.parts(query),
             SwitchParts {
                 track: switch.track(query),
                 thumb: switch.thumb(query),
                 label: switch.label(query),
+                container: switch.container(query),
+                on_mark: switch.on_mark(query),
+                off_mark: switch.off_mark(query),
             }
         );
     }
@@ -73,6 +94,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
+        assert_eq!(combo_box.edit_field(query), PartStyle::default());
         assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
@@ -83,6 +105,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
             combo_box.parts(query),
             ComboBoxParts {
                 field: combo_box.field(query),
+                edit_field: combo_box.edit_field(query),
                 label: combo_box.label(query),
                 list: combo_box.list(query),
                 item: combo_box.item(query),
@@ -191,6 +214,7 @@ fn expander_getters_evaluate_their_rule_sets() {
                 header_label: expander.header_label(query),
                 arrow: expander.arrow(query),
                 arrow_button: expander.arrow_button(query),
+                content: expander.content(query),
             }
         );
     }
@@ -410,6 +434,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
         let expander = theme.expander.parts(q);
         assert!(expander.container.stated.is_empty() && expander.header.stated.is_empty());
         assert!(expander.header_label.stated.is_empty() && expander.arrow.stated.is_empty());
+        assert!(expander.content.stated.is_empty());
     }
     let popover = &theme.popover;
     assert!(popover.panel.stated.is_empty() && popover.arrow.stated.is_empty());
@@ -497,13 +522,15 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
     let container = part_rules(RED, GREEN, BLUE, error);
     let label = text_rules(BLUE, RED);
     let icon = icon_rules(GREEN, BLUE);
-    let message = MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container.clone(),
         label.clone(),
         icon.clone(),
         Some(8.0),
     );
+    let symbol = icon_rules(BLUE, RED);
+    message.symbol = symbol.clone();
     let badge = BadgeWidget::new(WidgetOrigin::Native, container.clone(), label.clone());
     assert!(message.is_native() && badge.is_native());
     assert_eq!(message.icon_text_gap, Some(8.0));
@@ -513,12 +540,14 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
         assert_eq!(message.container(query), container.eval(&query));
         assert_eq!(message.label(query), label.eval(&query));
         assert_eq!(message.icon(query), icon.eval(&query));
+        assert_eq!(message.symbol(query), symbol.eval(&query));
         assert_eq!(
             message.parts(query),
             MessageParts {
                 container: message.container(query),
                 label: message.label(query),
                 icon: message.icon(query),
+                symbol: message.symbol(query),
             }
         );
         assert_eq!(badge.container(query), container.eval(&query));
@@ -585,6 +614,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                     assert_eq!(message.container, PartStyle::default(), "{at}");
                     assert_eq!(message.label, TextStyle::default(), "{at}");
                     assert_eq!(message.icon, IconStyle::default(), "{at}");
+                    assert_eq!(message.symbol, IconStyle::default(), "{at}");
                     let badge = theme.badge.parts(query);
                     assert_eq!(badge.container, PartStyle::default(), "{at}");
                     assert_eq!(badge.label, TextStyle::default(), "{at}");
@@ -775,6 +805,8 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
         // the metrics is as unstated.
         let mut want = CalendarWidget::unstated(WidgetOrigin::Native);
         want.title = calendar.title.clone();
+        want.weekday_label = calendar.weekday_label.clone();
+        want.refused_day_strike = calendar.refused_day_strike;
         want.popup = calendar.popup.clone();
         want.container = calendar.container.clone();
         want.day = calendar.day.clone();
@@ -797,27 +829,29 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
         let [r, g, b, a] = rgba.to_be_bytes();
         Color::from_srgb8(r, g, b, a)
     };
-    // Per preset and scheme: the box's fill, its line and its corners, the token's fill.
+    // Per preset and scheme: the box's fill, its line and its corners (their curve: fits.md C16),
+    // the token's fill.
+    let (circle, curve) = (Corners::uniform(5.0), Corners::continuous(12.0));
     let rows = [
         (
             Preset::MacosMonterey,
             [
-                (0x0000_0008, Some(0x0000_0013), 5.0, 0xb2d7_ffff),
-                (0xffff_ff08, Some(0xffff_ff26), 5.0, 0x2491_ff56),
+                (0x0000_0008, Some(0x0000_0013), circle, 0xb2d7_ffff),
+                (0xffff_ff08, Some(0xffff_ff26), circle, 0x2491_ff56),
             ],
         ),
         (
             Preset::MacosTahoe,
             [
-                (0x0000_0008, None, 12.0, 0xb2db_ffff),
-                (0xffff_ff08, None, 12.0, 0x133e_60ff),
+                (0x0000_0008, None, curve, 0xb2db_ffff),
+                (0xffff_ff08, None, curve, 0x133e_60ff),
             ],
         ),
         (
             Preset::MacosGoldenGate,
             [
-                (0x0000_0008, None, 12.0, 0xaad6_ffe5),
-                (0xffff_ff08, None, 12.0, 0x0f3f_65e4),
+                (0x0000_0008, None, curve, 0xaad6_ffe5),
+                (0xffff_ff08, None, curve, 0x0f3f_65e4),
             ],
         ),
     ];
@@ -827,7 +861,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
         | PartStated::PADDING_BOTTOM
         | PartStated::PADDING_LEFT;
     for (preset, schemes) in rows {
-        for ((ctx, text, muted), (box_fill, box_line, box_radius, tag_fill)) in [
+        for ((ctx, text, muted), (box_fill, box_line, box_corners, tag_fill)) in [
             (ThemeContext::light(), 0x0000_00d8, 0x0000_007f),
             (ThemeContext::dark(), 0xffff_ffd8, 0xffff_ff8c),
         ]
@@ -850,12 +884,21 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                     Stroke::uniform_aligned(1.0, srgb8(line), StrokeAlign::Outside)
                 });
                 assert_eq!(container.stroke, line, "{at}");
-                assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
-                let title = TextStyle {
+                assert_eq!(container.corners, box_corners, "{at}");
+                let mut title = TextStyle {
                     color: srgb8(text),
                     stated: TextStated::COLOR,
                     ..TextStyle::default()
                 };
+                // macOS 27's title was not read; the others' has the line of 11 pt, its baseline
+                // 11 below the top of its 14 (MAC-60.6)
+                if preset != Preset::MacosGoldenGate {
+                    title.size_px = 11.0;
+                    title.defined_size = Some(FontSize::Pt(11.0));
+                    title.stated |= TextStated::SIZE_PX;
+                    title.centre_baseline = Some(4.0);
+                    title.line_gap = Some(0.0);
+                }
                 assert_eq!(group_box.title, title, "{at}");
 
                 let font = TextStated::FAMILY
@@ -889,8 +932,6 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 assert_eq!(breadcrumb.item_label.centre_baseline, Some(5.0), "{at}");
             }
             let at = format!("{preset:?} {:?}", ctx.scheme);
-            assert_eq!(theme.group_box.title_align, None, "{at}");
-            assert_eq!(theme.group_box.title_padding, None, "{at}");
             assert_eq!(theme.breadcrumb.arrow_room, Some(16.0), "{at}");
             assert!(theme.group_box.is_native() && theme.tag.is_native(), "{at}");
             assert!(theme.breadcrumb.is_native(), "{at}");

@@ -6,7 +6,7 @@ use super::{
 use crate::geometry::Edges;
 use crate::layout::{MenuCheckStyle, WholePixelCentring};
 use crate::marks::MarkShape;
-use crate::motion::Transition;
+use crate::motion::{PanelUnroll, Transition};
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -255,6 +255,13 @@ pub struct MenuWidget {
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the panel unrolls as the menu opens, beside the fade
+    /// [`panel`](Self::panel)'s own transition times; `None` where no source
+    /// states it (it has its whole height at once).
+    pub unroll: Option<PanelUnroll>,
+    /// How a submenu's panel unrolls; `None` where no source states it: as
+    /// [`unroll`](Self::unroll).
+    pub submenu_unroll: Option<PanelUnroll>,
     /// How the menu and the menu bar it opens from answer the keyboard and
     /// the pointer; `None` where no source states it (the toolkit's own). A
     /// connector runs the stated model whatever the menu's look, and where
@@ -352,6 +359,17 @@ pub struct MenuWidget {
     /// width (WinUI's glyph E974). `None` where no source states it:
     /// `Marks::arrow`.
     pub submenu_arrow_shape: Option<MarkShape>,
+    /// How often a [`scroller`](Self::scroller) under the pointer scrolls the
+    /// menu one step, in milliseconds; `None` where no source states it (the
+    /// toolkit's own). How far a step goes is
+    /// [`interaction`](Self::interaction)'s.
+    pub scroll_step_ms: Option<u32>,
+    /// The part of its view, `0.0..=1.0`, by which Page Up and Page Down
+    /// scroll a menu cut to its window, where
+    /// [`interaction`](Self::interaction) has the page keys scroll the menu
+    /// and not move over its items ([`MenuInteraction::GtkPopoverMenu`]);
+    /// `None` where no source states it (the toolkit's own).
+    pub page_scroll: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -418,6 +436,8 @@ impl MenuWidget {
             arrow_column: None,
             label_inset: None,
             exit_transition: None,
+            unroll: None,
+            submenu_unroll: None,
             interaction: None,
             label_centring: None,
             shortcut_gap: None,
@@ -425,6 +445,8 @@ impl MenuWidget {
             width_columns: None,
             check_shape: None,
             submenu_arrow_shape: None,
+            scroll_step_ms: None,
+            page_scroll: None,
             panel,
             item,
             item_label,

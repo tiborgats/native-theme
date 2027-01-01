@@ -297,6 +297,9 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.switch.track(q));
     black_box(theme.switch.thumb(q));
     black_box(theme.switch.label(q));
+    black_box(theme.switch.container(q));
+    black_box(theme.switch.on_mark(q));
+    black_box(theme.switch.off_mark(q));
     black_box(theme.switch.parts(q));
     black_box(theme.combo_box.field(q));
     black_box(theme.combo_box.label(q));
@@ -313,6 +316,7 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.expander.header(q));
     black_box(theme.expander.header_label(q));
     black_box(theme.expander.arrow(q));
+    black_box(theme.expander.content(q));
     black_box(theme.expander.parts(q));
 }
 

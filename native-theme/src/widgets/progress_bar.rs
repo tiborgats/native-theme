@@ -156,7 +156,8 @@ pub enum IndeterminateMotion {
     /// One segment goes from the bar's start to its other end in the first
     /// half of the cycle and back in the second, at an even speed: GTK's
     /// pulsing block (gnome-black-box.md GN-84.17), and macOS 15's, which
-    /// also shortens and waits for an instant at each end (MAC-49.1).
+    /// also shortens and waits at each end (MAC-49.1;
+    /// [`ProgressBarWidget::indeterminate_rest_ms`]).
     Slide {
         /// The segment's length, as a part of the bar's, above 0 and at
         /// most 1.
@@ -165,7 +166,8 @@ pub enum IndeterminateMotion {
     /// The fill grows from one end to the whole bar and shrinks into the
     /// other, then the same from that end back, each of the four a quarter of
     /// the cycle, at an even speed; the first growth is from the start. macOS
-    /// 26's, which rests at each end as a dot for an instant (MAC-49.1).
+    /// 26's, which also rests at each end as a dot (MAC-49.1;
+    /// [`ProgressBarWidget::indeterminate_rest_ms`]).
     GrowShrink,
     /// These segments, at least one, each in its own time: WinUI's two
     /// (windows.md E69). The groove is drawn only where
@@ -252,6 +254,19 @@ pub struct ProgressBarWidget {
     /// [`indeterminate_stripes`](Self::indeterminate_stripes) are stated, the
     /// toolkit's own elsewhere.
     pub indeterminate_motion: Option<IndeterminateMotion>,
+    /// How long the fill of a busy bar rests at each end of the bar, in
+    /// milliseconds out of
+    /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), the way
+    /// between taking the rest of it. Each half of the cycle begins with the
+    /// rest, the first at the bar's start. A
+    /// [`Slide`](IndeterminateMotion::Slide)'s segment then leaves the bar at
+    /// each end until nothing of it is left, as
+    /// [`GrowShrink`](IndeterminateMotion::GrowShrink)'s fill does, and what
+    /// is seen in the rest is the fill's least length
+    /// ([`fill`](Self::fill)). Not read for
+    /// [`Segments`](IndeterminateMotion::Segments). `None` where no source
+    /// states it: no rest, and a sliding segment stays whole.
+    pub indeterminate_rest_ms: Option<u32>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
     pub(crate) label: TextRules,
@@ -288,6 +303,7 @@ impl ProgressBarWidget {
             label_layout: None,
             short_fill: None,
             indeterminate_motion: None,
+            indeterminate_rest_ms: None,
             track,
             fill,
             label: unstated_text(),
@@ -311,10 +327,15 @@ impl ProgressBarWidget {
     /// far edge of each piece, as parts of the bar's length from its start
     /// ([`IndeterminateMotion`]: from right to left the connector mirrors
     /// them), cut to the bar, `0.0..=1.0`, in the segments' order; a piece out
-    /// of sight is left out, so the list may be empty. `None` where the theme
+    /// of sight is left out, so the list may be empty. Where
+    /// [`indeterminate_rest_ms`](Self::indeterminate_rest_ms) is stated, a
+    /// `Slide` and a `GrowShrink` are never out of sight: in the rest the
+    /// piece is one without length at that end, `[0.0, 0.0]` or `[1.0, 1.0]`,
+    /// drawn at the fill's least length. `None` where the theme
     /// states no `indeterminate_motion` or no
     /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), or one of
-    /// no length, or where the curve of any segment draws none, at every
+    /// no length, where the two rests of a `Slide` or a `GrowShrink` leave
+    /// no time for the way, or where the curve of any segment draws none, at every
     /// moment of the cycle alike (a Bézier that is no function of time, a
     /// spring without mass, no steps).
     #[must_use]
@@ -322,23 +343,42 @@ impl ProgressBarWidget {
         let motion = self.indeterminate_motion.as_ref()?;
         let period = f64::from(self.indeterminate_period_ms?);
         let at = within_cycle(elapsed, period)?;
-        let part = at / period;
+        let half = period / 2.0;
+        let back = at >= half;
+        let in_half = if back { at - half } else { at };
+        // How much of its way in this half of the cycle the fill has gone.
+        let gone = match self.indeterminate_rest_ms.map(f64::from) {
+            None => Some(in_half / half),
+            Some(rest) => (rest < half).then(|| ((in_half - rest) / (half - rest)).max(0.0)),
+        };
+        let rests = self.indeterminate_rest_ms.is_some();
+        let mut keeps_empty = false;
         let mut spans = Vec::new();
         match motion {
             IndeterminateMotion::Slide { length } => {
                 let length = f64::from(*length);
-                let left = (1.0 - length) * (1.0 - (2.0 * part - 1.0).abs());
+                let gone = if back { 1.0 - gone? } else { gone? };
+                let left = if rests {
+                    gone * (1.0 + length) - length
+                } else {
+                    gone * (1.0 - length)
+                };
                 spans.push([left, left + length]);
+                keeps_empty = rests;
             }
             IndeterminateMotion::GrowShrink => {
-                let leg = part * 4.0;
-                let gone = leg.fract();
-                spans.push(match leg {
-                    ..1.0 => [0.0, gone],
-                    ..2.0 => [gone, 1.0],
-                    ..3.0 => [1.0 - gone, 1.0],
-                    _ => [0.0, 1.0 - gone],
+                let gone = gone?;
+                let [near, far] = if gone < 0.5 {
+                    [0.0, 2.0 * gone]
+                } else {
+                    [2.0 * gone - 1.0, 1.0]
+                };
+                spans.push(if back {
+                    [1.0 - far, 1.0 - near]
+                } else {
+                    [near, far]
                 });
+                keeps_empty = rests;
             }
             IndeterminateMotion::Segments(segments) => {
                 if segments
@@ -365,7 +405,7 @@ impl ProgressBarWidget {
             spans
                 .into_iter()
                 .map(|span| span.map(|edge| edge.clamp(0.0, 1.0) as f32))
-                .filter(|[left, right]| left < right)
+                .filter(|[left, right]| keeps_empty || left < right)
                 .collect(),
         )
     }
@@ -379,6 +419,10 @@ impl ProgressBarWidget {
     /// The filled portion's style for `query`; the busy bar's, the whole
     /// bar's indeterminate fill, is queried with
     /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
+    ///
+    /// A fill is never drawn shorter than its `min_size[0]`, from the end it
+    /// stands at: at the value 0 too, and for a piece of a busy bar's without
+    /// length ([`indeterminate_spans`](Self::indeterminate_spans)).
     #[must_use]
     pub fn fill(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.fill.eval(&query.into())
