@@ -39,7 +39,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// `input.step_column`: the column's distance from the field's trailing edge, its width and its
 /// height, the arrow up in its upper half and the one down in its lower. Each is `marks.arrow`
 /// in `input.step_arrow`'s size, pen and colour of its own state, `DISABLED` where the number
-/// stands at that end of the range, the colour fading as `input.step_arrow` states.
+/// stands at that end of the range, the colour fading as `input.step_arrow` states. An opacity
+/// stated for `DISABLED` is the arrow's own, and a disabled field's fade comes over it
+/// (gnome-rows.md GN-89.31); a colour of its own for it is final, as any part's.
 ///
 /// An arrow steps the number at the press, and held where the theme states
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then

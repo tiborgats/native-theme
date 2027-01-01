@@ -220,7 +220,10 @@ fn own_disabled(r: &ResolvedTheme, frame: Option<egui::Frame>) -> OwnDisabled {
         edge: line.filter(|_| frame.is_some()),
         text: fade::own_disabled_label(off, |q| r.input.text(q)),
         hint: fade::own_disabled_label(off, |q| r.input.placeholder(q)),
-        step_arrow: fade::own_disabled(off, |q| reads::icon(&r.input.step_arrow(q))),
+        // an opacity stated there is the step button's own, which the field's fade comes over
+        // (gnome-rows.md GN-89.31)
+        step_arrow: fade::own_disabled(off, |q| reads::icon_ink(&r.input.step_arrow(q)))
+            .and_then(|_| reads::icon(&r.input.step_arrow(off))),
         chevron: fade::own_disabled(off, |q| reads::icon(&r.combo_box.edit_chevron(q))),
     }
 }

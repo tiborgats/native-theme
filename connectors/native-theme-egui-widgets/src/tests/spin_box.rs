@@ -1061,6 +1061,45 @@ fn disabled_it_takes_no_step() -> TestResult {
     Ok(())
 }
 
+/// An opacity the theme states for a disabled arrow is the arrow's own: it is drawn at it at its
+/// end of the range, and in a disabled field at the field's opacity over it (GN-89.31); were it
+/// final, the last would be 0.3 alone. A disabled colour of the arrow's own is final.
+#[test]
+fn a_disabled_arrows_opacity_is_its_own_under_the_fields() -> TestResult {
+    let own = egui::Color32::from_rgb(0x40, 0x50, 0x60);
+    let rest = egui::Color32::from_rgb(0x10, 0x20, 0x30);
+    let faint = rest.gamma_multiply(0.3);
+    for (stated, at_the_bound, in_a_disabled_field) in [
+        (
+            "step_arrow.color = \"#102030\"\nstep_arrow.opacity = 0.3\n",
+            faint,
+            faint.gamma_multiply(0.5),
+        ),
+        ("step_arrow.color = \"#405060\"\n", own, own),
+    ] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!(
+                "[widgets.input]\ndisabled_opacity = 0.5\n\n\
+                 [[widgets.input.rules]]\nstates = []\nstep_arrow.color = \"#102030\"\n\n\
+                 [[widgets.input.rules]]\nstates = [\"disabled\"]\n{stated}"
+            ),
+        );
+        let mut number = Number::of(installed_still(&theme), 100.0);
+        let up = number.arrow("up")?;
+        assert_eq!(number.ink(up)?, at_the_bound, "{stated}: at the bound");
+        for _ in 0..2 {
+            let Number { ctx, value, .. } = &mut number;
+            let (out, _) = response(ctx, idle(), |ui| {
+                ui.add(SpinBox::new(value, 0.0..=100.0).width(84.0).enabled(false))
+            });
+            number.out = out;
+        }
+        assert_eq!(number.ink(up)?, in_a_disabled_field, "{stated}: disabled");
+    }
+    Ok(())
+}
+
 /// The colour of an arrow the pointer comes on fades in and out (K203).
 #[test]
 fn the_hover_colour_fades() -> TestResult {
