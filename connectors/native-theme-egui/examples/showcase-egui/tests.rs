@@ -2109,11 +2109,14 @@ fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
 }
 
 /// Whether the frame `drawn` lies on `place`, or on that in whole device pixels, as the connector
-/// lays one on the continuous curve (`native_theme_egui::part_box`).
+/// lays one on the continuous curve (`native_theme_egui::part_box`), whose points may end a
+/// hair inside it: within a twentieth of a pixel.
 fn framed_at(harness: &Harness<'_, App>, drawn: egui::Rect, place: egui::Rect) -> bool {
     let ppp = harness.ctx.pixels_per_point();
     let whole = egui::emath::GuiRounding::round_to_pixels(place, ppp);
-    near_rect(drawn, place) || near_rect(drawn, whole)
+    let hair = 0.05 / ppp;
+    let on = drawn.expand(hair).contains_rect(whole) && whole.expand(hair).contains_rect(drawn);
+    near_rect(drawn, place) || on
 }
 
 /// The line of the frame painted on `place` ([`framed_at`]), the top one's where its sides'
@@ -23120,7 +23123,7 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 
 /// A toolbar button at rest is filled and rounded as `toolbar.button(NONE)` states, on the
 /// Basic page's icon row and in the chrome's toolbar: macos-tahoe light's rest capsule, #ffffff,
-/// a circle where it is square, round to half its height (os-probe run 45634379188, macOS 26, toolbar states sheet,
+/// round to half its height (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
 /// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
 /// not the Ghost's transparent one; kde-breeze, which states its rest fill as none
@@ -23140,7 +23143,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
                         .all(|corner| 2.0 * f32::from(*corner) >= r.rect.height())
                     && place.contains_rect(r.rect)
             }
-            // one that is not square, on the continuous curve, far in from the box's corners
+            // on the continuous curve, in whole pixels, far in from the box's corners
             egui::Shape::Path(path) => {
                 let drawn = path_outline(path);
                 let corner = drawn.left_top();
