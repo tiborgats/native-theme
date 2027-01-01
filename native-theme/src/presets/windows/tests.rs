@@ -4253,9 +4253,45 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
         }
         assert_eq!(combo.label(focused_pressed).color, srgb8(label));
         assert_eq!(combo.chevron(focused_pressed).color, srgb8(arrow));
-        assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
     }
     Ok(())
+}
+
+/// An editable combo box's arrow is the plain one's glyph in TextFillColorSecondary, hovered and
+/// pressed, with the focus in its text or without, and has no colour of FocusedPressed; disabled it
+/// is the plain one's (windows-rows.md W-128).
+#[test]
+fn an_editable_combo_box_s_arrow_keeps_its_colour_as_it_is_pressed() {
+    let focus = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let [light, dark] = both_schemes();
+    for (theme, arrow, disabled) in [
+        (light, 0x0000_009e, 0x0000_005c),
+        (dark, 0xffff_ffc5, 0xffff_ff5d),
+    ] {
+        let combo = &theme.combo_box;
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            HOVER | PRESSED,
+            WidgetState::FOCUSED,
+            WidgetState::FOCUSED | HOVER | PRESSED,
+            focus,
+            focus | HOVER,
+            focus | PRESSED,
+            focus | HOVER | PRESSED,
+        ] {
+            assert_eq!(combo.edit_chevron(state).color, srgb8(arrow), "{state:?}");
+        }
+        for state in [DISABLED, focus | PRESSED | DISABLED] {
+            assert_eq!(
+                combo.edit_chevron(state).color,
+                srgb8(disabled),
+                "{state:?}"
+            );
+        }
+        assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
+    }
 }
 
 /// The text below a field is SystemBaseMediumColor in every state, in the field's 14 px; the caret
