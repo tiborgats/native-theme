@@ -151,6 +151,91 @@ fn a_press_on_the_arrow_stays_in_the_popover(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("native-popover-panel").is_none(), "closed");
 }
 
+/// A popover opened from inside another stands over it: a press in the inner
+/// one leaves both open, Escape closes the inner one and then the outer one,
+/// and a press beside both closes both. Were the inner one unknown to the
+/// outer one, the press in it would be a press outside the outer one and
+/// close it.
+#[gpui::test]
+fn a_popover_inside_a_popover_keeps_it_open(cx: &mut TestAppContext) {
+    let trigger = |name: &'static str| {
+        move |_: bool, _: &Window, _: &gpui::App| {
+            div()
+                .debug_selector(move || name.into())
+                .w(px(80.))
+                .h(px(30.))
+                .into_any_element()
+        }
+    };
+    let patch = ThemePatch::new().widgets(WidgetPatchMap::new().popover(gnome_arrow()));
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |r| r.apply_patch(&patch),
+        Box::new(move |_, _| {
+            div()
+                .w(px(600.))
+                .h(px(400.))
+                .child(
+                    Popover::new("outer")
+                        .trigger_with(trigger("outer-trigger"))
+                        .content(move |_, _, _| {
+                            div()
+                                .debug_selector(|| "outer-content".into())
+                                .w(px(160.))
+                                .h(px(60.))
+                                .child(
+                                    Popover::new("inner")
+                                        .trigger_with(trigger("inner-trigger"))
+                                        .content(|_, _, _| {
+                                            div()
+                                                .debug_selector(|| "inner-content".into())
+                                                .w(px(200.))
+                                                .h(px(100.))
+                                        }),
+                                )
+                        }),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let open = |cx: &mut VisualTestContext| {
+        later(cx, 1);
+        ["outer-content", "inner-content"].map(|content| cx.debug_bounds(content).is_some())
+    };
+    let click = |cx: &mut VisualTestContext, at| {
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    let both = |cx: &mut VisualTestContext| {
+        for name in ["outer-trigger", "inner-trigger"] {
+            let at = bounds(cx, name).center();
+            click(cx, at);
+            later(cx, 1);
+        }
+        assert_eq!(open(cx), [true, true], "precondition: both open");
+    };
+    both(cx);
+    let (inner, outer) = (bounds(cx, "inner-content"), bounds(cx, "outer-content"));
+    let in_inner_alone = gpui::point(inner.right() - px(4.), inner.bottom() - px(4.));
+    assert!(!outer.contains(&in_inner_alone), "precondition");
+    click(cx, in_inner_alone);
+    assert_eq!(open(cx), [true, true], "a press in the inner one");
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert_eq!(open(cx), [true, false], "Escape");
+    activate_key(cx, "escape");
+    redraw(cx);
+    assert_eq!(open(cx), [false, false], "and again");
+
+    both(cx);
+    click(cx, gpui::point(px(590.), px(390.)));
+    assert_eq!(open(cx), [false, false], "a press beside both");
+}
+
 /// A theme that states no arrow has none: the panel stands gpui-component's
 /// 0.25 rem from the trigger with no strip before it.
 #[gpui::test]

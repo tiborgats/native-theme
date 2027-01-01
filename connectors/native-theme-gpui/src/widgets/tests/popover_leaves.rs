@@ -337,6 +337,34 @@ fn a_popover_without_a_way_out_is_gone_at_once(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(false));
 }
 
+/// An open popover has the keyboard; Escape closes it and gives the focus
+/// back to the control that had it, under a theme with a way out and under
+/// one without. Were the focus left in it, nothing on the page would hear the
+/// next key.
+#[gpui::test]
+fn escape_closes_a_popover_and_gives_the_focus_back(cx: &mut TestAppContext) {
+    let silent = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for (r, leaves) in [(silent, false), (fading(), true)] {
+        let mut app = cx.clone();
+        let (cx, page) = page(&mut app, &r);
+        let on_the_page =
+            |cx: &mut VisualTestContext| cx.update(|window, _| page.before.is_focused(window));
+        cx.update(|window, cx| page.before.focus(window, cx));
+        redraw(cx);
+        let trigger = bounds(cx, "trigger").center();
+        click(cx, trigger);
+        settle(cx);
+        assert!(shown(cx, PANEL), "leaves {leaves}: open");
+        assert!(!on_the_page(cx), "leaves {leaves}: the keys are its own");
+        activate_key(cx, "escape");
+        redraw(cx);
+        assert!(on_the_page(cx), "leaves {leaves}: given back");
+        settle(cx);
+        assert!(!shown(cx, PANEL), "leaves {leaves}: closed");
+        assert!(on_the_page(cx), "leaves {leaves}: and kept there");
+    }
+}
+
 /// The popover's place in its parent is the trigger's alone, leaving or not:
 /// in a row it is stretched as high as the row, and its panel stands under
 /// that. In a box of its own beside the leaving layer it would be as high as

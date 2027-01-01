@@ -146,6 +146,45 @@ fn a_popover_opens_on_the_side_that_has_room(cx: &mut TestAppContext) {
     }
 }
 
+/// From right to left a popover hangs from its trigger's right end, and one
+/// beside it stands on the left of it, its arrow with it. Mirrored twice, or
+/// not at all, each would lie where it does from left to right, or the arrow
+/// on the edge away from the trigger.
+#[gpui::test]
+fn a_popover_is_mirrored_from_right_to_left(cx: &mut TestAppContext) {
+    use gpui_base::Placement;
+    for (anchor, side) in [
+        (Anchor::TopLeft, Placement::Bottom),
+        (Anchor::LeftCenter, Placement::Left),
+        (Anchor::RightCenter, Placement::Right),
+    ] {
+        let mut app = cx.clone();
+        app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        let cx = popover_at(&mut app, &pointing(), anchor, [260., 180.], 60.);
+        press_trigger(cx);
+        settle(cx);
+        assert_eq!(gap(cx, side), px(12.), "{anchor:?}");
+        let (panel, trigger) = (bounds(cx, PANEL), bounds(cx, "trigger"));
+        if side == Placement::Bottom {
+            assert_eq!(panel.right(), trigger.right(), "its right ends meet");
+        }
+        #[cfg(feature = "gpui-fast")]
+        {
+            let got = arrows(cx);
+            assert_eq!(got.len(), 1, "{anchor:?}: one arrow: {got:?}");
+            let [left, top, right, bottom] = got[0].map(px);
+            let off = match side {
+                Placement::Left => right - trigger.left(),
+                Placement::Right => left - trigger.right(),
+                Placement::Top => bottom - trigger.top(),
+                Placement::Bottom => top - trigger.bottom(),
+            };
+            assert!(off.abs() <= px(1.01), "{anchor:?}: its tip: {got:?}");
+        }
+    }
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
 /// A panel with room on neither side stays on its own, pushed back into the
 /// window over the trigger, and has no arrow: one drawn at its edge would
 /// point away from the trigger it covers.
