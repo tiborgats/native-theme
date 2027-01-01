@@ -5,14 +5,16 @@ use super::super::focus_ring::{ring_of, rings};
 use super::super::part_rings::{drawn, ringed, unringed};
 use super::*;
 
-use native_theme_egui::native_theme::{ListRule, PartPatch, ThemePatch, WidgetState as S};
+use native_theme_egui::native_theme::{
+    ListRule, PartPatch, PartStated, ThemePatch, WidgetState as S,
+};
 
 const WIN_UI: &str = "[widgets.list]\ninteraction = \"win_ui_list_view\"\n";
 
-/// A list under `model` whose `row` and `container` state these of a focus, a Tab having given it
-/// the focus.
+/// A list of `preset` under `model` whose `row` and `container` state these of a focus, a Tab
+/// having given it the focus.
 fn tabbed(
-    model: &str,
+    (preset, model): (Preset, &str),
     row: PartPatch,
     container: PartPatch,
 ) -> Result<(Window, Resolved), Box<dyn std::error::Error>> {
@@ -20,7 +22,7 @@ fn tabbed(
         .states(S::FOCUSED)
         .row(row)
         .container(container);
-    let theme = patched_theme(Preset::Adwaita, model).with_patch(ThemePatch::new().list(rule));
+    let theme = patched_theme(preset, model).with_patch(ThemePatch::new().list(rule));
     let window = Window::of(&theme, Some(Selection::Row), 480.0);
     let r = light(&theme);
     assert_eq!(drawn(&window.drawn(idle()), &r)?, [], "{model}: no focus");
@@ -73,7 +75,7 @@ fn assert_out(
 fn a_list_s_current_row_has_its_ring() -> TestResult {
     let none = egui::Modifiers::NONE;
     for model in [GTK, WIN_UI] {
-        let (window, r) = tabbed(model, ringed(-3.0), unringed())?;
+        let (window, r) = tabbed((Preset::Adwaita, model), ringed(-3.0), unringed())?;
         let first = current(&window).ok_or("no row holds the focus")?;
         assert_round(&window, &r, first, &format!("{model}: Tab"))?;
         tapped(&window, none, egui::Key::ArrowDown);
@@ -146,19 +148,23 @@ fn adwaita_s_list_has_its_own_ring_round_the_row() -> TestResult {
 }
 
 /// A list whose row states no ring has none at the row, and the container's round the whole list
-/// where that states one; where the row says nothing and the container states none, there is none
-/// either. Were the stated none not final, the theme's ring would go round the row's cell.
+/// where that states one; where the row says nothing, as kde-breeze's, and the container states
+/// none, there is none either. Were the stated none not final, the theme's ring would go round the
+/// row's cell.
 #[test]
 fn a_row_without_a_ring_has_none() -> TestResult {
+    let silent = light(&NtTheme::preset(Preset::KdeBreeze));
+    let silent = silent.list.row(S::FOCUS_VISIBLE);
+    assert!(!silent.stated.contains(PartStated::FOCUS), "the premise");
     for model in [GTK, WIN_UI] {
-        for (row, container) in [
-            (unringed(), PartPatch::new()),
-            (PartPatch::new(), unringed()),
+        for (preset, row, container) in [
+            (Preset::Adwaita, unringed(), PartPatch::new()),
+            (Preset::KdeBreeze, PartPatch::new(), unringed()),
         ] {
-            let (window, r) = tabbed(model, row, container)?;
-            assert_eq!(drawn(&window.drawn(idle()), &r)?, [], "{model}");
+            let (window, r) = tabbed((preset, model), row, container)?;
+            assert_eq!(drawn(&window.drawn(idle()), &r)?, [], "{preset:?}, {model}");
         }
-        let (window, r) = tabbed(model, unringed(), ringed(1.0))?;
+        let (window, r) = tabbed((Preset::Adwaita, model), unringed(), ringed(1.0))?;
         let rings = drawn(&window.drawn(idle()), &r)?;
         let [ring] = rings.as_slice() else {
             return Err(format!("{model}: one ring wanted, {rings:?}").into());
