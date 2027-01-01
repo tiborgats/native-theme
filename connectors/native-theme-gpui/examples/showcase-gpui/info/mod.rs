@@ -528,6 +528,14 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "button.label(NONE)'s family, size, weight and style, and typography.line_height_multiplier as the line height, on the Toggle: upstream sets text_sm on a Size::Medium Toggle before the caller's refinement, so this size wins (button/toggle.rs, Toggle::render); the text alone -- a Toggle is Ghost by default, a flat button, and the model states no flat-button frame, so upstream's own stands",
     ),
     (
+        "toggle_checked",
+        "button.body(CHECKED).fill and button.label(CHECKED).color on a checked Toggle, as geometry::button_checked sets them on a selected Button, over upstream's accent and accent_foreground: a Toggle lays the refinement over its checked and its disabled style (button/toggle.rs, RenderOnce for Toggle); of a disabled one button.body(DISABLED|CHECKED).fill and button.label(DISABLED|CHECKED).color, each faded once by button.disabled_opacity where the theme states it as enabled or at rest. What the theme states for neither keeps upstream's. Its line's colour shows on an outlined Toggle alone; a Ghost one draws no line",
+    ),
+    (
+        "toggle_segment_checked",
+        "segmented_control.segment(SELECTED).fill and segmented_control.label(SELECTED).color on the checked Toggle of a segmented, outlined ToggleGroup, over upstream's accent and accent_foreground: a Toggle lays the refinement over its checked and its disabled style (button/toggle.rs, RenderOnce for Toggle); of a disabled one those of segmented_control.segment(DISABLED|SELECTED), each faded once by segmented_control.disabled_opacity where the theme states it as enabled or at rest. Where the theme states that segment a line and segmented_control.track none, the line too, which reaches over the edge of the toggle before it, upstream giving each but the first none there; elsewhere the group's own edges",
+    ),
+    (
         "button_disabled",
         "button.body(DISABLED).fill and button.label(DISABLED).color on a disabled Button, faded by button.disabled_opacity, the label with an opaque fill as one, over upstream's own disabled look -- the variant's own fill and text at rest at 0.5, a literal -- which its disabled style replays the refinement over (button/button.rs, ButtonVariant::disabled and RenderOnce for Button); its border colour button.body(DISABLED).stroke.color where a rule states it for the disabled state, else none, and the rest border of native_theme_gpui::geometry::button stands",
     ),

@@ -21,7 +21,8 @@ use native_theme::{
     InputRule, LinkRule, ListRule, MenuBarRule, MenuRule, Paint, PartPatch, PopoverPatch, Preset,
     ProgressBarRule, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule, ShadowLayer,
     SidebarRule, SliderRule, SplitterRule, StatusBarPatch, Stroke, StrokeAlign, StrokeSide,
-    SwitchRule, TabRule, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
+    StyleQuery, SwitchRule, TabRule, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
+    WidgetState,
 };
 
 use super::Unmapped;
@@ -105,11 +106,11 @@ fn geometry_fns(src: &str) -> Vec<String> {
         .collect()
 }
 
-/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 53
-/// `builders!` entries and the nine `pub fn`s that return a
+/// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 62
+/// `builders!` entries and the 13 `pub fn`s that return a
 /// [`super::Mapped`]. A count below it is a reader that lost some, and a
 /// test that would no longer call them.
-const GEOMETRY_FNS: usize = 62;
+const GEOMETRY_FNS: usize = 75;
 
 /// Every `crate::` function of `r` that can report an [`Unmapped`] source,
 /// called on `r` (and `geometry::title_bar_inactive` on `inactive`, the same
@@ -335,6 +336,23 @@ fn failures(
             "geometry::combo_box_fill",
             super::geometry::combo_box_fill(r, disabled)
         );
+        succeeds!(
+            run,
+            label,
+            "geometry::toggle_checked",
+            super::geometry::toggle_checked(r, disabled)
+        );
+    }
+    for state in [WidgetState::NONE, WidgetState::DISABLED] {
+        for ix in 0..3 {
+            let at = StyleQuery::new(state).position(super::segment_position(ix, 3));
+            succeeds!(
+                run,
+                label,
+                "geometry::toggle_segment_checked",
+                super::geometry::toggle_segment_checked(r, at)
+            );
+        }
     }
     #[cfg(feature = "widgets")]
     widget_failures(label, r, run);

@@ -255,6 +255,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "tests/kit_colours.rs",
         include_str!("../examples/showcase-gpui/tests/kit_colours.rs"),
     ),
+    (
+        "tests/kit_toggles.rs",
+        include_str!("../examples/showcase-gpui/tests/kit_toggles.rs"),
+    ),
 ];
 
 /// Whether `file` is of the showcase's own test module.
@@ -4391,30 +4395,21 @@ fn the_prose_citation_readers_do_their_jobs() {
     .unwrap_or_default();
     assert!(base_lines > 0, "gpui-base has no src/button.rs");
     let past = base_lines + 1;
-    // gpui-component's last line, past gpui-base's file and this crate's
-    // two button.rs files, which gpui-component's longer one alone holds:
-    // the one file with the line is the citation's.
-    let last = std::fs::read_to_string(
-        roots
-            .iter()
-            .find(|(n, _)| n == "gpui-component")
-            .map(|(_, r)| r.join("button/button.rs"))
-            .unwrap_or_default(),
-    )
-    .map(|t| t.lines().count())
-    .unwrap_or_default();
-    let ours = ["src/widgets/button.rs", "src/widgets/tests/button.rs"]
+    // The last line of the longest button.rs, which the others, gpui-base's
+    // among them, do not hold: the one file with the line is the citation's.
+    let mut lengths: Vec<usize> = candidates("button.rs", &roots)
         .iter()
-        .map(|file| {
-            std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file))
-                .map(|t| t.lines().count())
-                .unwrap_or_default()
-        })
-        .max()
-        .unwrap_or_default();
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .map(|text| text.lines().count())
+        .collect();
+    lengths.sort_unstable_by(|a, b| b.cmp(a));
+    let (last, next) = match lengths.as_slice() {
+        [last, next, ..] => (*last, *next),
+        _ => (0, 0),
+    };
     assert!(
-        last > past && last > ours,
-        "gpui-component's button/button.rs is no longer the longest button.rs"
+        last > next && last > past,
+        "no button.rs is longer than the others: {lengths:?}"
     );
     assert_eq!(finding("button.rs", &[((last, last), None)]), None);
     assert!(

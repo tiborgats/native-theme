@@ -125,6 +125,8 @@ mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
 mod view_frames;
+#[cfg(all(target_os = "linux", feature = "gpui-fast"))]
+mod window_shadow;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -1692,9 +1694,15 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         cx.update(|window, _| {
             let b = b.scale(window.scale_factor());
             let quads = part_quads(window);
+            // The indicator is the tab's own shape cut to its rows, and
+            // GPUI Fast's scene is not in paint order.
             let fill = quads
                 .iter()
-                .find(|q| q.bounds == b && !q.background.is_transparent())
+                .find(|q| {
+                    q.bounds == b
+                        && !q.background.is_transparent()
+                        && q.content_mask.bounds.contains(&b.center())
+                })
                 .and_then(|q| q.background.as_solid());
             let edge = quads
                 .iter()

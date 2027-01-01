@@ -54,9 +54,9 @@ pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
 /// them, with the fill of a part that ends under its line put back into the
 /// quad of that line: a line with no fill of its own takes the last quad
 /// with no line painted before it (on GPUI Fast, whose scene is not in paint
-/// order, the last of all) whose four sides lie under the line, so a part is
-/// one quad on its box, filled and outlined, wherever its
-/// `StrokeAlign` ends the fill. Where that is within a device pixel, the band
+/// order, the last of all), not cut to a strip, whose four sides lie under
+/// the line, so a part is one quad on its box, filled and outlined, wherever
+/// its `StrokeAlign` ends the fill. Where that is within a device pixel, the band
 /// of the fill's colour over that pixel's share is left out.
 #[allow(dead_code, reason = "the showcase's tests read the quads alone")]
 pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
@@ -97,7 +97,7 @@ pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
         let under = quads
             .iter()
             .take(before)
-            .rposition(|fill| bare && ends_under(fill, line));
+            .rposition(|fill| bare && ends_under(fill, line) && !a_strip_of(fill, line));
         if let Some(under) = under {
             let background = quads.get(under).map(|fill| fill.background);
             if let (Some(line), Some(background)) = (quads.get_mut(at), background) {
@@ -111,6 +111,14 @@ pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
         at += 1;
     }
     quads
+}
+
+/// Whether `fill` is cut to a strip that leaves out the middle of `line`,
+/// which shows: a tab's indicator, drawn in the tab's own shape, is none of
+/// its fill.
+fn a_strip_of(fill: &gpui::Quad, line: &gpui::Quad) -> bool {
+    let middle = line.bounds.center();
+    line.content_mask.bounds.contains(&middle) && !fill.content_mask.bounds.contains(&middle)
 }
 
 /// Whether `fill`, a quad with no line, ends inside or at the line of `line`

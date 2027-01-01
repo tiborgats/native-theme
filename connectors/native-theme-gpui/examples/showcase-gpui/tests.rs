@@ -76,6 +76,7 @@ mod scene_read;
 
 mod icon_alpha;
 mod kit_colours;
+mod kit_toggles;
 
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};
@@ -7448,11 +7449,13 @@ fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
 }
 
 /// Let every transition a theme-drawn control started run to its end, and
-/// draw the frame after: a `widgets::Button` passes to a new state's, or a
+/// draw the frame after, which a transition asks for and GPUI Fast draws
+/// nothing of anew unasked: a `widgets::Button` passes to a new state's, or a
 /// new theme's, colours over the part's transition.
 fn pass_transitions(cx: &mut VisualTestContext) {
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(2000));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     draw(cx);
 }
@@ -10432,10 +10435,26 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Ruling R-5 (review 34's M1): under adwaita, its list frame given the line
-/// of 1 and the corners of 9 it does not state (gnome.md 1.24), on official
-/// GPUI, which clips
-/// to rectangles alone, nothing the Basic List paints shows past its
+/// The installed theme's list frame given a line of 1 and corners of 9,
+/// which GNOME's list does not state (gnome.md 1.24), and the frame drawn.
+#[cfg(feature = "widgets")]
+fn line_the_list_frame(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) {
+    use native_theme::{Corners, ListRule, PartPatch, Stroke, ThemePatch};
+    let r = theme(cx, showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(mut r) = r else {
+        return;
+    };
+    let frame = PartPatch::new()
+        .stroke(Stroke::uniform(1.0, r.list.grid_color))
+        .corners(Corners::uniform(9.0));
+    r.apply_patch(&ThemePatch::new().list(ListRule::new().container(frame)));
+    install_next(cx, &r);
+}
+
+/// Ruling R-5 (review 34's M1): under adwaita, its list frame given a line
+/// and round corners, on official GPUI, which clips to rectangles alone,
+/// nothing the Basic List paints shows past its
 /// frame's round inner edge, scrolled to its top, a row and a half down and
 /// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
 /// rows cut by the edge, at the frame's full inner width). Every device
@@ -10448,6 +10467,7 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
 fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "adwaita");
+    line_the_list_frame(&mut cx, &showcase);
     show(&mut cx, &showcase, Page::Basic);
     let r = theme(&mut cx, &showcase);
     let line = r.as_ref().and_then(|r| {
@@ -10456,7 +10476,7 @@ fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut Te
     let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
     assert!(
         line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
-        "precondition: adwaita states the list frame's line and round corners"
+        "precondition: the patched list frame has a line and round corners"
     );
     let (Some(line), Some(inner)) = (line, inner.map(f32::from)) else {
         return;
@@ -10634,7 +10654,8 @@ fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut Te
     }
 }
 
-/// Ruling R-5: under adwaita, on either engine, the Basic List's rows run
+/// Ruling R-5: under adwaita, its list frame given a line and round corners
+/// (`line_the_list_frame`), on either engine, the Basic List's rows run
 /// the frame's full inner width, inset by its line alone, as GTK's boxed
 /// list lays them, and the fills of its first and last rows take the
 /// frame's inner radius on their outer corners (`list_inner_radius`), at
@@ -10646,6 +10667,7 @@ fn on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve(cx: &mut Te
 fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "adwaita");
+    line_the_list_frame(&mut cx, &showcase);
     show(&mut cx, &showcase, Page::Basic);
     let r = theme(&mut cx, &showcase);
     let line = r.as_ref().and_then(|r| {
@@ -10654,7 +10676,7 @@ fn adwaitas_list_rows_run_the_frames_inner_width(cx: &mut TestAppContext) {
     let inner = r.as_ref().and_then(crate::demo::list_inner_radius);
     assert!(
         line.is_some() && inner.is_some_and(|inner| inner > px(0.)),
-        "precondition: adwaita states the list frame's line and round corners"
+        "precondition: the patched list frame has a line and round corners"
     );
     let (Some(line), Some(inner)) = (line, inner) else {
         return;

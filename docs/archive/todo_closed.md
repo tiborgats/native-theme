@@ -12343,3 +12343,89 @@ From docs/todo_v0.8.4_open-entries.md, whose item each names in quotes; none had
       probe Q37's reading, which did not run.
   *Closed 2027-01-01, no defect; unit F4 of 0.8.4:* an editable combo box's text starts 8 from the widget's edge, as
       the line edit's, with no pixel apart at 1, 1.25 and 2 (K1281); K912 had read it in December.
+
+### Closed items from Limits: connectors/native-theme-gpui/README.md (unit P10, 2027-01-01)
+
+- [x] [toolkit] (limits L28) gpui README, Limits: Any other per-side stroke is `Unmapped`. A line on one
+      side only (KDE's status bar, GNOME's side pane, Windows' focused field) is not drawn once the presets
+      state it. Crate: gpui; size M; checked: rationale C10, first bullets; goes with the row above; release
+      in the sorting: 0.8.3.
+      *gpui round 26 (2026-12-24):* `PartFrame` draws a per-side stroke as a quad per side (README). Left: no
+      test pins it; gpui-component's status bar, side bar and toolbar keep their own line.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). The connector's part is
+      tested (`sides_of_four_colours_are_four_quads`, `a_side_s_line_is_one_width_at_every_place`); gpui-component's
+      status bar, side bar and tool bar keep their line, as at v0.8.2.
+      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* the
+      connector's parts and bars draw a line per side; what is left is the kit's own status bar, side bar and tool
+      bar, whose frames no setter reaches.
+  *Closed 2027-01-01, no longer true; unit P10 of 0.8.4:* the kit's bars do take the theme's line. gpui-component
+      1.2.0 lays the caller's style over the line of its `StatusBar` (`src/status_bar.rs`), its `Sidebar`
+      (`src/sidebar/mod.rs`) and its `TitleBar` (`src/title_bar.rs`), and its `Toolbar` draws no line
+      (`src/toolbar.rs`). `geometry::status_bar` and `geometry::toolbar` draw each side the theme states, at its
+      width; the `Sidebar`'s one line takes the stated side's colour. A bar whose sides have several colours is
+      reported `Unmapped` (the README, *Strokes, corners, fills*).
+
+### Closed items from Showcase exceptions: the parity groups (unit P10, 2027-01-01)
+
+- [x] [error 0.8.4] (exceptions 493) `chrome.info.copy.x` and 11 more: gpui lays text and boxes on whole
+      pixels: labels and what follows them lie up to one pixel off. Below the widget, by the sorting (class
+      U), until a trial says so. Size -; checked: gpui-pre 0.3.16 style.rs:554-556, taffy.rs; release in the
+      sorting: 0.8.3+0.8.5.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+  *Closed 2027-01-01, moved; unit P10 of 0.8.4:* into the entry "(limits, 2026-12-23: gpui lays each length on a
+      device pixel)", the same cause. Its key is gone from `docs/showcase-exceptions.toml`.
+
+### Closed items from Older defects the last 0.8.3 rounds found (0.8.4) (unit P10, 2027-01-01)
+
+- [x] [error 0.8.4] gpui's text does not follow the system's font hinting (the gpui specification's row 31, its Open
+      8), as at v0.8.2: gpui's Linux text system rasterises every glyph with hinting on and lays text out without it
+      (docs/archive/todo_v0.8.3_kde-spec-gpui.md, row 31), so the `[toolkit]` entry `(limits, design run 4: Glyph shapes and
+      text widths under hint style medium and full are the toolkit's own)` stands for gpui without the trial Open 8
+      asks for. Run so far (gpui round 37c): Qt's half alone (PySide6 6.12.1 offscreen, Noto Sans 13 px, one word:
+      fontconfig's hinting off, slight and full give three different pictures). Left: gpui's half on the hidden
+      display, then the trial written into that `[toolkit]` entry, or a fix. Crate: gpui; size not estimated;
+      checked: gpui round 37c's report; release in the sorting: 0.8.4.
+  *Closed 2027-01-01, moved; unit P10 of 0.8.4:* into the entry "(limits, design run 4: Glyph shapes and text widths
+      under hint style medium and full are the toolkit's own)". The trial needs no run: the sources answer it, as that
+      entry says.
+
+### Closed items from native-theme-gpui connector (unit P11, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 3209) `Toggle` needs a token of its own for the pressed state: it reads
+      `tokens.accent` (`button/toggle.rs:155, 202`), the item highlight of
+      menus and lists. Since v0.5.9 the connector feeds that token the
+      platform's menu hover pair, which on Adwaita, Windows 11 and Material is
+      a subtle fill, while those platforms' `segmented_control.active_background`
+      is the accent colour. KDE and macOS are unaffected (both are the
+      selection colour).
+      *Issue #4 (0.7.1):* KDE is affected now: kde-breeze's menu hover is the 30 % tint
+      #3daee94d under window text, so a KDE toggle's hover and checked fill are that
+      tint; macOS is still unaffected.
+      *GPUI Kit 0.9.1 (2026-11-17):* still so; `Toggle` reads `tokens.accent` for its
+      pressed fill and its hover (gpui-component 0.9.1 `src/button/toggle.rs:163`,
+      `:216`).
+      *GPUI Kit 1.0.0 (0.8.3, read 2026-12-15):* still no pressed token on `Toggle`; the new `Button::active` gives
+      `Button`, not `Toggle`, a caller's pressed refinement (gpui-component 1.0.0 `src/button/button.rs`).
+      *gpui round 26 (2026-12-24):* `widgets::Button` draws a checked button's own fill and its hover and press
+      (tests `a_checked_button_answers_the_pointer`, `every_button_state_draws_its_body`,
+      `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own `Toggle` still fills its pressed state
+      with `accent`; no limits.md row records it apart from this entry.
+      *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
+      in gpui-component 1.2.0. The kit's `Toggle` has no colour of its own for "on"; only its disabled look changes in
+      1.2.0.
+      *Class changed 2027-01-01 ([toolkit] before; unit P10 of 0.8.4):* not the kit's: an application can colour a
+      `Toggle` that is on. gpui-component 1.2.0 lays the caller's style last in its pressed and its disabled look
+      (`src/button/toggle.rs`, `RenderOnce for Toggle`). Nothing of ours does it: `geometry::toggle` carries the text
+      alone, and the showcase's `demo::toggle` and `demo::segmented_toggle_group` keep the menu's highlight, as their
+      Widget Info says (`info/buttons.rs`, `toggle_checked`). To do, size S: refine a `Toggle` that is on with
+      `geometry::button_checked` after `geometry::toggle`, in the two samples and in the README, and correct that
+      Widget Info. Left for the kit is the hover of one that is off, `accent`; limits.md: "The kit's own widgets (unit
+      P10, 2027-01-01)". Crate: gpui; no unit yet.
+  *Closed 2027-01-01, built; unit P11 of 0.8.4:* `geometry::toggle_checked` gives a `Toggle` that is on the theme's
+      checked push button, disabled too, and `geometry::toggle_segment_checked` one in a segmented `ToggleGroup` the
+      theme's selected segment; the showcase draws both, and their Widget Info names them. Tests: those of the
+      connector's module `mapping::toggles`, and `a_toggle_that_is_on_is_drawn_as_the_checked_button`,
+      `a_segment_that_is_on_is_drawn_as_the_selected_segment` and `a_disabled_toggle_that_is_on_is_drawn_disabled` in
+      the showcase. Left to the kit: a `Toggle` that is off hovers in `accent` (limits.md, "gpui-component's own
+      `Toggle` that is off hovers in `accent`").

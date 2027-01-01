@@ -103,9 +103,9 @@
 use gpui::{Hsla, Pixels, StyleRefinement};
 use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
-use native_theme::{ResolvedTheme, StatusKind, WidgetState};
+use native_theme::{ResolvedTheme, StatusKind, StyleQuery, WidgetState};
 
-use super::{Mapped, Unmapped, builders};
+use super::{Mapped, Unmapped, builders, toggles};
 
 /// The builders of the form `fn(&ResolvedTheme) -> Mapped<T>`, each with
 /// its doc comment, and, for the tests, the comparison of each with the
@@ -188,8 +188,9 @@ builders! {
     /// gpui-component sets `text_sm` on a `Size::Medium` Toggle's root before
     /// the caller's refinement (0.875 of the platform font), so this size
     /// wins. Only the text: a `Toggle` is `Ghost` by default (`:23-24`), a
-    /// flat button, so upstream's own frame stands. The platform's segmented
-    /// control is the segmented `TabBar`, not a `ToggleGroup`.
+    /// flat button, so upstream's own frame stands. One that is on takes
+    /// [`toggle_checked`] after it, or [`toggle_segment_checked`] in a
+    /// segmented group.
     toggle -> StyleRefinement;
     /// `Input` root (`src/input/input.rs:970-986` → `:992`):
     /// `input.field(NONE)`'s stated padding sides, corners and stroke width,
@@ -1186,6 +1187,49 @@ pub fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::button_checked(r)
 }
 
+/// The look of a gpui-component `Toggle` that is on (`checked(true)`),
+/// enabled or `disabled`: the theme's checked push button's.
+///
+/// Enabled it is [`button_checked`]'s refinement. Disabled it is
+/// `button.body(DISABLED|CHECKED).fill`, `button.label(DISABLED|CHECKED).color`
+/// and that body's line colour: each as the theme states it where it is
+/// another than enabled and at rest, else once at `button.disabled_opacity`,
+/// a label on an opaque fill faded with it as one over
+/// `colors.window.background`. Where the theme states no checked fill, label
+/// or line, it is unset and gpui-component's own stands.
+///
+/// gpui-component fills a toggle that is on with its `accent` token, its
+/// menus' highlight, and lays the caller's refinement over its on and its
+/// disabled look (`src/button/toggle.rs`, `RenderOnce for Toggle`), so these
+/// colours win. Apply it after [`toggle`], to a checked Toggle only. The line
+/// colour shows on an outlined Toggle, at gpui-component's own width; a
+/// `Ghost` one draws no line. A Toggle that is off hovers in `accent`
+/// whatever the caller gives it.
+pub fn toggle_checked(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
+    toggles::toggle_checked(r, disabled)
+}
+
+/// The look of the `Toggle` that is on in a segmented, outlined
+/// `ToggleGroup`: the theme's selected segment's,
+/// `segmented_control.segment(SELECTED).fill`,
+/// `segmented_control.label(SELECTED).color` and that segment's line. `at`
+/// is where the toggle stands ([`segment_position`](super::segment_position))
+/// and `DISABLED` where it is disabled, which is dimmed as
+/// [`toggle_checked`]'s; of its state nothing else is read.
+///
+/// The line is set, at its width, where the theme states the segment one and
+/// the track none, as `widgets::SegmentedControl` draws it; elsewhere the
+/// group's own edges stay. gpui-component gives each toggle but the first no
+/// leading edge, so such a toggle reaches over the trailing edge of the one
+/// before it, right to left on the right.
+///
+/// Apply it after [`toggle`], to a checked Toggle only. It carries no
+/// corners, shadow or Windows' indicator line: `widgets::SegmentedControl`
+/// draws the theme's whole segmented control.
+pub fn toggle_segment_checked(r: &ResolvedTheme, at: StyleQuery) -> Mapped<StyleRefinement> {
+    toggles::toggle_segment_checked(r, at)
+}
+
 /// The rest state of a toolbar `Button` built on
 /// [`variants::toolbar_button`](super::variants::toolbar_button): where a
 /// rule states the toolbar's hovered outline,
@@ -1927,9 +1971,9 @@ mod tests {
     }
 
     /// The fewest builders this file declares: the 62 entries of its
-    /// `builders!` invocation and its 12 explicit functions, so a scan that
+    /// `builders!` invocation and its 17 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 74;
+    const LEAST_BUILDERS: usize = 79;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's
@@ -2129,6 +2173,17 @@ mod tests {
                     combo_box_fill(&r, disabled),
                     builders::combo_box_fill(&r, disabled)
                 );
+                assert_eq!(
+                    toggle_checked(&r, disabled),
+                    toggles::toggle_checked(&r, disabled)
+                );
+            }
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                let at = StyleQuery::new(state);
+                assert_eq!(
+                    toggle_segment_checked(&r, at),
+                    toggles::toggle_segment_checked(&r, at)
+                );
             }
             for kind in [
                 StatusKind::Information,
@@ -2163,6 +2218,8 @@ mod tests {
             "title_bar_unmapped",
             "title_bar_inactive_unmapped",
             "button_checked",
+            "toggle_checked",
+            "toggle_segment_checked",
             "toolbar_button_rest",
             "input_fill",
             "combo_box_fill",

@@ -186,7 +186,10 @@ pub(crate) fn control_line(part: &PartStyle, home: &'static str) -> Mapped<(Hsla
     if let Some((width, color)) = drawn_line(part) {
         return Ok((color, [width; 4]));
     }
-    let sides = stated(stroke_sides(part, home)?, home)?;
+    // A transparent side draws no line either, so it asks for no colour of
+    // its own (macos-golden-gate's chosen tab, lined at its sides alone).
+    let sides = stated(stroke_sides(part, home)?, home)?
+        .map(|side| side.filter(|(color, _)| !color.is_transparent()));
     let mut colours = sides.iter().flatten().map(|(color, _)| *color);
     let first = colours.next();
     if colours.any(|other| Some(other) != first) {
@@ -3475,9 +3478,12 @@ mod tests {
     }
 }
 
-// The segmented control's look (0.8.3 spec, the gpui part, G13), declared
-// here at the end: Widget Info's claims cite the lines above by number.
+// The segmented control's look (0.8.3 spec, the gpui part, G13), the look of
+// a Toggle that is on and the contrast of a disabled text, declared here at
+// the end: Widget Info's claims cite the lines above by number.
+pub(crate) mod readable;
 mod segmented;
+pub(crate) mod toggles;
 
 pub use segmented::{
     SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,

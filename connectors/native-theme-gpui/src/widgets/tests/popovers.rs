@@ -51,7 +51,9 @@ fn popover_window(
                 .into_any_element()
         }),
     );
-    redraw(cx);
+    // gpui-base's `Popup` lays its content in the frame it asks for once it
+    // has the trigger's place; GPUI Fast draws the page anew for no less.
+    later(cx, 0);
     cx
 }
 

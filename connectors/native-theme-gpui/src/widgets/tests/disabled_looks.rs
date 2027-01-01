@@ -67,7 +67,10 @@ fn assert_painted(scene: &[(Kind, Hsla)], kind: Kind, want: &[Hsla], what: &str)
 fn gpui_components_disabled_controls_are_as_kit_disabled_has_them(cx: &mut TestAppContext) {
     use gpui_component::{checkbox, radio, slider, switch};
     for preset in [Preset::Adwaita, Preset::Material3] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        // Tall enough for the test font: it draws a glyph below the end of
+        // adwaita's lines, where a label that cuts its text paints none.
+        r.typography.line_height_multiplier = 1.5;
         let t = tokens(cx, &r);
         let kit = KitDisabled::of(&r, None);
         let ground = ground_of(&r).expect("a light preset states the window's background");
