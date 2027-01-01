@@ -931,7 +931,8 @@ fn face_key(font: &gpui::Font) -> Option<FaceKey> {
 /// drawn after another in the same frame is placed right after it, and one
 /// drawn first in its frame keeps its place, a new one coming last. So a
 /// cached view gpui does not draw again keeps its controls' places among
-/// those drawn round it.
+/// those drawn round it. One in a panel on its way out is offered no more:
+/// its letter does nothing, or is another control's.
 pub(super) fn offer(
     id: impl Into<ElementId>,
     control: MnemonicControl,
@@ -940,6 +941,9 @@ pub(super) fn offer(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if super::popup::leaving() {
+        return;
+    }
     let at = window.window_handle();
     let id = id.into();
     let path = window.with_global_id(id.clone(), |path, _| path.clone());
@@ -1055,8 +1059,12 @@ pub(super) fn stopped_before(
 /// keeps but no longer draws takes no key, as a hidden `QMenuBar`'s
 /// shortcuts do not fire (K688, K689); of several, the one drawn last takes
 /// them. A bar drawn again after it was not takes its letters at once, every
-/// letter's turns starting again ([`bar_back`]).
+/// letter's turns starting again ([`bar_back`]). One in a panel on its way
+/// out takes none.
 pub(super) fn offer_bar(bar: WeakEntity<MenuBar>, window: &mut Window, cx: &mut App) {
+    if super::popup::leaving() {
+        return;
+    }
     let at = window.window_handle();
     let drawn = window
         .use_keyed_state("native-mnemonic-bar", cx, |_, _| BarDrawn)

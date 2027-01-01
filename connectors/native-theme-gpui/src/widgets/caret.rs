@@ -1,9 +1,10 @@
 //! The caret a [`TextField`](super::TextField) draws itself, in place of
 //! gpui-base's, where the theme states one gpui-base cannot draw: another
 //! width (`caret.width`), a blink that fades (`caret.fade_ms`) or whose two
-//! times differ (`caret.blink_on_ms`, `caret.blink_off_ms`). gpui-base draws
-//! a caret 1 px wide that goes and comes at once in equal phases, and keeps
-//! its blink's phase to itself (gpui-base 1.1.0
+//! times differ (`caret.blink_on_ms`, `caret.blink_off_ms`), or one that
+//! typing leaves alone (`CaretTyping::Unaffected`). gpui-base draws
+//! a caret 1 px wide that goes and comes at once in equal phases and rests
+//! at a key, and keeps its blink's phase to itself (gpui-base 1.1.0
 //! `src/input/base/blink_cursor.rs`), so the caret here has a clock of its
 //! own.
 
@@ -164,7 +165,11 @@ impl Look {
             None => Blink::of(installed),
         };
         let width = width.unwrap_or(BASE_WIDTH);
-        (width != BASE_WIDTH || !blink.is_base()).then_some(Self {
+        // gpui-base's blink rests at a key; the application's own keeps that.
+        let goes_on = typing == Some(CaretTyping::Unaffected)
+            && applied.is_none_or(|applied| applied == installed)
+            && !blink.off.is_zero();
+        (width != BASE_WIDTH || !blink.is_base() || goes_on).then_some(Self {
             width,
             blink,
             typing,
@@ -250,8 +255,21 @@ impl Clock {
     fn answer(&mut self, cx: &mut Context<Self>) {
         match self.look.typing {
             Some(CaretTyping::ShownAtPress) => self.show(cx),
-            Some(CaretTyping::Unaffected) => {}
+            Some(CaretTyping::Unaffected) => self.go_on(cx),
             _ => self.start(cx),
+        }
+    }
+
+    /// Lets the blink go on as it is, its time-out counted anew; one that
+    /// had ended starts again, as GTK's does at a key after the time-out
+    /// (gnome-rows.md GN-74).
+    fn go_on(&mut self, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        let quiet = now.saturating_duration_since(self.kept);
+        if self.look.blink.ended(quiet) {
+            self.start(cx);
+        } else {
+            self.kept = now;
         }
     }
 

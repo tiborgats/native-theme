@@ -943,6 +943,8 @@ impl Switch {
                     super::RingHomes::SWITCH,
                 )
             });
+        let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
         let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);

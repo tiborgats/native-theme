@@ -293,6 +293,12 @@ impl RenderOnce for SegmentedControl {
                 )
             })
             .collect();
+        let fades: Vec<super::ring_fade::RingFade> = (0..count)
+            .map(|ix| {
+                let id = format!("{}-segment-{ix}-focus-ring", self.id);
+                super::ring_fade::RingFade::of(id, window, cx)
+            })
+            .collect();
         let states: Vec<WidgetState> = self
             .segments
             .iter()
@@ -421,6 +427,8 @@ impl RenderOnce for SegmentedControl {
                     SEGMENT_RING,
                 )
             })
+            .zip(&fades)
+            .map(|(ring, fade)| fade.drawn(ring, window, cx))
             .collect();
         let frames: Vec<Mapped<PartFrame>> = drawn
             .iter()
@@ -580,7 +588,9 @@ impl RenderOnce for SegmentedControl {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,
             });
-            let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+            // A ring on its way out stays over the neighbours it reaches.
+            let lifted = ring.is_some()
+                || state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
             row.push(toggle.into_any_element(), Some(pointer), lifted);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);

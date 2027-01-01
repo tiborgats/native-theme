@@ -131,6 +131,42 @@ fn alt_and_a_controls_letter_acts_on_it(cx: &mut TestAppContext) {
     assert_eq!(*log.borrow(), vec!["Go"], "a letter clicked Go again");
 }
 
+/// A button in a popover that its click closes is clicked once by Alt and its
+/// letter: pressed again while the popover fades out over its 200 ms, the
+/// letter does nothing. Still offered there, the button would be clicked a
+/// second time.
+#[gpui::test]
+fn a_leaving_popovers_button_takes_no_letter(cx: &mut TestAppContext) {
+    const PANEL: &str = "native-popover-panel";
+    let (log, open) = (Log::default(), Rc::new(Cell::new(true)));
+    let (clicks, is_open) = (log.clone(), open.clone());
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let (clicks, closes) = (clicks.clone(), is_open.clone());
+        Popover::new("p")
+            .open(is_open.get())
+            .trigger_with(|_, _, _| div().w(px(80.)).h(px(30.)).into_any_element())
+            .content(move |_, _, _| {
+                Button::new("go")
+                    .label("&Go")
+                    .mnemonics()
+                    .on_click(move |_, window, _| {
+                        clicks.borrow_mut().push("Go");
+                        closes.set(false);
+                        window.refresh();
+                    })
+            })
+            .into_any_element()
+    });
+    overlay::settle(cx);
+    assert!(overlay::shown(cx, PANEL), "precondition: open");
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Go"], "open, the letter clicks");
+    overlay::later(cx, 50);
+    assert!(overlay::shown(cx, PANEL), "precondition: on its way out");
+    key(cx, "alt-g");
+    assert_eq!(*log.borrow(), vec!["Go"], "on its way out, clicked again");
+}
+
 /// Ruling 2 and K595: under a theme that states no mnemonic mode
 /// (`adwaita`) no letter acts, and the labels show without their marks.
 #[gpui::test]

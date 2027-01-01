@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Context, Div, ElementId, Global, IntoElement, ParentElement as _, RenderOnce,
-    Styled as _, Subscription, Task, Window, WindowId, div,
+    Styled as _, Subscription, Task, Window, WindowId, div, prelude::FluentBuilder as _,
 };
 use native_theme::FocusIndicator;
+
+use super::frame::{Fade, Motion};
 
 /// When a key was pressed last in each open window, a modifier alone being
 /// none, heard from the first [`apply`](crate::apply) on: a ring first drawn
@@ -63,18 +65,37 @@ impl Stay {
     pub(super) fn of(f: &FocusIndicator, by_key: Option<bool>) -> Option<Self> {
         f.timeout_ms.map(|after| Self { after, by_key })
     }
+
+    /// The same time of a focus that has left.
+    pub(super) fn left(self) -> Self {
+        Self {
+            by_key: None,
+            ..self
+        }
+    }
 }
 
 /// The `bands` of one ring as the children of the element it lies round:
 /// themselves where it stays, else inside a box over the element that holds
-/// them while the ring is shown.
-pub(super) fn staying(stay: Option<Stay>, bands: impl IntoIterator<Item = Div>) -> Vec<AnyElement> {
+/// them while the ring is shown, which goes and comes back over `motion`.
+pub(super) fn staying(
+    stay: Option<Stay>,
+    motion: Option<Motion>,
+    bands: impl IntoIterator<Item = Div>,
+) -> Vec<AnyElement> {
     let bands: Vec<_> = bands
         .into_iter()
         .map(IntoElement::into_any_element)
         .collect();
     match stay {
-        Some(stay) if !bands.is_empty() => vec![Staying { stay, bands }.into_any_element()],
+        Some(stay) if !bands.is_empty() => vec![
+            Staying {
+                stay,
+                motion,
+                bands,
+            }
+            .into_any_element(),
+        ],
         _ => bands,
     }
 }
@@ -86,6 +107,7 @@ pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyEle
     match stay {
         Some(stay) => Staying {
             stay,
+            motion: None,
             bands: vec![line],
         }
         .into_any_element(),
@@ -97,6 +119,8 @@ pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyEle
 /// key press.
 struct Staying {
     stay: Stay,
+    /// How they go and come back; `None`: at once.
+    motion: Option<Motion>,
     bands: Vec<AnyElement>,
 }
 
@@ -104,7 +128,11 @@ into_element!(Staying);
 
 impl RenderOnce for Staying {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { stay, bands } = self;
+        let Self {
+            stay,
+            motion,
+            bands,
+        } = self;
         let key = ElementId::NamedInteger("native-focus-ring-stay".into(), stay.after.into());
         let last = window.use_keyed_state(key, cx, |window, cx| LastKey::new(stay, window, cx));
         if let Some(by_key) = stay.by_key
@@ -112,14 +140,32 @@ impl RenderOnce for Staying {
         {
             last.update(cx, |last, cx| last.focused(by_key, cx));
         }
-        let gone = last.read(cx).gone;
+        let gone = last.update(cx, |last, _| {
+            if stay.by_key.is_some() {
+                last.drawn_gone = last.gone;
+            }
+            last.drawn_gone
+        });
+        let share = match motion {
+            Some(_) => {
+                // A ring whose time had passed before it was drawn has not
+                // come yet.
+                let fade = window.use_keyed_state("native-focus-ring-fade", cx, |_, _| {
+                    if gone { Fade::default() } else { Fade::whole() }
+                });
+                fade.update(cx, |fade, cx| fade.sample(gone, motion, window, cx))
+            }
+            None => (!gone).then_some(1.0),
+        };
         div()
             .absolute()
             .top_0()
             .right_0()
             .bottom_0()
             .left_0()
-            .children(bands.into_iter().filter(|_| !gone))
+            .when_some(share, |over, share| {
+                over.opacity(share.clamp(0.0, 1.0)).children(bands)
+            })
     }
 }
 
@@ -129,6 +175,10 @@ struct LastKey {
     after: Duration,
     by_key: bool,
     gone: bool,
+    /// Whether it was gone as it was last drawn for a control in focus: the
+    /// key that takes the focus away is a key press too, and brings back no
+    /// ring of the control it left.
+    drawn_gone: bool,
     /// The wait for the ring's end, begun anew at each key press.
     _wait: Option<Task<()>>,
     _keys: Subscription,
@@ -150,6 +200,7 @@ impl LastKey {
             after: Duration::from_millis(stay.after.into()),
             by_key,
             gone: false,
+            drawn_gone: false,
             _wait: None,
             _keys: keys,
         };

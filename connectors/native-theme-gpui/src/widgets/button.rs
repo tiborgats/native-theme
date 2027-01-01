@@ -1216,6 +1216,7 @@ impl Button {
         let focused = !no_focus
             && (focus.is_focused(window) || menu.is_some_and(|menu| menu.returns_to(&focus, cx)));
         let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let fade = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx);
         let hold =
             window.use_keyed_state((self.id.clone(), "space"), cx, |_, _| SpaceHold::default());
         if !focused && hold.read(cx).held {
@@ -1314,6 +1315,7 @@ impl Button {
                 homes,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         let icon_size = self
             .icon_size
             .or(look.icon_size)

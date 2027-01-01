@@ -1,6 +1,6 @@
 //! What the date field opens: a popup in `calendar.popup`'s or `menu.panel`'s
-//! frame, appearing and leaving as a menu does; and what draws a panel on its
-//! way out.
+//! frame, appearing and leaving as a menu does; and what draws a panel, this
+//! one's or another's (`popover.rs`), in its layer and on its way out.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -32,9 +32,64 @@ pub(super) fn priority() -> usize {
     gpui_base::layer_priority(gpui_base::POPUP_PRIORITY)
 }
 
+/// `child`, a placed popup, in a layer over the page at [`priority`], past
+/// the window's edge where the application lets popups lie there.
+pub(super) fn layer(child: impl gpui::IntoElement, cx: &App) -> AnyElement {
+    let layer = deferred(child).with_priority(priority());
+    #[cfg(feature = "gpui-fast")]
+    let layer = if gpui_base::popups_beyond_window(cx) {
+        layer.beyond_window()
+    } else {
+        layer
+    };
+    #[cfg(not(feature = "gpui-fast"))]
+    let _ = cx;
+    layer.into_any_element()
+}
+
+/// How much of the panel named `id` is drawn in this frame, on its way in by
+/// the first of its motions while it is `open`, else out by the second from
+/// where it stands; `None` once it is out.
+pub(super) fn share_shown(
+    id: &ElementId,
+    open: bool,
+    [enter, leave]: [Option<Motion>; 2],
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<f32> {
+    let policy = Motion::policy(if open { enter } else { leave });
+    Fade::kept((id.clone(), "shown"), !open, policy, window, cx)
+}
+
+thread_local! {
+    /// Whether what is laid out now is on its way out ([`Inert`]).
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether what is laid out now is inside a panel on its way out. A popup
+/// open in there is then closed where it stands, with no focus moved and
+/// nobody told: its layer, as every deferred one, is placed after the panel
+/// and behind no mask of it, so open it would go on hearing the pointer.
+pub(super) fn leaving() -> bool {
+    LEAVING.get()
+}
+
+/// Runs `f` with what it lays out on its way out ([`leaving`]).
+fn as_leaving<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LEAVING.set(self.0);
+        }
+    }
+    let _restore = Restore(LEAVING.replace(true));
+    f()
+}
+
 /// What is on its way out, painted in full and heard by nobody: laid out
 /// behind a mask that lets nothing through, so that no pointer is on any part
-/// of it, and a move, a press or the wheel goes to what lies under it.
+/// of it, and a move, a press or the wheel goes to what lies under it. What
+/// opens a layer of its own inside it reads [`leaving`].
 pub(super) struct Inert(pub(super) AnyElement);
 
 impl Element for Inert {
@@ -56,7 +111,7 @@ impl Element for Inert {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        (self.0.request_layout(window, cx), ())
+        (as_leaving(|| self.0.request_layout(window, cx)), ())
     }
 
     fn prepaint(
@@ -69,7 +124,7 @@ impl Element for Inert {
         cx: &mut App,
     ) {
         window.with_content_mask(Some(ContentMask::default()), |window| {
-            self.0.prepaint(window, cx);
+            as_leaving(|| self.0.prepaint(window, cx));
         });
     }
 
@@ -477,11 +532,8 @@ impl Popup {
             Panel::Menu => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
             Panel::Calendar => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::calendar)),
         };
-        let motion = look
-            .as_ref()
-            .and_then(|l| if self.open { l.enter } else { l.leave });
-        let name = (self.id.clone(), "shown");
-        let share = Fade::kept(name, !self.open, Motion::policy(motion), window, cx)?;
+        let motions = look.as_ref().map_or([None; 2], |l| [l.enter, l.leave]);
+        let share = share_shown(&self.id, self.open, motions, window, cx)?;
         let content = content(window, cx);
         let frame = look
             .as_ref()
@@ -545,14 +597,7 @@ impl Popup {
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
             .align(Align::Start);
-        let layer = deferred(positioner.child(QtPlaced::new(surface))).with_priority(priority());
-        #[cfg(feature = "gpui-fast")]
-        let layer = if gpui_base::popups_beyond_window(cx) {
-            layer.beyond_window()
-        } else {
-            layer
-        };
-        Some(layer.into_any_element())
+        Some(layer(positioner.child(QtPlaced::new(surface)), cx))
     }
 }
 

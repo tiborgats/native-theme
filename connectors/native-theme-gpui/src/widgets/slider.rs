@@ -1074,6 +1074,8 @@ impl RenderOnce for Slider {
                 super::RingHomes::SLIDER,
             )
         });
+        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx)
+            .drawn(ring, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
             framed_thumb(r, state, look.thumb, disabled, fill_line)

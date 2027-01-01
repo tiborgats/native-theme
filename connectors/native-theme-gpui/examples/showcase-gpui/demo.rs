@@ -83,7 +83,6 @@ use gpui_component::{
     message_scroller::{MessageScroller, MessageScrollerState},
     pagination::Pagination,
     plot::shape::SankeyLink,
-    popover::Popover,
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
@@ -124,6 +123,7 @@ use gpui_component::{
     h_resizable,
     menu::ContextMenuExt as _,
     notification::Notification,
+    popover::Popover,
 };
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
@@ -13095,9 +13095,10 @@ pub(crate) fn sheet(
 }
 
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::popover` applies to it:
-/// one that states every value the builder reads. What a Popover's and a
-/// HoverCard's info is given as the theme that refines it; under any other
-/// theme the surface keeps upstream's (0.8.0 spec §10, rule 0).
+/// one that states every value the builder reads. What a HoverCard's info,
+/// and gpui-component's Popover's, is given as the theme that refines it;
+/// under any other theme the surface keeps upstream's (0.8.0 spec §10,
+/// rule 0).
 fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx).filter(|_| applies(cx, native_theme_gpui::geometry::popover))
 }
@@ -13106,17 +13107,23 @@ fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
 /// as the model states no popover width.
 const POPOVER_WIDTH: Pixels = px(200.);
 
-/// A `Popover` refined by `geometry::popover`, opened by a Default Button
-/// refined by `geometry::button`, holding a title over a muted line, `gap`
-/// apart. The trigger and the content report the Popover: the surface
-/// around the content is upstream's.
+/// The page's popover, opened by a Default Button refined by
+/// `geometry::button`, holding a title over a muted line, `gap` apart:
+/// `widgets::Popover`, which draws the theme's panel and its arrow, or
+/// without `widgets` gpui-component's, refined by `geometry::popover`. The
+/// trigger and the content report the Popover: the surface around the
+/// content is the popover's own.
 pub(crate) fn popover(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     gap: Option<Pixels>,
 ) -> Stateful<Div> {
-    let mut popover_info = info::overlays::popover(cx.theme(), popover_theme(cx));
+    #[cfg(feature = "widgets")]
+    let theme = resolved(cx);
+    #[cfg(not(feature = "widgets"))]
+    let theme = popover_theme(cx);
+    let mut popover_info = info::overlays::popover(cx.theme(), theme);
     let trigger = labelled(
         ui,
         cx,
@@ -13130,14 +13137,17 @@ pub(crate) fn popover(
         "overlays-popover-trigger",
         "Click for Popover",
     );
+    #[cfg(feature = "widgets")]
+    let popover = widgets::Popover::new(id);
+    #[cfg(not(feature = "widgets"))]
     let popover = native_info(
         Popover::new(id),
         cx,
         native_theme_gpui::geometry::popover,
         "popover",
         &mut popover_info,
-    )
-    .trigger(trigger);
+    );
+    let popover = popover.trigger(trigger);
     if gap.is_some() {
         popover_info = popover_info.geometry("widget_gap");
     }

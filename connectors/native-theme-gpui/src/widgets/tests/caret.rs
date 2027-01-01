@@ -269,6 +269,107 @@ fn a_key_shows_the_caret_until_the_blinks_next_turn(cx: &mut TestAppContext) {
     }
 }
 
+/// Under `Unaffected`, GTK's (gnome-rows.md GN-34, GN-74), keys leave the
+/// blink alone: its turns at 600 and 1200 and its fade before each come as
+/// they would without them, in a field whose times gpui-base could keep too.
+/// Started again at a key, or shown by it, the caret would be there at 850.
+#[gpui::test]
+fn keys_leave_the_blink_alone_where_the_theme_says_so(cx: &mut TestAppContext) {
+    for area in [false, true] {
+        for fade in [None, Some(300)] {
+            let cx = caret_field(cx, (area, false), |r| {
+                blink(r, 600, 600, fade, None);
+                r.input.caret_typing = Some(CaretTyping::Unaffected);
+                r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+            });
+            let faded = |share: f32| if fade.is_some() { share } else { 1.0 };
+            let back = if fade.is_some() { 0.5 } else { 0.0 };
+            for (ms, want, at) in [
+                (150, 1.0, 150),
+                (300, faded(0.5), 450),
+                (250, 0.0, 700),
+                (150, 0.0, 850),
+                (200, back, 1050),
+                (200, 1.0, 1250),
+            ] {
+                pass(cx, ms);
+                assert_share(cx, want, &format!("text area {area}, {fade:?}: {at}"));
+                super::button::key_down(cx, "a", false);
+                cx.run_until_parked();
+                pass(cx, 0);
+                assert_share(
+                    cx,
+                    want,
+                    &format!("text area {area}, {fade:?}: key at {at}"),
+                );
+                super::button::key_up(cx, "a");
+                cx.run_until_parked();
+            }
+        }
+    }
+}
+
+/// Under `Unaffected` a press in the focused field starts the blink again,
+/// shown, and no key does: hidden at 700, the caret is there at the press and
+/// 500 after it, and gone 700 after it, a key between them or not. Left to
+/// what the press does to the selection, it would stay hidden until 1200.
+#[gpui::test]
+fn a_press_shows_a_caret_that_keys_leave_alone(cx: &mut TestAppContext) {
+    for area in [false, true] {
+        let cx = caret_field(cx, (area, false), |r| {
+            blink(r, 600, 600, None, None);
+            r.input.caret_typing = Some(CaretTyping::Unaffected);
+            r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+        });
+        let at = |what: &str| format!("text area {area}: {what}");
+        pass(cx, 700);
+        assert_share(cx, 0.0, &at("hidden"));
+        let inside = bounds(cx, FIELD).center();
+        cx.simulate_click(inside, Modifiers::default());
+        cx.run_until_parked();
+        pass(cx, 0);
+        assert_share(cx, 1.0, &at("the press"));
+        pass(cx, 200);
+        super::button::key_down(cx, "a", false);
+        super::button::key_up(cx, "a");
+        cx.run_until_parked();
+        pass(cx, 300);
+        assert_share(cx, 1.0, &at("500 after the press"));
+        pass(cx, 200);
+        assert_share(cx, 0.0, &at("700 after the press"));
+    }
+}
+
+/// Under `Unaffected` the blink still ends, shown, its time-out after the
+/// last key, and a key after that starts it again. Counted from the focus
+/// alone it would have ended at 1000 and be shown at 1850.
+#[gpui::test]
+fn keys_put_off_the_end_of_a_blink_they_leave_alone(cx: &mut TestAppContext) {
+    let cx = caret_field(cx, (false, false), |r| {
+        blink(r, 600, 600, None, Some(1000));
+        r.input.caret_typing = Some(CaretTyping::Unaffected);
+    });
+    pass(cx, 900);
+    super::button::key_down(cx, "a", false);
+    super::button::key_up(cx, "a");
+    cx.run_until_parked();
+    pass(cx, 800);
+    assert_share(cx, 1.0, "1700: in its shown time");
+    pass(cx, 150);
+    assert_share(cx, 0.0, "1850: hidden, as it blinks on");
+    for _ in 0..3 {
+        pass(cx, 400);
+        assert_share(cx, 1.0, "ended, shown");
+    }
+    super::button::key_down(cx, "a", false);
+    super::button::key_up(cx, "a");
+    cx.run_until_parked();
+    pass(cx, 0);
+    assert_share(cx, 1.0, "the key");
+    pass(cx, 700);
+    assert_share(cx, 0.0, "700 after the key: it blinks again");
+}
+
 /// A read-only field whose theme draws no caret there draws none of its own
 /// either; an application's own blink (`Theme::cursor_blink`) is kept, with
 /// the theme's width.
@@ -291,6 +392,36 @@ fn a_caret_of_the_fields_own_keeps_the_other_rules(cx: &mut TestAppContext) {
             carets.iter().all(|(caret, _)| caret.size.width.0 == 4.0),
             "{carets:?}"
         );
+    }
+}
+
+/// Under `Unaffected` the field draws the caret itself with the theme's blink
+/// and where the theme states none, and leaves it to gpui-base with a blink
+/// the application installed. Were the installed blink not looked at, the
+/// field would draw that one too.
+#[gpui::test]
+fn an_applications_blink_stays_gpui_bases_where_typing_leaves_it_alone(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    let typing = Some(CaretTyping::Unaffected);
+    let own = CursorBlink::blinking(Duration::from_millis(333));
+    for (stated, installed, drawn) in [
+        (true, None, true),
+        (false, None, true),
+        (true, Some(own), false),
+    ] {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        blink(&mut r, 600, 600, None, None);
+        if !stated {
+            (r.caret.blink_on_ms, r.caret.blink_off_ms) = (None, None);
+        }
+        let look = cx.update(|cx| {
+            assert_eq!(crate::apply(&r, cx), Ok(()));
+            if let Some(own) = installed {
+                gpui_component::Theme::global_mut(cx).cursor_blink = own;
+            }
+            crate::widgets::caret::Look::of(&r, typing, cx)
+        });
+        assert_eq!(look.is_some(), drawn, "stated {stated}, {installed:?}");
     }
 }
 

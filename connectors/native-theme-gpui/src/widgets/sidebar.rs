@@ -1029,6 +1029,7 @@ impl RenderOnce for Sidebar {
             }
         });
         let shown = focused && at.shown.unwrap_or(by_key);
+        let (_, counted) = last.among;
         let row = RowContext {
             id: &id,
             look: &look,
@@ -1040,6 +1041,7 @@ impl RenderOnce for Sidebar {
             focused,
             disabled,
             marked: shown.then_some(current),
+            renumbered: counted > 0 && counted != count,
             current: (focused && count > 0).then_some(current),
             at: (current, chosen),
             unselected: at.unselected.then_some(current),
@@ -1298,6 +1300,9 @@ struct RowContext<'a> {
     disabled: bool,
     /// The item a key is at, while that is shown.
     marked: Option<usize>,
+    /// Whether the number of items is another than in the last frame, so that
+    /// a place in the list may hold another item: no ring is on its way then.
+    renumbered: bool,
     /// The current item, the one the keys act on, while the sidebar has the
     /// focus.
     current: Option<usize>,
@@ -1328,6 +1333,14 @@ impl RowContext<'_> {
         if self.disabled {
             state |= WidgetState::DISABLED;
         }
+        let fade = super::ring_fade::RingFade::of(
+            ElementId::from((self.id.clone(), format!("item-{ix}-focus-ring"))),
+            window,
+            cx,
+        );
+        if self.renumbered {
+            fade.settle(marked);
+        }
         let theme = ThemeSource::of(cx);
         let ring = theme.filter(|_| marked).and_then(|t| {
             t.ring(
@@ -1337,6 +1350,7 @@ impl RowContext<'_> {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {

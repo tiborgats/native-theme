@@ -1699,7 +1699,7 @@ impl Menu {
     /// Closes the menu and those under it, with no focus handed back: it is
     /// no open popup any more and takes no input, and vanishes as it was
     /// drawn last, over `menu.exit_transition`, wherever it is still drawn.
-    fn leave(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn leave(&mut self, cx: &mut Context<Self>) {
         if self.closed {
             return;
         }
@@ -2637,6 +2637,11 @@ impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.mnemonics.is_some() {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
+        }
+        // A menu laid in place has no holder to close it.
+        if self.inline && super::popup::leaving() && self.let_submenu_go(cx) {
+            self.popover = None;
+            self.restore = None;
         }
         let skin = Skin::of(cx);
         let qmenu = skin.look().is_some_and(|look| look.qmenu);
@@ -4180,6 +4185,9 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.hear_mnemonics(window, cx);
+        if super::popup::leaving() {
+            self.let_menu_go(cx);
+        }
         let rem = window.rem_size();
         let inactive = self
             .inactive
@@ -4673,6 +4681,14 @@ fn opened_for<S: 'static>(
 impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ContextState::default());
+        if super::popup::leaving() {
+            state.update(cx, |state, cx| {
+                if let Some(open) = state.menu.take() {
+                    open.menu.update(cx, |menu, cx| menu.leave(cx));
+                    state.leaving.add(open.menu, open.place, cx);
+                }
+            });
+        }
         let rtl = LayoutDirection::global(cx).is_rtl();
         let held = state.read(cx);
         let layers: Vec<OpenMenu> = held
@@ -4746,10 +4762,11 @@ impl ButtonState {
         self.menu.is_some()
     }
 
-    /// Closes the menu and hands the focus back.
-    pub(super) fn close(&self, window: &mut Window, cx: &mut App) {
-        if let Some((menu, _)) = &self.menu {
-            menu.update(cx, |menu, cx| menu.dismiss(window, cx));
+    /// Closes the menu where it stands, with no focus handed back.
+    pub(super) fn let_go(&mut self, cx: &mut App) {
+        if let Some((menu, _)) = self.menu.take() {
+            menu.update(cx, |menu, cx| menu.leave(cx));
+            self.leaving.add(menu, (), cx);
         }
     }
 }
@@ -4769,6 +4786,9 @@ impl ButtonMenu {
     /// The menu `build` builds, its state kept under `id`.
     pub(super) fn of(id: ElementId, build: Build, window: &mut Window, cx: &mut App) -> Self {
         let state = window.use_keyed_state(id, cx, |_, _| ButtonState::default());
+        if super::popup::leaving() {
+            state.update(cx, |state, cx| state.let_go(cx));
+        }
         Self::with(state, build, cx)
     }
 
