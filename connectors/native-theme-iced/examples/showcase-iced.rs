@@ -2313,11 +2313,6 @@ struct State {
     /// `None` where none were read.
     #[cfg(feature = "watch")]
     unwatched: Option<UnwatchedSettings>,
-    /// The schemes [`State::show_title_bar`] gave the window's title bar,
-    /// in order: a test runs no task of iced's, so this is what the
-    /// self-tests read.
-    #[cfg(test)]
-    title_bar_asked: Vec<Scheme>,
 }
 
 #[cfg(test)]
@@ -2630,8 +2625,6 @@ impl State {
             watch_os_theme,
             #[cfg(feature = "watch")]
             unwatched,
-            #[cfg(test)]
-            title_bar_asked: Vec::new(),
         });
         (state, start_preset, initial_error)
     }
@@ -2899,14 +2892,12 @@ impl State {
     /// Gives the title bar Windows draws the scheme of the theme shown
     /// (`title_bar::show_scheme`), on the event loop's thread, where iced
     /// lends the window.
-    fn show_title_bar(&mut self) -> iced::Task<Message> {
+    fn show_title_bar(&self) -> iced::Task<Message> {
         let scheme = if self.is_dark {
             Scheme::Dark
         } else {
             Scheme::Light
         };
-        #[cfg(test)]
-        self.title_bar_asked.push(scheme);
         iced::window::latest()
             .and_then(move |id| {
                 iced::window::run(id, move |window| title_bar::show_scheme(window, scheme))
@@ -28183,7 +28174,7 @@ fn subscription(state: &State) -> Subscription<Message> {
     subs.push(iced::window::events().filter_map(window_message));
     // The system's change between light and dark, with which Windows' title
     // bar takes its scheme ([`gives_title_bar`]).
-    subs.push(iced::system::theme_changes().map(|_| Message::SystemSchemeChanged));
+    subs.push(iced::system::theme_changes().map(system_scheme_changed));
 
     // The OS theme's changes, in every colour mode, as the gpui showcase
     // follows them: under a picked Light or Dark the OS still owns the
@@ -28211,6 +28202,11 @@ fn subscription(state: &State) -> Subscription<Message> {
     }
 
     Subscription::batch(subs)
+}
+
+/// The message a change of the system's scheme sends.
+fn system_scheme_changed(_: iced::theme::Mode) -> Message {
+    Message::SystemSchemeChanged
 }
 
 /// The message a window's event sends: its focus, which decides the state
@@ -31227,35 +31223,92 @@ mod tests {
     /// window, when the system's scheme changes and at the theme watcher's
     /// event (backlog 4946): the OS is light here and the theme a fixed dark
     /// one. Without the calls winit's own, in the system's scheme, is the
-    /// last. What the task does with the window is a run on Windows to show.
+    /// last. What a call shows is a run on Windows to show.
     #[test]
     fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
         let mut state = started_with_os(
             "a_dark_themes_title_bar_stays_dark_under_a_light_system",
             || os_read_with(|ctx| ctx.scheme = Scheme::Light),
         );
-        let mut asked = |message: Message| {
-            let _ = update(&mut state, message);
-            std::mem::take(&mut state.title_bar_asked)
-        };
-        let events: [(Message, &[Scheme]); 6] = [
-            (
-                Message::ColorModeSelected(AppColorMode::Dark),
-                &[Scheme::Dark],
-            ),
-            (Message::WindowFocusChanged(true), &[Scheme::Dark]),
-            (Message::WindowFocusChanged(false), &[]),
-            (Message::SystemSchemeChanged, &[Scheme::Dark]),
-            (Message::ReloadSystemTheme, &[Scheme::Dark]),
-            (
-                Message::ColorModeSelected(AppColorMode::Light),
-                &[Scheme::Light],
-            ),
-        ];
-        for (message, schemes) in events {
+        // The calls of `title_bar::show_scheme`, and the last one's scheme.
+        let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
+        let _ = title_bar::take_asked();
+        for (message, asked) in [
+            (Message::ColorModeSelected(AppColorMode::Dark), dark),
+            (Message::WindowFocusChanged(true), dark),
+            (Message::WindowFocusChanged(false), (0, None)),
+            (Message::SystemSchemeChanged, dark),
+            (Message::ReloadSystemTheme, dark),
+            (Message::ColorModeSelected(AppColorMode::Light), light),
+        ] {
             let event = format!("{message:?}");
-            assert_eq!(asked(message), schemes, "{event}");
+            let _ = messages_of(update(&mut state, message));
+            assert_eq!(title_bar::take_asked(), asked, "{event}");
         }
+    }
+
+    /// The messages `task` sends, its window actions run as iced's runtime
+    /// runs them, on a window of no platform; no other action is run.
+    fn messages_of(task: iced::Task<Message>) -> Vec<Message> {
+        use iced::window::raw_window_handle::{
+            DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+        };
+        use iced_test::futures::futures::{StreamExt, executor::block_on};
+        use iced_test::runtime::{Action, window::Action as WindowAction};
+        struct NoPlatform;
+        impl HasWindowHandle for NoPlatform {
+            fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+                Err(HandleError::NotSupported)
+            }
+        }
+        impl HasDisplayHandle for NoPlatform {
+            fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+                Err(HandleError::NotSupported)
+            }
+        }
+        let mut messages = Vec::new();
+        let Some(mut stream) = iced_test::runtime::task::into_stream(task) else {
+            return messages;
+        };
+        while let Some(action) = block_on(stream.next()) {
+            match action {
+                Action::Output(message) => messages.push(message),
+                Action::Window(WindowAction::GetLatest(channel)) => {
+                    let _ = channel.send(Some(iced::window::Id::unique()));
+                }
+                Action::Window(WindowAction::Run(_, run)) => run(&NoPlatform),
+                _ => {}
+            }
+        }
+        messages
+    }
+
+    /// The showcase hears of the system's change between light and dark,
+    /// with which winit gives the title bar the system's scheme: its
+    /// subscription holds iced's own, under the identity iced tells
+    /// subscriptions apart by. Without it only the next activation would
+    /// give the title bar the theme's scheme again.
+    #[test]
+    fn the_systems_change_of_scheme_is_subscribed_to() {
+        use iced::advanced::subscription::{Hasher, Recipe as _, into_recipes};
+        use std::hash::Hasher as _;
+        let identities = |subscription: Subscription<Message>| -> Vec<u64> {
+            into_recipes(subscription)
+                .iter()
+                .map(|recipe| {
+                    let mut hasher = Hasher::default();
+                    recipe.hash(&mut hasher);
+                    hasher.finish()
+                })
+                .collect()
+        };
+        let own = identities(iced::system::theme_changes().map(system_scheme_changed));
+        assert_eq!(own.len(), 1, "iced's subscription is one");
+        let showcase = identities(subscription(&State::default()));
+        assert!(
+            own.iter().all(|identity| showcase.contains(identity)),
+            "the showcase does not subscribe to the system's scheme"
+        );
     }
 
     /// An activation of the window reads the settings no event reports, and
