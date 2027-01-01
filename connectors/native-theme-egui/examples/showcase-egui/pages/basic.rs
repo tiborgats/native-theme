@@ -14,7 +14,7 @@ use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, Surface, TextRole};
+use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::check_box::CheckBox;
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
