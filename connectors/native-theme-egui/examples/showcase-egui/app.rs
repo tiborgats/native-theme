@@ -804,10 +804,6 @@ pub(crate) struct App {
     activation: Option<f64>,
     /// What the title bar was last given its scheme at; `None` before the first pass.
     title_bar: Option<TitleBarAt>,
-    /// The schemes [`App::show_title_bar`] gave the window's title bar, in order: a harness has
-    /// no window to set one of, so this is what the self-tests read.
-    #[cfg(test)]
-    pub(crate) title_bar_asked: Vec<Scheme>,
     /// The macOS system menu bar, owned here: a muda `Menu` holds `Rc`s and is not `Send`.
     #[cfg(all(target_os = "macos", not(test)))]
     system_menu: Option<crate::chrome::system_menu::SystemMenu>,
@@ -948,8 +944,6 @@ impl App {
             unwatched_rx: None,
             activation: None,
             title_bar: None,
-            #[cfg(test)]
-            title_bar_asked: Vec::new(),
             #[cfg(all(target_os = "macos", not(test)))]
             system_menu: None,
             #[cfg(all(target_os = "macos", not(test)))]
@@ -1290,8 +1284,6 @@ impl App {
         if activated || self.title_bar != Some(at) {
             self.title_bar = Some(at);
             title_bar::show_scheme(frame, at.shown);
-            #[cfg(test)]
-            self.title_bar_asked.push(at.shown);
         }
     }
 

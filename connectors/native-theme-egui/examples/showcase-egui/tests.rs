@@ -5121,37 +5121,40 @@ fn a_failed_picks_error_stays_through_the_watchers_rebuilds() {
 #[test]
 fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
     use native_theme::Scheme;
+    use native_theme_showcase_support::title_bar;
     let mut harness = open_default();
     let ctx = harness.ctx.clone();
     harness.input_mut().system_theme = Some(egui::Theme::Light);
     harness.run_steps(SETTLE);
-    fn asked(harness: &mut Harness<'_, App>) -> Vec<Scheme> {
+    /// The calls of `title_bar::show_scheme` in the next passes, and the last one's scheme.
+    fn asked(harness: &mut Harness<'_, App>) -> (u32, Option<Scheme>) {
         harness.run_steps(SETTLE);
-        std::mem::take(&mut harness.state_mut().title_bar_asked)
+        title_bar::take_asked()
     }
+    let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
     asked(&mut harness);
 
     harness.state_mut().set_mode(ModeChoice::Dark, &ctx);
-    assert_eq!(asked(&mut harness), [Scheme::Dark], "a switch to Dark");
+    assert_eq!(asked(&mut harness), dark, "a switch to Dark");
     harness.event(egui::Event::WindowFocused(true));
-    assert_eq!(asked(&mut harness), [Scheme::Dark], "an activation");
+    assert_eq!(asked(&mut harness), dark, "an activation");
     harness.event(egui::Event::WindowFocused(false));
-    assert!(asked(&mut harness).is_empty(), "the window left");
+    assert_eq!(asked(&mut harness), (0, None), "the window left");
     harness.input_mut().system_theme = Some(egui::Theme::Dark);
-    assert_eq!(asked(&mut harness), [Scheme::Dark], "the system dark");
+    assert_eq!(asked(&mut harness), dark, "the system dark");
     harness.input_mut().system_theme = Some(egui::Theme::Light);
-    assert_eq!(asked(&mut harness), [Scheme::Dark], "the system light");
+    assert_eq!(asked(&mut harness), dark, "the system light");
     #[cfg(feature = "watch")]
     {
         let app = harness.state_mut();
         let current = app.generation();
         assert!(App::record_rebuild(&app.rebuilt, current, rebuilt(TEST_PRESET)).is_ok());
-        assert_eq!(asked(&mut harness), [Scheme::Dark], "the watcher's rebuild");
+        assert_eq!(asked(&mut harness), dark, "the watcher's rebuild");
     }
     harness.state_mut().set_mode(ModeChoice::Light, &ctx);
-    assert_eq!(asked(&mut harness), [Scheme::Light], "a switch to Light");
+    assert_eq!(asked(&mut harness), light, "a switch to Light");
     harness.state_mut().choose_palette(Some("nord"), &ctx);
-    assert_eq!(asked(&mut harness), [Scheme::Dark], "a dark palette");
+    assert_eq!(asked(&mut harness), dark, "a dark palette");
 }
 
 /// An activation of the window reads the settings no event reports, and the OS theme with them
