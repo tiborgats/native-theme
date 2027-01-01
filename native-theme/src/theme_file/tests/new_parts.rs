@@ -213,7 +213,7 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
             Arc::from([[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]]),
             Arc::from([[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]),
         ]),
-        round_ends: true,
+        round: true,
     };
     let patch = ThemePatch::new().widget_rules(
         WidgetPatchMap::new().combo_box(ComboBoxPatch::new().chevron_shape(shape.clone())),
@@ -221,13 +221,13 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
     let theme = read_back(
         &patch,
         "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]], \
-         [[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]], round_ends = true }\n",
+         [[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]], round = true }\n",
     )?;
     assert_eq!(theme.combo_box.chevron_shape, Some(shape));
     assert_eq!(theme.marks.arrow, base.marks.arrow);
     assert!(
         invalid(ThemePatch::from_toml(
-            "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, inf]]], round_ends = true }\n",
+            "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, inf]]], round = true }\n",
         ))?
         .starts_with("widgets.combo_box.chevron_shape")
     );
