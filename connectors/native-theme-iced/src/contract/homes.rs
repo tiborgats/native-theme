@@ -274,7 +274,8 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         homes: &["combo_box.item(SELECTED).*"],
         kind: "not read",
         why: "the open list of `widgets::DropDown` and `ComboBox` tells the chosen row by its \
-             mark and its bar: away from the pointer its row is filled as one at rest",
+             mark and its bar: away from the pointer its row is filled as one at rest, which is \
+             wrong on windows-11; kde-breeze states so the current row, drawn as the hovered one",
     },
     UnreadHomes {
         homes: &["expander.arrow(PRESSED).*"],
