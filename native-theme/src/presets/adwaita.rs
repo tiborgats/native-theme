@@ -5170,11 +5170,11 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     // 16, 32 and 64
     spinner.stroke_scales = Some(true);
     spinner.ring_color = Some(ring);
-    let [least, greatest] = SPINNER_ARC;
+    let [min_degrees, max_degrees] = SPINNER_ARC;
     let [grow_ms, shrink_ms, rest_ms] = SPINNER_ARC_TIMES_MS;
     spinner.arc_motion = Some(ArcMotion::new(
-        least,
-        greatest,
+        min_degrees,
+        max_degrees,
         grow_ms,
         shrink_ms,
         rest_ms,

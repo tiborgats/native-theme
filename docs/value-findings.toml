@@ -56376,7 +56376,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "spinner.arc_motion"
-value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+value = { min_degrees = 0.0, max_degrees = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
 source = "ProgressRingIndeterminate.cpp"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
 
@@ -56386,7 +56386,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "spinner.arc_motion"
-value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+value = { min_degrees = 0.0, max_degrees = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
 source = "ProgressRingIndeterminate.cpp"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
 

@@ -1075,8 +1075,8 @@ a_field_is_read_back! {
         SpinnerPatch::new()
             .arc_motion(ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle)),
     ));
-    "[widgets.spinner]\narc_motion = { least = 0.0, greatest = 180.0, grow_ms = 1000, \
-     shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
+    "[widgets.spinner]\narc_motion = { min_degrees = 0.0, max_degrees = 180.0, \
+     grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
     "[widgets.spinner]\nperiod_ms = 667\n"
 }
 
@@ -1164,10 +1164,10 @@ fn a_busy_bar_s_motion_is_read_back() -> TestResult {
 /// segment that ends with the cycle accepted.
 #[test]
 fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
-    let arc = |least: &str, greatest: &str, times: &str| {
+    let arc = |min: &str, max: &str, times: &str| {
         format!(
-            "[widgets.spinner]\narc_motion = {{ least = {least}, greatest = {greatest}, {times}, \
-             turns = \"trailing_end\" }}"
+            "[widgets.spinner]\narc_motion = {{ min_degrees = {min}, max_degrees = {max}, \
+             {times}, turns = \"trailing_end\" }}"
         )
     };
     let spokes = |length: &str, width: &str, opacities: &str| {
@@ -1198,9 +1198,9 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
             "spinner.period_ms",
             "[widgets.spinner]\nperiod_ms = inf".to_owned(),
         ),
-        ("spinner.arc_motion.least", arc("-1.0", "9.0", times)),
-        ("spinner.arc_motion.greatest", arc("0.0", "361.0", times)),
-        ("spinner.arc_motion.greatest", arc("9.0", "8.0", times)),
+        ("spinner.arc_motion.min_degrees", arc("-1.0", "9.0", times)),
+        ("spinner.arc_motion.max_degrees", arc("0.0", "361.0", times)),
+        ("spinner.arc_motion.max_degrees", arc("9.0", "8.0", times)),
         (
             "spinner.arc_motion",
             arc("0.0", "9.0", "grow_ms = 0, shrink_ms = 0, rest_ms = 0"),

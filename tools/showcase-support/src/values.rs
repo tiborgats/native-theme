@@ -1049,7 +1049,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
-        (Some("arc_motion"), "least" | "greatest") => Some("deg"),
+        (Some("arc_motion"), "min_degrees" | "max_degrees") => Some("deg"),
         (Some("width"), "fixed") => Some("px"),
         (Some("fraction"), "least" | "greatest") => Some("px"),
         (Some("spokes"), "length" | "width" | "opacities")
@@ -2075,7 +2075,7 @@ mod tests {
             ("sidebar.width.fraction.of_window", None),
             ("sidebar.width.fraction.least", Some("px")),
             ("sidebar.width.fraction.greatest", Some("px")),
-            ("spinner.arc_motion.least", Some("deg")),
+            ("spinner.arc_motion.min_degrees", Some("deg")),
             ("spinner.arc_motion.grow_ms", Some("ms")),
             ("spinner.spokes.length", None),
             ("spinner.spokes.opacities.0", None),

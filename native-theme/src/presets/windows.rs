@@ -1727,8 +1727,8 @@ const SPINNER_ROOM: f32 = 32.0;
 // (windows.md E71)
 const SPINNER_PERIOD_MS: f32 = 2000.0 / 3.0;
 const SPINNER_ARC_MOTION: ArcMotion = ArcMotion {
-    least: 0.0,
-    greatest: 180.0,
+    min_degrees: 0.0,
+    max_degrees: 180.0,
     grow_ms: 1000,
     shrink_ms: 1000,
     rest_ms: 0,

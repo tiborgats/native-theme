@@ -2217,7 +2217,7 @@ impl Finite for RowCheckPlacement {
 
 impl Finite for ArcMotion {
     fn all_finite(&self) -> bool {
-        self.least.is_finite() && self.greatest.is_finite()
+        self.min_degrees.is_finite() && self.max_degrees.is_finite()
     }
 }
 
@@ -4285,15 +4285,18 @@ pub(crate) mod check {
     /// A spinner's growing arc: lengths in `0.0..=360.0`, the greatest not
     /// below the least, a cycle above zero.
     pub(super) fn arc_motion(path: &str, value: &ArcMotion) -> Result<(), Error> {
-        for (name, degrees) in [("least", value.least), ("greatest", value.greatest)] {
+        for (name, degrees) in [
+            ("min_degrees", value.min_degrees),
+            ("max_degrees", value.max_degrees),
+        ] {
             let at = format!("{path}.{name}");
             size(&at, &degrees)?;
             if degrees > 360.0 {
                 return Err(invalid(&at, "above 360"));
             }
         }
-        if value.greatest < value.least {
-            return Err(invalid(&format!("{path}.greatest"), "below least"));
+        if value.max_degrees < value.min_degrees {
+            return Err(invalid(&format!("{path}.max_degrees"), "below min_degrees"));
         }
         if (value.grow_ms, value.shrink_ms, value.rest_ms) == (0, 0, 0) {
             return Err(invalid(path, "a cycle of no length"));
