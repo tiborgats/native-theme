@@ -38,6 +38,87 @@ fn the_tool_bar_states_no_line_and_no_corners() {
     }
 }
 
+/// The last button of a tool bar ends 12 before the window on macOS 15, 8 on macOS 26 and 27
+/// (MAC-60.60); from right to left that is the left end. The room at the other end is macOS 15's 8
+/// (platform-facts.md §2.13), which no source gives for the two others.
+#[test]
+fn a_tool_bar_ends_before_the_window_does() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let bar = |ctx: &ThemeContext| {
+            let theme = Theme::preset(preset).resolve(ctx);
+            let bar = theme.toolbar.bar(WidgetState::NONE);
+            let stated = |side| bar.stated.contains(side);
+            [
+                stated(PartStated::PADDING_LEFT).then_some(bar.padding.left),
+                stated(PartStated::PADDING_RIGHT).then_some(bar.padding.right),
+            ]
+        };
+        let want = if preset == Preset::MacosMonterey {
+            [Some(8.0), Some(12.0)]
+        } else {
+            [None, Some(8.0)]
+        };
+        assert_eq!(bar(&ctx), want, "{preset:?}");
+        let [left, right] = want;
+        let rtl = ctx.with_direction(Direction::Rtl);
+        assert_eq!(bar(&rtl), [right, left], "{preset:?}");
+    }
+}
+
+/// Under Increase Contrast macOS 27 draws a line of one row under the title bar and one of two
+/// under a table's header, in dark of two colours, the lighter one below (MAC-57.31).
+#[test]
+fn golden_gate_s_lines_under_increase_contrast() {
+    for (scheme, title, header, above) in [
+        (Scheme::Light, 0x0059_5959, (2.0, 0x0059_5959), None),
+        (
+            Scheme::Dark,
+            0x00af_afaf,
+            (1.0, 0x00af_afaf),
+            Some(0x0086_8686),
+        ),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
+        let foot = |width: f32, color: u32, align: StrokeAlign| {
+            let side = StrokeSide {
+                width,
+                paint: Paint::Solid(hex(color)),
+            };
+            let none = StrokeSide::default;
+            Stroke::sides(none(), none(), side, none(), align)
+        };
+        assert_eq!(
+            theme.window.title_bar(WindowState::default()).stroke,
+            foot(1.0, title, StrokeAlign::Outside),
+            "{scheme:?}"
+        );
+        let (width, color) = header;
+        let header = theme.list.header(ListQuery::new(WidgetState::NONE));
+        assert_eq!(
+            header.stroke,
+            foot(width, color, StrokeAlign::Inside),
+            "{scheme:?}"
+        );
+        let row = above.map(|color| ShadowLayer {
+            offset_x: 0.0,
+            offset_y: -1.0,
+            blur: 0.0,
+            spread: 0.0,
+            color: hex(color),
+            inset: true,
+        });
+        assert_eq!(
+            header.shadows.as_deref(),
+            row.as_ref().map(std::slice::from_ref),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// The status bar states no line: macOS has no window status-bar widget (platform-facts.md
 /// §2.14), so `← defaults.border` is no source for one, and the widget is synthesized.
 #[test]
@@ -2314,6 +2395,7 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             same.window = ltr.window.clone();
             same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
             same.scrollbar.track = ltr.scrollbar.track.clone();
+            same.toolbar.bar = ltr.toolbar.bar.clone();
             assert_eq!(same, ltr, "{preset:?}");
         }
     }

@@ -202,8 +202,9 @@
 //! presets state none, and the transitions they state; under no motion, and
 //! under Reduce Motion, the dialog's entrance is `DialogEntranceStyle::None`,
 //! and under Reduce Motion the popover comes and goes at its full size. The
-//! direction mirrors the five per-side values the presets state on one side
-//! alone: the pop-up button's padding on the side away from its arrow (the
+//! direction mirrors the six per-side values the presets state on one side
+//! alone: the room at a toolbar's trailing end, the pop-up button's padding
+//! on the side away from its arrow (the
 //! left from left to right, the right from right to left), the margin from
 //! its accent square to its trailing edge ([`arrow_button`]), the margin of
 //! the title bar's buttons towards the end that holds them, the scroll
@@ -423,6 +424,9 @@ struct SchemeColors {
     list_header_foreground: Color,
     /// The line under the table's header.
     list_header_line: Color,
+    /// The header's row above that line, where the line has two rows of two
+    /// colours; the line is then the lower one alone.
+    list_header_line_above: Option<Color>,
     /// The line between two of the header's sections.
     list_header_separator: Color,
     /// The legacy-style scroller's knob at rest.
@@ -1248,6 +1252,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #e5e5e5 both (measured, macos.md E18,
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0xe5e5_e5ff),
     // `window.title.color` in a window that is not key: #979797, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -1755,6 +1760,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #353535 and #3f3f3f (measured, macos.md
     // E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3535_35ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0x3f3f_3fff),
     // `window.title.color` in a window that is not key: #7e7e7e, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2240,6 +2246,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `list.header` stroke, `list.header_separator.fill`: #e5e5e5 both (measured, macos.md E18,
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0xe5e5_e5ff),
     // `window.title.color` in a window that is not key: #a3a3a3, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2708,6 +2715,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // with it off (measured, measured/macos-rows.md MAC-58.52); `list.header_separator.fill`:
     // #3f3f3f, read with it off alone (measured, macos.md E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3838_38ff),
+    list_header_line_above: None,
     list_header_separator: srgb8(0x3f3f_3fff),
     // `window.title.color` in a window that is not key: #808080, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -3258,6 +3266,8 @@ struct Generation {
     toolbar_item_gap: Option<f32>,
     toolbar_padding_vertical: Option<f32>,
     toolbar_padding_horizontal: Option<f32>,
+    /// The room from the last button to the window's trailing edge.
+    toolbar_padding_end: f32,
     switch_track_width: f32,
     switch_track_height: f32,
     switch_track_radius: f32,
@@ -3732,9 +3742,11 @@ const MONTEREY: Generation = Generation {
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
     // the bar centres its items in its stated height (macos.md 86)
     toolbar_padding_vertical: Some(0.0),
-    // `toolbar.border.padding.left`, `toolbar.border.padding.right`: platform-facts.md (§2.13):
-    // NSToolbar 8 (measured); 0
+    // `toolbar.border.padding.left`: platform-facts.md (§2.13): NSToolbar 8 (measured); 0
     toolbar_padding_horizontal: Some(8.0),
+    // `toolbar.bar.padding.right`: the last button's body ends 12 before the window does (measured,
+    // measured/macos-rows.md MAC-60.60)
+    toolbar_padding_end: 12.0,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 38 x 22 (probe)
     switch_track_width: 38.0,
     // `switch.track_height`: NSSwitch intrinsicContentSize 38 x 22 (probe; macos.md 87)
@@ -4287,6 +4299,8 @@ const TAHOE: Generation = Generation {
     toolbar_item_gap: Some(16.0),
     toolbar_padding_vertical: None,
     toolbar_padding_horizontal: None,
+    // `toolbar.bar.padding.right`: 8, on macOS 27 too (measured, measured/macos-rows.md MAC-60.60)
+    toolbar_padding_end: 8.0,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 54 x 24 (probe)
     switch_track_width: 54.0,
     // `switch.track_height`: NSSwitch intrinsicContentSize 54 x 24 (probe; macos.md 87)
@@ -4728,6 +4742,10 @@ const LIST_PADDING_VERTICAL: f32 = 4.0;
 /// (measured, measured/macos-rows.md MAC-60.8).
 const LIST_HEADER_FONT_PT: f32 = 11.0;
 
+/// One of the two rows of the line under a table's header, where the two have
+/// a colour each: 1 high (measured, measured/macos-rows.md MAC-57.31).
+const LIST_HEADER_LINE_ROW: f32 = 1.0;
+
 /// The line between two sections of a table's header: 1 wide, 16 high, 6
 /// below the header's top (macos.md E18; MAC-CTL-11.1).
 const LIST_HEADER_LINE_WIDTH: f32 = 1.0;
@@ -5115,7 +5133,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu_bar: menu_bar(c),
         tab: tab(c, g, &paints, &colors, &typography),
         sidebar: sidebar(c, g, &colors, &typography),
-        toolbar: toolbar(c, g, &paints, &typography, system),
+        toolbar: toolbar(c, g, &paints, &typography, system, ctx.direction),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography, popover_scale, popover_motion),
         switch: switch(
@@ -6858,12 +6876,24 @@ fn list(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
+    let header_line_width = match c.list_header_line_above {
+        Some(_) => LIST_HEADER_LINE_ROW,
+        None => g.list_header_line_width,
+    };
     let header = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.list_header_background),
-            bottom_line(g.list_header_line_width, c.list_header_line),
+            bottom_line(header_line_width, c.list_header_line),
             PartProp::MinSize([None, Some(g.list_header_height)]),
         ])
+        .base(c.list_header_line_above.map(|color| {
+            PartProp::Shadows(Some(Arc::from([ShadowLayer {
+                offset_y: -LIST_HEADER_LINE_ROW,
+                color,
+                inset: true,
+                ..ShadowLayer::default()
+            }])))
+        }))
         .build();
     // `list.header_label`, size: 11, where the rows' labels are 13 (measured,
     // measured/macos-rows.md MAC-60.8)
@@ -8213,7 +8243,12 @@ fn toolbar(
     paints: &AccentPaints,
     typography: &Typography,
     system: Option<&SystemOverrides>,
+    direction: Direction,
 ) -> ToolbarWidget {
+    let trailing = match direction {
+        Direction::Ltr => EdgeFlags::RIGHT,
+        Direction::Rtl => EdgeFlags::LEFT,
+    };
     let bar = RuleBuilder::new(PartStyle::default())
         // `toolbar.bar` stroke and corners unstated: platform-facts.md (§2.13) `border.color`,
         // `border.line_width`, `border.corner_radius` ❓: the bar's lower edge is the title bar's
@@ -8225,7 +8260,10 @@ fn toolbar(
             g.toolbar_padding_vertical,
             g.toolbar_padding_horizontal,
         ))
-        .base([PartProp::MinSize([None, Some(TOOLBAR_BAR_HEIGHT)])])
+        .base([
+            PartProp::PaddingSides(Edges::all(g.toolbar_padding_end), trailing),
+            PartProp::MinSize([None, Some(TOOLBAR_BAR_HEIGHT)]),
+        ])
         .build();
     let checked = |state: WidgetState| RuleSelector::on(WidgetState::CHECKED | state);
     // The icon at rest and hovered its measured colours (M2.FS4c13), pressed where the generation

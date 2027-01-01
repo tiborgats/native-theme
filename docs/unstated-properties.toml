@@ -1643,7 +1643,7 @@ question = "the room and the image of the part. Each is a line of \"To measure\"
 [[open]]
 presets = ["macos-tahoe", "macos-golden-gate"]
 properties = [
-  "toolbar.bar.padding",
+  "toolbar.bar.padding.{top,bottom,left}",
   "segmented_control.segment.padding",
   "combo_box.edit_chevron.color",
 ]

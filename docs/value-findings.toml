@@ -72241,7 +72241,7 @@ scheme = "light"
 at = "list.header(NONE).stroke.bottom.paint"
 context = { contrast = "increased" }
 value = "#595959"
-source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+source = "measured/macos-rows.md MAC-57.31, both its rows: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -72250,8 +72250,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "list.header(NONE).stroke.bottom.paint"
 context = { contrast = "increased" }
-value = "#868686"
-source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+value = "#afafaf"
+source = "measured/macos-rows.md MAC-57.31, the lower of its two rows: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -94439,3 +94439,87 @@ at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
 value = "#ffffffc6"
 context = { contrast = "high" }
 source = "measured/gnome-rows.md GN-93.6: both parts' lines over both fills, #4c4c50 and #d3d3d3: over the field's fill #000006 at 0.67 and white at 0.775"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.width"
+value = 2.0
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: one row becomes two"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.width"
+value = 1.0
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: the lower of its two rows"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).shadows[0]"
+value = { offset_x = 0.0, offset_y = -1.0, blur = 0.0, spread = 0.0, color = "#868686", inset = true }
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: the upper of its two rows, #868686"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
