@@ -16,11 +16,12 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 use native_theme::{Color, WidgetState};
 
 use super::dim::Dim;
+use super::frame::painted_fill;
 use super::{
     A11yDisabled, LabelFont, Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths,
     part_bounds,
 };
-use crate::{Mapped, control_line, fill, radius};
+use crate::{Mapped, control_line, radius};
 
 /// The bar's height where the theme states none: gpui-component's own at
 /// its default `Size::Medium`, 8 (progress/progress.rs:114).
@@ -77,7 +78,9 @@ pub struct ProgressBarLook {
     pub border_sides: Option<[Pixels; 4]>,
     /// `progress_bar.track(NONE).stroke.color`.
     pub border: Hsla,
-    /// `progress_bar.track(NONE).fill`.
+    /// `progress_bar.track(NONE).fill`; of a fill with linear gradients what
+    /// lies under them, transparent for gradients alone, which the widget
+    /// paints over it. So is `fill`.
     pub track: Hsla,
     /// `progress_bar.fill(NONE).fill`.
     pub fill: Hsla,
@@ -121,8 +124,8 @@ impl ProgressBarLook {
                 radius: radius(&track, "progress_bar.track(NONE).corners")?,
                 border_widths,
                 border,
-                track: fill(&track, "progress_bar.track(NONE).fill")?,
-                fill: fill(&filled, "progress_bar.fill(NONE).fill")?,
+                track: painted_fill(&track, "progress_bar.track(NONE).fill")?,
+                fill: painted_fill(&filled, "progress_bar.fill(NONE).fill")?,
             }),
             "progress_bar.track(NONE)",
         )
@@ -710,7 +713,7 @@ impl Stripes {
         let stripes = p.indeterminate_stripes.as_ref()?;
         let width = length(stripes.width).filter(|width| *width > px(0.))?;
         let dim = Dim::of(r);
-        let first = fill(
+        let first = crate::fill(
             &dim.part_over(WidgetState::INDETERMINATE | state, ground, |s| p.fill(s)),
             "progress_bar.fill(INDETERMINATE).fill",
         )

@@ -85,6 +85,41 @@ pub(super) fn fill_layers(
     }
 }
 
+/// Whether a frame paints linear gradients in `part`'s fill.
+pub(crate) fn has_gradients(part: &PartStyle) -> bool {
+    part.stated.contains(PartStated::FILL)
+        && layers(&part.fill).is_some_and(|(_, over)| !over.is_empty())
+}
+
+/// The one colour a widget's look holds of `part`'s fill, over which its
+/// frame paints the gradients: where they are drawn that of the layers under
+/// the lowest, transparent where there is none (macOS's checked controls);
+/// else as [`crate::fill`] reads it.
+///
+/// # Errors
+///
+/// As [`crate::fill`]; and for a fill with gradients where a
+/// [`PartFrame`](super::PartFrame) does not draw the part, as nothing else
+/// paints them.
+pub(crate) fn painted_fill(part: &PartStyle, home: &'static str) -> Mapped<Hsla> {
+    if !has_gradients(part) {
+        return crate::fill(part, home);
+    }
+    super::PartFrame::new(part, home)?;
+    let (ground, _) = fill_layers(part, home)?;
+    Ok(ground.unwrap_or_else(gpui::transparent_black))
+}
+
+/// [`painted_fill`] where a rule states the part's fill for its state
+/// ([`crate::state_fill_of`]); `None` where none does.
+pub(crate) fn painted_state_fill(part: &PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
+    if part.from_state.contains(PartStated::FILL) {
+        painted_fill(part, home).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
 /// [`fill_layers`] of a paint with a linear gradient; `None` where it has
 /// none or a layer that is not drawn.
 fn layers(paint: &Paint) -> Option<(Option<Hsla>, Vec<Gradient>)> {

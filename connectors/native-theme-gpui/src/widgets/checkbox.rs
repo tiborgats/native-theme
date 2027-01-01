@@ -45,7 +45,9 @@ pub struct CheckboxLook {
     /// theme states it per side and the sides differ, a line on some sides
     /// only; `None` where `border_width` is every side's.
     pub border_sides: Option<[Pixels; 4]>,
-    /// The indicator's fill in this state.
+    /// The indicator's fill in this state; of one with linear gradients what
+    /// lies under them, transparent for gradients alone, which the widget
+    /// paints over it.
     pub fill: Hsla,
     /// The fill while the pointer is over an enabled control: `hover_background` composited over
     /// the unchecked fill, or that fill where the theme states no hover, unchecked only (0.7.2
@@ -169,7 +171,7 @@ impl CheckboxLook {
                 .any(|query| indicator(query).from_state.contains(bit))
         };
         let disabled_fill = if ruled(WidgetState::DISABLED, PartStated::FILL) {
-            Some(part_fill(
+            Some(painted_fill(
                 &indicator((WidgetState::DISABLED | shown).into()),
                 match (radio, checked) {
                     (false, false) => "checkbox.indicator(DISABLED).fill",
@@ -217,14 +219,14 @@ impl CheckboxLook {
                             "radio.indicator(NONE).min_size[0]",
                         ),
                     )?,
-                    unchecked: part_fill(
+                    unchecked: painted_fill(
                         &rest,
                         at(
                             "checkbox.indicator(NONE).fill",
                             "radio.indicator(NONE).fill",
                         ),
                     )?,
-                    checked: part_fill(
+                    checked: painted_fill(
                         &on,
                         at(
                             "checkbox.indicator(CHECKED).fill",
@@ -966,7 +968,7 @@ fn hovered_fill(
     checked: bool,
     disabled: bool,
 ) -> Mapped<Option<Hsla>> {
-    let hover = crate::state_fill_of(
+    let hover = painted_state_fill(
         hovered,
         match (radio, checked) {
             (false, false) => "checkbox.indicator(HOVER).fill",
@@ -978,7 +980,7 @@ fn hovered_fill(
     if disabled || !checked {
         return Ok(hover.filter(|_| !disabled));
     }
-    let rest = crate::fill(
+    let rest = painted_fill(
         on,
         if radio {
             "radio.indicator(CHECKED).fill"
@@ -1244,7 +1246,10 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
-use super::frame::{Crossing, FramePointer, LayerFade, Motion, Outside, Passes, pointer_area};
+use super::frame::{
+    Crossing, FramePointer, LayerFade, Motion, Outside, Passes, painted_fill, painted_state_fill,
+    pointer_area,
+};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -2480,7 +2485,8 @@ impl CheckboxLook {
     ///
     /// As [`CheckboxLook::of`]'s.
     pub fn mixed(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use crate::{Unmapped, fill, icon_color, stroke_color};
+        use super::frame::painted_fill as fill;
+        use crate::{Unmapped, icon_color, stroke_color};
         use native_theme::{IconStated, IconStyle, PartStated, StyleQuery, WidgetState};
         const MIXED: WidgetState = WidgetState::INDETERMINATE;
         let off = WidgetState::DISABLED | MIXED;
@@ -2525,7 +2531,7 @@ impl CheckboxLook {
             };
         }
         if ruled(MIXED, hover, PartStated::FILL) {
-            let hovered = crate::state_fill_of(
+            let hovered = painted_state_fill(
                 &indicator(hover),
                 "checkbox.indicator(HOVER|INDETERMINATE).fill",
             )?;

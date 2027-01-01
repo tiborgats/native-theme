@@ -15,12 +15,15 @@ use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use native_theme::WidgetState;
 
-use super::frame::{Fading, FramePointer, Place, Spot};
+use super::frame::{
+    Fading, FramePointer, Place, Spot, has_gradients, painted_fill as fill,
+    painted_state_fill as state_fill_of,
+};
 use super::{
     A11yDisabled, FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, length, over,
     part_bounds,
 };
-use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
+use crate::{Mapped, control_line, state_stroke_color, stated};
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
@@ -49,7 +52,10 @@ pub struct SliderLook {
     pub thumb: Pixels,
     /// The widget's height: the larger of the thumb and the rail.
     pub height: Pixels,
-    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled.
+    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled; of a
+    /// fill with linear gradients what lies under them, transparent for
+    /// gradients alone, which the widget paints over it. So are `fill` and
+    /// `thumb_color`.
     pub track: Hsla,
     /// The filled part: `slider.active_track(NONE).fill`, or `(DISABLED)`'s disabled.
     pub fill: Hsla,
@@ -603,7 +609,7 @@ impl TickMarks {
                 } else {
                     at
                 };
-                let colour = fill(&tick(state), "slider.tick.fill").ok()?;
+                let colour = crate::fill(&tick(state), "slider.tick.fill").ok()?;
                 Some(((v - min) / range, colour))
             })
             .collect::<Vec<_>>();
@@ -841,7 +847,8 @@ fn thumb_part(
 /// answering the pointer over the part's `transition`; disabled, the part
 /// at `DISABLED`, its fill and line in what `fade` makes of them, the
 /// slider's fade over its filled rail ([`SliderLook::faded_over`]). `None`
-/// where the theme states neither a line nor a shadow nor a dot at rest, the
+/// where the theme states neither a line nor a shadow nor a dot at rest nor a
+/// linear gradient, the
 /// thumb then taking gpui-component's ring ([`SliderLook::outline`]).
 fn framed_thumb(
     r: &native_theme::ResolvedTheme,
@@ -860,7 +867,10 @@ fn framed_thumb(
         .as_deref()
         .is_some_and(|layers| !layers.is_empty());
     let dot = r.slider.thumb_dot(WidgetState::NONE);
-    let drawn = rest.stated.contains(PartStated::STROKE) || dot.stated.contains(PartStated::FILL);
+    let drawn = rest.stated.contains(PartStated::STROKE)
+        || dot.stated.contains(PartStated::FILL)
+        || has_gradients(&rest)
+        || (disabled && has_gradients(&r.slider.thumb(WidgetState::DISABLED)));
     if !drawn && !shadowed {
         return None;
     }
@@ -868,9 +878,9 @@ fn framed_thumb(
         let part = thumb_part(r, WidgetState::DISABLED, size);
         let home = "slider.thumb(DISABLED)";
         let frame = PartFrame::new(&part, home).ok()?.lined(&fade);
-        return match crate::fill_of(&part, home) {
-            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3], fade)),
-            _ => Some(frame),
+        return match fill(&part, home) {
+            Ok(fill) => Some(frame.filled([fade(fill); 3], fade)),
+            Err(_) => Some(frame),
         };
     }
     let parts = FrameParts::pointed(state, |state| thumb_part(r, state, size));

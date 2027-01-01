@@ -36,8 +36,8 @@ use native_theme::{
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
-pub(crate) use gradient::LayerFade;
 use gradient::{Gradient, fill_layers};
+pub(crate) use gradient::{LayerFade, has_gradients, painted_fill, painted_state_fill};
 use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
 pub(crate) use motion::{Fade, Motion};

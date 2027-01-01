@@ -1483,8 +1483,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   frame's corners and every part gpui-component draws render them
   circular. A pill is gpui-component's full radius; differing per-corner
   radii outside `PartFrame`, and concentric ones, are `Unmapped`. Any other
-  layered fill is drawn in its fallback solid colour, and one of gradients
-  alone is `Unmapped`. A table's header
+  layered fill is drawn in its fallback solid colour, and one of other
+  gradients alone is `Unmapped`. gpui-component's own theme takes one colour a
+  part: `apply` fails for a fill of gradients alone at rest where it takes that
+  part's (a button, a progress bar, a slider, a switch), not for a checked
+  one. A table's header
   (`list.header`) or its rest (`list.header_rest`) with a line along its top,
   left or right side is `Unmapped` for every table, `widgets::TableParts::new`
   failing: a bordered `TablePlace` rounds the header's top corners, which such

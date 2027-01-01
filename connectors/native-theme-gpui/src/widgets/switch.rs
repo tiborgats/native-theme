@@ -11,14 +11,14 @@ use gpui::{
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
-use super::frame::{FramePointer, LayerFade};
+use super::frame::{
+    FramePointer, LayerFade, painted_fill as fill, painted_state_fill as state_fill_of,
+};
 
 use super::{
     FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over, part_bounds,
 };
-use crate::{
-    Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
-};
+use crate::{Mapped, Unmapped, hsla, radius, stated, text_color, text_color_of};
 
 /// The space between the track and the label where the theme states no
 /// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:273).
@@ -48,7 +48,9 @@ pub struct SwitchLook {
     /// or 0 where the thumb overhangs its track, which it then meets flush,
     /// as qqc2-desktop-style's handle does (docs/platform-facts.md §2.21).
     pub end_inset: Pixels,
-    /// The track's colour in this state.
+    /// The track's colour in this state; of a fill with linear gradients what
+    /// lies under them, transparent for gradients alone, which the widget
+    /// paints over it. So is `thumb_color`.
     pub track: Hsla,
     /// The track's colour under the pointer, where the control is enabled.
     pub hover_track: Option<Hsla>,
