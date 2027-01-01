@@ -812,7 +812,8 @@ pub(crate) struct FocusOrigin {
     /// K1010), set before each [`FocusOrigin::read`]; under no rule stated, the focus keeps its
     /// answer, as egui moves no focus then.
     resets_on_activation: bool,
-    /// The time of the last pass whose input held a key press ([`FocusOrigin::last_key`]).
+    /// The time of the last key press since that widget has the focus, the one that brought it
+    /// counted; `None` where it has had none ([`FocusOrigin::last_key`]).
     key_at: Option<f64>,
 }
 
@@ -870,6 +871,7 @@ impl FocusOrigin {
                 egui::Event::WindowFocused(true) if self.resets_on_activation => {
                     self.key_last = false;
                     self.by_key = false;
+                    self.key_at = None;
                 }
                 _ => {}
             }
@@ -889,13 +891,17 @@ impl FocusOrigin {
         if focused != self.focused {
             self.focused = focused;
             self.by_key = self.key_moved();
+            if !self.by_key {
+                self.key_at = None;
+            }
         }
         self.by_key
     }
 
-    /// When a key was last pressed, this pass at `now` counted, by the rule of
-    /// [`FocusOrigin::read`]: a modifier alone is no key. A ring's time
-    /// (`FocusIndicator::timeout_ms`) runs from it.
+    /// When a key was last pressed since the settled widget ([`FocusOrigin::settle`], called
+    /// first) has the focus, this pass at `now` and the key that brought the focus counted, by
+    /// the rule of [`FocusOrigin::read`]: a modifier alone is no key; `None` where none was, as
+    /// after a click alone. A ring's time (`FocusIndicator::timeout_ms`) runs from it.
     fn last_key(&mut self, now: f64) -> Option<f64> {
         if self.key_now {
             self.key_at = Some(now);
@@ -1816,10 +1822,10 @@ fn indicator_of(
 /// box and the circle of a radio button ([`indicator_of`]), but for one their `container` states
 /// ([`FocusRing::around`]), which goes round the whole widget.
 ///
-/// Where the theme gives the ring a time ([`FocusRing::timeout`]), the ring of a focus that
-/// followed a key is gone that long after `last_key`, the last key press, and back at the next
-/// one; a focus that followed none, a click's, keeps its ring (the 0.8.4 spec, §2.1,
-/// gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
+/// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
+/// `last_key`, the last key press since the widget has the focus, and back at the next one,
+/// however the focus came; with no key since, as after a click alone, it stays (the 0.8.4 spec,
+/// §2.1, gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
 fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
@@ -1859,7 +1865,6 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
     let left = ring
         .timeout
         .zip(last_key)
-        .filter(|_| by_key)
         .map(|(timeout, at)| at + timeout - now);
     if left.is_some_and(|left| left <= 0.0) {
         return; // no key for the ring's time
@@ -2357,6 +2362,28 @@ mod tests {
         assert!(!origin.settle(None));
         origin.read(&[]);
         assert!(!origin.settle(widget("requested")));
+    }
+
+    /// A ring's time runs from the last key since the widget has the focus: the one that brought
+    /// it, a pass late too, and any after it, whatever brought the focus; a click takes the
+    /// focus with no key yet, though one came before it. Were the keys before the click counted,
+    /// the clicked field's ring would go 3 s after them.
+    #[test]
+    fn focus_origin_the_last_key_since_the_focus_came() {
+        let mut origin = FocusOrigin::default();
+        let mut pass = |events: &[egui::Event], focused, now| {
+            origin.read(events);
+            let _ = origin.settle(widget(focused));
+            origin.last_key(now)
+        };
+        assert_eq!(pass(&[key(egui::Key::Tab)], "a", 1.0), Some(1.0));
+        assert_eq!(pass(&[shift_tab()], "a", 2.0), Some(2.0));
+        assert_eq!(pass(&[], "b", 2.5), Some(2.0), "moved a pass late");
+        assert_eq!(pass(&[], "b", 3.0), Some(2.0));
+        assert_eq!(pass(&[moved(), button(true)], "field", 4.0), None);
+        assert_eq!(pass(&[], "field", 5.0), None, "a click alone");
+        assert_eq!(pass(&[key(egui::Key::A)], "field", 6.0), Some(6.0));
+        assert_eq!(pass(&[], "field", 7.0), Some(6.0), "typed after it");
     }
 
     /// Decision 4: a modifier key pressed alone is no key, Caps Lock and Num Lock included.

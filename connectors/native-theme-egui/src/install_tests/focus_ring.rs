@@ -184,11 +184,12 @@ fn a_ring_goes_its_time_after_the_last_key_and_comes_back() -> TestResult {
     Ok(())
 }
 
-/// A text field's ring after a click has had no key and stays, past the time and past the keys
-/// typed into it (gnome-black-box.md GN-32). Were the time counted without a look at how the
-/// focus came, the ring would be gone 3 s after the last letter.
+/// A text field's ring after a click alone has had no key and stays past its 3000 ms
+/// (gnome-black-box.md GN-32); a key pressed then starts the time, and the next one brings the
+/// ring back. Were the time counted for a focus a key brought alone, the ring would be there 9 s
+/// after the letter.
 #[test]
-fn a_clicked_field_s_ring_stays() -> TestResult {
+fn a_clicked_field_s_ring_stays_until_a_key_starts_its_time() -> TestResult {
     let (ctx, _, _) = patched_ring_harness(timed(Some(3000)))?;
     let mut text = String::new();
     let mut rect = egui::Rect::NOTHING;
@@ -210,8 +211,10 @@ fn a_clicked_field_s_ring_stays() -> TestResult {
         let _ = at(time, vec![egui::Event::PointerMoved(pos), button]);
     }
     assert!(at(1.2, vec![]).0, "the click's ring");
-    assert!(at(9.0, vec![]).0, "past its time");
+    assert!(at(9.0, vec![]).0, "a click alone: past its time");
     assert!(at(10.0, press(egui::Key::A)).0);
-    assert!(at(19.0, vec![]).0, "past its time after a key");
+    assert!(at(12.9, vec![]).0, "within its time after the key");
+    assert!(!at(19.0, vec![]).0, "past its time after the key");
+    assert!(at(20.0, press(egui::Key::A)).0, "the next key");
     Ok(())
 }
