@@ -1262,13 +1262,15 @@ fn without_slide_fill_the_track_is_the_states_at_once(cx: &mut TestAppContext) {
 /// the one it leaves; a press whose transition is stated at once is drawn in
 /// its first frame. At its end no frame is asked for, and under reduced
 /// motion the track is the state's at once. Without the transition read it
-/// was so always.
+/// was so always. Half way from white to a blue it is the lighter blue
+/// between them; mixed by the hue it was green.
 #[gpui::test]
 fn a_switchs_track_goes_by_its_own_transition(cx: &mut TestAppContext) {
     use native_theme::{Color, Paint, PartPatch, SwitchRule, ThemePatch, Timing, Transition};
-    let [off, on, pressed] = [
-        Color::new(0.0, 1.0, 1.0, 1.0),
-        Color::new(1.0, 0.0, 0.5, 1.0),
+    let [off, on, between, pressed] = [
+        Color::new(1.0, 1.0, 1.0, 1.0),
+        Color::new(0.2, 0.6, 1.0, 1.0),
+        Color::new(0.6, 0.8, 1.0, 1.0),
         Color::new(0.5, 1.0, 0.0, 1.0),
     ];
     let track = |colour: Color, duration_ms: u32| {
@@ -1296,8 +1298,7 @@ fn a_switchs_track_goes_by_its_own_transition(cx: &mut TestAppContext) {
                     .track(track(pressed, 0)),
             ),
     );
-    let [off, on, pressed] = [off, on, pressed].map(crate::hsla);
-    let half = |from, to| crate::widgets::frame::mix(from, to, 0.5);
+    let [off, on, between, pressed] = [off, on, between, pressed].map(crate::hsla);
     for reduced in [false, true] {
         let mut app = cx.clone();
         app.update(|cx| cx.set_reduce_motion(reduced));
@@ -1310,12 +1311,12 @@ fn a_switchs_track_goes_by_its_own_transition(cx: &mut TestAppContext) {
         );
         let b = bounds(sw, "native-switch-track");
         assert!(fades::filled(sw, b, off), "reduced {reduced}: off at rest");
-        for (to, from, goes, ms) in [(true, off, on, 100), (false, on, off, 200)] {
+        for (to, goes, ms) in [(true, on, 100), (false, off, 200)] {
             flag.set(to);
             sw.update(|window, _| window.refresh());
             redraw(sw);
             after(sw, ms / 2);
-            let drawn = if reduced { goes } else { half(from, goes) };
+            let drawn = if reduced { goes } else { between };
             assert!(
                 fades::filled(sw, b, drawn),
                 "reduced {reduced}, to {to}: after half its {ms} ms"

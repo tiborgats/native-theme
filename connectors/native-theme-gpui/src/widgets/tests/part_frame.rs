@@ -1312,10 +1312,9 @@ fn the_look_follows_the_pointer_and_the_press(cx: &mut TestAppContext) {
     }
 }
 
-/// A transition alone, with no fades, mixes as gpui-base's transition
-/// mixes colours (`animation::Lerp` for `Hsla`, each channel linearly), not
-/// by K199's premultiplied mix, which the model states for fades alone
-/// (core round 63, item 5): red half way to blue is the hue between, green.
+/// A transition alone, with no fades, mixes colours premultiplied in sRGB,
+/// as fades are: red half way to blue is the purple between. By the hue, as
+/// gpui-base's own transition mixes them, it was green.
 #[gpui::test]
 fn half_way_through_a_transition_the_colours_are_half_mixed(cx: &mut TestAppContext) {
     let mut hovered = filled(BLUE);
@@ -1343,8 +1342,8 @@ fn half_way_through_a_transition_the_colours_are_half_mixed(cx: &mut TestAppCont
         d.origin.y.0 + d.size.height.0 / 2.0,
     );
     assert!(
-        got.is_some_and(|c| same(c, Color::new(0.0, 1.0, 0.0, 1.0))),
-        "red half way to blue, mixed as gpui-base's transition: {got:?}"
+        got.is_some_and(|c| same(c, Color::new(0.5, 0.0, 0.5, 1.0))),
+        "red half way to blue: {got:?}"
     );
 }
 

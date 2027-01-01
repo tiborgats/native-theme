@@ -742,6 +742,45 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
     }
 }
 
+/// A look's fill on its way from one to the next is mixed premultiplied in
+/// sRGB: a translucent black and a white go to a blue through blues, and a
+/// colour goes to none, and comes from none, in its own colour. By the hue
+/// the black and the white passed green half way. At either end, and where a
+/// curve passes it, the fill is the stated one itself.
+#[test]
+fn a_fill_goes_to_the_next_past_no_other_hue() {
+    let bare = Look::of(&PartStyle::default(), "test").expect("a look");
+    let filled = |fill: Option<[f32; 4]>| Look {
+        fill: fill.map(|[r, g, b, a]| crate::hsla(Color::new(r, g, b, a))),
+        ..bare.clone()
+    };
+    let (black, white) = ([0.0, 0.0, 0.0, 0.1], [1.0; 4]);
+    let blue = [0.0, 0.5, 1.0, 1.0];
+    for (from, to, t, want) in [
+        // (0.1 x 0 + 1 x 0.5) / (0.1 + 1) and (0.1 x 0 + 1 x 1) / (0.1 + 1).
+        (Some(black), Some(blue), 0.5, [0.0, 0.4545, 0.9091, 0.55]),
+        (Some(white), Some(blue), 0.5, [0.5, 0.75, 1.0, 1.0]),
+        (Some(blue), None, 0.25, [0.0, 0.5, 1.0, 0.75]),
+        (None, Some(blue), 0.25, [0.0, 0.5, 1.0, 0.25]),
+    ] {
+        let (from, to) = (filled(from), filled(to));
+        let drawn = from.interpolate(&to, t).fill.map(Hsla::to_rgb);
+        assert!(
+            drawn.is_some_and(|c| {
+                [c.r, c.g, c.b, c.a]
+                    .iter()
+                    .zip(want)
+                    .all(|(got, want)| (got - want).abs() < 0.001)
+            }),
+            "{t}: {drawn:?}, not {want:?}"
+        );
+    }
+    let (from, to) = (filled(Some(black)), filled(Some(blue)));
+    for (t, stated) in [(-0.1, &from), (0.0, &from), (1.0, &to), (1.1, &to)] {
+        assert_eq!(from.interpolate(&to, t).fill, stated.fill, "at {t}");
+    }
+}
+
 /// K199's gate (core round 63, item 5): an over-long radius is cut per
 /// axis, a quarter ellipse, only where the theme states Qt's painter; under
 /// adwaita, which states none, it is cut to half the shorter side on both

@@ -1,35 +1,30 @@
 //! How a part frame goes from one look to the next: a part's `transition`
 //! as gpui-base's value transition (`motion::Transition`), its curve, and
-//! the mixing of two colours as gpui-base's transition mixes them.
+//! the mixing of two colours.
 
 use std::time::Duration;
 
 use gpui::{App, ElementId, Hsla, Window};
 use gpui_base::{MotionStatus, TransitionState};
-use native_theme::{PartStyle, Timing, Transition};
+use native_theme::{Color, PartStyle, Timing, Transition};
 
-/// Two colours of a transition mixed `t` of the way, as gpui-base's value
-/// transition mixes them (`animation::Lerp` for `Hsla`, each channel
-/// linearly): the model states how a colour is mixed only for a part's
-/// fades (`PartStyle::transition`; the fades take K199's premultiplied mix,
-/// `frame::fades`), so a transition alone mixes as the toolkit animates.
-/// At either end the colour itself; a curve that overshoots (a spring)
-/// mixes past either end, the result held to `0.0..=1.0`.
-pub(crate) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
-    use gpui_base::animation::Lerp as _;
-    if t == 0.0 {
+/// Two colours of a transition mixed `t` of the way, premultiplied in sRGB
+/// (`Color::mix_srgb`), as a part's fades are (`frame::fades`): gpui-base's
+/// value transition goes by the hue (`animation::Lerp` for `Hsla`), on which
+/// a grey, whose hue is red's, passes green on its way to a blue. At either
+/// end, and past it where a curve overshoots (a spring), the colour itself.
+pub(super) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    if t <= 0.0 || from == to {
         return from;
     }
-    if t == 1.0 {
+    if t >= 1.0 {
         return to;
     }
-    let mixed = from.lerp(&to, t);
-    Hsla {
-        h: mixed.h.rem_euclid(1.0),
-        s: mixed.s.clamp(0.0, 1.0),
-        l: mixed.l.clamp(0.0, 1.0),
-        a: mixed.a.clamp(0.0, 1.0),
-    }
+    let [from, to] = [from, to].map(|colour| {
+        let c = colour.to_rgb();
+        Color::new(c.r, c.g, c.b, c.a)
+    });
+    crate::hsla(from.mix_srgb(to, t))
 }
 
 /// A part's `transition` whose curve its parameters draw: [`Motion::of`]
