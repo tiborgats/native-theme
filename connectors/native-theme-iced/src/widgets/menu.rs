@@ -5491,7 +5491,9 @@ where
             let _ = crate::scale::take_menu_key_at();
             let _ = crate::scale::take_menu_key_closing();
         }
+        let mut open = false;
         if let Some(wait) = state_mut::<ContextWait>(tree) {
+            open = wait.open;
             if press::ends(event) {
                 wait.press.end();
             }
@@ -5523,6 +5525,12 @@ where
                     ..wait.closed()
                 };
             }
+        }
+        // A key the open menu leaves to the application, a shortcut, is not
+        // the underlay's: it goes on untaken.
+        let pressed_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        if open && pressed_key && self.look.rule.is_some() {
+            return;
         }
         if let Some(child) = tree.children.first_mut() {
             self.inner.as_widget_mut().update(
