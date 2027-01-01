@@ -1066,10 +1066,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its `&` as written. The connectors give no automatic mnemonics: the
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
-  read theirs with their own `mnemonics`. While Alt is held the line under
-  the marked letter shows where the theme places it as Qt's band
-  (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
-  elsewhere), the label drawn in Qt's pieces. Qt's band lies under the
+  read theirs with their own `mnemonics`. The line under the marked letter
+  shows as `typography.mnemonic_underline` says: while Alt is held, once it
+  has been down for `typography.mnemonic_delay_ms` where stated, always or
+  never; under `Off` (macOS) the keys are off too. For a line that comes and
+  goes with Alt the application gives its window's outer element to
+  `widgets::mnemonic_line_root`, as gpui tells a modifier's press to the
+  elements round the focused one alone; without it the line comes with the
+  next frame drawn for another reason. Where the theme places the line as
+  Qt's band (`typography.mnemonic_line`, `kde-breeze`) the label is drawn in
+  Qt's pieces; where it states no place, the line is the one gpui draws
+  under underlined text. Qt's band lies under the
   system's font hinting the theme read (`typography.rendering.hinting`;
   medium or full at a scale of 1 round the face's descent, and its ascent,
   which lays the baseline the line is placed from, K783, K1024); where it

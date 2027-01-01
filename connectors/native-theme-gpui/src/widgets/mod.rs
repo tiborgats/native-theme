@@ -1785,3 +1785,8 @@ pub(crate) use ring_stay::hear_presses;
 mod caret;
 
 pub use mnemonic::mnemonic_line_unmapped;
+
+// When the line under a label's mark shows, and the line gpui itself draws.
+mod mnemonic_line;
+
+pub use mnemonic_line::mnemonic_line_root;

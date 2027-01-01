@@ -47,14 +47,19 @@ impl RootPlugin for ShowcaseHost {
         &self,
         surface: AnyElement,
         root: &Root,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) -> impl IntoElement {
         let Ok(showcase) = root.view().clone().downcast::<Showcase>() else {
             return surface;
         };
+        let around = div().relative().size_full();
+        #[cfg(feature = "widgets")]
+        let around = native_theme_gpui::widgets::mnemonic_line_root(around, window);
+        #[cfg(not(feature = "widgets"))]
+        let _ = window;
         forward!(
-            div().relative().size_full(),
+            around,
             showcase,
             ShowPage => on_show_page,
             SetColorMode => on_set_color_mode,

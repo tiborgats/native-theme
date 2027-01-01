@@ -48,6 +48,7 @@ mod mask_pixels;
 mod menu;
 mod menu_keys;
 mod menu_layers;
+mod mnemonic_line;
 mod mnemonics;
 mod number_field;
 mod overlay;

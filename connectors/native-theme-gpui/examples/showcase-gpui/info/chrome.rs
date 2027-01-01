@@ -542,7 +542,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         )
         .instance(
             "mnemonics",
-            "each title and row written with a letter marked by hand as a KDE application writes its labels, &File, B&uttons, the titles' letters apart and each menu's rows' letters apart (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_in_window, mnemonic_in_open_menu; kde-more.md K171, K580); while Alt is held the line under the letter shows, antialiased under a title and solid under a row (mnemonic::line_under, fonts::qt_mnemonic_line; K593, K612, K613)",
+            "each title and row written with a letter marked by hand as a KDE application writes its labels, &File, B&uttons, the titles' letters apart and each menu's rows' letters apart (chrome::marked), and read so (MenuBar::mnemonics): shown without the &; where the theme states a mnemonic mode (kde-breeze), Alt and a title's letter opens its menu and a row's letter in an open menu runs it (fonts::mnemonic_in_window, mnemonic_in_open_menu; kde-more.md K171, K580); while Alt is held, after typography.mnemonic_delay_ms where stated, the line under the letter shows, antialiased under a title and solid under a row (mnemonic::line_under, fonts::qt_mnemonic_line; K593, K612, K613), or as gpui underlines text where the theme states no typography.mnemonic_line; the window's outer element hears Alt (widgets::mnemonic_line_root)",
         )
 }
 
@@ -1080,13 +1080,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3375",
+                "native-theme-gpui/widgets/menu.rs:3577",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3382",
+                "native-theme-gpui/widgets/menu.rs:3584",
             ))
         } else {
             info
@@ -1103,9 +1103,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3379",
+                "native-theme-gpui/widgets/menu.rs:3581",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3383"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3585"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1148,13 +1148,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3134",
+                "native-theme-gpui/widgets/menu.rs:3336",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3218",
+                "native-theme-gpui/widgets/menu.rs:3420",
             ))
             .config(
                 "danger row",

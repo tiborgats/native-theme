@@ -3322,8 +3322,7 @@ impl RowParts<'_> {
             any(target_os = "linux", target_os = "freebsd")
         )))]
         {
-            let _ = (cx, &self.marked);
-            None
+            super::mnemonic_line::under(self.marked.as_ref()?, cx)
         }
     }
 
@@ -4084,8 +4083,8 @@ impl MenuBar {
             any(target_os = "linux", target_os = "freebsd")
         )))]
         {
-            let _ = (ix, cx);
-            None
+            let title = self.menus.get(ix).filter(|_| self.mnemonics)?.title();
+            super::mnemonic_line::under(title, cx)
         }
     }
 
