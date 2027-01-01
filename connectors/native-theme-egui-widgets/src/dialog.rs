@@ -18,8 +18,8 @@ use native_theme_egui::native_theme::{
     WidgetState,
 };
 use native_theme_egui::{
-    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
-    ThemeAtlas, draw_layer_at, fade, icon_size,
+    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
+    Surface, ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
@@ -75,7 +75,9 @@ use width::{Needs, Width};
 /// pass it is gone. While it leaves it takes no click, no key and no focus, and neither does the
 /// window under it, which gets back the focus it had when the dialog opened once the dialog is
 /// gone; where one dialog takes another's place, once the last of them is.
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. Under less motion
+/// Under `ScaleFade` it grows from `dialog.entrance_scale` of its size about its middle, past its
+/// size where the curve overshoots, its scrim as large as ever; where the theme states no such
+/// scale it fades alone. Under less motion
 /// than full it is there, and gone, at once. A dialog called only while it is open has no way
 /// out.
 ///
@@ -154,6 +156,9 @@ struct Kept {
     press: Option<egui::Id>,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
+    /// Whether one last went down on the panel as drawn at another size than its own, past which
+    /// its entrance may overshoot.
+    panel_pressed: bool,
     width: Width,
     /// The footer's place in the last pass, where it held anything.
     foot: Option<egui::Rect>,
@@ -178,6 +183,7 @@ impl Kept {
             unfocused: true,
             press: None,
             popup_pressed: false,
+            panel_pressed: false,
             width: Width::default(),
             foot: None,
             close: None,
@@ -748,6 +754,15 @@ impl Way {
     }
 }
 
+/// A [`Note::Unmapped`] at `dialog.entrance_scale` where a dialog of `r` is to grow from a size
+/// that is none, for [`crate::fills_unmapped`]: it then fades alone.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    let grows = r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade);
+    if grows && r.dialog.entrance_scale.is_some() && dialog_scale(r, 1.0).is_none() {
+        unmapped.push(Note::unmapped("dialog.entrance_scale"));
+    }
+}
+
 /// The least and the greatest size of the panel, outside its line: `dialog.panel`'s, the
 /// greatest at most the window less `dialog.window_margin`.
 fn sizes(ctx: &egui::Context, r: Option<&ResolvedTheme>) -> (Least, egui::Vec2) {
@@ -907,7 +922,9 @@ impl<'a> Dialog<'a> {
         } else {
             (0.0, way.and_then(|way| way.exit))
         };
-        let opacity = fade(ctx, key, end, motion).clamp(0.0, 1.0);
+        // past its ends where the curve overshoots them
+        let gone = fade(ctx, key, end, motion);
+        let opacity = gone.clamp(0.0, 1.0);
         // gone where it has faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
@@ -1109,16 +1126,26 @@ impl<'a> Dialog<'a> {
             Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
             None => egui::Vec2::ZERO,
         };
-        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO {
+        let size = (way.is_some() && gone != 1.0)
+            .then(|| dialog_scale(r?, gone))
+            .flatten()
+            .map(|scale| (response.inner.1.center(), scale));
+        let drawn = size.map(|(middle, scale)| {
+            let laid = response.inner.1.size();
+            egui::Rect::from_center_size(middle, egui::vec2(laid.x * scale, laid.y * scale))
+        });
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() {
             let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
                 egui::vec2(0.0, (1.0 - opacity) * rise)
             });
             let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
-            draw_layer_at(ctx, layer, from, opacity, offset);
+            draw_layer_scaled_at(ctx, (layer, from), opacity, offset, size);
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;
+            let at = ctx.input(|i| i.pointer.interact_pos());
+            kept.panel_pressed = drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at));
         }
         if open {
             keys::keep_field_at_shift_enter(ctx, shift_enter_field);
@@ -1166,13 +1193,12 @@ impl<'a> Dialog<'a> {
             // whatever its content asked for, a picture takes no keys
             stack::give_up_focus(ctx, layer);
         }
-        let popup_pressed = kept.popup_pressed;
+        let held = kept.popup_pressed || kept.panel_pressed;
         kept.close = close_button.map(|(id, _)| id);
         ctx.data_mut(|d| d.insert_temp(key, kept));
         if open
             && let Some(on_close) = on_close
-            && (close_button.is_some_and(|(_, clicked)| clicked)
-                || closes(&response, popup_pressed))
+            && (close_button.is_some_and(|(_, clicked)| clicked) || closes(&response, held))
         {
             on_close();
         }
@@ -1431,9 +1457,10 @@ impl Panel<'_> {
 }
 
 /// `egui::ModalResponse::should_close`, but for a click outside the panel while a popup is open,
-/// or was when it went down: it closes the popup alone.
-fn closes<R>(modal: &egui::ModalResponse<R>, popup_pressed: bool) -> bool {
-    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed;
+/// and for one `held`: a popup was open when it went down, which it closes alone, or it went down
+/// on the panel drawn larger than it is laid ([`Kept::panel_pressed`]).
+fn closes<R>(modal: &egui::ModalResponse<R>, held: bool) -> bool {
+    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !held;
     let escape = || {
         let ctx = &modal.response.ctx;
         ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

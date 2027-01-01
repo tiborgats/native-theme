@@ -29,6 +29,7 @@ use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod busy;
+mod busy_motion;
 mod button;
 mod caret_fade;
 mod combo_color;
@@ -87,6 +88,8 @@ mod mnemonics;
 mod motion;
 mod pens;
 mod pixels;
+mod platform_marks;
+mod popover;
 mod progress_text;
 mod right_to_left;
 mod rows;
@@ -95,6 +98,8 @@ mod sidebar;
 mod slider_qt;
 mod spin_box;
 mod spinner;
+mod spinner_lines;
+mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
@@ -5153,6 +5158,7 @@ fn spliced(
         "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
         "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
+        "spinner.ring_color" => r.spinner.ring_color = Some(colour),
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
         "typography.monospace.color" => text(&mut r.typography.monospace),
@@ -5252,6 +5258,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "Spinner",
         &[
             "spinner.color",
+            "spinner.ring_color",
             "colors.window.foreground",
             "colors.window.background",
             "colors.selection.background",

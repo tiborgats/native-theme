@@ -1833,7 +1833,7 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::flat_box`). Where
 /// the theme lays its bar as GTK's notebook (adwaita, `TabLayout::GtkNotebook`), the row is the
 /// notebook's, with no menu and, where the tabs overflow, a scroll button at each end whose
-/// arrow is the chosen set's `NavBack` or `NavForward` (`demo::tab_bar`, GN-77).
+/// arrow is the chosen set's `ChevronStart` or `ChevronEnd` (`demo::tab_bar`, GN-77).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
     // The row from the tab widget's own place, the content's edge, padded by

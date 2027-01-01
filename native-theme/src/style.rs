@@ -55,12 +55,18 @@ pub struct FocusIndicator {
     /// `None` where it stays as long as `trigger` shows it, or no source
     /// states a time.
     pub timeout_ms: Option<u32>,
+    /// The transition along which the indicator comes when it is shown and
+    /// goes when it no longer is, a
+    /// [`transition`](PartStyle::transition) of the part's own aside; `None`
+    /// where no source states one: at once.
+    pub transition: Option<Transition>,
 }
 
 impl FocusIndicator {
     /// An indicator of these fields, its
-    /// [`offset_sides`](Self::offset_sides) and
-    /// [`timeout_ms`](Self::timeout_ms) unstated.
+    /// [`offset_sides`](Self::offset_sides),
+    /// [`timeout_ms`](Self::timeout_ms) and
+    /// [`transition`](Self::transition) unstated.
     #[must_use]
     pub fn new(
         kind: FocusKind,
@@ -79,6 +85,7 @@ impl FocusIndicator {
             corners,
             trigger,
             timeout_ms: None,
+            transition: None,
         }
     }
 }

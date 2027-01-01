@@ -22787,11 +22787,30 @@ fn fills_over(
         .collect()
 }
 
+/// Each scroll button's arrow is a chevron, not the arrow of the navigation, and points to where
+/// the button stands, from left to right and from right to left; the desktop's icon themes have
+/// the glyph as `pan-start-symbolic` and `pan-end-symbolic`. Without the code the two are
+/// `NavBack` and `NavForward`.
+#[test]
+fn a_notebooks_scroll_arrows_are_the_chevrons_to_their_ends() {
+    use crate::demo::NotebookEnd::{Back, Forward};
+    use native_theme::icons::{IconRole, IconSet, icon_name};
+    for (end, mirrored, role, name) in [
+        (Back, false, IconRole::ChevronStart, "pan-start-symbolic"),
+        (Forward, false, IconRole::ChevronEnd, "pan-end-symbolic"),
+        (Back, true, IconRole::ChevronEnd, "pan-end-symbolic"),
+        (Forward, true, IconRole::ChevronStart, "pan-start-symbolic"),
+    ] {
+        assert_eq!(end.arrow(mirrored), role, "{end:?} {mirrored}");
+        assert_eq!(icon_name(role, IconSet::Freedesktop), Some(name));
+    }
+}
+
 /// GN-77: at the strip's start the back button is insensitive, its arrow `tab.scroll_arrow
 /// (DISABLED)`'s opacity 0.3, no fill; the forward one, which can move, at `NONE`'s: opacity 1,
 /// no fill at rest; hovered and pressed the fill of `tab.scroll_button(HOVER)` and `(PRESSED)`
 /// over its whole box with its corners; each arrow `tab.scroll_arrow`'s size, centred, the two
-/// arrows two icons (`NavBack`, `NavForward`). And the buttons are no focus stop: Tab never
+/// arrows two icons (`ChevronStart`, `ChevronEnd`). And the buttons are no focus stop: Tab never
 /// lands on them (no row states that GTK's arrows take the focus). The arrows are the
 /// freedesktop set's icons, adwaita's: without `system-icons` no arrow is drawn
 /// (`demo::notebook_button`).

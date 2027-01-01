@@ -14,6 +14,7 @@ use native_theme_egui::{
 };
 use native_theme_egui_widgets::dialog::{self, Dialog};
 use native_theme_egui_widgets::menu;
+use native_theme_egui_widgets::popover;
 
 use super::{DemoState, button_min_size, caption};
 use crate::app::OldAtlas;
@@ -234,18 +235,16 @@ pub(crate) fn show(
             Some((Role::Popover, normal)),
             "popup",
             |_, chrome, reg| {
-                let mut popup =
-                    egui::Popup::from_toggle_button_response(&toggle).frame(chrome.frame);
+                let mut popup = egui::Popup::from_toggle_button_response(&toggle);
                 if let Some(modifier) = chrome.modifier {
                     popup = popup.style(modifier);
                 }
-                popup
-                    .show(|ui| {
-                        demo::scoped(reg, ui, Role::Button, normal, "popup item", |ui| {
-                            ui.add(Button::new("A button in the popup").min_size(min))
-                        });
-                    })
-                    .map(|out| out.response)
+                popover::show(popup, chrome.frame, |ui| {
+                    demo::scoped(reg, ui, Role::Button, normal, "popup item", |ui| {
+                        ui.add(Button::new("A button in the popup").min_size(min))
+                    });
+                })
+                .map(|out| out.response)
             },
         );
         // The target is a label on the page, in the base style; only the menu it opens takes the

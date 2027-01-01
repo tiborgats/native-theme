@@ -451,6 +451,36 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no way out; how 
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
+["popover.arrow.fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; its fill, popover.panel's where unstated; one of gradients alone is noted (fills_unmapped) and no arrow drawn"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; its width where it stands on the panel; unstated, no arrow"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; how far it stands out of the panel, which lies that far from its anchor; unstated, no arrow"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; the colour of the line along its two free sides"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; the width of the line along its two free sides, inside them"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
 ["popover.panel.transition"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no time of its opening; how long and by what curve a popover comes in"
@@ -873,7 +903,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); eg
 ["dialog.entrance"]
 leaf    = "dialog.entrance"
 verdict  = "unmappable"
-note     = "how a dialog comes in and, backwards, leaves; ScaleFade is drawn as Fade, as the model states no scale to start from"
+note     = "how a dialog comes in and, backwards, leaves; ScaleFade grows from dialog.entrance_scale, and fades alone where none is stated"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area only fades in (egui-0.38.0 containers/area.rs, Prepared::content_ui)"
 
@@ -882,6 +912,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no distance; how far below its place a FadeRise starts"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area does not move in"
+
+["dialog.entrance_scale"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no scale; the size a ScaleFade starts at, as a share of the dialog's own, about its middle"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (popups::dialog_scale); egui's Area does not grow"
 
 ["dialog.entrance_transition"]
 verdict  = "unmappable"
@@ -5493,9 +5529,15 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9)"
 
+["progress_bar.busy_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::busy_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's pulses its fill and turns an arc"
+
 ["progress_bar.indeterminate_period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800); unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.busy_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
@@ -6090,6 +6132,30 @@ leaf    = "spinner.diameter"
 verdict = "derived"
 sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinner.diameter is at least spinner.min_diameter, §6.7" }]
 
+["spinner.arc_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no moving arc; the least and the greatest length of the arc, its times and which point of it turns evenly (SpinnerWidget::arc_ends); unstated, egui's own sweep; one with no length at any time is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's sweeps by its own clock"
+
+["spinner.ring_color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no ring; the whole circle under the arc, as wide as it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's draws its arc alone"
+
+["spinner.spokes"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no wheel; the length, the width and the opacities of a wheel's spokes (fits.md M17); a wheel that cannot be drawn is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's draws its arc alone"
+
+["spinner.ignores_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no such rule; true: the spinner turns under reduced motion and under none too, else it stands still there"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's turns always"
+
 ["spinner.disabled_color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no disabled colour; the spinner in a disabled Ui, its opacity the colour's own (K244); unstated, egui fades it as all there"
@@ -6110,7 +6176,7 @@ upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's dr
 
 ["spinner.kind"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; whether the spinner is the icon theme's busy icon, turned"
+note     = "a home of the 0.8.0 model alone: 0.7.2's spinner has no kind; whether the spinner is the icon theme's busy icon, turned, an arc or a wheel of spokes"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws its own arc alone"
 
@@ -6121,7 +6187,7 @@ sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinne
 
 ["spinner.period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no turn; the time the busy icon turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no turn; the time the spinner turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's turns once a second"
 

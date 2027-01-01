@@ -3,8 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated,
-    WidgetState,
+    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, SlideFill, StyleQuery,
+    TextStated, WidgetState,
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_shape};
 
@@ -41,7 +41,9 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   where none is stated or under reduced motion; meanwhile the track is in its unchecked fill,
 ///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
 ///   are the new state's at once
-///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
+///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where `switch.track` states a
+///   `transition` of its own, and not `switch.slide_fill` `BreezeTrack`, the whole track goes
+///   from its old fill and line to the new ones over it instead, the thumb by its own. Where the theme's
 ///   `context.direction` is `Rtl`, the switch is mirrored: the label at the track's other side, off
 ///   at the right, on at the left.
 /// * The track and the thumb are outlined inside their edges in `switch.track`'s and
@@ -787,8 +789,18 @@ fn switch_ui(
         ],
     };
     let edge = edge.unwrap_or(egui::Stroke::NONE);
+    // A track with a transition of its own goes to its new look by it, wherever the thumb is,
+    // but where the theme states that the fill follows the thumb.
+    let blend = resolved
+        .filter(|r| r.switch.slide_fill != Some(SlideFill::BreezeTrack))
+        .and_then(|r| {
+            let [rest, now] = [WidgetState::NONE, state].map(|state| r.switch.track(state));
+            Motion::of(r, motion::way(&rest, &now), "").ok().flatten()
+        });
+    let blending = laid.response.id.with("native-theme-switch-track");
+    let (fill, edge) = fade(ui.ctx(), blending, (fill, edge), blend);
     let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
-    let fill = if position != target {
+    let fill = if position != target && blend.is_none() {
         let under = ground.map(|ground| ground.blend(off));
         let off = Some(faded(*ground, off));
         Outline::Box(track, radius).paint(painter, off, hidden, track_end);

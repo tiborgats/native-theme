@@ -129,8 +129,8 @@ pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
-    consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
-    place_popup, register_popup,
+    consume_outside_press, context_menu_place, context_menu_place_by_key, dialog_scale,
+    draw_layer_at, draw_layer_scaled_at, place_popup, register_popup,
 };
 pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
