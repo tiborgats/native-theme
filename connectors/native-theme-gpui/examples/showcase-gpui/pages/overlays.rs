@@ -293,7 +293,7 @@ impl Showcase {
                 "overlays-heading-menu-rows",
                 "Menu rows (drawn by the application)",
             ))
-            .child(menu_rows)
+            .child(menu_rows.narrow_dir(cx))
             .map(|page| self.part_frames_section(page, cx))
     }
 

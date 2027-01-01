@@ -309,12 +309,15 @@ impl Showcase {
                         PROBE_RATING,
                         demo::rating(ui, cx, "inputs-rating", self.rating_value, Some(on_rating)),
                     ))
-                    .child(demo::caption(
-                        ui,
-                        cx,
-                        "inputs-rating-value",
-                        SharedString::from(format!("value: {}", self.rating_value)),
-                    ))
+                    .child(
+                        demo::caption(
+                            ui,
+                            cx,
+                            "inputs-rating-value",
+                            SharedString::from(format!("value: {}", self.rating_value)),
+                        )
+                        .self_start(),
+                    )
                     .child(demo::rating(
                         ui,
                         cx,

@@ -12,7 +12,6 @@ use gpui::{
 use gpui_component::{
     ActiveTheme, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
-    h_flex,
     label::Label,
     v_flex, window_paddings,
 };
@@ -28,7 +27,8 @@ use crate::demo::TabBarKind;
 use crate::elements::{self, ListedExt as _};
 use crate::info::{InfoRegistry, Note, WidgetInfo, as_rgba, leaves, stated};
 use crate::support::{
-    NativeStyled, frame_drawer, geometry, ghost_variant, metric, refined, with_gap, with_padding,
+    NativeStyled, frame_drawer, geometry, ghost_variant, h_row, metric, refined, with_gap,
+    with_padding,
 };
 use crate::{
     INSPECTOR_COPY, INSPECTOR_HINT, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
@@ -145,7 +145,7 @@ impl Inspector {
                         "chrome.info.hint",
                         INFO_HINT,
                     ));
-                return v_flex().items_start().child(match look {
+                return v_flex().items_start_dir(cx).child(match look {
                     Some(look) => look.text(hint).whitespace_normal().text_color(look.muted),
                     None => hint.text_sm().text_color(muted),
                 });
@@ -156,7 +156,7 @@ impl Inspector {
         with_gap(v_flex(), gap)
             .debug_selector(|| INSPECTOR_INFO.into())
             .child(
-                h_flex()
+                h_row(cx)
                     .justify_between()
                     .items_center()
                     .child(
@@ -658,9 +658,14 @@ pub(crate) const SWATCH_GAP: gpui::Rems = gpui::rems(0.5);
 /// A colour swatch labelled `name` and the colour's hex value, its square
 /// in `frame`, the showcase's frame, built once by the caller. The label
 /// breaks where the panel ends, the square keeps its size.
-fn swatch(name: &str, color: gpui::Hsla, frame: &gpui::StyleRefinement) -> gpui::Div {
+fn swatch(
+    name: &str,
+    color: gpui::Hsla,
+    frame: &gpui::StyleRefinement,
+    cx: &gpui::App,
+) -> gpui::Div {
     let label = SharedString::from(format!("{name} {}", as_rgba(color)));
-    h_flex()
+    h_row(cx)
         .gap(SWATCH_GAP)
         .items_center()
         .child(
@@ -935,7 +940,7 @@ fn listed_info(
             let lines = v_flex()
                 .flex_1()
                 .min_w_0()
-                .items_start()
+                .items_start_dir(cx)
                 .child(
                     look.text(div().relative())
                         .max_w_full()
@@ -964,7 +969,7 @@ fn listed_info(
             });
             // The row is the panel's text column; a line longer than it runs
             // on under the panel's clip.
-            h_flex()
+            h_row(cx)
                 .relative()
                 .w_full()
                 .items_start()
@@ -988,6 +993,9 @@ fn listed_info(
                 .into_any_element()
         })
         .collect();
+    // Left to right the panel clips a note too long for it at its end; right
+    // to left it would run out over the panel's left, its start with it.
+    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
     let not_themeable: Vec<gpui::AnyElement> = listed
         .not_themeable
         .iter()
@@ -995,6 +1003,7 @@ fn listed_info(
             look.text(div())
                 .text_color(look.muted)
                 .when_some(look.row_gap, |note, gap| note.mt(gap))
+                .when(rtl, |note| note.max_w_full().overflow_hidden())
                 .child(note.clone())
                 .into_any_element()
         })
@@ -1020,13 +1029,16 @@ fn listed_info(
     .custom(ghost_variant(cx))
     .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone())))
     .listed(ui, "chrome.info.copy");
-    // Every text its own width, the title row the panel's.
+    // Every text its own width, the title row the panel's. A line too long
+    // for the panel shows its left in either layout direction, where the
+    // theme's names start.
     let panel = v_flex()
         .w_full()
-        .items_start()
+        .items_start_dir(cx)
+        .text_left()
         .overflow_hidden()
         .child(
-            h_flex()
+            h_row(cx)
                 .w_full()
                 .justify_between()
                 .items_center()
@@ -1070,7 +1082,12 @@ fn info_sections(info: &WidgetInfo, gap: Option<gpui::Pixels>, cx: &gpui::App) -
     let colors = info.colors.iter().enumerate().map(|(ix, c)| {
         v_flex()
             .id(("inspector-colour", ix))
-            .child(swatch(&format!("{}: {}", c.role, c.field), c.value, &frame))
+            .child(swatch(
+                &format!("{}: {}", c.role, c.field),
+                c.value,
+                &frame,
+                cx,
+            ))
             .child(Label::new(c.cited_at).text_xs().text_color(muted))
     });
     let notes = |title: &'static str, notes: &[Note]| {

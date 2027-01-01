@@ -317,8 +317,11 @@ impl Showcase {
                             .child(
                                 h_row(cx)
                                     .justify_between()
-                                    .child(demo::label(ui, cx, label_id, label))
-                                    .child(demo::label(ui, cx, value_id, format!("{value}%"))),
+                                    .child(demo::label(ui, cx, label_id, label).self_start())
+                                    .child(
+                                        demo::label(ui, cx, value_id, format!("{value}%"))
+                                            .self_start(),
+                                    ),
                             )
                             .child(demo::progress(ui, cx, id, label, Some(value)))
                     })),

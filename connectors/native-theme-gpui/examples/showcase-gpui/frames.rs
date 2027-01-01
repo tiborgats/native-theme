@@ -4,7 +4,6 @@
 //! the theme shapes.
 
 use gpui::{AnyElement, App, Div, Entity, Window, div, prelude::*, px};
-use gpui_component::h_flex;
 use native_theme::{
     IconStated, IconStyle, MarkShape, PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke,
     StrokeAlign, TextStyle, WidgetState,
@@ -15,7 +14,7 @@ use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of, text_color_of
 use crate::info::{
     InfoExt as _, InfoRegistry, WidgetInfo, edge_claim, icon_color_of, stated_claim,
 };
-use crate::support::{metric, resolved, with_gap};
+use crate::support::{NativeStyled as _, h_row, metric, resolved, with_gap};
 
 /// A part the section frames: its home in the model, and where its fill,
 /// its line's colour and its shadows stand.
@@ -102,7 +101,7 @@ pub(crate) fn part_frames(ui: &Entity<InfoRegistry>, cx: &App) -> Div {
     let margin = metric(cx, native_theme_gpui::geometry::container_margin);
     let frames = FRAMED
         .iter()
-        .map(|framed| frame(ui, r, framed, gap, margin));
+        .map(|framed| frame(ui, cx, r, framed, gap, margin));
     let marks = marks(r);
     let unshaped = marks.is_empty();
     let marks = marks.into_iter().map(|(id, name, mark, info)| {
@@ -115,9 +114,9 @@ pub(crate) fn part_frames(ui: &Entity<InfoRegistry>, cx: &App) -> Div {
             .info(ui, id, info.config("gap", gap_text(gap)))
     });
     with_gap(div().flex().flex_col(), gap)
-        .child(with_gap(h_flex(), gap).children(frames))
+        .child(with_gap(h_row(cx), gap).children(frames))
         .child(
-            with_gap(h_flex(), gap)
+            with_gap(h_row(cx), gap)
                 .children(marks)
                 .when(unshaped, |row| {
                     row.child(
@@ -190,6 +189,7 @@ fn sized<E: Styled + FluentBuilder>(
 /// that failed.
 fn frame(
     ui: &Entity<InfoRegistry>,
+    cx: &App,
     r: &ResolvedTheme,
     framed: &Framed,
     gap: Option<gpui::Pixels>,
@@ -216,7 +216,10 @@ fn frame(
             let name = div()
                 .when_some(color, |e, color| e.text_color(color))
                 .child(framed.home);
-            sized(frame, &part, margin).child(name).into_any_element()
+            sized(frame, &part, margin)
+                .padding_dir(cx)
+                .child(name)
+                .into_any_element()
         }
         Err(unmapped) => div()
             .child(format!("{}: {unmapped}", framed.home))

@@ -159,19 +159,25 @@ impl Showcase {
                     .child(
                         row()
                             .items_center()
-                            .child(demo::label(
-                                ui,
-                                cx,
-                                "typography-label-masked-caption",
-                                "Masked label:",
-                            ))
-                            .child(demo::gallery_label(
-                                ui,
-                                cx,
-                                "typography-label-masked",
-                                LabelKind::Masked,
-                                "secret123",
-                            )),
+                            .child(
+                                demo::label(
+                                    ui,
+                                    cx,
+                                    "typography-label-masked-caption",
+                                    "Masked label:",
+                                )
+                                .self_start(),
+                            )
+                            .child(
+                                demo::gallery_label(
+                                    ui,
+                                    cx,
+                                    "typography-label-masked",
+                                    LabelKind::Masked,
+                                    "secret123",
+                                )
+                                .self_start(),
+                            ),
                     ),
             )
             .child(demo::heading(ui, cx, "typography-heading-link", "Link"))

@@ -597,6 +597,16 @@ pub(crate) trait NativeStyled: Styled + Sized {
         }
     }
 
+    /// The left and the right padding set so far, which the theme states for
+    /// a layout from left to right, exchanged right to left.
+    fn padding_dir(mut self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            let padding = &mut self.style().padding;
+            std::mem::swap(&mut padding.left, &mut padding.right);
+        }
+        self
+    }
+
     /// `.demo_frame(cx)`: the one frame this showcase draws around a
     /// demonstration.
     ///

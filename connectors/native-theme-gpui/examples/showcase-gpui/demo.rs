@@ -19,7 +19,9 @@ use gpui::{KeyDownEvent, MouseButton, anchored, deferred};
 
 #[cfg(not(feature = "widgets"))]
 use crate::support::demo_border_width;
-use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
+use gpui_base::{
+    LayoutDirection, LogicalStyledExt as _, ResizeHandleContext, ResizeHandleRenderer,
+};
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
     ResizablePanelGroup, ResizableState, Selectable, Side, Sizable, Size, StyledExt as _, TitleBar,
@@ -64,7 +66,6 @@ use gpui_component::{
     form::{Field, Form},
     grid_layout::{GridItem, GridLayoutState, grid_layout},
     group_box::{GroupBox, GroupBoxVariant, GroupBoxVariants as _},
-    h_flex,
     hover_card::HoverCard,
     input::{
         Editor, EditorState, InlayHintProvider, Input, InputGroup, InputGroupAddon,
@@ -122,7 +123,7 @@ use gpui_component::{
 use gpui_component::{
     ThemeStyled as _,
     dialog::{DialogClose, DialogFooter},
-    h_resizable,
+    h_flex, h_resizable,
     menu::ContextMenuExt as _,
     notification::Notification,
     popover::Popover,
@@ -147,7 +148,7 @@ use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
     SampleIcon, SampleListDelegate, SampleTableState, contrast_held, drawn_fill, drawn_state_fill,
-    geometry, ghost_variant, inactive, metric, refined, requested_preferences, resolved,
+    geometry, ghost_variant, h_row, inactive, metric, refined, requested_preferences, resolved,
     toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
@@ -156,8 +157,8 @@ use crate::{
     INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP, OVERLAY_ABOUT_LINK,
     OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
     OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION,
-    PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT,
-    STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
+    PREF_REDUCE_TRANSPARENCY, PREF_RIGHT_TO_LEFT, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 pub(crate) mod charts;
@@ -533,8 +534,8 @@ type WindowTitleBar = widgets::TitleBar;
 type WindowTitleBar = TitleBar;
 
 /// Whether the installed theme lays the title bar out from right to left
-/// (`ThemeContext::title_bar_direction`); the showcase's context is always
-/// left to right (`app.rs`, `context`).
+/// (`ThemeContext::title_bar_direction`): in a direction the decoration
+/// states of its own, else in the layout's ([`set_layout_direction`]).
 fn title_bar_rtl(cx: &App) -> bool {
     resolved(cx).is_some_and(|r| r.context.title_bar_direction() == native_theme::Direction::Rtl)
 }
@@ -881,7 +882,9 @@ impl MenuLook {
     /// ([`padded`], over the stated sides the builder set already), an
     /// unstated top or bottom by nothing. Where the builder has no font gpui
     /// can take, the row is upstream's `text_sm` and, unless a top or bottom
-    /// padding is stated, `MENU_ROW_HEIGHT` tall.
+    /// padding is stated, `MENU_ROW_HEIGHT` tall. Left to right, as the
+    /// theme states a row's sides; the menu turns it with the layout
+    /// direction.
     pub(crate) fn row(&self, lit: bool) -> Div {
         // The shortcut is the plain text of a Kbd without its appearance
         // (kbd.rs:251-253), which takes the row's font and line box.
@@ -970,7 +973,7 @@ impl Selectable for MenuTitle {
 
 #[cfg(not(feature = "widgets"))]
 impl RenderOnce for MenuTitle {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let title = div()
             .id(("menu-title", self.ix))
             .flex()
@@ -987,7 +990,7 @@ impl RenderOnce for MenuTitle {
             format!("menu-title-{}", self.name),
         ));
         match self.look {
-            Some(look) => look.title(title, self.selected),
+            Some(look) => look.title(title, self.selected).padding_dir(cx),
             None => title
                 .px(MENU_TITLE_PADDING_X)
                 .py(MENU_TITLE_PADDING_Y)
@@ -1265,7 +1268,13 @@ impl MenuBar {
             .get(open)
             .map(|(_, rows)| rows.as_slice())
             .unwrap_or(&[]);
-        match event.keystroke.key.as_str() {
+        // Right to left the next menu stands to the left.
+        let key = match event.keystroke.key.as_str() {
+            "left" if LayoutDirection::global(cx).is_rtl() => "right",
+            "right" if LayoutDirection::global(cx).is_rtl() => "left",
+            key => key,
+        };
+        match key {
             "escape" => self.close(window, cx),
             "left" => {
                 if let Some(ix) = open
@@ -1323,6 +1332,7 @@ impl MenuBar {
                 Some(MENU_POPUP_PADDING),
                 Some(MENU_POPUP_PADDING),
             )
+            .padding_dir(cx)
             .when_some(look.popup_row_gap, |body, gap| body.gap(gap)),
             None => v_flex().p(MENU_POPUP_PADDING).gap(MENU_POPUP_ROW_GAP),
         };
@@ -1379,8 +1389,8 @@ impl MenuBar {
                             });
                         let dispatched = action.boxed_clone();
                         let row = match look {
-                            Some(look) => look.row(lit),
-                            None => h_flex()
+                            Some(look) => look.row(lit).flex_row_dir(cx).padding_dir(cx),
+                            None => h_row(cx)
                                 .px(MENU_ROW_PADDING_X)
                                 .h(MENU_ROW_HEIGHT)
                                 .text_sm()
@@ -1508,7 +1518,14 @@ impl Render for MenuBar {
         let ui = self.ui.clone();
         #[cfg(feature = "gpui-fast")]
         let beyond = gpui_base::popups_beyond_window(cx);
-        h_flex()
+        // A popup hangs from the edge its title's text starts at.
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let corner = if rtl {
+            gpui::Anchor::TopRight
+        } else {
+            gpui::Anchor::TopLeft
+        };
+        h_row(cx)
             .id("app-menus")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
@@ -1550,13 +1567,19 @@ impl Render for MenuBar {
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
                         let layer = deferred(
                             anchored()
-                                .anchor(gpui::Anchor::TopLeft)
+                                .anchor(corner)
                                 .snap_to_window_with_margin(MENU_POPUP_WINDOW_MARGIN)
                                 .child(popup),
                         );
                         #[cfg(feature = "gpui-fast")]
                         let layer = if beyond { layer.beyond_window() } else { layer };
-                        menu.child(layer)
+                        if rtl {
+                            // Under the title's right edge, where the block
+                            // would lay it at the left.
+                            menu.child(div().absolute().bottom_0().right_0().size_0().child(layer))
+                        } else {
+                            menu.child(layer)
+                        }
                     })
             }))
     }
@@ -1643,12 +1666,10 @@ pub(crate) fn menu_bar(
         Some(stated) => px(stated),
         None => borrowed,
     };
-    let row = h_flex().pl(side(left)).pr(side(right)).child(app_menus(
-        ui,
-        cx,
-        info::MenuHost::Row,
-        menus,
-    ));
+    let row = h_row(cx)
+        .ps(side(left), cx)
+        .pe(side(right), cx)
+        .child(app_menus(ui, cx, info::MenuHost::Row, menus));
     // The bar's fill and its line along the whole row, the line below the
     // titles (GN-48), which `widgets::MenuBar` leaves to the row
     // (`MenuBar::unfilled`).
@@ -1663,6 +1684,7 @@ pub(crate) fn menu_bar(
         let [top, right, bottom, left] =
             sides.map(|side| side.map_or(px(0.), |(_, width)| px(width)));
         let frame = part.and_then(|part| widgets::PartFrame::new(&part, HOME).ok());
+        // The stroke's sides, as `PartFrame` draws them: physical ones.
         div()
             .relative()
             .pt(top)
@@ -1804,8 +1826,7 @@ pub(crate) fn toolbar(
     }
     let row = gpui_base::Toolbar::new(TOOLBAR_ROW)
         .aria_label(TOOLBAR_NAME)
-        .flex()
-        .flex_row()
+        .flex_row_dir(cx)
         .items_center()
         .p(container_margin.unwrap_or(TOOLBAR_PADDING))
         .gap(widget_gap.unwrap_or(TOOLBAR_GAP));
@@ -1816,6 +1837,7 @@ pub(crate) fn toolbar(
         "toolbar",
         &mut row_info,
     )
+    .padding_dir(cx)
     .children(items);
     row.info(ui, "chrome-toolbar", row_info)
 }
@@ -1907,7 +1929,7 @@ pub(crate) fn status_bar(
     // and the bar's info carries the whole text. With no left region the
     // middle one starts at the bar's left padding, where the left one did.
     .child(
-        with_gap(h_flex(), item_gap.or(widget_gap))
+        with_gap(h_row(cx), item_gap.or(widget_gap))
             .min_w_0()
             .items_center()
             .child(div().flex_shrink_0().child(toggle))
@@ -2342,7 +2364,8 @@ pub(crate) fn component_toolbar(
 ) -> Stateful<Div> {
     let item_gap = value(cx, |r| r.toolbar.item_gap).flatten();
     let group = |id: &'static str, label: &'static str, items: Vec<ToolItem>| {
-        let group = ToolbarGroup::new(id).label(label);
+        // Upstream mirrors the Toolbar's row, not a group's.
+        let group = ToolbarGroup::new(id).label(label).flex_row_dir(cx);
         #[cfg(feature = "widgets")]
         let group = group.self_stretch();
         let group = match item_gap {
@@ -2818,7 +2841,7 @@ fn sidebar_label(
         .unwrap_or_else(|| div().text_sm().child(text));
     text_div
         .info(ui, id, info::sidebar_label(cx.theme(), native))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -2865,7 +2888,7 @@ pub(crate) fn side_panel(
         .bg(cx.theme().sidebar)
         .text_color(cx.theme().sidebar_foreground)
         .when_some(own, |panel, sides| {
-            padded(panel, sides, container_margin, container_margin)
+            padded(panel, sides, container_margin, container_margin).padding_dir(cx)
         })
         .child(
             crate::support::gutter_scroll(
@@ -3095,6 +3118,7 @@ pub(crate) fn native_sidebar(
         )
         .w(size.width)
         .h(size.height)
+        .narrow_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -4109,7 +4133,7 @@ pub(crate) fn folder_tab_row(
             ),
         )
         .child(
-            h_flex()
+            h_row(cx)
                 .h(FOLDER_PANEL_HEIGHT)
                 .justify_center()
                 .bg(cx.theme().tab_active)
@@ -4398,7 +4422,8 @@ pub(crate) fn splitter_reserve(cx: &App) -> Option<Pixels> {
 /// taffy.rs never sets it), so taffy's clamp of an absolute box's min size
 /// to its padding (compute/oof.rs:515-516) does not bite: 9px over 8. The
 /// target is the handle's child, so a press on it is still the handle's
-/// and starts its drag.
+/// and starts its drag. Its sides are physical: gpui-base lays the handle,
+/// and the connector its line, alike in either layout direction.
 fn splitter_handle(
     ui: &Entity<InfoRegistry>,
     id: &'static str,
@@ -4450,6 +4475,17 @@ fn splitter_handle(
     )
 }
 
+/// The room the side panel keeps clear for the splitter in `direction`: as
+/// the first panel the line's ([`splitter_reserve`]), as the second the
+/// handle's own box ([`HANDLE_SIZE`]).
+pub(crate) fn side_panel_strip(cx: &App, direction: LayoutDirection) -> Pixels {
+    if direction.is_rtl() {
+        HANDLE_SIZE
+    } else {
+        splitter_reserve(cx).unwrap_or_default()
+    }
+}
+
 /// The window's body, one resizable group (showcase-layout S1): the side
 /// panel, `side_panel` with the width its content takes, and `content`. A
 /// hidden side panel, `None`, leaves the group, the content taking its room.
@@ -4459,6 +4495,10 @@ fn splitter_handle(
 /// under the pointer all over the window, the inspector included, and would
 /// take the place of what the inspector shows as the pointer moves to it
 /// (showcase-app spec §4.4).
+///
+/// Right to left the side panel is the second of the two, at the right: the
+/// group lays its panels from the left in either layout direction
+/// (gpui-base resizable/mod.rs, `RenderOnce for ResizablePanelGroup`).
 pub(crate) fn window_body(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -4467,41 +4507,56 @@ pub(crate) fn window_body(
     content: AnyElement,
 ) -> ResizablePanelGroup {
     // The splitter's line is painted back from the boundary over the strip
-    // the side panel keeps clear for it, and the content starts after the
-    // pixel of it that lies over the content panel's leading edge, where the
+    // the first panel keeps clear for it, and the second's content starts
+    // after the pixel of it that lies over that panel's left edge, where the
     // handle is (gpui-base resizable/panel.rs, `ResizablePanel::render`).
     let reserve = splitter_reserve(cx);
-    let after_line = side_panel.is_some();
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let split = side_panel.is_some();
+    let first = |panel: AnyElement| {
+        div()
+            .size_full()
+            .when_some(reserve.filter(|_| split), |first, reserve| {
+                first.pr(reserve)
+            })
+            .child(panel)
+    };
+    let second = |panel: AnyElement| {
+        div()
+            .size_full()
+            .when(split, |second| second.pl(HANDLE_SIZE))
+            .child(panel)
+    };
     let side_panel = side_panel.map(|(width, panel)| {
         // As wide as its content and the strip, so the content keeps its
         // width whatever the line's; fixed, so a window resize goes to the
         // content panel, as the iced and egui showcases' do (gpui-base
         // resizable/panel.rs, `ResizablePanel::fixed`).
+        let strip = side_panel_strip(cx, LayoutDirection::global(cx));
         resizable_panel()
-            .size(px(width.as_f32() + reserve.unwrap_or_default().as_f32()))
+            .size(px(width.as_f32() + strip.as_f32()))
             .fixed()
             .flex_none()
-            .child(
-                div()
-                    .size_full()
-                    .when_some(reserve, |side, reserve| side.pr(reserve))
-                    .child(panel),
-            )
+            .child(if rtl { second(panel) } else { first(panel) })
     });
-    let content = resizable_panel().child(
-        div()
-            .size_full()
-            .when(after_line, |panel| panel.pl(HANDLE_SIZE))
-            .child(content),
-    );
+    let content = resizable_panel().child(if rtl { first(content) } else { second(content) });
+    let panels: Vec<_> = if rtl {
+        [content].into_iter().chain(side_panel).collect()
+    } else {
+        side_panel.into_iter().chain([content]).collect()
+    };
     h_resizable("body")
         .with_state(state)
         .with_handle_appearance(splitter_handle(
             ui,
             crate::CHROME_HANDLE,
-            "side panel | content",
+            if rtl {
+                "content | side panel"
+            } else {
+                "side panel | content"
+            },
         ))
-        .children(side_panel.into_iter().chain([content]))
+        .children(panels)
 }
 
 // ---------------------------------------------------------------------------
@@ -4950,64 +5005,145 @@ fn preference_item(
 ) -> SettingItem {
     let ui = ui.clone();
     let field = SettingField::render(move |options, _window, cx| {
-        let checked = requested_preferences(cx).is_some_and(|p| pref.get(&p));
-        let selector = pref.selector();
         let clicked = ui.clone();
-        #[cfg(feature = "widgets")]
-        if let Some(r) = resolved(cx) {
-            let switch_info = with_contrast_held(
-                info::inputs::native_switch(r, pref.field(), checked, options.is_disabled()),
-                pref,
-                cx,
-            );
-            return widgets::Switch::new(selector)
-                .checked(checked)
-                .disabled(options.is_disabled())
-                .on_change(move |on: &bool, _window, cx| {
-                    change_preferences(&clicked, cx, |overrides| pref.set(overrides, *on));
-                })
-                .info(&ui, selector, switch_info)
-                .debug_selector(move || selector.into());
-        }
-        let resolved = resolved(cx);
-        let checked_background =
-            resolved.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
-        Switch::new(selector)
-            .checked(checked)
-            .disabled(options.is_disabled())
-            .with_size(options.size())
-            .when_some(checked_background, |switch, color| switch.color(color))
-            .on_click(move |on: &bool, _window, cx| {
-                change_preferences(&clicked, cx, |overrides| pref.set(overrides, *on));
-            })
-            .info(
-                &ui,
-                selector,
-                with_contrast_held(
-                    info::preference_switch(
-                        cx.theme(),
-                        pref.field(),
-                        checked,
-                        options.is_disabled(),
-                        resolved,
-                    ),
-                    pref,
-                    cx,
-                ),
-            )
-            .debug_selector(move || selector.into())
+        sheet_switch(
+            &ui,
+            cx,
+            SheetSwitch {
+                selector: pref.selector(),
+                field: pref.field(),
+                checked: requested_preferences(cx).is_some_and(|p| pref.get(&p)),
+                disabled: options.is_disabled(),
+                size: options.size(),
+            },
+            |info| with_contrast_held(info, pref, cx),
+            move |on, cx| change_preferences(&clicked, cx, |overrides| pref.set(overrides, on)),
+        )
     });
     SettingItem::new(title, field)
         .description(description)
         .disabled(disabled)
 }
 
+/// A switch of the Preferences sheet: its id and debug selector, the name of
+/// what it sets, which its info says, and how it is shown.
+struct SheetSwitch {
+    selector: &'static str,
+    field: &'static str,
+    checked: bool,
+    disabled: bool,
+    size: Size,
+}
+
+/// The Switch `switch` describes, its info completed by `note`; a click
+/// hands `on_change` what it was turned to.
+fn sheet_switch(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    switch: SheetSwitch,
+    note: impl FnOnce(WidgetInfo) -> WidgetInfo,
+    on_change: impl Fn(bool, &mut App) + 'static,
+) -> Stateful<Div> {
+    let SheetSwitch {
+        selector,
+        field,
+        checked,
+        disabled,
+        size,
+    } = switch;
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let switch_info = note(info::inputs::native_switch(r, field, checked, disabled));
+        return widgets::Switch::new(selector)
+            .checked(checked)
+            .disabled(disabled)
+            .on_change(move |on: &bool, _window, cx| on_change(*on, cx))
+            .info(ui, selector, switch_info)
+            .debug_selector(move || selector.into());
+    }
+    let native = resolved(cx);
+    let checked_background = native.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
+    Switch::new(selector)
+        .checked(checked)
+        .disabled(disabled)
+        .with_size(size)
+        .when_some(checked_background, |switch, color| switch.color(color))
+        .on_click(move |on: &bool, _window, cx| on_change(*on, cx))
+        .info(
+            ui,
+            selector,
+            note(info::preference_switch(
+                cx.theme(),
+                field,
+                checked,
+                disabled,
+                native,
+            )),
+        )
+        .debug_selector(move || selector.into())
+}
+
+/// Lay the application out in `direction`: gpui-base's global, which its
+/// widgets, gpui-component's and the connector's read and the showcase's own
+/// rows follow (`support::h_row`), and, where a native theme is installed,
+/// that theme resolved for it: the showcase installs it again
+/// (`Showcase::new` observes the preferences), its context taking the
+/// direction from the global. Tell `ui`, as [`change_preferences`] does.
+pub(crate) fn set_layout_direction(
+    ui: &Entity<InfoRegistry>,
+    cx: &mut App,
+    direction: LayoutDirection,
+) {
+    direction.set_global(cx);
+    if cx.native_theme().is_some() {
+        let overrides = PreferenceOverrides::of(cx);
+        cx.set_global(overrides);
+    }
+    ui.update(cx, |r, _| r.screen_changed());
+}
+
+/// The Preferences sheet's row that turns the layout direction
+/// ([`set_layout_direction`]), its switch on while the application is laid
+/// out from right to left. It works without a native theme too: the toolkit
+/// mirrors by itself.
+fn direction_item(ui: &Entity<InfoRegistry>) -> SettingItem {
+    let ui = ui.clone();
+    let field = SettingField::render(move |options, _window, cx| {
+        let clicked = ui.clone();
+        sheet_switch(
+            &ui,
+            cx,
+            SheetSwitch {
+                selector: PREF_RIGHT_TO_LEFT,
+                field: "direction",
+                checked: LayoutDirection::global(cx).is_rtl(),
+                disabled: options.is_disabled(),
+                size: options.size(),
+            },
+            |info| info.instance("direction", info::LAYOUT_DIRECTION),
+            move |on, cx| {
+                let direction = if on {
+                    LayoutDirection::Rtl
+                } else {
+                    LayoutDirection::Ltr
+                };
+                set_layout_direction(&clicked, cx, direction);
+            },
+        )
+    });
+    SettingItem::new("Right to left", field).description(
+        "direction: the showcase is laid out from right to left, and the theme resolved for it",
+    )
+}
+
 /// The Preferences sheet (showcase-app spec §2.8): `sheet`, `width` wide, holding a
-/// Settings page with the four accessibility preferences. A change is
+/// Settings page with the four accessibility preferences and, in a group of
+/// its own, the layout direction ([`direction_item`]). A change is
 /// recorded (`change_preferences`), and the showcase's `_preferences`
 /// observer installs the theme again, resolved for the context it makes
 /// (`Showcase::install`, through `native_theme_gpui::apply`). Without
-/// a native theme there is nothing to re-install, and the rows are disabled.
+/// a native theme there is nothing to re-install, and the preferences' rows
+/// are disabled.
 ///
 /// The Sheet reports itself on its title, the one part of it the showcase
 /// builds; the Settings below report theirs.
@@ -5080,7 +5216,13 @@ pub(crate) fn preferences(
             )
             .resettable(false)
             .default_open(true)
-            .group(group),
+            .group(group)
+            .group(
+                SettingGroup::new()
+                    .title("Layout")
+                    .native(cx, native_theme_gpui::geometry::scrollbar_gutter)
+                    .item(direction_item(ui)),
+            ),
     );
     sheet
         .title(div().child("Preferences").info(
@@ -5157,7 +5299,7 @@ pub(crate) fn heading(
         .info(ui, id, info::text::heading(cx.theme(), role))
         // As wide as its text, not its column: the space beside a heading
         // is not the heading.
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -5230,7 +5372,7 @@ pub(crate) fn caption(
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .info(ui, id, info::text::caption(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -5246,7 +5388,7 @@ pub(crate) fn label(
     Label::new(text)
         .text_sm()
         .info(ui, id.clone(), info::text::label(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.to_string())
 }
 
@@ -5266,7 +5408,7 @@ pub(crate) fn printed_label(
             id,
             info::text::label(cx.theme()).instance("text", text.to_string()),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -7222,32 +7364,26 @@ pub(crate) fn radio_column(
         // round one.
         return gpui_base::RadioGroup::new(id)
             .axis(Axis::Vertical)
-            .child(
-                with_gap(v_flex(), gap)
-                    .items_start()
-                    .children(labels.iter().enumerate().map(|(ix, &label)| {
-                        let on_click = on_click.clone();
-                        let checked = selected == Some(ix);
-                        let item = format!("{id}-{ix}");
-                        widgets::Radio::new((id, ix))
-                            .label(label)
-                            .checked(checked)
-                            .set_position(ix.saturating_add(1), total)
-                            .on_change(move |_, window, cx| on_click(&ix, window, cx))
-                            .when_some(elements::part_observer(ui, &item), |radio, observer| {
-                                radio.on_part_bounds(observer)
-                            })
-                            .info(
-                                ui,
-                                SharedString::from(item),
-                                info::inputs::native_radio_column(
-                                    r,
-                                    &[label],
-                                    checked.then_some(0),
-                                ),
-                            )
-                    })),
-            )
+            .child(with_gap(v_flex(), gap).items_start_dir(cx).children(
+                labels.iter().enumerate().map(|(ix, &label)| {
+                    let on_click = on_click.clone();
+                    let checked = selected == Some(ix);
+                    let item = format!("{id}-{ix}");
+                    widgets::Radio::new((id, ix))
+                        .label(label)
+                        .checked(checked)
+                        .set_position(ix.saturating_add(1), total)
+                        .on_change(move |_, window, cx| on_click(&ix, window, cx))
+                        .when_some(elements::part_observer(ui, &item), |radio, observer| {
+                            radio.on_part_bounds(observer)
+                        })
+                        .info(
+                            ui,
+                            SharedString::from(item),
+                            info::inputs::native_radio_column(r, &[label], checked.then_some(0)),
+                        )
+                }),
+            ))
             .info(ui, id, group_info)
             .debug_selector(move || id.into());
     }
@@ -7264,7 +7400,7 @@ pub(crate) fn radio_column(
     }
     let on_click = Rc::new(on_click);
     with_gap(v_flex(), gap)
-        .items_start()
+        .items_start_dir(cx)
         .children(labels.iter().enumerate().map(|(ix, &label)| {
             let on_click = on_click.clone();
             Radio::new((id, ix))
@@ -8511,7 +8647,7 @@ pub(crate) fn list(
         &mut list_info,
     )
     .info(ui, id, list_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(move || selector.into())
 }
 
@@ -8581,7 +8717,7 @@ pub(crate) fn check_list(
         .w(CHECK_LIST_WIDTH)
         .child(view)
         .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -8633,7 +8769,7 @@ pub(crate) fn check_list(
         .w(CHECK_LIST_WIDTH)
         .children(rows)
         .info(ui, id, info::data::check_list(CHECK_ROWS.len(), r))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -9143,6 +9279,7 @@ fn list_row_item(
     refined(item, selected_text)
         .when_some(gutter, |item, gutter| item.mr(gutter))
         .when_some(row_box, |item, b| b.inset(item, gutter))
+        .padding_dir(cx)
         .group(LIST_ROW_GROUP)
 }
 
@@ -9177,7 +9314,8 @@ fn probed_label(label: Stateful<Div>, ui: &Entity<InfoRegistry>, id: &str) -> St
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]`, where the
 /// theme's scrollbar is not an overlay (`native_theme_gpui::geometry::scrollbar_gutter`'s
 /// width); `None` for an overlay, where the theme states no groove width, or
-/// before `apply` ran.
+/// before `apply` ran. At the right in either layout direction: gpui-base
+/// lays its vertical bar there.
 fn list_gutter(cx: &App) -> Option<Pixels> {
     value(cx, |r| {
         (!r.scrollbar.overlay_mode)
@@ -9254,6 +9392,14 @@ impl RowBox {
         let [mt, mr, mb, ml] = margin;
         let less = |p: Option<f32>, m: Option<f32>| p.zip(m).map(|(p, m)| (p - m).max(0.0));
         let vertical: f32 = mt.into_iter().chain(mb).sum();
+        // The theme states its sides for a layout from left to right. The
+        // padding is exchanged with the rest of the row's
+        // (`NativeStyled::padding_dir`).
+        let margin = if r.context.direction == native_theme::Direction::Rtl {
+            [mt, ml, mb, mr]
+        } else {
+            margin
+        };
         Self {
             margin,
             padding: [less(pt, mt), less(pr, mr), less(pb, mb), less(pl, ml)],
@@ -9336,7 +9482,7 @@ impl ListRow {
             elements::list_row_text(self.prefix, self.ix)
                 .map(|listed| elements::record(&self.ui, listed)),
         );
-        let label = h_flex().child(text);
+        let label = h_row(cx).child(text);
         #[cfg(test)]
         let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
@@ -9445,6 +9591,7 @@ impl ListRow {
             item.rounded_bl(r).rounded_br(r)
         })
         .when_some(row_box, |item, b| b.inset(item, None))
+        .padding_dir(cx)
         // The outline on the row's corners: `ListItem` puts the suffix into
         // its `relative()` root (list/list_item.rs, `RenderOnce for
         // ListItem`), as upstream lays a right-clicked row's outline.
@@ -9467,7 +9614,7 @@ impl ListRow {
                 elements::list_row_text(self.prefix, self.ix)
                     .map(|listed| elements::record(&self.ui, listed)),
             );
-            let label = row_label(h_flex().child(text), hover_text);
+            let label = row_label(h_row(cx).child(text), hover_text);
             #[cfg(test)]
             let label = probed_label(label, &self.ui, &id);
             label
@@ -9522,7 +9669,7 @@ pub(crate) fn tree(
         &mut tree_info,
     )
     .info(ui, id, tree_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(|| TREE_DEMO.into())
 }
 
@@ -9578,7 +9725,7 @@ fn tree_row(
         row_info
     };
     let [icon_place, label_place] = ["icon", "label"].map(|part| format!("{id}-{part}"));
-    let content = h_flex()
+    let content = h_row(cx)
         // The space a ListItem lays between its own parts
         // (list/list_item.rs, `ListItem::render`), as the connector's row
         // keeps where the theme states none.
@@ -9627,7 +9774,7 @@ fn native_tree_row(
     (selected, focused): (bool, bool),
     icon: Option<Glyph>,
 ) -> ListItem {
-    let label = h_flex().child(label);
+    let label = h_row(cx).child(label);
     #[cfg(test)]
     let label = label.child(crate::elements::label_probe(ui, id.clone()));
     let row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
@@ -10468,7 +10615,7 @@ pub(crate) fn skeleton(
         skeleton
     };
     let skeleton = match width {
-        Some(width) => skeleton.w(px(width)),
+        Some(width) => skeleton.w(px(width)).narrow_dir(cx),
         None => skeleton,
     };
     skeleton
@@ -10810,7 +10957,8 @@ pub(crate) fn badge(
         .child(target)
         .info(ui, id, badge_info)
         .when_some(next, |badge, gap| {
-            badge.mr(px(f32::from(overhang) + f32::from(gap.unwrap_or_default())))
+            let room = f32::from(overhang) + f32::from(gap.unwrap_or_default());
+            badge.me(px(room), cx)
         })
         .debug_selector(move || id.into())
 }
@@ -11254,7 +11402,7 @@ pub(crate) fn live_region(
     } else {
         format!("Counted {count}")
     };
-    with_gap(h_flex(), gap)
+    with_gap(h_row(cx), gap)
         .items_center()
         .child(count_button(ui, cx, on_count))
         .child(
@@ -11317,7 +11465,7 @@ pub(crate) fn gallery_label(
             id,
             info::text::gallery_label(cx.theme(), resolved(cx), kind, text),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11346,7 +11494,7 @@ pub(crate) fn body_label(
     };
     label
         .info(ui, id, label_info)
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11406,7 +11554,7 @@ pub(crate) fn sized_label(
             id,
             info::text::sized_label(cx.theme(), resolved(cx), size),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11465,7 +11613,7 @@ pub(crate) fn weight_sample(
         .font_weight(weight.weight().0)
         .child(weight.name())
         .info(ui, id, info::typography::weight(cx.theme(), weight))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11507,7 +11655,7 @@ pub(crate) fn decoration_sample(
     sample
         .child(text)
         .info(ui, id, info::typography::decoration(cx.theme(), decoration))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11522,7 +11670,7 @@ pub(crate) fn muted_text(
         .text_color(cx.theme().muted_foreground)
         .child(text)
         .info(ui, id, info::typography::muted_text(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11540,7 +11688,7 @@ pub(crate) fn mono_text(
             id,
             info::typography::mono_text(cx.theme(), resolved(cx)),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -11841,6 +11989,8 @@ pub(crate) fn diff(
     let diff = native_theme_gpui::widgets::diff_sized(diff).into_any_element();
     let sized = cfg!(feature = "widgets");
     diff.info(ui, id, info::typography::diff(cx.theme(), sized))
+        // Code, which reads left to right in either layout direction.
+        .text_left()
         .debug_selector(move || id.into())
 }
 
@@ -11898,7 +12048,7 @@ pub(crate) fn spacing_box(
             } else {
                 box_info
             };
-            (h_flex(), box_info)
+            (h_row(cx), box_info)
         }
     };
     with_padding(with_gap(frame.demo_frame(cx), gap), padding)
@@ -12156,7 +12306,7 @@ pub(crate) fn group_box(
             if sides.iter().any(Option::is_none) {
                 box_info = box_info.geometry("container_margin");
             }
-            padded(content_style, sides, Some(margin), Some(margin))
+            padded(content_style, sides, Some(margin), Some(margin)).padding_dir(cx)
         }
         _ => content_style,
     };
@@ -12260,7 +12410,7 @@ pub(crate) fn card(
             if sides.iter().any(Option::is_none) {
                 card_info = card_info.geometry("container_margin");
             }
-            padded(content_style, sides, Some(margin), Some(margin))
+            padded(content_style, sides, Some(margin), Some(margin)).padding_dir(cx)
         }
         _ => content_style,
     };
@@ -12694,7 +12844,7 @@ pub(crate) fn carousel(
         .child(CarouselPrevious::new(state))
         .child(CarouselNext::new(state))
         .info(ui, id, info::layout::carousel(t, cx.reduce_motion()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -12762,12 +12912,11 @@ pub(crate) fn stepper(
     stepper
         .selected_index(step)
         .items(STEPPER_STEPS.iter().enumerate().map(|(ix, (text, _))| {
-            let item = StepperItem::new().child(label(
-                ui,
-                cx,
-                format!("{id}-step-{}", ix.saturating_add(1)),
-                *text,
-            ));
+            let item = StepperItem::new().child(
+                label(ui, cx, format!("{id}-step-{}", ix.saturating_add(1)), *text)
+                    // Where the step lays its icon, across the two alike.
+                    .self_start(),
+            );
             let icon = labelled.get(ix).and_then(|(_, icon)| icon.sized(size));
             match icon {
                 Some(icon) => item.icon(icon),
@@ -12801,7 +12950,7 @@ pub(crate) fn breadcrumb(
             }))
             .child(current.label())
             .info(ui, id, crumbs_info)
-            .self_start()
+            .self_start_dir(cx)
             .debug_selector(move || id.into());
     }
     Breadcrumb::new()
@@ -12812,7 +12961,7 @@ pub(crate) fn breadcrumb(
         }))
         .child(BreadcrumbItem::new(current.label()))
         .info(ui, id, info::layout::breadcrumb(cx.theme(), pages, current))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -13045,7 +13194,7 @@ pub(crate) fn grid_layout_sample(
             )
         }))
         .info(ui, id, info::layout::grid_layout(cx.theme()))
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -13235,7 +13384,7 @@ pub(crate) fn confirm_dialog(
             // In a row, so the Button's info is as wide as the Button:
             // DialogClose puts its trigger in a block, which would stretch
             // it across the footer (gpui-base dialog.rs, DialogClose).
-            h_flex().justify_end().child(
+            h_row(cx).justify_flex_end().child(
                 InfoExt::info(
                     labelled(&ui, cx, button.refine_style(&close_style), "close", "Close"),
                     &ui,
@@ -13257,9 +13406,9 @@ pub(crate) fn confirm_dialog(
     dialog
         .title(title)
         .footer(footer)
-        .content(move |content, _window, _cx| {
+        .content(move |content, _window, cx| {
             content.child(
-                with_gap(h_flex(), gap)
+                with_gap(h_row(cx), gap)
                     .items_start()
                     .children(drawn.clone())
                     .child(
@@ -13468,7 +13617,7 @@ pub(crate) fn confirm_dialog(
         )
         .text(
             with_gap(
-                h_flex(),
+                h_row(cx),
                 metric(cx, native_theme_gpui::geometry::widget_gap),
             )
             .items_start()
@@ -14212,7 +14361,8 @@ pub(crate) fn menu_rows(
         look.panel_padding,
         None::<Pixels>,
         None,
-    );
+    )
+    .padding_dir(cx);
     let (hover_bg, hover_text, radius) = (look.hover, look.hover_text, look.radius);
     frame
         .debug_selector(|| MENU_ROWS_FRAME.into())
@@ -14233,7 +14383,7 @@ pub(crate) fn menu_rows(
                 .id("row")
                 .relative()
                 .group(MENU_ROW_GROUP)
-                .flex()
+                .flex_row_dir(cx)
                 .items_center()
                 .when_some(radius, |row, radius| row.rounded(radius))
                 .hover(move |this| this.bg(hover_bg).text_color(hover_text))
@@ -14252,6 +14402,7 @@ pub(crate) fn menu_rows(
                 "menu_item",
                 &mut row_info,
             )
+            .padding_dir(cx)
             .map(|row| look.pressed(row))
             .info(ui, id, row_info)
             .debug_selector(move || id.into())
@@ -14471,6 +14622,7 @@ pub(crate) fn pie_chart(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) -
         .pad_angle(PIE_PAD_ANGLE)
         .info(ui, id, info::charts::pie_chart(t))
         .size(PIE_SIZE)
+        .narrow_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -15089,7 +15241,7 @@ pub(crate) fn swatch(
     let label = SharedString::from(format!("{} {}", value.field, as_rgba(value.value)));
     // The fill is the datum this swatch exists to show; everything around it
     // is `frame`, the box every other demonstration sits in.
-    h_flex()
+    h_row(cx)
         .gap(crate::pages::SWATCH_LABEL_GAP)
         .items_center()
         .child(refined(
@@ -15174,7 +15326,7 @@ fn listed_icon(
 /// the toolbar's outline, `native_theme_gpui::geometry::toolbar_button_rest`'s border is
 /// transparent at rest). `None` before `native_theme_gpui::apply` ran.
 fn tool_button_box(cx: &App) -> Option<StyleRefinement> {
-    value(cx, tool_box_of)
+    value(cx, tool_box_of).map(|style| style.padding_dir(cx))
 }
 
 /// [`tool_button_box`] under the 0.8.0 theme `r`.
@@ -15988,7 +16140,7 @@ pub(crate) fn type_line(
     }
     label
         .info(ui, id, label_info)
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }
 
@@ -16549,6 +16701,12 @@ pub(crate) fn files_table(
     // rectangle (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a
     // square fill would show past the curve there.
     let inner = look.inner;
+    // The column at each side of the table.
+    let [at_left, at_right]: [usize; 2] = if LayoutDirection::global(cx).is_rtl() {
+        [1, 0]
+    } else {
+        [0, 1]
+    };
     let row =
         |spec: TableLine<'_>| {
             let (cell_id, sections) = (spec.cell_id, spec.sections);
@@ -16559,16 +16717,17 @@ pub(crate) fn files_table(
                         .relative()
                         .w(relative(0.5))
                         .h_full()
-                        .flex()
+                        .flex_row_dir(cx)
                         .items_center()
                         .pt(own.top)
                         .pr(own.right)
                         .pb(own.bottom)
                         .pl(own.left)
                         .refine_style(&look.padding)
+                        .padding_dir(cx)
                         .map(|cell| match spec.align {
                             Some(native_theme::TitleAlign::Center) => cell.justify_center(),
-                            Some(native_theme::TitleAlign::End) => cell.justify_end(),
+                            Some(native_theme::TitleAlign::End) => cell.justify_flex_end(),
                             _ => cell,
                         })
                         .children(
@@ -16582,11 +16741,17 @@ pub(crate) fn files_table(
                             (ix == 0 || spec.after_last) && spec.down_width > px(0.),
                             |cell| {
                                 cell.child(
-                                    div().absolute().top_0().bottom_0().right_0().flex().child(
-                                        widgets::Separator::vertical()
-                                            .thickness(spec.down_width)
-                                            .bg(spec.line),
-                                    ),
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .bottom_0()
+                                        .inset_e(px(0.), cx)
+                                        .flex()
+                                        .child(
+                                            widgets::Separator::vertical()
+                                                .thickness(spec.down_width)
+                                                .bg(spec.line),
+                                        ),
                                 )
                             },
                         )
@@ -16595,12 +16760,12 @@ pub(crate) fn files_table(
                             let round = lit.lower_corners;
                             let outline = lit.edge.map(|(edge, width)| {
                                 hover_edge(cx, edge, width, TABLE_CELL_GROUP)
-                                    .when(ix == 0, |b| b.rounded_bl(round))
-                                    .when(ix == 1, |b| b.rounded_br(round))
+                                    .when(ix == at_left, |b| b.rounded_bl(round))
+                                    .when(ix == at_right, |b| b.rounded_br(round))
                             });
                             cell.group(TABLE_CELL_GROUP)
-                                .when(ix == 0, |cell| cell.rounded_bl(round))
-                                .when(ix == 1, |cell| cell.rounded_br(round))
+                                .when(ix == at_left, |cell| cell.rounded_bl(round))
+                                .when(ix == at_right, |cell| cell.rounded_br(round))
                                 .hover(move |s| {
                                     let s = s.bg(lit.fill);
                                     match lit.text {
@@ -16615,8 +16780,8 @@ pub(crate) fn files_table(
                         // fills one; where it meets the frame its fill is
                         // rounded as the header's is.
                         .when_some(sections, |cell, fills| {
-                            cell.when(ix == 0, |cell| cell.rounded_tl(inner))
-                                .when(ix == 1, |cell| cell.rounded_tr(inner))
+                            cell.when(ix == at_left, |cell| cell.rounded_tl(inner))
+                                .when(ix == at_right, |cell| cell.rounded_tr(inner))
                                 .when_some(fills.hover, |cell, fill| {
                                     cell.hover(move |s| s.bg(fill))
                                 })
@@ -16627,7 +16792,7 @@ pub(crate) fn files_table(
                         })
                 },
             );
-            h_flex()
+            h_row(cx)
                 .relative()
                 .w_full()
                 .when_some(spec.height, |row, height| row.h(height))
@@ -16754,6 +16919,6 @@ pub(crate) fn files_table(
             id,
             info::data::native_table_frame(r, rows.len()).geometry("list"),
         )
-        .self_start()
+        .self_start_dir(cx)
         .debug_selector(move || id.into())
 }

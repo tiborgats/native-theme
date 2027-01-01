@@ -5,6 +5,7 @@ use gpui::{
     KeyBinding, ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task, Window,
     actions, div, prelude::*,
 };
+use gpui_base::LayoutDirection;
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, ResizableState,
     attachment::AttachmentStatus,
@@ -13,7 +14,6 @@ use gpui_component::{
     command::CommandState,
     diff::{DiffFile, DiffState},
     grid_layout::{GridArea, GridLayoutState},
-    h_flex,
     input::{
         EditorState, InlineToken, InputState, NumberInputEvent, OtpState, StepAction, TextareaState,
     },
@@ -56,7 +56,7 @@ use crate::speech::{SilentRecognizer, SyntheticAudio};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_SAMPLE, DialogIcons, EDITOR_SAMPLE, GPUI_ICONS,
     GRID_LAYOUT_ITEMS, IconEntry, IconMask, IconSource, PresetDelegate, SampleIcon,
-    SampleListDelegate, SampleTableDelegate, SampleTableState, SharedDialogIcons,
+    SampleListDelegate, SampleTableDelegate, SampleTableState, SharedDialogIcons, h_row,
     initial_chat_messages, load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources,
     role_for_gpui_icon, role_icon_masks,
 };
@@ -404,8 +404,9 @@ pub(crate) struct Showcase {
     /// The theme settings' palette Select.
     pub(crate) palette_select: Entity<ChoiceState<SearchableVec<SharedString>>>,
     /// Re-installs the theme when the Preferences sheet changes a
-    /// preference (`demo::PreferenceOverrides`), so the theme is resolved
-    /// again for the context they make.
+    /// preference (`demo::PreferenceOverrides`) or the layout direction
+    /// (`demo::set_layout_direction`), so the theme is resolved again for
+    /// the context they make.
     _preferences: Subscription,
     /// Re-installs the theme when the window's display scale changes, so
     /// it is resolved again at that scale (`ThemeContext::display_scale`).
@@ -427,7 +428,10 @@ pub(crate) struct Showcase {
     /// The window's resizable group's state, owned here so a change of its
     /// arrangement can start it afresh (`Showcase::rearrange`).
     body_layout: Entity<ResizableState>,
-    /// The side panel's width, as dragged, which it takes again when it
+    /// The layout direction that state's panels are arranged in.
+    body_direction: LayoutDirection,
+    /// The side panel's width, as dragged, less the strip it keeps clear for
+    /// the splitter (`demo::side_panel_strip`), which it takes again when it
     /// leaves the group and comes back.
     side_panel_width: Pixels,
 
@@ -2328,6 +2332,7 @@ impl Showcase {
             active_page: Page::Basic,
             side_panel_visible: true,
             body_layout,
+            body_direction: LayoutDirection::global(cx),
             side_panel_width: LEFT_PANEL_WIDTH,
             info_ui,
             menus,
@@ -2615,7 +2620,7 @@ impl Showcase {
     /// every preset alone is resolved in (`native_theme_gpui::Theme::preset`), which only
     /// a preset is installed in: `default` reports the failed read
     /// (`theme`) -- in the mode shown (`is_dark`), for an active
-    /// window, left to right as the showcase lays itself out (`main`), with
+    /// window, in `direction`, the one the showcase is laid out in, with
     /// `prefs` as its text scale, motion, contrast and reduced transparency:
     /// the accessibility preferences the theme is installed with, the OS's
     /// with the user's over them (`try_install`). A preference set
@@ -2624,7 +2629,12 @@ impl Showcase {
     /// context back as these preferences (`NativeTheme::accessibility`).
     /// At `window`'s display scale, which the theme is resolved again for
     /// when it changes (`_display_scale`).
-    fn context(&mut self, prefs: &AccessibilityPreferences, window: &Window) -> ThemeContext {
+    fn context(
+        &mut self,
+        prefs: &AccessibilityPreferences,
+        direction: Direction,
+        window: &Window,
+    ) -> ThemeContext {
         let mut ctx = self
             .system()
             .map(|system| system.context().clone())
@@ -2646,7 +2656,7 @@ impl Showcase {
             (true, raised) => raised,
         };
         ctx.reduced_transparency = prefs.reduce_transparency;
-        ctx.direction = Direction::Ltr;
+        ctx.direction = direction;
         ctx.window_active = true;
         ctx.with_display_scale(window.scale_factor())
     }
@@ -2749,7 +2759,13 @@ impl Showcase {
         // the desktop's own theme is.
         let os = self.os_preferences();
         let prefs = Self::install_preferences(cx, os);
-        let mut ctx = self.context(&prefs, window);
+        // The direction gpui-base lays the application out in, so the theme's
+        // and the toolkit's never differ (`demo::set_layout_direction`).
+        let direction = match LayoutDirection::global(cx) {
+            LayoutDirection::Ltr => Direction::Ltr,
+            LayoutDirection::Rtl => Direction::Rtl,
+        };
+        let mut ctx = self.context(&prefs, direction, window);
         ctx.display_backend = native_theme_gpui::display_backend(cx);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
@@ -3145,17 +3161,29 @@ impl Showcase {
     /// no visible effect. The old state stays with the listeners the last
     /// frame painted, whole.
     fn rearrange(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Self)) {
+        self.start_body_afresh(cx, change);
+        cx.notify();
+    }
+
+    /// [`rearrange`](Self::rearrange) without asking for another frame.
+    fn start_body_afresh(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Self)) {
         let sizes = self.body_layout.read(cx).sizes().clone();
         let panels = usize::from(self.side_panel_visible).saturating_add(1);
+        // The side panel stands where a line starts (`demo::window_body`).
+        let laid = if self.body_direction.is_rtl() {
+            sizes.last()
+        } else {
+            sizes.first()
+        };
         if self.side_panel_visible
             && sizes.len() == panels
-            && let Some(&width) = sizes.first()
+            && let Some(&width) = laid
         {
-            self.side_panel_width = width;
+            let strip = demo::side_panel_strip(cx, self.body_direction);
+            self.side_panel_width = gpui::px((width.as_f32() - strip.as_f32()).max(0.));
         }
         change(self);
         self.body_layout = cx.new(|_| ResizableState::default());
-        cx.notify();
     }
 
     pub(crate) fn on_set_color_mode(
@@ -3234,6 +3262,12 @@ impl Render for Showcase {
         // Ensure icon image caches match the current foreground color
         if foreground != self.icon_cache_fg {
             self.rebuild_icon_caches(foreground, window, cx);
+        }
+        // The layout direction is gpui-base's global, whoever sets it, and
+        // the group's state keeps its sizes by panel position.
+        let direction = LayoutDirection::global(cx);
+        if direction != self.body_direction {
+            self.start_body_afresh(cx, |this| this.body_direction = direction);
         }
 
         let active_page = self.active_page;
@@ -3395,6 +3429,9 @@ impl Render for Showcase {
             },
             None => corners,
         };
+        // The corners and the frame's borders are the window's own sides,
+        // whatever the layout direction. Right to left the texts are
+        // aligned by gpui-component's root (root.rs, `WindowState::style`).
         div()
             .relative()
             .size_full()
@@ -3423,7 +3460,7 @@ impl Render for Showcase {
                         })
                         .child(tools)
                         .child(
-                            h_flex()
+                            h_row(cx)
                                 .w_full()
                                 .flex_1()
                                 // A flex item's minimum height is its content's
