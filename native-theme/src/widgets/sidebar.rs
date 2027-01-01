@@ -118,10 +118,10 @@ pub enum SidebarWidth {
         /// The part, above 0 and at most 1.
         of_window: f32,
         /// The least width, at the theme's text scale.
-        least: f32,
+        min: f32,
         /// The greatest width, at the theme's text scale; `None` where there
         /// is none.
-        greatest: Option<f32>,
+        max: Option<f32>,
     },
 }
 
@@ -133,11 +133,11 @@ impl SidebarWidth {
             Self::Fixed(width) => width,
             Self::Fraction {
                 of_window,
-                least,
-                greatest,
+                min,
+                max,
             } => {
-                let width = (of_window * window_width).max(least);
-                greatest.map_or(width, |greatest| width.min(greatest))
+                let width = (of_window * window_width).max(min);
+                max.map_or(width, |max| width.min(max))
             }
         }
     }

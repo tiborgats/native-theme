@@ -266,15 +266,16 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
-    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
-    GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget,
+    IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
-    ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
-    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
+    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
-    StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    StatusBarWidget, SwitchWidget, TabWidget, ToolbarButtonFocus, ToolbarWidget, TooltipWidget,
+    WidgetOrigin,
 };
 use crate::widgets::{
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
@@ -1676,8 +1677,8 @@ const PROGRESS_BAR_IGNORES_MOTION: bool = true;
 // 1500 ms, 0.6 of it from -0.9 to 0.996 in 750 to 2000 ms, each on (0.4, 0, 0.6, 1)
 // (windows.md E69)
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 2000;
-const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
-    BusySegment {
+const PROGRESS_BAR_INDETERMINATE_SEGMENTS: [IndeterminateSegment; 2] = [
+    IndeterminateSegment {
         length: 0.4,
         from: -0.4,
         to: 1.2,
@@ -1685,7 +1686,7 @@ const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
         end_ms: 1500,
         timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
     },
-    BusySegment {
+    IndeterminateSegment {
         length: 0.6,
         from: -0.9,
         to: 0.996,
@@ -1726,8 +1727,8 @@ const SPINNER_ROOM: f32 = 32.0;
 // (windows.md E71)
 const SPINNER_PERIOD_MS: f32 = 2000.0 / 3.0;
 const SPINNER_ARC_MOTION: ArcMotion = ArcMotion {
-    least: 0.0,
-    greatest: 180.0,
+    min_degrees: 0.0,
+    max_degrees: 180.0,
     grow_ms: 1000,
     shrink_ms: 1000,
     rest_ms: 0,
@@ -1887,7 +1888,7 @@ const TOOLBAR_SEPARATOR_WIDTH: f32 = 1.0;
 const TOOLBAR_SEPARATOR_MARGIN: Edges = Edges::symmetric(8.0, 2.0);
 const TOOLBAR_SEPARATOR_CORNER_RADIUS: f32 = 0.5;
 // an app bar button is a Tab stop and leaves the focus where it is on a press (windows-rows.md W-67)
-const TOOLBAR_BUTTON_FOCUS: ButtonFocus = ButtonFocus::Tab;
+const TOOLBAR_BUTTON_FOCUS: ToolbarButtonFocus = ToolbarButtonFocus::Tab;
 // `toolbar.border.corner_radius`: windows.md U35
 const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // `toolbar.border.line_width`: platform-facts.md §2.13 border.line_width, border.corner_radius: 0
@@ -2014,11 +2015,11 @@ const COMBO_BOX_LIST_EXIT: Transition = Transition {
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 38.0;
-// `combo_box.edit_arrow_area`: DropDownOverlay's Width, its CornerRadius
+// `combo_box.edit_arrow_button`: DropDownOverlay's Width, its CornerRadius
 // (ComboBoxDropDownButtonBackgroundCornerRadius) and its Margin (windows-rows.md W-129)
-const COMBO_BOX_EDIT_ARROW_AREA_WIDTH: f32 = 30.0;
-const COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS: f32 = 4.0;
-const COMBO_BOX_EDIT_ARROW_AREA_MARGIN: Edges = Edges::all(4.0);
+const COMBO_BOX_EDIT_ARROW_BUTTON_WIDTH: f32 = 30.0;
+const COMBO_BOX_EDIT_ARROW_BUTTON_CORNER_RADIUS: f32 = 4.0;
+const COMBO_BOX_EDIT_ARROW_BUTTON_MARGIN: Edges = Edges::all(4.0);
 // `combo_box.border.padding.top`: windows.md U41
 const COMBO_BOX_PADDING_TOP: f32 = 5.0;
 // `combo_box.border.padding.right`: windows.md U41
@@ -4957,7 +4958,7 @@ fn window(
         RuleBuilder::new(IconStyle::default()).build(),
     );
     // After the window's icon (windows-rows.md W-124, measured).
-    window.title_place = Some(TitleAlign::Start);
+    window.title_align = Some(TitleAlign::Start);
     window
 }
 
@@ -5401,7 +5402,9 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BAR_IGNORES_MOTION);
     bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
-    bar.busy_motion = Some(BusyMotion::Segments(Arc::from(PROGRESS_BAR_BUSY_SEGMENTS)));
+    bar.indeterminate_motion = Some(IndeterminateMotion::Segments(Arc::from(
+        PROGRESS_BAR_INDETERMINATE_SEGMENTS,
+    )));
     bar
 }
 
@@ -6717,7 +6720,7 @@ fn dialog(
     // and 8 apart, a lone button in the last of two (`PrimaryVisible`, `SecondaryVisible`,
     // `CloseVisible`); the title's `HorizontalAlignment` Left
     // so the shares are of 2 columns at least
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 2 });
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 2 });
     dialog.text_align = Some(DialogTextAlign::Start);
     dialog.exit_transition = Some(transition(DIALOG_EXIT, motion));
     dialog
@@ -6943,14 +6946,14 @@ fn combo_box(
     // ControlAltFillColorQuarternary, each set without a fade; under high contrast the window's
     // colour hovered and the button face pressed (windows-rows.md W-129).
     let overlay = |states| RuleSelector::on(states).except(WidgetState::DISABLED);
-    let edit_arrow_area = RuleBuilder::new(PartStyle::default())
+    let edit_arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
-            corners(COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS),
-            PartProp::Margin(COMBO_BOX_EDIT_ARROW_AREA_MARGIN),
-            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
-            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            corners(COMBO_BOX_EDIT_ARROW_BUTTON_CORNER_RADIUS),
+            PartProp::Margin(COMBO_BOX_EDIT_ARROW_BUTTON_MARGIN),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_BUTTON_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_BUTTON_WIDTH), None]),
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .rule(
@@ -7023,7 +7026,7 @@ fn combo_box(
         Some(roles.disabled_opacity),
     );
     combo_box.edit_chevron = edit_chevron;
-    combo_box.edit_arrow_area = edit_arrow_area;
+    combo_box.edit_arrow_button = edit_arrow_button;
     combo_box.placeholder = placeholder;
     combo_box.list = list;
     combo_box.item = item;

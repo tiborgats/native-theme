@@ -1400,8 +1400,8 @@ ruled_widget! {
         body, label, icon
     }
     InputWidget {
-        origin, disabled_opacity, step_column, step_buttons, text_box_height, wheel_steps,
-        interaction, caret_typing, password_mask, password_reveal_ms;
+        origin, disabled_opacity, step_buttons, text_box_height, wheel_steps, interaction,
+        caret_typing, password_mask, password_reveal_ms;
         field, text, placeholder, helper_text, step_arrow, step_button
     }
     CheckboxWidget {
@@ -1423,7 +1423,8 @@ ruled_widget! {
     }
     ProgressBarWidget {
         origin, indeterminate_period_ms, indeterminate_stripes, indeterminate_ignores_motion,
-        indeterminate_reversed, label_gap, label_end_inset, label_layout, short_fill, busy_motion;
+        indeterminate_reversed, label_gap, label_end_inset, label_layout, short_fill,
+        indeterminate_motion;
         track, fill, label
     }
     ScrollbarWidget {
@@ -1470,9 +1471,9 @@ ruled_widget! {
         list_exit_transition,
         list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
-        item_check_place;
-        field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_area,
-        edit_arrow_area, item_icon, item_check, selection_indicator
+        item_check_placement;
+        field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_button,
+        edit_arrow_button, item_icon, item_check, selection_indicator
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;

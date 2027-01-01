@@ -217,7 +217,7 @@
       "coverage": null
     },
     "composition_underline": null,
-    "mnemonic_underline": "off",
+    "mnemonic_underline": "no_mnemonics",
     "font_dpi": 72.0,
     "font_whole_pixels": null,
     "text_metrics": null,
@@ -394,7 +394,7 @@
     "tools_area_placement": null,
     "window_icon_rule": null,
     "frame_borders": null,
-    "title_place": "start",
+    "title_align": "start",
     "inactive_content_opacity": null,
     "frame": {
       "fill": "#036706",
@@ -1024,7 +1024,6 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": null,
     "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
@@ -1229,7 +1228,6 @@
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": null,
     "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
@@ -2511,7 +2509,7 @@
     "label_end_inset": null,
     "label_layout": null,
     "short_fill": null,
-    "busy_motion": "grow_shrink",
+    "indeterminate_motion": "grow_shrink",
     "track": {
       "base": {
         "fill": "#0000000f",
@@ -3491,8 +3489,8 @@
     "width": {
       "fraction": {
         "of_window": 0.15,
-        "least": 140.0,
-        "greatest": null
+        "min": 140.0,
+        "max": null
       }
     },
     "icon_inset": null,
@@ -3945,7 +3943,7 @@
       ],
       "round": true
     },
-    "item_check_place": {
+    "item_check_placement": {
       "leading": {
         "inset": 2.0,
         "room": 6.0
@@ -4219,10 +4217,10 @@
     "placeholder": {
       "base": {}
     },
-    "arrow_area": {
+    "arrow_button": {
       "base": {}
     },
-    "edit_arrow_area": {
+    "edit_arrow_button": {
       "base": {}
     },
     "item_icon": {
@@ -4815,10 +4813,10 @@
     "button_row_stacks": null,
     "button_row_shares": {
       "equal": {
-        "least": 1
+        "min_shares": 1
       }
     },
-    "button_row_most": 2,
+    "button_row_max": 2,
     "button_stack_gap": 6.0,
     "text_align": "start_with_body",
     "interaction": null,

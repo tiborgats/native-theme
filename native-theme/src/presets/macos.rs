@@ -205,7 +205,7 @@
 //! direction mirrors the five per-side values the presets state on one side
 //! alone: the pop-up button's padding on the side away from its arrow (the
 //! left from left to right, the right from right to left), the margin from
-//! its accent square to its trailing edge ([`arrow_area`]), the margin of
+//! its accent square to its trailing edge ([`arrow_button`]), the margin of
 //! the title bar's buttons towards the end that holds them, the scroll
 //! handle's distance from its view's edge and the lines at the sides of its
 //! groove ([`scrollbar`]); every other
@@ -290,17 +290,18 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, BusyMotion, ButtonFocus, CalendarWidget, ComboBoxInteraction,
-    GroupBoxWidget, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction, GroupBoxWidget,
+    IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
     RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
+    ToolbarButtonFocus,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlace, ScrollbarReveal, ScrollbarWidget,
-    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget,
-    SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
-    WidgetOrigin,
+    ProgressBarWidget, RadioWidget, ResolvedTheme, RowCheckPlacement, ScrollbarReveal,
+    ScrollbarWidget, SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget,
+    SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
+    TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
@@ -3169,7 +3170,7 @@ struct Generation {
     /// the bar.
     title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
-    title_place: TitleAlign,
+    title_align: TitleAlign,
     /// A caption button's diameter.
     caption_button_diameter: f32,
     /// The space between two caption buttons, and before and above the first.
@@ -3579,8 +3580,8 @@ const MONTEREY: Generation = Generation {
     // `window.title_bar.stroke`: the line is the first row below the 28 (measured,
     // measured/macos-rows.md F2W-4.4, MAC-60.12)
     title_bar_line_align: StrokeAlign::Outside,
-    // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
-    title_place: TitleAlign::Center,
+    // `window.title_align`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
+    title_align: TitleAlign::Center,
     // `window.caption_button` min_size, margin: circles 12 across and 20 apart, the first 8 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.1)
@@ -3603,7 +3604,7 @@ const MONTEREY: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 2670 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
-    // `progress_bar.busy_motion`: a segment about 40 of the bar's 150 long goes to and fro
+    // `progress_bar.indeterminate_motion`: a segment about 40 of the bar's 150 long goes to and fro
     // (measured, macos.md E50, measured/macos-rows.md MAC-49.1); there it shortens to 6 at each
     // end, which the model does not say
     progress_bar_slide: Some(40.0 / 150.0),
@@ -3770,7 +3771,7 @@ const MONTEREY: Generation = Generation {
     ],
     combo_chevron_round: false,
     combo_chevron_stroke: 1.48,
-    // `combo_box.arrow_area`: the accent square, 16 with corners of 4, in the other control sizes
+    // `combo_box.arrow_button`: the accent square, 16 with corners of 4, in the other control sizes
     // 9, 12 and 24 with corners of 2, 3 and 5; the chevron's stroke there 1 and 1.1, the large
     // one's chevron not the regular one's shape (measured, macos.md 112,
     // measured/macos-rows.md MAC-RDS-1.3)
@@ -4099,9 +4100,9 @@ const TAHOE: Generation = Generation {
     // `window.title_bar.stroke`: the line is the bar's last row (measured,
     // measured/macos-rows.md MAC-58.26, MAC-60.12)
     title_bar_line_align: StrokeAlign::Inside,
-    // `window.title_place`: after the three buttons (measured, macos.md E14,
+    // `window.title_align`: after the three buttons (measured, macos.md E14,
     // measured/macos-rows.md F2W-3.2)
-    title_place: TitleAlign::Start,
+    title_align: TitleAlign::Start,
     // `window.caption_button` min_size, margin: circles 14 across and 23 apart, the first 9 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.2)
@@ -4126,8 +4127,8 @@ const TAHOE: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 1900 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 1900,
-    // `progress_bar.busy_motion`: the fill grows from one end and shrinks into the other (measured,
-    // macos.md E50, measured/macos-rows.md MAC-49.1)
+    // `progress_bar.indeterminate_motion`: the fill grows from one end and shrinks into the other
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: None,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
@@ -4884,7 +4885,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     let mut menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
     menu.exit_transition = Some(transition(MENU_CLOSES, motion));
     let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);
-    combo_box.arrow_area = arrow_area(g, &paints, ctx.direction);
+    combo_box.arrow_button = arrow_button(g, &paints, ctx.direction);
     // Under Reduce Motion a sheet comes and goes in one frame (measured, macos.md E49,
     // measured/macos-rows.md MAC-28.1, RUNA-2.3) and a popover no longer zooms from its arrow
     // (MAC-60.34). The menu's closing and the switch run on (MAC-60.32, MAC-60.39, MAC-60.40).
@@ -5832,7 +5833,7 @@ fn typography(
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)
-        mnemonic_underline: Some(MnemonicUnderline::Off),
+        mnemonic_underline: Some(MnemonicUnderline::NoMnemonics),
         font_dpi: units.dpi,
         font_whole_pixels: None,
         text_metrics: None,
@@ -7142,7 +7143,7 @@ fn window(
         caption_button.build(),
         RuleBuilder::new(IconStyle::default()).build(),
     );
-    window.title_place = Some(g.title_place);
+    window.title_align = Some(g.title_align);
     window
 }
 
@@ -7522,10 +7523,10 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
         progress,
         Some(g.progress_bar_period_ms),
     );
-    bar.busy_motion = Some(
+    bar.indeterminate_motion = Some(
         g.progress_bar_slide
-            .map_or(BusyMotion::GrowShrink, |length| BusyMotion::Slide {
-                length,
+            .map_or(IndeterminateMotion::GrowShrink, |length| {
+                IndeterminateMotion::Slide { length }
             }),
     );
     bar.indeterminate_ignores_motion = Some(true);
@@ -8022,8 +8023,8 @@ fn sidebar(
     // greatest width (measured, measured/macos-rows.md MAC-RDS-5.3)
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: 0.15,
-        least: 140.0,
-        greatest: None,
+        min: 140.0,
+        max: None,
     });
     // `sidebar.interaction`: the source list's keys and presses (measured,
     // measured/macos-rows.md F2I-3.1)
@@ -8212,9 +8213,9 @@ fn toolbar(
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
     let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
     toolbar.button_focus = Some(if full_keyboard_access {
-        ButtonFocus::Tab
+        ToolbarButtonFocus::Tab
     } else {
-        ButtonFocus::Never
+        ToolbarButtonFocus::Never
     });
     toolbar
 }
@@ -8569,8 +8570,8 @@ fn dialog(
     dialog.exit_transition = Some(transition(DIALOG_GOES, motion));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
-    dialog.button_row_most = Some(DIALOG_BUTTONS_IN_A_ROW);
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
+    dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
     // large push button, on 26 a capsule (MAC-RDS-2.1)
@@ -8710,7 +8711,7 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    // On the accent square ([`arrow_area`]) as the check mark ([`on_accent`]); without one in
+    // On the accent square ([`arrow_button`]) as the check mark ([`on_accent`]); without one in
     // the label's colour: over the button's fill it gives the #000000db and #ffffffdb read under
     // every accent (fits-accents.md, 2.2; macos-run-e-accents.toml, `popup_arrow_cell`). Disabled,
     // in the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1; macOS 26:
@@ -8762,7 +8763,7 @@ fn combo_box(
     // (MENUS-5.2)
     combo.item_check = menu.check.clone();
     let [inset, room] = g.menu_check_column;
-    combo.item_check_place = Some(RowCheckPlace::Leading { inset, room });
+    combo.item_check_placement = Some(RowCheckPlacement::Leading { inset, room });
     // A row's icon is a menu item's, as the list is a menu.
     combo.item_icon = menu.icon.clone();
     combo.item_icon_text_gap = Some(g.menu_icon_text_gap);
@@ -8781,7 +8782,7 @@ fn combo_box(
 /// ([`AccentPaints::arrow_square`]), where the generation draws one, at the
 /// trailing end, in each control size; disabled, none (measured, macos.md
 /// 112, measured/macos-rows.md MAC-CTL-3.1).
-fn arrow_area(
+fn arrow_button(
     g: &Generation,
     paints: &AccentPaints,
     direction: Direction,

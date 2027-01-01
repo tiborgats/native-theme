@@ -309,7 +309,7 @@ pub struct DialogWidget {
     /// rejecting one lowest and the others between them in the application's
     /// order; `None` where no source states it (no count makes a column,
     /// [`button_row_stacks`](Self::button_row_stacks) alone says).
-    pub button_row_most: Option<u32>,
+    pub button_row_max: Option<u32>,
     /// The space between two buttons of such a column, in logical pixels,
     /// one the row's width made too; `None` where no source states it
     /// ([`button_gap`](Self::button_gap)).
@@ -393,7 +393,7 @@ impl DialogWidget {
             title_close_gap: None,
             button_row_stacks: None,
             button_row_shares: None,
-            button_row_most: None,
+            button_row_max: None,
             button_stack_gap: None,
             text_align: None,
             interaction: None,

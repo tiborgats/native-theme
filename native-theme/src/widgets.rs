@@ -86,7 +86,7 @@ pub use calendar::{
 };
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{
-    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlacement,
 };
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
@@ -98,8 +98,8 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    BusyMotion, BusySegment, ProgressBarParts, ProgressBarWidget, ProgressLabelLayout,
-    ProgressShortFill, ProgressStripes,
+    IndeterminateMotion, IndeterminateSegment, ProgressBarParts, ProgressBarWidget,
+    ProgressLabelLayout, ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
@@ -112,7 +112,7 @@ pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
