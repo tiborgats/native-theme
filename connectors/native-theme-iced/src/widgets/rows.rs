@@ -1223,8 +1223,8 @@ impl RowPaint {
 }
 
 /// How far a row's last pixel row stands above its foot, which Page Up
-/// measures from: one logical pixel (not measured; the `[measure 0.8.3]
-/// (KDE K243)` entry, item 4, holds the probe).
+/// measures from: one logical pixel (not measured; the `(KDE K243)` entry,
+/// item 4).
 const QT_RECT_BOTTOM: f32 = 1.0;
 
 /// The keys a view answers while it holds the focus.
@@ -1601,7 +1601,7 @@ pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 /// rectangle less the grid line, or below its top, else the first or the
 /// last (K296, K472; K274 (1), K275 (2); that the grid line is left out
 /// of the rectangle was read in Qt's code, not measured: the
-/// `[measure 0.8.3]` entry of claims read in Qt's code); with no row chosen,
+/// `(KDE K243)` entry of claims read in Qt's code); with no row chosen,
 /// the first for the keys [`Keys`] says.
 pub(crate) fn key_target(
     (key, control): (keyboard::key::Named, bool),

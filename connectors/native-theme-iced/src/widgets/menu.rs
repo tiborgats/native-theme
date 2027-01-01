@@ -708,7 +708,7 @@ impl Record {
     }
 
     /// What `event` does as the release of the left button, as `QMenu` was
-    /// read to take it, not measured (the `[measure 0.8.3]` entry of claims
+    /// read to take it, not measured (the `(KDE K243)` entry of claims
     /// read in Qt's code), `pressed`
     /// the depth of the menu a press of it went down in, which a press
     /// sets and a release takes. The press went down in the deepest open
@@ -1181,7 +1181,7 @@ impl<Message> EntryWidget<Message> {
     /// Whether the row under the pointer is held pressed: in a bar's menu
     /// while the button is down, whichever row it went down on, as `QMenu`
     /// was read to draw the current row, not measured (the
-    /// `[measure 0.8.3]` entry of claims read in Qt's code); alone, where
+    /// `(KDE K243)` entry of claims read in Qt's code); alone, where
     /// the row itself was pressed.
     fn held(&self, state: &RowState) -> bool {
         let shared = self.shared.borrow();
@@ -4531,7 +4531,7 @@ where
         // button, or of a finger, outside every open menu and the bar
         // closes the menus up to the bar, as `QMenu` was read to, not
         // measured for a bar's menus (K705 and K706 measured a context
-        // menu's; the `[measure 0.8.3]` entry of claims read in Qt's code);
+        // menu's; the `(KDE K243)` entry of claims read in Qt's code);
         // the press goes no further; else it reaches `iced_aw`, which keeps
         // them open while the pointer is within its safe margin of them.
         // A bar open with no

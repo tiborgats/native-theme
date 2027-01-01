@@ -426,7 +426,7 @@ fn the_header_by_state() -> TestResult {
     let _ = send(&mut window, release(), at(header.center()));
     assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
     // Pressed on one section and released on another: no sort (the
-    // `[measure 0.8.3] (KDE K243)` entry, item 7).
+    // `(KDE K243)` entry, item 7).
     let other = *headers.get(1).ok_or("no second header")?;
     let _ = send(&mut window, press(), at(header.center()));
     let _ = send(&mut window, release(), at(other.center()));
@@ -1275,7 +1275,7 @@ fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
 }
 
 /// Page Up with the grid shown, as read of KDE's table (not measured: the
-/// `[measure 0.8.3] (KDE K243)` entry, item 4): the selected row's visual
+/// `(KDE K243)` entry, item 4): the selected row's visual
 /// rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
 /// row with no line under it would land on row 11 (the I11 review's case).
