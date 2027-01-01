@@ -66,6 +66,7 @@ use crate::{
     STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
     TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
+use crate::{CHARTS_CANDLESTICK_LINES, CHARTS_RADIAL_BAR_CHART, CHARTS_SCATTER_CHART};
 use native_theme::icons::IconSetChoice;
 
 /// The painted scene, read as the widget tests read it.
@@ -14173,6 +14174,91 @@ fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     );
 }
 
+/// The second Diff's sample is one file of two hunks, and its two
+/// annotations stand under the changed lines they are about: a line number
+/// that missed its line would leave its annotation undrawn, and a patch that
+/// did not parse would leave the Diff empty.
+#[test]
+fn the_second_diffs_annotations_stand_under_their_lines() {
+    use crate::demo_diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
+
+    let files = gpui_component::diff::DiffFile::parse(SPLIT_DIFF_SAMPLE);
+    let files = files.unwrap_or_default();
+    let paths: Vec<_> = files.iter().map(|file| file.path().to_string()).collect();
+    let hunks = SPLIT_DIFF_SAMPLE
+        .lines()
+        .filter(|line| line.starts_with("@@"))
+        .count();
+    assert_eq!(
+        (paths, hunks),
+        (vec![SPLIT_DIFF_PATH.to_string()], 2),
+        "the second Diff's sample is not one file of two hunks"
+    );
+    let under: Vec<_> = annotations()
+        .iter()
+        .map(|annotation| {
+            let line = files
+                .iter()
+                .flat_map(|file| file.source_lines())
+                .find(|(position, _)| Some(position) == annotation.position())
+                .map(|(_, text)| text.trim().to_string());
+            (line, annotation.is_full_width())
+        })
+        .collect();
+    assert_eq!(
+        under,
+        [
+            (
+                Some("use native_theme::{Scheme, Theme};".to_string()),
+                false
+            ),
+            (Some("apply(&shown, cx)?;".to_string()), true),
+        ],
+        "the annotations are not under the changed `use` and the changed `apply`"
+    );
+}
+
+/// The second Diff draws one annotation across both columns and one in the
+/// modified side's, both on the ground its Widget Info claims, and no hunk
+/// separator: `DiffAnnotation::full_width` left out would give two of one
+/// width, and the default separator a band of `muted` at 35% before each
+/// hunk.
+#[gpui::test]
+fn the_second_diff_has_a_wide_annotation_and_no_separator(cx: &mut TestAppContext) {
+    const DIFF: &str = "typography-diff-split";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settled_claim(&mut cx, &showcase, DIFF, "annotations' bg, at 18%");
+    assert!(
+        claimed.is_some(),
+        "the second Diff's info claims no annotation ground"
+    );
+    let mut widths: Vec<f32> = claimed
+        .map(|colour| quads_filled_in(&mut cx, DIFF, colour))
+        .unwrap_or_default()
+        .iter()
+        .map(|quad| quad.size.width.0)
+        .collect();
+    widths.sort_by(f32::total_cmp);
+    let (narrow, wide) = (widths.first().copied(), widths.last().copied());
+    let scale = cx.update(|window, _| window.scale_factor());
+    let whole = bounds_of(&mut cx, DIFF).size.width.as_f32() * scale;
+    assert!(
+        widths.len() == 2
+            && wide.is_some_and(|wide| wide > whole * 0.9)
+            && narrow.is_some_and(|narrow| narrow > whole * 0.4 && narrow < whole * 0.6),
+        "the annotations are not one {whole} wide and one half that: {widths:?}"
+    );
+    let separator = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).muted.opacity(0.35)
+    });
+    assert_eq!(
+        quads_filled_in(&mut cx, DIFF, separator).len(),
+        0,
+        "a hunk separator is drawn"
+    );
+}
+
 /// The Diff's highlighted span is painted in the colour its Widget Info
 /// claims, upstream's default span fill, warning at 50% (gpui-component
 /// diff/mod.rs, line_highlights), on a quad of its own apart from the
@@ -15295,7 +15381,7 @@ fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext
     );
 }
 
-/// The Charts page's seven charts each show their own info (showcase-app spec §4.3.2):
+/// The Charts page's ten charts each show their own info (showcase-app spec §4.3.2):
 /// each paints its own series and names its own upstream lines.
 #[gpui::test]
 fn every_chart_shows_its_own_info(cx: &mut TestAppContext) {
@@ -15310,7 +15396,13 @@ fn every_chart_shows_its_own_info(cx: &mut TestAppContext) {
             (CHARTS_AREA_CHART, "AreaChart"),
             (CHARTS_PIE_CHART, "PieChart · donut"),
             (CHARTS_CANDLESTICK_CHART, "CandlestickChart"),
+            (
+                CHARTS_CANDLESTICK_LINES,
+                "CandlestickChart · price lines and y axis",
+            ),
             (CHARTS_RADAR_CHART, "RadarChart"),
+            (CHARTS_RADIAL_BAR_CHART, "RadialBarChart"),
+            (CHARTS_SCATTER_CHART, "ScatterChart"),
             (CHARTS_SANKEY_CHART, "SankeyChart"),
         ],
     );
@@ -15569,6 +15661,166 @@ fn the_sankey_charts_nodes_are_the_chart_palette(cx: &mut TestAppContext) {
         assert!(
             fills.contains(&Some(colour)),
             "no node is {colour:?}: {fills:?}"
+        );
+    }
+}
+
+/// The ScatterChart draws one `HOVER_DOT_SIDE` dot for each point of each
+/// series, the first series' in `chart_2` and the second's in `chart_4`, the
+/// colours its Info claims; over a point both series' dots at that x are
+/// drawn 2px larger, edged in `background`, over halos of their colours at
+/// 20%. A chart without its second series, or one the showcase coloured
+/// itself, turns this red.
+#[gpui::test]
+fn the_scatter_charts_dots_are_its_claimed_colours(cx: &mut TestAppContext) {
+    /// The quads of the scene, `side` wide and high, inside `selector`.
+    fn squares(
+        cx: &mut VisualTestContext,
+        selector: &'static str,
+        side: f32,
+    ) -> (Vec<gpui::Quad>, f32) {
+        let bounds = bounds_of(cx, selector);
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let bounds = bounds.scale(scale);
+            let quads = scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    bounds.contains(&q.bounds.center())
+                        && (q.bounds.size.width.0 - side * scale).abs() < 0.5
+                        && (q.bounds.size.height.0 - side * scale).abs() < 0.5
+                })
+                .collect();
+            (quads, scale)
+        })
+    }
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Charts);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let (first, second, background) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.chart_2, t.chart_4, t.background)
+    });
+    let (dots, scale) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_DOT_SIDE);
+    let filled = |colour: gpui::Hsla| {
+        dots.iter()
+            .filter(|q| q.background.as_solid() == Some(colour))
+            .count()
+    };
+    let points = crate::demo_charts::SCATTER_POINTS.len();
+    assert_eq!(
+        (filled(first), filled(second), dots.len()),
+        (points, points, 2 * points),
+        "the dots at rest are not one of chart_2 and one of chart_4 for each point"
+    );
+
+    let over = dots
+        .iter()
+        .find(|q| q.background.as_solid() == Some(second))
+        .map(|q| q.bounds.center());
+    assert!(over.is_some(), "the second series has no dot");
+    let Some(over) = over else { return };
+    hover(&mut cx, point(px(over.x.0 / scale), px(over.y.0 / scale)));
+    draw(&mut cx);
+    let (marks, _) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_DOT_SIDE + 2.);
+    let fills: Vec<_> = marks
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .filter(|fill| !fill.is_transparent())
+        .collect();
+    assert!(
+        fills.len() == 2 && fills.contains(&first) && fills.contains(&second),
+        "the hovered x is not marked with one dot of each series: {fills:?}"
+    );
+    assert!(
+        marks
+            .iter()
+            .filter(|q| q.border_widths.top.0 > 0.)
+            .all(|q| q.border_color == background)
+            && marks.iter().any(|q| q.border_widths.top.0 > 0.),
+        "the hovered dots are not edged in background"
+    );
+    let (halos, _) = squares(&mut cx, CHARTS_SCATTER_CHART, HOVER_HALO_SIDE);
+    let halos: Vec<_> = halos
+        .iter()
+        .filter_map(|q| q.background.as_solid())
+        .collect();
+    assert!(
+        halos.contains(&first.opacity(0.2)) && halos.contains(&second.opacity(0.2)),
+        "the halos are not the series' colours at 20%: {halos:?}"
+    );
+}
+
+/// The RadialBarChart's bars and their tracks, and the CandlestickChart's
+/// two price lines, are painted in the colours their Infos claim: a bar in
+/// each of `chart_1` to `chart_3` over the same at 20%, a line in `chart_1`
+/// and one in `chart_2`. All are paths, which only GPUI Fast lets a test
+/// read; a chart built without its `color` or its `line` calls turns this
+/// red.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_radial_bars_and_the_price_lines_are_their_claimed_colours(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Charts);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let palette = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        [t.chart_1, t.chart_2, t.chart_3]
+    });
+    let mut painted = |selector: &'static str| -> Vec<Option<gpui::Hsla>> {
+        let bounds = bounds_of(&mut cx, selector);
+        cx.update(|window, _| {
+            let bounds = bounds.scale(window.scale_factor());
+            scene_paths(window)
+                .into_iter()
+                .filter(|(path, _)| bounds.contains(&path.center()))
+                .map(|(_, colour)| colour)
+                .collect()
+        })
+    };
+    let bars = painted(CHARTS_RADIAL_BAR_CHART);
+    for colour in palette {
+        assert!(
+            bars.contains(&Some(colour)) && bars.contains(&Some(colour.opacity(0.2))),
+            "no bar is {colour:?} over a track of it at 20%: {bars:?}"
+        );
+    }
+    let lines = painted(CHARTS_CANDLESTICK_LINES);
+    let [average, midpoint, _] = palette;
+    assert!(
+        lines.contains(&Some(average)) && lines.contains(&Some(midpoint)),
+        "the price lines are not chart_1 and chart_2: {lines:?}"
+    );
+}
+
+/// The price lines' sample is `SAMPLE_OHLC`'s own numbers: no average until
+/// three closes lie behind a day, then their mean, and the middle of each
+/// day's high and low. An average that started a day early or late, or took
+/// another price, turns this red.
+#[test]
+fn the_price_lines_are_the_samples_averages() {
+    let days = crate::demo_charts::priced_days();
+    let close_to = |got: Option<f64>, want: Option<f64>| match (got, want) {
+        (Some(got), Some(want)) => (got - want).abs() < 1e-9,
+        (None, None) => true,
+        _ => false,
+    };
+    let want = [
+        (None, 105.),
+        (None, 112.5),
+        (Some(111.), 109.),
+        (Some(335. / 3.), 117.5),
+        (Some(347. / 3.), 115.),
+    ];
+    assert_eq!(days.len(), want.len());
+    for (day, (average, midpoint)) in days.iter().zip(want) {
+        assert!(
+            close_to(day.average, average) && close_to(Some(day.midpoint()), Some(midpoint)),
+            "{day:?} has another average or midpoint than {average:?} and {midpoint}"
         );
     }
 }
@@ -18215,6 +18467,598 @@ fn the_sample_inlay_hints_sit_at_their_code() {
             .hints(&Rope::from("fn main() {}"))
             .is_empty(),
         "a text without the hints' code gets a hint"
+    );
+}
+
+/// Where `code` first stands in `EDITOR_SAMPLE`, in bytes.
+fn in_the_sample(code: &str) -> usize {
+    crate::support::EDITOR_SAMPLE
+        .find(code)
+        .unwrap_or_else(|| panic!("the editor's sample has no `{code}`"))
+}
+
+/// The code editor's language marks every place of a name `EDITOR_SAMPLE`
+/// declares by `let`, the `let` itself alone as written, whichever place it
+/// is asked about, and nothing for a word no `let` declares: else the editor
+/// would have no name to mark, or would mark keywords.
+#[test]
+fn the_editors_language_marks_every_place_of_a_local() {
+    use gpui_component::input::{Rope, RopeExt as _};
+    use lsp_types::DocumentHighlightKind;
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let marked = |code: &str| -> Vec<(usize, usize, bool)> {
+        crate::demo_editor::highlights(&text, in_the_sample(code))
+            .into_iter()
+            .map(|mark| {
+                (
+                    text.position_to_offset(&mark.range.start),
+                    text.position_to_offset(&mark.range.end),
+                    mark.kind == Some(DocumentHighlightKind::WRITE),
+                )
+            })
+            .collect()
+    };
+    let place = |code: &str, name: &str, written: bool| {
+        let at = in_the_sample(code);
+        (at, at + name.len(), written)
+    };
+    let theme = vec![
+        place("theme = ", "theme", true),
+        place("theme.resolve_current", "theme", false),
+    ];
+    let resolved = vec![
+        place("resolved = ", "resolved", true),
+        place("resolved.typography.body.family", "resolved", false),
+        place("resolved.typography.body.size_px", "resolved", false),
+        place("resolved, cx", "resolved", false),
+    ];
+    assert_eq!(
+        [
+            marked("theme = "),
+            marked("theme.resolve_current"),
+            marked("resolved, cx"),
+            marked("apply(&resolved"),
+            marked("fn install"),
+        ],
+        [theme.clone(), theme, resolved, Vec::new(), Vec::new()],
+        "the editor's language marks other places"
+    );
+}
+
+/// The code editor's language shows `apply`'s signature inside the brackets
+/// of its call alone, with the argument the caret is in as the active
+/// parameter, and words it as the connector's source declares the function:
+/// a signature that fell behind the source would be shown as its own.
+#[test]
+fn the_editors_language_gives_applys_signature() {
+    use crate::demo_editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
+    use gpui_component::input::Rope;
+    let sample = crate::support::EDITOR_SAMPLE;
+    let text = Rope::from(sample);
+    let active = |at: usize| signature(&text, at).map(|help| help.active_parameter);
+    let call = in_the_sample("apply(&resolved");
+    assert_eq!(
+        signature_place(sample).and_then(active),
+        Some(Some(0)),
+        "the Signature Help button's place is not in the first argument"
+    );
+    assert_eq!(
+        [
+            active(call),
+            active(call + "apply(&resolved".len()),
+            active(call + "apply(&resolved, ".len()),
+            active(call + "apply(&resolved, cx)".len()),
+            active(in_the_sample("cx: &mut App")),
+            active(in_the_sample(")?;\n    let resolved")),
+        ],
+        [None, Some(Some(0)), Some(Some(1)), None, None, None],
+        "the signature is given at other places"
+    );
+    assert!(
+        include_str!("../../src/mapping.rs").contains(&format!("\n{APPLY_SIGNATURE} {{")),
+        "native_theme_gpui::apply is not declared as `{APPLY_SIGNATURE}`"
+    );
+    assert!(
+        APPLY_PARAMETERS
+            .iter()
+            .all(|parameter| APPLY_SIGNATURE.contains(parameter)),
+        "a parameter is not in the signature, so it would never be marked"
+    );
+}
+
+/// The code editor's language renames a local at each of its places,
+/// refuses what is no name, and has no edits for a word no `let` declares.
+#[test]
+fn the_editors_language_renames_a_local_at_every_place() {
+    use crate::demo_editor::{NO_NAME, rename_edits};
+    use gpui_component::input::{Rope, RopeExt as _};
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let edits = |code: &str, name: &str| {
+        rename_edits(&text, in_the_sample(code), name).map(|edits| {
+            edits
+                .into_iter()
+                .map(|edit| (text.position_to_offset(&edit.range.start), edit.new_text))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        edits("theme = ", "desktop"),
+        Ok(vec![
+            (in_the_sample("theme = "), "desktop".to_owned()),
+            (in_the_sample("theme.resolve_current"), "desktop".to_owned()),
+        ])
+    );
+    for refused in ["", "1st", "two words"] {
+        assert_eq!(edits("theme = ", refused), Err(NO_NAME), "`{refused}`");
+    }
+    assert_eq!(edits("fn install", "setup"), Ok(Vec::new()));
+}
+
+/// The declarations the code editor's hover popover shows for the crates'
+/// names are the sources' own: one that fell behind its source would be
+/// shown as the crate's.
+#[test]
+fn the_editors_crate_names_are_declared_as_it_says() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for known in &crate::demo_editor::CRATE_NAMES {
+        let source = match known.from {
+            "native_theme" => "../../native-theme/src/preset.rs",
+            "native_theme_gpui" => "src/mapping.rs",
+            other => panic!("{} is from {other}, which is no crate here", known.name),
+        };
+        let text = std::fs::read_to_string(root.join(source)).expect("the source is read");
+        assert!(
+            text.contains(&format!("{} {{", known.declaration)),
+            "{source} does not declare `{}` as `{}`",
+            known.name,
+            known.declaration
+        );
+    }
+}
+
+/// The code editor's language says what a name is where the pointer is on
+/// it, a local by its `let` and a crate's name by its declaration, over the
+/// name's own range, and says nothing beside them.
+#[test]
+fn the_editors_language_describes_the_name_under_the_pointer() {
+    use gpui_component::input::{Rope, RopeExt as _};
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let said = |at: usize| {
+        crate::demo_editor::hover(&text, at).map(|hover| {
+            let range = hover.range.map(|range| {
+                text.position_to_offset(&range.start)..text.position_to_offset(&range.end)
+            });
+            let lsp_types::HoverContents::Markup(markup) = hover.contents else {
+                panic!("the hover is not Markdown");
+            };
+            (range, markup.value)
+        })
+    };
+    let local = in_the_sample("theme.resolve_current");
+    assert_eq!(
+        said(local + 2),
+        Some((
+            Some(local..local + "theme".len()),
+            "```rust\nlet theme = Theme::from_system()?;\n```".to_owned()
+        ))
+    );
+    let known = in_the_sample("resolve_current");
+    let (range, value) = said(known).expect("resolve_current is described");
+    assert_eq!(range, Some(known..known + "resolve_current".len()));
+    assert!(
+        value.contains("pub fn resolve_current(&self) -> ResolvedTheme"),
+        "resolve_current is described by another declaration: {value}"
+    );
+    assert_eq!(said(in_the_sample("fn install")), None);
+}
+
+/// The code editor's language completes the word before the caret by the
+/// locals and the crates' names that start with it, each replacing the whole
+/// word, and `apply` as a snippet with its two arguments; a start no name
+/// has gets none.
+#[test]
+fn the_editors_language_completes_the_word_at_the_caret() {
+    use crate::demo_editor::{completion_place, completions};
+    use gpui_component::input::{Rope, RopeExt as _};
+    use lsp_types::{CompletionTextEdit, InsertTextFormat};
+    let sample = crate::support::EDITOR_SAMPLE;
+    let text = Rope::from(sample);
+    // Each completion's label, the text it replaces, its own text and
+    // whether that is a snippet.
+    let offered = |at: usize| -> Vec<(String, String, String, bool)> {
+        completions(&text, at)
+            .into_iter()
+            .map(|item| {
+                let Some(CompletionTextEdit::Edit(edit)) = item.text_edit else {
+                    panic!("{} replaces nothing", item.label);
+                };
+                let replaced = text.position_to_offset(&edit.range.start)
+                    ..text.position_to_offset(&edit.range.end);
+                (
+                    item.label,
+                    sample[replaced].to_owned(),
+                    edit.new_text,
+                    item.insert_text_format == Some(InsertTextFormat::SNIPPET),
+                )
+            })
+            .collect()
+    };
+    let whole = |label: &str| {
+        (
+            label.to_owned(),
+            "resolve_current".to_owned(),
+            label.to_owned(),
+            false,
+        )
+    };
+    assert_eq!(
+        completion_place(sample).map(offered),
+        Some(vec![whole("resolved"), whole("resolve_current")])
+    );
+    assert_eq!(
+        offered(in_the_sample("apply(&") + "ap".len()),
+        vec![(
+            "apply".to_owned(),
+            "apply".to_owned(),
+            "apply(${1:&resolved}, ${2:cx})?".to_owned(),
+            true
+        )]
+    );
+    assert_eq!(offered(in_the_sample("install") + "ins".len()), Vec::new());
+}
+
+/// `EDITOR_SAMPLE` once the code action inlined `theme`.
+fn the_sample_with_theme_inlined() -> String {
+    crate::support::EDITOR_SAMPLE
+        .replace("    let theme = Theme::from_system()?;\n", "")
+        .replace(
+            "theme.resolve_current",
+            "Theme::from_system()?.resolve_current",
+        )
+}
+
+/// The code editor's language offers to inline each local, `theme`, which is
+/// read once, and `resolved`, which is read more often, disabled with its
+/// reason; the first one's edits make the text that says the same without
+/// the `let`, and the disabled one has none.
+#[test]
+fn the_editors_code_action_inlines_the_local_read_once() {
+    use crate::demo_editor::{code_actions, inline_edits};
+    let sample = crate::support::EDITOR_SAMPLE;
+    let offered: Vec<_> = code_actions(sample)
+        .into_iter()
+        .map(|action| (action.title, action.disabled.map(|why| why.reason)))
+        .collect();
+    assert_eq!(
+        offered,
+        vec![
+            ("Inline `theme`".to_owned(), None),
+            (
+                "Inline `resolved`".to_owned(),
+                Some("read 3 times".to_owned())
+            ),
+        ]
+    );
+    let mut edits = inline_edits(sample, "Inline `theme`");
+    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    let mut text = sample.to_owned();
+    for (range, new_text) in edits {
+        text.replace_range(range, &new_text);
+    }
+    assert_eq!(text, the_sample_with_theme_inlined());
+    assert!(inline_edits(sample, "Inline `resolved`").is_empty());
+}
+
+/// How many quads the last frame filled in `colour` that reach into the code
+/// editor: one more than before once a popover with that ground opened there.
+fn grounds_over_the_editor(cx: &mut VisualTestContext, colour: gpui::Hsla) -> usize {
+    let editor = bounds_of(cx, "typography-editor");
+    cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.intersects(&editor))
+            .count()
+    })
+}
+
+/// The colour the code editor's info claims for `role`.
+fn editor_claim(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, role: &str) -> gpui::Hsla {
+    read(cx, showcase, |_, cx| {
+        let t = Theme::global(cx);
+        crate::info::code::editor_language(crate::info::typography::editor(t), t)
+            .colors
+            .iter()
+            .find(|c| c.role == role)
+            .map(|c| c.value)
+    })
+    .unwrap_or_else(|| panic!("the code editor's info claims no `{role}`"))
+}
+
+/// The button under the code editor opens the signature help in the call of
+/// `apply`, its first parameter active, in a popover on the ground the
+/// editor's info claims; Escape closes it. Without the provider, or without
+/// the button's move of the caret, nothing would open.
+#[gpui::test]
+fn the_signature_help_button_opens_the_signature_help(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    let ground = editor_claim(&mut cx, &showcase, "popovers' bg");
+    let before = grounds_over_the_editor(&mut cx, ground);
+    click(&mut cx, "typography-editor-signature");
+    draw(&mut cx);
+    let open = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let help = this.editor_state.read(cx).signature_help();
+            help.map(|help| help.active_parameter)
+        })
+    };
+    assert_eq!(open(&mut cx), Some(Some(0)), "no signature help opened");
+    let after = grounds_over_the_editor(&mut cx, ground);
+    assert!(
+        after > before,
+        "no popover on {ground:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+    press(&mut cx, "escape");
+    assert_eq!(open(&mut cx), None, "Escape leaves the signature help open");
+}
+
+/// The button under the code editor opens the field for a new name at the
+/// first local, holding its name; a name that is none is refused under the
+/// field, and a proper one replaces the local at both its places in one
+/// step, which one Undo takes back.
+#[gpui::test]
+fn the_rename_button_renames_the_first_local(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    click(&mut cx, "typography-editor-rename");
+    draw(&mut cx);
+    // The field's text, and whether something is said under it.
+    let field = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let session = this.editor_state.read(cx).rename_session()?;
+            let name = session.input()?.read(cx).value().to_string();
+            Some((name, session.error().is_some()))
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    let sample = crate::support::EDITOR_SAMPLE;
+    assert_eq!(field(&mut cx), Some(("theme".to_owned(), false)));
+    // The field opens with the name selected, so typing replaces it.
+    cx.simulate_input("1st");
+    press(&mut cx, "enter");
+    assert_eq!(field(&mut cx), Some(("1st".to_owned(), true)));
+    assert_eq!(text(&mut cx), sample, "a refused name changed the text");
+    press(&mut cx, "backspace backspace backspace");
+    cx.simulate_input("desktop");
+    press(&mut cx, "enter");
+    assert_eq!(field(&mut cx), None, "the field stays open");
+    assert_eq!(
+        text(&mut cx),
+        sample
+            .replace("let theme", "let desktop")
+            .replace("theme.resolve", "desktop.resolve")
+    );
+    cx.dispatch_action(gpui_component::input::Undo);
+    cx.run_until_parked();
+    assert_eq!(text(&mut cx), sample, "one Undo does not take it back");
+}
+
+/// The pointer resting on `from_system` opens the code editor's hover
+/// popover for that name, on the ground the editor's info claims: without
+/// the provider it opens none (GPUI Kit 1.0.0's D28).
+#[gpui::test]
+fn the_pointer_on_a_name_opens_the_editors_hover_popover(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    let ground = editor_claim(&mut cx, &showcase, "popovers' bg");
+    let before = grounds_over_the_editor(&mut cx, ground);
+    let at = in_the_sample("from_system");
+    let name = at..at + "from_system".len();
+    let centre = read(&mut cx, &showcase, |this, cx| {
+        let bounds = this.editor_state.read(cx).range_to_bounds(&name);
+        bounds.map(|bounds| bounds.center())
+    });
+    assert!(centre.is_some(), "the name is not laid out in the editor");
+    hover(&mut cx, centre.unwrap_or_default());
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    draw(&mut cx);
+    draw(&mut cx);
+    let open = read(&mut cx, &showcase, |this, cx| {
+        let popover = this.editor_state.read(cx).hover_popover();
+        popover.map(|popover| popover.symbol_range.clone())
+    });
+    assert_eq!(open, Some(name), "no hover popover opened for the name");
+    let after = grounds_over_the_editor(&mut cx, ground);
+    assert!(
+        after > before,
+        "no popover on {ground:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+}
+
+/// The button under the code editor opens the completion menu with the two
+/// names that start as the word before the caret, its selected row filled in
+/// the colour the editor's info claims, and Enter puts the selected one in
+/// the word's place.
+#[gpui::test]
+fn the_completions_button_opens_the_completion_menu(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    let row = editor_claim(&mut cx, &showcase, "selected or hovered completion");
+    let before = grounds_over_the_editor(&mut cx, row);
+    click(&mut cx, "typography-editor-completions");
+    draw(&mut cx);
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).completion_menu_state();
+            menu.open.then(|| {
+                let labels = menu.items.iter().map(|item| item.label.clone());
+                labels.collect::<Vec<_>>()
+            })
+        })
+    };
+    assert_eq!(
+        listed(&mut cx),
+        Some(vec!["resolved".to_owned(), "resolve_current".to_owned()])
+    );
+    let after = grounds_over_the_editor(&mut cx, row);
+    assert!(
+        after > before,
+        "no row on {row:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(
+        read(&mut cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        }),
+        crate::support::EDITOR_SAMPLE.replace("theme.resolve_current()", "theme.resolved()")
+    );
+}
+
+/// The button under the code editor opens the code action menu, and Enter
+/// makes its first action, which inlines `theme` in one step that one Undo
+/// takes back.
+#[gpui::test]
+fn the_code_actions_button_opens_the_code_action_menu(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    click(&mut cx, "typography-editor-code-actions");
+    draw(&mut cx);
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).code_action_menu_state();
+            menu.open.then(|| {
+                let titles = menu.items.iter().map(|item| item.action.title.clone());
+                titles.collect::<Vec<_>>()
+            })
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    assert_eq!(
+        listed(&mut cx),
+        Some(vec![
+            "Inline `theme`".to_owned(),
+            "Inline `resolved`".to_owned()
+        ])
+    );
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(text(&mut cx), the_sample_with_theme_inlined());
+    cx.dispatch_action(gpui_component::input::Undo);
+    cx.run_until_parked();
+    assert_eq!(
+        text(&mut cx),
+        crate::support::EDITOR_SAMPLE,
+        "one Undo does not take the action back"
+    );
+}
+
+/// With the caret after the bracket of `apply(`, the editor outlines that
+/// bracket and its partner in the colour its info claims, once the caret
+/// rested for the 50 ms upstream waits.
+#[gpui::test]
+fn the_brackets_at_the_caret_are_outlined_in_their_claim(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let claimed = editor_claim(
+        &mut cx,
+        &showcase,
+        "bracket pair's outline, foreground at 50%",
+    );
+    let after_the_bracket = in_the_sample("apply(&resolved") + "apply(".len();
+    rest_the_caret(&mut cx, &showcase, after_the_bracket);
+    let editor = bounds_of(&mut cx, "typography-editor");
+    let outlined = cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.border_color == claimed && editor.contains(&q.bounds.origin))
+            .count()
+    });
+    assert_eq!(
+        outlined, 2,
+        "the pair of brackets is not outlined in {claimed:?}"
+    );
+}
+
+/// Puts the code editor's caret at the byte `at` of its text and draws the
+/// frames that follow once it rested there for longer than the 100 ms
+/// upstream waits before it asks for a name's places.
+fn rest_the_caret(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, at: usize) {
+    use gpui_component::input::RopeExt as _;
+    cx.update(|window, cx| {
+        let editor = showcase.read(cx).editor_state.clone();
+        editor.update(cx, |state, cx| {
+            let position = state.text().offset_to_position(at);
+            state.set_cursor_position(position, window, cx)
+        });
+    });
+    cx.run_until_parked();
+    draw(cx);
+    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// With the caret at `resolved`, the editor fills that name's four places in
+/// the two colours its info claims, the one its `let` gives it a value at in
+/// the stronger. Read on GPUI Fast alone, as the indent guides' test is: the
+/// fills are paths, which the default engine gives a test no read of.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_places_of_a_name_are_filled_in_their_claims(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let read_at = editor_claim(
+        &mut cx,
+        &showcase,
+        "name at the caret where it is read, foreground at 12%",
+    );
+    let written_at = editor_claim(
+        &mut cx,
+        &showcase,
+        "name at the caret where it is written, foreground at 24%",
+    );
+    rest_the_caret(&mut cx, &showcase, in_the_sample("resolved = "));
+    let editor = bounds_of(&mut cx, "typography-editor");
+    let colours = cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_paths(window)
+            .into_iter()
+            .filter(|(bounds, _)| editor.contains(&bounds.origin))
+            .filter_map(|(_, colour)| colour)
+            .collect::<Vec<_>>()
+    });
+    let count = |claimed| colours.iter().filter(|c| **c == claimed).count();
+    assert_eq!(
+        (count(written_at), count(read_at)),
+        (1, 3),
+        "the places of `resolved` are not filled in their claims: {colours:?}"
     );
 }
 
@@ -35016,8 +35860,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/` and `demo.rs`, whose builders lay out much of
-/// the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs` and the `demo_` files beside it, whose
+/// builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -35036,7 +35880,9 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()
-        .filter(|(path, _)| path.starts_with("pages/") || path == "demo.rs")
+        .filter(|(path, _)| {
+            path.starts_with("pages/") || path == "demo.rs" || path.starts_with("demo_")
+        })
         .collect();
     assert!(
         read.len() >= 12,

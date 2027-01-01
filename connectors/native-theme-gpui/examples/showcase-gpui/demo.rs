@@ -11106,7 +11106,8 @@ pub(crate) fn editor(
 ) -> Stateful<Div> {
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
-    let mut editor_info = info::typography::editor(cx.theme());
+    let mut editor_info =
+        info::code::editor_language(info::typography::editor(cx.theme()), cx.theme());
     let editor = native_info(
         Editor::new(state),
         cx,
@@ -13638,7 +13639,7 @@ pub(crate) const SANKEY_LINKS: [(usize, usize, f64); 4] =
 
 /// The height of every chart on the Charts page but the PieChart: the
 /// showcase's own, as the model states no chart size.
-const CHART_HEIGHT: Pixels = px(220.);
+pub(crate) const CHART_HEIGHT: Pixels = px(220.);
 
 /// The PieChart's square box: the showcase's own, as the model states no
 /// chart size.

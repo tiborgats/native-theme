@@ -14,6 +14,7 @@ use crate::support::{refined, value};
 pub mod buttons;
 pub mod charts;
 pub mod chrome;
+pub mod code;
 pub mod data;
 pub mod feedback;
 pub mod icons;

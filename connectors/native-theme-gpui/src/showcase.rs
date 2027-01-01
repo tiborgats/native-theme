@@ -34,6 +34,18 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     ),
     ("demo.rs", include_str!("../examples/showcase-gpui/demo.rs")),
     (
+        "demo_charts.rs",
+        include_str!("../examples/showcase-gpui/demo_charts.rs"),
+    ),
+    (
+        "demo_diff.rs",
+        include_str!("../examples/showcase-gpui/demo_diff.rs"),
+    ),
+    (
+        "demo_editor.rs",
+        include_str!("../examples/showcase-gpui/demo_editor.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -53,6 +65,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/chrome.rs",
         include_str!("../examples/showcase-gpui/info/chrome.rs"),
+    ),
+    (
+        "info/code.rs",
+        include_str!("../examples/showcase-gpui/info/code.rs"),
     ),
     (
         "info/data.rs",
@@ -1460,8 +1476,9 @@ fn is_public(code: &str, at: usize) -> bool {
 // as a function item (`.map(Tag::new)`), and a free function that returns a
 // widget (`h_resizable(`), which showcase-app spec §10.1 does not count as a constructor.
 
-/// The files whose helpers build the widgets and report them (showcase-app spec §5.3).
-const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
+/// The files whose helpers build the widgets and report them (showcase-app spec §5.3):
+/// `chrome.rs`, and `demo.rs` with the files that hold some of its samples.
+const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs", "demo_charts.rs", "demo_diff.rs"];
 
 /// The inspector, whose content is built without `.info()` so that the
 /// pointer can move into it without replacing what it shows (showcase-app spec §4.4): the
@@ -1771,7 +1788,8 @@ fn unreported_widgets(
 }
 
 /// Showcase-app spec §10.1: no gpui-component widget is built outside `demo.rs` and
-/// `chrome.rs`, and every public helper there that builds one reports it.
+/// `chrome.rs` ([`HELPER_FILES`]), and every public helper there that builds one
+/// reports it.
 #[test]
 fn every_widget_reports_itself() {
     let located = cited_source_dirs();
