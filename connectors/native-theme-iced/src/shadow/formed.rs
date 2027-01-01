@@ -37,12 +37,47 @@ pub(crate) enum Shade {
     },
 }
 
+/// The sides of a box a fill's colours are the same along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Even {
+    Both,
+    /// Each row one colour.
+    Across,
+    /// Each column one colour.
+    Down,
+    Neither,
+}
+
 /// A straight colour premultiplied.
 fn premultiplied([r, g, b, a]: [f64; 4]) -> [f64; 4] {
     [r * a, g * a, b * a, a]
 }
 
 impl Shade {
+    /// The sides of a box `width` by `height` its colours are the same
+    /// along, and it with its line on the axis where that is one side: the
+    /// sine of 180 degrees is no 0 in floating point, and the line of a
+    /// gradient straight down would lie elsewhere in each width of the box.
+    fn even(self, width: f64, height: f64) -> (Even, Self) {
+        let (from, to, stops) = match self {
+            Self::Flat(color) => return (Even::Both, Self::Flat(color)),
+            Self::Ramp { from, to, stops } => (from, to, stops),
+        };
+        let along = [to[0] - from[0], to[1] - from[1]];
+        let length = along[0] * along[0] + along[1] * along[1];
+        // How far along the line its slant moves from one end of a side to
+        // the other: a thousand-millionth shows in no step of 255.
+        let straight = |slant: f64, side: f64| (slant * side).abs() <= 1e-9 * length;
+        let (even, from, to) = if straight(along[0], width) {
+            (Even::Across, [0.0, from[1]], [0.0, to[1]])
+        } else if straight(along[1], height) {
+            (Even::Down, [from[0], 0.0], [to[0], 0.0])
+        } else {
+            (Even::Neither, from, to)
+        };
+        (even, Self::Ramp { from, to, stops })
+    }
+
     /// The premultiplied colour at the point `(x, y)`.
     fn at(&self, x: f64, y: f64) -> [f64; 4] {
         match self {
@@ -264,12 +299,14 @@ fn side_at(pass: &Pass, sides: &[[f64; 4]; 4], x: f64, y: f64) -> [f64; 4] {
 /// The cells of `part`, each rectangle handed to `emit`. The shapes' edges
 /// are put on the grid [`super::draw`] puts a box's on. A part with no
 /// gradient whose box has room for strips is a nine-slice, as a shadow's
-/// cells are; any other is computed whole.
+/// cells are; one whose gradient runs straight across or down is strips
+/// between its two ends, one row or column of them computed; any other is
+/// computed whole.
 ///
 /// # Errors
 ///
-/// [`TooLarge`] where the cells would take more than the cache holds:
-/// nothing is drawn.
+/// [`TooLarge`] where the cells, or a slanting gradient's with each pixel a
+/// cell of its own, would take more than the cache holds: nothing is drawn.
 pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
     let Formed { fill, line } = part;
     let whole = Laid {
@@ -313,27 +350,66 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
         fill: own.fill.map(|(pass, shade)| (pass, shade.moved(by))),
         ..own
     };
-    let flat = !matches!(&own.fill, Some((_, Shade::Ramp { .. })));
-    let cuts = own_cuts(&own.passes(), width, height).filter(|[cl, ct, cr, cb]| {
-        flat && f64::from(*cl) < width + f64::from(*cr) && f64::from(*ct) < height + f64::from(*cb)
+    let (even, own) = match own.fill {
+        Some((pass, shade)) => {
+            let (even, shade) = shade.even(width, height);
+            let fill = Some((pass, shade));
+            (even, Laid { fill, ..own })
+        }
+        None => (Even::Both, own),
+    };
+    let strips = own_cuts(&own.passes(), width, height).filter(|[cl, ct, cr, cb]| {
+        let across = f64::from(*cl) < width + f64::from(*cr);
+        let down = f64::from(*ct) < height + f64::from(*cb);
+        match even {
+            Even::Both => across && down,
+            Even::Across => across,
+            Even::Down => down,
+            Even::Neither => false,
+        }
     });
     let mut key = Vec::with_capacity(64);
-    let slices = match cuts {
+    let slices = match strips {
         Some(cuts) => {
-            key.push(4);
-            own.push(&mut key, width, height);
             // `as` saturates as above.
             let real = (width as i32, height as i32);
             let (fr, fb) = far_edges(cuts, real, own.curve_needs(width, height));
+            // The side the colours change along is the part's own.
+            let ((fr, fb), kind, (less_x, less_y)) = match even {
+                Even::Across => ((fr, real.1), 6, (width, 0.0)),
+                Even::Down => ((real.0, fb), 7, (0.0, height)),
+                Even::Both | Even::Neither => ((fr, fb), 4, (width, height)),
+            };
+            key.push(kind);
+            own.push(&mut key, less_x, less_y);
             key.extend([fr, fb].map(|v| u64::from(v.unsigned_abs())));
             cached(key, || {
-                let [cl, ct, ..] = cuts;
                 let grow = (f64::from(fr) - width, f64::from(fb) - height);
                 let least = own.mapped(|pass| pass.stretched((width, height), grow));
                 let grid = least.grid()?;
-                let centre = grid.at(cl, ct);
+                // Cut past the last pixel, the side the colours change along
+                // is all in the strips across it and the corners' patches.
+                let [cl, ct, cr, cb] = cuts;
+                let cuts = match even {
+                    Even::Across => [cl, grid.bottom, cr, grid.bottom.saturating_sub(fb)],
+                    Even::Down => [grid.right, ct, grid.right.saturating_sub(fr), cb],
+                    Even::Both | Even::Neither => cuts,
+                };
+                let [x, y, ..] = cuts;
+                let centre = grid.at(x, y);
                 Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), centre)))
             })
+        }
+        // No such gradient's drawing was measured: the bound is what the
+        // cache holds, each pixel a cell of its own, as most of a slanting
+        // gradient's are. A larger one would push out every other part's
+        // cells, in each frame.
+        None if even != Even::Both
+            && !fits_cells(
+                ((width + 1.0) * (height + 1.0) * size_of::<Cells>() as f64) as usize,
+            ) =>
+        {
+            return Err(TooLarge);
         }
         None => {
             key.push(5);

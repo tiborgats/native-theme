@@ -1952,7 +1952,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the corners, two sides meeting on the line from the box's corner to the
   inner one; a fill of one linear gradient, with plain layers under and over
   it; and the continuous corner (`CornerCurve::Continuous`): each physical
-  pixel one colour, the same on `wgpu` and `tiny-skia`. In a tree not wrapped
+  pixel one colour, the same on `wgpu` and `tiny-skia`. A gradient that runs
+  neither straight across nor straight down, on a part of more than some
+  419,000 physical pixels (as many cells as the 8 MiB the crate keeps them
+  in hold), is iced's own, whose line at a slant is as long as the larger of
+  the box's two sides seen along it where CSS's is as long as both (on a
+  square at 45 degrees half as long), its corners circular. In a tree not wrapped
   they draw the gradient's colour halfway along, the stroke as below and the
   circular corner. Under Qt's raster rule (kde-breeze) a stroke whose fourth
   side differs is drawn in the other three's colour by Qt's pen.
@@ -1972,7 +1977,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `iced_aw`'s menus hand iced a fill's linear gradient of up to the 8 stops
   iced holds, which `wgpu`
   draws with noise of its own (iced_wgpu 0.14.0
-  `src/shader/quad/gradient.wgsl`); every other style gives its colour
+  `src/shader/quad/gradient.wgsl`), a slanting one along iced's shorter line
+  as above; every other style gives its colour
   halfway along. Other layered fills use their fallback solid colour, and
   gradients that come to no one linear gradient (two of them, a radial one)
   return `Unmapped`. On iced's own widgets

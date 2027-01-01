@@ -117,35 +117,120 @@ fn one_end(radius: f64, height: f64) -> Shape {
 #[test]
 fn a_box_round_at_one_end_keeps_its_curve() -> TestResult {
     for (radius, height) in ONE_END {
-        let outer = one_end(radius, height);
-        let hole = inside(&outer);
-        let (fill, line) = ([0.2, 0.4, 0.6, 1.0], [0.0, 0.0, 0.0, 1.0]);
-        let drawn = Canvas::of(210, |emit| {
-            let part = Formed {
-                fill: Some((outer, Shade::Flat(fill))),
-                line: Some((outer, hole, [line; 4])),
-            };
-            draw_formed(part, emit)
-        })?;
-        let (edge, hole) = (shape_on_grid(&outer), shape_on_grid(&hole));
-        let laid = Laid {
-            fill: Some((pass(edge, None), Shade::Flat(fill))),
-            line: Some((pass(edge, Some(hole)), [line; 4])),
-        };
-        let alone = Canvas::of(210, |emit| {
-            for (x, y) in (0..210).flat_map(|y| (0..210).map(move |x| (x, y))) {
-                emit(&Cells {
-                    x,
-                    y,
-                    width: 1,
-                    height: 1,
-                    rgba: laid.pixel(f64::from(x), f64::from(y)),
-                });
-            }
-            Ok(())
-        })?;
-        drawn.is(&alone, &format!("{radius} in {height}"));
+        let fill = Shade::Flat([0.2, 0.4, 0.6, 1.0]);
+        assert_each_pixel_its_own(
+            &one_end(radius, height),
+            &fill,
+            &format!("{radius} in {height}"),
+        )?;
     }
+    Ok(())
+}
+
+/// `outer` filled in `shade` under a line of 2 whose bottom has a colour of
+/// its own.
+fn filled(outer: &Shape, shade: &Shade) -> Formed {
+    let (line, foot) = ([0.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0]);
+    Formed {
+        fill: Some((*outer, shade.clone())),
+        line: Some((*outer, inside(outer), [line, line, foot, line])),
+    }
+}
+
+/// Asserts that the cells of [`filled`] are its pixels, each computed on
+/// its own.
+fn assert_each_pixel_its_own(outer: &Shape, shade: &Shade, at: &str) -> TestResult {
+    let drawn = Canvas::of(210, |emit| draw_formed(filled(outer, shade), emit))?;
+    let (fill, line) = match filled(outer, shade) {
+        Formed {
+            fill: Some((fill, shade)),
+            line: Some((edge, hole, sides)),
+        } => (
+            (pass(shape_on_grid(&fill), None), shade),
+            (
+                pass(shape_on_grid(&edge), Some(shape_on_grid(&hole))),
+                sides,
+            ),
+        ),
+        _ => return Err("no fill and line".into()),
+    };
+    let laid = Laid {
+        fill: Some(fill),
+        line: Some(line),
+    };
+    let alone = Canvas::of(210, |emit| {
+        for (x, y) in (0..210).flat_map(|y| (0..210).map(move |x| (x, y))) {
+            emit(&Cells {
+                x,
+                y,
+                width: 1,
+                height: 1,
+                rgba: laid.pixel(f64::from(x), f64::from(y)),
+            });
+        }
+        Ok(())
+    })?;
+    drawn.is(&alone, at);
+    Ok(())
+}
+
+/// A gradient along the line from `from` to `to`, its middle stop nearer to
+/// its end.
+fn ramp(from: [f64; 2], to: [f64; 2]) -> Shade {
+    Shade::Ramp {
+        from,
+        to,
+        stops: vec![
+            (0.0, [1.0, 0.9, 0.0, 1.0]),
+            (0.7, [0.0, 0.6, 0.3, 0.5]),
+            (1.0, [0.2, 0.0, 1.0, 1.0]),
+        ],
+    }
+}
+
+/// A gradient straight down and one straight across are the box's pixels,
+/// each computed on its own, and take as many cells on a box six times as
+/// long the other way: one row or column of them is stretched. Computed
+/// whole, each column of the one across was a cell for each run of rows.
+#[test]
+fn a_gradient_along_a_side_is_strips() -> TestResult {
+    let counted = |shape: &Shape, shade: &Shade| {
+        let mut cells = 0;
+        draw_formed(filled(shape, shade), |_| cells += 1).map(|()| cells)
+    };
+    let end = |length: f64| 0.5 + length;
+    for (size, longer) in [
+        ((180.0, 60.0), (1080.0, 60.0)),
+        ((60.0, 180.0), (60.0, 1080.0)),
+    ] {
+        let down = size.0 > size.1;
+        let shade = if down {
+            // The line a sine of 180 degrees gives lies off the axis.
+            ramp([90.0, 0.5], [90.0 + 1e-14, end(size.1)])
+        } else {
+            ramp([0.25, 90.0], [0.25 + size.0, 90.0 - 1e-14])
+        };
+        let shape = boxed((0.25, 0.5), size, [10.0; 4]);
+        assert_each_pixel_its_own(&shape, &shade, &format!("down: {down}"))?;
+        let short = counted(&shape, &shade);
+        let long = counted(&boxed((0.25, 0.5), longer, [10.0; 4]), &shade);
+        assert_eq!(short, long, "down: {down}");
+    }
+    Ok(())
+}
+
+/// A slanting gradient's pixels are its own; one of more pixels than the
+/// cache holds cells, 8 MiB of 20 bytes, is not laid and not kept.
+#[test]
+fn a_slanting_gradient_past_the_bound_is_not_laid() -> TestResult {
+    let slanting = |side: f64| ramp([0.25, 0.5], [0.25 + side, 0.5 + side]);
+    let shape = boxed((0.25, 0.5), (180.0, 180.0), [10.0; 4]);
+    assert_each_pixel_its_own(&shape, &slanting(180.0), "slanting")?;
+    let kept = super::super::kept();
+    let shape = boxed((0.25, 0.5), (700.0, 700.0), [10.0; 4]);
+    let drawn = draw_formed(filled(&shape, &slanting(700.0)), |_| {});
+    assert_eq!(drawn, Err(TooLarge));
+    assert_eq!(super::super::kept(), kept);
     Ok(())
 }
 

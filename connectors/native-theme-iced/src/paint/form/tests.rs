@@ -203,6 +203,40 @@ fn a_gradient_is_each_rows_own_colour_on_both_renderers() -> TestResult {
     Ok(())
 }
 
+/// A slanting gradient of more pixels than the cache holds cells is iced's
+/// own, in one quad under the line, whose cells are laid over it. It was
+/// the gradient's middle colour.
+#[test]
+fn a_slanting_gradient_past_the_cells_bound_is_iceds() -> TestResult {
+    let mut part = lined([1.0; 4], [EDGE, EDGE, LINE, EDGE], StrokeAlign::Inside);
+    part.fill = Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 45.0,
+        stops: Arc::from(
+            [(0.0, FILL), (1.0, EDGE)].map(|(offset, color)| GradientStop { offset, color }),
+        ),
+        blend: Default::default(),
+    }]);
+    let look = Look::of(&part, "card.container", None)?;
+    let bounds = Rectangle {
+        width: 700.0,
+        height: 700.0,
+        ..BOUNDS
+    };
+    let mut recorder = Recorder::default();
+    with_scale(Some(1.0), || paint_part(&mut recorder, bounds, &look));
+    let Some(((first, fill), line)) = recorder.0.split_first() else {
+        return Err("nothing drawn".into());
+    };
+    assert!(matches!(fill, Background::Gradient(_)), "{fill:?}");
+    assert_eq!(first.bounds, bounds);
+    assert_eq!(first.border.radius, 4.0.into());
+    assert!(!line.is_empty(), "no line");
+    for (_, color) in line {
+        assert!(matches!(color, Background::Color(_)), "{color:?}");
+    }
+    Ok(())
+}
+
 /// The continuous curve begins 1.52866 radii from the corner (fits.md C1):
 /// the top row is cut past the radius, where the circle's, iced's own quad,
 /// is not.

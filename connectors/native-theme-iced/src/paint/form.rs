@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use iced_core::border::Radius;
 use iced_core::{Border, Color, Rectangle};
 use native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer, Stroke};
 
@@ -373,7 +374,8 @@ fn shade(ramp: &Ramp, of: &Shape) -> Shade {
 /// physical pixels, its box and its line's widths whole pixels too where no
 /// raster rule holds ([`super::pixels`]): its outer shadows `outer`, its
 /// fill and its line as one picture, and between the two its inner shadows
-/// `inner` where it has any.
+/// `inner` where it has any. A fill in a slanting gradient of more cells
+/// than are kept is iced's own quad under them, its corners circular.
 /// `false`, drawing nothing, where the cells cannot be laid
 /// ([`shadow::TooLarge`]).
 pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
@@ -447,10 +449,21 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
     };
     let (s, moved) = (device_scale(scale), crate::scale::scrolled());
     let mut pictures: [Vec<([i32; 4], Color)>; 2] = [Vec::new(), Vec::new()];
+    let mut by_iced = None;
     for (part, picture) in parts.iter().zip(&mut pictures) {
         let cut = cut_cells(scale);
-        let laid = shadow::draw_formed(part.clone(), |cells: &Cells| picture.extend(cut(cells)));
-        if laid.is_err() {
+        let mut lay =
+            |part: Formed| shadow::draw_formed(part, |cells: &Cells| picture.extend(cut(cells)));
+        if lay(part.clone()).is_ok() {
+            continue;
+        }
+        // A slanting gradient of more cells than are kept is iced's own.
+        let (Some(ramp), Some((shape, _))) = (&look.ramp, &part.fill) else {
+            return false;
+        };
+        by_iced = Some((ramp, shape.radii));
+        let line = part.line.clone();
+        if lay(Formed { fill: None, line }).is_err() {
             return false;
         }
     }
@@ -461,6 +474,19 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         outer,
         over_shadows(look, scale),
     );
+    if let Some((ramp, radii)) = by_iced {
+        let [top_left, top_right, bottom_right, bottom_left] = radii.map(|r| (r / s) as f32);
+        let border = Border {
+            radius: Radius {
+                top_left,
+                top_right,
+                bottom_right,
+                bottom_left,
+            },
+            ..Border::default()
+        };
+        renderer.fill_quad(quad(filled, border), ramp.mapped(ink).background());
+    }
     for (k, picture) in pictures.into_iter().enumerate() {
         for (edges, color) in picture {
             renderer.fill_quad(

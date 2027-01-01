@@ -1381,12 +1381,15 @@ impl Grid {
         for y in ys.0..ys.1 {
             let row = runs((xs.0..xs.1).map(|x| (x, self.at(x, y))));
             let mut next = Vec::with_capacity(row.len());
+            // Both rows from left to right.
+            let mut above = open.into_iter().peekable();
             for run in row {
                 let width = run.to.saturating_sub(run.from);
-                let above = open
-                    .iter()
-                    .position(|c| c.x == run.from && c.width == width && c.rgba == run.rgba);
-                match above.map(|i| open.swap_remove(i)) {
+                while let Some(cells) = above.next_if(|c| c.x < run.from) {
+                    done.push(cells);
+                }
+                let same = |c: &Cells| c.x == run.from && c.width == width && c.rgba == run.rgba;
+                match above.next_if(same) {
                     Some(mut cells) => {
                         cells.height = cells.height.saturating_add(1);
                         next.push(cells);
@@ -1400,7 +1403,7 @@ impl Grid {
                     }),
                 }
             }
-            done.append(&mut open);
+            done.extend(above);
             open = next;
         }
         done.append(&mut open);
