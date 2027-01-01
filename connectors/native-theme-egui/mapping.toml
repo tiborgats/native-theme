@@ -9196,20 +9196,13 @@ sub_tag   = "egui-limited"
 upstream  = "egui: a visited link; native-theme-egui-widgets' links draws link.label(VISITED)"
 
 [[groups]]
-homes     = ["elevations"]
-verdict   = "unmappable"
-sub_tag   = "egui-limited"
-upstream  = "egui: a theme's table of elevations; each part states the layers it casts"
-
-[[groups]]
 homes     = [
-  "typography.fallbacks",
   "typography.rendering.antialiasing",
   "typography.font_dpi",
 ]
 verdict   = "unmappable"
 sub_tag   = "egui-limited"
-upstream  = "egui: fallback families by a theme's name, one anti-aliasing and the platform's dots per inch; the connector installs the theme's faces, and epaint draws them at pixels_per_point"
+upstream  = "egui: one anti-aliasing and the platform's dots per inch; the connector installs the theme's faces, and epaint draws them at pixels_per_point"
 
 [[groups]]
 homes     = ["typography.text_metrics"]

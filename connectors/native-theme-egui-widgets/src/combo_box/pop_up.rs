@@ -134,11 +134,8 @@ impl PopUp {
         let popup = super::popup_id(id);
         win_ui::forget(ctx, popup);
         gtk::forget(ctx, popup);
-        let inside = |held: egui::Id| {
-            ctx.read_response(held)
-                .is_some_and(|r| r.layer_id.id == popup)
-        };
-        if ctx.memory(|m| m.focused()).is_none_or(inside) {
+        let none = ctx.memory(|m| m.focused()).is_none();
+        if none || keyboard::focused(ctx).is_some_and(|held| held.layer_id.id == popup) {
             ctx.memory_mut(|m| m.request_focus(id));
         }
         let by_escape = taken(ctx, |key, held| key == Key::Escape && held.is_none());
@@ -152,9 +149,9 @@ impl PopUp {
 /// an editable one.
 fn focus_in(list: &egui::Ui, id: egui::Id) {
     let (ctx, layer) = (list.ctx(), list.layer_id());
-    let inside = |held: egui::Id| ctx.read_response(held).is_some_and(|r| r.layer_id == layer);
     let held = ctx.memory(|m| m.focused());
-    if !held.is_some_and(|held| held == id || held == super::edit::arrow_of(id) || inside(held)) {
+    let inside = keyboard::focused(ctx).is_some_and(|held| held.layer_id == layer);
+    if !inside && !held.is_some_and(|held| held == id || held == super::edit::arrow_of(id)) {
         ctx.memory_mut(|m| m.request_focus(id));
     }
 }

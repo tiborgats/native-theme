@@ -82,9 +82,7 @@ impl egui::Plugin for Keyboard {
         let Some(owner) = &mut view.owner else {
             return;
         };
-        let focused = ctx
-            .memory(|m| m.focused())
-            .and_then(|id| ctx.read_response(id));
+        let focused = focused(ctx);
         owner.focus = match focused {
             Some(r) if Some(r.id) == owner.holder && owner.typed_in => Focus::Holder,
             Some(r) if Some(r.id) == owner.holder => Focus::Row,
@@ -298,6 +296,17 @@ fn take_release(ctx: &egui::Context, key: Key) -> bool {
 pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
     let dropped = placed(ctx).into_iter();
     dropped.map(|(_, event)| event).collect()
+}
+
+/// The widget with the focus, as this pass laid it, else the last. Not by
+/// `Context::read_response`, which takes the focus from a widget at a click beside it in the pass,
+/// where that click has just given it the focus too.
+pub(crate) fn focused(ctx: &egui::Context) -> Option<egui::WidgetRect> {
+    let id = ctx.memory(|m| m.focused())?;
+    ctx.viewport(|v| {
+        let now = v.this_pass.widgets.get(id);
+        now.or_else(|| v.prev_pass.widgets.get(id)).copied()
+    })
 }
 
 /// [`dropped`], and the events `take` answers `true` for, which are taken out of this pass's input

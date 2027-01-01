@@ -1314,14 +1314,15 @@ fn a_press_on_the_side_bars_resize_corner_keeps_its_width() -> Result<(), String
         };
         let panel = rect(&harness, "side bar panel")?;
         let before = panel.width();
-        // the corner `Resize` lays: a square of its size that drags, below the panel's top left
+        // the corner `Resize` lays: a square of its size that drags alone, below the panel's top
+        // left (the end of windows-11's scroll bar is as large, and is clicked too)
         let side = harness.ctx.global_style().visuals.resize_corner_size;
         let corner = harness.ctx.viewport(|v| {
             v.prev_pass
                 .widgets
                 .layers()
                 .flat_map(|(_, laid)| laid)
-                .filter(|w| w.sense.senses_drag())
+                .filter(|w| w.sense.senses_drag() && !w.sense.senses_click())
                 .map(|w| w.rect)
                 .filter(|r| (r.size() - egui::Vec2::splat(side)).length() < 0.5)
                 .filter(|r| r.left() > panel.left() && r.top() > panel.top())
@@ -11293,6 +11294,11 @@ fn the_basic_lists_scroll_bar_is_placed_as_drawn() -> Result<(), String> {
         let thumb_fill =
             crate::demo::drawn_fill(&r.scrollbar.thumb(vertical(WidgetState::UNFOCUSED_VIEW)))
                 .ok_or_else(|| format!("{preset}: no thumb fill"))?;
+        let room = {
+            let track = r.scrollbar.track(vertical(WidgetState::NONE)).padding;
+            let thumb = r.scrollbar.thumb(vertical(WidgetState::NONE)).margin;
+            (track.top + thumb.top, track.bottom + thumb.bottom)
+        };
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
         // inside the line and the padding the theme states (kde-breeze's blank pixel, kde.md D42)
         let [pt, pr, pb, pl] = native_theme_egui::padding_of(&part).map(Option::unwrap_or_default);
@@ -11339,10 +11345,11 @@ fn the_basic_lists_scroll_bar_is_placed_as_drawn() -> Result<(), String> {
             if !close(groove.top(), track.min) || !close(groove.bottom(), track.max) {
                 wrong.push(format!("{at}: the groove {groove:?}, want {track:?}"));
             }
+            // the theme's room at the groove's ends (kde-breeze's 3, kde-more.md K300)
             let (end, want) = if at_end {
-                (thumb.bottom(), track.max)
+                (thumb.bottom(), track.max - room.1)
             } else {
-                (thumb.top(), track.min)
+                (thumb.top(), track.min + room.0)
             };
             // the thumb is drawn on whole pixels, one of them a point here
             if (end - want).abs() > 0.5 {
@@ -12547,10 +12554,11 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                 wrong.push(format!("{at}: the thumb is not shown"));
             }
             tops.push(thumb.top());
-            if !close(groove.bottom(), inside.bottom()) {
+            // the groove ends its margin before the view (adwaita's 9, gnome-rows.md GN-92.30)
+            let end = groove.bottom() + r.scrollbar.track(track).margin.bottom;
+            if !close(end, inside.bottom()) {
                 wrong.push(format!(
-                    "{at}: the body's view ends at {}, not at {inside:?}'s bottom",
-                    groove.bottom()
+                    "{at}: the body's view ends at {end}, not at {inside:?}'s bottom"
                 ));
             }
             let lowest = drawn
@@ -12566,7 +12574,7 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                     _ => None,
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            if lowest > groove.bottom() + SLACK {
+            if lowest > end + SLACK {
                 wrong.push(format!("{at}: a fill ends at {lowest}, below the view"));
             }
         }

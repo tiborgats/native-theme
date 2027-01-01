@@ -789,13 +789,17 @@ fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
         let [(_, bar, (tool, own)), (_, _, (alone, _))] = got.as_slice() else {
             return Err(format!("{preset:?}: two rows, got {got:?}").into());
         };
-        assert_eq!(tool.height(), framed, "{preset:?}: {tool:?}, icon {size}");
+        // no lower than the theme's least height (macos-monterey's 22 round an icon of 20), which
+        // an application gives its own button
+        let least = r.toolbar.button(S::NONE).min_size[1].unwrap_or_default();
+        let high = framed.max(least);
+        assert_eq!(tool.height(), high, "{preset:?}: {tool:?}, icon {size}");
         assert_eq!(
             tool.height(),
             alone.height(),
             "{preset:?}: {tool:?} {alone:?}"
         );
-        assert_eq!(own.height(), tool.height(), "{preset:?}: {own:?} {tool:?}");
+        assert_eq!(own.height(), framed, "{preset:?}: {own:?} {tool:?}");
         assert_eq!(bar.height(), 48.0, "{preset:?}: {bar:?}");
         assert!(
             (tool.center().y - bar.center().y).abs() <= 0.5,

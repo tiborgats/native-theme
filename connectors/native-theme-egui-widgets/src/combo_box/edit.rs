@@ -217,6 +217,7 @@ impl ComboBox {
         let taken = text.clone();
 
         let column = Column::of(ui, r);
+        let trailing = column.distance + column.width + column.gap;
         let width = self.width.or_else(|| {
             let mut style = (**ui.style()).clone();
             if let Some(own) =
@@ -230,7 +231,13 @@ impl ComboBox {
                 let margin = native_theme_egui::input_margin(r).ok()?;
                 let rtl = r.context.direction == Direction::Rtl;
                 let leading = if rtl { margin.right } else { margin.left };
-                EndRoom::of(r, Some(f32::from(leading)))
+                let leading = Some(f32::from(leading));
+                // an arrow's part of its own is wider than the plain drop-down's arrow
+                let part = r.combo_box.edit_arrow_focus.is_some().then(|| EndRoom {
+                    room: trailing.ceil(),
+                    leading,
+                });
+                EndRoom::of(r, leading).or(part)
             });
             rows_width(ui, &style, (r.and_then(Sides::of), end), &rows)
         });
@@ -238,7 +245,7 @@ impl ComboBox {
             id,
             width: Some(width.unwrap_or(ui.spacing().text_edit_width)),
             enabled: self.enabled,
-            trailing: column.distance + column.width + column.gap,
+            trailing,
             bare: None,
             // the whole widget, which an editable combo box's field is (kde-more.md K254)
             least: r
@@ -265,12 +272,19 @@ impl ComboBox {
                 arrow = Some(draw_arrow(ui, r, id, boxes, items.is_empty()));
             })
         };
+        let surrenders = ctx.options(|o| o.input_options.surrender_focus_on);
+        if model == Some(PopUp::Gtk) && gtk::let_go(&ctx, popup) {
+            ctx.options_mut(|o| {
+                o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never;
+            });
+        }
         // the Enter that chose a row in the list is not the field's
         let (mut response, _) = if passed {
             keys::passing_enter(&ctx, show)
         } else {
             show()
         };
+        ctx.options_mut(|o| o.input_options.surrender_focus_on = surrenders);
         // the box, its frame the whole widget, cut to the widget's device pixels (K254, K413)
         crate::field::cut_to_widget(ui, first, response.rect);
         if keyed && egui::Popup::is_id_open(&ctx, popup) {
@@ -325,11 +339,13 @@ impl ComboBox {
                         ctx.memory_mut(|m| m.request_focus(id));
                     }
                 }
-                _ => {
+                _ if keyed => {
                     if pressed || arrow.clicked() {
                         ctx.memory_mut(|m| m.request_focus(id));
                     }
                 }
+                // no model stated: the arrow keys go to the rows as egui's do, not to the text
+                _ => {}
             }
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
@@ -405,6 +421,9 @@ impl ComboBox {
                 // and the press (GN-92.29)
                 egui::Popup::close_id(&ctx, popup);
                 by_typing = false;
+                if ui.input(|i| i.pointer.any_down()) {
+                    gtk::taken_at_press(&ctx, popup);
+                }
             }
         }
         ctx.data_mut(|d| {

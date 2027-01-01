@@ -209,6 +209,24 @@ pub(super) fn was_shut(ctx: &egui::Context, popup: Id) -> bool {
     !egui::Popup::is_id_open(ctx, popup) && last.is_some_and(|at| at.saturating_add(1) >= pass)
 }
 
+/// Where an editable drop-down keeps that a row of its list `popup` was taken at a press still held.
+fn taken(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::taken")
+}
+
+/// A row of the list `popup` of an editable drop-down was taken in this pass, at a press.
+pub(super) fn taken_at_press(ctx: &egui::Context, popup: Id) {
+    ctx.data_mut(|d| d.insert_temp(taken(popup), true));
+}
+
+/// Whether the press that took a row of the list `popup` is let go in this pass: egui then takes
+/// the focus from a field the pointer is not on, which the choice gave it at the press
+/// (GN-92.29).
+pub(super) fn let_go(ctx: &egui::Context, popup: Id) -> bool {
+    let down = ctx.input(|i| i.pointer.any_down());
+    !down && ctx.data_mut(|d| d.remove_temp::<bool>(taken(popup))) == Some(true)
+}
+
 /// Where the open list `popup` of an editable drop-down keeps the last pass its rows were laid in.
 fn lighting(popup: Id) -> Id {
     popup.with("native_theme_egui_widgets::combo_box::gtk::lighting")

@@ -349,7 +349,8 @@ fn a_handle_has_its_stated_layers_round_it() {
         let states = [S::NONE, S::HOVER | S::HOVER_WITHIN];
         for (((state, pos), stated), start) in states
             .into_iter()
-            .zip([VIEW.center(), on_bar(false, 10.0)])
+            // on macOS 15's handle, 2 to 9 from the edge, and on adwaita's, 8 to 16
+            .zip([VIEW.center(), on_bar(false, 8.5)])
             .zip(want)
             .zip([0.0, 2000.0])
         {

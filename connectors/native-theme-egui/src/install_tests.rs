@@ -6703,25 +6703,28 @@ body.fill = "#456789"
 "##;
 
 /// E9: kde-breeze for an active window, and for an inactive one kde-breeze with
-/// [`BACKGROUND_PATCH`], with the four themes it was built from.
-fn background_atlas() -> Result<(ThemeAtlas, [NtResolved; 4]), Box<dyn std::error::Error>> {
+/// [`BACKGROUND_PATCH`], with the four themes it was built from, which are boxed: in a build
+/// without optimisation a test's thread has no room for many of them.
+fn background_atlas() -> Result<(ThemeAtlas, [Box<NtResolved>; 4]), Box<dyn std::error::Error>> {
     let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
     let [_, light_inactive, _, dark_inactive] =
         schemes(&patched(Preset::KdeBreeze, BACKGROUND_PATCH)?);
     let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-    Ok((atlas, [light, light_inactive, dark, dark_inactive]))
+    let themes = [light, light_inactive, dark, dark_inactive].map(Box::new);
+    Ok((atlas, themes))
 }
 
 /// What a pass reads of the atlas in one `Ui`: the top panel's frame, the button cell's
 /// resting fill and the theme `resolved` gives.
-fn read_in(ui: &mut egui::Ui) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+fn read_in(ui: &mut egui::Ui) -> (egui::Frame, egui::Color32, Option<Box<NtResolved>>) {
     let frame = ui.native_frame(Surface::Panel(crate::PanelSide::Top));
     let fill = ui
         .native_scope(Role::Button, RoleVariant::Normal, |ui| {
             ui.visuals().widgets.inactive.weak_bg_fill
         })
         .inner;
-    let resolved = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved(ui.ctx()).cloned());
+    let resolved = ThemeAtlas::from_ctx(ui.ctx())
+        .and_then(|a| a.resolved(ui.ctx()).map(|r| Box::new(r.clone())));
     (frame, fill, resolved)
 }
 
@@ -6731,7 +6734,7 @@ fn read_of(
     theme: egui::Theme,
     active: bool,
     resolved: &NtResolved,
-) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+) -> (egui::Frame, egui::Color32, Option<Box<NtResolved>>) {
     let styles = atlas.scheme_in(theme, active);
     (
         styles.frame(Surface::Panel(crate::PanelSide::Top)),
@@ -6741,7 +6744,7 @@ fn read_of(
             .widgets
             .inactive
             .weak_bg_fill,
-        Some(resolved.clone()),
+        Some(Box::new(resolved.clone())),
     )
 }
 
@@ -6991,9 +6994,9 @@ fn no_style_is_set_while_the_state_stays() -> TestResult {
 /// compilation serves both; where they differ, each has its own.
 #[test]
 fn equal_themes_share_one_compilation() -> TestResult {
-    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze)).map(Box::new);
     let inactive = |r: &NtResolved| {
-        let mut r = r.clone();
+        let mut r = Box::new(r.clone());
         r.context = r.context.clone().with_window_active(false);
         r
     };

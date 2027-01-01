@@ -396,13 +396,11 @@ impl Manifest {
                 .is_some_and(|rest| rest.starts_with(['.', '[']))
         });
         let size = format!("{home}.size_px");
-        let group = |home: &str| {
-            self.groups
-                .iter()
-                .find(|group| group.patterns.iter().any(|p| names(p, home)))
-                .map(|group| &group.row)
-        };
-        entry.or_else(|| group(home)).or_else(|| group(&size))
+        entry.or_else(|| {
+            let held = |p: &String| names(p, home) || names(p, &size);
+            let group = self.groups.iter().find(|g| g.patterns.iter().any(held));
+            group.map(|group| &group.row)
+        })
     }
 
     fn base_rows(&self) -> impl Iterator<Item = &Row> {

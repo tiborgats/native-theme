@@ -190,7 +190,7 @@ impl Combo {
         .ok_or("no fill")?;
         let lit: Vec<egui::Rect> = rects(&self.out)
             .into_iter()
-            .filter(|s| s.fill == fill && s.rect.top() > self.rect.bottom() - 1.0)
+            .filter(|s| s.fill == fill && s.rect.center().y > self.rect.bottom())
             .map(|s| s.rect)
             .collect();
         Ok(flat(&self.out.shapes)

@@ -559,6 +559,8 @@ fn a_gtk_field_s_list_marks_the_row_with_the_focus() -> TestResult {
         }
         field.press_with(Key::ArrowDown, Modifiers::ALT);
         rest(&mut field);
+        let now = (field.is_open(), field.has_focus());
+        assert_eq!(now, (true, false), "{typed:?}: open");
         assert_eq!(field.current()?, ["Apple"], "{typed:?}: open");
         field.press(Key::ArrowDown);
         rest(&mut field);
@@ -783,7 +785,8 @@ fn a_win_ui_arrow_s_release_selects_the_field_s_text() -> TestResult {
         assert!(field.is_open(), "{focused}: the second press");
         field.frame(pointer(arrow, false));
         rest(&mut field);
-        assert!(!field.is_open() && field.has_focus(), "{focused}: closed");
+        let now = (field.is_open(), field.has_focus());
+        assert_eq!(now, (false, true), "{focused}: closed");
         assert_eq!(selected(&field), Some((0, 6)), "{focused}: closed");
     }
 

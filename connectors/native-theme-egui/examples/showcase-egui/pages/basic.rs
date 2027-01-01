@@ -2153,9 +2153,10 @@ fn handle_margin(r: &ResolvedTheme) -> bool {
 /// Where the list whose frame is `frame`, its rows `rows` laid in view (each its number and its
 /// rectangle), paints its solid bar, `style`'s, at rest (egui-0.38.0
 /// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove at the
-/// right of the frame's inside ([`list_frame`]), as tall as it, and the thumb across the groove
-/// less the bar's inner and outer margins, as long as the view's share of the rows, measured on
-/// the groove, and at least `handle_min_length`, at the groove's top while nothing is scrolled.
+/// right of the frame's inside ([`list_frame`]), as tall as it less what the theme states at its
+/// ends, and the thumb across the groove less the bar's inner and outer margins, as long as the
+/// view's share of the rows, measured on its way, and at least `handle_min_length`, at the top of
+/// its way while nothing is scrolled.
 /// The crate's list moves the thumb across to the middle of what the line of the theme `r`'s
 /// track leaves of the groove where its margin is unstated, on whole physical pixels. `None` for a floating bar, which is not
 /// shown at rest, and with no row laid.
@@ -2174,8 +2175,28 @@ fn scroll_bar(
     let (edges, _) = list_frame(r, ListVariant::Plain, view_state(ui));
     let view = frame - edges.total_margin();
     let left = view.right() - style.allocated_width();
-    let groove = view.with_min_x(left);
-    let track = groove.y_range();
+    // along the bar: the groove the track's margins inside the view, the thumb's way its padding
+    // inside the groove, and the thumb drawn its own margins shorter
+    let (ends, room, own) = r
+        .map(|r| {
+            let track = vertical_track(r, NtState::NONE);
+            let vertical = native_theme::Orientation::Vertical;
+            let thumb = r
+                .scrollbar
+                .thumb(native_theme::StyleQuery::new(NtState::NONE).orientation(vertical));
+            let ends = |edges: &native_theme::Edges| (edges.top, edges.bottom);
+            (
+                ends(&track.margin),
+                ends(&track.padding),
+                ends(&thumb.margin),
+            )
+        })
+        .unwrap_or_default();
+    let groove = egui::Rect::from_x_y_ranges(
+        left..=view.right(),
+        view.top() + ends.0..=view.bottom() - ends.1,
+    );
+    let track = egui::Rangef::new(groove.top() + room.0, groove.bottom() - room.1);
     let cross = (left + style.bar_inner_margin)..=(view.right() - style.bar_outer_margin);
     let laid = last.saturating_sub(*first).saturating_add(1) as f32;
     let row = (bottom.bottom() - top.top()) / laid;
@@ -2189,7 +2210,7 @@ fn scroll_bar(
         0.0..=content - view.height(),
         track.min..=track.max - length,
     );
-    let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
+    let thumb = egui::Rect::from_x_y_ranges(cross, start + own.0..=start + length - own.1);
     let [_, right, _, left] = r
         .filter(|r| !handle_margin(r))
         .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r, view_state(ui))))
