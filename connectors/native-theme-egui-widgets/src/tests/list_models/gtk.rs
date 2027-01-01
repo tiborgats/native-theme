@@ -246,27 +246,69 @@ fn a_list_views_press_takes_the_focus_and_enter_activates() -> TestResult {
     Ok(())
 }
 
-/// A table follows the `GtkColumnView` where one row is selected too (GN-89.4, GN-89.5,
-/// GN-89.7): Tab moves the focus alone, Ctrl+Space selects and never takes away, Enter activates.
-/// Were it a list box, Tab would select and Ctrl+Space take away.
+/// GN-89.7: the first Tab into a list of several selectable rows goes to its first row and
+/// selects nothing, and Shift+Tab back to the row that had the focus. Were no row current, Enter
+/// would activate none and Down go to the first.
 #[test]
-fn a_table_of_one_selectable_row_is_a_column_view() -> TestResult {
+fn tab_goes_to_the_first_row_of_a_list_view() {
     use egui::{Key, Modifiers};
-    let ctx = installed_still(&patched_theme(Preset::Adwaita, GTK));
-    let (rows, selected, activated) = (
-        RefCell::new(Vec::<egui::Rect>::new()),
-        RefCell::new(Vec::<usize>::new()),
-        RefCell::new(Vec::<usize>::new()),
-    );
-    let settle = |input: egui::RawInput| {
+    let window = Window::new(GTK, Some(Selection::Rows), HIGH);
+    if let Some(before) = window.before.get() {
+        window.ctx.memory_mut(|memory| memory.request_focus(before));
+    }
+    window.settle(idle());
+    tapped(&window, Modifiers::NONE, Key::Tab);
+    assert!(window.in_list(), "into the list");
+    assert!(window.selected().is_empty(), "nothing is selected by it");
+    tapped(&window, Modifiers::NONE, Key::Enter);
+    assert_eq!(*window.activated.borrow(), [0], "Enter");
+    tapped(&window, Modifiers::NONE, Key::ArrowDown);
+    assert_eq!(window.selected(), [1], "Down");
+    tapped(&window, Modifiers::CTRL, Key::Tab);
+    assert_eq!(window.focused(), window.after.get(), "Ctrl+Tab leaves");
+    tapped(&window, Modifiers::SHIFT, Key::Tab);
+    tapped(&window, Modifiers::NONE, Key::Enter);
+    assert_eq!(*window.activated.borrow(), [0, 1], "back to its row");
+}
+
+/// A button "before" and a table of [`ROWS`], one row selected at a time.
+struct ColumnView {
+    ctx: egui::Context,
+    /// The row the application selects in the next pass.
+    select: Cell<Option<usize>>,
+    before: Cell<Option<egui::Id>>,
+    rows: RefCell<Vec<egui::Rect>>,
+    selected: RefCell<Vec<usize>>,
+    activated: RefCell<Vec<usize>>,
+}
+
+impl ColumnView {
+    fn new(select: Option<usize>) -> Self {
+        let view = Self {
+            ctx: installed_still(&patched_theme(Preset::Adwaita, GTK)),
+            select: Cell::new(select),
+            before: Cell::default(),
+            rows: RefCell::default(),
+            selected: RefCell::default(),
+            activated: RefCell::default(),
+        };
+        view.settle(idle());
+        view
+    }
+
+    fn settle(&self, input: egui::RawInput) {
         for input in [input, idle(), idle()] {
-            let _ = pass(&ctx, input, |ui| {
-                let table = Table::new(ui)
+            let _ = pass(&self.ctx, input, |ui| {
+                self.before.set(Some(ui.button("before").id));
+                let mut table = Table::new(ui)
                     .row_count(ROWS.len())
                     .selection(Selection::Row);
+                if let Some(row) = self.select.take() {
+                    table = table.select(&[row]);
+                }
                 table.show(|builder, look| {
                     let builder = builder.sense(egui::Sense::click());
-                    rows.borrow_mut().clear();
+                    self.rows.borrow_mut().clear();
                     look.columns(builder, [Column::remainder()])
                         .body(|mut body| {
                             let laid = look.body(&mut body);
@@ -277,16 +319,17 @@ fn a_table_of_one_selectable_row_is_a_column_view() -> TestResult {
                                         ui.label(text(index));
                                     });
                                 });
-                                rows.borrow_mut().push(response.rect);
+                                self.rows.borrow_mut().push(response.rect);
                             });
                         });
-                    *selected.borrow_mut() = look.selected_rows();
-                    activated.borrow_mut().extend(look.activated());
+                    *self.selected.borrow_mut() = look.selected_rows();
+                    self.activated.borrow_mut().extend(look.activated());
                 });
             });
         }
-    };
-    let key = |key: egui::Key, held: egui::Modifiers| {
+    }
+
+    fn key(&self, key: egui::Key, held: egui::Modifiers) {
         for down in [true, false] {
             let mut input = pressed(key);
             for event in &mut input.events {
@@ -297,24 +340,54 @@ fn a_table_of_one_selectable_row_is_a_column_view() -> TestResult {
                     (*pressed, *modifiers) = (down, held);
                 }
             }
-            settle(input);
+            self.settle(input);
         }
-    };
-    settle(idle());
-    let at = rows.borrow().get(2).ok_or("no row 2")?.center();
-    settle(pointer(at, true));
-    settle(pointer(at, false));
-    assert_eq!(*selected.borrow(), [2], "the click");
-    key(Key::Tab, Modifiers::NONE);
-    assert_eq!(*selected.borrow(), [2], "Tab");
-    key(Key::Enter, Modifiers::NONE);
-    assert_eq!(*activated.borrow(), [3], "Enter");
-    assert_eq!(*selected.borrow(), [2], "Enter");
+    }
+}
+
+/// A table follows the `GtkColumnView` where one row is selected too (GN-89.4, GN-89.5,
+/// GN-89.7): Tab moves the focus alone, Ctrl+Space selects and never takes away, Enter activates.
+/// Were it a list box, Tab would select and Ctrl+Space take away.
+#[test]
+fn a_table_of_one_selectable_row_is_a_column_view() -> TestResult {
+    use egui::{Key, Modifiers};
+    let view = ColumnView::new(None);
+    let at = view.rows.borrow().get(2).ok_or("no row 2")?.center();
+    view.settle(pointer(at, true));
+    view.settle(pointer(at, false));
+    assert_eq!(*view.selected.borrow(), [2], "the click");
+    view.key(Key::Tab, Modifiers::NONE);
+    assert_eq!(*view.selected.borrow(), [2], "Tab");
+    view.key(Key::Enter, Modifiers::NONE);
+    assert_eq!(*view.activated.borrow(), [3], "Enter");
+    assert_eq!(*view.selected.borrow(), [2], "Enter");
     for _ in 0..2 {
-        key(Key::Space, Modifiers::CTRL);
-        assert_eq!(*selected.borrow(), [3], "Ctrl+Space");
+        view.key(Key::Space, Modifiers::CTRL);
+        assert_eq!(*view.selected.borrow(), [3], "Ctrl+Space");
     }
     Ok(())
+}
+
+/// GN-89.7: the first Tab into a table goes to its first row whatever is selected, and leaves the
+/// selection. Were it to go to the selected row, as into a list box, Enter would activate the row
+/// 5; with none selected no row would be current, and Enter would activate none.
+#[test]
+fn tab_goes_to_the_first_row_of_a_table() {
+    use egui::{Key, Modifiers};
+    for select in [None, Some(5)] {
+        let view = ColumnView::new(select);
+        let selected: Vec<usize> = select.into_iter().collect();
+        if let Some(before) = view.before.get() {
+            view.ctx.memory_mut(|memory| memory.request_focus(before));
+        }
+        view.settle(idle());
+        view.key(Key::Tab, Modifiers::NONE);
+        view.key(Key::Enter, Modifiers::NONE);
+        assert_eq!(*view.activated.borrow(), [0], "{select:?}: Enter");
+        assert_eq!(*view.selected.borrow(), selected, "{select:?}: Tab");
+        view.key(Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(*view.selected.borrow(), [1], "{select:?}: Down");
+    }
 }
 
 /// Another theme's list keeps its own rules: kde-breeze's passes Tab on and activates nothing.

@@ -904,6 +904,8 @@ struct Cursor {
     current: Option<(usize, usize)>,
     /// Whether the view held the focus.
     focused: bool,
+    /// Whether its own stop or a cell of its body has held it since its rows were last replaced.
+    entered: bool,
     /// Whether the pointer went down on the view: a press gives it the focus, and chooses the
     /// cell it lands on where it lands on one.
     pressed: bool,
@@ -1648,6 +1650,7 @@ fn show_themed<R>(
     }
     if replaced {
         picked = select::Kept::default();
+        cursor.entered = false;
         cursor.release = None;
         cursor.pressed_row = None;
         cursor.presses.forget_items();
@@ -1694,9 +1697,17 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
         .filter(|_| qt || walk.is_some());
-    if walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none() {
-        // with no row selected Tab and Shift+Tab go to the row that had the focus last, which
-        // stays current, where none had it to the first enabled one (E107)
+    // the focus that comes to a `GtkListView` or a `GtkColumnView` otherwise than by a press goes
+    // to its first row, whatever is selected, where it had none before (GN-89.7)
+    let first_focus = walk == Some(Walk::GtkView)
+        && holder.is_some()
+        && !kept.pressed
+        && (!cursor.entered || gone && cursor.current.is_none());
+    cursor.entered |= holder.is_some();
+    let unplaced = walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none();
+    if unplaced || first_focus {
+        // in WinUI's with no row selected Tab and Shift+Tab go to the row that had the focus
+        // last, which stays current, where none had it to the first enabled one (E107)
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
@@ -1859,12 +1870,20 @@ fn show_themed<R>(
     }
     let row_now = cursor.current.map(|(row, _)| row);
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
-    cursor.follow =
-        held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
+    cursor.follow = held.is_some()
+        && row_now.is_some()
+        && (cursor.follow || stepped || gained && by_key || first_focus);
     // WinUI's row that takes the focus is scrolled into view (windows.md E35), where KDE's view
-    // scrolls nothing as Tab enters it (K355)
+    // scrolls nothing as Tab enters it (K355); GTK's only from out of it, so that the keys start
+    // in sight (not measured; one shown in part moved nothing, GN-37)
+    let unlaid = |row: &usize| {
+        kept.laid
+            .is_some_and(|(first, last)| !(first..=last).contains(row))
+    };
     if gained && walk == Some(Walk::WinUi) {
         cursor.reveal = cursor.reveal.or(row_now);
+    } else if gained && walk == Some(Walk::Gtk) || first_focus {
+        cursor.reveal = cursor.reveal.or(row_now.filter(unlaid));
     }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
@@ -2178,6 +2197,7 @@ fn show_themed<R>(
             cursor: Cell::new(Cursor {
                 current: cursor.current,
                 focused,
+                entered: cursor.entered,
                 body: kept.body,
                 rows_key: given.rows_key,
                 chosen: cursor.chosen,
