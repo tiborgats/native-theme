@@ -294,8 +294,8 @@ type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
 >;
 
-/// The track's look a [`SwitchBox`] takes, off or on, while it is held
-/// pressed.
+/// The look a [`SwitchBox`] takes, its track's and its thumb's, off or on,
+/// while it is held pressed.
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
 
@@ -889,17 +889,20 @@ where
             t.background_border_color = line;
             t.background_border_width = width;
         }
-        // The thumb takes the Active or the Disabled foreground, as iced's
-        // toggler draws one thumb in every enabled status, and its line its
-        // own status'.
-        let thumb_style = style(
-            theme,
-            if self.on_toggle.is_some() {
-                Status::Active { is_toggled }
-            } else {
-                Status::Disabled { is_toggled }
-            },
-        );
+        // Held, the thumb takes its pressed foreground; else the Active or
+        // the Disabled one, as iced's toggler draws one thumb in every
+        // enabled status, and its line its own status'.
+        let thumb_fill = match shown.0 {
+            switch_track::Face::Pressed | switch_track::Face::PressedHovered => t.foreground,
+            _ => {
+                let status = if self.on_toggle.is_some() {
+                    Status::Active { is_toggled }
+                } else {
+                    Status::Disabled { is_toggled }
+                };
+                style(theme, status).foreground
+            }
+        };
         let radius = t.border_radius.unwrap_or(self.round);
         let line = iced_core::Border {
             color: t.background_border_color,
@@ -949,7 +952,7 @@ where
         if !self
             .styles
             .thumb
-            .paint(renderer, thumb, (thumb_style.foreground, thumb_line), shown)
+            .paint(renderer, thumb, (thumb_fill, thumb_line), shown)
         {
             fill(
                 renderer,
@@ -959,7 +962,7 @@ where
                     shadow: iced_widget::container::Style::default().shadow,
                     snap: iced_widget::container::Style::default().snap,
                 },
-                thumb_style.foreground,
+                thumb_fill,
             );
         }
         let rounded = |ring: Option<focus_ring::RingLook>| {

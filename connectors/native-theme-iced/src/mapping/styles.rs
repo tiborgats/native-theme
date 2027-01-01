@@ -2045,9 +2045,11 @@ pub(crate) fn toggler_with(
 /// holds it with the pointer away: the track and the thumb as
 /// `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, with
 /// `HOVER` only under the pointer (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a), their lines as they are pressed in `also`;
-/// where the theme states a fill of neither for a pressed switch, the
-/// hovered look under the pointer and the one at rest away from it.
+/// pointer, all-lanes item 8a), their lines as they are pressed in `also`.
+/// Where the theme states no fill for a pressed track, it is the hovered one
+/// under the pointer and the one at rest away from it; where it states none
+/// for a pressed thumb, the one at rest, which [`crate::switch()`] draws in
+/// every other enabled state.
 ///
 /// # Errors
 ///
@@ -2109,8 +2111,8 @@ pub(crate) fn toggler_pressed_over(
     }
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
-    source.hovered_thumb = checked_thumb.or(source.hovered_thumb);
-    source.hovered_unchecked_thumb = unchecked_thumb.or(source.hovered_unchecked_thumb);
+    source.hovered_thumb = checked_thumb.or(source.thumb_background);
+    source.hovered_unchecked_thumb = unchecked_thumb.or(source.unchecked_thumb_background);
     let style = old::toggler_from(&source, backdrop);
     let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {

@@ -2499,7 +2499,7 @@ fn a_switch_thumb_no_hover_rule_states_is_iceds_own() -> TestResult {
 /// A pressed switch's thumb is filled as `switch.thumb(PRESSED)` states it,
 /// or `PRESSED` with `CHECKED` while it is on, held by the pointer and by a
 /// key, its track the hovered one and the one at rest where the theme states
-/// none pressed. Without the code the thumb keeps the hovered fill, and a
+/// none pressed. Without the code the thumb keeps the one at rest, and a
 /// key shows no press.
 #[test]
 fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
@@ -2523,6 +2523,40 @@ fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
                     [track, thumb].map(|color| Some(to_color(color))),
                     "{preset:?} {also:?} {is_toggled}"
                 );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A pressed switch whose theme states no fill for a pressed thumb has the
+/// thumb at rest, held by the pointer and by a key, also where the theme
+/// states a hovered one. Without the code it is the hovered one, and where
+/// the theme states none, toggled, iced's hovered one of half the alpha.
+#[test]
+fn a_pressed_thumb_the_theme_states_no_fill_for_is_the_one_at_rest() -> TestResult {
+    use iced_widget::toggler::Status;
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let hovered = SwitchRule::new()
+        .states(WidgetState::HOVER)
+        .thumb(fill(LABEL));
+    for patch in [ThemePatch::new(), ThemePatch::new().switch(hovered)] {
+        for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch.clone())
+                .resolve(&scheme);
+            let theme = to_theme(&r)?;
+            let at_rest = super::toggler(&r)?;
+            for also in [WidgetState::HOVER, WidgetState::FOCUS_VISIBLE] {
+                let held = super::toggler_pressed_over(&r, IcedColor::WHITE, also)?;
+                for is_toggled in [false, true] {
+                    assert_eq!(
+                        held(&theme, is_toggled).foreground,
+                        at_rest(&theme, Status::Active { is_toggled }).foreground,
+                        "{:?}, {also:?}, {is_toggled}",
+                        r.context.scheme
+                    );
+                }
             }
         }
     }

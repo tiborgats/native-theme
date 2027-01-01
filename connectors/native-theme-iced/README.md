@@ -243,7 +243,8 @@ let controls: Column<'_, Message> = column![
   track is taller. A press toggles
   it. Held, by the pointer or by a key, its track and its thumb are drawn as
   `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
-  `PRESSED` with `CHECKED` while it is on; the shadows `switch.thumb` states
+  `PRESSED` with `CHECKED` while it is on, a thumb the theme states no
+  pressed fill for in its fill at rest; the shadows `switch.thumb` states
   in a state lie under the thumb in it, a disabled one's as at rest fading
   with the switch. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
