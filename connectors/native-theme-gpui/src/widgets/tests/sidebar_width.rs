@@ -49,8 +49,8 @@ fn drawn_in(
 
 const QUARTER: SidebarWidth = SidebarWidth::Fraction {
     of_window: 0.25,
-    least: 180.0,
-    greatest: Some(280.0),
+    min: 180.0,
+    max: Some(280.0),
 };
 
 /// The part is of the window without the shadow it draws round itself,
