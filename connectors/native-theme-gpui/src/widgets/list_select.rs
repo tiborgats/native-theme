@@ -736,7 +736,7 @@ fn row_stroke(
 /// held: the moving keys, Space, and in a `list` Left and Right, each with
 /// Control too; Home and End with Control and Shift as with Control alone
 /// (kde-more.md K1275). `None` for another key, and for Alt with any.
-fn stroke_key(event: &KeyDownEvent, list: bool, cx: &App) -> Option<(CurrentKey, bool)> {
+pub(super) fn stroke_key(event: &KeyDownEvent, list: bool, cx: &App) -> Option<(CurrentKey, bool)> {
     let stroke = &event.keystroke;
     let m = stroke.modifiers;
     if m.alt {
@@ -1055,7 +1055,7 @@ fn list_reveals<D: ListSelection>(
 
 /// What is left of the wait before a row clicked `held` ago is scrolled
 /// whole ([`list_reveals`]); `None` where none is.
-fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<Duration> {
+pub(super) fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<Duration> {
     match toolkit {
         Toolkit::Qt => None,
         Toolkit::Gtk => Some(Duration::ZERO),
