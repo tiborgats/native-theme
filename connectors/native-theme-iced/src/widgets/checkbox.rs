@@ -23,7 +23,7 @@ use native_theme::{
 
 use super::button::{AnswerRule, ButtonAnswers, KeyPress};
 use super::mark::{MarkPaint, Turn, Written};
-use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
+use super::mnemonic::{Disabled, MnemonicLine, Spot, focuses, owner, publishes};
 use super::row::PASSING;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
@@ -1133,9 +1133,10 @@ impl<Message, Renderer> Toggle<'_, Message, Renderer> {
         self.message.is_some()
     }
 
-    /// Whether the Tab key reaches the control, which `state` is of.
-    fn is_tab_stop(&self, state: &State) -> bool {
-        self.enabled() && self.look.answers.is_tab_stop() && !state.passed_by
+    /// Whether the Tab key reaches the control, or the group it stands in
+    /// where another radio button is the group's Tab stop.
+    fn is_tab_stop(&self) -> bool {
+        self.enabled() && self.look.answers.is_tab_stop()
     }
 
     /// Whether it says to the group it stands in that it is a radio button
@@ -1288,13 +1289,18 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let takes_focus = state_of::<State>(tree).is_some_and(|state| self.is_tab_stop(state));
+            let takes_focus = self.is_tab_stop();
             let mut spot = Spot::new(control, takes_focus, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
             {
                 state.mnemonic = spot.effect;
+                // A button its group passes by hands its focus to no
+                // operation ([`super::RadioGroup`]) until it has it.
+                if takes_focus && state.passed_by && spot.effect.is_some_and(focuses) {
+                    state.focus.focus();
+                }
             }
         }
         if !self.enabled() {

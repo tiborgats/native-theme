@@ -325,7 +325,8 @@ let controls: Column<'_, Message> = column![
   (GN-89.26). Under `WinUiButton` Down and Up do so too, Right and Left go to
   the button that lies beside the focused one there, the nearest that shares
   a part of its height, with Ctrl each moves the
-  focus alone, and the group is one Tab stop, at its chosen button. Under any
+  focus alone, and the group is one Tab stop, at its chosen button, Alt and
+  the letter of another choosing it and giving it the focus. Under any
   other theme it is its content as it is.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own where the theme states
