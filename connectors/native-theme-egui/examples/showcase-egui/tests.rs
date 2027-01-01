@@ -15850,7 +15850,8 @@ fn no_widget_changes_size_when_hovered_on(
 
 /// The side panel opens at the theme's `sidebar.width` (0.8.3 spec, the egui part, E8): Breeze's
 /// settings list's 300 (K116), and 260, test data no platform states, which tells the theme's
-/// width from `LEFT_PANEL_WIDTH`. A resizable panel keeps the width it opened at, so the panel's
+/// width from `LEFT_PANEL_WIDTH`, and a part of the window's width, test data too, as that part of
+/// the showcase's window. A resizable panel keeps the width it opened at, so the panel's
 /// stored state is cleared for it to open again under the patched theme.
 #[test]
 fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
@@ -15860,8 +15861,15 @@ fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
 /// [`the_side_panel_opens_at_the_themes_sidebar_width`]'s body.
 fn side_panel_sidebar_width() -> Result<(), String> {
     use native_theme::{SidebarPatch, SidebarWidth, ThemePatch, WidgetPatchMap};
-    for width in [300.0, 260.0] {
-        let stated = SidebarWidth::Fixed(width);
+    for stated in [
+        SidebarWidth::Fixed(300.0),
+        SidebarWidth::Fixed(260.0),
+        SidebarWidth::Fraction {
+            of_window: 0.25,
+            least: 180.0,
+            greatest: None,
+        },
+    ] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
             Some(
                 ThemePatch::new()
@@ -15880,7 +15888,12 @@ fn side_panel_sidebar_width() -> Result<(), String> {
             .get("chrome.side_panel")
             .copied()
             .ok_or("the side panel is not placed")?;
-        assert_eq!(panel.width(), width, "the side panel as it opens");
+        let width = stated.in_window(harness.ctx.content_rect().width());
+        assert_eq!(
+            panel.width(),
+            width,
+            "{stated:?}: the side panel as it opens"
+        );
     }
     Ok(())
 }

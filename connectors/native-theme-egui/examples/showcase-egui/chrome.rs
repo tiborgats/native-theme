@@ -1290,13 +1290,12 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let splitter = ui.visuals().widgets.noninteractive.bg_stroke.width;
     // The width the theme states for a side bar (`sidebar.width`), which egui's panel takes from
     // the application; `LEFT_PANEL_WIDTH` where it states none.
-    let stated_width = demo::value(ui, |r| r.sidebar.width)
-        .flatten()
-        .map(|width| width.in_window(ui.ctx().content_rect().width()));
-    let width = stated_width.unwrap_or(LEFT_PANEL_WIDTH);
-    let out = egui::Panel::left("side-panel")
+    let side_bar = demo::value(ui, |r| r.sidebar.width).flatten();
+    let stated_width = side_bar.map(|width| width.in_window(ui.ctx().content_rect().width()));
+    let panel = egui::Panel::left("side-panel").default_size(LEFT_PANEL_WIDTH + splitter);
+    let key = (egui::Id::unique("side-panel"), splitter);
+    let out = native_theme_egui::sidebar_panel(ui, panel, key, side_bar)
         .resizable(true)
-        .default_size(width + splitter)
         .frame(seams.frame)
         .show_collapsible(ui, &mut visible, |ui| {
             let Some(body) = seams.enter(ui) else {

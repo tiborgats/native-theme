@@ -435,8 +435,9 @@ states none, the font's size times `typography.line_height_multiplier`). A
 line lies inside its box whatever its `StrokeAlign`, which says where the fill
 ends under it: `fill_insets_of` gives how far in, side by side, for a box the
 application fills itself. A side panel's
-width is the application's in egui (`Panel::default_size`); open it at the
-theme's where it states one:
+width is the application's in egui (`Panel::default_size`): `sidebar_panel`
+gives it the theme's where it states one, which may be a part of the window's
+and then follows the window:
 
 ```rust,no_run
 use native_theme_egui::egui;
@@ -445,11 +446,10 @@ use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 
 fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
-    let panel = match t.sidebar.width {
-        Some(width) => panel.default_size(width.in_window(ui.ctx().content_rect().width())),
-        None => panel,
-    };
-    panel.show_inside(ui, |ui| {
+    let key = (egui::Id::unique("sidebar"), 0.0);
+    let panel = native_theme_egui::sidebar_panel(ui, panel, key, t.sidebar.width);
+    panel.show(ui, |ui| {
+        ui.take_available_width();
         let id = egui::Id::unique("filter");
         ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
             let field = egui::TextEdit::singleline(filter).id(id);

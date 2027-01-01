@@ -6524,6 +6524,12 @@ leaf    = "sidebar.selection_text_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.stroke.color", scope = "sidebar" }]
 
+["sidebar.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [sidebar] has no width; native_theme_egui::sidebar_panel gives it to the application's side panel, one that is a part of the window's again as the window's width changes"
+sub_tag  = "egui-limited"
+upstream = "a side panel's width is the application's in egui (Panel::default_size), no Style field"
+
 ["status_bar.bar.corners"]
 leaf    = "status_bar.border.corner_radius"
 verdict = "scoped"
