@@ -411,15 +411,24 @@ fn an_egui_button_in_a_tool_margin_matches_a_tool_button() -> TestResult {
 }
 
 /// A tool button the theme states no padding for is padded as the push button, without the line
-/// it has not: under windows-11 (`button.body(NONE).padding` 5 above, 11 at the sides, its line 1)
-/// a 16 point icon stands in 38 x 26, as in 0.8.2, under macos-tahoe and material-3, whose push
-/// button has no line, in the padding round it, and an application's own button in
-/// `button::in_tool_margin` the same.
+/// it has not: under macos-tahoe and material-3, and under the latter with a push button of
+/// windows-11's line and padding (`button.body(NONE).padding` 5 above, 11 at the sides, its line
+/// 1), where a 16 point icon stands in 38 x 26, as in 0.8.2; an application's own button in
+/// `button::in_tool_margin` the same. A tool button's least height, which macos-tahoe states, is
+/// taken from it, so that the padding is what shows.
 #[test]
 fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
     let mut wrong = Vec::new();
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
-        let theme = NtTheme::preset(preset);
+    let lined = "[[widgets.button.rules]]\nstates = []\n\
+        body.padding = { top = 5.0, right = 11.0, bottom = 5.0, left = 11.0 }\n\
+        body.stroke = { width = 1.0, color = \"#0000000f\", align = \"outside\" }\n";
+    let unbound = "[[widgets.toolbar.rules]]\nstates = []\nbutton.min_size = [0.0, 0.0]\n";
+    for (preset, patch) in [
+        (Preset::MacosTahoe, unbound),
+        (Preset::Material3, ""),
+        (Preset::Material3, lined),
+    ] {
+        let theme = patched_theme(preset, patch);
         let r = light(&theme);
         assert!(
             native_theme_egui::padding_of(&r.toolbar.button(S::NONE))
@@ -451,7 +460,7 @@ fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
                 wrong.push(format!("{preset:?}: {size:?} in place of {want:?}"));
             }
         }
-        if preset == Preset::Windows11 {
+        if patch == lined {
             assert_eq!(want, egui::vec2(38.0, 26.0));
         }
     }
@@ -723,8 +732,8 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
     Button::new(icon).kind(ButtonKind::Tool)
 }
 
-/// Where the theme states no `toolbar.button(NONE).margin` (windows-11, material-3,
-/// macos-monterey), a tool button is its own height, its icon (`toolbar.button_icon(NONE).size`)
+/// Where the theme states no `toolbar.button(NONE).margin` (material-3, macos-monterey), a tool
+/// button is its own height, its icon (`toolbar.button_icon(NONE).size`)
 /// and the padding egui frames it in, not the row's: in a `Role::Toolbar` row that makes a button
 /// 48 tall, as a bar whose height the theme states can, it is the icon, the push button's stated
 /// padding above and the scope's resting border at each side (as `egui::Button` frames it,
@@ -735,7 +744,7 @@ fn icon_tool(icon: egui::Image<'static>) -> Button<'static> {
 /// `egui::Button` in `button::in_tool_margin` beside it.
 #[test]
 fn a_tool_button_with_no_margin_is_its_own_height() -> TestResult {
-    for preset in [Preset::Windows11, Preset::Material3, Preset::MacosMonterey] {
+    for preset in [Preset::Material3, Preset::MacosMonterey] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
         let m = crate::button::tool_margin(&r)
@@ -1143,24 +1152,27 @@ fn a_rule_for_default_alone_states_no_passing_state() -> TestResult {
     Ok(())
 }
 
-/// Under a preset that states no fill and no label colour for a push button that is on (no rule
-/// for `CHECKED` states either), the button that is on is egui's own selected button at rest:
-/// filled and lettered in its scope's `selection`, which the connector themes, and so it differs
-/// from the button that is off by egui's selected look alone (spec §10, rule 0a).
+/// Under a theme that states no fill and no label colour for a push button that is on (ios-13,
+/// its `CHECKED` rules overruled by one for every state: spec §2, `from_state`), the button that
+/// is on is egui's own selected button at rest: filled and lettered in its scope's `selection`,
+/// which the connector themes, and so it differs from the button that is off by egui's selected
+/// look alone (spec §10, rule 0a).
 #[test]
 fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     use native_theme_egui::native_theme::{PartStated, TextStated};
-    let unstated = Preset::ALL
-        .iter()
-        .copied()
-        .find(|&preset| {
-            let r = light(&NtTheme::preset(preset));
-            let on = ButtonQuery::new(S::CHECKED);
-            !r.button.body(on).from_state.contains(PartStated::FILL)
-                && !r.button.label(on).from_state.contains(TextStated::COLOR)
-        })
-        .ok_or("every bundled preset states a checked fill or label colour")?;
-    let theme = NtTheme::preset(unstated);
+    let unstated = Preset::Ios13;
+    let theme = patched_theme(
+        unstated,
+        "[[widgets.button.rules]]\nstates = []\nbody.fill = \"#ff8000\"\n\
+         label.color = \"#000080\"\n",
+    );
+    let r = light(&theme);
+    let on = ButtonQuery::new(S::CHECKED);
+    assert!(
+        !r.button.body(on).from_state.contains(PartStated::FILL)
+            && !r.button.label(on).from_state.contains(TextStated::COLOR),
+        "the case"
+    );
     let ctx = installed(&theme);
     let selection = scope_style(&ctx, Role::Button, RoleVariant::Selected)
         .visuals
@@ -1186,14 +1198,14 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     Ok(())
 }
 
-/// A tool button with no stated margin is never the bar's height: under windows-11, which states
+/// A tool button with no stated margin is never the bar's height: under material-3, which states
 /// the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's `interact_size.y`)
 /// and no tool button margin, in a toolbar scope as the scope has it, it is its content and
 /// padding alone, as an `egui::Button` in `button::in_tool_margin` is in a row with no minimum
 /// height, and shorter than the one the scope's row makes.
 #[test]
 fn a_tool_button_is_never_the_bars_height() -> TestResult {
-    let theme = NtTheme::preset(Preset::Windows11);
+    let theme = NtTheme::preset(Preset::Material3);
     let ctx = installed(&theme);
     let mut heights = Vec::new();
     for row in [None, Some(0.0)] {

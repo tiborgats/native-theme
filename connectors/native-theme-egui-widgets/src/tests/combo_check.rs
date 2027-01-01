@@ -116,6 +116,7 @@ fn a_mark_stands_in_its_room_in_a_row_egui_lays() -> TestResult {
 fn a_trailing_mark_ends_at_the_rows_padding_in_the_texts_colour() -> TestResult {
     let patch = "[widgets.combo_box]\nitem_check_place = \"trailing\"\n\
         row_padding = { top = 4.0, right = 10.0, bottom = 4.0, left = 10.0 }\n\
+        first_row_padding = { top = 4.0, right = 10.0, bottom = 5.0, left = 10.0 }\n\
         [[widgets.combo_box.rules]]\nitem_check.size = 8.0\n\
         item_label.color = \"#00ff00\"\n\
         [[widgets.combo_box.rules]]\nstates = [\"hover\"]\nitem_label.color = \"#0000ff\"\n";

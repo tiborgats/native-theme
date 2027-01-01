@@ -556,7 +556,7 @@ fn the_line_shows_by_the_mode_and_the_keys_work_under_every_mode() -> TestResult
 /// Where the theme states no mode: the marks stripped, no line, no key (the mnemonics ruling).
 #[test]
 fn with_no_mode_stated_a_label_is_stripped_and_takes_no_key() -> TestResult {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).typography.mnemonic_underline, None);
     let window = Window::new(&theme);
     let _ = window.pass(Vec::new());

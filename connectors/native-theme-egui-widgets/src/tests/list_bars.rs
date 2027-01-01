@@ -92,8 +92,14 @@ fn an_open_lists_bar_is_the_focused_views() -> TestResult {
     for kind in [Kind::Texts, Kind::Colors, Kind::Editable] {
         let (out, field) = opened(&theme, kind, |_| idle());
         let bar = handle(&out, &r, S::NONE)?.ok_or(format!("{kind:?}: no focused handle"))?;
+        // an editable drop-down's list stands under a plain box's frame, its margin further in
+        // (kde-more.md K981)
+        let inset = match kind {
+            Kind::Editable => r.combo_box.field(S::NONE).margin.bottom,
+            Kind::Texts | Kind::Colors => 0.0,
+        };
         assert!(
-            bar.top() >= field.rect.bottom(),
+            bar.top() >= field.rect.bottom() - inset,
             "{kind:?}: {bar:?} {:?}",
             field.rect
         );
@@ -159,10 +165,10 @@ fn an_open_list_in_the_applications_style_fades_as_it_says() {
 fn a_move_over_an_open_lists_rows_shows_its_bar() -> TestResult {
     let theme = patched_theme(
         Preset::KdeBreeze,
-        "[timings]\nscrollbar_auto_hide_ms = 2000\n\
-         [widgets.scrollbar]\noverlay_mode = true\nreveal = \"scroll_or_pointer\"\n\
+        "[widgets.scrollbar]\noverlay_mode = true\nreveal = \"scroll_or_pointer\"\n\
          [[widgets.scrollbar.rules]]\nthumb.fill = \"#ff0000\"\n",
-    );
+    )
+    .with_transform(|r| r.timings.scrollbar_auto_hide_ms = Some(2000));
     let ctx = installed_still(&theme);
     let mut chosen = 1;
     let mut frame = |time: f64, input: egui::RawInput| {

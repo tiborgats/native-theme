@@ -956,12 +956,7 @@ fn the_arrow_of_both_forms_is_in_the_same_column() -> TestResult {
 /// chevron, as wide and as high, not one as high as the field.
 #[test]
 fn without_a_stated_arrow_both_forms_draw_the_same_chevron() -> TestResult {
-    for preset in [
-        Preset::Material3,
-        Preset::Adwaita,
-        Preset::Windows11,
-        Preset::MacosTahoe,
-    ] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset);
         assert!(light(&theme).marks.arrow.is_none(), "{preset:?}: the case");
         let drawn = |editable| chevron(&Combo::of(installed(&theme), editable).out);
@@ -1160,18 +1155,18 @@ fn opener(combo: &Combo) -> Result<egui::Pos2, String> {
     Ok(arrow.ok_or("no arrow")?.rect.center())
 }
 
-/// N4 (`combo_box.interaction`): adwaita states none, and without an atlas none is stated, so
+/// N4 (`combo_box.interaction`): ios-13 states none, and without an atlas none is stated, so
 /// both forms are egui's in their keys: on the focused, closed drop-down Down chooses nothing
 /// and F4 opens nothing, where `QComboBox`'s Down takes the next row and F4 opens the list
-/// (kde-breeze, adwaita with the model stated); a press opens the list and a press on a row
+/// (kde-breeze, ios-13 with the model stated); a press opens the list and a press on a row
 /// chooses it.
 #[test]
 fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let ios = NtTheme::preset(Preset::Ios13);
     assert_eq!(
-        light(&adwaita).combo_box.interaction,
+        light(&ios).combo_box.interaction,
         None,
-        "adwaita states none"
+        "ios-13 states none"
     );
     for editable in [false, true] {
         for (name, ctx, qt) in [
@@ -1181,11 +1176,11 @@ fn without_qcomboboxs_model_stated_a_drop_downs_keys_are_eguis() -> TestResult {
                 true,
             ),
             (
-                "adwaita, stated",
-                installed(&q_combo_box(Preset::Adwaita)),
+                "ios-13, stated",
+                installed(&q_combo_box(Preset::Ios13)),
                 true,
             ),
-            ("adwaita", installed(&adwaita), false),
+            ("ios-13", installed(&ios), false),
             ("no atlas", egui::Context::default(), false),
         ] {
             let name = format!("{name}, editable {editable}");
