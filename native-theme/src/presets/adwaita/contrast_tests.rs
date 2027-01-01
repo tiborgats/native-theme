@@ -5,6 +5,7 @@
 use super::tests::{distinct_palette, solid};
 use super::*;
 
+use crate::palette::MIN_CHOSEN_TEXT_CONTRAST;
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery};
 use crate::style::PartStated;
@@ -231,7 +232,7 @@ fn the_grooves_handles_and_dimmed_texts_are_stronger_under_high_contrast() {
         let title = t.list.header_label(ListQuery::new(none)).color;
         let arrow = t.list.sort_arrow(ListQuery::new(none)).color;
         let muted = t.colors.window.foreground_muted.map(Color::to_srgb8);
-        let step_line = match &t.input.step_button(none).stroke {
+        let step_line = |state| match &t.input.step_button(state).stroke {
             Stroke::Complex(sides) => solid(&sides.left.paint).map(Color::to_srgb8),
             _ => None,
         };
@@ -287,7 +288,12 @@ fn the_grooves_handles_and_dimmed_texts_are_stronger_under_high_contrast() {
                 text(t.menu.submenu_arrow(none).color),
                 SHARE_80,
             ),
-            ("number field's line", step_line, SHARE_50),
+            ("number field's line", step_line(none), SHARE_50),
+            (
+                "the same disabled, its fade the button's opacity",
+                step_line(WidgetState::DISABLED),
+                SHARE_50,
+            ),
         ];
         for (name, drawn, want) in parts {
             let want = want.get(index).copied().map(rgba);
@@ -485,23 +491,12 @@ fn the_text_s_layers_are_derived_from_the_text() {
     }
 }
 
-/// A status's text on a palette's fill is the preset's where its contrast is
-/// at least 3:1, else black or white, whichever is stronger; a translucent
-/// fill is judged over the window. Kept always, white would stand on pale
-/// yellow.
+/// A status's text on a palette's fill is the preset's where it is readable
+/// there, else one that is. Kept always, white would stand on pale yellow.
 #[test]
 fn a_status_s_text_is_readable_on_a_palette_s_fill() {
     let pale = srgb8(0xf8f0_c0ff);
     let dark = srgb8(0x4000_00ff);
-    let ground = Color::WHITE;
-    assert_eq!(status_text(Color::WHITE, dark, ground), Color::WHITE);
-    assert_eq!(status_text(Color::WHITE, pale, ground), Color::BLACK);
-    let text = srgb8(0x0000_06cc);
-    assert_eq!(status_text(text, pale, ground), text);
-    assert_eq!(status_text(text, dark, ground), Color::WHITE);
-    let veil = srgb8(0xffff_ff1a);
-    assert_eq!(status_text(text, veil, Color::BLACK), Color::WHITE);
-
     for scheme in SCHEMES {
         let mut p = distinct_palette(scheme);
         p.warning = pale;
@@ -520,8 +515,12 @@ fn a_status_s_text_is_readable_on_a_palette_s_fill() {
         ] {
             let text = status.foreground.composite_over(status.fill);
             let ratio = text.contrast_ratio(status.fill);
-            assert!(ratio >= MIN_TEXT_CONTRAST, "{scheme:?} {name}: {ratio}");
+            assert!(
+                ratio >= MIN_CHOSEN_TEXT_CONTRAST,
+                "{scheme:?} {name}: {ratio}"
+            );
         }
+        assert_eq!(roles.success.foreground, Color::WHITE, "{scheme:?}");
     }
 }
 

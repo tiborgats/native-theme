@@ -1,6 +1,6 @@
 //! What AppKit paints from the accent, as fitted to the eight accents of
 //! System Settings (`docs/todo_v0.8.3_correct-values-facts/fits-accents.md`,
-//! from macos-rows.md MAC-50 and MAC-56): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
+//! from macos-rows.md MAC-50 and MAC-56.2): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
 //! tables, a gradient for most parts. An accent no table holds is painted as
 //! it is.
 
@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::srgb8;
 use crate::color::Color;
-use crate::geometry::Stroke;
+use crate::geometry::{Stroke, StrokeAlign};
 use crate::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use crate::query::{Contrast, Scheme};
 use crate::rules::PartProp;
@@ -49,6 +49,8 @@ pub(super) struct AccentPaints {
     /// The line of what holds the accent, 1 wide inside it; `None` where it
     /// has none.
     pub(super) edge: Option<Color>,
+    /// The same disabled, the pixel read there, the fill included.
+    pub(super) edge_disabled: Option<Color>,
 }
 
 impl AccentPaints {
@@ -58,6 +60,13 @@ impl AccentPaints {
             self.edge
                 .map_or(Stroke::None, |edge| Stroke::uniform(1.0, edge)),
         )
+    }
+
+    /// The line of what holds the accent while it is disabled; `None` where it
+    /// has none.
+    pub(super) fn disabled_contrast_stroke(&self) -> Option<PartProp> {
+        self.edge_disabled
+            .map(|edge| PartProp::Stroke(Stroke::uniform_aligned(1.0, edge, StrokeAlign::Outside)))
     }
 }
 
@@ -189,6 +198,8 @@ struct OnLook {
     /// What each channel of the checked fill, of 0 to 255, moves by for the
     /// part's line; `None` where it has none.
     edge: Option<f32>,
+    /// The same of the disabled fill, and the line's alpha.
+    edge_disabled: Option<(f32, f32)>,
 }
 
 impl OnLook {
@@ -199,9 +210,9 @@ impl OnLook {
     /// (measured/macos-rows.md MAC-CTC-3.5, MAC-57.27), the disabled toggle's
     /// #0036bd7a / #3586df78, macOS 27's #0036bebe / #3585debc, which over
     /// the window is the disabled switch's too, but for macOS 27's in light
-    /// ([`golden_gate`]; MAC-57.28, MAC-58.50). What
-    /// was not read there, the pressed fills and the switch that is on, keeps
-    /// its weight.
+    /// ([`golden_gate`]; MAC-57.28, MAC-58.50), and its line #00005c8b /
+    /// #80ceff7f, within 2 (MAC-60.27). What was not read there, the pressed
+    /// fills but the switch's ([`tahoe`]), keeps its weight.
     fn new(scheme: Scheme, contrast: Contrast) -> Self {
         let alpha = |byte: u8| f32::from(byte) / f32::from(u8::MAX);
         match (contrast, scheme) {
@@ -211,6 +222,7 @@ impl OnLook {
                 disabled: CHECKED_DISABLED_MIX,
                 disabled_alphas: [CHECKED_DISABLED_ALPHA, CHECKED_DISABLED_ALPHA_27],
                 edge: None,
+                edge_disabled: None,
             },
             (_, Scheme::Light) => Self {
                 checked: 0.084,
@@ -218,6 +230,7 @@ impl OnLook {
                 disabled: 0.145,
                 disabled_alphas: [alpha(0x7a), alpha(0xbe)],
                 edge: Some(-166.0),
+                edge_disabled: Some((-97.0, alpha(0x8b))),
             },
             (_, Scheme::Dark) => Self {
                 checked: 0.079,
@@ -225,6 +238,7 @@ impl OnLook {
                 disabled: 0.13,
                 disabled_alphas: [alpha(0x78), alpha(0xbc)],
                 edge: Some(166.0),
+                edge_disabled: Some((74.0, alpha(0x7f))),
             },
         }
     }
@@ -337,10 +351,28 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
             line(accent, 1.0, 35.0),
         ],
     };
-    let switch_disabled = match contrast {
-        Contrast::Normal => switch_disabled.with_alpha(f32::from(0x72_u8) / 255.0),
-        _ => disabled,
+    // Increase Contrast's, each within 1 of 255 in every channel of the #003ac8 / #297edb and, held,
+    // #002682 / #68a4e5 read (measured, macos-rows.md MAC-60.28).
+    let [switch, switch_pressed, switch_disabled] = match (contrast, scheme) {
+        (Contrast::Normal, _) => [
+            switch,
+            switch_pressed,
+            switch_disabled.with_alpha(f32::from(0x72_u8) / 255.0),
+        ],
+        (_, Scheme::Light) => [
+            accent.mix_srgb(with, 0.095),
+            accent.mix_srgb(with, 0.41),
+            disabled,
+        ],
+        (_, Scheme::Dark) => [
+            towards(0xe8e8_e8ff, 0.085),
+            towards(0xfafa_faff, 0.356),
+            disabled,
+        ],
     };
+    let edge_disabled = on
+        .edge_disabled
+        .map(|(offset, alpha)| line(disabled, 1.0, offset).with_alpha(alpha));
     let disabled = Paint::Solid(disabled);
     AccentPaints {
         button: solid.clone(),
@@ -363,6 +395,7 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme, contrast: Contrast) -> Accent
         toolbar: Some([solid, Paint::Solid(toolbar_pressed)]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
         edge: on.edge.map(|offset| line(checked, 1.0, offset)),
+        edge_disabled,
     }
 }
 
@@ -407,6 +440,7 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         toolbar: Some([Paint::Solid(accent), Paint::Solid(toolbar_pressed)]),
         menu_row: accent,
         edge: None,
+        edge_disabled: None,
         ..tahoe(accent, scheme, contrast)
     }
 }
@@ -437,16 +471,11 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, _: Contrast) -> AccentPain
             gradient(stops, Some(alpha))
         },
     );
-    // The default button's gradient, within 4 of 255 in its rows; graphite's white in dark is
-    // denser (macos-rows.md MAC-50.3, MAC-50.5, `popup_arrow_cell`).
-    let graphite = accent.to_srgb8() == srgb8(ACCENTS_DARK[0]).to_srgb8();
-    let arrow_square = if scheme == Scheme::Dark && graphite {
-        Paint::Solid(srgb8(0xffff_ffa0))
-    } else {
-        button.clone()
-    };
     AccentPaints {
-        arrow_square: Some(arrow_square),
+        // The default button's gradient, within 4 of 255 in its rows; graphite's white in dark
+        // too, which with the button's own #ffffff3f under it gives the #ffffffa0 read within 1
+        // (macos-rows.md MAC-50.3, MAC-50.5, `popup_arrow_cell`).
+        arrow_square: Some(button.clone()),
         toggle: button.clone(),
         toggle_pressed: button_pressed.clone(),
         toggle_disabled: Paint::Solid(srgb8(toggle_disabled)),
@@ -467,6 +496,7 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, _: Contrast) -> AccentPain
         toolbar: None,
         menu_row: one(tables.menu_row),
         edge: None,
+        edge_disabled: None,
     }
 }
 
@@ -514,8 +544,10 @@ const FILLED_LIGHT: Table<u32> = [
     0xa21c_a6ff,
     0xeb51_99ff,
 ];
+// Graphite's is white at half alpha, as its button's (MAC-50.5): the #ffffff8d read holds the
+// groove's #ffffff1a under it.
 const FILLED_DARK: Table<u32> = [
-    0xffff_ff8d,
+    0xffff_ff80,
     0xee40_44ff,
     0xf473_00ff,
     0xeab0_04ff,

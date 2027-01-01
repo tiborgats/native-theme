@@ -1229,8 +1229,14 @@ nothing fails, 1 when something does, 2 on an input it cannot read.
 
 `--report PRESET` prints every pair of one preset, a preset that is not
 corrected yet too. `--palettes DIR` reads the bundled palettes over the
-corrected presets in place of the presets; the test `palette_themes` writes
-them, and `ci.yml`'s parity job alone runs the two. That job and
+corrected presets in place of the presets, each in an active and in an
+inactive window; the test `palette_themes` writes them, and `ci.yml`'s parity
+job alone runs the two. Under a palette a text below 4.5 needs no entry where
+it is the palette's own pair, the platform's layer in the palette's colours,
+or keeps no less of such a pair's contrast than the preset's text keeps
+without a palette (from 3 up). In each of the three the text has the palette's
+colour for its part, and no fill seen below it has the preset's own. The run
+prints how many stand in each way and the lowest of each. That job and
 `check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
 full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
 whole; CI and `check_release.sh` run `--self-test`.
