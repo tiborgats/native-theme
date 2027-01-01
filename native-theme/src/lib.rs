@@ -328,7 +328,8 @@ pub use patch::{
     ProgressBarPatch, ProgressBarRule, RadioPatch, RadioRule, ScrollbarPatch, ScrollbarRule,
     SegmentedControlPatch, SegmentedControlRule, SeparatorPatch, SidebarPatch, SidebarRule,
     SliderPatch, SliderRule, SpinnerPatch, SplitterPatch, SplitterRule, StatusBarPatch,
-    SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch,
+    SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch, TreePatch,
+    TreeRule,
 };
 pub use preset::{Preset, Theme};
 pub use qt_clip::QtClip;
@@ -412,6 +413,7 @@ pub use widgets::{
 pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
     StatusBarWidget, TabLayout, TabParts, TabWidget, ToolbarLayout, ToolbarParts, ToolbarWidget,
+    TreeParts, TreeWidget,
 };
 pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,

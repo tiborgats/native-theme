@@ -66,7 +66,7 @@ use super::widgets::{
     PopoverWidget, ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
-    TooltipWidget,
+    TooltipWidget, TreeWidget,
 };
 
 use super::window::WindowChrome;
@@ -1533,6 +1533,30 @@ widget_patch! {
 }
 
 widget_patch! {
+    ruled tree: TreeWidget, TreePatch, TreeRule<()> {
+        parts {
+            row: PartPatch,
+            item_label: TextPatch,
+            arrow: IconPatch,
+            arrow_button: PartPatch,
+        }
+        set {}
+        opt {
+            indent: f32 => size,
+            arrow_gap: f32 => size,
+            arrow_icon_gap: f32 => size,
+            arrow_shape: MarkShape => mark,
+            toggles_at_press: bool => none,
+            highlight_after_arrow: bool => none,
+            branch_line: Stroke => stroke,
+            branch_line_disabled: Stroke => stroke,
+            branch_line_arrow_room: f32 => size,
+            rows_transition: Transition => transition,
+        }
+    }
+}
+
+widget_patch! {
     ruled sidebar: SidebarWidget, SidebarPatch, SidebarRule<()> {
         parts {
             container: PartPatch,
@@ -2017,6 +2041,8 @@ sparse! {
         menu_bar: all MenuBarPatch,
         /// `list`.
         list: all ListPatch,
+        /// `tree`.
+        tree: all TreePatch,
         /// `sidebar`.
         sidebar: all SidebarPatch,
         /// `toolbar`.
@@ -2068,7 +2094,7 @@ macro_rules! for_each_widget {
     ($callback:ident) => {
         $callback!(
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
-            menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
+            menu_bar list tree sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
             breadcrumb calendar rich_text
         )
@@ -2902,6 +2928,8 @@ impl Rescale {
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
         self.optional_gap(&mut theme.list.sort_arrow_gap);
+        self.optional_gap(&mut theme.tree.arrow_gap);
+        self.optional_gap(&mut theme.tree.arrow_icon_gap);
         self.optional_gap(&mut theme.sidebar.icon_inset);
         self.optional_gap(&mut theme.sidebar.icon_text_gap);
         self.optional_gap(&mut theme.sidebar.icon_room);
@@ -3548,6 +3576,7 @@ rule_shortcuts! {
     menu: MenuRule,
     menu_bar: MenuBarRule,
     list: ListRule,
+    tree: TreeRule,
     sidebar: SidebarRule,
     toolbar: ToolbarRule,
     combo_box: ComboBoxRule,
