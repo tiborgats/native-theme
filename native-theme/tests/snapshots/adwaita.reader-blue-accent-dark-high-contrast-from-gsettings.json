@@ -202,7 +202,11 @@
       "subpixel_order": null,
       "smoothing": null
     },
-    "composition_underline": null,
+    "composition_underline": {
+      "kind": "none",
+      "color": null,
+      "thickness": null
+    },
     "mnemonic_underline": "while_alt_held",
     "font_dpi": 96.0,
     "font_whole_pixels": false,
@@ -445,38 +449,144 @@
           "hover"
         ]
       ],
-      "base": {
-        "fill": "#ffffff1a",
-        "stroke": "none",
-        "corners": "pill",
-        "margin": {
-          "top": 5.0,
-          "right": 5.0,
-          "bottom": 5.0,
-          "left": 5.0
-        },
-        "min_size": [
-          24.0,
-          24.0
-        ],
-        "max_size": [
-          24.0,
-          24.0
-        ],
-        "transition": {
-          "duration_ms": 200,
-          "delay_ms": 0,
-          "timing": {
-            "cubic_bezier": [
-              0.33333334,
-              0.6666667,
-              0.6666667,
-              1.0
-            ]
-          }
-        }
-      },
+      "base": {},
       "rules": [
+        {
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#ffffff1a",
+            "stroke": "none",
+            "corners": "pill",
+            "margin": {
+              "top": 5.0,
+              "right": 5.0,
+              "bottom": 5.0,
+              "left": 5.0
+            },
+            "min_size": [
+              24.0,
+              24.0
+            ],
+            "max_size": [
+              24.0,
+              24.0
+            ],
+            "transition": {
+              "duration_ms": 200,
+              "delay_ms": 0,
+              "timing": {
+                "cubic_bezier": [
+                  0.33333334,
+                  0.6666667,
+                  0.6666667,
+                  1.0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#ffffff1a",
+            "stroke": "none",
+            "corners": "pill",
+            "margin": {
+              "top": 5.0,
+              "right": 5.0,
+              "bottom": 5.0,
+              "left": 5.0
+            },
+            "min_size": [
+              24.0,
+              24.0
+            ],
+            "max_size": [
+              24.0,
+              24.0
+            ],
+            "transition": {
+              "duration_ms": 200,
+              "delay_ms": 0,
+              "timing": {
+                "cubic_bezier": [
+                  0.33333334,
+                  0.6666667,
+                  0.6666667,
+                  1.0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#ffffff1a",
+            "stroke": "none",
+            "corners": "pill",
+            "margin": {
+              "top": 5.0,
+              "right": 5.0,
+              "bottom": 5.0,
+              "left": 5.0
+            },
+            "min_size": [
+              24.0,
+              24.0
+            ],
+            "max_size": [
+              24.0,
+              24.0
+            ],
+            "transition": {
+              "duration_ms": 200,
+              "delay_ms": 0,
+              "timing": {
+                "cubic_bezier": [
+                  0.33333334,
+                  0.6666667,
+                  0.6666667,
+                  1.0
+                ]
+              }
+            }
+          }
+        },
+        {
+          "variant": "close",
+          "caption_button": {
+            "fill": "#ffffff1a",
+            "stroke": "none",
+            "corners": "pill",
+            "margin": {
+              "top": 5.0,
+              "right": 5.0,
+              "bottom": 5.0,
+              "left": 5.0
+            },
+            "min_size": [
+              24.0,
+              24.0
+            ],
+            "max_size": [
+              24.0,
+              24.0
+            ],
+            "transition": {
+              "duration_ms": 200,
+              "delay_ms": 0,
+              "timing": {
+                "cubic_bezier": [
+                  0.33333334,
+                  0.6666667,
+                  0.6666667,
+                  1.0
+                ]
+              }
+            }
+          }
+        },
         {
           "states": [
             "hover"
@@ -484,6 +594,43 @@
           "not_states": [
             "disabled"
           ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#ffffff26"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#ffffff26"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#ffffff26"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "close",
           "caption_button": {
             "fill": "#ffffff26"
           }
@@ -495,6 +642,43 @@
           "not_states": [
             "disabled"
           ],
+          "variant": "minimize",
+          "caption_button": {
+            "fill": "#ffffff4d"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "maximize",
+          "caption_button": {
+            "fill": "#ffffff4d"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "restore",
+          "caption_button": {
+            "fill": "#ffffff4d"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "close",
           "caption_button": {
             "fill": "#ffffff4d"
           }
@@ -502,10 +686,37 @@
       ]
     },
     "caption_icon": {
-      "base": {
-        "size": 16.0,
-        "color": "#ffffff"
-      }
+      "base": {},
+      "rules": [
+        {
+          "variant": "minimize",
+          "caption_icon": {
+            "size": 16.0,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "variant": "maximize",
+          "caption_icon": {
+            "size": 16.0,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "variant": "restore",
+          "caption_icon": {
+            "size": 16.0,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "variant": "close",
+          "caption_icon": {
+            "size": 16.0,
+            "color": "#ffffff"
+          }
+        }
+      ]
     }
   },
   "button": {
@@ -1171,7 +1382,7 @@
               },
               "left": {
                 "width": 1.0,
-                "paint": "#ffffff08"
+                "paint": "#ffffff03"
               }
             }
           }
@@ -2268,6 +2479,44 @@
         },
         {
           "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "orientation": "vertical",
+          "track": {
+            "min_size": [
+              24.0,
+              "none"
+            ],
+            "max_size": [
+              24.0,
+              "none"
+            ]
+          }
+        },
+        {
+          "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "orientation": "horizontal",
+          "track": {
+            "min_size": [
+              "none",
+              24.0
+            ],
+            "max_size": [
+              "none",
+              24.0
+            ]
+          }
+        },
+        {
+          "states": [
             "hover"
           ],
           "not_states": [
@@ -2352,6 +2601,17 @@
           "track": {
             "fill": "#ffffff1a"
           }
+        },
+        {
+          "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "track": {
+            "fill": "#ffffff1a"
+          }
         }
       ]
     },
@@ -2412,6 +2672,44 @@
             "max_size": [
               "none",
               3.0
+            ]
+          }
+        },
+        {
+          "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "orientation": "vertical",
+          "thumb": {
+            "min_size": [
+              8.0,
+              "none"
+            ],
+            "max_size": [
+              8.0,
+              "none"
+            ]
+          }
+        },
+        {
+          "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "orientation": "horizontal",
+          "thumb": {
+            "min_size": [
+              "none",
+              8.0
+            ],
+            "max_size": [
+              "none",
+              8.0
             ]
           }
         },
@@ -3337,7 +3635,7 @@
           },
           "right": {
             "width": 1.0,
-            "paint": "#ffffff80"
+            "paint": "#0000065c"
           },
           "bottom": {
             "width": 0.0,
@@ -3473,7 +3771,7 @@
   "toolbar": {
     "origin": "native",
     "item_gap": 6.0,
-    "button_focus": null,
+    "button_focus": "tab_and_click",
     "button_label_spaces": null,
     "item_centring": null,
     "layout": null,
@@ -4167,7 +4465,39 @@
           1.0,
           22.0
         ]
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "selected"
+          ],
+          "separator": {
+            "fill": "none"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "separator": {
+            "fill": "none"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "separator": {
+            "fill": "none"
+          }
+        }
+      ]
     },
     "indicator": {
       "base": {}

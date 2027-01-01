@@ -3006,6 +3006,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "separator": {
             "fill": "#ffffff00"
           }
@@ -3042,7 +3045,25 @@
     "shortcut_gap": 24.0,
     "trailing_padding_without_shortcuts": null,
     "width_columns": null,
-    "check_shape": null,
+    "check_shape": {
+      "lines": [
+        [
+          [
+            0.155,
+            0.53
+          ],
+          [
+            0.375,
+            0.75
+          ],
+          [
+            0.845,
+            0.28
+          ]
+        ]
+      ],
+      "round": true
+    },
     "submenu_arrow_shape": null,
     "panel": {
       "base": {
