@@ -2,6 +2,9 @@
 
 use native_theme_egui::convert::to_margin;
 use native_theme_egui::egui;
+use native_theme_egui::native_theme::fonts::{
+    MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
+};
 use native_theme_egui::native_theme::{
     Direction, PartStated, ResolvedTheme, TextStated, TitleAlign, WidgetState,
 };
@@ -9,6 +12,7 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Surface, ThemeAtlas, padding_of, stroke_color_over,
 };
 
+use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::{reads, scope, text};
 
 /// A box of related controls: the frame [`Surface::GroupBox`], `title` where one is given, and
@@ -42,14 +46,100 @@ pub fn group_box<R>(
     title: Option<&str>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
+    laid(ui, title.map(Title::Plain), add)
+}
+
+/// [`group_box`] with a `title` written with Qt's mnemonics, as [`crate::menu::Item::mnemonic`]
+/// reads it: `&x` marks x, `&&` is a literal `&` (`native_theme::fonts::qt_mnemonic`, K599 to
+/// K602), shown with its marks stripped. Where the theme states a mode
+/// (`typography.mnemonic_underline`, kde-breeze), the marked character is underlined while the
+/// mode shows the line (K627; Qt's band where the theme states `typography.mnemonic_line`
+/// `qt_band`, K667 to K669, K1029); and Alt with its letter, while every menu is closed, gives the
+/// focus to the first widget of the contents that takes one, in the order they are laid, and
+/// changes nothing else (K619), on the box's turn where other controls, titles of the window's bar
+/// or shortcuts handed in (`menu::alt_shortcuts`) share the letter too (K650), by core's
+/// `fonts::mnemonic_in_window`. A widget that takes no focus and one that is not visible are
+/// passed over; a disabled one in front is not: nothing gets the focus then, nor in a box where no
+/// widget takes one, and the key is used up (K657). A box in a disabled `Ui` takes no letter and
+/// leaves every tie (K623). Where the theme states no mode, the marks are stripped alone, no line
+/// and no key. A group box that can be checked is not built.
+///
+/// ```rust,no_run
+/// use native_theme_egui_widgets::connector::egui;
+/// use native_theme_egui_widgets::group_box::group_box_mnemonic;
+///
+/// fn network(ui: &mut egui::Ui, proxy: &mut bool) {
+///     group_box_mnemonic(ui, "&Network", |ui| ui.checkbox(proxy, "Use a proxy"));
+/// }
+/// ```
+pub fn group_box_mnemonic<R>(
+    ui: &mut egui::Ui,
+    title: &str,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let id = ui
+        .next_auto_id()
+        .with("native_theme_egui_widgets::group_box");
+    // Alt and its letter of this pass, before the contents are laid, so that the one it goes to
+    // gains the focus as it is laid: the first as the pass before laid them, which the key reaches
+    if mnemonic::control_key(ui, id) == Some(MnemonicEffect::FocusFirstChild)
+        && let Some(first) = ui.data(|d| d.get_temp::<Option<egui::Id>>(id)).flatten()
+    {
+        ui.memory_mut(|m| m.request_focus(first));
+    }
+    let offered = (Marked::new(title).mark(), ui.is_enabled());
+    // before the contents, as Qt makes the box before its children (K621: a tie's turns)
+    mnemonic::offer(ui, id, offered, MnemonicControlKind::GroupBox);
+    let layer = ui.layer_id();
+    let before = ui
+        .ctx()
+        .viewport(|v| v.this_pass.widgets.get_layer(layer).count());
+    let shown = laid(ui, Some(Title::Marked(title)), add);
+    let first = first_child(ui.ctx(), layer, before);
+    ui.data_mut(|d| d.insert_temp(id, first));
+    shown
+}
+
+/// The widget Alt and a group box's letter gives the focus (K657), of those laid in `layer` in
+/// this pass after its first `before`: the first that is visible and takes the focus, where it is
+/// enabled.
+fn first_child(ctx: &egui::Context, layer: egui::LayerId, before: usize) -> Option<egui::Id> {
+    ctx.viewport(|v| {
+        let mut contents = v.this_pass.widgets.get_layer(layer).skip(before);
+        let first = contents.find(|w| w.visible && w.sense.is_focusable())?;
+        first.enabled.then_some(first.id)
+    })
+}
+
+/// A group box's title as the application gives it.
+#[derive(Clone, Copy, Debug)]
+enum Title<'a> {
+    /// Shown as it is ([`group_box`]).
+    Plain(&'a str),
+    /// Written with Qt's `&` marks ([`group_box_mnemonic`]).
+    Marked(&'a str),
+}
+
+/// A group box titled `title`, round the contents `add`.
+fn laid<R>(
+    ui: &mut egui::Ui,
+    title: Option<Title<'_>>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let themed = atlas
+    let resolved = atlas
         .as_ref()
-        .and_then(|a| Some((a, a.resolved(ui.ctx()).filter(|r| stated(r))?)));
-    let Some((atlas, r)) = themed else {
+        .and_then(|a| Some((a, a.resolved(ui.ctx())?)));
+    let Some((atlas, r)) = resolved.filter(|(_, r)| stated(r)) else {
         return ui.group(|ui| {
-            if let Some(title) = title {
-                ui.label(title);
+            match title {
+                Some(Title::Plain(title)) => {
+                    ui.label(title);
+                }
+                Some(Title::Marked(title)) => {
+                    marked_label(ui, resolved.map(|(_, r)| r), &Marked::new(title));
+                }
+                None => {}
             }
             add(ui)
         });
@@ -62,6 +152,28 @@ pub fn group_box<R>(
         return frame.show(ui, add);
     };
     titled(ui, (atlas, r), frame, title, add)
+}
+
+/// The title `marked` as a label of egui's own in a box the theme states nothing of: its marks
+/// stripped, and its line painted while the theme `r`'s mode shows it, where it is one line.
+fn marked_label(ui: &mut egui::Ui, r: Option<&ResolvedTheme>, marked: &Marked) {
+    let font = egui::FontSelection::Default;
+    let line = r.filter(|r| mnemonic::line_shown(ui, r)).and_then(|r| {
+        let keep = match r.context.direction {
+            Direction::Rtl => Keep::Right,
+            _ => Keep::Left,
+        };
+        let galley = marked.galley(ui, r, font.clone(), true, keep);
+        (galley.size().x <= ui.available_width()).then_some((r, galley))
+    });
+    let Some((r, galley)) = line else {
+        let words = marked.stripped(ui, font);
+        ui.label(words);
+        return;
+    };
+    let first = text::next_shape(ui);
+    ui.label(galley.clone());
+    marked.underline(ui, r, first, &galley, MnemonicLineHost::Control);
 }
 
 /// Whether the theme `r` states anything of a group box.
@@ -113,7 +225,7 @@ fn titled<R>(
     ui: &mut egui::Ui,
     (atlas, r): (&ThemeAtlas, &ResolvedTheme),
     mut frame: egui::Frame,
-    title: &str,
+    title: Title<'_>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
     let state = if ui.is_enabled() {
@@ -147,11 +259,37 @@ fn titled<R>(
     frame.inner_margin.top = 0;
     let style = r.group_box.title(state);
     let layout = *ui.layout();
+    let rtl = r.context.direction == Direction::Rtl;
+    // where the title stands on the screen, which it keeps where its pieces are shaped apart
+    // (K638)
+    let keep = match (Side::of(r, &mut Vec::new()), rtl) {
+        (Side::Start, false) | (Side::End, true) => Keep::Left,
+        (Side::End, false) | (Side::Start, true) => Keep::Right,
+        (Side::Center, _) => Keep::Centre,
+    };
     let shown = frame.show(ui, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             let widest = ui.available_width() + left + right - room.left - room.right;
-            let words = text::rich(ui, atlas, &style, title);
-            let galley = text::line(ui, words, widest.max(0.0));
+            let widest = widest.max(0.0);
+            let (galley, underlined) = match title {
+                Title::Plain(title) => {
+                    let words = text::rich(ui, atlas, &style, title);
+                    (text::line(ui, words, widest), None)
+                }
+                Title::Marked(title) => {
+                    let marked = Marked::new(text::rich(ui, atlas, &style, title));
+                    let line = mnemonic::line_shown(ui, r);
+                    let whole = marked.galley(ui, r, egui::FontSelection::Default, line, keep);
+                    let galley = if whole.size().x > widest {
+                        let words = text::rich(ui, atlas, &style, marked.shown());
+                        text::line(ui, words, widest)
+                    } else {
+                        whole
+                    };
+                    (galley, line.then_some(marked))
+                }
+            };
+            let name = galley.text().to_owned();
             let size = galley.size();
             let between = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -160,7 +298,7 @@ fn titled<R>(
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(width.max(0.0), size.y), egui::Sense::hover());
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), title)
+                egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &name)
             });
             // the title is placed once the box's width is known
             let slot = ui.painter().add(egui::Shape::Noop);
@@ -169,24 +307,26 @@ fn titled<R>(
             let inner = ui.with_layout(layout, add).inner;
             let top = text::centred(ui.ctx(), &galley, rect.center().y, Some(&style));
             let placed = (slot, galley, top, ui.painter().clone());
-            (inner, placed, ui.visuals().text_color())
+            (inner, placed, underlined, ui.visuals().text_color())
         })
         .inner
     });
-    let (inner, (slot, galley, y, painter), fallback) = shown.inner;
+    let (inner, (slot, galley, y, painter), underlined, fallback) = shown.inner;
     let line = frame.stroke.width + frame.outer_margin.leftf();
     let inside = shown.response.rect.x_range().shrink(line);
     let (from, to) = (inside.min + room.left, inside.max - room.right);
-    let rtl = r.context.direction == Direction::Rtl;
-    let x = match (Side::of(r, &mut Vec::new()), rtl) {
-        (Side::Start, false) | (Side::End, true) => from,
-        (Side::End, false) | (Side::Start, true) => to - galley.size().x,
-        (Side::Center, _) => 0.5 * (from + to - galley.size().x),
+    let x = match keep {
+        Keep::Left => from,
+        Keep::Right => to - galley.size().x,
+        Keep::Centre => 0.5 * (from + to - galley.size().x),
     };
     painter.set(
         slot,
-        egui::epaint::TextShape::new(egui::pos2(x, y), galley, fallback),
+        egui::epaint::TextShape::new(egui::pos2(x, y), galley.clone(), fallback),
     );
+    if let Some(marked) = underlined {
+        marked.underline(ui, r, slot, &galley, MnemonicLineHost::Control);
+    }
     egui::InnerResponse::new(inner, shown.response)
 }
 

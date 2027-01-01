@@ -57,6 +57,7 @@ mod focus_line;
 mod focus_ring;
 mod frames;
 mod group_box;
+mod group_box_mnemonic;
 mod indicator;
 mod keys;
 mod layers;
