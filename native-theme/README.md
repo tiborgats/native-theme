@@ -127,7 +127,7 @@ value.
 
 | Platform | Feature | Reads | Preset |
 |---|---|---|---|
-| KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
+| KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars, `kcminputrc`'s pointer theme and size and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
 | macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
 | Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |

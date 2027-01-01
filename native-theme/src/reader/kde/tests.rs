@@ -3645,6 +3645,59 @@ fn a_forced_font_dpi_is_read_as_written() {
     assert_eq!(read(""), None);
 }
 
+/// kde-more.md K1291: `kcminputrc`'s `[Mouse]` states the pointer, its theme and its size each by
+/// itself, and the resolved theme takes them over the preset's own.
+#[test]
+fn the_pointer_is_the_one_kcminputrc_states() {
+    let read = |content: &str| {
+        let mut overrides = SystemOverrides::default();
+        pointer(&parsed(content), &mut overrides);
+        overrides
+    };
+    let both = read(include_str!("../../../tests/fixtures/kde-kcminputrc.ini"));
+    assert_eq!(both.cursor_theme.as_deref(), Some("Bibata-Modern-Ice"));
+    assert_eq!(both.cursor_size_px, Some(36.0));
+    assert!(both.diagnostics.is_empty(), "{:?}", both.diagnostics);
+    let layout = crate::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(both)
+        .resolve(&ThemeContext::light())
+        .layout;
+    assert_eq!(layout.cursor_theme.as_deref(), Some("Bibata-Modern-Ice"));
+    assert_eq!(layout.cursor_size_px, Some(36.0));
+    let theme = read("[Mouse]\ncursorTheme=breeze_cursors\n");
+    assert_eq!(theme.cursor_theme.as_deref(), Some("breeze_cursors"));
+    assert_eq!(theme.cursor_size_px, None);
+    let size = read("[Mouse]\ncursorSize= 48 \n");
+    assert_eq!(size.cursor_theme, None);
+    assert_eq!(size.cursor_size_px, Some(48.0));
+    let neither = read("[Keyboard]\nNumLock=0\n");
+    assert_eq!(neither.cursor_theme, None);
+    assert_eq!(neither.cursor_size_px, None);
+    assert!(neither.diagnostics.is_empty());
+}
+
+/// kde-more.md K1291: a pointer's theme without a name and a size that is no whole number above 0
+/// state nothing and are reported.
+#[test]
+fn a_pointer_kcminputrc_does_not_name_is_reported() {
+    for (content, key) in [
+        ("[Mouse]\ncursorTheme=\n", "cursorTheme"),
+        ("[Mouse]\ncursorSize=0\n", "cursorSize"),
+        ("[Mouse]\ncursorSize=-24\n", "cursorSize"),
+        ("[Mouse]\ncursorSize=24px\n", "cursorSize"),
+        ("[Mouse]\ncursorSize=2147483648\n", "cursorSize"),
+    ] {
+        let mut overrides = SystemOverrides::default();
+        pointer(&parsed(content), &mut overrides);
+        assert_eq!(overrides.cursor_theme, None, "{content:?}");
+        assert_eq!(overrides.cursor_size_px, None, "{content:?}");
+        let [report] = overrides.diagnostics.as_slice() else {
+            panic!("{content:?}: {:?}", overrides.diagnostics);
+        };
+        assert!(report.message.contains(key), "{report:?}");
+    }
+}
+
 /// Review 77, S4: a face is counted emboldened where a bold request (700 or more) meets a face
 /// lighter than bold, and the title font's face is fontconfig's substitute's where the family
 /// has none.
