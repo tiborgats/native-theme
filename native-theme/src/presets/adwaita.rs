@@ -87,8 +87,9 @@
 //! at `High` is `Normal`'s, except what GN-46's section I lists beyond these
 //! lines (inset lines on buttons and fields, other alphas), a known error
 //! for 0.8.4 (docs/todo.md). A query for anything else returns
-//! the part's base style. A maximized, full-screen or tiled window is square,
-//! with neither line nor shadow, its title bar the normal window's.
+//! the part's base style. A maximized or full-screen window is square, with
+//! neither line nor shadow, its title bar the normal window's, and a tiled
+//! one square with no shadow.
 //!
 //! A part's exclusive state group names only the flags that part has a rule
 //! for: a state without data of its own returns what the query returns
@@ -3833,8 +3834,8 @@ fn window_title(
 /// `window.background_color` is `defaults.background_color` where unstated)
 /// with a faint line inside its edge, the large corners
 /// (`resolve_border_inheritance`) and its shadows, an inactive window's its
-/// own; maximized, full screen or tiled, square with neither line nor shadow,
-/// the title bar kept; the title bar in the window's background with no
+/// own; maximized or full screen, square with neither line nor shadow, the
+/// title bar kept, and tiled, square with no shadow; the title bar in the window's background with no
 /// outline, the active one in a palette's own colour where it states one;
 /// each caption button a circle in the window's text, translucent, its icon
 /// smaller; its `title` ([`window_title`]), centred. An inactive window's
