@@ -643,8 +643,8 @@ fn the_control_sizes_state_their_heights() {
 }
 
 /// The segments and, where its knob was read, the switch follow the control
-/// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9, 2.2; the curve,
-/// fits.md C9): without the size rules every size is the regular one.
+/// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9; macOS 26's
+/// corners, fits.md C9): without the size rules every size is the regular one.
 #[test]
 fn the_segments_and_the_switch_follow_the_control_size() {
     let sizes = [
@@ -664,7 +664,7 @@ fn the_segments_and_the_switch_follow_the_control_size() {
         (
             Preset::MacosTahoe,
             [16.0, 20.0, 24.0, 28.0],
-            [3.875, 4.875, 6.0, 14.0].map(Corners::continuous),
+            [4.0, 5.0, 6.0, 14.0].map(Corners::continuous),
             [[54.0, 24.0]; 4],
             [20.0; 4],
         ),
@@ -2794,7 +2794,8 @@ fn the_check_box_and_its_mark_follow_the_control_size() {
 /// (fits.md C1, C2, C4 to C11, C14, C16, C20 to C22), with the alert's buttons,
 /// which are large push buttons, the pop-up button's list, which is a menu
 /// (MENUS-5.1), and the text area, which is drawn as a text field; macOS 15's
-/// are circles (macos.md 1, 44, 48, MAC-43.2, MAC-60.49). The parts of the last
+/// are circles (macos.md 1, 44, 48, MAC-43.2, MAC-60.49), and its editable
+/// combo box states none of its own (MAC-RDS-2.6). The parts of the last
 /// list are circles in all three. The menu item, whose shape the drop-down
 /// list's has, macOS 26's side bar item, the tag and the progress bar's fill
 /// were fitted as such (C13, C15, C19, C23), and macOS 26's tooltip is square
@@ -2818,15 +2819,20 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
         } else {
             Corners::continuous
         };
-        let (buttons, boxes, segments, input) = if circles {
-            ([5.0; 4], [3.5; 4], [5.0; 4], 0.0)
+        let (buttons, boxes, segments) = if circles {
+            ([5.0; 4], [3.5; 4], [5.0; 4])
         } else {
             (
                 [4.0, 5.0, 6.0, 14.0],
                 [3.5, 4.5, 5.5, 6.5],
-                [3.875, 4.875, 6.0, 14.0],
-                6.0,
+                [4.0, 5.0, 6.0, 14.0],
             )
+        };
+        // the text field's and the editable combo box's, by size (C8)
+        let (inputs, edits) = match preset {
+            Preset::MacosMonterey => ([0.0; 4], None),
+            Preset::MacosTahoe => ([4.0, 5.0, 6.0, 6.0], Some([6.0, 6.0, 6.0, 7.0])),
+            _ => ([4.0, 5.0, 6.0, 7.0], Some([4.0, 5.0, 6.0, 7.0])),
         };
         let segmented = &theme.segmented_control;
         for (i, size) in sizes.into_iter().enumerate() {
@@ -2845,7 +2851,7 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
                     theme.checkbox.indicator(query).corners,
                     boxes[i],
                 ),
-                ("input.field", field.corners, input),
+                ("input.field", field.corners, inputs[i]),
                 (
                     "segmented_control.track",
                     segmented.track(query).corners,
@@ -2859,16 +2865,25 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
             ] {
                 assert_eq!(corners, fitted(radius), "{preset:?} {part} {size:?}");
             }
+            let edit = theme.combo_box.edit_field(query);
+            assert_eq!(
+                edit.stated.contains(PartStated::CORNERS),
+                edits.is_some(),
+                "{preset:?} {size:?}"
+            );
+            if let Some(radii) = edits {
+                assert_eq!(edit.corners, fitted(radii[i]), "{preset:?} {size:?}");
+            }
         }
         let [window, menu, dialog, button, popover] = if circles {
             [10.0, 5.0, 10.0, 5.8, 10.0]
         } else {
             [16.0, 12.0, 26.0, 14.0, 21.0]
         };
-        let [highlight, boxed, groove] = if circles {
-            [5.0, 5.0, 2.0]
+        let [highlight, boxed, groove, text_area] = if circles {
+            [5.0, 5.0, 2.0, 0.0]
         } else {
-            [8.0, 12.0, 3.0]
+            [8.0, 12.0, 3.0, 6.0]
         };
         let frame = theme.window.frame(WindowState::default());
         for (part, corners, radius) in [
@@ -2881,7 +2896,7 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
             (
                 "text_area.field",
                 theme.text_area.field(none).corners,
-                input,
+                text_area,
             ),
             (
                 "list.highlight",
@@ -2895,6 +2910,11 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
                 boxed,
             ),
             ("slider.track", theme.slider.track(none).corners, groove),
+            (
+                "slider.active_track",
+                theme.slider.active_track(none).corners,
+                groove,
+            ),
         ] {
             assert_eq!(corners, fitted(radius), "{preset:?} {part}");
         }
@@ -7479,16 +7499,16 @@ fn the_bars_end_round_and_the_ticks_have_their_colour() {
         (Preset::MacosGoldenGate, Scheme::Dark, 0xffff_ff3f),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let (track, active, bar, cap, height) = match preset {
-            Preset::MacosMonterey => (Corners::uniform(2.0), 2.0, 3.0, 6.0, 6.0),
-            // the groove's curve: fits.md C22
-            _ => (Corners::continuous(3.0), 2.5, 4.0, 4.0, 8.0),
+        let (ends, bar, cap, height) = match preset {
+            Preset::MacosMonterey => (Corners::uniform(2.0), 3.0, 6.0, 6.0),
+            // the curve of the groove and of its filled part: fits.md C22
+            _ => (Corners::continuous(3.0), 4.0, 4.0, 8.0),
         };
         let slider = &theme.slider;
         let groove = slider.track(none);
-        assert_eq!(groove.corners, track, "{preset:?}");
+        assert_eq!(groove.corners, ends, "{preset:?}");
         let filled = slider.active_track(none);
-        assert_eq!(filled.corners, Corners::uniform(active), "{preset:?}");
+        assert_eq!(filled.corners, ends, "{preset:?}");
         assert_eq!(slider.thumb(none).corners, Corners::pill(), "{preset:?}");
         assert_eq!(
             solid(&slider.tick(none).fill),

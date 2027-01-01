@@ -889,6 +889,7 @@ fn ruled(
         ("switch", "thumb") => style(theme.switch.thumb(q.style()?)),
         ("switch", "label") => style(theme.switch.label(q.style()?)),
         ("combo_box", "field") => style(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => style(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => style(theme.combo_box.label(q.style()?)),
         ("combo_box", "list") => style(theme.combo_box.list(q.style()?)),
         ("combo_box", "item") => style(theme.combo_box.item(q.style()?)),

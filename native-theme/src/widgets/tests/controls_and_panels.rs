@@ -73,6 +73,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
+        assert_eq!(combo_box.edit_field(query), PartStyle::default());
         assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
@@ -83,6 +84,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
             combo_box.parts(query),
             ComboBoxParts {
                 field: combo_box.field(query),
+                edit_field: combo_box.edit_field(query),
                 label: combo_box.label(query),
                 list: combo_box.list(query),
                 item: combo_box.item(query),

@@ -3111,12 +3111,13 @@ struct Generation {
     corner_radius_lg: f32,
     /// The curve of the corners fitted both as circles and as the continuous
     /// curve, and nearer to the latter on macOS 26: the push button's and the
-    /// pop-up button's, the check box's, the text field's, the segmented
-    /// control's with its segments', the list highlight's, the card's and the
-    /// group box's, the slider's groove's, the plain window's, the menu's, the
-    /// alert's with its buttons' and the popover's ([`fitted_corners`]). The
-    /// search field's, the tab's and the toolbar button's corners state their
-    /// own; every other part's are circles.
+    /// pop-up button's, the check box's, the text field's and the editable
+    /// combo box's, the segmented control's with its segments', the list
+    /// highlight's, the card's and the group box's, the slider's groove's with
+    /// its filled part's, the plain window's, the menu's, the alert's with its
+    /// buttons' and the popover's ([`fitted_corners`]). The search field's, the
+    /// tab's and the toolbar button's corners state their own; every other
+    /// part's are circles.
     fitted_curve: CornerCurve,
     border_width: f32,
     border_opacity: f32,
@@ -3167,8 +3168,9 @@ struct Generation {
     input_padding_horizontal: f32,
     input_shadow_enabled: bool,
     input_min_height: f32,
-    /// The text field's least height in each other control size.
-    input_sizes: [(ControlSize, f32); 3],
+    /// The text field's least height in each other control size, and its
+    /// corners where they are not the regular one's.
+    input_sizes: [(ControlSize, f32, Option<f32>); 3],
     /// The search field's least height.
     search_min_height: f32,
     /// The search field's corners.
@@ -3239,9 +3241,6 @@ struct Generation {
     slider_track_height: f32,
     slider_thumb_diameter: f32,
     slider_tick_length: f32,
-    /// The corners of the slider's filled part, less round than its groove
-    /// on macOS 26.
-    slider_fill_radius: f32,
     progress_bar_track_height: f32,
     /// The accent's cap that a bar at the value 0 shows.
     progress_bar_cap_width: f32,
@@ -3339,6 +3338,9 @@ struct Generation {
     combo_arrow_square: Option<ArrowSquare>,
     /// An editable combo box's arrow, its size and stroke.
     combo_edit_chevron: [f32; 2],
+    /// An editable combo box's corners where they are not the pop-up button's:
+    /// mini, small, regular and large.
+    combo_edit_radii: Option<[f32; 4]>,
     segment_height: f32,
     /// A segment's least height in each other control size, and the track's
     /// corners there where they were read.
@@ -3569,9 +3571,9 @@ const MONTEREY: Generation = Generation {
     // `input.field.min_size` in the other control sizes: 15, 19 and 21 (measured, macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.6)
     input_sizes: [
-        (ControlSize::Mini, 15.0),
-        (ControlSize::Small, 19.0),
-        (ControlSize::Large, 21.0),
+        (ControlSize::Mini, 15.0, None),
+        (ControlSize::Small, 19.0, None),
+        (ControlSize::Large, 21.0, None),
     ],
     // `input.field.min_size`, `input.field.corners`, the search field's: 22 high, corners 5
     // (measured, measured/macos-rows.md MAC-CTL-5.1)
@@ -3660,8 +3662,6 @@ const MONTEREY: Generation = Generation {
     slider_thumb_diameter: 20.0,
     // `slider.tick_mark_length`: 8 (measured, macos.md 73)
     slider_tick_length: 8.0,
-    // `slider.active_track.corners`: 2 (measured, measured/macos-rows.md MAC-60.16)
-    slider_fill_radius: 2.0,
     // `progress_bar.track_height`: 6 (measured, macos.md 74, measured/macos-rows.md MAC-CTL-9.1)
     progress_bar_track_height: 6.0,
     // `progress_bar.fill.min_size`: 6 wide at the value 0 (measured, measured/macos-rows.md
@@ -3852,6 +3852,10 @@ const MONTEREY: Generation = Generation {
     // `combo_box.edit_chevron`: its ink's width, (0.679 - 0.328) × 16 + 1.55 = 7.17, and its stroke
     // (measured, measured/macos-rows.md MAC-60.50)
     combo_edit_chevron: [7.17, 1.55],
+    // `combo_box.edit_field.corners`: the field's own 5 in the regular size (measured,
+    // measured/macos-rows.md MAC-RDS-2.6), so none is stated; the other sizes' were read apart in
+    // light and dark
+    combo_edit_radii: None,
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
     // the alignment rect (probe)
     segment_height: 22.0,
@@ -3941,10 +3945,10 @@ const TAHOE: Generation = Generation {
     // (fits.md C1, C2, C4, C5, C6, C7). macOS 27's are the same shapes: the window's contour line
     // by line (measured/macos-rows.md MAC-58.24), the others' within their fits (there, "What
     // stayed the same").
-    // `input.field.corners`, `segmented_control.track.corners`,
+    // `input.field.corners`, `combo_box.edit_field.corners`, `segmented_control.track.corners`,
     // `segmented_control.segment.corners`, `list.highlight.corners`, `card.container.corners`,
-    // `group_box.container.corners`, `slider.track.corners`: the same curve, fitted on macOS 26
-    // and 27 (fits.md C8, C9, C10, C14, C16, C22)
+    // `group_box.container.corners`, `slider.track.corners`, `slider.active_track.corners`: the
+    // same curve, fitted on macOS 26 and 27 (fits.md C8, C9, C10, C14, C16, C22)
     fitted_curve: CornerCurve::Continuous,
     // `defaults.border.line_width`: one pixel (measured, macos.md 42)
     border_width: 1.0,
@@ -4104,11 +4108,12 @@ const TAHOE: Generation = Generation {
     // `input.min_height`: platform-facts.md (§2.4): NSTextField intrinsicContentSize 24 (probe)
     input_min_height: 24.0,
     // `input.field.min_size` in the other control sizes: 19, 22 and 24 (measured, macos.md E48,
-    // measured/macos-rows.md MAC-RDS-1.6)
+    // measured/macos-rows.md MAC-RDS-1.6); `input.field.corners` there: 4, 5 and the regular one's
+    // 6 (fits.md C8)
     input_sizes: [
-        (ControlSize::Mini, 19.0),
-        (ControlSize::Small, 22.0),
-        (ControlSize::Large, 24.0),
+        (ControlSize::Mini, 19.0, Some(4.0)),
+        (ControlSize::Small, 22.0, Some(5.0)),
+        (ControlSize::Large, 24.0, None),
     ],
     // `input.field.min_size`, `input.field.corners`, the search field's: 24 high, a capsule
     // (measured, measured/macos-rows.md MAC-CTL-5.1) in the continuous curve, cut at half the
@@ -4198,8 +4203,6 @@ const TAHOE: Generation = Generation {
     slider_thumb_diameter: 16.0,
     // `slider.tick_mark_length`: platform-facts.md (§2.9): rectOfTickMarkAtIndex 2 x 2 (probe)
     slider_tick_length: 2.0,
-    // `slider.active_track.corners`: 2.5 (measured, measured/macos-rows.md MAC-60.16)
-    slider_fill_radius: 2.5,
     // `progress_bar.fill.min_size`: 4 wide at the value 0 (measured, measured/macos-rows.md
     // MAC-CTL-9.4)
     progress_bar_cap_width: 4.0,
@@ -4393,15 +4396,19 @@ const TAHOE: Generation = Generation {
     // `combo_box.edit_chevron`: fits.md M14, its ink's width, (0.631 - 0.266) × 16 + 1.5 = 7.34,
     // and its stroke
     combo_edit_chevron: [7.34, 1.5],
+    // `combo_box.edit_field.corners`: 6, 6, 6 and 7, as the mini and the small one are drawn 24 high
+    // (fits.md C8)
+    combo_edit_radii: Some([6.0, 6.0, 6.0, 7.0]),
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
     segment_height: 24.0,
     // `segmented_control.segment.min_size`, `segmented_control.track.corners` in the other control
-    // sizes: 16, 20 and 28 high, rounded 3.875, 4.875 and 14 (measured, macos.md E48,
-    // measured/macos-rows.md MAC-RDS-1.4, MAC-RDS-2.2), in the continuous curve (fits.md C9, C10)
+    // sizes: 16, 20 and 28 high (measured, macos.md E48, measured/macos-rows.md MAC-RDS-1.4), the
+    // continuous curve of 4, 5 and 14 (fits.md C9, C10), which stands over the circles of 3.875 and
+    // 4.875 in macos.md E48 and MAC-RDS-2.2
     segment_sizes: [
-        (ControlSize::Mini, 16.0, Some(3.875)),
-        (ControlSize::Small, 20.0, Some(4.875)),
+        (ControlSize::Mini, 16.0, Some(4.0)),
+        (ControlSize::Small, 20.0, Some(5.0)),
         (ControlSize::Large, 28.0, Some(14.0)),
     ],
     // `segmented_control.separator_width`: 1 (measured, macos.md 95)
@@ -4484,6 +4491,16 @@ const GOLDEN_GATE: Generation = Generation {
     toolbar_image_button_width: Some(36.0),
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
+    // `input.field.min_size` in the other control sizes: macOS 26's 19, 22 and 24 (measured,
+    // macos.md E48, measured/macos-rows.md MAC-RDS-1.6); `input.field.corners` there: 4, 5 and 7
+    // (fits.md C8)
+    input_sizes: [
+        (ControlSize::Mini, 19.0, Some(4.0)),
+        (ControlSize::Small, 22.0, Some(5.0)),
+        (ControlSize::Large, 24.0, Some(7.0)),
+    ],
+    // `combo_box.edit_field.corners`: 4, 5, 6 and 7 (fits.md C8)
+    combo_edit_radii: Some([4.0, 5.0, 6.0, 7.0]),
     ..TAHOE
 };
 
@@ -7320,16 +7337,18 @@ fn input(
         .base(no_shadow(g.input_shadow_enabled))
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])))
         .base(focus_ring.map(|ring| PartProp::Focus(Some(Arc::new(ring)))));
-    let sized =
-        g.input_sizes
-            .into_iter()
-            .filter(|_| single_line)
-            .fold(sized, |field, (size, height)| {
-                field.rule(
-                    RuleSelector::on(WidgetState::NONE).size(size),
-                    [PartProp::MinSize([None, Some(height)])],
-                )
-            });
+    let sized = g.input_sizes.into_iter().filter(|_| single_line).fold(
+        sized,
+        |field, (size, height, radius)| {
+            field.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                radius
+                    .map(|r| fitted_corners(g, r))
+                    .into_iter()
+                    .chain([PartProp::MinSize([None, Some(height)])]),
+            )
+        },
+    );
     let field = sized
         .rules(
             single_line.then(|| {
@@ -7478,9 +7497,10 @@ fn slider(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.slider_track),
             // `slider.track`, `slider.active_track`, stroke, corners: no line but Increase
-            // Contrast's; the groove's corners are half its height (measured,
-            // measured/macos-rows.md MAC-60.16, MAC-60.26), on macOS 26 and 27 in the continuous
-            // curve, cut there (fits.md C22)
+            // Contrast's; the corners of the groove and of its filled part are half its height
+            // (measured, measured/macos-rows.md MAC-60.16, MAC-60.26), on macOS 26 and 27 in the
+            // continuous curve, cut there (fits.md C22, which fits the filled end too and stands
+            // over the 2.5 of a circle in MAC-60.16)
             groove_edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
             fitted_corners(g, g.slider_track_height / 2.0),
         ]),
@@ -7496,7 +7516,7 @@ fn slider(
         .base([
             painted(&paints.slider),
             paints.contrast_stroke(),
-            PartProp::Corners(Corners::uniform(g.slider_fill_radius)),
+            fitted_corners(g, g.slider_track_height / 2.0),
         ])
         .rules(
             paints
@@ -8751,9 +8771,7 @@ fn combo_box(
     let field = RuleBuilder::new(PartStyle::default()).base([
         fill(c.combo_background),
         stroke.clone(),
-        // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6); an editable combo
-        // box's field has the same curve and, in the regular size, the same radius on macOS 26
-        // and 27 (fits.md C8)
+        // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6)
         fitted_corners(g, layout.corner_radius),
         PartProp::PaddingSides(
             physical_edges(
@@ -8883,6 +8901,24 @@ fn combo_box(
     combo.edit_chevron = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(size), IconProp::StrokeWidth(Some(stroke))])
         .build();
+    if let Some([mini, small, regular, large]) = g.combo_edit_radii {
+        combo.edit_field = [
+            (ControlSize::Mini, mini),
+            (ControlSize::Small, small),
+            (ControlSize::Large, large),
+        ]
+        .into_iter()
+        .fold(
+            RuleBuilder::new(PartStyle::default()).base([fitted_corners(g, regular)]),
+            |field, (size, radius)| {
+                field.rule(
+                    RuleSelector::on(WidgetState::NONE).size(size),
+                    [fitted_corners(g, radius)],
+                )
+            },
+        )
+        .build();
+    }
     combo
 }
 

@@ -113,6 +113,8 @@ parts_are_read_back! {
     a_slider_s_thumb_dot_is_read_back: slider.thumb_dot, SliderRule;
     /// `slider.container`.
     a_slider_s_container_is_read_back: slider.container, SliderRule;
+    /// `combo_box.edit_field`.
+    an_editable_combo_box_s_field_is_read_back: combo_box.edit_field, ComboBoxRule;
     /// `combo_box.arrow_button`.
     a_combo_box_s_arrow_button_is_read_back: combo_box.arrow_button, ComboBoxRule;
     /// `combo_box.edit_arrow_button`.
