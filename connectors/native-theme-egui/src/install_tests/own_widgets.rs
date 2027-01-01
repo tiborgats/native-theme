@@ -311,8 +311,8 @@ fn in_role<R>(ui: &mut Ui, role: Option<Role>, f: impl FnOnce(&mut Ui) -> R) -> 
 }
 
 /// A click on a number box, which turns it into the field it is typed in, moves what is under it
-/// by less than half a point: the field's line held the body's line spacing, which the box at rest
-/// has none of, 1 to 4 points. What is left is material-3's slider, 0.4 of a point.
+/// not at all: the field's line held the body's line spacing, which the box at rest has none of, 1
+/// to 4 points.
 #[test]
 fn a_click_on_a_number_box_moves_nothing_under_it() -> TestResult {
     let mut wrong = Vec::new();
@@ -488,14 +488,11 @@ fn a_sliders_number_box_is_the_push_buttons() -> TestResult {
             in_slider.corner_radius, alone.corner_radius,
             "{preset:?}: the corners"
         );
-        // the scope's least height is its handle's, kde-breeze's as high as its push button
-        if preset == Preset::KdeBreeze {
-            assert_eq!(
-                in_slider.rect.height(),
-                alone.rect.height(),
-                "{preset:?}: the height"
-            );
-        }
+        assert_eq!(
+            in_slider.rect.height(),
+            alone.rect.height(),
+            "{preset:?}: the height"
+        );
         assert_eq!(in_slider.stroke, alone.stroke, "{preset:?}: the line");
         let off = in_slider.rect.center().y - knob.center.y;
         assert!(off.abs() <= 1.0, "{preset:?}: the handle {off} off");

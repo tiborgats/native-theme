@@ -701,10 +701,7 @@ fn input_role(
 /// has no line spacing, and would be less high than the field it turns into at a click. Nothing
 /// where no row is measured.
 fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
-    let Some(row) = cx.defs.and_then(|defs| {
-        let font = s.text_styles.get(&TextStyle::Body)?;
-        FontFamilies::row_height(cx.families, defs, font)
-    }) else {
+    let Some(row) = body_row(s, cx) else {
         return;
     };
     let line = row + s.spacing.extra_text_line_spacing;
@@ -716,6 +713,13 @@ fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
     }
 }
 
+/// The row epaint lays a text in the cell's Body font in, without line spacing; `None` where none
+/// is measured.
+fn body_row(s: &egui::Style, cx: &Cx<'_>) -> Option<f32> {
+    let font = s.text_styles.get(&TextStyle::Body)?;
+    FontFamilies::row_height(cx.families, cx.defs?, font)
+}
+
 /// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
 /// place of the body's: Qt lays a `QLineEdit`'s and a `QSpinBox`'s text at the font height, not
 /// the text line (kde-more.md K174, K253), so its height follows the field's line. Written as the
@@ -724,14 +728,7 @@ fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
 /// and is noted (`Note::ValueSanitised`). The body's spacing stays where the theme states no
 /// field line or no row is measured.
 fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
-    let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
-        return;
-    };
-    let Some(row) = s
-        .text_styles
-        .get(&TextStyle::Body)
-        .and_then(|font| FontFamilies::row_height(cx.families, defs, font))
-    else {
+    let (Some((line, path)), Some(row)) = (line, body_row(s, cx)) else {
         return;
     };
     if !line.is_finite() {
@@ -965,6 +962,12 @@ fn slider(
     // the line spacing of the body is a field's too, and the box of the slider's number, a button
     // at rest, whose text has none, would grow by it at a click and move what lies under it
     s.spacing.extra_text_line_spacing = 0.0;
+    // that box has the push button's least height by its padding, in whole points as a field
+    // pads: `interact_size.y` becomes the rail's own (`derived::slider_geometry`)
+    if let Some(row) = body_row(s, cx) {
+        let room = clamp_length(((s.spacing.interact_size.y - row) / 2.0).ceil());
+        s.spacing.button_padding.y = s.spacing.button_padding.y.max(room);
+    }
     set_opacity(s, sl.disabled_opacity, own, notes);
 }
 

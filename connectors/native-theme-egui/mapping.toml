@@ -2173,6 +2173,7 @@ note    = "egui 0.37's own interact_size.y, 20 (egui-0.37.0/src/style.rs:1570), 
 sinks   = [
   { path = "spacing.interact_size.y" },
   { path = "spacing.interact_size.y", scope = "button" },
+  { path = "spacing.button_padding.y", scope = "slider", when = "a button's padding round the Body row is less high: the box of the slider's number has the button's least height by its padding (style::roles::slider)" },
 ]
 
 ["button.body(NONE).padding.bottom"]

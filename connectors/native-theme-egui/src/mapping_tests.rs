@@ -757,7 +757,9 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
                 || path == "visuals.widgets.active.fg_stroke.color"))
         // the slider's number is a button whose text has no line spacing, whatever the theme
         // states of the body's (`style::roles::slider`)
-        || (role == Role::Slider && path == "spacing.extra_text_line_spacing")
+        // nor is its padding the button's where the button's least height needs more round its row
+        || (role == Role::Slider
+            && (path == "spacing.extra_text_line_spacing" || path == "spacing.button_padding.y"))
         // the field's least height is at least its line and padding, which its row, its line and
         // its padding move together (`style::roles::field_height`)
         || (role == Role::Input && path == "spacing.interact_size.y")
