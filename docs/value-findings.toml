@@ -45284,6 +45284,78 @@ source = "fits.md C8"
 [[entry]]
 row = "macOS E48"
 release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 2.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 3.625"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 4.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 4.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.edit_field(NONE; size=Mini).corners"

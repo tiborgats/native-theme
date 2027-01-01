@@ -2794,12 +2794,11 @@ fn the_check_box_and_its_mark_follow_the_control_size() {
 /// (fits.md C1, C2, C4 to C11, C14, C16, C20 to C22), with the alert's buttons,
 /// which are large push buttons, the pop-up button's list, which is a menu
 /// (MENUS-5.1), and the text area, which is drawn as a text field; macOS 15's
-/// are circles (macos.md 1, 44, 48, MAC-43.2, MAC-60.49), and its editable
-/// combo box states none of its own (MAC-RDS-2.6). The parts of the last
-/// list are circles in all three. The menu item, whose shape the drop-down
-/// list's has, macOS 26's side bar item, the tag and the progress bar's fill
-/// were fitted as such (C13, C15, C19, C23), and macOS 26's tooltip is square
-/// (C17); macOS 27's tab and tooltip, the progress bar's track and the scroll
+/// are circles (macos.md 1, 44, 48, MAC-43.2, MAC-60.49, MAC-RDS-2.6). The
+/// parts of the last list are circles in all three. The menu item, whose shape
+/// the drop-down list's has, macOS 26's side bar item, the tag and the
+/// progress bar's fill were fitted as such (C13, C15, C19, C23), and macOS
+/// 26's tooltip is square (C17); macOS 27's tab and tooltip, the progress bar's track and the scroll
 /// bar's handle do not tell the two apart (C12, C18, C23, MAC-60.46); macOS
 /// 27's side bar item has no row, as no capture shows it. Without the curve
 /// 26's would be circles of these radii, which lie further from the captures.
@@ -2828,11 +2827,11 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
                 [4.0, 5.0, 6.0, 14.0],
             )
         };
-        // the text field's and the editable combo box's, by size (C8)
+        // the text field's and the editable combo box's, by size (C8, MAC-RDS-2.6)
         let (inputs, edits) = match preset {
-            Preset::MacosMonterey => ([0.0; 4], None),
-            Preset::MacosTahoe => ([4.0, 5.0, 6.0, 6.0], Some([6.0, 6.0, 6.0, 7.0])),
-            _ => ([4.0, 5.0, 6.0, 7.0], Some([4.0, 5.0, 6.0, 7.0])),
+            Preset::MacosMonterey => ([0.0; 4], [3.0, 4.0, 5.0, 5.0]),
+            Preset::MacosTahoe => ([4.0, 5.0, 6.0, 6.0], [6.0, 6.0, 6.0, 7.0]),
+            _ => ([4.0, 5.0, 6.0, 7.0], [4.0, 5.0, 6.0, 7.0]),
         };
         let segmented = &theme.segmented_control;
         for (i, size) in sizes.into_iter().enumerate() {
@@ -2866,14 +2865,11 @@ fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
                 assert_eq!(corners, fitted(radius), "{preset:?} {part} {size:?}");
             }
             let edit = theme.combo_box.edit_field(query);
-            assert_eq!(
+            assert!(
                 edit.stated.contains(PartStated::CORNERS),
-                edits.is_some(),
                 "{preset:?} {size:?}"
             );
-            if let Some(radii) = edits {
-                assert_eq!(edit.corners, fitted(radii[i]), "{preset:?} {size:?}");
-            }
+            assert_eq!(edit.corners, fitted(edits[i]), "{preset:?} {size:?}");
         }
         let [window, menu, dialog, button, popover] = if circles {
             [10.0, 5.0, 10.0, 5.8, 10.0]

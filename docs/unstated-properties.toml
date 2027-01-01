@@ -79,12 +79,6 @@ row = "windows.md E137; measured/windows-rows.md W-129"
 reason = "one template holds both boxes: the field's corners, 4, are the editable one's"
 
 [[reason]]
-presets = ["macos-monterey"]
-properties = ["combo_box.edit_field"]
-row = "measured/macos-rows.md MAC-RDS-2.6"
-reason = "5 in the regular size, as combo_box.field's; the other sizes' were read apart in light and dark"
-
-[[reason]]
 presets = ["windows-11"]
 properties = ["combo_box.arrow_button"]
 row = "measured/windows-rows.md W-129"

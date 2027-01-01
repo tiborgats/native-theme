@@ -3338,9 +3338,8 @@ struct Generation {
     combo_arrow_square: Option<ArrowSquare>,
     /// An editable combo box's arrow, its size and stroke.
     combo_edit_chevron: [f32; 2],
-    /// An editable combo box's corners where they are not the pop-up button's:
-    /// mini, small, regular and large.
-    combo_edit_radii: Option<[f32; 4]>,
+    /// An editable combo box's corners: mini, small, regular and large.
+    combo_edit_radii: [f32; 4],
     segment_height: f32,
     /// A segment's least height in each other control size, and the track's
     /// corners there where they were read.
@@ -3852,10 +3851,10 @@ const MONTEREY: Generation = Generation {
     // `combo_box.edit_chevron`: its ink's width, (0.679 - 0.328) × 16 + 1.55 = 7.17, and its stroke
     // (measured, measured/macos-rows.md MAC-60.50)
     combo_edit_chevron: [7.17, 1.55],
-    // `combo_box.edit_field.corners`: the field's own 5 in the regular size (measured,
-    // measured/macos-rows.md MAC-RDS-2.6), so none is stated; the other sizes' were read apart in
-    // light and dark
-    combo_edit_radii: None,
+    // `combo_box.edit_field.corners`: 3, 4, 5 and 5, circles (measured, measured/macos-rows.md
+    // MAC-RDS-2.6), the light reading in both schemes: dark reads 2.75, 3.625, 4.75 and 4.75, less
+    // by a quarter and, the small one, by three eighths
+    combo_edit_radii: [3.0, 4.0, 5.0, 5.0],
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
     // the alignment rect (probe)
     segment_height: 22.0,
@@ -4398,7 +4397,7 @@ const TAHOE: Generation = Generation {
     combo_edit_chevron: [7.34, 1.5],
     // `combo_box.edit_field.corners`: 6, 6, 6 and 7, as the mini and the small one are drawn 24 high
     // (fits.md C8)
-    combo_edit_radii: Some([6.0, 6.0, 6.0, 7.0]),
+    combo_edit_radii: [6.0, 6.0, 6.0, 7.0],
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
     segment_height: 24.0,
@@ -4500,7 +4499,7 @@ const GOLDEN_GATE: Generation = Generation {
         (ControlSize::Large, 24.0, Some(7.0)),
     ],
     // `combo_box.edit_field.corners`: 4, 5, 6 and 7 (fits.md C8)
-    combo_edit_radii: Some([4.0, 5.0, 6.0, 7.0]),
+    combo_edit_radii: [4.0, 5.0, 6.0, 7.0],
     ..TAHOE
 };
 
@@ -8901,24 +8900,23 @@ fn combo_box(
     combo.edit_chevron = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(size), IconProp::StrokeWidth(Some(stroke))])
         .build();
-    if let Some([mini, small, regular, large]) = g.combo_edit_radii {
-        combo.edit_field = [
-            (ControlSize::Mini, mini),
-            (ControlSize::Small, small),
-            (ControlSize::Large, large),
-        ]
-        .into_iter()
-        .fold(
-            RuleBuilder::new(PartStyle::default()).base([fitted_corners(g, regular)]),
-            |field, (size, radius)| {
-                field.rule(
-                    RuleSelector::on(WidgetState::NONE).size(size),
-                    [fitted_corners(g, radius)],
-                )
-            },
-        )
-        .build();
-    }
+    let [mini, small, regular, large] = g.combo_edit_radii;
+    combo.edit_field = [
+        (ControlSize::Mini, mini),
+        (ControlSize::Small, small),
+        (ControlSize::Large, large),
+    ]
+    .into_iter()
+    .fold(
+        RuleBuilder::new(PartStyle::default()).base([fitted_corners(g, regular)]),
+        |field, (size, radius)| {
+            field.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [fitted_corners(g, radius)],
+            )
+        },
+    )
+    .build();
     combo
 }
 
