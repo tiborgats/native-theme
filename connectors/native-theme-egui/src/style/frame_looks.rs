@@ -12,14 +12,25 @@ use crate::part_box::near;
 /// margins `Frame::paint` takes off it and adds again.
 const PLACE: f32 = 0.01;
 
+/// The widget round which egui draws a frame, as its place tells it ([`field_rects`]): what parts
+/// two frames of one line, one radius and one fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    /// Any but a `TextEdit`.
+    Other,
+    /// A `TextEdit` without the keyboard's focus.
+    Field,
+    /// The `TextEdit` with the keyboard's focus.
+    FocusedField,
+}
+
 /// One frame by the line, the corners and the fill egui draws it with, and its part.
 #[derive(Clone, Debug)]
 pub(crate) struct Look {
     pub(super) stroke: Stroke,
     pub(super) radius: CornerRadius,
     pub(super) fill: Color32,
-    /// Whether it is a `TextEdit`'s frame.
-    pub(super) text_field: bool,
+    pub(super) round: Round,
     pub(super) part: PartStyle,
 }
 
@@ -30,7 +41,7 @@ pub(crate) struct FrameLooks(Vec<Look>);
 impl FrameLooks {
     /// Adds the frame `look`, once.
     pub(super) fn add(&mut self, look: Look) {
-        let drawn = |l: &Look| (l.stroke, l.radius, l.fill, l.text_field);
+        let drawn = |l: &Look| (l.stroke, l.radius, l.fill, l.round);
         if !self.0.iter().any(|held| drawn(held) == drawn(&look)) {
             self.0.push(look);
         }
@@ -41,13 +52,13 @@ impl FrameLooks {
         self.0.is_empty()
     }
 
-    /// The part whose frame `rect` is, a `TextEdit`'s where `field`, with the fade its colours
-    /// took: exactly as written, else at one share of its fill's and its line's alpha (a disabled
+    /// The part whose frame `rect`, drawn `round` a widget, is, with the fade its colours took:
+    /// exactly as written, else at one share of its fill's and its line's alpha (a disabled
     /// widget's, `Visuals::disabled_alpha`, or an area's fading in).
-    fn of(&self, rect: &RectShape, field: bool) -> Option<(&PartStyle, f32)> {
+    fn of(&self, rect: &RectShape, round: Round) -> Option<(&PartStyle, f32)> {
         let shaped = || {
             self.0.iter().filter(|look| {
-                look.text_field == field
+                look.round == round
                     && look.stroke.width == rect.stroke.width
                     && look.radius == rect.corner_radius
             })
@@ -75,13 +86,15 @@ impl FrameLooks {
     }
 
     /// Draws every frame of `shapes` the first of `tables` to name it holds as its part states
-    /// it, one on a rectangle of `fields` by a text field's look ([`field_rects`]). A frame of
-    /// egui's own widget casts no shadow, so `Frame::paint` puts it in the list as one rectangle
-    /// of its own (egui-0.38.0 `src/containers/frame.rs`); one in a group of shapes is another's.
+    /// it, one on a rectangle of `fields` ([`field_rects`]) by a text field's look: the focused
+    /// one's and the others' by their own, each else by the other, as the focus may have moved
+    /// after the field was drawn. A frame of egui's own widget casts no shadow, so `Frame::paint`
+    /// puts it in the list as one rectangle of its own (egui-0.38.0 `src/containers/frame.rs`);
+    /// one in a group of shapes is another's.
     pub(crate) fn redraw(
         tables: &[&Self],
         shapes: &mut [ClippedShape],
-        fields: &[Rect],
+        fields: &[(Rect, bool)],
         on: crate::Pixels,
     ) {
         if tables.iter().all(|table| table.is_empty()) {
@@ -91,14 +104,18 @@ impl FrameLooks {
             let Shape::Rect(rect) = &clipped.shape else {
                 continue;
             };
-            let placed = |field: &Rect| {
+            let placed = |(field, _): &&(Rect, bool)| {
                 (field.min - rect.rect.min).length() < PLACE
                     && (field.max - rect.rect.max).length() < PLACE
             };
-            let field = fields.iter().any(placed);
-            let drawn = tables
+            let round: &[Round] = match fields.iter().find(placed) {
+                None => &[Round::Other],
+                Some((_, false)) => &[Round::Field, Round::FocusedField],
+                Some((_, true)) => &[Round::FocusedField, Round::Field],
+            };
+            let drawn = round
                 .iter()
-                .find_map(|table| table.of(rect, field))
+                .find_map(|&round| tables.iter().find_map(|table| table.of(rect, round)))
                 .and_then(|(part, fade)| crate::part_box(rect, part, on, fade));
             if let Some(drawn) = drawn {
                 clipped.shape = drawn;
@@ -108,20 +125,25 @@ impl FrameLooks {
 }
 
 /// The rectangles of the text fields of `viewport`'s pass just ended, where its shapes are put
-/// out: egui paints a `TextEdit`'s frame on the whole rectangle of its widget (egui 0.38.1
-/// `src/atomics/container_atom.rs`), the one sign that parts it from a button's with the same
-/// line, corners and fill.
-pub(crate) fn field_rects(ctx: &egui::Context, viewport: egui::ViewportId) -> Vec<Rect> {
-    let widgets: Vec<egui::WidgetRect> = ctx.viewport_for(viewport, |viewport| {
+/// out, each with whether it holds the keyboard's focus: egui paints a `TextEdit`'s frame on the
+/// whole rectangle of its widget (egui 0.38.1 `src/atomics/container_atom.rs`). In an immediate
+/// viewport's pass egui's memory is its parent's again here, and none of its fields is named the
+/// focused one.
+pub(crate) fn field_rects(ctx: &egui::Context, viewport: egui::ViewportId) -> Vec<(Rect, bool)> {
+    let (widgets, window) = ctx.viewport_for(viewport, |viewport| {
         let layers = viewport.prev_pass.widgets.layers();
-        layers.flat_map(|(_, widgets)| widgets).copied().collect()
+        let widgets: Vec<egui::WidgetRect> =
+            layers.flat_map(|(_, widgets)| widgets).copied().collect();
+        (widgets, viewport.input.focused)
     });
+    let focused = ctx.memory(|memory| memory.focused()).filter(|_| window);
     widgets
         .into_iter()
         .filter(|widget| egui::TextEdit::load_state(ctx, widget.id).is_some())
         .map(|widget| {
             let to_global = ctx.layer_transform_to_global(widget.layer_id);
-            to_global.map_or(widget.rect, |to_global| to_global * widget.rect)
+            let rect = to_global.map_or(widget.rect, |to_global| to_global * widget.rect);
+            (rect, focused == Some(widget.id))
         })
         .collect()
 }

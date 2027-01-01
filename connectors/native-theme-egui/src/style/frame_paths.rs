@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use native_theme::{PartStated, PartStyle, RasterRule, ResolvedTheme, WidgetState};
 
-use super::frame_looks::{FrameLooks, Look};
+use super::frame_looks::{FrameLooks, Look, Round};
 use super::push_note;
 use crate::accessors::{OwnBorder, field_corners, field_fill, field_line};
 use crate::atlas::Note;
@@ -420,8 +420,7 @@ struct Drawing<'a> {
     variant: RoleVariant,
     #[cfg(test)]
     field: Option<Field>,
-    /// Whether a `TextEdit` draws it.
-    text_field: bool,
+    round: Round,
     asked: &'a (WidgetState, PartStyle),
     stroke: egui::Stroke,
     radius: egui::CornerRadius,
@@ -455,7 +454,11 @@ fn drawings<'a>(
                     variant,
                     #[cfg(test)]
                     field: Some(*field),
-                    text_field: kind.drawn == Drawn::TextEdit,
+                    round: match (kind.drawn, field) {
+                        (Drawn::TextEdit, Field::Selection) => Round::FocusedField,
+                        (Drawn::TextEdit, _) => Round::Field,
+                        (Drawn::Button | Drawn::Group, _) => Round::Other,
+                    },
                     asked,
                     stroke,
                     radius,
@@ -484,7 +487,11 @@ fn drawings<'a>(
                     variant,
                     #[cfg(test)]
                     field: None,
-                    text_field: true,
+                    round: if drawn.contains(WidgetState::FOCUSED) {
+                        Round::FocusedField
+                    } else {
+                        Round::Field
+                    },
                     asked,
                     stroke,
                     radius: field_corners(widgets, frame.own.as_ref(), *drawn),
@@ -535,9 +542,9 @@ pub(crate) fn named(
 /// The table of one scheme's frames whose parts state of their boxes what egui's rectangle
 /// cannot hold ([`crate::states_more`]), which the install plugin draws in their place
 /// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with, and
-/// by whether a text field's, which the plugin tells by its widget's rectangle. Two frames alike
-/// in those whose parts state other boxes name neither, egui's own stays, and a
-/// [`Note::FramePathShared`] says so.
+/// by whether it is a text field's and the focused one's, which the plugin tells by its place
+/// ([`super::frame_looks::field_rects`]). Two frames alike in those whose parts state other boxes
+/// name neither, egui's own stays, and a [`Note::FramePathShared`] says so.
 pub(crate) fn frame_looks(
     cells: &[[Arc<egui::Style>; 4]; 27],
     base: &egui::Style,
@@ -555,7 +562,7 @@ pub(crate) fn frame_looks(
         }
         let other = drawings.iter().find(|other| {
             (other.stroke, other.radius, other.fill) == (one.stroke, one.radius, one.fill)
-                && other.text_field == one.text_field
+                && other.round == one.round
                 && !crate::part_box::same_box(&other.asked.1, &one.asked.1)
         });
         if let Some(other) = other {
@@ -571,7 +578,7 @@ pub(crate) fn frame_looks(
             stroke: one.stroke,
             radius: one.radius,
             fill: one.fill,
-            text_field: one.text_field,
+            round: one.round,
             part,
         });
     }
