@@ -1,0 +1,186 @@
+//! The open list's greatest height and its chosen row's mark.
+
+use native_theme::{IconPatch, MarkShape, RowCheckPlace};
+
+use super::*;
+
+const RED: [u8; 3] = [0xff, 0, 0];
+
+/// kde-breeze with a mark 10 square that fills its square, in red, standing
+/// in `place`.
+fn marked(place: RowCheckPlace, direction: Direction) -> ResolvedTheme {
+    let check = IconPatch::new()
+        .size(10.0)
+        .color(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let patch = ThemePatch::new().combo_box(ComboBoxRule::new().item_check(check));
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_direction(direction));
+    r.combo_box.item_check_place = Some(place);
+    r.marks.check = Some(MarkShape::Boxes {
+        boxes: std::sync::Arc::from([[0.0, 0.0, 1.0, 1.0]]),
+        corner_radius: 0.0,
+    });
+    r
+}
+
+/// The open list of a drop-down 200 wide over `all`, its second option
+/// chosen, under `cursor`: its pixels and its rows' area.
+fn open_second(
+    r: &ResolvedTheme,
+    all: &[String],
+    to: Option<Vector>,
+) -> Result<(Vec<u8>, Rectangle), Box<dyn std::error::Error>> {
+    let picked = Picked::default();
+    let drop = drop_down(r, all, all.get(1), &picked)?.width(200.0);
+    let mut window = Window::new(framed(drop, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    if let Some(to) = to {
+        let position = area.position() + to;
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved, mouse::Cursor::Available(position));
+    }
+    Ok((shot(&mut window), area))
+}
+
+/// The columns from the rows' left edge that are red at `y` below their top:
+/// the first and how many.
+fn reds(shot: &[u8], area: Rectangle, y: f32) -> (Option<u32>, usize) {
+    let red: Vec<u32> = (0..area.width as u32)
+        .filter(|x| {
+            px(shot, area.x + *x as f32, area.y + y)
+                .is_some_and(|px| px.iter().zip(RED).all(|(a, b)| a.abs_diff(b) <= 2))
+        })
+        .collect();
+    (red.first().copied(), red.len())
+}
+
+/// A mark in a column before the rows stands `inset` from the chosen row's
+/// leading edge, 10 wide, in the middle of its height (kde-breeze's rows 31
+/// and 30 high, so 46 below the first's top), and every row's text starts
+/// `room` later, an unchosen one's too; from right to left it is the mirror
+/// image. The mark stays where the choice is while the pointer is on another
+/// row. Without the reader nothing is red.
+#[test]
+fn the_chosen_rows_mark_stands_in_its_column() -> TestResult {
+    let all = options(3);
+    let place = RowCheckPlace::Leading {
+        inset: 8.0,
+        room: 30.0,
+    };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = marked(place, direction);
+        let (shot, area) = open_second(&r, &all, None)?;
+        let wide = area.width as u32;
+        let first = match direction {
+            Direction::Rtl => wide - 18,
+            _ => 8,
+        };
+        assert_eq!(reds(&shot, area, 46.0), (Some(first), 10), "{direction:?}");
+        for y in [15.0, 38.0, 54.0, 76.0] {
+            assert_eq!(reds(&shot, area, y).1, 0, "{direction:?}: {y}");
+        }
+        let (away, _) = open_second(&r, &all, Some(Vector::new(40.0, 76.0)))?;
+        assert_eq!(reds(&away, area, 46.0), (Some(first), 10), "{direction:?}");
+
+        let mut plain = r.clone();
+        plain.combo_box.item_check_place = None;
+        let (plain, _) = open_second(&plain, &all, None)?;
+        assert_eq!(reds(&plain, area, 46.0).1, 0, "{direction:?}: no place");
+        // The third row, its text from 4 to 84 after the row's start.
+        for x in 4..84 {
+            for y in 64..88 {
+                let (before, after) = match direction {
+                    Direction::Rtl => (wide - x - 1, wide - x - 31),
+                    _ => (x, x + 30),
+                };
+                let at = |shot: &[u8], x: u32| px(shot, area.x + x as f32, area.y + y as f32);
+                assert_eq!(
+                    at(&shot, after),
+                    at(&plain, before),
+                    "{direction:?}: {x}, {y}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A mark after the text ends at the chosen row's trailing padding, and the
+/// other rows' texts stand as without one; stated without a colour it is in
+/// the row's text colour. Without the reader nothing is red.
+#[test]
+fn the_chosen_rows_mark_ends_at_the_padding() -> TestResult {
+    let all = options(3);
+    let r = marked(RowCheckPlace::Trailing, Direction::Ltr);
+    let (shot, area) = open_second(&r, &all, None)?;
+    let pad = drop_down_look(&r)?.list.row_padding.right;
+    let first = (area.width - pad - 10.0) as u32;
+    assert_eq!(reds(&shot, area, 46.0), (Some(first), 10));
+    assert_eq!(reds(&shot, area, 15.0).1, 0);
+
+    let mut plain = r.clone();
+    plain.combo_box.item_check_place = None;
+    let (without, _) = open_second(&plain, &all, None)?;
+    for x in 0..area.width as u32 {
+        for y in 62..90 {
+            let at = |shot: &[u8]| px(shot, area.x + x as f32, area.y + y as f32);
+            assert_eq!(at(&shot), at(&without), "{x}, {y}");
+        }
+    }
+
+    let mut silent = kde();
+    silent.combo_box.item_check_place = Some(RowCheckPlace::Trailing);
+    silent.marks.check = r.marks.check.clone();
+    let (shot, area) = open_second(&silent, &all, None)?;
+    let text = silent.combo_box.item_label(WidgetState::HOVER).color;
+    let [red, green, blue, _] = to_color(text).into_rgba8();
+    let middle = px(&shot, area.x + area.width - pad - 5.0, area.y + 46.0);
+    assert_eq!(middle, Some([red, green, blue]));
+    Ok(())
+}
+
+/// A place whose lengths are none is reported, not drawn.
+#[test]
+fn a_mark_in_no_place_is_reported() {
+    let place = RowCheckPlace::Leading {
+        inset: f32::NAN,
+        room: 30.0,
+    };
+    let look = drop_down_look(&marked(place, Direction::Ltr));
+    let home = look.err().map(|unmapped| unmapped.home());
+    assert_eq!(home, Some("combo_box.item_check_place"));
+}
+
+/// The open list is no higher than `combo_box.list`'s greatest height, its
+/// padding in it, where that is lower than `combo_box.max_rows` leaves it;
+/// where that is lower, that holds. Without the reader the first panel is
+/// twelve rows high.
+#[test]
+fn the_list_is_no_higher_than_the_theme_says() -> TestResult {
+    let all = options(12);
+    let most = PartPatch::new().max_size([None, Some(100.0)]);
+    let patch = ThemePatch::new().combo_box(ComboBoxRule::new().list(most));
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (rows, high) in [(10, None), (2, Some(61.0))] {
+        r.combo_box.max_rows = Some(rows);
+        let pad = drop_down_look(&r)?.list.padding;
+        let picked = Picked::default();
+        let drop = drop_down(&r, &all, None, &picked)?;
+        let mut window = Window::new(framed(drop, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let _ = press(&mut window, at.center());
+        let (panel, area) = list(&mut window).ok_or("no list")?;
+        let (of_panel, of_rows) = match high {
+            Some(rows) => (rows + pad.top + pad.bottom, rows),
+            None => (100.0, 100.0 - pad.top - pad.bottom),
+        };
+        assert_eq!((panel.height, area.height), (of_panel, of_rows), "{rows}");
+        assert_eq!(area.y - panel.y, pad.top, "{rows}");
+    }
+    Ok(())
+}

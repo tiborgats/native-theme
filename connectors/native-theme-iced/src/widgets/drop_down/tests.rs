@@ -13,6 +13,7 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
 use crate::widgets::{Button, ButtonKind, Dialog};
 
+mod chosen;
 mod frame;
 mod icons;
 

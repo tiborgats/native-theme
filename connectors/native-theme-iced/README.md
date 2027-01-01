@@ -384,7 +384,8 @@ let controls: Column<'_, Message> = column![
   `menu.item` and its label, shortcut, icon and submenu arrow as they are
   stated at rest, hovered, pressed and disabled, a check box or radio
   button in `menu.check_column` (the mark alone where `menu.check_style`
-  says so), its text at `menu.label_inset` in a menu with no icon, the
+  says so, in `menu.check`'s look: what that leaves unstated is the row's
+  text colour and the check box's mark's size and line), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`, the check mark `menu.check_shape`
   and the arrow `menu.submenu_arrow_shape` where the theme states them, else
   `marks.check` and `marks.arrow`; every row is as wide as the
@@ -528,6 +529,14 @@ let controls: Column<'_, Message> = column![
   from `list.item_icon` and `list.icon_size`, `combo_box.item_icon_text_gap`
   before the text, its row `combo_box.item_icon_room` higher (K993, K1282).
   The field shows the text alone.
+- The open list of `widgets::DropDown` and `widgets::ComboBox` is no higher
+  than `combo_box.list`'s `max_size`, its padding in it, nor than
+  `combo_box.max_rows` rows, and scrolls past the lower of the two. Where
+  `combo_box.item_check_place` is stated the row whose choice the field shows
+  has `marks.check` in `combo_box.item_check`'s look, whichever row the
+  pointer or the keys are on: in a column before every row's icon and text,
+  or after the chosen row's text, which is then shortened before it. A
+  colour combo box's own rows (`combo_box.swatch`) have none.
 - Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
