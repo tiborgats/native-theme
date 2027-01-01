@@ -1108,8 +1108,9 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 ///
 /// A tab's `margin` is paint alone: its box, fill, line and corners, and the
 /// curves at its feet are drawn that far inside the sides of its place, over
-/// the neighbour before it where negative (the one after it is painted over
-/// it); the place, the label, the indicator and the focus ring stay.
+/// its neighbours where negative: the selected tab then over both, another
+/// one over the one before it; the place, the label, the indicator and the
+/// focus ring stay.
 ///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
 /// state with `DISABLED`, a tab under the pointer with `HOVER` too where the
@@ -1970,6 +1971,7 @@ impl RenderOnce for TabBar {
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
+        let raise = raised::Raise::default();
         let line_mode = super::mnemonic::line_mode(cx);
         // A notebook's strip lays the tabs from the one it is held to, last
         // first where it is held at its trailing end (`scroll::Anchor`).
@@ -2477,6 +2479,14 @@ impl RenderOnce for TabBar {
                             tab.into_any_element()
                         }
                     })
+                    // Over its neighbours, the one after it too.
+                    .map(|tab| {
+                        if is_selected && margin.iter().any(|side| *side < 0.0) {
+                            raise.tab(tab).into_any_element()
+                        } else {
+                            tab
+                        }
+                    })
             })
             .collect();
         if from_end {
@@ -2533,6 +2543,7 @@ impl RenderOnce for TabBar {
             .debug_selector(|| TAB_STRIP_SELECTOR.into())
             .track_scroll(&laid)
             .children(tabs)
+            .child(raise.layer())
             .children(outward.map(|_| flares(selected_bounds, look)));
         let wheel = selects.then(|| {
             let turned = window.use_keyed_state(format!("{}-wheel", self.id), cx, |_, _| 0.0_f32);
@@ -2706,6 +2717,9 @@ mod drag;
 
 // The page under the bar and its keys.
 mod page;
+
+// The selected tab painted over its neighbours.
+mod raised;
 
 pub use line::TabPages;
 pub use page::TabPage;

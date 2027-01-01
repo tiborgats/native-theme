@@ -944,10 +944,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component's own reads none of `dialog.button`,
   `dialog.button_row_shares`, `dialog.button_row_most`,
   `dialog.button_stack_gap` and `dialog.text_align`.
-- **Paint off a tab's place:** a `widgets::Tab` whose `margin` reaches over
-  the tab after it is painted before that one, which covers it where its own
-  fill is opaque; gpui-component's own `TabBar`, of every variant, draws each
-  tab at its place.
+- **Paint off a tab's place:** gpui-component's own `TabBar`, of every
+  variant, draws each tab at its place, whatever `tab.tab`'s `margin`.
 - **An inactive title bar's content:** gpui fades no group of elements as
   one, so at `window.inactive_content_opacity` each child of a
   `widgets::TitleBar` is faded by itself, and where two overlap the lower one

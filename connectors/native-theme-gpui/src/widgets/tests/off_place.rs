@@ -123,6 +123,60 @@ fn a_tabs_box_is_drawn_off_its_place(base: &mut TestAppContext) {
     }
 }
 
+/// The chosen tab's box, reaching 1 over the hovered tab after it, is painted
+/// after that one's fill, which lies on that tab's place. Painted in its
+/// turn it would be before it, its last column covered. Read on official
+/// GPUI, whose quads are in paint order.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn the_chosen_tab_is_painted_over_the_hovered_one_after_it(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let over = Edges {
+        left: -1.,
+        right: -1.,
+        ..Edges::ZERO
+    };
+    r.apply_patch(
+        &ThemePatch::new()
+            .tab(
+                TabRule::new()
+                    .states(WidgetState::SELECTED)
+                    .tab(plain(CHOSEN).margin(over)),
+            )
+            .tab(
+                TabRule::new()
+                    .states(WidgetState::HOVER)
+                    .not_states(WidgetState::SELECTED)
+                    .tab(plain(HOVERED).margin(Edges::ZERO)),
+            ),
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .child(Tab::new("One"))
+                .child(Tab::new("Two").debug_selector(|| "two".into()))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let after = bounds(cx, "two").center();
+    cx.simulate_mouse_move(after, None, Modifiers::default());
+    settle(cx);
+    let (chosen, hovered) = (crate::hsla(CHOSEN), crate::hsla(HOVERED));
+    let painted: Vec<&str> = fills(cx)
+        .into_iter()
+        .filter_map(|(_, fill)| match fill {
+            fill if fill == chosen => Some("chosen"),
+            fill if fill == hovered => Some("hovered"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(painted, ["hovered", "chosen"]);
+}
+
 /// The curves at the feet of a chosen tab whose box reaches 1 over each
 /// side, as windows-11's, meet that box's line, 1 further out than the
 /// place's sides. Without the reader they stand at the place and part from
