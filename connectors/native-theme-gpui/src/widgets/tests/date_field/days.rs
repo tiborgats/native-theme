@@ -25,11 +25,19 @@ fn open<'a>(
     r: &ResolvedTheme,
     refused: bool,
 ) -> &'a mut VisualTestContext {
+    open_on(cx, r, refused, || date(2020, 12, 22))
+}
+
+/// [`open`], on the day `today`.
+fn open_on<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    refused: bool,
+    today: fn() -> Date,
+) -> &'a mut VisualTestContext {
     let (cx, field) = closed(cx, Some(r), DateLocale::default());
     cx.update(|_, cx| {
-        field
-            .state
-            .update(cx, |s, _| s.set_today(|| date(2020, 12, 22)));
+        field.state.update(cx, |s, _| s.set_today(today));
     });
     if refused {
         refuse(cx, &field, |day: &Date| *day != CHOSEN);
@@ -149,6 +157,139 @@ fn a_cell_holds_the_stated_box(base: &mut TestAppContext) {
     assert!(f32::from(cell.width) >= 69.5, "{cell:?}");
 }
 
+/// The line of a chosen today 2 wide with its centre line 5 inside its box of
+/// 30 is a ring of 22, 4 inside the box on every side. With the inset unread
+/// it is 30, at the box's edge.
+#[gpui::test]
+fn a_chosen_todays_line_lies_at_its_inset(base: &mut TestAppContext) {
+    use super::button::{quads_within, same};
+    use native_theme::{Corners, Stroke};
+
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let sized = fill(RED)
+        .min_size([Some(30.0), Some(30.0)])
+        .corners(Corners::NONE)
+        .stroke(Stroke::None);
+    let lined = PartPatch::new()
+        .stroke(Stroke::uniform(2.0, YELLOW))
+        .stroke_inset(5.0);
+    let today = CalendarRule::new()
+        .variant(CalendarDay::Today)
+        .states(WidgetState::SELECTED);
+    r.apply_patch(
+        &ThemePatch::new()
+            .calendar(CalendarRule::new().day(sized))
+            .calendar(today.day(lined)),
+    );
+    let cx = open_on(base, &r, false, || CHOSEN);
+    let cell = bounds(cx, CHOSEN_DAY);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let yellow = crate::hsla(YELLOW);
+    let rings: Vec<[f32; 2]> = quads_within(cx, cell)
+        .iter()
+        .filter(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, yellow))
+        .map(|q| [q.bounds.size.width.0, q.bounds.size.height.0].map(|side| side / scale))
+        .collect();
+    assert_eq!(rings, [[22.0, 22.0]]);
+}
+
+/// The colours of the glyphs painted in the cell of `day`.
+#[cfg(feature = "gpui-fast")]
+fn inks(cx: &mut VisualTestContext, day: &'static str) -> Vec<[u8; 4]> {
+    let cell = bounds(cx, day);
+    cx.update(|window, _| {
+        let area = cell.scale(window.scale_factor());
+        super::scene_read::scene_glyphs(window)
+            .into_iter()
+            .filter(|(glyph, _)| area.contains(&glyph.center()))
+            .map(|(_, colour)| rgba8(colour))
+            .collect()
+    })
+}
+
+/// `base` with a text system whose glyphs are painted.
+#[cfg(feature = "gpui-fast")]
+fn lettered(base: &TestAppContext) -> TestAppContext {
+    TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(super::scene_read::PaintedGlyphs),
+    )
+}
+
+/// Where the theme states a colour for a day's number and none for one that
+/// may not be chosen, that day's number is in gpui-component's muted colour,
+/// and another month's in that month's own; where it states one, in that.
+/// With the enabled day's colour taken for it the first is red, as a day
+/// that may be chosen.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_refused_day_is_faded_unless_the_theme_states_its_colour(base: &mut TestAppContext) {
+    use native_theme::TextPatch;
+
+    let ink = |colour| TextPatch::new().color(colour);
+    for stated in [None, Some(CYAN)] {
+        let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+        (r.calendar.holiday, r.calendar.refused_day_fill) = (None, None);
+        let other = CalendarRule::new().variant(CalendarDay::OtherMonth);
+        r.apply_patch(
+            &ThemePatch::new()
+                .calendar(CalendarRule::new().day_label(ink(RED)))
+                .calendar(other.day_label(ink(YELLOW))),
+        );
+        if let Some(colour) = stated {
+            let refused = CalendarRule::new().states(WidgetState::DISABLED);
+            r.apply_patch(&ThemePatch::new().calendar(refused.day_label(ink(colour))));
+        }
+        let mut app = lettered(base);
+        let cx = open(&mut app, &r, true);
+        let muted = cx.update(|_, cx| gpui_component::Theme::global(cx).muted_foreground);
+        let want = rgba8(stated.map_or(muted, crate::hsla));
+        assert_ne!(want, rgba8(crate::hsla(RED)), "told apart");
+        let got = inks(cx, IN_MONTH);
+        assert!(!got.is_empty(), "a number is painted");
+        assert!(got.iter().all(|ink| *ink == want), "{stated:?}: {got:?}");
+        if stated.is_none() {
+            let yellow = rgba8(crate::hsla(YELLOW));
+            let got = inks(cx, OTHER);
+            assert!(got.iter().all(|ink| *ink == yellow), "{got:?}");
+        }
+    }
+}
+
+/// A day green under the pointer whose stated colour while it is pressed is
+/// the resting red again is red then. With that taken for no change it stays
+/// green.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_pressed_day_may_go_back_to_its_resting_colour(base: &mut TestAppContext) {
+    use native_theme::TextPatch;
+
+    let ink = |colour| TextPatch::new().color(colour);
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.calendar.holiday = None;
+    let hover = CalendarRule::new().states(WidgetState::HOVER);
+    r.apply_patch(
+        &ThemePatch::new()
+            .calendar(CalendarRule::new().day_label(ink(RED)))
+            .calendar(hover.day_label(ink(GREEN))),
+    );
+    let mut app = lettered(base);
+    let cx = open(&mut app, &r, false);
+    let at = bounds(cx, IN_MONTH).center();
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    for (pressed, colour) in [(false, GREEN), (true, RED)] {
+        if pressed {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+            settle(cx);
+        }
+        let (got, want) = (inks(cx, IN_MONTH), rgba8(crate::hsla(colour)));
+        assert!(!got.is_empty(), "a number is painted");
+        assert!(got.iter().all(|ink| *ink == want), "{pressed}: {got:?}");
+    }
+}
+
 /// A day's number has the colour stated for its kind and state, and another
 /// one under the pointer; in KDE's date table (`calendar.table_placement`)
 /// today and another month's day keep the table's own. Without the reader
@@ -156,20 +297,8 @@ fn a_cell_holds_the_stated_box(base: &mut TestAppContext) {
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn every_number_has_the_colour_stated_for_it(base: &mut TestAppContext) {
-    use super::scene_read::{PaintedGlyphs, scene_glyphs};
     use native_theme::TextPatch;
 
-    fn inks(cx: &mut VisualTestContext, day: &'static str) -> Vec<[u8; 4]> {
-        let cell = bounds(cx, day);
-        cx.update(|window, _| {
-            let area = cell.scale(window.scale_factor());
-            scene_glyphs(window)
-                .into_iter()
-                .filter(|(glyph, _)| area.contains(&glyph.center()))
-                .map(|(_, colour)| rgba8(colour))
-                .collect()
-        })
-    }
     for (preset, kdate) in [(Preset::Adwaita, false), (Preset::KdeBreeze, true)] {
         let mut r = preset_resolved(preset, &ThemeContext::light());
         r.calendar.holiday = None;
@@ -183,11 +312,7 @@ fn every_number_has_the_colour_stated_for_it(base: &mut TestAppContext) {
                 .calendar(kind(CalendarDay::OtherMonth, YELLOW))
                 .calendar(hover.day_label(ink(GREEN))),
         );
-        let mut app = TestAppContext::build_with_text_system(
-            base.dispatcher.clone(),
-            None,
-            std::sync::Arc::new(PaintedGlyphs),
-        );
+        let mut app = lettered(base);
         let cx = open(&mut app, &r, false);
         for (day, colour, stays) in [
             (IN_MONTH, RED, false),

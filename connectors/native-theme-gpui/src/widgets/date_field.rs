@@ -2425,8 +2425,9 @@ impl Day {
     /// day under a Sunday's colour not measured). A day that may not be
     /// chosen keeps it where the theme states its highlight (K236), else it
     /// has the other months'. `stated`, the day's own colour where the theme
-    /// states one (`calendar.day_label`), takes the place of each but the
-    /// Sunday's; on today's own box an unstated one is the day's.
+    /// states one (`calendar.day_label`, [`DayLook::text`]), takes the place
+    /// of each but the Sunday's; on today's own box an unstated one is the
+    /// day's.
     fn colour(self, look: &CalendarLook, own: Option<&DayLook>, stated: Option<Hsla>) -> Hsla {
         // gpui-component letters today on its ground in any month, chosen
         // days apart (`time/calendar.rs`, `is_today() && !is_active()`).
@@ -2604,8 +2605,10 @@ impl Day {
         let [rest, over, pressed] = own.map_or([None; 3], |own| own.text);
         // A Sunday's colour stays under the pointer.
         let sunday = self.of_month && self.holiday() && look.holiday.is_some();
-        let follows = |colour: Option<Hsla>| colour.filter(|c| !sunday && Some(*c) != rest);
-        let (over, pressed) = (follows(over), follows(pressed));
+        let over = over.filter(|c| !sunday && Some(*c) != rest);
+        // Pressed, the day is under the pointer too: its colour may be the
+        // resting one again.
+        let pressed = pressed.filter(|c| !sunday && Some(*c) != over.or(rest));
         cell.group(DAY_GROUP)
             .debug_selector(move || format!("native-day-{date}"))
             .role(Role::GridCell)

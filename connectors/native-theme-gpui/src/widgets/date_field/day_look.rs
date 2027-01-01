@@ -32,7 +32,8 @@ pub(super) struct DayLook {
     /// The box's stated least width and height, each where stated; `None` where
     /// neither is, and the highlight's margin places it.
     pub(super) size: Option<[Option<f32>; 2]>,
-    /// The number's stated colour at rest, under the pointer and pressed.
+    /// The number's stated colour at rest, under the pointer and pressed
+    /// ([`DayLook::letters`]).
     pub(super) text: [Option<Hsla>; 3],
     /// The number's font, where the theme states anything of it.
     pub(super) font: Option<LabelFont>,
@@ -85,6 +86,25 @@ impl DayLooks {
 }
 
 impl DayLook {
+    /// The colour `r` states for the number of `day` at `state`. One that
+    /// may not be chosen (`DISABLED`) has none where no rule states it for
+    /// that state: the colour given is then an enabled day's, which would
+    /// not tell the two apart. Another month's day keeps the colour that
+    /// month's days have of their own, as it fades them already.
+    fn letters(r: &ResolvedTheme, day: CalendarDay, state: WidgetState) -> Option<Hsla> {
+        let at = |day| {
+            let query = CalendarQuery::new(state).variant(day);
+            r.calendar.day_label(query.asking(WidgetState::DISABLED))
+        };
+        let label = at(day);
+        let colour = crate::text_color_of(&label);
+        let told = !state.contains(WidgetState::DISABLED)
+            || label.from_state.contains(TextStated::COLOR)
+            || (day == CalendarDay::OtherMonth
+                && colour != crate::text_color_of(&at(CalendarDay::InMonth)));
+        colour.filter(|_| told)
+    }
+
     fn of(
         r: &ResolvedTheme,
         day: CalendarDay,
@@ -101,7 +121,7 @@ impl DayLook {
         let text = if placed && day != CalendarDay::InMonth {
             [None; 3]
         } else {
-            pointed.map(|s| crate::text_color_of(&r.calendar.day_label(asked(state | s))))
+            pointed.map(|s| Self::letters(r, day, state | s))
         };
         let lettered = !label.stated.difference(TextStated::COLOR).is_empty();
         if !states_box && !lettered && text == [None; 3] {
