@@ -316,7 +316,7 @@ pub(super) fn state(
         let asked = first_time(ctx, menu, now);
         match model {
             None if asked => menu_keys(ui, menu, rtl),
-            Some(model) if asked => walked::keys(ui, menu, model, now),
+            Some(model) if asked => walked::keys(ui, menu, model),
             _ => {}
         }
         if model.is_none() && ui.memory(|m| m.has_focus(id)) && pressed(ui, Key::Space) {

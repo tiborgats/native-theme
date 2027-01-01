@@ -194,7 +194,7 @@ fn a_submenu_unrolls_by_its_own() -> TestResult {
         show(1010.0);
         show(1300.0);
         let sub = SubMenu::id_from_widget_id(button.expect("a row"));
-        let mut show = |ms: f64| {
+        let show = |ms: f64| {
             pass(&ctx, ms, |ui| {
                 let at = pos2(50.0, 50.0);
                 MenuState::mark_shown(ui.ctx(), sub);

@@ -28,11 +28,11 @@ impl Rig {
     }
 
     /// A pass with `events`, the modifiers held those of the last of them that has any.
-    fn with(&mut self, events: Vec<egui::Event>, modifiers: Modifiers) -> egui::Response {
+    fn with(&mut self, mut events: Vec<egui::Event>, modifiers: Modifiers) -> egui::Response {
         self.time += 0.05;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
         let input = egui::RawInput {
             events,
-            modifiers,
             time: Some(self.time),
             focused: true,
             ..Default::default()
@@ -202,8 +202,7 @@ fn a_gtk_scale_uses_the_keys_that_act() {
             modifiers,
         };
         let input = egui::RawInput {
-            events: vec![event],
-            modifiers,
+            events: vec![egui::Event::ModifiersChanged(modifiers), event],
             focused: true,
             ..Default::default()
         };

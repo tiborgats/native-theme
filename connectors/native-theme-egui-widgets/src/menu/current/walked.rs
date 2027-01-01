@@ -120,7 +120,7 @@ pub(in crate::menu) fn say(ctx: &egui::Context, menu: Id, row: Id, words: String
 /// row at their release ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
 /// the focus to what opened it. While the focus is on none of the menus' rows Down goes to the
 /// first row and Up to the last, as egui's do.
-pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
+pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model) {
     let ctx = ui.ctx();
     let drawn = Drawn::of(ctx);
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();

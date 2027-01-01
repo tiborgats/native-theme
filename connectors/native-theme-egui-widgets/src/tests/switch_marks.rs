@@ -179,7 +179,7 @@ fn a_mark_egui_cannot_fill_is_noted() {
         let theme = patched_theme(Preset::Adwaita, &patch);
         let notes = crate::fills_unmapped(&light(&theme));
         let named = notes.iter().filter(
-            |note| matches!(note, native_theme_egui::Note::Unmapped { path } if *path == home),
+            |note| matches!(note, native_theme_egui::Note::Unmapped { path, .. } if *path == home),
         );
         assert_eq!(named.count(), want, "shown {shows}");
     }
