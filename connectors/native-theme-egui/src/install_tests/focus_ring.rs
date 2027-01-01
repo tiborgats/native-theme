@@ -5,11 +5,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use native_theme::{
-    ButtonRule, CheckboxRule, Color, CornerRadius, Corners, FocusIndicator, FocusKind, PartPatch,
-    RadioRule, Stroke, ThemePatch, WidgetState,
+    ButtonRule, CheckboxRule, Color, CornerRadius, Corners, FocusIndicator, FocusKind,
+    FocusTrigger, PartPatch, Preset, RadioRule, Stroke, ThemePatch, WidgetState,
 };
 
-use super::{TestResult, key_event, magenta_ring, pass, patched_ring_harness};
+use super::{
+    TestResult, key_event, magenta_ring, pass, patched_ring_harness, ring_harness_on,
+    triggered_ring,
+};
 use crate::plugin::{PartRing, RingCorners};
 use crate::{Note, Role, RoleVariant};
 
@@ -90,6 +93,63 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
             "{role:?}: {:?}",
             rings.keyboard
         );
+    }
+    Ok(())
+}
+
+/// Where the container states the control's focus and the indicator says nothing of it (adwaita's),
+/// the scheme's ring is not drawn beside what the container states: none at all, a line under the
+/// label, which the widgets crate draws, or a fill, which nothing draws and a note names at its
+/// home. Without the container's read each has the scheme's ring, and the fill no note.
+#[test]
+fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
+    let always = Some(FocusTrigger::Always);
+    let roles = [(Role::Checkbox, "checkbox"), (Role::Radio, "radio")];
+    for (focus, noted) in [
+        (None, false),
+        (
+            triggered_ring(FocusKind::Underline, 1.0, 2.0, always),
+            false,
+        ),
+        (magenta_ring(FocusKind::Fill, 3.0, 1.0), true),
+    ] {
+        let part = PartPatch::new().focus(focus.clone());
+        let patch = ThemePatch::new()
+            .checkbox(
+                CheckboxRule::new()
+                    .states(WidgetState::FOCUSED)
+                    .container(part.clone()),
+            )
+            .radio(
+                RadioRule::new()
+                    .states(WidgetState::FOCUSED)
+                    .container(part),
+            );
+        let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+        for (role, widget) in roles {
+            for variant in [RoleVariant::Normal, RoleVariant::Selected] {
+                let rings = atlas.scheme(ctx.theme()).part_rings(role, variant);
+                for ring in [rings.pointer, rings.keyboard] {
+                    assert_eq!(ring, PartRing::Own(None), "{role:?} {variant:?}: {focus:?}");
+                }
+            }
+            for at in ["FOCUSED", "FOCUS_VISIBLE"] {
+                let home = format!("{widget}.container({at}).focus.kind");
+                let named = atlas
+                    .notes()
+                    .iter()
+                    .any(|note| matches!(note, Note::Unmapped { path } if *path == home));
+                assert_eq!(named, noted, "{home}: {focus:?}");
+            }
+        }
+    }
+
+    let (ctx, adwaita, _) = ring_harness_on(Preset::Adwaita, ThemePatch::new())?;
+    for (role, _) in roles {
+        let rings = adwaita
+            .scheme(ctx.theme())
+            .part_rings(role, RoleVariant::Normal);
+        assert_eq!(rings.keyboard, PartRing::Global, "the premise: {role:?}");
     }
     Ok(())
 }

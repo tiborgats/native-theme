@@ -2843,18 +2843,19 @@ fn focus_part(
 }
 
 /// The part that holds a check box's or a radio button's indicator and its label, asked at
-/// `state`, where it states a ring of its own (`FocusKind::Ring`), with the homes of the ring's
-/// fields and of the part's corners at `FOCUSED` and at `FOCUS_VISIBLE`: the ring round the whole
-/// control, taken in place of the indicator's. `None` for any other role and where the part
-/// states none, or a line under the label, which the widgets crate draws.
-fn ringed_container(
+/// `state`, with the homes of its focus's fields and of its corners at `FOCUSED` and at
+/// `FOCUS_VISIBLE`, where it states the control's focus: a ring of its own (`FocusKind::Ring`),
+/// which goes round the whole control in place of the indicator's, or, where the indicator
+/// states nothing of a focus, whatever it states. `None` for any other role.
+fn focus_container(
     r: &ResolvedTheme,
     role: crate::Role,
     state: WidgetState,
 ) -> Option<(PartStyle, [RingHomes; 2], [&'static str; 2])> {
-    let (part, homes, corners) = match role {
+    let (part, indicator, homes, corners) = match role {
         crate::Role::Checkbox => (
             r.checkbox.container(state),
+            r.checkbox.indicator(state),
             part_ring_homes!("checkbox.container"),
             [
                 "checkbox.container(FOCUSED).corners",
@@ -2863,6 +2864,7 @@ fn ringed_container(
         ),
         crate::Role::Radio => (
             r.radio.container(state),
+            r.radio.indicator(state),
             part_ring_homes!("radio.container"),
             [
                 "radio.container(FOCUSED).corners",
@@ -2871,12 +2873,9 @@ fn ringed_container(
         ),
         _ => return None,
     };
-    let ringed = part.stated.contains(PartStated::FOCUS)
-        && part
-            .focus
-            .as_deref()
-            .is_some_and(|f| f.kind == FocusKind::Ring);
-    ringed.then_some((part, homes, corners))
+    let states = |part: &PartStyle| part.stated.contains(PartStated::FOCUS);
+    let ringed = part.focus.as_deref().map(|f| f.kind) == Some(FocusKind::Ring);
+    (states(&part) && (ringed || !states(&indicator))).then_some((part, homes, corners))
 }
 
 /// `src`, the ring `part` states, as one round the whole control: with the part's corners, whose
@@ -2909,8 +2908,9 @@ fn round_whole(
 /// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
 /// `SelectedDisabled`) with `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
 /// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
-/// under the expander's title gives no note: the widgets crate's `Expander` draws it. A check
-/// box's and a radio button's is their container's where that states one ([`ringed_container`]).
+/// under the expander's title, or under a check box's or a radio button's label, gives no note:
+/// the widgets crate draws it. A check box's and a radio button's is their container's where that
+/// states the control's focus ([`focus_container`]).
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -2930,7 +2930,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
             };
             let at = [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE];
             for (ring, focus) in slot.iter_mut().zip(at) {
-                let (part, homes, whole) = match ringed_container(r, *role, focus | extra) {
+                let (part, homes, whole) = match focus_container(r, *role, focus | extra) {
                     Some((part, homes, corners)) => (part, homes, Some(corners)),
                     None => match focus_part(r, *role, focus | extra) {
                         Some((part, homes)) => (part, homes, None),
@@ -2948,7 +2948,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 *ring = match part.focus.as_deref() {
                     None => PartRingSource::None,
                     Some(_)
-                        if *role == Role::Expander
+                        if (*role == Role::Expander || whole.is_some())
                             && super::focus_underline_of(&part).is_some() =>
                     {
                         PartRingSource::None
