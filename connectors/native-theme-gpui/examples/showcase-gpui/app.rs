@@ -47,9 +47,7 @@ use native_theme::icons::{
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 #[cfg(feature = "svg-rasterize")]
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons, WidgetIconsReport};
-use native_theme_gpui::icons::{
-    animated_frames_to_image_sources_for, mask_drawable, to_image_source,
-};
+use native_theme_gpui::icons::{animated_frames_to_image_sources_for, to_image_source};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 use native_theme_showcase_support::rows;
 
@@ -60,9 +58,10 @@ use crate::inspector::{Inspector, PanelLook};
 use crate::speech::{SilentRecognizer, SyntheticAudio};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_SAMPLE, DialogIcons, EDITOR_SAMPLE, GPUI_ICONS,
-    GRID_LAYOUT_ITEMS, IconEntry, IconSource, PresetDelegate, SampleIcon, SampleListDelegate,
-    SampleTableDelegate, SampleTableState, SharedDialogIcons, initial_chat_messages,
-    load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources, role_for_gpui_icon,
+    GRID_LAYOUT_ITEMS, IconEntry, IconMask, IconSource, PresetDelegate, SampleIcon,
+    SampleListDelegate, SampleTableDelegate, SampleTableState, SharedDialogIcons,
+    initial_chat_messages, load_all_icons, load_gpui_icons, parse_icon_set_choice, release_sources,
+    role_for_gpui_icon,
 };
 use crate::{
     CHROME_CLIENT_AREA, CHROME_HANDLE, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL,
@@ -729,13 +728,12 @@ pub(crate) struct Showcase {
     pub(crate) loaded_icon_sources: Vec<Option<ImageSource>>,
     /// Cached ImageSource per gpui icon (same indexing as gpui_icons).
     pub(crate) gpui_icon_sources: Vec<Option<ImageSource>>,
-    /// Whether a mask of one colour carries each native icon
-    /// (`native_theme_gpui::icons::mask_drawable`; same indexing as
-    /// loaded_icons). `None`, or an index past its end, counts as a mask.
-    pub(crate) loaded_icon_masks: Vec<Option<bool>>,
+    /// What a mask of one colour makes of each native icon (same indexing as
+    /// loaded_icons).
+    pub(crate) loaded_icon_masks: Vec<IconMask>,
     /// The same of each gpui icon, as `load_gpui_icons` judged it (same
     /// indexing as gpui_icons).
-    pub(crate) gpui_icon_masks: Vec<Option<bool>>,
+    pub(crate) gpui_icon_masks: Vec<IconMask>,
     /// Foreground color used when building the image source caches.
     pub(crate) icon_cache_fg: Hsla,
     /// What the loaded icons were loaded as; `None` before the first load
@@ -1212,12 +1210,15 @@ impl Showcase {
     /// set's. A name with a role takes the icon the set has for the role
     /// (`loaded_icons`) first, under the gallery's name; any other name, or
     /// one whose role the set has no icon for, the gallery's entry
-    /// (`gpui_icons`). An SVG judged not to be one colour is drawn as an
-    /// image, as pixels are.
+    /// (`gpui_icons`). Under SF Symbols and Segoe Fluent every name takes the
+    /// gallery's: a symbol in the box of its set, and a glyph where the role
+    /// has one of Windows' stock icons in several colours.
     pub(crate) fn chrome_icon(&self, icon: &IconName) -> ChromeIcon {
-        if self.icon_set_enum.is_some()
-            && let Some(drawn) = self.role_icon_for(icon)
-        {
+        let role_first = !matches!(
+            self.icon_set_enum,
+            None | Some(IconSet::SfSymbols | IconSet::SegoeFluent)
+        );
+        if role_first && let Some(drawn) = self.role_icon_for(icon) {
             return drawn;
         }
         ChromeIcon::of(
@@ -1245,14 +1246,13 @@ impl Showcase {
             .iter()
             .enumerate()
             .find(|(_, (loaded, ..))| *loaded == role)?;
-        Some(match data.as_ref()? {
-            IconData::Svg(bytes)
-                if self.loaded_icon_masks.get(ix).copied().flatten() != Some(false) =>
-            {
-                ChromeIcon::Loaded(name, bytes.clone())
-            }
-            _ => ChromeIcon::raster(name, &self.loaded_icon_sources, ix),
-        })
+        data.as_ref()?;
+        Some(self.loaded_icon(name, ix))
+    }
+
+    /// The native icon at `ix` (`loaded_icons`), under `name`.
+    fn loaded_icon(&self, name: &'static str, ix: usize) -> ChromeIcon {
+        ChromeIcon::loaded(name, &self.loaded_icon_sources, &self.loaded_icon_masks, ix)
     }
 
     /// The text field of the Basic page's number field that is drawn: the
@@ -1316,8 +1316,8 @@ impl Showcase {
     /// The chrome's icon for native-theme's `role`, from the chosen icon set
     /// as the Icons page loaded it (`loaded_icons`): gpui-component's own
     /// icon for the role where its built-in set is chosen, with the IconName
-    /// to draw; the set's SVG, or its pixels or SVG in several colours as the
-    /// page decoded them (`loaded_icon_sources`), otherwise; `Missing` where
+    /// to draw; the set's as a mask draws it, or, in its own colours, as the
+    /// page decoded it (`loaded_icon_sources`), otherwise; `Missing` where
     /// the set has none
     /// for the role -- never another set's.
     pub(crate) fn role_chrome_icon(&self, role: IconRole) -> (ChromeIcon, Option<IconName>) {
@@ -1333,17 +1333,7 @@ impl Showcase {
             .enumerate()
             .find(|(_, (loaded, ..))| *loaded == role);
         let drawn = match loaded {
-            Some((ix, (_, Some(IconData::Svg(_)), _)))
-                if self.loaded_icon_masks.get(ix).copied().flatten() == Some(false) =>
-            {
-                ChromeIcon::raster(role.name(), &self.loaded_icon_sources, ix)
-            }
-            Some((_, (_, Some(IconData::Svg(bytes)), _))) => {
-                ChromeIcon::Loaded(role.name(), bytes.clone())
-            }
-            Some((ix, (_, Some(IconData::Rgba(_)), _))) => {
-                ChromeIcon::raster(role.name(), &self.loaded_icon_sources, ix)
-            }
+            Some((ix, (_, Some(_), _))) => self.loaded_icon(role.name(), ix),
             _ => ChromeIcon::Missing(role.name()),
         };
         (drawn, None)
@@ -1448,7 +1438,7 @@ impl Showcase {
             self.loaded_icon_masks = self
                 .loaded_icons
                 .iter()
-                .map(|(_, data, _)| data.as_ref().and_then(mask_drawable))
+                .map(|(_, data, _)| data.as_ref().map(IconMask::of).unwrap_or_default())
                 .collect();
         }
         (self.gpui_icons, self.gpui_icon_masks) = load_gpui_icons(

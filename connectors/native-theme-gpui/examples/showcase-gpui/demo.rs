@@ -155,10 +155,9 @@ use crate::{
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
-/// chosen, the chosen set's SVG otherwise, and `None` where that set has
-/// none, or pixels alone, which an `Icon` cannot draw (icon.rs,
-/// `IconSource`), or an SVG in several colours, which it would draw as a
-/// mask of one colour: for a widget that takes an `Icon` and nothing else
+/// chosen, the chosen set's as an SVG otherwise, and `None` where that set
+/// has none, or one in colours of its own, which an `Icon` would draw as a
+/// mask of one colour (icon.rs, `IconSource`): for a widget that takes an `Icon` and nothing else
 /// (`ChromeIcon::svg_only`). An SVG is drawn as every `Icon` is, as a mask in
 /// the colour its widget gives it (gpui window.rs, `Window::paint_svg`).
 /// A part: the helper that places it reports.
@@ -171,9 +170,8 @@ fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
 }
 
 /// What `drawn` is drawn as where its widget takes any element: the `Icon`
-/// [`chrome_icon`] gives, or the chosen set's pixels, or its SVG in several
-/// colours, as an image, as the Icons page draws them; `None` where the set
-/// has none.
+/// [`chrome_icon`] gives, or the chosen set's in colours of its own, as an
+/// image, as the Icons page draws it; `None` where the set has none.
 fn chrome_glyph(drawn: &ChromeIcon, icon: &IconName) -> Option<Glyph> {
     match drawn {
         ChromeIcon::Raster(name, raster) => Some(Glyph::Raster(name, raster.0.clone(), None)),
@@ -188,10 +186,8 @@ pub(crate) fn raster_selector(name: &str) -> String {
 }
 
 /// An icon of the chosen set as a widget that takes any element draws it:
-/// an SVG as an `Icon`, or pixels, or an SVG in several colours, as an
-/// image (`gpui::img`). An image takes no text colour: a system set's
-/// pixels are in the colour its loader drew them in (`app::icon_tint`), an
-/// SVG in several colours in its own, and a bundled set has no pixels.
+/// one a mask carries as an `Icon`, one in colours of its own as an
+/// image (`gpui::img`), which takes no text colour.
 #[derive(Clone, IntoElement)]
 pub(crate) enum Glyph {
     Svg(Box<Icon>),
@@ -257,7 +253,7 @@ impl RenderOnce for Glyph {
 impl SampleIcon {
     /// The `Icon` a page sample draws where its widget takes an `Icon`
     /// alone, as `chrome_icon` gives it: `None` where the chosen icon theme
-    /// has none, or pixels alone (`SampleIcon::svg_only`). A part: the
+    /// has none a mask carries (`SampleIcon::svg_only`). A part: the
     /// sample that shows it reports.
     fn icon(&self) -> Option<Icon> {
         chrome_icon(&self.drawn, &self.icon)
@@ -13605,21 +13601,18 @@ pub(crate) fn role_icon(
 }
 
 /// A cell of the gpui-component Icons grid: the icon the set gives the
-/// IconName `cell.label` names, found by the connector's table, or, where
-/// `by_role` (SF Symbols and Segoe Fluent), by `role` where one maps to it.
+/// IconName `cell.label` names, found by the connector's table.
 /// A recoloured icon is painted in `fg`.
 pub(crate) fn gpui_icon(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: impl Into<SharedString>,
     cell: IconCell<'_>,
-    role: Option<&str>,
-    by_role: bool,
     fg: Hsla,
 ) -> Stateful<Div> {
     let id: SharedString = id.into();
     let drawn = cell.art.drawn();
-    let info = info::icons::gpui_icon(cx.theme(), cell.label, role, by_role, cell.set, drawn, fg);
+    let info = info::icons::gpui_icon(cx.theme(), cell.label, cell.set, drawn, fg);
     icon_cell(cx, cell.art, cell.label)
         .info(ui, id.clone(), info)
         .debug_selector(move || id.to_string())
@@ -14647,7 +14640,7 @@ pub(crate) fn icon_button(
                 info.instance(
                     "icon colour",
                     format!(
-                        "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                        "its own, drawn as an image (gpui::img), {}",
                         info::chrome::RASTER_ICON_COLOUR
                     ),
                 )
@@ -14707,7 +14700,7 @@ pub(crate) fn icon_button(
         button_info = button_info.instance(
             "icon colour",
             format!(
-                "pixels, or an SVG in several colours, drawn as an image (gpui::img), {}",
+                "its own, drawn as an image (gpui::img), {}",
                 info::chrome::RASTER_ICON_COLOUR
             ),
         );

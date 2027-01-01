@@ -186,17 +186,8 @@ pub fn role_icon(
 }
 
 /// A cell of the gpui-component Icons grid: the icon `set` gives gpui-component's
-/// IconName `name`, found by the connector's table, or, where `by_role` (SF
-/// Symbols and Segoe Fluent), by `role` where one maps to it.
-pub fn gpui_icon(
-    t: &Theme,
-    name: &str,
-    role: Option<&str>,
-    by_role: bool,
-    set: &str,
-    icon: IconDrawn,
-    fg: Hsla,
-) -> WidgetInfo {
+/// IconName `name`, found by the connector's table.
+pub fn gpui_icon(t: &Theme, name: &str, set: &str, icon: IconDrawn, fg: Hsla) -> WidgetInfo {
     let info = WidgetInfo::new("IconName").variant(name);
     let info = drawn(name_label(info, t), t, set, icon, fg)
         .not_themeable(
@@ -206,22 +197,14 @@ pub fn gpui_icon(
         .not_themeable("cell spacing", cell_spacing(t))
         .not_themeable("grid gap", grid_gap(t))
         .instance("icon theme", set.to_string());
-    match (icon, role) {
-        (IconDrawn::Builtin, _) => info.instance(
+    match icon {
+        IconDrawn::Builtin => info.instance(
             "lookup",
             "none: gpui-component draws its own icon for the name, from the application's assets (icon.rs, Icon::into_svg)",
         ),
-        (_, Some(role)) if by_role => info.instance(
-            "lookup",
-            format!("by IconRole::{role}, the role the showcase maps the name to (showcase-gpui/support.rs, role_for_gpui_icon): the connector has no table from a name to an SF Symbol or a Segoe glyph"),
-        ),
-        (_, None) if by_role => info.instance(
-            "lookup",
-            "none: SF Symbols and Segoe Fluent are known by role only, and no role maps to this name",
-        ),
         _ => info.instance(
             "lookup",
-            "by name: the set's name for it in the connector's table (native-theme-gpui/icons.rs, load_gpui_icon), in a freedesktop theme each of the icon's names in turn, in that theme only (native-theme-gpui/icons.rs, freedesktop_name_candidates), at the page's size, and any icon the set has; the chrome and the samples draw a name that has a role by the role first",
+            "by name: the set's name for it in the connector's table (native-theme-gpui/icons.rs, load_gpui_icon), in a freedesktop theme each of the icon's names in turn, in that theme only (native-theme-gpui/icons.rs, freedesktop_name_candidates), at the page's size, and any icon the set has; the chrome and the samples draw a name that has a role by the role first, but under SF Symbols and Segoe Fluent",
         ),
     }
 }

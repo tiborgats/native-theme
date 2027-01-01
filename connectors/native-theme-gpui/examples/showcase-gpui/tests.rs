@@ -37312,10 +37312,9 @@ fn a_labels_weight_note_says_what_sets_the_weight() {
 
 /// The chosen set's icons of the gallery's `names`, of their roles
 /// (`role_for_gpui_icon`), which the chrome takes first, and of `roles` as
-/// pixels, as the SF Symbols and Segoe Fluent loaders give every icon
-/// (`IconData::Rgba`), decoded as an install decodes them
-/// (`Showcase::rebuild_icon_caches`): what macOS and Windows draw, on this
-/// platform.
+/// pixels in two colours, as the loaders give a stock icon of Windows or a
+/// freedesktop theme's raster icon (`IconData::Rgba`), judged and decoded as
+/// an install does (`Showcase::rebuild_icon_caches`).
 #[cfg(feature = "material-icons")]
 fn rasterize_icons(
     cx: &mut VisualTestContext,
@@ -37323,7 +37322,11 @@ fn rasterize_icons(
     names: &[&str],
     roles: &[native_theme::icons::IconRole],
 ) {
-    let pixels = || native_theme::icons::IconData::rgba(24, 24, vec![128; 24 * 24 * 4]);
+    let pixels = || {
+        let mut data = [200, 0, 0, 255].repeat(24 * 12);
+        data.extend([0, 0, 200, 255].repeat(24 * 12));
+        native_theme::icons::IconData::rgba(24, 24, data)
+    };
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             let mut roles = roles.to_vec();
@@ -37338,6 +37341,8 @@ fn rasterize_icons(
                     entry.1 = pixels();
                 }
             }
+            this.gpui_icon_masks = this.gpui_icons.iter().map(|e| judged(&e.3)).collect();
+            this.loaded_icon_masks = this.loaded_icons.iter().map(|e| judged(&e.1)).collect();
             let fg = this.icon_cache_fg;
             this.rebuild_icon_caches(fg, window, cx);
             cx.notify();
@@ -37345,6 +37350,14 @@ fn rasterize_icons(
     });
     cx.run_until_parked();
     draw(cx);
+}
+
+/// What a mask makes of `data`, as a load judges it.
+#[cfg(any(feature = "material-icons", feature = "svg-rasterize"))]
+fn judged(data: &Option<native_theme::icons::IconData>) -> crate::support::IconMask {
+    data.as_ref()
+        .map(crate::support::IconMask::of)
+        .unwrap_or_default()
 }
 
 /// Where the raster glyph `selector` names was laid out: `raster-` and the
@@ -37373,8 +37386,8 @@ fn icon_side(
     }
 }
 
-/// A set that gives its icons as pixels -- SF Symbols, Segoe Fluent --
-/// has them drawn on the Basic page as the Icons page draws them, as
+/// A set that gives its icons as pixels in several colours has them drawn
+/// on the Basic page as the Icons page draws them, as
 /// images, never the icon's name in its place (M9-163): each icon Button
 /// shows its role's image at `toolbar.button_icon(NONE).size`, says it is an icon
 /// Button, and each sized folder cell shows its image at its size.
@@ -38668,9 +38681,7 @@ fn a_name_with_a_role_takes_the_roles_icon_and_the_gallery_the_tables(cx: &mut T
 }
 
 /// An SVG in several colours is drawn as an image in the chrome, as pixels
-/// are: an entry judged `Some(false)` with a decoded image is `Raster`, and
-/// `Missing` in a widget that takes an `Icon` alone; one judged a mask, or
-/// not judged, stays `Loaded`.
+/// are: `Raster`, and `Missing` in a widget that takes an `Icon` alone.
 #[cfg(feature = "svg-rasterize")]
 #[test]
 fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
@@ -38692,19 +38703,73 @@ fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
         sources.iter().all(Option::is_some),
         "the fixture decodes to no image"
     );
-    let drawn = ChromeIcon::of(&entries, &sources, &[Some(false)], false, &IconName::Search);
+    let masks = [crate::support::IconMask::of(&svg)];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Search);
     assert!(
         matches!(drawn, ChromeIcon::Raster("Search", _)),
         "an SVG in several colours is not an image in the chrome: {drawn:?}"
     );
     assert_eq!(drawn.svg_only(), ChromeIcon::Missing("Search"));
-    for mask in [Some(true), None] {
-        let drawn = ChromeIcon::of(&entries, &sources, &[mask], false, &IconName::Search);
-        assert!(
-            matches!(drawn, ChromeIcon::Loaded("Search", _)),
-            "an SVG judged {mask:?} is not a mask in the chrome: {drawn:?}"
-        );
-    }
+}
+
+/// An SF Symbol and a Segoe Fluent glyph, pixels of one colour, take the
+/// widget's text colour in the chrome, as every `Icon` does (563), in a
+/// widget that takes an `Icon` alone too; drawn as images they kept the
+/// colour their loader drew them in, and those widgets showed none.
+#[cfg(feature = "svg-rasterize")]
+#[test]
+fn a_symbol_s_pixels_take_the_text_colour_in_the_chrome() {
+    let glyph = native_theme::icons::IconData::rgba(4, 4, [0, 0, 0, 255].repeat(16));
+    let sources = [glyph
+        .as_ref()
+        .and_then(|data| native_theme_gpui::icons::to_image_source(data, None, None))];
+    let masks = [judged(&glyph)];
+    let entries = [(
+        "Search",
+        IconName::Search,
+        None,
+        glyph,
+        crate::support::IconSource::System,
+    )];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Search);
+    assert!(
+        matches!(drawn, ChromeIcon::Loaded("Search", _)),
+        "a glyph's pixels are not a mask in the chrome: {drawn:?}"
+    );
+    assert_eq!(drawn.clone().svg_only(), drawn);
+}
+
+/// An icon whose one colour is its own, as Breeze's trash can, is drawn in
+/// it where the widget takes an image (536), and in the widget's colour
+/// where it takes an `Icon` alone, never left out there.
+#[cfg(feature = "svg-rasterize")]
+#[test]
+fn an_icon_of_its_own_colour_is_an_image_in_the_chrome() {
+    let trash = native_theme::icons::IconData::Svg(
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }.ColorScheme-NegativeText { color:#da4453; }</style></defs><path style="fill:currentColor" d="M2 2h12v12H2z" class="ColorScheme-NegativeText"/></svg>"#
+            .as_slice()
+            .into(),
+    );
+    let sources = [native_theme_gpui::icons::to_image_source(
+        &trash, None, None,
+    )];
+    let masks = [crate::support::IconMask::of(&trash)];
+    let entries = [(
+        "Delete",
+        IconName::Delete,
+        None,
+        Some(trash),
+        crate::support::IconSource::System,
+    )];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Delete);
+    assert!(
+        drawn.is_raster(),
+        "an icon of its own colour is not an image: {drawn:?}"
+    );
+    assert!(
+        matches!(drawn.clone().svg_only(), ChromeIcon::Loaded("Delete", _)),
+        "an icon of its own colour is none where an Icon alone is taken: {drawn:?}"
+    );
 }
 
 /// A role's icon in several colours is drawn as an image, as pixels are:
@@ -38736,14 +38801,7 @@ fn a_role_icon_in_several_colours_is_an_image(cx: &mut TestAppContext) {
                     entry.1 = Some(svg.clone());
                 }
             }
-            this.loaded_icon_masks = this
-                .loaded_icons
-                .iter()
-                .map(|(_, data, _)| {
-                    data.as_ref()
-                        .and_then(native_theme_gpui::icons::mask_drawable)
-                })
-                .collect();
+            this.loaded_icon_masks = this.loaded_icons.iter().map(|e| judged(&e.1)).collect();
             let fg = this.icon_cache_fg;
             this.rebuild_icon_caches(fg, window, cx);
             cx.notify();
