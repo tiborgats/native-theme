@@ -2083,10 +2083,10 @@ fn reduced_motion_holds_still() -> TestResult {
 }
 
 /// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`, where the
-/// theme states it.
+/// theme states it and no arc of its own (ios-13).
 #[test]
 fn the_painted_arc_is_the_themes() -> TestResult {
-    let theme = arc_theme(Preset::Adwaita);
+    let theme = arc_theme(Preset::Ios13);
     let s = light(&theme).spinner;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
@@ -2113,7 +2113,7 @@ fn the_painted_arc_is_the_themes() -> TestResult {
 /// frame; moving, it sweeps as egui's own (`tests::spinner::the_arc_sweeps_as_eguis`).
 #[test]
 fn a_still_arc_keeps_the_widest_sweep() -> TestResult {
-    let ctx = installed_still(&arc_theme(Preset::Adwaita));
+    let ctx = installed_still(&arc_theme(Preset::Ios13));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)

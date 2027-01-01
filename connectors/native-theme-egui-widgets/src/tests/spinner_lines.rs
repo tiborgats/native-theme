@@ -124,13 +124,17 @@ fn each_spoke_has_its_opacity_and_the_wheel_turns() -> TestResult {
     Ok(())
 }
 
-/// Under less motion the arc and the wheel stand still and no frame is asked for; both go on where the theme states
-/// `spinner.ignores_motion` true. Without the code they stand still there too.
+/// Under less motion the arc and the wheel stand still and no frame is asked for; both go on where
+/// the theme states `spinner.ignores_motion` true, as adwaita does. Without the code they stand
+/// still there too.
 #[test]
 fn a_spinner_stands_still_unless_it_ignores_the_motion() -> TestResult {
     for (preset, patch) in [(Preset::Adwaita, GNOME), (Preset::MacosTahoe, MACOS)] {
         for motion in [MotionPreference::Reduced, MotionPreference::None] {
-            for (ignores, moves) in [("", false), ("ignores_motion = true\n", true)] {
+            for (ignores, moves) in [
+                ("ignores_motion = false\n", false),
+                ("ignores_motion = true\n", true),
+            ] {
                 let theme = patched_theme(preset, &format!("{patch}{ignores}"));
                 let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_motion(motion)));
                 let (a, rect, _) = drawn(&ctx, 8.1)?;
@@ -163,6 +167,7 @@ fn a_still_arc_is_where_it_is_longest() -> TestResult {
         (GNOME.replace("shrink_ms = 550", "shrink_ms = 0"), gnome),
         (windows.to_owned(), [90.0, 270.0]),
     ] {
+        let patch = format!("{patch}ignores_motion = false\n");
         let theme = patched_theme(Preset::Adwaita, &patch);
         let still = atlas_of(&theme, |c| c.with_motion(MotionPreference::Reduced));
         let (picture, rect, _) = drawn(&installed_atlas(&still), 8.1)?;
@@ -246,9 +251,10 @@ fn a_spinner_grows_with_its_place_as_the_theme_says() -> TestResult {
 /// spinner drawn is one without them; what is stated whole is not noted.
 #[test]
 fn what_cannot_be_drawn_is_noted() {
+    // ios-13 states neither a period nor a motion of its own
     let noted = |patch: &str| {
         let mut notes = Vec::new();
-        let r = light(&patched_theme(Preset::Adwaita, patch));
+        let r = light(&patched_theme(Preset::Ios13, patch));
         crate::spinner::noted(&r, &mut notes);
         notes
     };
