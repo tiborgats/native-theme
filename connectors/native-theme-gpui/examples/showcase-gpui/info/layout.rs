@@ -1963,10 +1963,10 @@ pub fn segmented(
                 .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
                 .config("segment margin", drawn_off("segmented_control.segment(SELECTED).margin", &r.segmented_control.segment(WidgetState::SELECTED).margin))
-                .config("keyboard", if r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton) {
-                    "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop"
-                } else {
-                    "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)"
+                .config("keyboard", match r.button.interaction {
+                    Some(native_theme::ButtonInteraction::QAbstractButton) => "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop",
+                    Some(native_theme::ButtonInteraction::GtkButton) => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one at the key's press (button.interaction GtkButton, gnome-rows.md GN-89.26; gpui-base/toggle_group.rs, ToggleGroup)",
+                    _ => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)",
                 })
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
                 .config("direction", "right to left under a right-to-left theme: the first segment stands right-most")

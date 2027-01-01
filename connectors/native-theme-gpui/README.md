@@ -1250,7 +1250,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   still selects at its release, where a `GtkListBox` does nothing (GN-89.9):
   the model holds no double-click time. In a list of several rows a plain
   Down after Ctrl+Down goes to the next row and selects it, where GTK
-  selects the focused one (GN-89.2). A click anywhere on a tree's folder
+  selects the focused one (GN-89.2). Control with Shift and A does nothing
+  in a list of one, where a `GtkListBox` unselects its row (GN-89.6). A click anywhere on a tree's folder
   opens or closes it, as its arrow is no part of its own (GN-89.12). A
   `Sidebar`'s items have no menu and no disabled state, so the Menu key,
   Shift+F10 and the secondary button open nothing there (GN-89.14). A
