@@ -537,6 +537,13 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// `place` on whole pixels at a scale of 1, as a box of the theme's is drawn
+/// (`Outline::snapped`, egui's own `TessellationOptions::round_rects_to_pixels`).
+fn on_pixels(place: egui::Rect) -> egui::Rect {
+    use egui::emath::GuiRounding as _;
+    place.round_to_pixels(1.0)
+}
+
 /// Where `out` painted a picture inside `within`: each image, a textured rectangle.
 fn pictures_in(out: &egui::FullOutput, within: egui::Rect) -> Vec<egui::Rect> {
     flat(&out.shapes)
@@ -3625,7 +3632,7 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let (out, control) = response(&ctx, at(0.0), add);
         let all = rects(&out);
         // the group ends at the inner edge of its line, 1 wide and outside it
-        let inside = control.rect.shrink(1.0);
+        let inside = on_pixels(control.rect).shrink(1.0);
         let none = egui::Color32::TRANSPARENT;
         let frame: Vec<_> = all
             .iter()
@@ -3636,7 +3643,7 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let parts = Parts::of(&control).ok_or("no parts")?;
         // what fills a segment from side to side, its margins and its line left out
         let fills_of = |name: &str| -> Result<Vec<egui::Color32>, String> {
-            let place = parts.get(name).ok_or(format!("no {name}"))?;
+            let place = on_pixels(parts.get(name).ok_or(format!("no {name}"))?);
             Ok(all
                 .iter()
                 .filter(|r| {
@@ -3683,7 +3690,7 @@ fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
         let (out, _) = response(&ctx, moved(week.center()), add);
         let fill = rects(&out)
             .into_iter()
-            .find(|s| s.rect == week)
+            .find(|s| on_pixels(s.rect) == on_pixels(week))
             .map(|s| s.fill)
             .ok_or("the segment is not painted")?;
         assert_eq!(fill, hover, "{preset:?}");
@@ -4018,7 +4025,7 @@ fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult
         assert_eq!(control.rect.bottom() - segment.bottom(), 3.0, "segment_{i}");
         let painted = rects(&out)
             .into_iter()
-            .find(|s| s.rect == segment && s.fill != egui::Color32::TRANSPARENT)
+            .find(|s| s.rect == on_pixels(segment) && s.fill != egui::Color32::TRANSPARENT)
             .ok_or(format!("segment_{i} not painted"))?;
         assert_eq!(
             painted.corner_radius,
@@ -4120,10 +4127,10 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
         });
         let all = rects(&out);
         let none = || format!("{scheme:?}: no frame in {all:#?}");
-        let line = all.iter().find(|s| s.rect == control.rect);
+        let line = all.iter().find(|s| s.rect == on_pixels(control.rect));
         let line = line.ok_or_else(none)?;
         // the group ends at the inner edge of its line, 1 wide and outside it
-        let inside = control.rect.shrink(1.0);
+        let inside = on_pixels(control.rect).shrink(1.0);
         let fill = all.iter().find(|s| s.rect == inside).ok_or_else(none)?;
         let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
         assert_eq!(rgb(fill.fill), group, "{scheme:?}: the group");
