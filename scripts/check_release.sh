@@ -321,8 +321,10 @@ print_info() {
 }
 
 # The steps --beside-ci runs, by description: read from check_ci_split.py
-# before the first step.
+# before the first step; and the steps this run has asked step_wanted for and
+# makes.
 declare -A LOCAL_STEPS=()
+declare -A STEPS_MADE=()
 
 # The commit CI runs on, for --beside-ci: HEAD with no tracked change on it,
 # held by a branch of origin. Prints its id, or why there is none (then 1).
@@ -365,6 +367,7 @@ step_wanted() {
         CI_STEPS+=("$1")
         return 1
     fi
+    STEPS_MADE["$1"]=1
     if [ -n "$PENDING_SECTION" ]; then
         printf "\n${BOLD}${BLUE}── %s ──${NC}\n" "$PENDING_SECTION"
         PENDING_SECTION=""
@@ -2520,6 +2523,13 @@ fi
 [[ ! $LIST_STEPS ]] || exit 0
 
 if [[ $BESIDE_CI ]]; then
+    # A step a condition kept from this host (its system, a missing target) is
+    # checked nowhere, as CI does not run it either.
+    while IFS= read -r step; do
+        if [[ -z "${STEPS_MADE[$step]+set}" ]]; then
+            print_fail "$step: not made, and CI does not run it"
+        fi
+    done <<<"$LOCAL_STEP_NAMES"
     # The steps read the working tree, so it is held to the same commit to
     # the end.
     if ! END_COMMIT=$(pushed_commit); then
