@@ -452,11 +452,10 @@ struct SchemeColors {
     combo_disabled: Color,
     /// The segmented control's track, under its unselected segments.
     segmented_track: Color,
-    /// The track's line; `None` where it was not read or none is drawn.
-    segmented_rim: Option<Color>,
-    /// The line between two unselected segments; `None` where it was not
-    /// read.
-    segment_separator: Option<Color>,
+    /// The track's line; `None` where none is drawn.
+    segmented_rim: Option<FieldEdge>,
+    /// The line between two unselected segments.
+    segment_separator: Color,
     segmented_active: Option<Color>,
     segmented_active_foreground: Option<Color>,
     /// An unselected segment pressed.
@@ -969,9 +968,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     menu_background: srgb8(0xecec_ecff),
     // `segmented_control.track`: black at alpha 13/255 in a line at 24/255 (measured, macos.md 107)
     segmented_track: srgb8(0x0000_000d),
-    segmented_rim: Some(srgb8(0x0000_0018)),
+    segmented_rim: Some(FieldEdge::all(srgb8(0x0000_0018))),
     // `segmented_control.separator.fill`: black at alpha 38/255 (measured, macos.md 95, E28)
-    segment_separator: Some(srgb8(0x0000_0026)),
+    segment_separator: srgb8(0x0000_0026),
     // `toolbar.button_icon(PRESSED).color`: #3c3c3c (measured, macos.md 34, E24)
     toolbar_icon_pressed: Some(srgb8(0x3c3c_3cff)),
     // `dialog.panel.fill`, `popover.panel.fill`: #eaeaea and #f6f6f6, Reduce Transparency on
@@ -1398,12 +1397,19 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `menu.panel.fill`: #323232, Reduce Transparency on (measured, macos.md E8,
     // measured/macos-rows.md MAC-23.5)
     menu_background: srgb8(0x3232_32ff),
-    // `segmented_control.track.fill`: white at alpha 13/255 (measured, macos.md 107); its line was
-    // not read in dark
+    // `segmented_control.track`: white at alpha 13/255 in a line of #a0a0a03b along the top,
+    // #e6e6e61e at the sides, #ffffff42 at the bottom (measured, macos.md 107, os-probe run
+    // 45198750893, macOS 15, `darkAqua.normal.segment` `edge_top`, `edge_bottom`)
     segmented_track: srgb8(0xffff_ff0d),
-    segmented_rim: None,
-    // `segmented_control.separator.fill`: not read in dark
-    segment_separator: None,
+    segmented_rim: Some(FieldEdge {
+        top: srgb8(0xa0a0_a03b),
+        side: srgb8(0xe6e6_e61e),
+        bottom: srgb8(0xffff_ff42),
+    }),
+    // `segmented_control.separator.fill`: #36363634, the line between two segments neither of which
+    // is selected; the one beside the selected segment is #5a5a5a22 (measured, the same run,
+    // `darkAqua.normal.segment` `edge_right`, `edge_left`; measured/macos-rows.md MAC-51.2)
+    segment_separator: srgb8(0x3636_3634),
     // `toolbar.button_icon(PRESSED).color`: #e5e5e5 (measured, macos.md 34, E24)
     toolbar_icon_pressed: Some(srgb8(0xe5e5_e5ff)),
     // `dialog.panel.fill`, `popover.panel.fill`: #2c2c2c and #373737, Reduce Transparency on
@@ -1822,7 +1828,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     segmented_track: srgb8(0x0000_0013),
     segmented_rim: None,
     // `segmented_control.separator.fill`: black at alpha 42/255 (measured, macos.md 95, E28)
-    segment_separator: Some(srgb8(0x0000_002a)),
+    segment_separator: srgb8(0x0000_002a),
     // `toolbar.button_icon(PRESSED).color`: not read on macOS 26
     toolbar_icon_pressed: None,
     // `dialog.panel.fill`, `popover.panel.fill`: #f2f2f2 both, Reduce Transparency on (measured,
@@ -2245,8 +2251,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `segmented_control.track.fill`: white at alpha 19/255, no line (measured, macos.md 108)
     segmented_track: srgb8(0xffff_ff13),
     segmented_rim: None,
-    // `segmented_control.separator.fill`: not read in dark
-    segment_separator: None,
+    // `segmented_control.separator.fill`: white at alpha 42/255 (measured, macos.md 95, os-probe run
+    // 45198750893, macOS 26, `darkAqua.normal.segment` `edge_right`)
+    segment_separator: srgb8(0xffff_ff2a),
     // `toolbar.button_icon(PRESSED).color`: not read on macOS 26
     toolbar_icon_pressed: None,
     // `dialog.panel.fill`, `popover.panel.fill`: #141414 both, Reduce Transparency on (measured,
@@ -2438,9 +2445,6 @@ struct Generation {
     segment_separator_height: f32,
     segment_padding_vertical: Option<f32>,
     segmented_shadow_enabled: bool,
-    /// Whether the track and a segment's edge are the control's bezel line
-    /// in the default line; `false` where the measurement reads no stroke.
-    segment_outlined: bool,
     card_padding_vertical: f32,
     card_padding_horizontal: f32,
     /// The box's corner radius.
@@ -2824,9 +2828,6 @@ const MONTEREY: Generation = Generation {
     segment_padding_vertical: Some(3.0),
     // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow
     segmented_shadow_enabled: false,
-    // `segmented_control.segment(HOVER).stroke`: the bezel's line, as at rest (os-probe run
-    // 45198750893, macOS 15, `*.hovered.segment` differs from the normal capture in 0 pixels)
-    segment_outlined: true,
     // `card.border.padding.top`, `card.border.padding.bottom`: NSBox.contentViewMargins: "By
     // default, these are both 5.0" (macos.md 96)
     card_padding_vertical: 5.0,
@@ -3214,15 +3215,6 @@ const TAHOE: Generation = Generation {
     segment_padding_vertical: None,
     // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow (measured)
     segmented_shadow_enabled: false,
-    // `segmented_control.segment(HOVER|PRESSED).stroke`: none: at rest, hovered (0 pixels
-    // differ) and pressed the segment's top, bottom and left edge pixels are its fill (measured,
-    // os-probe run 45198750893, macOS 26, `*.normal.segment`, `*.hovered.segment`,
-    // `*.pressed.segment` `edge_*`); the track's too (`segmented_control.track.stroke`): the
-    // measured part spans the control's whole height, so its top and bottom edge pixels are the
-    // control's, and they are the fill #00000013 / #ffffff13 (`*.normal.segment` `edge_top`,
-    // `edge_bottom`; the control's two ends were not read), where 0.7.2 outlines it in the
-    // default line
-    segment_outlined: false,
     // `card.border.padding.top`, `card.border.padding.bottom`: NSBox.contentViewMargins: "By
     // default, these are both 5.0" (macos.md 96)
     card_padding_vertical: 5.0,
@@ -6225,8 +6217,7 @@ fn combo_box(
 }
 
 /// The segmented control: a track in its measured fill, in its rim's line
-/// where the scheme states one, else the default line (`macos-tahoe`: none,
-/// measured), at the default
+/// where the scheme states one (`macos-tahoe`: none, measured), at the default
 /// radius (`segmented_control.border`: `defaults.border` where unstated), no
 /// shadow; segments of a least height with no gap between them (macos.md
 /// E30) but their separator, `macos-monterey`'s padding above and
@@ -6243,17 +6234,22 @@ fn segmented_control(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> SegmentedControlWidget {
-    // A pressed segment's stroke where it is outlined: not stated, as macOS 15 draws it as a
-    // raised bezel whose top and bottom rows change apart and whose sides were not read
-    // (os-probe run 45198750893, `*.pressed.segment` `edge_top`, `edge_bottom`).
-    let segment_edge = if g.segment_outlined {
-        outline(layout, c.segmented_rim.unwrap_or(c.border))
-    } else {
-        PartProp::Stroke(Stroke::None)
-    };
+    // A hovered segment's stroke: the track's, as at rest (os-probe run 45198750893, macOS 15 and
+    // 26, `*.hovered.segment` differs from the normal capture in 0 pixels). A pressed one's: none
+    // where the track has none (macOS 26: the edge pixels are the fill, `*.pressed.segment`
+    // `edge_*`); where it has one, not stated, as macOS 15 draws it as a raised bezel whose top and
+    // bottom rows change apart, its sides the separators' (`*.pressed.segment` `edge_top`,
+    // `edge_bottom`; measured/macos-rows.md MAC-51.2).
+    let segment_edge = c
+        .segmented_rim
+        .map_or(PartProp::Stroke(Stroke::None), |rim| {
+            rim.stroke(layout.border_width, StrokeAlign::Inside)
+        });
     let separator = RuleBuilder::new(PartStyle::default())
-        .base([PartProp::MinSize([None, Some(g.segment_separator_height)])])
-        .base(c.segment_separator.map(fill))
+        .base([
+            PartProp::MinSize([None, Some(g.segment_separator_height)]),
+            fill(c.segment_separator),
+        ])
         .build();
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -6285,7 +6281,7 @@ fn segmented_control(
                     .except(WidgetState::DISABLED)
                     .except(WidgetState::SELECTED),
             )
-            .chain((!g.segment_outlined).then(|| {
+            .chain(c.segmented_rim.is_none().then(|| {
                 RuleSelector::on(WidgetState::PRESSED)
                     .except(WidgetState::DISABLED)
                     .except(WidgetState::SELECTED)

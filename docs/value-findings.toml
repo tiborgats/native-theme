@@ -38411,6 +38411,60 @@ at = "checkbox.indicator(CHECKED).stroke"
 value = "none"
 source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
 
+[[entry]]
+row = "macOS 95"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "#36363634"
+source = "macos.md 95; os-probe run 45198750893, darkAqua.normal.segment edge_right: between two segments that are both not selected"
+
+[[entry]]
+row = "macOS 95"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "#ffffff2a"
+source = "macos.md 95; os-probe run 45198750893, darkAqua.normal.segment edge_right"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.top.paint"
+value = "#a0a0a03b"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.left.paint"
+value = "#e6e6e61e"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.right.paint"
+value = "#e6e6e61e"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.bottom.paint"
+value = "#ffffff42"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]

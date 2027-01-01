@@ -119,6 +119,40 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
     }
 }
 
+/// The segmented control's line and separators as read in each scheme
+/// (macos.md 95, 107, 108): unstated in dark, the line would be the
+/// separator colour's and the segments would run into each other.
+#[test]
+fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
+    for (preset, scheme, line, separator) in [
+        (
+            Preset::MacosMonterey,
+            Scheme::Light,
+            Some([0x0000_0018, 0x0000_0018, 0x0000_0018]),
+            0x0000_0026,
+        ),
+        (
+            Preset::MacosMonterey,
+            Scheme::Dark,
+            Some([0xa0a0_a03b, 0xe6e6_e61e, 0xffff_ff42]),
+            0x3636_3634,
+        ),
+        (Preset::MacosTahoe, Scheme::Light, None, 0x0000_002a),
+        (Preset::MacosTahoe, Scheme::Dark, None, 0xffff_ff2a),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let control = &theme.segmented_control;
+        let line = line.map_or(PartProp::Stroke(Stroke::None), |[top, side, bottom]| {
+            let [top, side, bottom] = [top, side, bottom].map(srgb8);
+            FieldEdge { top, side, bottom }.stroke(1.0, StrokeAlign::Inside)
+        });
+        let track = control.track(WidgetState::NONE);
+        assert_eq!(PartProp::Stroke(track.stroke), line, "{preset:?}");
+        let between = control.separator(WidgetState::NONE);
+        assert_eq!(solid(&between.fill), Some(srgb8(separator)), "{preset:?}");
+    }
+}
+
 /// The pop-up button casts what the push button casts (macos.md 25): stated
 /// as no shadow on `macos-monterey`, it would lie flat beside the button.
 #[test]
