@@ -381,7 +381,7 @@ reaches is then shown a frame later where the passes run out.
   `Item`, `SubMenu`, `BarTitle`, `separator` and `section`. A drop-down's list
   with KDE's one current row is that crate's `ComboBox` and `combo_box::row`.
 - **What neither egui nor this crate draws** — an inline `message`, a `tag`, a
-  `badge` and a `breadcrumb`. The theme states them; an application's own reads
+  `badge`, a `breadcrumb` and a `tree`. The theme states them; an application's own reads
   them with the public readers: a part's `fill_of`, `stroke_color_of`,
   `stroke_width_of`, `radius_of` and `padding_of`, a text style's
   `text_color_of`. The showcase's error banner is such a `message`, its icon
