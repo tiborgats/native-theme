@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use gpui::{DevicePixels, FontWeight, PlatformTextSystem, TestAppContext, px};
+use gpui::{FontRun, FontWeight, Pixels, PlatformTextSystem, TestAppContext, px};
 use native_theme::fonts::SystemFace;
 use native_theme::{FontStyle, Preset, Theme, ThemeContext};
 use ttf_parser::{Face, GlyphId, Tag};
@@ -199,30 +199,54 @@ fn engine() -> Arc<dyn PlatformTextSystem> {
     gpui::platform::current_platform(true).text_system()
 }
 
-/// How wide `engine` lays `m` out at `weight` in the made family, in the
-/// font's units, and how many pixels wide it draws it at 100 px.
-fn letter(engine: &dyn PlatformTextSystem, weight: u16) -> (f32, DevicePixels) {
-    let font_id = engine
-        .font_id(&gpui::Font {
-            weight: FontWeight(f32::from(weight)),
-            ..gpui::font(FAMILY)
-        })
-        .unwrap();
-    let glyph_id = engine.glyph_for_char(font_id, 'm').unwrap();
-    let drawn = engine
-        .glyph_raster_bounds(&gpui::RenderGlyphParams {
-            font_id,
-            glyph_id,
-            font_size: px(100.),
-            subpixel_variant: gpui::point(0, 0),
-            scale_factor: 1.,
-            is_emoji: false,
-            subpixel_rendering: false,
-            dilation: 0,
-        })
-        .unwrap();
-    let advance = engine.advance(font_id, glyph_id).unwrap();
-    (advance.width, drawn.size.width)
+/// The letter `m` in the made family at 100 px, as gpui has it at a weight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Letter {
+    /// How wide a line of it alone is laid out.
+    laid: Pixels,
+    /// How many pixels wide it is drawn, in the face the line has it in.
+    drawn: i32,
+}
+
+/// Whether `letter` is there and its line as wide as `units` of the font's
+/// 1000.
+fn is_laid(letter: Option<Letter>, units: u16) -> bool {
+    letter.is_some_and(|letter| (f32::from(letter.laid) - f32::from(units) / 10.).abs() < 0.01)
+}
+
+/// `m` as `engine` lays it out and draws it at `weight`. The line is the way
+/// of every text: cosmic-text looks for the face again there, by the family
+/// and the weight of the one `font_id` gives, and the variable file answers
+/// to every weight of its axis.
+fn letter(engine: &dyn PlatformTextSystem, weight: u16) -> Option<Letter> {
+    let asked = gpui::Font {
+        weight: FontWeight(f32::from(weight)),
+        ..gpui::font(FAMILY)
+    };
+    let font_id = engine.font_id(&asked).ok()?;
+    let font_size = px(100.);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the text holds no newline and its one run is the whole text, so it neither \
+                  splits a character nor runs past the text, the cases the ban names"
+    )]
+    let line = engine.layout_line("m", font_size, &[FontRun { len: 1, font_id }]);
+    let laid_in = line.runs.first()?.font_id;
+    assert_eq!(laid_in, font_id, "{weight}: laid out in the face asked for");
+    let drawn = engine.glyph_raster_bounds(&gpui::RenderGlyphParams {
+        font_id: laid_in,
+        glyph_id: engine.glyph_for_char(laid_in, 'm')?,
+        font_size,
+        subpixel_variant: gpui::point(0, 0),
+        scale_factor: 1.,
+        is_emoji: false,
+        subpixel_rendering: false,
+        dilation: 0,
+    });
+    Some(Letter {
+        laid: line.width,
+        drawn: drawn.ok()?.size.width.0,
+    })
 }
 
 /// The trial the module rests on: official GPUI lays out and draws the bold
@@ -236,7 +260,7 @@ fn gpui_draws_the_weight_written_out(base: &mut TestAppContext) {
         .add_fonts(vec![Cow::Owned(source.data.to_vec())])
         .unwrap();
     let regular = letter(&*engine, REGULAR);
-    assert_eq!(regular.0, 400.);
+    assert!(is_laid(regular, 400), "{regular:?}");
     assert_eq!(letter(&*engine, BOLD), regular, "without the module");
 
     let app = TestAppContext::build_with_text_system(base.dispatcher.clone(), None, engine.clone());
@@ -247,10 +271,12 @@ fn gpui_draws_the_weight_written_out(base: &mut TestAppContext) {
     });
     assert_eq!(letter(&*engine, REGULAR), regular);
     let bold = letter(&*engine, BOLD);
-    assert_eq!(bold.0, f32::from(400 + WIDER));
+    assert!(is_laid(bold, 400 + WIDER), "{bold:?}");
     // 15 px at 100 px, each side of the box on a pixel's edge or beside it.
-    let wider = bold.1.0 - regular.1.0;
-    assert!((14..=16).contains(&wider), "{wider} px wider");
+    let wider = bold
+        .zip(regular)
+        .map(|(bold, regular)| bold.drawn - regular.drawn);
+    assert!(matches!(wider, Some(14..=16)), "{wider:?} px wider");
 }
 
 /// The family is read from the disk once for each new weight: a theme
@@ -283,7 +309,7 @@ fn after(
     base: &TestAppContext,
     family: &'static str,
     system: impl Fn(u16) -> Option<SystemFace>,
-) -> (Vec<u16>, (f32, DevicePixels)) {
+) -> (Vec<u16>, Option<Letter>) {
     let engine = engine();
     engine
         .add_fonts(vec![Cow::Owned(variable().data.to_vec())])
@@ -313,18 +339,18 @@ fn a_family_with_its_own_weights_is_left_alone(base: &mut TestAppContext) {
     };
     let (asked, drawn) = after(base, FAMILY, |weight| Some(of_its_own(weight)));
     assert_eq!(asked, [REGULAR]);
-    assert_eq!(drawn.0, 400.);
+    assert!(is_laid(drawn, 400), "{drawn:?}");
 
     let (asked, drawn) = after(base, FAMILY, |weight| match weight {
         BOLD => Some(of_its_own(BOLD)),
         _ => Some(source.clone()),
     });
     assert_eq!(asked, [REGULAR, BOLD]);
-    assert_eq!(drawn.0, 400.);
+    assert!(is_laid(drawn, 400), "{drawn:?}");
 
     let (asked, drawn) = after(base, "Native Theme Trial, not installed", |_| None);
     assert!(asked.is_empty(), "{asked:?}");
-    assert_eq!(drawn.0, 400.);
+    assert!(is_laid(drawn, 400), "{drawn:?}");
 }
 
 /// What a theme letters in is asked for beside gpui-component's own weights:
