@@ -106,25 +106,15 @@ fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
     }
 }
 
-/// The token's fill and rim, measured on the default accent, are stated on it
-/// alone: under another accent neither is (macos-rows.md MAC-CTL-6.1).
+/// The token's fill, measured on the default accent, is stated on it alone
+/// (macos-rows.md MAC-CTL-6.1); it has no line on either.
 #[test]
 fn the_token_s_tint_is_the_default_accent_s_alone() {
-    for (preset, scheme, fill, rim) in [
-        (Preset::MacosMonterey, Scheme::Light, 0xb2d7_ffff, None),
-        (Preset::MacosMonterey, Scheme::Dark, 0x2491_ff56, None),
-        (
-            Preset::MacosTahoe,
-            Scheme::Light,
-            0xb2db_ffff,
-            Some(0xcae6ff),
-        ),
-        (
-            Preset::MacosTahoe,
-            Scheme::Dark,
-            0x133e_60ff,
-            Some(0x15324a),
-        ),
+    for (preset, scheme, fill) in [
+        (Preset::MacosMonterey, Scheme::Light, 0xb2d7_ffff),
+        (Preset::MacosMonterey, Scheme::Dark, 0x2491_ff56),
+        (Preset::MacosTahoe, Scheme::Light, 0xb2db_ffff),
+        (Preset::MacosTahoe, Scheme::Dark, 0x133e_60ff),
     ] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let token = |theme: &ResolvedTheme| theme.tag.container(WidgetState::NONE);
@@ -134,16 +124,15 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
             Some(srgb8(fill)),
             "{preset:?} {scheme:?}"
         );
-        let top = match &plain.stroke {
-            Stroke::Complex(sides) => solid(&sides.top.paint),
-            stroke => stroke_color(stroke),
-        };
-        assert_eq!(top, rim.map(hex), "{preset:?} {scheme:?}");
         let red = token(&Theme::preset(preset).with_accent(hex(RED)).resolve(&ctx));
         assert!(
-            !red.stated.intersects(PartStated::FILL | PartStated::STROKE),
+            !red.stated.contains(PartStated::FILL),
             "{preset:?} {scheme:?}"
         );
+        for token in [&plain, &red] {
+            assert!(token.stated.contains(PartStated::STROKE), "{preset:?}");
+            assert_eq!(token.stroke, Stroke::None, "{preset:?} {scheme:?}");
+        }
     }
 }
 
@@ -1416,6 +1405,61 @@ fn the_marks_are_the_fitted_ones() {
         assert_eq!(theme.expander.arrow_shape, Some(line(triangle)));
         let arrow = theme.expander.arrow(WidgetState::NONE);
         assert_eq!((arrow.size, arrow.stroke_width), (9.0, Some(1.44)));
+    }
+}
+
+/// The pop-up button's double chevron, white on the accent square up to
+/// macOS 15 and on the bezel after it, and the button's height in every
+/// control size (macos.md 112; fits.md M15, M16; macos-rows.md MAC-RDS-1.3,
+/// 1.4); disabled, the square is gone (MAC-CTL-3.1). Without the square the
+/// white chevron lies on a white button.
+#[test]
+fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let combo = &theme.combo_box;
+        let tahoe = preset == Preset::MacosTahoe;
+        let lines = match &combo.chevron_shape {
+            Some(MarkShape::Lines { lines, round }) => Some((lines.len(), *round)),
+            _ => None,
+        };
+        assert_eq!(lines, Some((2, tahoe)), "{preset:?}");
+        let sized = |size| StyleQuery::new(WidgetState::NONE).size(size);
+        let heights = if tahoe {
+            [16.0, 20.0, 24.0, 28.0]
+        } else {
+            [13.0, 16.0, 20.0, 28.0]
+        };
+        for ((size, height), side) in [
+            ControlSize::Mini,
+            ControlSize::Small,
+            ControlSize::Regular,
+            ControlSize::Large,
+        ]
+        .into_iter()
+        .zip(heights)
+        .zip([9.0, 12.0, 16.0, 24.0])
+        {
+            let field = combo.field(sized(size));
+            assert_eq!(field.min_size[1], Some(height), "{preset:?} {size:?}");
+            let square = combo.arrow_area(sized(size));
+            let side = (!tahoe).then_some(side);
+            assert_eq!(square.min_size, [side; 2], "{preset:?} {size:?}");
+        }
+        let square = |state| solid(&combo.arrow_area(state).fill);
+        let accent = (!tahoe).then_some(theme.colors.accent.fill);
+        assert_eq!(square(WidgetState::NONE), accent, "{preset:?} {scheme:?}");
+        assert_eq!(square(WidgetState::DISABLED), None, "{preset:?}");
+        if !tahoe {
+            let chevron = |state| combo.chevron(state).color;
+            assert_eq!(chevron(WidgetState::NONE), hex(0xffffff));
+            assert_ne!(chevron(WidgetState::DISABLED), hex(0xffffff));
+            assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
+        }
+        assert_eq!(
+            combo.item_icon(WidgetState::NONE).size,
+            theme.menu.icon(WidgetState::NONE).size
+        );
     }
 }
 

@@ -516,10 +516,6 @@ struct SchemeColors {
     /// A token's fill, measured on the default accent; `None` where another
     /// accent is laid over ([`drop_accent_measurements`]).
     tag_fill: Option<Color>,
-    /// A token's line along its top and its bottom edge, measured on the
-    /// default accent; `None` where it draws none or another accent is laid
-    /// over ([`drop_accent_measurements`]).
-    tag_rim: Option<Color>,
 }
 
 /// The colours of a text field's line, side by side.
@@ -991,7 +987,6 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2d7_ffff)),
-    tag_rim: None,
 };
 
 /// `macos-monterey`'s dark scheme.
@@ -1433,7 +1428,6 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x2491_ff56)),
-    tag_rim: None,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -1852,10 +1846,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `colors.scrim`: #aaaaaa at alpha 0.6, over a window with a sheet (measured, macos.md E12,
     // measured/macos-rows.md MAC-18.7)
     scrim: srgb8(0xaaaa_aa99),
-    // `tag.container` fill and stroke: a token's (measured, measured/macos.md A17,
-    // measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
+    // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2db_ffff)),
-    tag_rim: Some(srgb8(0xcae6_ffff)),
 };
 
 /// `macos-tahoe`'s dark scheme.
@@ -2280,11 +2273,19 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `colors.scrim`: about #141414 at alpha 0.61, over a window with a sheet (measured, macos.md
     // E12, measured/macos-rows.md MAC-18.7)
     scrim: srgb8(0x1414_149c),
-    // `tag.container` fill and stroke: a token's (measured, measured/macos.md A17,
-    // measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
+    // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x133e_60ff)),
-    tag_rim: Some(srgb8(0x1532_4aff)),
 };
+
+/// The accent square behind a pop-up button's chevron.
+#[derive(Clone, Copy)]
+struct ArrowSquare {
+    radius: f32,
+    /// In each other control size its side, its corners and, where the
+    /// chevron was read, as large as the square, the chevron's stroke.
+    sizes: [(ControlSize, f32, f32, Option<f32>); 3],
+}
 
 /// The check box and the radio button in one control size.
 #[derive(Clone, Copy)]
@@ -2340,8 +2341,8 @@ struct Generation {
     display_weight: u16,
     button_min_width: f32,
     button_min_height: f32,
-    /// The push button's least height in each other control size, and its
-    /// corners where they are not the regular one's.
+    /// The push button's and the pop-up button's least height in each other
+    /// control size, and their corners where they are not the regular one's.
     button_sizes: [(ControlSize, f32, Option<f32>); 3],
     button_padding_top: f32,
     button_padding_bottom: f32,
@@ -2489,6 +2490,17 @@ struct Generation {
     /// Whether the pop-up button's bezel is outlined in the default line;
     /// `false` where the measurement reads no stroke.
     combo_outlined: bool,
+    /// The two lines of the pop-up button's double chevron, whether they are
+    /// round at their ends and corners, and their stroke.
+    combo_chevron: [[[f32; 2]; 3]; 2],
+    combo_chevron_round: bool,
+    combo_chevron_stroke: f32,
+    /// The accent square behind it; `None` where the chevron lies on the
+    /// bezel.
+    combo_arrow_square: Option<ArrowSquare>,
+    /// An editable combo box's arrow, its size and stroke; `None` where it
+    /// was not fitted.
+    combo_edit_chevron: Option<[f32; 2]>,
     segment_height: f32,
     /// A segment's least height in each other control size, and the track's
     /// corners there where they were read.
@@ -2617,8 +2629,8 @@ const MONTEREY: Generation = Generation {
     // `button.min_height`: platform-facts.md (§2.3): NSButton intrinsicContentSize 20 (macOS 14.8.9
     // probe)
     button_min_height: 20.0,
-    // `button.body.min_size` in the other control sizes: 13, 16 and 28 (measured, macos.md E48,
-    // measured/macos-rows.md MAC-RDS-1.1); their corners rise with the size but were read 0.4 low
+    // `button.body.min_size`, `combo_box.field.min_size` in the other control sizes: 13, 16 and 28
+    // (measured, macos.md E48, measured/macos-rows.md MAC-RDS-1.1, MAC-RDS-1.3); their corners rise with the size but were read 0.4 low
     // (MAC-RDS-2.5), so none is stated
     button_sizes: [
         (ControlSize::Mini, 13.0, None),
@@ -2914,6 +2926,26 @@ const MONTEREY: Generation = Generation {
     combo_shadow_enabled: None,
     // `combo_box.border`: the default line, as the push button's (macos.md 43)
     combo_outlined: true,
+    // `combo_box.chevron_shape`, `combo_box.chevron.stroke_width`: fits.md M15
+    combo_chevron: [
+        [[0.327, 0.379], [0.501, 0.202], [0.676, 0.379]],
+        [[0.327, 0.624], [0.501, 0.802], [0.676, 0.624]],
+    ],
+    combo_chevron_round: false,
+    combo_chevron_stroke: 1.48,
+    // `combo_box.arrow_area`: the accent square, 16 with corners of 4, in the other control sizes
+    // 9, 12 and 24 with corners of 2, 3 and 5; the chevron's stroke there 1 and 1.1, the large
+    // one's chevron not the regular one's shape (measured, macos.md 112,
+    // measured/macos-rows.md MAC-RDS-1.3)
+    combo_arrow_square: Some(ArrowSquare {
+        radius: 4.0,
+        sizes: [
+            (ControlSize::Mini, 9.0, 2.0, Some(1.0)),
+            (ControlSize::Small, 12.0, 3.0, Some(1.1)),
+            (ControlSize::Large, 24.0, 5.0, None),
+        ],
+    }),
+    combo_edit_chevron: None,
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
     // the alignment rect (probe)
     segment_height: 22.0,
@@ -3060,9 +3092,9 @@ const TAHOE: Generation = Generation {
     button_min_width: 34.0,
     // `button.min_height`: platform-facts.md (§2.3): NSButton intrinsicContentSize 24 (probe)
     button_min_height: 24.0,
-    // `button.body` min_size, corners in the other control sizes: 16, 20 and 28 high (measured,
-    // macos.md E48, measured/macos-rows.md MAC-RDS-1.2), corners 4, 5 and 14 (fitted to the
-    // capture, fits.md C2)
+    // `button.body`, `combo_box.field` min_size, corners in the other control sizes: 16, 20 and 28
+    // high (measured, macos.md E48, measured/macos-rows.md MAC-RDS-1.2, MAC-RDS-1.4), corners 4, 5
+    // and 14 (fitted to the capture, fits.md C2)
     button_sizes: [
         (ControlSize::Mini, 16.0, Some(4.0)),
         (ControlSize::Small, 20.0, Some(5.0)),
@@ -3354,6 +3386,17 @@ const TAHOE: Generation = Generation {
     // `combo_box.border`: no stroke: at rest the pop-up's edge pixels are its fill #00000013 /
     // #ffffff13 (measured, os-probe run 45198750893, macOS 26, `*.normal.popup` `edge_*`)
     combo_outlined: false,
+    // `combo_box.chevron_shape`, `combo_box.chevron.stroke_width`: fits.md M16, the points that
+    // fit with round corners
+    combo_chevron: [
+        [[0.298, 0.441], [0.478, 0.268], [0.658, 0.441]],
+        [[0.298, 0.656], [0.478, 0.828], [0.658, 0.656]],
+    ],
+    combo_chevron_round: true,
+    combo_chevron_stroke: 1.44,
+    combo_arrow_square: None,
+    // `combo_box.edit_chevron`: fits.md M14, its ink's width and its stroke
+    combo_edit_chevron: Some([7.34, 1.5]),
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
     segment_height: 24.0,
@@ -3575,8 +3618,14 @@ const DIALOG_FOOTER_GAP: f32 = 16.0;
 /// The space between an alert's buttons (measured/macos.md R10; F2D-2.4).
 const DIALOG_BUTTON_GAP: f32 = 8.0;
 
-/// The pop-up button's chevron, 10 high (macos.md 113).
-const COMBO_ARROW_SIZE: f32 = 10.0;
+/// The square the pop-up button's double chevron lies in, on macOS 15 the
+/// accent square, in which its glyph is 10 high (macos.md 112, 113; fits.md
+/// M15, M16).
+const COMBO_ARROW_SIZE: f32 = 16.0;
+
+/// From the accent square to the pop-up button's trailing edge, in every
+/// control size (MAC-RDS-1.3).
+const COMBO_ARROW_SQUARE_MARGIN: f32 = 2.0;
 
 /// A SwiftUI `DisclosureGroup`: its header's height, its chevron of 5 x 9
 /// and the space from it to the title (macos.md 97, 98).
@@ -3596,7 +3645,6 @@ const CHECK_MARK_STROKE: f32 = 2.0;
 /// A token's height and corners (measured/macos.md A17; MAC-CTL-6.1).
 const TAG_HEIGHT: f32 = 15.0;
 const TAG_RADIUS: f32 = 4.0;
-const TAG_RIM_WIDTH: f32 = 1.0;
 
 /// The room between two items of a path control: 7, the chevron's 3 and 6
 /// (measured/macos.md A17; MAC-CTL-7.1).
@@ -4090,11 +4138,10 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color, caret: bool) {
 /// the red accent reads ([`indicator`]), and the checked toolbar button's
 /// hovered and pressed fills measured on it, read under no other accent,
 /// which then keep the checked fill, the accent's ([`toolbar`]), and the
-/// token's fill and line, a tint of the accent no other accent was read for,
-/// which are then not stated ([`tag`]).
+/// token's fill, a tint of the accent no other accent was read for, which is
+/// then not stated ([`tag`]).
 fn drop_accent_measurements(c: &mut SchemeColors) {
     c.tag_fill = None;
-    c.tag_rim = None;
     c.checkbox_checked_pressed = None;
     c.checkbox_checked_disabled = None;
     c.slider_fill_pressed = None;
@@ -6417,7 +6464,9 @@ fn dialog(
 /// disabled fill; the UI font in its colour (0.7.2:
 /// `combo_box.font` is `defaults.font` where unstated), the disabled text
 /// when disabled (`combo_box.disabled_text_color`:
-/// `defaults.disabled_text_color` where unstated); the arrow's size. Its list
+/// `defaults.disabled_text_color` where unstated); its double chevron, on
+/// `macos-monterey` on the accent square, and on `macos-tahoe` an editable
+/// one's arrow; in the other control sizes its height. Its list
 /// is the `menu` (measured, measured/macos.md R15; measured/macos-rows.md
 /// MENUS-5.1).
 fn combo_box(
@@ -6463,7 +6512,19 @@ fn combo_box(
             ),
             PartProp::MinSize([None, Some(g.combo_min_height)]),
         ])
-        .base(g.combo_shadow_enabled.and_then(no_shadow))
+        .base(g.combo_shadow_enabled.and_then(no_shadow));
+    let field = g
+        .button_sizes
+        .into_iter()
+        .fold(field, |field, (size, height, radius)| {
+            field.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                radius
+                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .into_iter()
+                    .chain([PartProp::MinSize([None, Some(height)])]),
+            )
+        })
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.combo_background), stroke.clone()],
@@ -6492,9 +6553,56 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    let chevron = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Size(COMBO_ARROW_SIZE)])
-        .build();
+    let mut chevron = RuleBuilder::new(IconStyle::default()).base([
+        IconProp::Size(COMBO_ARROW_SIZE),
+        IconProp::StrokeWidth(Some(g.combo_chevron_stroke)),
+    ]);
+    let mut arrow_area = RuleBuilder::new(PartStyle::default());
+    // On the accent square in the accent's text, as the check mark; disabled, no square and the
+    // disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1).
+    if let Some(square) = g.combo_arrow_square {
+        let trailing = match direction {
+            Direction::Ltr => EdgeFlags::RIGHT,
+            Direction::Rtl => EdgeFlags::LEFT,
+        };
+        let disabled = RuleSelector::on(WidgetState::DISABLED);
+        chevron = chevron
+            .base([IconProp::Color(roles.accent.foreground)])
+            .rule(disabled, [IconProp::Color(roles.disabled_text)]);
+        arrow_area = arrow_area
+            .base([
+                fill(roles.accent.fill),
+                PartProp::MinSize([Some(COMBO_ARROW_SIZE); 2]),
+                PartProp::MaxSize([Some(COMBO_ARROW_SIZE); 2]),
+                PartProp::Corners(Corners::uniform(square.radius)),
+                PartProp::MarginSides(
+                    physical_edges(
+                        Edges::new(0.0, COMBO_ARROW_SQUARE_MARGIN, 0.0, 0.0),
+                        direction,
+                    ),
+                    trailing,
+                ),
+            ])
+            .rule(disabled, [PartProp::Fill(Paint::None)]);
+        for (size, side, radius, stroke) in square.sizes {
+            let sized = RuleSelector::on(WidgetState::NONE).size(size);
+            arrow_area = arrow_area.rule(
+                sized,
+                [
+                    PartProp::MinSize([Some(side); 2]),
+                    PartProp::MaxSize([Some(side); 2]),
+                    PartProp::Corners(Corners::uniform(radius)),
+                ],
+            );
+            if let Some(stroke) = stroke {
+                chevron = chevron.rule(
+                    sized,
+                    [IconProp::Size(side), IconProp::StrokeWidth(Some(stroke))],
+                );
+            }
+        }
+    }
+    let chevron = chevron.build();
     let mut combo = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
@@ -6509,6 +6617,19 @@ fn combo_box(
     combo.list = menu.panel.clone();
     combo.item = menu.item.clone();
     combo.item_label = menu.item_label.clone();
+    // A row's icon is a menu item's, as the list is a menu.
+    combo.item_icon = menu.icon.clone();
+    combo.item_icon_text_gap = Some(g.menu_icon_text_gap);
+    combo.arrow_area = arrow_area.build();
+    combo.chevron_shape = Some(MarkShape::Lines {
+        lines: Arc::from(g.combo_chevron.map(Arc::<[[f32; 2]]>::from)),
+        round: g.combo_chevron_round,
+    });
+    if let Some([size, stroke]) = g.combo_edit_chevron {
+        combo.edit_chevron = RuleBuilder::new(IconStyle::default())
+            .base([IconProp::Size(size), IconProp::StrokeWidth(Some(stroke))])
+            .build();
+    }
     combo
 }
 
@@ -6688,28 +6809,16 @@ fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWi
 
 /// The token of a token field (measured, measured/macos.md A17;
 /// measured/macos-rows.md MAC-CTL-6.1): on the default accent its tint of it
-/// and, on `macos-tahoe`, its rim above and below ([`drop_accent_measurements`]),
-/// its height, its corners and its text's colour.
+/// ([`drop_accent_measurements`]), no line (on macOS 26 as macOS 27's
+/// comparison read it again, after MAC-57.39), its height, its corners and
+/// its text's colour.
 fn tag(c: &SchemeColors) -> TagWidget {
-    let rim = c.tag_rim.map(|color| {
-        let line = StrokeSide {
-            width: TAG_RIM_WIDTH,
-            paint: Paint::Solid(color),
-        };
-        PartProp::Stroke(Stroke::sides(
-            line.clone(),
-            StrokeSide::default(),
-            line,
-            StrokeSide::default(),
-            StrokeAlign::Inside,
-        ))
-    });
     TagWidget::new(
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default())
             .base(c.tag_fill.map(fill))
-            .base(rim)
             .base([
+                PartProp::Stroke(Stroke::None),
                 PartProp::Corners(Corners::uniform(TAG_RADIUS)),
                 PartProp::MinSize([None, Some(TAG_HEIGHT)]),
             ])
