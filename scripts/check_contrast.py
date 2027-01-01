@@ -594,23 +594,24 @@ class Judge:
                             yield slot, states, level
 
     def is_layer(self, theme: Theme, row: Row, slot: str, states: frozenset[str], level: int) -> bool:
-        """The text is the slot's at no less than the alpha the preset's has
-        there, and each fill that is not one of the own pair's ground is a
+        """The text is the slot's, or its colour at no less than the alpha the
+        preset's text has there, and each fill that is not one of the own pair's ground is a
         colour of the palette at the alpha of the preset's fill there."""
         text, fills = theme.place(row.pair, row.below or (), row.states, dict(row.axes))
         plain_text, plain_fills = self.plain.place(row.pair, row.below or (), row.states, dict(row.axes))
         if not isinstance(text, str) or not isinstance(plain_text, str):
             return False
-        if shown(colour(text))[:7] != self.palette[slot][:7] or alpha(text) < alpha(plain_text):
+        mine, text = self.palette[slot], shown(colour(text))
+        if text != mine and (text[:7] != mine[:7] or alpha(text) < alpha(plain_text)):
             return False
-        mine = {value[:7] for value in self.palette.values()}
+        colours = {value[:7] for value in self.palette.values()}
         _, ground = theme.place(row.pair, row.below or (), states, dict(row.axes))
         for at, (fill, plain) in enumerate(zip(fills, plain_fills)):
             if not paint(fill) or at < level and fill == ground[at]:
                 continue
             if not isinstance(fill, str) or not isinstance(plain, str) or plain == "none" or fill == plain:
                 return False
-            if shown(colour(fill))[:7] not in mine or alpha(fill) == 255 or alpha(fill) != alpha(plain):
+            if shown(colour(fill))[:7] not in colours or alpha(fill) == 255 or alpha(fill) != alpha(plain):
                 return False
         return True
 

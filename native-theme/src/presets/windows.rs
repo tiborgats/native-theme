@@ -2463,7 +2463,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(c, &colors, &typography, units),
         breadcrumb: breadcrumb(c, &hc, &typography, &layout),
-        calendar: calendar(c, &hc, &typography, &layout),
+        calendar: calendar(c, &hc, inputs.palette, &typography, &layout),
         // Backlog 5481: not read for this platform yet.
         rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
@@ -7372,6 +7372,7 @@ fn breadcrumb(
 fn calendar(
     c: &SchemeColors,
     hc: &HighContrast,
+    palette: Option<&Palette>,
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> CalendarWidget {
@@ -7415,7 +7416,7 @@ fn calendar(
         calendar.container.apply(&prop);
     }
     calendar.day = calendar_day(c, hc, layout);
-    calendar.day_label = calendar_day_label(c, hc, typography);
+    calendar.day_label = calendar_day_label(c, hc, palette, typography);
     calendar
 }
 
@@ -7515,13 +7516,20 @@ fn calendar_day(
 
 /// A day's number, its brushes from the same rows ([`calendar_day`]). The
 /// chosen day's under a press is AccentTextFillColorTertiary, the accent's
-/// fill.
+/// fill; a palette's accent is no text, so outside high contrast it stays the
+/// palette's `link` there.
 fn calendar_day_label(
     c: &SchemeColors,
     hc: &HighContrast,
+    palette: Option<&Palette>,
     typography: &Typography,
 ) -> RuleSet<TextStyle, TextProp, Option<CalendarDay>> {
     let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let chosen_pressed = if palette.is_some() && !hc.active() {
+        c.link
+    } else {
+        c.accent_fill
+    };
     let text = hc.button_text.unwrap_or(c.window_foreground);
     let other = Some(CalendarDay::OtherMonth);
     RuleBuilder::new(label(&typography.body, Some(text)))
@@ -7555,7 +7563,7 @@ fn calendar_day_label(
         )
         .rule(
             on(WidgetState::SELECTED | WidgetState::PRESSED),
-            [TextProp::Color(c.accent_fill)],
+            [TextProp::Color(chosen_pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
