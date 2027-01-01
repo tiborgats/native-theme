@@ -1219,6 +1219,15 @@ let controls: Column<'_, Message> = column![
   `Popover::beside` names the side of its anchor it is on, and where the theme
   states the size of `popover.arrow` the popover then points at the anchor with
   it, a triangle in the panel's fill or its own.
+- `widgets::AnchoredPopover` — a control, the trigger, with a `Popover` over
+  the window beside it: `AnchoredPopover::new(&resolved, trigger, content,
+  Position::Bottom)?.open(open).on_dismiss(Message::Close)`. It stands on the
+  side named where the window has room there for the panel and the theme's
+  arrow, else on the other side, else on one across; it is moved along the
+  trigger to stay in the window, its arrow at the trigger's middle. Where no
+  side has the room it lies over the trigger as far as it must, without an
+  arrow. A press elsewhere, which reaches what lies there too, and Escape send
+  the message; the application closes the popover.
 - `widgets::Tooltip` — a control and the text that explains it, in
   `tooltip.panel`'s box and `tooltip.text`, wrapped inside the panel's
   greatest width, on the side `iced`'s `tooltip::Position` names. It keeps the
@@ -1854,7 +1863,8 @@ set's frames.
 Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 
 - **Missing widgets & chrome:** iced has no built-in popover, status bar,
-  tool bar or dialog: `widgets::Popover`, `widgets::Dialog`, `status_bar`,
+  tool bar or dialog: `widgets::Popover`, `widgets::AnchoredPopover`,
+  `widgets::Dialog`, `status_bar`,
   `tool_bar`, `card` and `dialog` draw the theme's box round any content. It
   has no custom window title-bar colour (only a light/dark window flag).
   `ThemeContext::decoration_direction` is not read: the window manager draws

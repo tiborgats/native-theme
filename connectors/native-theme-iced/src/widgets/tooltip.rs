@@ -589,7 +589,7 @@ struct Tip<'a, 'b, Message, Renderer> {
 /// The places are those of iced's own tooltip (iced_widget 0.14.2
 /// `src/tooltip.rs`, `Overlay::layout`, copyright 2019 Héctor Ramón, Iced
 /// contributors, MIT licence).
-fn place(
+pub(super) fn place(
     control: Rectangle,
     pointer: Point,
     panel: Size,
@@ -616,7 +616,7 @@ fn place(
 /// `element` laid out within `most`, its size whole pixels: a panel as wide
 /// as its text, with its line on the pixels' edges.
 pub(super) fn whole<Message, Renderer>(
-    element: &mut Element<'_, Message, Theme, Renderer>,
+    element: &mut dyn Widget<Message, Theme, Renderer>,
     tree: &mut Tree,
     renderer: &Renderer,
     most: Size,
@@ -624,7 +624,6 @@ pub(super) fn whole<Message, Renderer>(
 where
     Renderer: iced_core::Renderer,
 {
-    let element = element.as_widget_mut();
     let size = element
         .layout(tree, renderer, &layout::Limits::new(Size::ZERO, most))
         .size();
@@ -642,7 +641,7 @@ where
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         let most = if self.snap { bounds } else { Size::INFINITE };
-        let panel = whole(self.element, self.tree, renderer, most);
+        let panel = whole(self.element.as_widget_mut(), self.tree, renderer, most);
         let at = place(
             self.control,
             self.pointer,

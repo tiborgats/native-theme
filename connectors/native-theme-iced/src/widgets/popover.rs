@@ -17,8 +17,10 @@ use super::text_field::{state_mut, state_of};
 use crate::Mapped;
 use crate::opacity::{ink, with_opacity};
 
+mod anchored;
 mod arrow;
 
+pub use anchored::AnchoredPopover;
 use arrow::Arrow;
 
 #[cfg(test)]
@@ -33,7 +35,8 @@ mod tests;
 ///
 /// While it fades out it takes no input; once gone it lays out as nothing
 /// and forgets its content's state. Where it stands is the application's: in
-/// an `iced::widget::stack!`, or an overlay. Keep it in the view while it
+/// an `iced::widget::stack!`, or an overlay; [`super::AnchoredPopover`] puts
+/// it beside its trigger. Keep it in the view while it
 /// fades out: iced draws nothing the view no longer holds, so a popover the
 /// application takes out of its view is gone at once.
 ///
@@ -106,8 +109,9 @@ where
     /// states no arrow, and [`Position::FollowCursor`], draw none and keep no
     /// room.
     ///
-    /// The popover does not know where its anchor is: an application that
-    /// puts it on the other side for want of room names that side here, and
+    /// This popover does not know where its anchor is:
+    /// [`super::AnchoredPopover`] does, and takes the side with the room. An
+    /// application that places it itself names the side it put it on, and
     /// leaves this out where the panel lies over the anchor, so that no
     /// arrow points away from it.
     #[must_use]

@@ -2106,6 +2106,8 @@ struct State {
     /// Whether the Display page's dialog of four roles is open
     /// ([`role_dialog`]).
     role_dialog: bool,
+    /// Whether the Display page's popover is open ([`popover_on_open`]).
+    popover: bool,
     /// The command palette's query.
     palette_query: String,
     /// The chrome's icons, of the chosen icon theme.
@@ -2519,6 +2521,7 @@ impl State {
             label_widths: LabelWidths::default(),
             overlay: None,
             role_dialog: false,
+            popover: false,
             palette_query: String::new(),
             chrome_icons,
             basic_radio: 0,
@@ -3222,6 +3225,8 @@ enum Message {
     RoleDialogPressed(usize),
     /// That dialog closes, by its close button or Escape.
     CloseRoleDialog,
+    /// The Display page's popover opens or closes ([`popover_on_open`]).
+    ShowPopover(bool),
     /// Tab: the keyboard focus to the next focusable widget, iced's own
     /// operation.
     FocusNext,
@@ -3631,6 +3636,7 @@ fn update_inner(state: &mut State, message: Message) {
                 // ([`under_dialog`]), the Icon theme drop-down's among them,
                 // whose `on_close` comes a view later.
                 state.icon_theme_menu_open = false;
+                state.popover = false;
             }
         }
         Message::CloseOverlay => state.overlay = None,
@@ -3648,6 +3654,7 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::CloseRoleDialog => state.role_dialog = false,
+        Message::ShowPopover(open) => state.popover = open,
         Message::InspectorTabSelected(tab) => state.inspector_tab = tab,
         Message::SplitterPressed => state.splitter_dragging = true,
         Message::SplitterDragged(at) => {
@@ -21933,6 +21940,33 @@ fn margin_where_unstated(r: &native_theme::ResolvedTheme, part: &PartStyle) -> P
     }
 }
 
+/// The Popover box's "Open" and the popover it opens on the installed theme:
+/// the connector's `widgets::AnchoredPopover`, under its button, or above it
+/// where the window has no room there, with the theme's arrow where
+/// `popover.arrow` states its size. A second press on the button, a press
+/// elsewhere and Escape close it. Where the connector draws no popover for
+/// the theme, a text naming why.
+fn popover_on_open(state: &State) -> Element<'static, Message> {
+    use native_theme_iced::widgets::{AnchoredPopover, ButtonKind};
+    let next = state.shown();
+    let open = themed_button(
+        next,
+        ButtonKind::Plain,
+        false,
+        || TextLine::new(next, &next.button.label(WidgetState::NONE), "Open").into(),
+        Some(Message::ShowPopover(!state.popover)),
+    );
+    let content = container(text("A press elsewhere closes it.").body(next))
+        .padding(margin_where_unstated(next, &next.popover.panel));
+    match AnchoredPopover::new(next, open, content, tooltip::Position::Bottom) {
+        Ok(popover) => popover
+            .open(state.popover)
+            .on_dismiss(Message::ShowPopover(false))
+            .into(),
+        Err(unmapped) => text(format!("Popover: {unmapped}")).body(next).into(),
+    }
+}
+
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
 /// status bar, a tool bar, a card with the theme's close button in its
 /// head (`native_theme_iced::widgets::close_button`) and a dialog panel,
@@ -21970,6 +22004,11 @@ fn boxes(state: &State) -> Element<'_, Message> {
             );
             let open = tagged("overlays-role-dialog-trigger", open);
             row![text(name).body(next), open]
+                .spacing(gap.widget)
+                .align_y(iced::Center)
+                .into()
+        } else if name == "Popover" {
+            row![text(name).body(next), popover_on_open(state)]
                 .spacing(gap.widget)
                 .align_y(iced::Center)
                 .into()
@@ -22057,6 +22096,13 @@ fn boxes_info(state: &State) -> String {
                  (button.body / button.label(<state>; variant=Flat)) with the icon set's \
                  WindowClose at button.icon(NONE; variant=Flat).size where stated; none \
                  where the set has no close icon",
+            ),
+            (
+                "popover",
+                "crate::widgets::AnchoredPopover — the Popover box's Open: popover.panel's \
+                 box under its button, on another side where the window has no room there, \
+                 with popover.arrow at the button's middle where the theme states its least \
+                 size; in by popover.panel's transition, out by popover.exit_transition",
             ),
             (
                 "dialog buttons",
@@ -43967,6 +44013,31 @@ mod tests {
             let _ = update(&mut state, Message::RoleDialogPressed(index));
             assert_eq!(!state.role_dialog, closes, "button {index}");
         }
+        Ok(())
+    }
+
+    /// The Display page's popover is there while it is open and not while it
+    /// is closed, clear of its button's text; a dialog that opens closes it.
+    #[test]
+    fn the_popover_opens_clear_of_its_button() -> Result<(), String> {
+        let mut state = page_state("kde-breeze", Tab::Display);
+        let found = |state: &State, label: &str| {
+            let mut ui = interface(state);
+            (texts(&mut ui).into_iter())
+                .find(|(content, _)| content == label)
+                .map(|(_, bounds)| bounds)
+        };
+        let said = "A press elsewhere closes it.";
+        assert_eq!(found(&state, said), None);
+        let _ = update(&mut state, Message::ShowPopover(true));
+        let popover = found(&state, said).ok_or("no popover")?;
+        let button = found(&state, "Open").ok_or("no button")?;
+        assert!(!popover.intersects(&button), "{popover:?} over {button:?}");
+        let _ = update(&mut state, Message::ShowPopover(false));
+        assert_eq!(found(&state, said), None);
+        let _ = update(&mut state, Message::ShowPopover(true));
+        let _ = update(&mut state, Message::Open(Overlay::CommandPalette));
+        assert_eq!(found(&state, said), None);
         Ok(())
     }
 
