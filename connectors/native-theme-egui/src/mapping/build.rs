@@ -3014,9 +3014,10 @@ fn edit_ring_source(
 
 /// [`FocusRingSource`] of the 0.8.0 model: the ring's stroke where it is one stroke of one
 /// colour (a stroke stated as none is a zero width, no ring; a per-side one gives no ring, as
-/// [`super::focus_ring_width`] cannot map it), its offset, its trigger, the second ring inside
-/// it (`inner_stroke`) and the corners of the line the offset places (`corners`) where the
-/// theme states them. The plugin strokes the ring outward from the widget's edge grown by the
+/// [`super::focus_ring_width`] cannot map it), its offset, its trigger, and where the theme
+/// states them its offset at the sides (`offset_sides`), the second ring inside it
+/// (`inner_stroke`), the corners of the line the offset places (`corners`) and its time after
+/// the last key press (`timeout_ms`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3064,6 +3065,7 @@ fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRin
         corners,
         corners_path: homes.corners,
         around: None,
+        timeout_ms: ring.timeout_ms,
     })
 }
 

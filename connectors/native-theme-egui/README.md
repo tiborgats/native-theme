@@ -965,7 +965,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
   `checkbox.container` or `radio.container` goes round the whole widget, its
   label included, in place of the indicator's ring; where it states no corners
-  of its own, the container's grow by the offset. The parts:
+  of its own, the container's grow by the offset. Where a ring states a time
+  (`timeout_ms`), that of a focus a key gave goes that long after the last key
+  press and is back at the next one; a focus a click gave keeps its ring. The
+  parts:
 
   | Role | Part |
   |---|---|

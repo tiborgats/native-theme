@@ -1,11 +1,15 @@
 //! The focus ring as the 0.8.4 spec's §2.1 states it: on a control's `container`, and its
 //! time-out after a key.
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use native_theme::{
-    CheckboxRule, CornerRadius, Corners, FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState,
+    ButtonRule, CheckboxRule, Color, CornerRadius, Corners, FocusIndicator, FocusKind, PartPatch,
+    RadioRule, Stroke, ThemePatch, WidgetState,
 };
 
-use super::{TestResult, magenta_ring, patched_ring_harness};
+use super::{TestResult, key_event, magenta_ring, pass, patched_ring_harness};
 use crate::plugin::{PartRing, RingCorners};
 use crate::{Note, Role, RoleVariant};
 
@@ -87,5 +91,127 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
             rings.keyboard
         );
     }
+    Ok(())
+}
+
+/// kde-breeze whose buttons, and so a widget in no scope, are ringed 3 wide in magenta, for
+/// `timeout` after a key where given.
+fn timed(timeout: Option<u32>) -> ThemePatch {
+    let mut ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(3.0, Color::new(1.0, 0.0, 1.0, 1.0)),
+        Stroke::None,
+        1.0,
+        None,
+        None,
+    );
+    ring.timeout_ms = timeout;
+    ThemePatch::new().button(
+        ButtonRule::new()
+            .states(WidgetState::FOCUSED)
+            .body(PartPatch::new().focus(Some(Arc::new(ring)))),
+    )
+}
+
+/// A pass at `time` with `events`: whether the magenta ring is in it, and how long until the
+/// repaint it asks for.
+fn pass_at(
+    ctx: &egui::Context,
+    (time, events): (f64, Vec<egui::Event>),
+    add: impl FnMut(&mut egui::Ui),
+) -> (bool, Duration) {
+    let input = egui::RawInput {
+        time: Some(time),
+        events,
+        ..Default::default()
+    };
+    let out = pass(ctx, input, add);
+    let stroke = egui::Stroke::new(3.0, egui::Color32::from_rgb(255, 0, 255));
+    let ringed = out
+        .shapes
+        .iter()
+        .any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.stroke == stroke));
+    let delay = out
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map_or(Duration::MAX, |v| v.repaint_delay);
+    (ringed, delay)
+}
+
+fn press(key: egui::Key) -> Vec<egui::Event> {
+    vec![key_event(key, egui::Modifiers::NONE)]
+}
+
+/// The ring of a focus Tab gave is there for its 3000 ms after the last key press and gone from
+/// then on, and back at the next key, a modifier alone none; one repaint is asked for at the
+/// moment it goes and none after it. Under a theme that states no time it stays, and no repaint
+/// is asked for. Without the time-out the ring is there at 4 s; were a repaint asked for in each
+/// pass, the delays would be zero.
+#[test]
+fn a_ring_goes_its_time_after_the_last_key_and_comes_back() -> TestResult {
+    let gone = (false, Duration::MAX);
+    let mut add = |ui: &mut egui::Ui| {
+        let _ = ui.button("button");
+    };
+    let (ctx, _, _) = patched_ring_harness(timed(Some(3000)))?;
+    let mut at = |time, events| pass_at(&ctx, (time, events), &mut add);
+    let _ = at(0.0, vec![]);
+    assert!(at(1.0, press(egui::Key::Tab)).0, "the key's own pass");
+    // the passes egui asks for after a key
+    let _ = at(1.0, vec![]);
+    let _ = at(1.0, vec![]);
+    assert_eq!(at(2.0, vec![]), (true, Duration::from_secs(2)));
+    assert_eq!(at(3.5, vec![]), (true, Duration::from_millis(500)));
+    assert_eq!(at(4.0, vec![]), gone, "3 s after the key");
+    assert_eq!(at(9.0, vec![]), gone);
+    // a modifier alone is no key
+    assert!(!at(10.0, press(egui::Key::ControlLeft)).0);
+    // another key, and one more before the time is out
+    assert!(at(11.0, press(egui::Key::A)).0, "the next key");
+    assert!(at(13.0, press(egui::Key::A)).0);
+    let _ = at(13.0, vec![]);
+    let _ = at(13.0, vec![]);
+    assert_eq!(at(14.5, vec![]), (true, Duration::from_millis(1500)));
+    assert_eq!(at(16.0, vec![]), gone);
+
+    let (ctx, _, _) = patched_ring_harness(timed(None))?;
+    let mut at = |time, events| pass_at(&ctx, (time, events), &mut add);
+    let _ = at(0.0, vec![]);
+    assert!(at(1.0, press(egui::Key::Tab)).0);
+    let _ = at(1.0, vec![]);
+    let _ = at(1.0, vec![]);
+    assert_eq!(at(100.0, vec![]), (true, Duration::MAX), "no time stated");
+    Ok(())
+}
+
+/// A text field's ring after a click has had no key and stays, past the time and past the keys
+/// typed into it (gnome-black-box.md GN-32). Were the time counted without a look at how the
+/// focus came, the ring would be gone 3 s after the last letter.
+#[test]
+fn a_clicked_field_s_ring_stays() -> TestResult {
+    let (ctx, _, _) = patched_ring_harness(timed(Some(3000)))?;
+    let mut text = String::new();
+    let mut rect = egui::Rect::NOTHING;
+    let mut at = |time, events| {
+        let shown = pass_at(&ctx, (time, events), |ui| {
+            rect = ui.text_edit_singleline(&mut text).rect;
+        });
+        (shown.0, rect.center())
+    };
+    let (ringed, pos) = at(0.0, vec![]);
+    assert!(!ringed);
+    for (time, pressed) in [(1.0, true), (1.1, false)] {
+        let button = egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let _ = at(time, vec![egui::Event::PointerMoved(pos), button]);
+    }
+    assert!(at(1.2, vec![]).0, "the click's ring");
+    assert!(at(9.0, vec![]).0, "past its time");
+    assert!(at(10.0, press(egui::Key::A)).0);
+    assert!(at(19.0, vec![]).0, "past its time after a key");
     Ok(())
 }

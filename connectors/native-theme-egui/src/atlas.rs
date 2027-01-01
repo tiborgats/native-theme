@@ -162,6 +162,9 @@ pub(crate) struct FocusRing {
     /// radio button's `container`: the ring then goes round the widget, its label included, not
     /// round its indicator, and where it has no corners of its own these grow by the offset.
     pub(crate) around: Option<crate::plugin::RingCorners>,
+    /// How long, in seconds, the ring of a focus that followed a key stays after the last key
+    /// press, where the theme states a time.
+    pub(crate) timeout: Option<f64>,
 }
 
 /// One colour scheme's compiled styles (spec §3.4).

@@ -35,6 +35,8 @@ pub(crate) struct FocusRingSource {
     /// The corners of the whole control and their home, where the ring is stated on the part
     /// that holds the indicator and the label (`checkbox.container`, `radio.container`).
     pub around: Option<(RingCorners, &'static str)>,
+    /// How long the ring stays after the last key press, where the theme states it.
+    pub timeout_ms: Option<u32>,
 }
 
 /// The ring a role's part states of its own (`PartStyle.focus`, 0.8.0 spec §2 `FocusIndicator`),
@@ -207,6 +209,7 @@ pub(crate) fn build_focus_ring_from(
         inner,
         corners,
         around,
+        timeout: src.timeout_ms.map(|ms| f64::from(ms) / 1000.0),
     })
 }
 
@@ -740,7 +743,7 @@ pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
 }
 
 /// What one viewport's focus followed (D4): its inputs' kinds and its focused widget.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct FocusOrigin {
     /// The last key or pointer event of its input was a key press.
     key_last: bool,
@@ -759,6 +762,8 @@ pub(crate) struct FocusOrigin {
     /// K1010), set before each [`FocusOrigin::read`]; under no rule stated, the focus keeps its
     /// answer, as egui moves no focus then.
     resets_on_activation: bool,
+    /// The time of the last pass whose input held a key press ([`FocusOrigin::last_key`]).
+    key_at: Option<f64>,
 }
 
 impl FocusOrigin {
@@ -836,6 +841,16 @@ impl FocusOrigin {
             self.by_key = self.key_moved();
         }
         self.by_key
+    }
+
+    /// When a key was last pressed, this pass at `now` counted, by the rule of
+    /// [`FocusOrigin::read`]: a modifier alone is no key. A ring's time
+    /// (`FocusIndicator::timeout_ms`) runs from it.
+    fn last_key(&mut self, now: f64) -> Option<f64> {
+        if self.key_now {
+            self.key_at = Some(now);
+        }
+        self.key_at
     }
 
     /// Whether a focus that moves in this pass follows a key, as [`FocusOrigin::settle`]
@@ -1525,11 +1540,12 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
-        let by_key = self
+        let (focused, now) = (ui.ctx().memory(|m| m.focused()), ui.input(|i| i.time));
+        let (by_key, last_key) = self
             .focus_origin
             .get_mut(&ui.ctx().viewport_id())
-            .is_some_and(|o| o.settle(ui.ctx().memory(|m| m.focused())));
-        paint_focus_ring(ui, by_key);
+            .map_or((false, None), |o| (o.settle(focused), o.last_key(now)));
+        paint_focus_ring(ui, by_key, last_key);
         // after the ring, which is in a popup's layer where the focus is
         let ctx = ui.ctx();
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
@@ -1694,7 +1710,12 @@ fn indicator_of(
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
 /// box and the circle of a radio button ([`indicator_of`]), but for one their `container` states
 /// ([`FocusRing::around`]), which goes round the whole widget.
-fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
+///
+/// Where the theme gives the ring a time ([`FocusRing::timeout`]), the ring of a focus that
+/// followed a key is gone that long after `last_key`, the last key press, and back at the next
+/// one; a focus that followed none, a click's, keeps its ring (the 0.8.4 spec, §2.1,
+/// gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
+fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
         return;
@@ -1736,6 +1757,15 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     if ring.keyboard_only && !by_key {
         return; // the theme says keyboard only, and this focus did not follow a key (D4)
     }
+    let now = ctx.input(|i| i.time);
+    let left = ring
+        .timeout
+        .zip(last_key)
+        .filter(|_| by_key)
+        .map(|(timeout, at)| at + timeout - now);
+    if left.is_some_and(|left| left <= 0.0) {
+        return; // no key for the ring's time
+    }
     let mut shown = widget.interact_rect;
     let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
         Some((_, rect, radius)) => {
@@ -1764,6 +1794,9 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     let rect = edge.expand2(offsets);
     if !rect.is_positive() {
         return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
+    }
+    if let Some(left) = left {
+        ctx.request_repaint_after_secs(left as f32);
     }
     let corners = ring.corners.map_or_else(
         || grow(radius, ring.offset, edge),
