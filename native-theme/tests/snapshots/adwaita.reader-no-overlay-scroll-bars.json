@@ -20,8 +20,8 @@
   "colors": {
     "window": {
       "background": "#fafafb",
-      "foreground": "#2e3436",
-      "foreground_muted": "#929292",
+      "foreground": "#000006cc",
+      "foreground_muted": "#00000670",
       "border": "#dcdcdd",
       "divider": null
     },
@@ -68,7 +68,7 @@
       "divider": null
     },
     "tooltip": {
-      "background": "#2e3436",
+      "background": "#000006cc",
       "foreground": "#ffffff",
       "foreground_muted": null,
       "border": null,
@@ -102,11 +102,11 @@
       "standalone": null
     },
     "focus_ring": "#0461be80",
-    "caret": "#2e3436",
+    "caret": "#000006cc",
     "link": "#1b6acb",
     "link_visited": null,
-    "disabled_text": "#2e3436",
-    "shadow": "#00000018",
+    "disabled_text": "#000006cc",
+    "shadow": "#00000017",
     "disabled_opacity": 0.5,
     "error": {
       "fill": "#e01b24",
@@ -116,7 +116,7 @@
     },
     "warning": {
       "fill": "#e5a50a",
-      "foreground": "#2e3436",
+      "foreground": "#000000cc",
       "standalone": null,
       "origin": "native"
     },
@@ -163,7 +163,7 @@
     },
     "body": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 14.666667,
       "weight": 400,
       "style": "normal",
@@ -177,18 +177,18 @@
     "caption": {
       "size_px": 12.026666,
       "weight": 400,
-      "line_height": 14.552266,
+      "line_height": 16.837334,
       "defined_size": {
         "pt": 9.0199995
       }
     },
     "monospace": {
       "family": "Source Code Pro",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 13.333333,
       "weight": 400,
       "style": "normal",
-      "line_height": 16.133335,
+      "line_height": 16.666666,
       "defined_size": {
         "pt": 10.0
       }
@@ -218,15 +218,15 @@
       "toolbar": 16.0,
       "small": 16.0,
       "large": 32.0,
-      "dialog": 22.0,
-      "panel": 20.0
+      "dialog": null,
+      "panel": null
     }
   },
   "layout": {
     "widget_gap": 6.0,
     "container_margin": 12.0,
     "window_margin": 12.0,
-    "section_gap": 18.0,
+    "section_gap": 24.0,
     "corner_radius": 9.0,
     "corner_radius_lg": 15.0,
     "border_width": 1.0,
@@ -327,15 +327,15 @@
       "corners": 15.0
     },
     "title_bar": {
-      "fill": "#ffffff"
+      "fill": "#fafafb"
     },
     "title_bar_maximized": {
-      "fill": "#ffffff"
+      "fill": "#fafafb"
     },
     "tools_area": {},
     "title": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 14.666667,
       "weight": 700,
       "style": "normal",
@@ -484,6 +484,60 @@
           }
         },
         {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": "srgb(0.28705883, 0.5658824, 0.9047059, 1)"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": "srgb(0.16627452, 0.41411766, 0.72, 1)"
+          }
+        },
+        {
+          "variant": "destructive",
+          "body": {
+            "fill": "#c3000026"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "destructive",
+          "body": {
+            "fill": "#c3000033"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "destructive",
+          "body": {
+            "fill": "#c3000059"
+          }
+        },
+        {
           "variant": "flat",
           "body": {
             "fill": "none",
@@ -554,9 +608,9 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
-        "weight": 400,
+        "weight": 700,
         "style": "normal",
         "defined_size": {
           "pt": 11.0
@@ -571,7 +625,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -582,7 +636,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -590,7 +644,7 @@
             "checked"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -600,11 +654,17 @@
           }
         },
         {
+          "variant": "destructive",
+          "label": {
+            "color": "#c30000"
+          }
+        },
+        {
           "states": [
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -614,12 +674,47 @@
           "variant": "primary",
           "label": {
             "color": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "variant": "destructive",
+          "label": {
+            "color": "#c30000"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "not_states": [
+            "checked"
+          ],
+          "variant": "flat",
+          "label": {
+            "color": "#0000063d"
           }
         }
       ]
     },
     "icon": {
-      "base": {}
+      "base": {},
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "not_states": [
+            "checked"
+          ],
+          "variant": "flat",
+          "icon": {
+            "color": "#0000063d"
+          }
+        }
+      ]
     }
   },
   "input": {
@@ -698,7 +793,7 @@
     "text": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -715,7 +810,7 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -726,7 +821,7 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -734,14 +829,14 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
     },
     "placeholder": {
       "base": {
-        "color": "#929595"
+        "color": "#00000670"
       }
     },
     "helper_text": {
@@ -764,66 +859,23 @@
     "password_reveal_ms": null,
     "field": {
       "base": {
-        "fill": "srgb(0, 0, 0.023529412, 0.080000006)",
-        "stroke": {
-          "width": 0.0,
-          "color": "#dcdcdd"
-        },
-        "corners": 9.0,
+        "fill": "#ffffff",
+        "stroke": "none",
+        "corners": "none",
         "shadows": "none",
         "padding": {
           "top": 0.0,
           "right": 0.0,
           "bottom": 0.0,
           "left": 0.0
-        }
-      },
-      "rules": [
-        {
-          "states": [
-            "hover"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "field": {
-            "stroke": {
-              "width": 0.0,
-              "color": "#dcdcdd"
-            }
-          }
         },
-        {
-          "states": [
-            "pressed"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "field": {
-            "stroke": {
-              "width": 0.0,
-              "color": "#dcdcdd"
-            }
-          }
-        },
-        {
-          "states": [
-            "focused"
-          ],
-          "field": {
-            "stroke": {
-              "width": 0.0,
-              "color": "#0461be80"
-            }
-          }
-        }
-      ]
+        "focus": "none"
+      }
     },
     "text": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -840,7 +892,7 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -851,7 +903,7 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -859,14 +911,14 @@
             "disabled"
           ],
           "text": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
     },
     "placeholder": {
       "base": {
-        "color": "#929595"
+        "color": "#00000670"
       }
     },
     "helper_text": {
@@ -885,9 +937,9 @@
     "check_reveal": null,
     "indicator": {
       "base": {
-        "fill": "#ffffff",
+        "fill": "none",
         "stroke": {
-          "width": 1.0,
+          "width": 2.0,
           "color": "#0000061f"
         },
         "corners": 6.0,
@@ -916,7 +968,7 @@
             "disabled"
           ],
           "indicator": {
-            "fill": "#ffffff"
+            "fill": "none"
           }
         },
         {
@@ -929,7 +981,7 @@
           ],
           "indicator": {
             "stroke": {
-              "width": 1.0,
+              "width": 2.0,
               "color": "#00000629"
             }
           }
@@ -975,7 +1027,7 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#ffffff"
+            "fill": "none"
           }
         },
         {
@@ -1067,7 +1119,7 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -1081,7 +1133,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -1099,9 +1151,9 @@
     "dot_reveal": null,
     "indicator": {
       "base": {
-        "fill": "#ffffff",
+        "fill": "none",
         "stroke": {
-          "width": 1.0,
+          "width": 2.0,
           "color": "#0000061f"
         },
         "shadows": "none",
@@ -1129,7 +1181,7 @@
             "disabled"
           ],
           "indicator": {
-            "fill": "#ffffff"
+            "fill": "none"
           }
         },
         {
@@ -1142,7 +1194,7 @@
           ],
           "indicator": {
             "stroke": {
-              "width": 1.0,
+              "width": 2.0,
               "color": "#00000629"
             }
           }
@@ -1188,7 +1240,7 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#ffffff"
+            "fill": "none"
           }
         },
         {
@@ -1254,7 +1306,7 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -1268,7 +1320,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -1386,6 +1438,16 @@
       "base": {
         "fill": "#ffffff",
         "stroke": "none",
+        "shadows": [
+          {
+            "offset_x": 0.0,
+            "offset_y": 2.0,
+            "blur": 4.0,
+            "spread": 0.0,
+            "color": "#00000633",
+            "inset": false
+          }
+        ],
         "min_size": [
           20.0,
           20.0
@@ -1396,6 +1458,17 @@
         ]
       },
       "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "thumb": {
+            "fill": "#ffffff"
+          }
+        },
         {
           "states": [
             "checked"
@@ -1475,7 +1548,7 @@
     "interaction": null,
     "track": {
       "base": {
-        "fill": "#929292"
+        "fill": "#0000061f"
       },
       "rules": [
         {
@@ -1502,6 +1575,17 @@
               "none",
               10.0
             ]
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "track": {
+            "fill": "#00000629"
           }
         }
       ]
@@ -1584,7 +1668,7 @@
     "busy_motion": null,
     "track": {
       "base": {
-        "fill": "#929292",
+        "fill": "#0000061f",
         "stroke": {
           "width": 0.0,
           "color": "#dcdcdd"
@@ -1623,7 +1707,7 @@
     "interaction": null,
     "track": {
       "base": {
-        "fill": "#fafafb"
+        "fill": "none"
       },
       "rules": [
         {
@@ -1662,7 +1746,7 @@
         ]
       ],
       "base": {
-        "fill": "#929292"
+        "fill": "#00000629"
       },
       "rules": [
         {
@@ -1699,7 +1783,7 @@
             "disabled"
           ],
           "thumb": {
-            "fill": "#6e6e6e"
+            "fill": "#00000652"
           }
         },
         {
@@ -1710,7 +1794,7 @@
             "disabled"
           ],
           "thumb": {
-            "fill": "#4e4e4e"
+            "fill": "#0000067a"
           }
         }
       ]
@@ -1819,7 +1903,7 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -1836,7 +1920,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -1847,7 +1931,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -1855,7 +1939,7 @@
             "selected"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -2003,7 +2087,13 @@
     "width_columns": null,
     "panel": {
       "base": {
-        "fill": "#fafafb"
+        "fill": "#ffffff",
+        "padding": {
+          "top": 6.0,
+          "right": 6.0,
+          "bottom": 6.0,
+          "left": 6.0
+        }
       }
     },
     "item": {
@@ -2032,7 +2122,18 @@
             "disabled"
           ],
           "item": {
-            "fill": "#e8e8e8"
+            "fill": "#00000614"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item": {
+            "fill": "#00000627"
           }
         }
       ]
@@ -2040,7 +2141,7 @@
     "item_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -2057,7 +2158,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2065,7 +2166,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -2083,7 +2184,13 @@
     },
     "separator": {
       "base": {
-        "fill": "#dcdcdd"
+        "fill": "#0000061f",
+        "margin": {
+          "top": 6.0,
+          "right": 0.0,
+          "bottom": 6.0,
+          "left": 0.0
+        }
       }
     },
     "scroller": {
@@ -2134,7 +2241,31 @@
           "bottom": 4.0,
           "left": 8.0
         }
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item": {
+            "fill": "#00000614"
+          }
+        },
+        {
+          "states": [
+            "open"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item": {
+            "fill": "#00000614"
+          }
+        }
+      ]
     },
     "item_label": {
       "base": {}
@@ -2163,7 +2294,7 @@
     "takes_focus_at_press": null,
     "container": {
       "base": {
-        "fill": "#fafafb",
+        "fill": "#ffffff",
         "stroke": {
           "width": 1.0,
           "color": "#dcdcdd"
@@ -2200,7 +2331,7 @@
             "disabled"
           ],
           "highlight": {
-            "fill": "#ebebed"
+            "fill": "#00000608"
           }
         },
         {
@@ -2227,7 +2358,7 @@
     "item_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -2244,7 +2375,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2260,7 +2391,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2286,14 +2417,38 @@
     "header_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
-        "size_px": 14.666667,
-        "weight": 400,
+        "color": "#00000652",
+        "size_px": 12.026667,
+        "weight": 700,
         "style": "normal",
         "defined_size": {
-          "pt": 11.0
+          "pt": 9.0199995
         }
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "header_label": {
+            "color": "#0000068f"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "header_label": {
+            "color": "#000006cc"
+          }
+        }
+      ]
     },
     "header_separator": {
       "base": {}
@@ -2354,7 +2509,7 @@
             "disabled"
           ],
           "item": {
-            "fill": "#e0e0e2"
+            "fill": "#0000060e"
           }
         },
         {
@@ -2381,7 +2536,7 @@
     "item_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -2398,7 +2553,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2409,7 +2564,7 @@
             "disabled"
           ],
           "item_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2509,15 +2664,48 @@
           "button": {
             "fill": "#00000614"
           }
+        },
+        {
+          "states": [
+            "hover",
+            "checked"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "button": {
+            "fill": "#0000061b"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "checked"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "button": {
+            "fill": "#00000627"
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "checked"
+          ],
+          "button": {
+            "fill": "#0000060a"
+          }
         }
       ]
     },
     "button_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
-        "weight": 400,
+        "weight": 700,
         "style": "normal",
         "defined_size": {
           "pt": 11.0
@@ -2532,7 +2720,7 @@
             "disabled"
           ],
           "button_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2543,7 +2731,24 @@
             "disabled"
           ],
           "button_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_label": {
+            "color": "#0000063d"
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "checked"
+          ],
+          "button_label": {
+            "color": "#00000666"
           }
         }
       ]
@@ -2551,7 +2756,26 @@
     "button_icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_icon": {
+            "color": "#0000063d"
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "checked"
+          ],
+          "button_icon": {
+            "color": "#00000666"
+          }
+        }
+      ]
     },
     "separator": {
       "base": {}
@@ -2580,7 +2804,7 @@
     },
     "label": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 14.666667,
       "weight": 400,
       "style": "normal",
@@ -2667,9 +2891,9 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
-        "weight": 400,
+        "weight": 700,
         "style": "normal",
         "defined_size": {
           "pt": 11.0
@@ -2684,7 +2908,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2695,7 +2919,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2703,7 +2927,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -2846,9 +3070,9 @@
     "label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
-        "weight": 400,
+        "weight": 700,
         "style": "normal",
         "defined_size": {
           "pt": 11.0
@@ -2863,7 +3087,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2874,7 +3098,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -2882,7 +3106,24 @@
             "selected"
           ],
           "label": {
-            "color": "#333338"
+            "color": "#000006cc"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "label": {
+            "color": "#0000063d"
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "selected"
+          ],
+          "label": {
+            "color": "#0000063d"
           }
         }
       ]
@@ -2965,7 +3206,7 @@
             "disabled"
           ],
           "header": {
-            "fill": "#ebebed"
+            "fill": "#00000606"
           }
         },
         {
@@ -2984,7 +3225,7 @@
     "header_label": {
       "base": {
         "family": "Cantarell",
-        "color": "#2e3436",
+        "color": "#000006cc",
         "size_px": 14.666667,
         "weight": 400,
         "style": "normal",
@@ -3001,7 +3242,7 @@
             "disabled"
           ],
           "header_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         },
         {
@@ -3012,7 +3253,7 @@
             "disabled"
           ],
           "header_label": {
-            "color": "#2e3436"
+            "color": "#000006cc"
           }
         }
       ]
@@ -3020,8 +3261,18 @@
     "arrow": {
       "base": {
         "size": 16.0,
-        "color": "#2e3436"
-      }
+        "color": "#00000670"
+      },
+      "rules": [
+        {
+          "states": [
+            "open"
+          ],
+          "arrow": {
+            "color": "#0461be"
+          }
+        }
+      ]
     },
     "arrow_button": {
       "base": {}
@@ -3033,8 +3284,45 @@
       "base": {
         "fill": "#ffffff",
         "stroke": "none",
-        "corners": 12.0
-      }
+        "corners": 12.0,
+        "focus": {
+          "kind": "ring",
+          "stroke": {
+            "width": 2.0,
+            "color": "#0461be80"
+          },
+          "inner_stroke": "none",
+          "offset": -1.0,
+          "offset_sides": null,
+          "corners": null,
+          "trigger": null,
+          "timeout_ms": null
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "container": {
+            "fill": "srgb(0.96862745, 0.96862745, 0.96936566, 1)"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "container": {
+            "fill": "srgb(0.9372549, 0.9372549, 0.93873125, 1)"
+          }
+        }
+      ]
     }
   },
   "popover": {
@@ -3057,7 +3345,7 @@
     "arrow": {},
     "text": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 14.666667,
       "weight": 400,
       "style": "normal",
@@ -3116,7 +3404,7 @@
     },
     "title": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 19.946667,
       "weight": 800,
       "style": "normal",
@@ -3126,7 +3414,7 @@
     },
     "body": {
       "family": "Cantarell",
-      "color": "#2e3436",
+      "color": "#000006cc",
       "size_px": 14.666667,
       "weight": 400,
       "style": "normal",
@@ -3145,10 +3433,10 @@
     "exit_transition": null,
     "dismissal": null,
     "panel": {
-      "fill": "#2e3436",
+      "fill": "#000006cc",
       "stroke": {
         "width": 1.0,
-        "color": "#dcdcdd"
+        "color": "#ffffff1a"
       },
       "corners": 9.0,
       "padding": {
@@ -3279,7 +3567,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#1b6acb"
+            "color": "#006adb"
           }
         },
         {
@@ -3298,7 +3586,7 @@
             "disabled"
           ],
           "label": {
-            "color": "#1b6acb"
+            "color": "#0000061f"
           }
         }
       ]
