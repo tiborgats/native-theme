@@ -309,17 +309,23 @@ fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its
-/// text's line and [`row_padding`] above and below; `None` where either is
-/// unstated. Not the list's first row's, nor one's with an icon
+/// text's line and its room above and below it ([`item_room`]); `None` where
+/// the line is unstated. Not the list's first row's, nor one's with an icon
 /// ([`rows_height`]).
 fn row_height(r: &ResolvedTheme, swatch: bool) -> Option<f32> {
-    let padding = row_padding(r, swatch, false)?;
     let (text, home) = row_text(r, WidgetState::NONE, swatch);
-    Some(text_line(r, &text, home)? + padding.top + padding.bottom)
+    Some(text_line(r, &text, home)? + room_across(r, swatch, false))
+}
+
+/// What [`item_room`] leaves above and below a row's text.
+fn room_across(r: &ResolvedTheme, swatch: bool, first: bool) -> f32 {
+    let [margin, padding] = item_room(r, swatch, first);
+    let [[above, _, below, _], [top, _, bottom, _]] = [margin, padding];
+    above + below + top + bottom
 }
 
 /// The height of the first `count` of `rows`, at least one: each
-/// [`row_height`], the list's first with its own padding and one with an
+/// [`row_height`], the list's first with its own room and one with an
 /// icon as high as [`icon::content_height`] makes it; a list of fewer rows
 /// counts a plain row for each that is missing. `rem` is the window's.
 /// `None` where [`row_height`] is.
@@ -337,14 +343,13 @@ fn rows_height<D: SearchableListDelegate>(
     let mut sum = plain * count as f32;
     let shown = usize::try_from(count).ok()?;
     for (at, ix) in rows.indices(cx).take(shown).enumerate() {
-        let padding = row_padding(r, rows.swatch, at == 0)?;
         let content = match rows.icon_of(ix) {
             Some(_) if swatch_of(r, rows.swatch).is_none() => {
                 f32::from(icon::content_height(r, px(line), rem))
             }
             _ => line,
         };
-        sum += content + padding.top + padding.bottom - plain;
+        sum += content + room_across(r, rows.swatch, at == 0) - plain;
     }
     Some(sum)
 }

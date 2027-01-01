@@ -2856,20 +2856,9 @@ fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     let (info, home) = drop_down_closed(r)?;
-    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
-    let info = info
-        .config("open list's height", match r.combo_box.list(WidgetState::NONE).max_size[1] {
-            Some(most) => format!("at most combo_box.list(NONE).max_size[1], {}px, its padding included, and never more than the rows combo_box.max_rows names", px_text(most)),
-            None => "by its rows: the theme states no combo_box.list(NONE).max_size[1]".to_string(),
-        })
-        .config("chosen row's mark", match r.combo_box.item_check_place {
-            Some(native_theme::RowCheckPlace::Leading { inset, room }) => format!("marks.check at combo_box.item_check, its square {}px inside the item's box, in a room of {}px before every row's text: combo_box.item_check_place", px_text(inset), px_text(room)),
-            Some(_) => "marks.check at combo_box.item_check, its square ending at the row's trailing padding: combo_box.item_check_place".to_string(),
-            None => "none: the theme states no combo_box.item_check_place, and only a list of several chosen values marks its rows".to_string(),
-        });
-    // The rows are drawn from `combo_box.item` where the theme states
-    // anything on it in a row's states, else as a list's rows
-    // (native-theme-gpui/widgets/drop_down.rs, DropRow).
+    // The rows are drawn from `combo_box.item`, and counted, where the theme
+    // states anything on it in a row's states, else as a list's rows
+    // (native-theme-gpui/widgets/drop_down.rs, DropRow, panel).
     let own_rows = [
         WidgetState::NONE,
         WidgetState::HOVER,
@@ -2878,6 +2867,30 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     ]
     .into_iter()
     .any(|s| !r.combo_box.item(s).stated.is_empty());
+    let most_rows = r.combo_box.max_rows.filter(|_| own_rows);
+    let at_most = match most_rows {
+        Some(rows) => format!("at most {rows} of them (combo_box.max_rows)"),
+        None => "as many of them as its height holds".to_string(),
+    };
+    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, {at_most}, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
+    let info = info
+        .config("open list's height", match r.combo_box.list(WidgetState::NONE).max_size[1] {
+            Some(most) => format!(
+                "at most combo_box.list(NONE).max_size[1], {}px, its padding included{}",
+                px_text(most),
+                if most_rows.is_some() {
+                    ", and never more than the rows combo_box.max_rows names"
+                } else {
+                    ""
+                }
+            ),
+            None => "by its rows: the theme states no combo_box.list(NONE).max_size[1]".to_string(),
+        })
+        .config("chosen row's mark", match r.combo_box.item_check_place {
+            Some(native_theme::RowCheckPlace::Leading { inset, room }) => format!("marks.check at combo_box.item_check, its square {}px inside the item's box, in a room of {}px before every row's text: combo_box.item_check_place", px_text(inset), px_text(room)),
+            Some(_) => "marks.check at combo_box.item_check, its square ending at the row's trailing padding: combo_box.item_check_place".to_string(),
+            None => "none: the theme states no combo_box.item_check_place, and only a list of several chosen values marks its rows".to_string(),
+        });
     Ok(if own_rows {
         let info = info.colors(stated_claim(
             "current row",

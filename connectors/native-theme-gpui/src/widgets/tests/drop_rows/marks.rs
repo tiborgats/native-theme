@@ -125,6 +125,28 @@ fn a_trailing_mark_ends_at_the_rows_padding(cx: &mut TestAppContext) {
     assert_eq!(height(cx, "native-drop-row-0-0"), row, "a large mark");
 }
 
+/// Five rows at most of a theme that states the rows' padding on the item's
+/// part and no `combo_box.row_padding`: the list is as high as five of its
+/// eleven rows, each its text's line and the item's margins of 1 and
+/// paddings of 3. Counted by `combo_box.row_padding` alone it would be as
+/// high as gpui-component's greatest height lets it, past the five.
+#[gpui::test]
+fn a_list_counts_the_items_own_room(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    (r.combo_box.row_padding, r.combo_box.first_row_padding) = (None, None);
+    r.combo_box.max_rows = Some(5);
+    let item = PartPatch::new()
+        .margin(Edges::new(1.0, 0.0, 1.0, 0.0))
+        .padding(Edges::new(3.0, 10.0, 3.0, 10.0));
+    let item = ComboBoxRule::new().item(item);
+    r.apply_patch(&ThemePatch::new().combo_box(item));
+    let cx = opened(cx, &r, None);
+    let [pitch, next] = steps(cx);
+    assert_eq!(pitch, next, "rows of one height");
+    let list = height(cx, "native-drop-down-rows");
+    assert!((list - 5.0 * pitch).abs() <= 0.5, "{list}, {pitch} a row");
+}
+
 /// The open list is at most as high as its part says, its padding in it, or
 /// as its ten rows are (K131: 301 of kde-breeze's), whichever is less; with
 /// no count stated as high as the part says, or as its eleven rows need.
