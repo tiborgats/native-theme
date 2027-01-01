@@ -467,12 +467,6 @@ fn widget_failures(label: &str, r: &ResolvedTheme, run: &mut Run) {
         "widgets::part_rings_unmapped",
         crate::widgets::part_rings_unmapped(r)
     );
-    draws!(
-        run,
-        label,
-        "SwitchLook::glyphs_unmapped",
-        SwitchLook::glyphs_unmapped(r)
-    );
 }
 
 /// Every scheme, contrast and window state.

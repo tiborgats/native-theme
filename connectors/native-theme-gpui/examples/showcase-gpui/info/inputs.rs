@@ -1511,6 +1511,23 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
     checkbox_state(indicator_place(info, t, CHECKBOX_PLACE), true, false, true)
 }
 
+/// What a theme-drawn switch draws its focus ring round at `at`: the track
+/// and its label where the theme states a focus for `switch.container`, else
+/// the track (native-theme-gpui/widgets/switch.rs, `switch_rings`): its name,
+/// the part and the homes of its ring.
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_ring_part(
+    r: &NtTheme,
+    at: WidgetState,
+) -> (&'static str, native_theme::PartStyle, RingHomes) {
+    let content = r.switch.container(at);
+    if content.stated.contains(PartStated::FOCUS) {
+        ("content", content, RingHomes::SWITCH_CONTAINER)
+    } else {
+        ("track", r.switch.track(at), RingHomes::SWITCH)
+    }
+}
+
 /// The focus ring a theme-drawn control draws round its `part` while focused
 /// under the installed 0.8.0 theme, as `FocusRing::of` reads it
 /// (native-theme-gpui/widgets/mod.rs): `focus_ring.stroke`'s colour, a band
@@ -2393,15 +2410,8 @@ pub fn native_switch(
         } else {
             WidgetState::FOCUSED
         };
-        focus_ring(
-            info,
-            r,
-            RingControl::Switch,
-            "track",
-            &r.switch.track(at),
-            "track",
-            RingHomes::SWITCH,
-        )
+        let (part, own, homes) = switch_ring_part(r, at);
+        focus_ring(info, r, RingControl::Switch, part, &own, part, homes)
     };
     let info = info.color(match (checked, disabled) {
         (false, false) => claim(
@@ -2543,12 +2553,10 @@ pub fn native_switch(
         )
         .config(
             "state glyphs",
-            match SwitchLook::glyphs_unmapped(r) {
-                Some(unmapped) => format!(
-                    "not mapped: the theme states {} true, the track's on and off glyphs, which gpui-component's switch does not draw and the model gives no glyph of (native-theme-gpui/widgets/switch.rs, SwitchLook::glyphs_unmapped; gpui-component/switch.rs, Switch::render)",
-                    unmapped.home()
-                ),
-                None => "none: switch.show_state_glyphs false or unstated, and gpui-component's switch draws none (gpui-component/switch.rs, Switch::render)".to_owned(),
+            if r.switch.show_state_glyphs == Some(true) {
+                "switch.show_state_glyphs true: switch.on_mark and switch.off_mark, each where it states a fill or a line for the state, on the track under the thumb, centred across it at the margin it states from its end of the track (native-theme-gpui/widgets/switch/marks.rs)"
+            } else {
+                "none: switch.show_state_glyphs false or unstated"
             },
         );
     let info = if disabled {

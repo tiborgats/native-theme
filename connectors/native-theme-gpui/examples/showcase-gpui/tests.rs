@@ -36262,13 +36262,14 @@ fn a_theme_drawn_controls_info_prints_its_look() {
                 ],
                 &["focus ring"],
             ));
+            let (_, rung, homes) = inputs::switch_ring_part(&r, focused);
             wrong.extend(ring_findings(
                 &format!("{whose}: the Switch"),
                 &info,
                 &r,
                 !disabled,
-                &r.switch.track(focused),
-                native_theme_gpui::widgets::RingHomes::SWITCH,
+                &rung,
+                homes,
             ));
             let thumb = note_of(&info.config, "thumb");
             let thumb_home = if checked {
@@ -36328,6 +36329,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
         {
             let mut r = r.clone();
             r.focus_ring.trigger = trigger;
+            let (_, of_switch, switch_homes) = inputs::switch_ring_part(&r, WidgetState::FOCUSED);
             for (control, (what, info, part, homes)) in [
                 (
                     "check box",
@@ -36344,8 +36346,8 @@ fn a_theme_drawn_controls_info_prints_its_look() {
                 (
                     "switch",
                     inputs::native_switch(&r, "label", false, false),
-                    r.switch.track(WidgetState::FOCUSED),
-                    native_theme_gpui::widgets::RingHomes::SWITCH,
+                    of_switch,
+                    switch_homes,
                 ),
             ]
             .into_iter()
