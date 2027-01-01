@@ -5134,11 +5134,15 @@ const COMBO_BOX_ARROW_SIZE: f32 = 10.0;
 const SPIN_BOX_ARROW_SIZE: f32 = 10.0;
 
 /// The column a spin box's step buttons stand in.
-// `input.step_column`: kde-more.md K161 (measured 2026-12-15): `SC_SpinBoxUp` and `SC_SpinBoxDown`
+// `input.step_buttons`: kde-more.md K161 (measured 2026-12-15): `SC_SpinBoxUp` and `SC_SpinBoxDown`
 // 20 x 10 each, one column of 20 whose right edge is 2 from the widget's, up above down, the
 // arrows centred in it (breezestyle.cpp `spinBoxSubControlRect`, `SpinBox_ArrowButtonWidth` 20 at
 // breeze v6.8.4); in the field 32 high the column is 20 high, y 6 to 26, centred vertically
-const SPIN_BOX_STEP_COLUMN: [f32; 3] = [2.0, 20.0, 20.0];
+const SPIN_BOX_STEP_BUTTONS: StepButtons = StepButtons::Column {
+    inset: 2.0,
+    width: 20.0,
+    height: 20.0,
+};
 
 /// The width of a combo box's arrow column.
 // `combo_box.arrow_area_width`: kde.md U81: `MenuButton_IndicatorWidth` 20 (breezemetrics.h:84,
@@ -12485,8 +12489,7 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
             [IconProp::Color(c.spin_arrow_disabled)],
         )
         .build();
-    input.step_column = Some(SPIN_BOX_STEP_COLUMN);
-    input.step_buttons = Some(StepButtons::Column);
+    input.step_buttons = Some(SPIN_BOX_STEP_BUTTONS);
     // `input.wheel_steps`: kde-more.md K243 (measured): a notch is a step, without the focus too,
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)

@@ -7625,9 +7625,14 @@ fn a_spin_box_s_arrows_are_breeze_s() {
         ] {
             assert_eq!(arrow(state).color, hex(disabled), "{state:?}");
         }
-        assert_eq!(theme.input.step_column, Some([2.0, 20.0, 20.0]));
-        assert_eq!(theme.input.step_buttons, Some(StepButtons::Column));
-        assert_eq!(theme.text_area.step_column, None);
+        assert_eq!(
+            theme.input.step_buttons,
+            Some(StepButtons::Column {
+                inset: 2.0,
+                width: 20.0,
+                height: 20.0,
+            })
+        );
         assert_eq!(theme.text_area.step_buttons, None);
         assert!(
             theme

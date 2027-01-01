@@ -847,14 +847,19 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `input.step_buttons`; the column's numbers state none.
+    /// `input.step_buttons` in a row; the text's box alone states none.
     a_number_field_s_step_buttons_are_read_back:
-    input.step_buttons = StepButtons::Row;
-    ThemePatch::new().widget_rules(
-        WidgetPatchMap::new().input(InputPatch::new().step_buttons(StepButtons::Row)),
-    );
-    "[widgets.input]\nstep_buttons = \"row\"\n";
-    "[widgets.input]\nstep_column = [0.0, 33.0, 34.0]\n"
+    input.step_buttons = StepButtons::Row { inset: 0.0, button_width: 33.0, button_height: 34.0 };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        InputPatch::new().step_buttons(StepButtons::Row {
+            inset: 0.0,
+            button_width: 33.0,
+            button_height: 34.0,
+        }),
+    ));
+    "[widgets.input]\nstep_buttons = { row = { inset = 0.0, button_width = 33.0, \
+     button_height = 34.0 } }\n";
+    "[widgets.input]\ntext_box_height = 21.0\n"
 }
 
 a_field_is_read_back! {

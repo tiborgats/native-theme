@@ -1400,8 +1400,8 @@ ruled_widget! {
         body, label, icon
     }
     InputWidget {
-        origin, disabled_opacity, step_column, step_buttons, text_box_height, wheel_steps,
-        interaction, caret_typing, password_mask, password_reveal_ms;
+        origin, disabled_opacity, step_buttons, text_box_height, wheel_steps, interaction,
+        caret_typing, password_mask, password_reveal_ms;
         field, text, placeholder, helper_text, step_arrow, step_button
     }
     CheckboxWidget {

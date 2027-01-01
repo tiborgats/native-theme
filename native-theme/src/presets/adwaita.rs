@@ -1602,7 +1602,7 @@ const INPUT_PADDING_HORIZONTAL: f32 = 9.0;
 const INPUT_PADDING_VERTICAL: f32 = 0.0;
 
 /// The width of each of a number field's two step buttons.
-// `input.step_column`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
+// `input.step_buttons`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
 const STEP_BUTTON_WIDTH: f32 = 33.0;
 
 /// The line at the start of a number field's step button.
@@ -4764,14 +4764,16 @@ fn text_field(
         input_field(c, roles, layout, motion),
         INPUT_MIN_HEIGHT - 2.0 * INPUT_PADDING_VERTICAL,
     );
-    // `input.step_buttons`, `input.step_column`, `input.step_button`, `input.step_arrow`,
-    // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured):
-    // two 33 x 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a
-    // fill of fg 10 %, icons 16 in the text's colour; a notch steps by 1. At a bound that one
-    // button is at 0.3, its line and its icon; in a disabled field both are, and the field's own
-    // opacity comes over them.
-    field.step_buttons = Some(StepButtons::Row);
-    field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
+    // `input.step_buttons`, `input.step_button`, `input.step_arrow`, `input.wheel_steps`: gnome.md
+    // E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured): two 33 x 34 buttons at the
+    // field's end, a line of fg 10 % at the start of each, hovered a fill of fg 10 %, icons 16 in
+    // the text's colour; a notch steps by 1. At a bound that one button is at 0.3, its line and its
+    // icon; in a disabled field both are, and the field's own opacity comes over them.
+    field.step_buttons = Some(StepButtons::Row {
+        inset: 0.0,
+        button_width: STEP_BUTTON_WIDTH,
+        button_height: INPUT_MIN_HEIGHT,
+    });
     // Under high contrast the lines at fg 50 % (gnome.md E29; the sheet's `spin__*`, measured).
     let line = layer_of(c.window_foreground, c.contrast.step_line);
     field.step_button = RuleBuilder::new(PartStyle::default())

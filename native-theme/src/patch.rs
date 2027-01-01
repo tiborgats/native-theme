@@ -1296,8 +1296,7 @@ widget_patch! {
         set {}
         opt {
             disabled_opacity: f32 => unit,
-            step_column: [f32; 3] => sizes,
-            step_buttons: StepButtons => none,
+            step_buttons: StepButtons => step_buttons,
             text_box_height: f32 => size,
             wheel_steps: bool => none,
             interaction: InputInteraction => none,
@@ -2101,7 +2100,6 @@ finite_without_numbers!(
     TabLayout,
     ToolbarLayout,
     ButtonFocus,
-    StepButtons,
     DragRule,
     TooltipReshowFrom,
     TooltipCharTime,
@@ -2173,6 +2171,23 @@ impl Finite for BusyMotion {
 impl Finite for SpinnerSpokes {
     fn all_finite(&self) -> bool {
         self.length.is_finite() && self.width.is_finite() && self.opacities.all_finite()
+    }
+}
+
+impl Finite for StepButtons {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Column {
+                inset,
+                width,
+                height,
+            } => inset.is_finite() && width.is_finite() && height.is_finite(),
+            Self::Row {
+                inset,
+                button_width,
+                button_height,
+            } => inset.is_finite() && button_width.is_finite() && button_height.is_finite(),
+        }
     }
 }
 
@@ -3670,8 +3685,8 @@ pub(crate) mod check {
         ArcMotion, BevelFrame, BusyMotion, Color, ColorSwatch, CornerRadius, Corners,
         DialogButtonRole, DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
         MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, RowCheckPlace,
-        SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, Stroke, TextDecoration, Timing,
-        Transform, Transition,
+        SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons, Stroke,
+        TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3946,6 +3961,31 @@ pub(crate) mod check {
         match value {
             DialogButtonShares::EqualUpToNatural => Ok(()),
             DialogButtonShares::Equal { least } => positive(&format!("{path}.equal.least"), least),
+        }
+    }
+
+    /// A number field's step buttons: the three numbers sizes, in either
+    /// form.
+    pub(super) fn step_buttons(path: &str, value: &StepButtons) -> Result<(), Error> {
+        match value {
+            StepButtons::Column {
+                inset,
+                width,
+                height,
+            } => {
+                size(&format!("{path}.column.inset"), inset)?;
+                size(&format!("{path}.column.width"), width)?;
+                size(&format!("{path}.column.height"), height)
+            }
+            StepButtons::Row {
+                inset,
+                button_width,
+                button_height,
+            } => {
+                size(&format!("{path}.row.inset"), inset)?;
+                size(&format!("{path}.row.button_width"), button_width)?;
+                size(&format!("{path}.row.button_height"), button_height)
+            }
         }
     }
 

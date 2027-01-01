@@ -850,7 +850,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 89] = [
+const LENGTHS: [&str; 90] = [
     "track_painted_width",
     "button_stack_gap",
     "max_diameter",
@@ -860,7 +860,8 @@ const LENGTHS: [&str; 89] = [
     "item_icon_text_gap",
     "item_icon_room",
     "arrow_room",
-    "step_column",
+    "button_width",
+    "button_height",
     "arrow_column",
     "label_inset",
     "tick_length_above_only",
@@ -1006,7 +1007,8 @@ const UNITLESS: [&str; 28] = [
 /// `LENGTHS`; `ms` for a tooltip's time per character
 /// (`TooltipCharTime::ms`); `deg` for a spinner arc's lengths
 /// (`ArcMotion`); `px` for a side bar's width and its bounds
-/// (`SidebarWidth`); none for a mark's numbers (`MarkShape`, in a square of
+/// (`SidebarWidth`) and for a number field's column of step buttons
+/// (`StepButtons::Column`); none for a mark's numbers (`MarkShape`, in a square of
 /// one by one), for a spinner's spokes and a busy bar's segments, parts of
 /// the spinner's diameter and of the bar's width (`SpinnerSpokes`,
 /// `BusyMotion`), for a side bar's part of the window and for the names in
@@ -1044,6 +1046,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "line" | "caret"), "width") => Some("px"),
+        (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "least") => None,
         (Some("corners"), "radius") => Some("px"),
         (Some("arc_motion"), "least" | "greatest") => Some("deg"),
@@ -2061,6 +2064,9 @@ mod tests {
             ("dialog.button_stack_gap", Some("px")),
             ("combo_box.item_check_place.leading.inset", Some("px")),
             ("combo_box.item_check_place.leading.room", Some("px")),
+            ("input.step_buttons.column.inset", Some("px")),
+            ("input.step_buttons.column.width", Some("px")),
+            ("input.step_buttons.row.button_width", Some("px")),
             ("spinner.max_diameter", Some("px")),
             ("window.inactive_content_opacity", None),
             ("window.tiled.line.width", Some("px")),

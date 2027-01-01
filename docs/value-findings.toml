@@ -9027,8 +9027,8 @@ row = "KDE K161"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "input.step_column"
-value = [2.0, 20.0, 20.0]
+at = "input.step_buttons"
+value = { column = { inset = 2.0, width = 20.0, height = 20.0 } }
 source = "kde-more.md K161, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/more-controls/ (spin.py, spin_light.txt, spin_dark.txt)): laid out 84 x 32, SC_SpinBoxUp x 62, y 6, 20 x 10 and SC_SpinBoxDown x 62, y 16, 20 x 10: one column 20 wide and 20 high (y 6 to 26, centred in the 32), its right edge at 82, 2 from the widget's 84; up above down, each half the column; the arrows centred in it (strong pixels x 67 to 76)"
 
 [[entry]]
@@ -9036,8 +9036,8 @@ row = "KDE K161"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "input.step_column"
-value = [2.0, 20.0, 20.0]
+at = "input.step_buttons"
+value = { column = { inset = 2.0, width = 20.0, height = 20.0 } }
 source = "kde-more.md K161, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/more-controls/ (spin.py, spin_light.txt, spin_dark.txt)): laid out 84 x 32, SC_SpinBoxUp x 62, y 6, 20 x 10 and SC_SpinBoxDown x 62, y 16, 20 x 10: one column 20 wide and 20 high (y 6 to 26, centred in the 32), its right edge at 82, 2 from the widget's 84; up above down, each half the column; the arrows centred in it (strong pixels x 67 to 76)"
 
 [[not_taken]]

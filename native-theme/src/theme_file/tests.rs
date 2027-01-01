@@ -21,7 +21,9 @@ use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
     IconStated, PartClip, PartStated, TextDecoration,
 };
-use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
+use crate::widgets::{
+    BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind, StepButtons,
+};
 
 mod new_parts;
 
@@ -1278,7 +1280,7 @@ even_label_box = false
 body.stroke_inset = 0.25
 
 [widgets.input]
-step_column = [1.0, 16.0, 18.0]
+step_buttons = { column = { inset = 1.0, width = 16.0, height = 18.0 } }
 text_box_height = 21.0
 wheel_steps = false
 
@@ -2007,7 +2009,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
-    assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(
+        resolved.input.step_buttons,
+        Some(StepButtons::Column {
+            inset: 1.0,
+            width: 16.0,
+            height: 18.0,
+        })
+    );
     assert_eq!(resolved.button.even_label_box, Some(false));
     assert_eq!(resolved.input.text_box_height, Some(21.0));
     assert_eq!(resolved.input.wheel_steps, Some(false));
@@ -2322,7 +2331,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.arrow_inset);
     differs_from_base!(combo_box.edit_height);
     differs_from_base!(timings.tooltip_hide_per_char);
-    differs_from_base!(input.step_column);
+    differs_from_base!(input.step_buttons);
     differs_from_base!(input.text_box_height);
     differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
@@ -2628,12 +2637,16 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.menu.check_column[1]",
         ),
         (
-            "[widgets.input]\nstep_column = [-2.0, 20.0, 20.0]",
-            "widgets.input.step_column[0]",
+            "[widgets.input]\nstep_buttons = { column = { inset = -2.0, width = 20.0, height = 20.0 } }",
+            "widgets.input.step_buttons.column.inset",
         ),
         (
-            "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
-            "widgets.input.step_column[2]",
+            "[widgets.input]\nstep_buttons = { column = { inset = 2.0, width = 20.0, height = -20.0 } }",
+            "widgets.input.step_buttons.column.height",
+        ),
+        (
+            "[widgets.input]\nstep_buttons = { row = { inset = 0.0, button_width = -33.0, button_height = 34.0 } }",
+            "widgets.input.step_buttons.row.button_width",
         ),
         (
             "[widgets.input]\ntext_box_height = -18.0",

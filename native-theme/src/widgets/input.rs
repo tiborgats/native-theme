@@ -82,26 +82,41 @@ pub enum CaretTyping {
     RestartsAtPress,
 }
 
-/// How a number field's two step buttons stand at its trailing end
-/// ([`InputWidget::step_buttons`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// How a number field's two step buttons stand at its trailing end, and their
+/// sizes in logical pixels ([`InputWidget::step_buttons`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(rename_all = "snake_case")
+    serde(rename_all = "snake_case", deny_unknown_fields)
 )]
 pub enum StepButtons {
-    /// One above the other, the increment at the top (KDE, kde-more.md
-    /// K161).
-    Column,
+    /// One above the other, the increment at the top, each button as wide as
+    /// the column and half its height, its arrow centred in it (KDE,
+    /// kde-more.md K161). The column is centred vertically in the field.
+    Column {
+        /// The column's distance from the field's trailing edge.
+        inset: f32,
+        /// The column's width.
+        width: f32,
+        /// The column's height, both buttons'.
+        height: f32,
+    },
     /// Beside each other, touching, the decrement before the increment in the
     /// reading direction, their glyphs a minus and a plus in place of the
-    /// arrows (GNOME, gnome.md E22, gnome-rows.md GN-39). Each button is
-    /// [`InputWidget::step_button`]'s, whose line between the two stands on
-    /// the edge they share.
-    Row,
+    /// arrows, each centred in its button (GNOME, gnome.md E22, gnome-rows.md
+    /// GN-39). Each button is [`InputWidget::step_button`]'s, whose line
+    /// between the two stands on the edge they share.
+    Row {
+        /// The row's distance from the field's trailing edge.
+        inset: f32,
+        /// One button's width.
+        button_width: f32,
+        /// One button's height.
+        button_height: f32,
+    },
 }
 
 /// How a text field, a text area and a number field answer the keyboard,
@@ -296,18 +311,9 @@ pub struct InputWidget {
     /// final ([`IconStyle::opacity`]): theirs is the button's own, and this
     /// one comes over it ([`step_arrow`](Self::step_arrow)).
     pub disabled_opacity: Option<f32>,
-    /// A number field's step buttons in one column at the field's trailing
-    /// end, centred vertically, the increment above the decrement, each
-    /// button half the column's height: the column's distance from the
-    /// field's trailing edge, its width and its height, in logical pixels,
-    /// each button's arrow centred in it; `None` where no source states it
-    /// (the toolkit's own layout). Under [`StepButtons::Row`] the three are
-    /// the row's distance, one button's width and one button's height, the
-    /// glyph centred in it.
-    pub step_column: Option<[f32; 3]>,
-    /// How a number field's step buttons stand; `None` where no source
-    /// states it: a connector then draws [`step_column`](Self::step_column),
-    /// where that is stated, as the column it describes.
+    /// How a number field's step buttons stand at the field's trailing end,
+    /// and their sizes; `None` where no source states it (the toolkit's own
+    /// layout).
     pub step_buttons: Option<StepButtons>,
     /// The height of the box a single-line field's text stands in, in
     /// logical pixels. The box is centred in the field, its top rounded up to
@@ -409,7 +415,6 @@ impl InputWidget {
         Self {
             origin,
             disabled_opacity,
-            step_column: None,
             step_buttons: None,
             text_box_height: None,
             wheel_steps: None,
@@ -491,7 +496,7 @@ impl InputWidget {
     /// buttons, asked with the flags of its [`step_arrow`](Self::step_arrow):
     /// its `fill`, and its line, whose start side from left to right is the
     /// left one and mirrored from right to left. Its size is
-    /// [`step_column`](Self::step_column)'s. A button whose box states
+    /// [`step_buttons`](Self::step_buttons)'. A button whose box states
     /// neither has its glyph alone, over the field. Its opacity is the fill's
     /// and the line's, the glyph's own stands in `step_arrow`, and for
     /// `DISABLED` the rule given there holds for both.

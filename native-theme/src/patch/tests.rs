@@ -2936,15 +2936,15 @@ fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
     Ok(())
 }
 
-/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
-/// combo box's room after its text and its editable arrow's place, the slider's marks above only
-/// and the spinner's icon sizes (S §2).
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step buttons,
+/// the combo box's room after its text and its editable arrow's place, the slider's marks above
+/// only and the spinner's icon sizes (S §2).
 #[test]
 fn spacing_scale_leaves_a_control_s_own_sizes() {
     let base = breeze();
     let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
-    assert!(base.input.step_column.is_some());
-    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.step_buttons.is_some());
+    assert_eq!(theme.input.step_buttons, base.input.step_buttons);
     assert!(base.input.text_box_height.is_some());
     assert_eq!(theme.input.text_box_height, base.input.text_box_height);
     assert!(base.combo_box.text_end_room.is_some());

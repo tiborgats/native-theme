@@ -176,8 +176,14 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
 fn a_number_field_s_buttons_are_gn_39_s() {
     for (theme, layer) in both_schemes().into_iter().zip([0x0000_0614, 0xffff_ff1a]) {
         let input = &theme.input;
-        assert_eq!(input.step_buttons, Some(StepButtons::Row));
-        assert_eq!(input.step_column, Some([0.0, 33.0, 34.0]));
+        assert_eq!(
+            input.step_buttons,
+            Some(StepButtons::Row {
+                inset: 0.0,
+                button_width: 33.0,
+                button_height: 34.0,
+            })
+        );
         let line = |color: Color| left_line(1.0, color);
         let stated = |state: WidgetState| PartProp::Stroke(input.step_button(state).stroke);
         assert_eq!(stated(WidgetState::NONE), line(srgb8(layer)));
