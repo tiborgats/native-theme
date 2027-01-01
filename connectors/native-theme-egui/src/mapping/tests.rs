@@ -4179,14 +4179,22 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
 /// hands each to egui as stated, its alpha kept: the base style's frame and separator line
 /// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
 /// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
-/// egui composites each over the pixels it is drawn on; under `Contrast::High` the unchecked
-/// box's outline (`Role::Checkbox`), laid inside its own opaque fill, is over that fill alone.
+/// egui composites each over the pixels it is drawn on. Under `Contrast::High` so is the unchecked
+/// box's outline (`Role::Checkbox`), whose box has no fill (gnome.md, row 1.16); with an opaque
+/// one patched under it, the outline, laid inside it, is over that fill alone.
 #[test]
 fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
     use native_theme::Contrast;
-    let theme = Theme::preset(Preset::Adwaita);
-    for contrast in [Contrast::Normal, Contrast::High] {
+    let own = Theme::preset(Preset::Adwaita);
+    let filled = own.clone().with_patch(ThemePatch::from_toml(
+        "[[widgets.checkbox.rules]]\nstates = []\nindicator.fill = \"#4080c0\"\n",
+    )?);
+    for (theme, contrast, box_alpha) in [
+        (&own, Contrast::Normal, 0),
+        (&own, Contrast::High, 0),
+        (&filled, Contrast::High, u8::MAX),
+    ] {
         let [light, light_inactive, dark, dark_inactive] = [
             ThemeContext::light(),
             ThemeContext::light().with_window_active(false),
@@ -4196,7 +4204,7 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
         .map(|ctx| theme.resolve(&ctx.with_contrast(contrast)));
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
         for (scheme, r) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
-            let case = format!("{contrast:?} {scheme:?}");
+            let case = format!("{contrast:?} {scheme:?}, a box of alpha {box_alpha}");
             let styles = atlas.scheme(scheme);
             let separator = super::to_color32(r.separator.color);
             assert!(separator.a() < u8::MAX, "{case}: the separator translucent");
@@ -4238,8 +4246,8 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .bg_stroke
                 .color;
             assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
-            // the unchecked box's outline, which lies inside its opaque fill, over that fill
-            // alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
+            // the unchecked box's outline, as stated over no fill; inside an opaque fill over that
+            // fill alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
             // never over a guessed ground
             let part = r.checkbox.indicator(WidgetState::NONE);
             let stated = crate::stroke_color_of(&part)
@@ -4249,9 +4257,10 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 "{case}: the unchecked outline translucent"
             );
             let fill = super::fill_color(&part);
-            assert!(
-                fill.is_some_and(|fill| fill.a() == u8::MAX),
-                "{case}: the unchecked box filled opaque: {fill:?}"
+            assert_eq!(
+                fill.map(|fill| fill.a()),
+                Some(box_alpha),
+                "{case}: the unchecked box's fill"
             );
             let drawn = styles
                 .cell(Role::Checkbox, RoleVariant::Normal)
@@ -4262,6 +4271,7 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .color;
             let want = crate::stroke_color_over(&part, stated, fill);
             assert_eq!(drawn, want, "{case}: the unchecked outline");
+            assert_eq!(want == stated, box_alpha == 0, "{case}: {want:?}");
         }
     }
     Ok(())
