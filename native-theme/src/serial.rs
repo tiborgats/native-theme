@@ -1435,7 +1435,7 @@ ruled_widget! {
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
-        trailing_padding_without_shortcuts, width_columns;
+        trailing_padding_without_shortcuts, width_columns, check_shape, submenu_arrow_shape;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator, scroller, scroller_arrow
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
@@ -1472,7 +1472,7 @@ ruled_widget! {
         track, segment, label, separator, indicator
     }
     ExpanderWidget {
-        origin, arrow_side, arrow_gap, content_indent, frame_enabled;
+        origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape;
         container, header, header_label, arrow, arrow_button
     }
     CardWidget { origin; container }
