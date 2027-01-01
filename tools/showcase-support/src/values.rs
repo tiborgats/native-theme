@@ -393,6 +393,7 @@ pub fn ruled_style(
         ("list", "item_focus") => Styled::Part(theme.list.item_focus(q.list()?)),
         ("list", "item_check") => Styled::Part(theme.list.item_check(q.list()?)),
         ("list", "drop_indicator") => Styled::Part(theme.list.drop_indicator(q.list()?)),
+        ("list", "selection_indicator") => Styled::Part(theme.list.selection_indicator(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
@@ -408,11 +409,14 @@ pub fn ruled_style(
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
         ("slider", "active_track") => Styled::Part(theme.slider.active_track(q.style()?)),
         ("slider", "thumb") => Styled::Part(theme.slider.thumb(q.style()?)),
+        ("slider", "thumb_dot") => Styled::Part(theme.slider.thumb_dot(q.style()?)),
         ("slider", "tick") => Styled::Part(theme.slider.tick(q.style()?)),
+        ("slider", "container") => Styled::Part(theme.slider.container(q.style()?)),
         ("progress_bar", "track") => Styled::Part(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => Styled::Part(theme.progress_bar.fill(q.style()?)),
         ("progress_bar", "label") => Styled::Text(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => Styled::Part(theme.splitter.handle(q.style()?)),
+        ("splitter", "grip") => Styled::Part(theme.splitter.grip(q.style()?)),
         ("tab", "bar") => Styled::Part(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => Styled::Part(theme.tab.tab(q.tab()?)),
         ("tab", "label") => Styled::Text(theme.tab.label(q.tab()?)),
@@ -421,6 +425,7 @@ pub fn ruled_style(
         ("tab", "close_icon") => Styled::Icon(theme.tab.close_icon(q.tab()?)),
         ("tab", "scroll_button") => Styled::Part(theme.tab.scroll_button(q.tab()?)),
         ("tab", "scroll_arrow") => Styled::Icon(theme.tab.scroll_arrow(q.tab()?)),
+        ("tab", "separator") => Styled::Part(theme.tab.separator(q.tab()?)),
         ("menu", "panel") => Styled::Part(theme.menu.panel(q.style()?)),
         ("menu", "item") => Styled::Part(theme.menu.item(q.style()?)),
         ("menu", "item_label") => Styled::Text(theme.menu.item_label(q.style()?)),
@@ -439,6 +444,9 @@ pub fn ruled_style(
         ("sidebar", "item_icon") => Styled::Icon(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => Styled::Text(theme.sidebar.section_header(q.style()?)),
         ("sidebar", "item_focus") => Styled::Part(theme.sidebar.item_focus(q.style()?)),
+        ("sidebar", "selection_indicator") => {
+            Styled::Part(theme.sidebar.selection_indicator(q.style()?))
+        }
         ("toolbar", "bar") => Styled::Part(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => Styled::Part(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => Styled::Text(theme.toolbar.button_label(q.style()?)),
@@ -458,6 +466,11 @@ pub fn ruled_style(
         ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
+        ("combo_box", "arrow_area") => Styled::Part(theme.combo_box.arrow_area(q.style()?)),
+        ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "selection_indicator") => {
+            Styled::Part(theme.combo_box.selection_indicator(q.style()?))
+        }
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))
@@ -466,11 +479,15 @@ pub fn ruled_style(
         ("segmented_control", "separator") => {
             Styled::Part(theme.segmented_control.separator(q.style()?))
         }
+        ("segmented_control", "indicator") => {
+            Styled::Part(theme.segmented_control.indicator(q.style()?))
+        }
         ("card", "container") => Styled::Part(theme.card.container(q.style()?)),
         ("expander", "container") => Styled::Part(theme.expander.container(q.style()?)),
         ("expander", "header") => Styled::Part(theme.expander.header(q.style()?)),
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
+        ("expander", "arrow_button") => Styled::Part(theme.expander.arrow_button(q.style()?)),
         ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
         ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
         ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
@@ -823,7 +840,11 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 80] = [
+const LENGTHS: [&str; 84] = [
+    "offset_sides",
+    "grab_width",
+    "item_icon_text_gap",
+    "item_icon_room",
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -916,7 +937,8 @@ const LENGTHS: [&str; 80] = [
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
 /// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 19] = [
+const UNITLESS: [&str; 20] = [
+    "entrance_scale",
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -947,8 +969,13 @@ const UNITLESS: [&str; 19] = [
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
-/// (`TooltipCharTime::ms`); none for a mark's numbers (`MarkShape`, in a
-/// square of one by one) and the names in `UNITLESS`. An error for any other
+/// (`TooltipCharTime::ms`); `deg` for a spinner arc's lengths
+/// (`ArcMotion`); `px` for a side bar's width and its bounds
+/// (`SidebarWidth`); none for a mark's numbers (`MarkShape`, in a square of
+/// one by one), for a spinner's spokes and a busy bar's segments, parts of
+/// the spinner's diameter and of the bar's width (`SpinnerSpokes`,
+/// `BusyMotion`), for a side bar's part of the window and for the names in
+/// `UNITLESS`. An error for any other
 /// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     let named: Vec<&str> = segments
@@ -956,7 +983,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks") {
+    if named.first() == Some(&"marks") || named.contains(&"chevron_shape") {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -983,6 +1010,12 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "caret"), "width") => Some("px"),
         (Some("corners"), "radius") => Some("px"),
+        (Some("arc_motion"), "least" | "greatest") => Some("deg"),
+        (Some("width"), "fixed") => Some("px"),
+        (Some("fraction"), "least" | "greatest") => Some("px"),
+        (Some("spokes"), "length" | "width" | "opacities")
+        | (Some("fraction"), "of_window")
+        | (Some("slide" | "segments"), "length" | "from" | "to") => None,
         (_, name) if LENGTHS.contains(&name) => Some("px"),
         (_, name) if UNITLESS.contains(&name) => None,
         _ => {
@@ -1955,6 +1988,29 @@ mod tests {
             unit_of(&["timings", "tooltip_hide_per_char", "ms"]),
             Ok(Some("ms"))
         );
+        // The numbers of 0.8.4's fields no preset states yet, by their paths.
+        for (path, unit) in [
+            ("focus_ring.offset_sides", Some("px")),
+            ("focus_ring.timeout_ms", Some("ms")),
+            ("splitter.grab_width", Some("px")),
+            ("combo_box.item_icon_room", Some("px")),
+            ("combo_box.chevron_shape.polyline.points.0.0", None),
+            ("dialog.entrance_scale", None),
+            ("sidebar.width.fixed", Some("px")),
+            ("sidebar.width.fraction.of_window", None),
+            ("sidebar.width.fraction.least", Some("px")),
+            ("sidebar.width.fraction.greatest", Some("px")),
+            ("spinner.arc_motion.least", Some("deg")),
+            ("spinner.arc_motion.grow_ms", Some("ms")),
+            ("spinner.spokes.length", None),
+            ("spinner.spokes.opacities.0", None),
+            ("progress_bar.busy_motion.slide.length", None),
+            ("progress_bar.busy_motion.segments.0.from", None),
+            ("progress_bar.busy_motion.segments.0.end_ms", Some("ms")),
+        ] {
+            let segments: Vec<&str> = path.split('.').collect();
+            assert_eq!(unit_of(&segments), Ok(unit), "{path}");
+        }
         Ok(())
     }
 }

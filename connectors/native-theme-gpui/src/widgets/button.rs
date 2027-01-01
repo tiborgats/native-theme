@@ -744,7 +744,7 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// checked look, and tells a screen reader its toggled state. A toolbar's
 /// button reads `toolbar.button*`, one showing its label alone keeping
 /// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
-/// button takes no focus (`toolbar.button_takes_focus`), is no Tab stop and
+/// button takes no focus (`toolbar.button_focus`), is no Tab stop and
 /// takes no focus at a press. While it has the focus it draws the theme's
 /// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
 /// focus's start until it moves, for a focus that followed a key only where
@@ -1182,9 +1182,9 @@ impl Button {
         keys::claim(cx);
         let toolbar = self.toolbar;
         let refuses = toolbar && !self.takes_focus;
-        let Some(no_focus) = ThemeSource::of(cx)
-            .map(|ThemeSource::Next(r)| refuses && r.toolbar.button_takes_focus == Some(false))
-        else {
+        let Some(no_focus) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+            refuses && r.toolbar.button_focus == Some(native_theme::ButtonFocus::Never)
+        }) else {
             return Err(self.fallback(menu));
         };
         let focus = window

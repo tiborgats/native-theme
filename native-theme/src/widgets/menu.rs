@@ -109,6 +109,42 @@ pub enum MenuInteraction {
     ///
     /// Not measured: a native menu bar.
     QMenu,
+    /// GTK 4's `GtkPopoverMenu`, as libadwaita 1.10 runs it
+    /// (gnome-rows.md):
+    ///
+    /// * **The keys** (GN-27): the first item is current as the menu opens;
+    ///   Down and Up move one item, End and Home do not move. Right on a
+    ///   submenu's item opens the submenu, Left closes it. Escape closes the
+    ///   menu, the focus going back to the button that opened it.
+    /// * **A submenu and the pointer** (GN-84.7): in a sliding menu, the
+    ///   default, the pointer resting on a submenu's item only highlights
+    ///   it; in a nested one it opens the submenu after
+    ///   [`UiTimings::menu_hover_open_ms`](crate::UiTimings::menu_hover_open_ms),
+    ///   which closes
+    ///   [`UiTimings::menu_hover_close_ms`](crate::UiTimings::menu_hover_close_ms)
+    ///   after the pointer moved to another item.
+    /// * **A press outside a context menu** (GN-84.8): inside the window it
+    ///   closes the menu at the press and does not reach what is under it;
+    ///   on the desktop it closes the menu at the release.
+    ///
+    /// Not measured: typed letters, the ends' wrap, a press on another
+    /// application's window.
+    GtkPopoverMenu,
+    /// AppKit's `NSMenu`, on macOS 15 and 26 (macos-rows.md):
+    ///
+    /// * **Down** makes the next item current, the first where none was,
+    ///   skips a disabled item and stops at the last (F2I-11.1, MENUS-4.7).
+    /// * **Right** on a submenu's item opens the submenu, **Left** closes it,
+    ///   the item staying current (F2I-11.3).
+    /// * **A letter** makes the first item that begins with it current
+    ///   (F2I-11.2).
+    /// * **The pointer** over a disabled item makes none current
+    ///   (MENUS-4.7).
+    /// * **A press outside a context menu** closes it and does not reach
+    ///   what is under it (F2I-7.1).
+    ///
+    /// Not measured: Up past the first item, several letters, Home and End.
+    NsMenu,
 }
 
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`

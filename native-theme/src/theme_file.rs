@@ -25,7 +25,7 @@ use super::palette::Palette;
 use super::patch::check;
 use super::patch::{
     CaretPatch, ColorPatch, LayoutPatch, MarksPatch, MetricsSection, PatchFile, ThemePatch,
-    TimingsPatch, TypographySection, WidgetPatchMap,
+    TimingsPatch, TypographySection, WidgetPatchMap, WindowPatch,
 };
 use super::preset::{Preset, Theme};
 
@@ -58,6 +58,8 @@ struct ThemeFile {
     timings: TimingsPatch,
     #[serde(default)]
     caret: CaretPatch,
+    #[serde(default)]
+    window: WindowPatch,
     #[serde(default)]
     marks: MarksPatch,
     #[serde(default)]
@@ -251,6 +253,7 @@ impl Theme {
             layout: file.layout,
             timings: file.timings,
             caret: file.caret,
+            window: file.window,
             marks: file.marks,
             widgets: file.widgets,
             custom_colors: file.custom_colors,
@@ -267,8 +270,12 @@ impl Theme {
 impl ThemePatch {
     /// Parse a patch file containing any of the base-independent sections:
     /// `[metrics]` (`corner_scale`, `spacing_scale`), `[typography]`
-    /// (`font_family`, `monospace_family`), `[colors]` (any
-    /// [`ColorRoles`](super::ColorRoles) field), `[widgets]` (per widget its
+    /// (`font_family`, `monospace_family` and the other fields of
+    /// [`ThemePatch`] that replace one of [`Typography`](super::Typography)),
+    /// `[colors]` (any [`ColorRoles`](super::ColorRoles) field), `[layout]`,
+    /// `[timings]`, `[caret]`, `[window]` and `[marks]` (the fields of
+    /// [`LayoutPatch`], [`TimingsPatch`], [`CaretPatch`], [`WindowPatch`] and
+    /// [`MarksPatch`]), `[widgets]` (per widget its
     /// direct metrics, a ruled widget's `[[widgets.<widget>.rules]]`, a static
     /// widget's parts), `[custom_colors]` and `[custom_metrics]`; checked by
     /// [`validate`](Self::validate).

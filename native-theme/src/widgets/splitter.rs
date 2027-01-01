@@ -12,7 +12,14 @@ pub struct SplitterWidget {
     pub origin: WidgetOrigin,
     /// The handle's width across the split, in logical pixels.
     pub divider_width: f32,
+    /// The width across the split of the strip where the pointer takes hold
+    /// of the handle, in logical pixels, centred on the handle and laid over
+    /// the panes, which it takes no room from; at least
+    /// [`divider_width`](Self::divider_width), which holds where this one is
+    /// less. `None` where no source states it (the toolkit's own).
+    pub grab_width: Option<f32>,
     pub(crate) handle: PartRules,
+    pub(crate) grip: PartRules,
 }
 
 /// The parts of a splitter for one query.
@@ -21,6 +28,8 @@ pub struct SplitterWidget {
 pub struct SplitterParts {
     /// The handle.
     pub handle: PartStyle,
+    /// The mark in the middle of the handle.
+    pub grip: PartStyle,
 }
 
 impl SplitterWidget {
@@ -29,7 +38,9 @@ impl SplitterWidget {
         Self {
             origin,
             divider_width,
+            grab_width: None,
             handle,
+            grip: unstated_part(),
         }
     }
 
@@ -51,12 +62,24 @@ impl SplitterWidget {
         self.handle.eval(&query.into())
     }
 
+    /// The style for `query` of the mark in the middle of the handle that
+    /// shows where to take hold, asked with the handle's flags and drawn over
+    /// it: its colour is the `fill`, its size the `min_size`, the first
+    /// across the split and the second along it, whatever the split's
+    /// direction. It may be wider than the handle. Where it states no fill,
+    /// the handle has none.
+    #[must_use]
+    pub fn grip(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.grip.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SplitterParts {
         let query = query.into();
         SplitterParts {
             handle: self.handle.eval(&query),
+            grip: self.grip.eval(&query),
         }
     }
 }

@@ -799,25 +799,26 @@ pub enum MenuBarAction {
 }
 
 /// Whether a theme's labels take mnemonic keys under the mode `mode`
-/// (`typography.mnemonic_underline`): under every mode stated, [`MnemonicUnderline::Never`] too,
-/// whose line never shows while every key works (K595, K646); not where the theme states no mode,
-/// the platform's toolkits then having no mnemonics. Where it is `true` the keys are Qt's, as
+/// (`typography.mnemonic_underline`): under every mode stated but [`MnemonicUnderline::Off`],
+/// [`MnemonicUnderline::Never`] too, whose line never shows while every key works (K595, K646);
+/// not where the theme states no mode. Where it is `true` the keys are Qt's, as
 /// kde-more.md K616 to K679 read them (a click or the focus per kind of control, the turns and
 /// ties of a shared letter, the bar's titles and an open menu's entries), and a connector asks
 /// [`mnemonic_in_window`], [`mnemonic_on_closed_bar`] and [`mnemonic_in_open_menu`] for each key's
 /// effect; where it is `false` it passes every key on as typed and asks none of them.
 #[must_use]
 pub fn mnemonic_keys_active(mode: Option<MnemonicUnderline>) -> bool {
-    mode.is_some()
+    !matches!(mode, None | Some(MnemonicUnderline::Off))
 }
 
 /// Whether a mnemonic's line shows under the mode `mode` (`typography.mnemonic_underline`) with
-/// Alt held (`alt_held`) or not: while Alt is held under [`MnemonicUnderline::WhileAltHeld`],
+/// Alt held (`alt_held`, `true` once it has been down for `typography.mnemonic_delay_ms`, where
+/// that is stated) or not: while Alt is held under [`MnemonicUnderline::WhileAltHeld`],
 /// on the bar's titles, an open menu's entries and the controls alike, and not once Alt is up,
 /// even in a menu Alt+letter, Right or Left opened (K593, K611, K628); always under
 /// [`MnemonicUnderline::Always`], drawn as it is with Alt held (K594, K614); never under
-/// [`MnemonicUnderline::Never`] (K595, K646); never where the theme states no mode (the
-/// toolkits' own, which have no mnemonics). A disabled title shows it as an enabled one does, in
+/// [`MnemonicUnderline::Never`] (K595, K646) or [`MnemonicUnderline::Off`]; never where the
+/// theme states no mode. A disabled title shows it as an enabled one does, in
 /// its disabled colours, and so do the titles of a disabled bar, whose letters take no key
 /// (K609, K690).
 #[must_use]
@@ -825,7 +826,7 @@ pub fn mnemonic_line_shown(mode: Option<MnemonicUnderline>, alt_held: bool) -> b
     match mode {
         Some(MnemonicUnderline::WhileAltHeld) => alt_held,
         Some(MnemonicUnderline::Always) => true,
-        Some(MnemonicUnderline::Never) | None => false,
+        Some(MnemonicUnderline::Never | MnemonicUnderline::Off) | None => false,
     }
 }
 
@@ -2730,6 +2731,7 @@ mod tests {
             (Some(MnemonicUnderline::WhileAltHeld), false, true),
             (Some(MnemonicUnderline::Always), true, true),
             (Some(MnemonicUnderline::Never), false, false),
+            (Some(MnemonicUnderline::Off), false, false),
             (None, false, false),
         ] {
             assert_eq!(
@@ -2743,9 +2745,9 @@ mod tests {
         }
     }
 
-    /// K595, K646: the keys work under every stated mode, `Never` too; no mode, no keys.
+    /// K595, K646: the keys work under every stated mode, `Never` too, but `Off`; no mode, no keys.
     #[test]
-    fn the_keys_work_under_every_stated_mode() {
+    fn the_keys_work_under_every_stated_mode_but_off() {
         for mode in [
             MnemonicUnderline::WhileAltHeld,
             MnemonicUnderline::Always,
@@ -2753,6 +2755,7 @@ mod tests {
         ] {
             assert!(mnemonic_keys_active(Some(mode)), "{mode:?}");
         }
+        assert!(!mnemonic_keys_active(Some(MnemonicUnderline::Off)));
         assert!(!mnemonic_keys_active(None));
     }
 }

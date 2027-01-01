@@ -117,7 +117,9 @@ pub struct SliderWidget {
     pub(crate) track: PartRules,
     pub(crate) active_track: PartRules,
     pub(crate) thumb: PartRules,
+    pub(crate) thumb_dot: PartRules,
     pub(crate) tick: PartRules,
+    pub(crate) container: PartRules,
 }
 
 /// The parts of a slider for one query.
@@ -130,8 +132,12 @@ pub struct SliderParts {
     pub active_track: PartStyle,
     /// The handle.
     pub thumb: PartStyle,
+    /// The dot in the handle.
+    pub thumb_dot: PartStyle,
     /// A tick mark.
     pub tick: PartStyle,
+    /// The box of the whole control.
+    pub container: PartStyle,
 }
 
 impl SliderWidget {
@@ -154,7 +160,9 @@ impl SliderWidget {
             track,
             active_track,
             thumb,
+            thumb_dot: unstated_part(),
             tick,
+            container: unstated_part(),
         }
     }
 
@@ -196,6 +204,15 @@ impl SliderWidget {
         self.thumb.eval(&query.into())
     }
 
+    /// The style for `query` of the dot in the middle of the handle, drawn
+    /// over the [`thumb`](Self::thumb) and asked with its flags: its colour
+    /// is the `fill`, its size in each state the `min_size`, which the
+    /// `max_size` equals. Where it states no fill, the handle has no dot.
+    #[must_use]
+    pub fn thumb_dot(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.thumb_dot.eval(&query.into())
+    }
+
     /// A tick mark's style for `query`: its colour is the `fill`, and its
     /// width, the line's thickness along the slider's axis, its `min_size`
     /// on that axis, width and height on screen as every size: the first
@@ -206,6 +223,14 @@ impl SliderWidget {
         self.tick.eval(&query.into())
     }
 
+    /// The style of the box of the whole control for `query`. A
+    /// [`Ring`](crate::FocusKind::Ring) in its `focus` lies round this box;
+    /// one on the [`thumb`](Self::thumb) round the handle alone.
+    #[must_use]
+    pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.container.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SliderParts {
@@ -214,7 +239,9 @@ impl SliderWidget {
             track: self.track.eval(&query),
             active_track: self.active_track.eval(&query),
             thumb: self.thumb.eval(&query),
+            thumb_dot: self.thumb_dot.eval(&query),
             tick: self.tick.eval(&query),
+            container: self.container.eval(&query),
         }
     }
 }

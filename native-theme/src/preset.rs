@@ -15,7 +15,7 @@ use super::patch::ThemePatch;
 use super::presets::kde;
 #[cfg(target_os = "linux")]
 use super::query::MotionPreference;
-use super::query::{Contrast, Scheme, ThemeContext, sanitized_text_scale};
+use super::query::{Contrast, Scheme, ThemeContext};
 use super::reader::{
     DiagnosticEntry, OS_VERSION_SOURCE, OsColors, SystemOverrides, SystemSnapshot,
 };
@@ -113,27 +113,35 @@ impl Preset {
         {
             Self::MacosMonterey
         }
-        #[cfg(target_os = "windows")]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
-            Self::Windows11
+            Self::on_os(std::env::consts::OS)
         }
-        #[cfg(target_os = "ios")]
-        {
-            Self::Ios13
+    }
+
+    /// The preset of the operating system `os`, a name of
+    /// [`std::env::consts::OS`], where the system alone decides: on `linux`
+    /// and `macos` [`detect`](Self::detect) chooses by the desktop and the
+    /// version among presets of this one's icon set. A system it does not
+    /// know has a freedesktop desktop, as the BSDs do.
+    pub(crate) fn on_os(os: &str) -> Self {
+        match os {
+            "macos" => Self::MacosMonterey,
+            "windows" => Self::Windows11,
+            "ios" => Self::Ios13,
+            "android" => Self::Material3,
+            _ => Self::Adwaita,
         }
-        #[cfg(target_os = "android")]
-        {
-            Self::Material3
-        }
-        #[cfg(not(any(
-            target_os = "linux",
-            target_os = "macos",
-            target_os = "windows",
-            target_os = "ios",
-            target_os = "android"
-        )))]
-        {
-            Self::Adwaita
+    }
+
+    /// The icon set of the platform the preset is of.
+    // 0.7.2's preset files, `icon_set` in `src/presets/<preset>.toml`.
+    pub(crate) const fn icon_set(self) -> IconSet {
+        match self {
+            Self::Adwaita | Self::KdeBreeze => IconSet::Freedesktop,
+            Self::MacosMonterey | Self::MacosTahoe | Self::Ios13 => IconSet::SfSymbols,
+            Self::Windows11 => IconSet::SegoeFluent,
+            Self::Material3 => IconSet::Material,
         }
     }
 
@@ -819,8 +827,9 @@ impl Theme {
     /// Resolution step 1 (spec §6): the effective context for `ctx` and the
     /// inputs the preset's builder gets.
     ///
-    /// The text scale is sanitized (clamped to `0.5..=4.0`, 1.0 where it is
-    /// not finite). A contrast level is available for a scheme where the
+    /// The text scale is the one the context applies
+    /// ([`ThemeContext::text_scale_in_x11_font`]), sanitized (clamped to
+    /// `0.5..=4.0`, 1.0 where it is not finite). A contrast level is available for a scheme where the
     /// preset defines it ([`contrast_levels`]) or the system's settings carry
     /// colours for that scheme and level (an entry of `color_schemes` that
     /// states at least one colour, [`OsColors::states_a_colour`]). Where
@@ -843,7 +852,7 @@ impl Theme {
                     .is_some_and(OsColors::states_a_colour)
         };
         let mut effective = ctx.clone();
-        effective.text_scale = sanitized_text_scale(ctx.text_scale);
+        effective.text_scale = ctx.applied_text_scale(crate::detect::session_type);
         let requested = ctx.contrast;
         let suspended = requested == Contrast::High
             && available(ctx.scheme, Contrast::High)
@@ -1054,13 +1063,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             RoleOrigin::Harmonized,
         ],
     };
-    // 0.7.2's preset files, `icon_set` in `src/presets/<preset>.toml`.
-    let icon_set = match preset {
-        Preset::Adwaita | Preset::KdeBreeze => IconSet::Freedesktop,
-        Preset::MacosMonterey | Preset::MacosTahoe | Preset::Ios13 => IconSet::SfSymbols,
-        Preset::Windows11 => IconSet::SegoeFluent,
-        Preset::Material3 => IconSet::Material,
-    };
+    let icon_set = preset.icon_set();
     let native = WidgetOrigin::Native;
     ResolvedTheme {
         name: Arc::from(preset.display_name()),
@@ -1120,6 +1123,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             font_whole_pixels: None,
             text_metrics: None,
             mnemonic_line: None,
+            mnemonic_delay_ms: None,
         },
         icons: IconThemeSpec {
             set: icon_set,
@@ -1157,6 +1161,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -2424,6 +2429,103 @@ mod tests {
                     ..ctx
                 }
             );
+        }
+    }
+
+    /// Backlog 5508: the preset and the icon set of an operating system are one answer, a system
+    /// the crate does not know a freedesktop one in both; each preset states that set itself.
+    #[test]
+    fn a_system_s_preset_and_icon_set_agree() {
+        for (os, preset, set) in [
+            ("linux", Preset::Adwaita, IconSet::Freedesktop),
+            ("macos", Preset::MacosMonterey, IconSet::SfSymbols),
+            ("windows", Preset::Windows11, IconSet::SegoeFluent),
+            ("ios", Preset::Ios13, IconSet::SfSymbols),
+            ("android", Preset::Material3, IconSet::Material),
+            ("freebsd", Preset::Adwaita, IconSet::Freedesktop),
+            ("openbsd", Preset::Adwaita, IconSet::Freedesktop),
+            ("an unknown one", Preset::Adwaita, IconSet::Freedesktop),
+        ] {
+            assert_eq!(Preset::on_os(os), preset, "{os}");
+            assert_eq!(preset.icon_set(), set, "{os}");
+        }
+        for preset in Preset::ALL {
+            let theme = Theme::preset(*preset).resolve_current();
+            assert_eq!(theme.icons.set, preset.icon_set(), "{preset:?}");
+        }
+        assert_eq!(
+            crate::detect::system_icon_set(),
+            Preset::detect().icon_set()
+        );
+    }
+
+    /// Backlog 5467 and gnome.md E30: the system's tooltip delays are `windows-11`'s and its
+    /// switch glyphs `adwaita`'s, over what the preset states and under a patch; no other preset
+    /// takes them, and where the system states none each preset keeps its own.
+    #[test]
+    fn the_system_s_tooltip_delays_and_switch_glyphs_reach_their_preset() {
+        let system = SystemOverrides {
+            tooltip_show_ms: Some(1234),
+            tooltip_reshow_delay_ms: Some(77),
+            switch_state_glyphs: Some(true),
+            ..SystemOverrides::default()
+        };
+        let read = |t: &ResolvedTheme| {
+            (
+                t.timings.tooltip_show_ms,
+                t.timings.tooltip_reshow_delay_ms,
+                t.switch.show_state_glyphs,
+            )
+        };
+        for preset in Preset::ALL {
+            let alone = read(&Theme::preset(*preset).resolve_current());
+            let theme = Theme::preset(*preset).with_system_overrides(system.clone());
+            let want = match preset {
+                Preset::Windows11 => (Some(1234), Some(77), alone.2),
+                Preset::Adwaita => (alone.0, alone.1, Some(true)),
+                _ => alone,
+            };
+            assert_eq!(read(&theme.resolve_current()), want, "{preset:?}");
+            let empty = Theme::preset(*preset).with_system_overrides(SystemOverrides::default());
+            assert_eq!(read(&empty.resolve_current()), alone, "{preset:?}");
+        }
+        let patched = Theme::preset(Preset::Windows11)
+            .with_system_overrides(system)
+            .with_patch(
+                ThemePatch::new()
+                    .timings(crate::patch::TimingsPatch::new().tooltip_reshow_delay_ms(5)),
+            )
+            .resolve_current();
+        assert_eq!(read(&patched), (Some(1234), Some(5), None));
+    }
+
+    /// Backlog 5500: under the X11 backend a marked text scale resolves as 1.0, the text as large
+    /// as without a scale and the accessibility preferences saying so; under Wayland, and
+    /// unmarked, it is applied.
+    #[test]
+    fn a_marked_text_scale_resolves_as_one_on_x11() {
+        use crate::query::DisplayBackend;
+
+        for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+            let theme = Theme::preset(preset);
+            let size = |ctx: &ThemeContext| theme.resolve(ctx).typography.body.size_px;
+            let plain = size(&ThemeContext::light());
+            let scaled = size(&ThemeContext::light().with_text_scale(2.0));
+            assert!(scaled > plain, "{preset:?}");
+            let mut marked = ThemeContext::light().with_text_scale(2.0);
+            marked.text_scale_in_x11_font = true;
+            let x11 = marked.clone().with_display_backend(DisplayBackend::X11);
+            let wayland = marked.with_display_backend(DisplayBackend::Wayland);
+            let unmarked = x11.clone().with_text_scale(2.0);
+            assert_eq!(size(&x11), plain, "{preset:?}");
+            assert_eq!(size(&wayland), scaled, "{preset:?}");
+            assert_eq!(size(&unmarked), scaled, "{preset:?}");
+            let resolved = theme.resolve(&x11);
+            assert_eq!(resolved.context.text_scale, 1.0);
+            assert_eq!(resolved.context.display_backend, x11.display_backend);
+            let preferences = crate::detect::accessibility_from_context;
+            assert_eq!(preferences(&x11).text_scaling_factor, 1.0);
+            assert_eq!(preferences(&wayland).text_scaling_factor, 2.0);
         }
     }
 

@@ -649,7 +649,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 33] = [
+const STATIC_PARTS: [(&str, &str, Within); 34] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -659,6 +659,7 @@ const STATIC_PARTS: [(&str, &str, Within); 33] = [
     ("dialog", "title", Within::Text),
     ("dialog", "body", Within::Text),
     ("dialog", "icon", Within::Icon),
+    ("dialog", "button_row", Within::Part),
     ("status_bar", "bar", Within::Part),
     ("status_bar", "label", Within::Text),
     ("status_bar", "separator", Within::Part),
@@ -807,6 +808,7 @@ fn ruled(
         ("list", "item_focus") => style(theme.list.item_focus(q.list()?)),
         ("list", "item_check") => style(theme.list.item_check(q.list()?)),
         ("list", "drop_indicator") => style(theme.list.drop_indicator(q.list()?)),
+        ("list", "selection_indicator") => style(theme.list.selection_indicator(q.list()?)),
         ("input", "field") => style(theme.input.field(q.input()?)),
         ("input", "text") => style(theme.input.text(q.input()?)),
         ("input", "placeholder") => style(theme.input.placeholder(q.input()?)),
@@ -822,11 +824,14 @@ fn ruled(
         ("slider", "track") => style(theme.slider.track(q.style()?)),
         ("slider", "active_track") => style(theme.slider.active_track(q.style()?)),
         ("slider", "thumb") => style(theme.slider.thumb(q.style()?)),
+        ("slider", "thumb_dot") => style(theme.slider.thumb_dot(q.style()?)),
         ("slider", "tick") => style(theme.slider.tick(q.style()?)),
+        ("slider", "container") => style(theme.slider.container(q.style()?)),
         ("progress_bar", "track") => style(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => style(theme.progress_bar.fill(q.style()?)),
         ("progress_bar", "label") => style(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => style(theme.splitter.handle(q.style()?)),
+        ("splitter", "grip") => style(theme.splitter.grip(q.style()?)),
         ("tab", "bar") => style(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => style(theme.tab.tab(q.tab()?)),
         ("tab", "label") => style(theme.tab.label(q.tab()?)),
@@ -835,6 +840,7 @@ fn ruled(
         ("tab", "close_icon") => style(theme.tab.close_icon(q.tab()?)),
         ("tab", "scroll_button") => style(theme.tab.scroll_button(q.tab()?)),
         ("tab", "scroll_arrow") => style(theme.tab.scroll_arrow(q.tab()?)),
+        ("tab", "separator") => style(theme.tab.separator(q.tab()?)),
         ("menu", "panel") => style(theme.menu.panel(q.style()?)),
         ("menu", "item") => style(theme.menu.item(q.style()?)),
         ("menu", "item_label") => style(theme.menu.item_label(q.style()?)),
@@ -853,6 +859,7 @@ fn ruled(
         ("sidebar", "item_icon") => style(theme.sidebar.item_icon(q.style()?)),
         ("sidebar", "section_header") => style(theme.sidebar.section_header(q.style()?)),
         ("sidebar", "item_focus") => style(theme.sidebar.item_focus(q.style()?)),
+        ("sidebar", "selection_indicator") => style(theme.sidebar.selection_indicator(q.style()?)),
         ("toolbar", "bar") => style(theme.toolbar.bar(q.style()?)),
         ("toolbar", "button") => style(theme.toolbar.button(q.style()?)),
         ("toolbar", "button_label") => style(theme.toolbar.button_label(q.style()?)),
@@ -872,15 +879,22 @@ fn ruled(
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "edit_chevron") => style(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => style(theme.combo_box.placeholder(q.style()?)),
+        ("combo_box", "arrow_area") => style(theme.combo_box.arrow_area(q.style()?)),
+        ("combo_box", "item_icon") => style(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "selection_indicator") => {
+            style(theme.combo_box.selection_indicator(q.style()?))
+        }
         ("segmented_control", "track") => style(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => style(theme.segmented_control.segment(q.style()?)),
         ("segmented_control", "label") => style(theme.segmented_control.label(q.style()?)),
         ("segmented_control", "separator") => style(theme.segmented_control.separator(q.style()?)),
+        ("segmented_control", "indicator") => style(theme.segmented_control.indicator(q.style()?)),
         ("card", "container") => style(theme.card.container(q.style()?)),
         ("expander", "container") => style(theme.expander.container(q.style()?)),
         ("expander", "header") => style(theme.expander.header(q.style()?)),
         ("expander", "header_label") => style(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => style(theme.expander.arrow(q.style()?)),
+        ("expander", "arrow_button") => style(theme.expander.arrow_button(q.style()?)),
         ("group_box", "container") => style(theme.group_box.container(q.style()?)),
         ("group_box", "title") => style(theme.group_box.title(q.style()?)),
         ("message", "container") => style(theme.message.container(q.status()?)),
@@ -1059,6 +1073,7 @@ fn required(at: &str) -> Option<RequiredValue> {
         "colors.warning.foreground" => RequiredValue::StatusForeground(StatusKind::Warning),
         "colors.success.foreground" => RequiredValue::StatusForeground(StatusKind::Success),
         "colors.info.foreground" => RequiredValue::StatusForeground(StatusKind::Information),
+        "colors.shadow" => RequiredValue::ShadowColor,
         _ => return None,
     })
 }

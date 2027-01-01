@@ -143,9 +143,10 @@ impl Showcase {
                 })
                 .ok();
         };
-        let width = crate::support::resolved(cx)
-            .and_then(|r| r.sidebar.width)
-            .map_or(NATIVE_SIDEBAR_WIDTH, px);
+        let width = match crate::support::resolved(cx).and_then(|r| r.sidebar.width) {
+            Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
+            _ => NATIVE_SIDEBAR_WIDTH,
+        };
         vec![
             demo::heading(
                 ui,

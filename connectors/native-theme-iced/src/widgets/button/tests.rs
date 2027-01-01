@@ -1044,11 +1044,14 @@ fn a_stated_greyscale_greys_the_stated_colour_and_the_labels() -> TestResult {
 }
 
 /// `focus_next` reaches the buttons in order and passes over Breeze's tool
-/// button (`button_takes_focus` false) and a disabled button.
+/// button (`button_focus` `Never`) and a disabled button.
 #[test]
 fn tab_reaches_buttons_in_order_passing_a_tool_button_over() -> TestResult {
     let r = kde();
-    assert_eq!(r.toolbar.button_takes_focus, Some(false));
+    assert_eq!(
+        r.toolbar.button_focus,
+        Some(native_theme::ButtonFocus::Never)
+    );
     let button = |kind, id: &'static str, enabled: bool| -> Mapped<El<'static>> {
         Ok(Button::new(&r, kind, iced_widget::text(id))?
             .on_press_maybe(enabled.then_some(()))
