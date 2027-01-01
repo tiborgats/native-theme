@@ -344,7 +344,9 @@ reaches is then shown a frame later where the passes run out.
 ### Scroll bars
 
 `ui.native_scroll(area, focused, |ui| ...)` shows an `egui::ScrollArea` with the
-theme's scroll bars: the groove with its line beside the content, and the handle
+theme's scroll bars: the groove with its line beside the content, painted in the
+middle of its own width where the theme states a narrower one
+(`scrollbar.track_painted_width`), and the handle
 in the fill and the line of its state, fading as the theme states. `focused`
 says whether the view in the area has the focus, as KDE's handle of such a view
 is another; only the application knows what its view is. A press on a bar gives
@@ -372,8 +374,8 @@ still moves the inner one is used up there. A widget that shows its
 before it and `.paint(ui, focused)` after it, in the same `Ui`.
 
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
-fills: the handle of a view without the focus, without its line, fading in over
-the theme's time and out at once.
+fills: the groove painted over its whole width, and the handle of a view without
+the focus, without its line, fading in over the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
 

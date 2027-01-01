@@ -261,6 +261,19 @@ impl Bar {
         grown
     }
 
+    /// `groove` no wider than `width` across the bar, about the same middle: the part of it its
+    /// fill and line are painted in (`scrollbar.track_painted_width`).
+    fn narrowed(&self, groove: Rect, width: f32) -> Rect {
+        let mut size = groove.size();
+        let across = if self.is_vertical() {
+            &mut size.x
+        } else {
+            &mut size.y
+        };
+        *across = across.min(width);
+        Rect::from_center_size(groove.center(), size)
+    }
+
     /// The groove, the whole room the bar takes beside the content.
     fn groove(&self, ui: &Ui, share: f32) -> Rect {
         self.grown(ui, self.strip, share)
@@ -353,8 +366,8 @@ impl Bar {
         } = painted;
         let scroll = ui.spacing().scroll;
         let track_part = self.track_part(ui, r);
-        let groove = if scroll.floating {
-            self.strip
+        let (groove, share) = if scroll.floating {
+            (self.strip, 1.0)
         } else {
             // egui draws the bar this share of its width while it comes or goes
             let across = if self.is_vertical() {
@@ -367,7 +380,7 @@ impl Bar {
             } else {
                 1.0
             };
-            self.grown(ui, track.rect, share)
+            (self.grown(ui, track.rect, share), share)
         };
         if !scroll.floating {
             handle.rect = handle
@@ -396,8 +409,22 @@ impl Bar {
             Stroke::new(line.width, faded(line.color)),
             &part,
         );
-        let new_track = (!scroll.floating)
-            .then(|| groove_shape(ui.painter(), (&track, groove), &track_part, opacity));
+        let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
+        let new_track = if scroll.floating {
+            // egui's own groove, as wide as the bar is now
+            width.map(|width| {
+                let rect = self.narrowed(track.rect, width);
+                RectShape { rect, ..track }.into()
+            })
+        } else {
+            let painted = width.map_or(groove, |width| self.narrowed(groove, width * share));
+            Some(groove_shape(
+                ui.painter(),
+                (&track, painted),
+                &track_part,
+                opacity,
+            ))
+        };
         ui.ctx().graphics_mut(|graphics| {
             let list = graphics.entry(ui.layer_id());
             if let Some(shape) = new_track {
@@ -505,13 +532,16 @@ fn shown_at(ui: &Ui, state: WidgetState, drawn: Color32) -> Option<f32> {
 }
 
 /// The whole `groove` in the fill `part` states, else in that of the track egui drew, the stated
-/// lines over it.
+/// lines over it; nothing where it has no width.
 fn groove_shape(
     painter: &egui::Painter,
     (own, groove): (&RectShape, Rect),
     part: &PartStyle,
     opacity: f32,
 ) -> Shape {
+    if !groove.is_positive() {
+        return Shape::Noop;
+    }
     let stated = fill_of(part, "scrollbar.track(NONE).fill").ok().flatten();
     let fill = stated.map_or(own.fill, |fill| fill.gamma_multiply(opacity));
     let corners = radius_of(part).map_or(own.corner_radius, |radius| {

@@ -2034,6 +2034,8 @@ const MODEL_ONLY: &[&str] = &[
     "input.step_button(NONE).stroke.color",
     "input.step_button(NONE).stroke.width",
     "input.step_buttons",
+    // the width a scroll bar's groove is painted in
+    "scrollbar.track_painted_width",
     "colors.find_highlight",
     "colors.spelling_error",
     "tooltip.glides",

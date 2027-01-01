@@ -5698,6 +5698,11 @@ sinks   = [
   { path = "spacing.scroll.foreground_color", when = "never: written false in the base style, so the handle reads bg_fill, §5.5, §5.9" },
 ]
 
+["scrollbar.track_painted_width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
+tested_by = "T18(i)"
+
 ["scrollbar.track(NONE).fill"]
 leaf    = "scrollbar.track_color"
 verdict = "derived"
