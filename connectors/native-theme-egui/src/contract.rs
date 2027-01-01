@@ -360,6 +360,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["hover_highlight", "easing"] => Val::Easing(style.hover_highlight.easing),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
         ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
+        ["interaction", "resize_grab_radius_side"] => {
+            Val::F32(style.interaction.resize_grab_radius_side)
+        }
         _ => return None,
     })
 }
@@ -718,6 +721,14 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
         "padding.right" => number_or_null(right),
         "padding.bottom" => number_or_null(bottom),
         "padding.left" => number_or_null(left),
+        "margin.top" => number_or_null(stated(PartStated::MARGIN_TOP).then_some(p.margin.top)),
+        "margin.right" => {
+            number_or_null(stated(PartStated::MARGIN_RIGHT).then_some(p.margin.right))
+        }
+        "margin.bottom" => {
+            number_or_null(stated(PartStated::MARGIN_BOTTOM).then_some(p.margin.bottom))
+        }
+        "margin.left" => number_or_null(stated(PartStated::MARGIN_LEFT).then_some(p.margin.left)),
         "min_size[0]" => number_or_null(p.min_size[0]),
         "min_size[1]" => number_or_null(p.min_size[1]),
         "max_size[0]" => number_or_null(p.max_size[0]),
@@ -2698,6 +2709,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 (base.button_padding.y, (left / 2.0).ceil())
             };
             Some(Val::F32(y.max(convert::clamp_length(room))))
+        }
+        // ---- a field's least height: the button's the base holds, and where the field's line is
+        // spaced at least that line and the padding, in whole points as egui pads by
+        // (`style::roles::field_height`) ----
+        (Some("input"), "normal", None, "spacing.interact_size.y") => {
+            let cell = cell().ok_or("a scoped sink")?;
+            let row = cell
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size))
+                .ok_or("a measured row")?;
+            let spaced = cell.spacing.extra_text_line_spacing;
+            let height = (row + spaced + 2.0 * cell.spacing.button_padding.y.round()).ceil();
+            (spaced > 0.0).then(|| {
+                let least = inherited_style().spacing.interact_size.y;
+                Val::F32(least.max(convert::clamp_length(height)))
+            })
         }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
