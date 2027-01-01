@@ -1266,6 +1266,9 @@ pub fn drawn_dialog(
                 Some(native_theme::DialogTextAlign::StartWithBody) => {
                     "at the start, as the body has a text: dialog.text_align StartWithBody"
                 }
+                Some(native_theme::DialogTextAlign::StartWithContent { .. }) => {
+                    "in the middle, at the start where the dialog holds a child or a text of as many lines as the theme says: dialog.text_align StartWithContent"
+                }
                 Some(_) => "at the start: dialog.text_align",
                 None => "at the start, as gpui-component's: the theme states no dialog.text_align",
             },

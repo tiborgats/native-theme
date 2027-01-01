@@ -36,6 +36,9 @@ pub(super) struct Plan {
     pub(super) stand: Stand,
     /// Between two buttons beside each other, and two above each other.
     pub(super) gaps: [f32; 2],
+    /// The button, by its place in the row's order, with a gap of its own
+    /// above it in a column, and that gap.
+    pub(super) apart: Option<(usize, f32)>,
 }
 
 impl Plan {
@@ -116,7 +119,12 @@ impl Plan {
             let Some([_, h]) = self.own.get(at).copied() else {
                 continue;
             };
-            let y = if places.is_empty() { 0.0 } else { end + gap };
+            let gap = match self.apart {
+                _ if places.is_empty() => 0.0,
+                Some((apart, own)) if apart == at => own,
+                _ => gap,
+            };
+            let y = end + gap;
             places.push((at, [0.0, y, width, h]));
             end = y + h;
         }
@@ -131,23 +139,25 @@ pub(super) struct Shares {
     column: Vec<usize>,
     stand: Stand,
     gaps: [f32; 2],
+    apart: Option<(usize, f32)>,
 }
 
 impl Shares {
     /// `buttons` in the row's order, standing as `stand` says; a column has
     /// them by `column`, their places in that order from the top down. The
-    /// `gaps` are those of [`Plan`].
+    /// `gaps` and the one `apart` are those of [`Plan`].
     pub(super) fn new(
         buttons: Vec<AnyElement>,
         column: Vec<usize>,
         stand: Stand,
-        gaps: [f32; 2],
+        (gaps, apart): ([f32; 2], Option<(usize, f32)>),
     ) -> Self {
         Self {
             buttons,
             column,
             stand,
             gaps,
+            apart,
         }
     }
 }
@@ -183,6 +193,7 @@ impl Element for Shares {
             column: self.column.clone(),
             stand: self.stand,
             gaps: self.gaps,
+            apart: self.apart,
         });
         let style = Style {
             flex_grow: 1.0,
@@ -272,6 +283,7 @@ mod tests {
             column: (0..own.len()).rev().collect(),
             stand,
             gaps: [12.0, 6.0],
+            apart: None,
         }
     }
 

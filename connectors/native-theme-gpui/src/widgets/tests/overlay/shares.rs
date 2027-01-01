@@ -124,6 +124,84 @@ fn more_buttons_than_stated_stand_in_a_column(cx: &mut TestAppContext) {
     column(&buttons, &[1, 0]);
 }
 
+/// F2D-2.4: in a column of three the rejecting button has the 16 of
+/// `dialog.button_stack_cancel_gap` above it and the others 6, a column made
+/// by the count or by the row's width; in one of two both are 6 apart.
+/// Without the reader every gap is 6.
+#[gpui::test]
+fn a_columns_rejecting_button_stands_apart(cx: &mut TestAppContext) {
+    let mut r = even();
+    r.dialog.button_stack_cancel_gap = Some(16.0);
+    let gap = |above: Bounds<Pixels>, below: Bounds<Pixels>| below.top() - above.bottom();
+    let three = [
+        (Role::Reject, "Cancel"),
+        (Role::Reset, "Defaults"),
+        (Role::Accept, "OK"),
+    ];
+    let (_, [cancel, other, ok]) = laid(cx, &r, three);
+    assert_eq!([gap(ok, other), gap(other, cancel)], [px(6.), px(16.)]);
+
+    let long = [
+        (Role::Reject, "Cancel"),
+        (Role::Accept, "Replace every file there"),
+    ];
+    let (_, [cancel, ok]) = laid(cx, &r, long);
+    assert_eq!(gap(ok, cancel), px(6.), "two buttons");
+
+    let mut stacked = r.clone();
+    stacked.dialog.button_row_shares = None;
+    stacked.dialog.button_row_max = None;
+    let wide = [
+        (Role::Accept, "Replace every file there"),
+        (Role::Reset, "Put back what was there"),
+        (Role::Reject, "Leave every file alone"),
+    ];
+    let (_, buttons) = laid(cx, &stacked, wide);
+    let [_, _, cancel] = buttons;
+    let above = (buttons.iter())
+        .filter(|b| b.top() < cancel.top())
+        .map(|b| b.bottom())
+        .max();
+    assert_eq!(above.map(|bottom| cancel.top() - bottom), Some(px(16.)));
+}
+
+/// MAC-58.8: under `StartWithContent` with 3 lines the title stands in the
+/// middle over a text of two lines and at the leading edge over one of
+/// three, over any child and with the check box that counts as a text.
+/// Without the count the text of three lines leaves it in the middle.
+#[gpui::test]
+fn a_title_leads_where_the_dialog_holds_more(cx: &mut TestAppContext) {
+    let align = Some(DialogTextAlign::StartWithContent { body_lines: 3 });
+    for (lines, child, counted, middle) in [
+        (1, false, false, true),
+        (2, false, false, true),
+        (3, false, false, false),
+        (1, true, false, false),
+        (1, false, true, false),
+    ] {
+        let mut r = kde();
+        r.dialog.text_align = align;
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, move |dialog| {
+            let text: gpui::SharedString = vec!["Line"; lines].join("\n").into();
+            let dialog = dialog.title("Title").width(px(400.)).text(text);
+            let dialog = dialog.has_body_text(counted);
+            if child {
+                dialog.child(div().h(px(20.)))
+            } else {
+                dialog
+            }
+        });
+        settle(&mut cx);
+        redraw(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        let title = bounds(&mut cx, "native-dialog-title");
+        let off = f32::from(title.center().x - panel.center().x).abs();
+        let what = format!("{lines} lines, a child {child}, counted {counted}: {off}");
+        assert_eq!(off <= 1.0, middle, "{what}");
+    }
+}
+
 /// What `dialog.button` states is the row's buttons' body in every state,
 /// 44 high and red, and no other button's. Without the reader the row's
 /// button is as high as the button elsewhere.

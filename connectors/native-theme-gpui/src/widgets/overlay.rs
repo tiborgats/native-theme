@@ -34,7 +34,7 @@ use native_theme::{
     ResolvedTheme,
 };
 
-use button_row::Narrow;
+use button_row::{Gaps, Narrow};
 use button_shares::Stand;
 use centred::{Centred, Centring};
 
@@ -311,6 +311,10 @@ impl Dialog {
     /// where [`text`](Self::text) gave it alone: a child may be any element
     /// and does not say what it is, so it is no text unless told so here. The
     /// check box that keeps the dialog from being shown again counts as one.
+    /// Under `StartWithContent` they stand at the leading edge with such a
+    /// text or check box and with any child, which counts as a control of the
+    /// application's, and where [`text`](Self::text) is as many lines high as
+    /// the theme says.
     #[must_use]
     pub fn has_body_text(mut self, has: bool) -> Self {
         self.as_text = has;
@@ -430,6 +434,8 @@ pub struct DialogLook {
     most: Option<u32>,
     /// `dialog.button_stack_gap`, `dialog.button_gap` where unstated.
     stack_gap: f32,
+    /// `dialog.button_stack_cancel_gap`; `None` for `stack_gap` there too.
+    cancel_gap: Option<f32>,
     /// `dialog.text_align`; `None` for the leading edge, as
     /// gpui-component's.
     text_align: Option<DialogTextAlign>,
@@ -663,11 +669,16 @@ impl DialogLook {
                 d.button_stack_gap.unwrap_or(d.button_gap),
                 "dialog.button_stack_gap",
             )?,
+            cancel_gap: d
+                .button_stack_cancel_gap
+                .map(|gap| length(gap, "dialog.button_stack_cancel_gap"))
+                .transpose()?,
             text_align: match d.text_align {
                 Some(
                     DialogTextAlign::Start
                     | DialogTextAlign::Center
-                    | DialogTextAlign::StartWithBody,
+                    | DialogTextAlign::StartWithBody
+                    | DialogTextAlign::StartWithContent { .. },
                 )
                 | None => d.text_align,
                 Some(_) => return Err(Unmapped("dialog.text_align")),
@@ -1947,11 +1958,23 @@ impl Panel<'_> {
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let titled = title.is_some();
+        // How many lines the text was laid out in by the frame before.
+        let lines =
+            window.use_keyed_state((self.key.clone(), "text-lines"), cx, |_, _| None::<u32>);
+        let laid = *lines.read(cx);
+        let long_text = |least: u32| laid.is_some_and(|laid| laid >= least);
         // Whether the title and the text stand in the middle.
         let middled = match look.text_align {
             Some(DialogTextAlign::Center) => true,
             Some(DialogTextAlign::StartWithBody) => text.is_none() && !as_text,
+            Some(DialogTextAlign::StartWithContent { body_lines }) => {
+                body.is_empty() && !as_text && (text.is_none() || !long_text(body_lines))
+            }
             _ => false,
+        };
+        let told = match look.text_align {
+            Some(DialogTextAlign::StartWithContent { .. }) => Some(lines),
+            _ => None,
         };
         let header = titled || closes;
         let footer = accept.is_some() || reject.is_some() || !roles.is_empty();
@@ -2095,6 +2118,7 @@ impl Panel<'_> {
                     place.flex().flex_col().items_center().text_center()
                 })
                 .child(div().max_w_full().child(text))
+                .when_some(told, |place, told| tells_its_lines(place, &look.body, told))
         });
         let content = look
             .body
@@ -2219,7 +2243,11 @@ impl Panel<'_> {
                     (one.into_iter().chain(other).collect::<Vec<_>>(), None)
                 }
             };
-            let gaps = [look.button_gap, look.stack_gap].map(px);
+            let gaps = Gaps {
+                beside: px(look.button_gap),
+                above: px(look.stack_gap),
+                cancel: Gaps::cancel_of(&placed).zip(look.cancel_gap.map(px)),
+            };
             let column = button_row::column(&placed);
             let stands = (narrow, align);
             let row = button_row::laid(&self.key, buttons, stands, gaps, column, window, cx);
@@ -2279,6 +2307,30 @@ impl Panel<'_> {
             .into_any_element(),
         )
     }
+}
+
+/// `place`, which holds a dialog's text alone, keeping in `lines` how many
+/// lines of `font` the text is high, and drawn again where that changed.
+fn tells_its_lines(place: gpui::Div, font: &LabelFont, lines: Entity<Option<u32>>) -> gpui::Div {
+    let gap = font.line_gap.map(f32::from).unwrap_or_default();
+    let Some(line) = font.line_px().filter(|line| *line > 0.0) else {
+        return place;
+    };
+    place.on_children_prepainted(move |bounds, window, cx| {
+        let Some(text) = bounds.first() else {
+            return;
+        };
+        let laid = ((f32::from(text.size.height) + gap) / (line + gap)).round() as u32;
+        if *lines.read(cx) != Some(laid) {
+            let lines = lines.clone();
+            window.defer(cx, move |_, cx| {
+                lines.update(cx, |lines, cx| {
+                    *lines = Some(laid);
+                    cx.notify();
+                });
+            });
+        }
+    })
 }
 
 /// One of a dialog's buttons: whether it is the one the focus comes back to
