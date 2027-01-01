@@ -28,7 +28,9 @@ use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::focus_ring::{
+    Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
+};
 use crate::opacity::{faded, ink};
 use crate::paint::{Look, aw_lined, lineless, paint_part, paint_part_layered};
 use crate::scale;
@@ -123,6 +125,17 @@ pub(crate) enum TabFocus {
     /// A line under the label ([`UnderlineLook::line`]), shown for a focus
     /// a key gave alone where it says keyboard only.
     Underline(UnderlineLook),
+}
+
+impl TabFocus {
+    /// How long it stays without a key.
+    fn stays(self) -> Stays {
+        match self {
+            Self::None => Stays::default(),
+            Self::Ring(pointer, key) => rings_stay((pointer, key)),
+            Self::Underline(line) => lines_stay([Some(line); 2]),
+        }
+    }
 }
 
 /// What a [`TabBar`] reads of the theme, once ([`tab_bar_look`]).
@@ -1245,13 +1258,14 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
         let settled = Fades::default();
         let fades = state.fades.get(self.selected).unwrap_or(&settled);
         let flags = self.tab_state(state, self.selected, hovered);
+        let focus = state.focus;
         match self.look().focus {
             TabFocus::None => Vec::new(),
             TabFocus::Underline(line) => {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                let shown = |flags| Focus::of(flags).underlines(&line).then_some(line);
+                let shown = |flags| focus.shown_as(flags).underlines(&line).then_some(line);
                 faded_focus(runs, fades, flags, shown)
                     .and_then(|(line, weight)| {
                         line.quad(text_box(label), layout.bounds(), crate::scale::current())
@@ -1285,7 +1299,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                 let bounds = tab.bounds();
                 let (pointer, key) = (rounded(pointer), rounded(key));
                 faded_focus(runs, fades, flags, |flags| {
-                    Focus::of(flags).shown(pointer, key)
+                    focus.shown_as(flags).shown(pointer, key)
                 })
                 .map(|(ring, weight)| {
                     [ring.quad(bounds), ring.inner_quad(bounds)]
@@ -1638,9 +1652,7 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        state.focus.see(event, &[self.look().focus.stays()], shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => {

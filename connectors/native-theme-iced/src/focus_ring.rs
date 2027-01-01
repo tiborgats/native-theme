@@ -10,6 +10,10 @@
 //! (iced_widget 0.14.2 `src/stack.rs:262-264`), and the base does not get
 //! what an overlay took; a field under an open dialog can so remember a key
 //! where a click came last, and show the ring once.
+//!
+//! Where the theme says how long an indicator stays without a key
+//! (`FocusIndicator::timeout_ms`), it goes then and comes back with the next
+//! one ([`timeout`]).
 
 use iced_core::border::Radius;
 use iced_core::layout::{self, Layout};
@@ -28,6 +32,9 @@ use crate::scale::{device_scale, span};
 
 #[cfg(test)]
 mod ring_box_tests;
+mod timeout;
+
+pub(crate) use timeout::{Stays, lines_stay, rings_stay};
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -58,6 +65,9 @@ pub struct RingLook {
     /// `offset` places (spec §2, `FocusIndicator`), as stated, in place of
     /// the field's grown; `None` where the theme states none.
     pub(crate) corners: Option<Radius>,
+    /// `focus_ring.timeout_ms`: how long the ring stays after the last key,
+    /// in ms ([`timeout`]); `None` where it stays with the focus.
+    pub(crate) timeout_ms: Option<u32>,
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -86,6 +96,7 @@ pub(crate) fn ring_look_from(
         keyboard_only,
         inner: None,
         corners: None,
+        timeout_ms: None,
     })
 }
 
@@ -209,6 +220,9 @@ pub(crate) struct UnderlineLook {
     /// The trigger is `KeyboardOnly`: the line shows only for a focus that
     /// followed a key.
     pub(crate) keyboard_only: bool,
+    /// How long the line stays after the last key, in ms ([`timeout`]);
+    /// `None` where it stays with the focus.
+    pub(crate) timeout_ms: Option<u32>,
 }
 
 impl UnderlineLook {
@@ -352,7 +366,7 @@ pub(crate) fn text_box(bounds: Rectangle) -> Rectangle {
 /// A widget of the crate that takes the focus itself keeps one in its tree
 /// state and hands it to iced's focus operations as its [`Focusable`]:
 /// `field` is then its own focus.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Focus {
     pub(crate) field: bool,
     pub(crate) window: bool,
@@ -362,7 +376,21 @@ pub(crate) struct Focus {
     /// `key_last` at the moment the field gained the focus, kept until it
     /// loses it.
     pub(crate) by_key: bool,
+    /// The time since the last key, where an indicator goes by it
+    /// ([`Focus::see`]).
+    pub(crate) quiet: timeout::Quiet,
 }
+
+/// The flags alone: a widget asks for a frame where its focus changed, and
+/// [`Focus::see`] asks itself for those the time since the last key needs.
+impl PartialEq for Focus {
+    fn eq(&self, other: &Self) -> bool {
+        let flags = |focus: &Self| (focus.field, focus.window, focus.key_last, focus.by_key);
+        flags(self) == flags(other)
+    }
+}
+
+impl Eq for Focus {}
 
 impl Focusable for Focus {
     fn is_focused(&self) -> bool {
@@ -373,7 +401,7 @@ impl Focusable for Focus {
     /// one, as [`FocusRing`] learns it of its field.
     fn focus(&mut self) {
         if !self.field {
-            self.by_key = self.key_last;
+            self.gain();
         }
         self.field = true;
     }
@@ -402,11 +430,22 @@ impl Default for Focus {
             window: true,
             key_last: false,
             by_key: false,
+            quiet: timeout::Quiet::default(),
         }
     }
 }
 
 impl Focus {
+    /// Takes in that the field gains the focus: by a key where the last
+    /// key-or-pointer event was one, else with no key yet, so that what
+    /// shows it stays ([`timeout`]).
+    fn gain(&mut self) {
+        self.by_key = self.key_last;
+        if !self.by_key {
+            self.quiet = timeout::Quiet::default();
+        }
+    }
+
     /// The focus a part at `state` shows: `FOCUSED` in the window that
     /// holds the OS's, `FOCUS_VISIBLE` where it followed a key.
     pub(crate) fn of(state: WidgetState) -> Self {
@@ -420,15 +459,17 @@ impl Focus {
 
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
-    /// where it shows for keyboard focus only.
+    /// where it shows for keyboard focus only; and none once its time
+    /// without a key has passed ([`timeout`]).
     pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
-        if !(self.field && self.window) {
+        let ring = if !(self.field && self.window) {
             None
         } else if self.by_key {
             key
         } else {
             look.filter(|look| !look.keyboard_only)
-        }
+        };
+        ring.filter(|ring| !self.quiet.gone(ring.timeout_ms))
     }
 
     /// The window's gaining or losing the OS's focus. A focus the field
@@ -451,9 +492,13 @@ impl Focus {
     }
 
     /// Whether an underline shows: the field and the window hold the focus,
-    /// and it followed a key where the line shows for keyboard focus alone.
+    /// and it followed a key where the line shows for keyboard focus alone,
+    /// until its time without a key has passed ([`timeout`]).
     pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
-        self.field && self.window && (self.by_key || !line.keyboard_only)
+        self.field
+            && self.window
+            && (self.by_key || !line.keyboard_only)
+            && !self.quiet.gone(line.timeout_ms)
     }
 }
 
@@ -555,7 +600,9 @@ impl Operation for Probe {
 /// followed a key: the wrapper remembers whether the last key or pointer
 /// event it saw was a key ([`key_or_pointer`]), and when its field gains the
 /// focus keeps that answer until the field loses it (the module's doc says
-/// which events can miss it).
+/// which events can miss it). Where the theme states how long the ring stays
+/// without a key, it goes then and comes back with the next one
+/// ([`timeout`]).
 pub(crate) struct FocusRing<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     /// `None` where the theme draws no ring ([`crate::ring_look`]): the wrapper is
@@ -617,7 +664,7 @@ impl<'a, Message, Renderer> FocusRing<'a, Message, Renderer> {
             if !probe.focused {
                 focus.by_key = false;
             } else if !focus.field {
-                focus.by_key = focus.key_last;
+                focus.gain();
             }
             focus.field = probe.focused;
         }
@@ -738,10 +785,8 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        if let Some(key) = key_or_pointer(event)
-            && let Some(focus) = focus_mut(tree)
-        {
-            focus.key_last = key;
+        if let Some(focus) = focus_mut(tree) {
+            focus.see(event, &[rings_stay((self.look, self.key))], shell);
         }
         let Some(child) = tree.children.first_mut() else {
             return;
@@ -1663,6 +1708,7 @@ mod tests {
             width: 1.0,
             offset,
             keyboard_only: false,
+            timeout_ms: None,
         }
     }
 

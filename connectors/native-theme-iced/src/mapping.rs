@@ -1936,8 +1936,9 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 
 /// The ring [`focus_ring`] draws round a field of corner `radius`: the
 /// ring's stroke (`focus_ring.stroke`), its offset (`focus_ring.offset`),
-/// whether it shows for keyboard focus only (`focus_ring.trigger`), a
-/// second ring inside it (`focus_ring.inner_stroke`) and the corners of the
+/// another at the left and right edges (`focus_ring.offset_sides`), whether
+/// it shows for keyboard focus only (`focus_ring.trigger`), how long it
+/// stays without a key (`focus_ring.timeout_ms`), a second ring inside it (`focus_ring.inner_stroke`) and the corners of the
 /// line the offset places, between the two (`focus_ring.corners`, the
 /// field's grown by the offset where the theme states none; spec §2,
 /// `FocusIndicator`); `None` where the theme states no stroke. The ring is
@@ -2030,14 +2031,16 @@ impl RingHomes {
         inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
         corners: "radio.indicator(FOCUSED).focus.corners",
     };
-    /// The whole check box's, its label's line: `checkbox.container`.
+    /// The whole check box's, its label's line or the ring round it:
+    /// `checkbox.container`.
     pub const CHECKBOX_CONTAINER: Self = Self {
         kind: "checkbox.container(FOCUSED).focus.kind",
         stroke: "checkbox.container(FOCUSED).focus.stroke",
         inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke",
         corners: "checkbox.container(FOCUSED).focus.corners",
     };
-    /// The whole radio button's, its label's line: `radio.container`.
+    /// The whole radio button's, its label's line or the ring round it:
+    /// `radio.container`.
     pub const RADIO_CONTAINER: Self = Self {
         kind: "radio.container(FOCUSED).focus.kind",
         stroke: "radio.container(FOCUSED).focus.stroke",
@@ -2168,8 +2171,8 @@ pub(crate) fn edit_focus_rings(
 }
 
 /// The line of the indicator `f` of kind `Underline`, the homes of its
-/// fields `homes`: its stroke's colour and width, its offset and its
-/// trigger; `None` where its stroke draws no line or its width or offset is
+/// fields `homes`: its stroke's colour and width, its offset, its trigger
+/// and its time without a key; `None` where its stroke draws no line or its width or offset is
 /// not finite.
 ///
 /// # Errors
@@ -2193,6 +2196,7 @@ pub(crate) fn underline_look(
             width,
             offset: f.offset,
             keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
+            timeout_ms: f.timeout_ms,
         }))
 }
 
@@ -2227,13 +2231,15 @@ fn indicator_look(
     .filter(|_| f.offset_sides.is_none_or(f32::is_finite))
     .map(|look| RingLook {
         offset_sides: f.offset_sides,
+        timeout_ms: f.timeout_ms,
         ..look.with(inner, corners)
     }))
 }
 
 /// `field`, and round it while it holds the keyboard focus, the theme's
 /// focus ring ([`ring_look`]): its stroke's width and colour, its offset
-/// out from the field's edge (in where negative), its curves the field's
+/// out from the field's edge (in where negative), another at its left and
+/// right edges where the theme states one, its curves the field's
 /// `corner_radius` grown by the ring's offset, or the ring's own corners
 /// where the theme states them, and the second ring inside it where the
 /// theme states one; painted over the field, a ring inset at its edge
@@ -2264,6 +2270,9 @@ fn indicator_look(
 /// focus by Tab only where the application does: its text input has no Tab
 /// handling, and `focus_next` and `focus_previous` are operations an
 /// application sends (iced_runtime 0.14.0 `src/widget/operation.rs:50-56`).
+/// Where the theme says how long the ring stays without a key (the
+/// indicator's `timeout_ms`), it goes then and comes back with the next
+/// key; a ring a click showed has had no key and stays.
 ///
 /// Requires the `widgets` feature (on by default).
 ///

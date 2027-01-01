@@ -2,7 +2,8 @@
 //! theme's look that take the keyboard focus: the indicator, its mark or
 //! dot and the label as `checkbox.*` and `radio.*` state them at rest,
 //! hovered, pressed, focused and disabled, and the focus ring round the
-//! indicator where its part states one, else round the whole control.
+//! indicator where its part states one and round the whole control where its
+//! container does, else the theme's own round the whole control.
 
 use std::sync::Arc;
 
@@ -16,8 +17,8 @@ use iced_core::{
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    Direction, IconStated, IndicatorPass, Paint, PartStated, PartStyle, ResolvedTheme, StyleQuery,
-    TextStated, TextStyle, WidgetState, indicator_passes,
+    Direction, FocusKind, IconStated, IndicatorPass, Paint, PartStated, PartStyle, ResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState, indicator_passes,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
@@ -25,7 +26,9 @@ use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::PASSING;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::focus_ring::{
+    Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
+};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_indicator, paint_part, paint_part_at, rounded_or};
 use crate::scale::on_pixels;
@@ -375,8 +378,8 @@ impl ToggleLook {
 
 /// The box of a whole check box or radio button, as `checkbox.container`
 /// and `radio.container` state it: the indicator and the label stand inside
-/// its line and its padding, and a focus draws a line under the label; what
-/// it paints is in each [`StateLook`].
+/// its line and its padding, and a focus draws a line under the label or a
+/// ring round the whole; what it paints is in each [`StateLook`].
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ContainerLook {
     /// The room between its edge and its content: its line at rest plus its
@@ -386,8 +389,42 @@ pub(crate) struct ContainerLook {
     min_size: Size,
     /// The line at `FOCUSED` and at `FOCUS_VISIBLE`.
     underlines: [Option<UnderlineLook>; 2],
+    /// The ring round it at `FOCUSED` and at `FOCUS_VISIBLE`, where it
+    /// states one.
+    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
+    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus that
+    /// is no line, its ring or none: the theme's `focus_ring` does not go
+    /// round the whole control then.
+    rings_itself: [bool; 2],
     /// Its fades, where the theme states them.
     fades: Option<FlagRuns>,
+}
+
+/// What a container states for a focus.
+#[derive(Clone, Copy)]
+enum ContainerFocus {
+    /// Nothing.
+    Unstated,
+    /// A line under the label; `None` where it draws none.
+    Line(Option<UnderlineLook>),
+    /// A ring round the whole control, or that it shows no focus.
+    Ring(Option<RingLook>),
+}
+
+impl ContainerFocus {
+    fn line(self) -> Option<UnderlineLook> {
+        match self {
+            Self::Line(line) => line,
+            Self::Unstated | Self::Ring(_) => None,
+        }
+    }
+
+    fn ring(self) -> Option<RingLook> {
+        match self {
+            Self::Ring(ring) => ring,
+            Self::Unstated | Self::Line(_) => None,
+        }
+    }
 }
 
 impl ContainerLook {
@@ -395,8 +432,8 @@ impl ContainerLook {
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where it states a focus of another kind than a
-    /// line under the label.
+    /// [`crate::Unmapped`] where it states a focus that is neither a line
+    /// under the label nor a ring, or a ring in a form iced cannot draw.
     fn of(r: &ResolvedTheme, control: Control) -> Mapped<Self> {
         let part = |q: WidgetState| container(r, control, q);
         let (homes, fades_home) = match control {
@@ -406,15 +443,25 @@ impl ContainerLook {
             ),
             Control::Radio => (RingHomes::RADIO_CONTAINER, "radio.container(NONE).fades"),
         };
-        let underline = |q: WidgetState| {
+        let focus = |q: WidgetState| -> Mapped<ContainerFocus> {
             let part = part(q);
+            if !part.stated.contains(PartStated::FOCUS) {
+                return Ok(ContainerFocus::Unstated);
+            }
             match part.focus.as_deref() {
-                Some(focus) if part.stated.contains(PartStated::FOCUS) => {
-                    crate::mapping::underline_look(focus, &homes)
+                Some(line) if line.kind == FocusKind::Underline => {
+                    crate::mapping::underline_look(line, &homes).map(ContainerFocus::Line)
                 }
-                _ => Ok(None),
+                _ => {
+                    let radius = container_look(r, control, q)?.radius();
+                    part_ring_look(r, &part, homes, radius).map(ContainerFocus::Ring)
+                }
             }
         };
+        let (pointer, key) = (
+            focus(WidgetState::FOCUSED)?,
+            focus(WidgetState::FOCUS_VISIBLE)?,
+        );
         let rest = part(WidgetState::NONE);
         let stated = crate::padding_with(&rest, 0.0, Padding::ZERO);
         let [top, right, bottom, left] =
@@ -428,10 +475,9 @@ impl ContainerLook {
                 left: stated.left + left,
             },
             min_size: Size::new(width, height),
-            underlines: [
-                underline(WidgetState::FOCUSED)?,
-                underline(WidgetState::FOCUS_VISIBLE)?,
-            ],
+            underlines: [pointer.line(), key.line()],
+            rings: (pointer.ring(), key.ring()),
+            rings_itself: [pointer, key].map(|focus| matches!(focus, ContainerFocus::Ring(_))),
             fades: FlagRuns::of(
                 r,
                 rest.stated_fades(),
@@ -532,7 +578,8 @@ fn container_look(r: &ResolvedTheme, control: Control, q: WidgetState) -> Mapped
 /// [`minus`] where the theme states none, all of a mixed box in `CHECKED`
 /// where the theme states no mixed box ([`drawn_at`]); the indicator's
 /// focus ring where its part states one, else the global ring round the
-/// whole control ([`part_ring_look`]); the indicator's fades and how its
+/// whole control ([`part_ring_look`]) where the container states none of
+/// its own; the indicator's fades and how its
 /// lines are laid; the container ([`ContainerLook`]); and the disabled
 /// opacity.
 ///
@@ -631,10 +678,19 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     } else {
         0.0
     };
-    let ring = |flags: WidgetState| {
+    let container = ContainerLook::of(r, control)?;
+    let ring = |flags: WidgetState, container_rings: bool| {
         let (part, _) = parts(r, control, flags);
+        if container_rings && !part.stated.contains(PartStated::FOCUS) {
+            return Ok(None);
+        }
         part_ring_look(r, &part, ring_homes, ring_radius)
     };
+    let [pointer, by_key] = container.rings_itself;
+    let rings = (
+        ring(WidgetState::FOCUSED, pointer)?,
+        ring(WidgetState::FOCUS_VISIBLE, by_key)?,
+    );
     let mark = |shape: &Option<native_theme::MarkShape>, q: WidgetState| {
         shape
             .as_ref()
@@ -676,7 +732,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             MIXED.union(PartStated::FOCUS),
         ),
         lines,
-        container: ContainerLook::of(r, control)?,
+        container,
         size,
         gap,
         dot,
@@ -686,10 +742,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                 r.checkbox.check_reveal,
                 Some(native_theme::MarkReveal::DrawnAlong)
             ),
-        rings: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUS_VISIBLE)?,
-        ),
+        rings,
         ring_on_indicator,
         fade,
         rtl: r.context.direction == Direction::Rtl,
@@ -762,8 +815,9 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// the theme states no shape, or one the mark cannot be drawn from, the
 /// mark is iced's own check glyph, and a mixed box's, for which iced has
 /// none, Lucide's `minus`. The focus ring goes round the box where
-/// `checkbox.indicator` states a focus, else round the whole control
-/// (`focus_ring`).
+/// `checkbox.indicator` states a focus, and round the box with its label
+/// where `checkbox.container` states a ring; where neither does, round the
+/// whole control (`focus_ring`).
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click toggles it, and so do Space and Select while it
@@ -887,7 +941,9 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 /// (`CHECKED` selected) at rest, hovered, pressed, focused and disabled;
 /// the circle is `radio.indicator`'s least size, `radio.label_gap` from the
 /// label. The focus ring goes round the circle where `radio.indicator`
-/// states a focus, else round the whole control.
+/// states a focus, and round the circle with its label where
+/// `radio.container` states a ring; where neither does, round the whole
+/// control (`focus_ring`).
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click sends its message, and so do Space and Select
@@ -1085,12 +1141,7 @@ where
         tree::State::new(State {
             pressed: false,
             key_held: false,
-            focus: Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            focus: Focus::default(),
             pointer: None,
             indicator: IndicatorFades::default(),
             container: Fades::default(),
@@ -1222,9 +1273,12 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        let stays = [
+            rings_stay(self.look.rings),
+            rings_stay(self.look.container.rings),
+            lines_stay(self.look.container.underlines),
+        ];
+        state.focus.see(event, &stays, shell);
         // Alt and the label's letter, as the window marked it: toggled,
         // checked or focused, the focus shown as a key's (K617, K618).
         if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
@@ -1371,7 +1425,7 @@ where
     /// The container; the indicator in its passes; the check box's mark, or the radio
     /// button's dot, centred on it; the label in the state's colour, the
     /// container's line under it; the focus ring round the indicator or the
-    /// whole control.
+    /// whole control, and the container's own round the whole.
     fn draw(
         &self,
         tree: &Tree,
@@ -1385,7 +1439,7 @@ where
         let Some(state) = state_of::<State>(tree) else {
             return;
         };
-        let shown = self.shown(state);
+        let (shown, focus) = (self.shown(state), state.focus);
         let (Some(look), Some(indicator)) = (self.look_at(shown), layout.children().next()) else {
             return;
         };
@@ -1437,7 +1491,9 @@ where
             };
             if let Some((line, weight)) =
                 faded_focus(container.fades.as_ref(), &state.container, shown, |state| {
-                    container.underline(state)
+                    container
+                        .underline(state)
+                        .filter(|line| focus.shown_as(state).underlines(line))
                 })
                 && let Some(quad) = line.quad(text, clip, crate::scale::current())
             {
@@ -1445,18 +1501,29 @@ where
                 renderer.fill_quad(quad, background);
             }
         }
-        let rings = self.look.rings;
-        if let Some((ring, weight)) = faded_focus(
+        let whole = layout.bounds();
+        let drawn = |rings: (Option<RingLook>, Option<RingLook>), runs, fades: &Fades| {
+            faded_focus(runs, fades, shown, |state| {
+                focus.shown_as(state).shown(rings.0, rings.1)
+            })
+        };
+        let ring = drawn(
+            self.look.rings,
             self.look.fades.as_ref(),
             &state.indicator.flags,
-            shown,
-            |state| Focus::of(state).shown(rings.0, rings.1),
-        ) {
-            let around = if self.look.ring_on_indicator {
-                bounds
-            } else {
-                layout.bounds()
-            };
+        );
+        let container = &self.look.container;
+        let round_whole = drawn(container.rings, container.fades.as_ref(), &state.container);
+        let around = if self.look.ring_on_indicator {
+            bounds
+        } else {
+            whole
+        };
+        for ((ring, weight), around) in ring
+            .map(|ring| (ring, around))
+            .into_iter()
+            .chain(round_whole.map(|ring| (ring, whole)))
+        {
             for quad in [ring.quad(around), ring.inner_quad(around)]
                 .into_iter()
                 .flatten()

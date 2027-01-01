@@ -46,7 +46,7 @@ use super::selection::{
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, MIXED, frame_parts};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
 use crate::scale::{device_scale, span};
@@ -2637,9 +2637,7 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        state.focus.see(event, &[rings_stay(self.look.ring)], shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,

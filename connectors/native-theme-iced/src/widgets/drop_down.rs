@@ -26,7 +26,7 @@ use super::row::{Label, RowLook, menu_row_height, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::mapping::{padding_inside, padding_with};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::{Look, paint_part, rounded_or};
@@ -2500,9 +2500,9 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        state
+            .focus
+            .see(event, &[rings_stay(self.look.rings)], shell);
         if let Event::Window(window_event) = event {
             state.focus.window_event(window_event);
         }
