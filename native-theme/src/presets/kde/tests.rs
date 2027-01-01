@@ -21919,6 +21919,30 @@ fn a_disabled_menu_bar_title_under_the_pointer_is_a_disabled_one() {
                 assert_eq!(label.stated.contains(TextStated::COLOR), known, "{at}");
                 assert_eq!(label, disabled, "{at}");
             }
+            // The tool bar's disabled button, derived from the same pair (K224): where it is
+            // unknown no colour of its text or icon, the fade and the grey kept; enabled, the
+            // colours as ever
+            for (state, stated) in [
+                (WidgetState::DISABLED, known),
+                (WidgetState::NONE, true),
+                (WidgetState::HOVER, true),
+            ] {
+                let label = theme.toolbar.button_label(state);
+                let at = format!("{window} {active} {state:?}");
+                assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+            }
+            let icon = theme.toolbar.button_icon(WidgetState::DISABLED);
+            assert_eq!(icon.stated.contains(IconStated::COLOR), known, "{window}");
+            assert!(icon.stated.contains(IconStated::RENDERING_MODE), "{window}");
+            for lit in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let state = WidgetState::DISABLED | lit;
+                assert_eq!(theme.toolbar.button_icon(state), icon, "{window} {lit:?}");
+                assert_eq!(
+                    theme.toolbar.button_label(state),
+                    theme.toolbar.button_label(WidgetState::DISABLED),
+                    "{window} {lit:?}"
+                );
+            }
         }
     }
 }
@@ -22680,6 +22704,18 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
                 .window
                 .caption_icon(CaptionButtonKind::Minimize, state);
             assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
+            // A disabled button is not lit under the pointer: its glyph as at rest
+            let glyph = |state| {
+                active
+                    .window
+                    .caption_icon(CaptionButtonKind::Minimize, state)
+            };
+            assert_eq!(
+                glyph(WidgetState::DISABLED | state),
+                glyph(WidgetState::NONE),
+                "{background}"
+            );
+            assert!(glyph(WidgetState::NONE).stated.contains(IconStated::COLOR));
         }
         assert_eq!(title(&active).color, hex(0x070809), "{background}");
         // Review 87, S1: the window's outline mixes the unknown bar: no line; the client's Header
