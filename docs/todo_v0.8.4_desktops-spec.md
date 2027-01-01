@@ -84,6 +84,7 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`; `Segments`, a list of `BusySegment { length, from, to, start_ms, end_ms, timing }`, lengths and left edges as parts of the bar's width, each moving one way and out of sight before and after. `indeterminate_period_ms`, which exists, is the full cycle. Under `Segments` the groove is drawn only where the theme states its fill | GNOME, macOS; Windows (E69: two segments) | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
+| `CaretTyping::Unaffected` | typing leaves the blink alone, the caret only moves. The caret's width needs no field: the preset computes int(line x 0.04 + 1) from the field's line height | GNOME (GN-34, GN-74) | backlog 1649 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME, macOS 26 | limits, design run 6 |
 | `sidebar.width` | becomes `Option<SidebarWidth>`: `Fixed(px)` or `Fraction { of_window, least, greatest }` | GNOME (0.25, 180, 280, the two growing with the text scale: R10), macOS (0.15, 140, none), Windows (320), KDE as today | backlog 4220 |
 | `toolbar.button_focus` | replaces `button_takes_focus`: an `Option` of `Never`, `Tab`, `TabAndClick` | all | backlog 2214, W-67 |
