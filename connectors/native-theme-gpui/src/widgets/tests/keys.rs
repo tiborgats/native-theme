@@ -308,6 +308,7 @@ fn windowss_held_escape_ends_as_the_focus_leaves(base: &mut TestAppContext) {
         r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
         let (mut cx, controls) = rooted_under(&mut base, Some(Which::List), &r);
         let cx = &mut cx;
+        activate(cx);
         focus_list(cx, &controls);
         press(cx, "f4");
         cx.simulate_keystrokes("escape");
@@ -337,6 +338,8 @@ fn windowss_tab_takes_the_editable_lists_row(base: &mut TestAppContext) {
     r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
     let (mut cx, controls) = rooted_under(base, Some(Which::Editable), &r);
     let cx = &mut cx;
+    // An inactive window tells no focus that goes.
+    activate(cx);
     focus_list(cx, &controls);
     let inside = focused(cx);
     for key in ["down", "down", "tab"] {

@@ -693,6 +693,9 @@ where
     .size_full();
     element
         .child(recorder)
+        // A key moves no pointer: by gpui's own mode the control is left at
+        // each, and the tooltip goes once it has lingered (K930).
+        .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
         .on_hover(move |entered, window, cx| {
             let (Some(tips), Some(trigger)) = (tips.upgrade(), seen.borrow().clone()) else {
                 return;

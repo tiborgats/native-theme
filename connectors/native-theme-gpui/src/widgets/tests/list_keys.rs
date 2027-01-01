@@ -326,7 +326,8 @@ const KEYS: &[Case] = &[
 #[gpui::test]
 fn a_lists_keys_are_its_toolkits(base: &mut TestAppContext) {
     for &(toolkit, from, keys, current, selected, row) in KEYS {
-        let mut base = base.clone();
+        // Each its own application, as in `windowss_right_button_under_a_menu`.
+        let mut base = base.new_app();
         let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
             r.list.interaction = Some(toolkit);
         });
@@ -553,7 +554,9 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
         gpui_base::LayoutDirection::Ltr,
         gpui_base::LayoutDirection::Rtl,
     ] {
-        let mut base = base.clone();
+        // `gpui_component::init` binds its keys again at each window, in one
+        // application over those the connector takes out once.
+        let mut base = base.new_app();
         base.update(|cx| direction.set_global(cx));
         let with = Some(With::ContextMenu);
         let (cx, list) = list_window_in(&mut base, SelectionMode::Single, with, |r| {
@@ -572,6 +575,10 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
             rows_of(cx, &list),
             (Some(4), vec![1]),
             "{direction:?}: the row"
+        );
+        assert!(
+            cx.debug_bounds("native-menu-row-0-0").is_some(),
+            "{direction:?}: the menu"
         );
         press(cx, "down");
         assert_eq!(

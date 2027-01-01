@@ -2113,7 +2113,9 @@ fn a_text_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
         (None, "home", 0),
         (None, "end", TEXT.len()),
     ] {
-        let mut base = base.clone();
+        // `gpui_component::init` binds its keys again at each window, in one
+        // application over those the connector takes out once.
+        let mut base = base.new_app();
         let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
         let kept = held.clone();
         let cx = window_with_resolved(
