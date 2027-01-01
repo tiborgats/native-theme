@@ -145,9 +145,11 @@ impl Drop for CommandMonitor {
 const LONGEST_LINE: u64 = 4096;
 
 /// Send a message into `changed` for each line of `output` that holds
-/// `named`, the setting's name: `xfconf-query` also prints a line when it
-/// starts. What the line says of the value is not read; the next read of the
-/// settings checks it. Returns when `output` ends or nobody receives.
+/// `named`, the setting's name: `gsettings` prints `dpi: 144.0` (gnome.md
+/// E114), `xfconf-query` `set: /Xft/DPI`, and when it starts two lines of
+/// which neither is a change (E115). What the line says of the value, which
+/// `xfconf-query` leaves out, is not read; the next read of the settings
+/// checks it. Returns when `output` ends or nobody receives.
 fn forward(output: impl Read, named: &str, changed: &mpsc::Sender<()>) {
     let mut output = BufReader::new(output);
     let mut line = Vec::new();

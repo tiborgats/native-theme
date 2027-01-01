@@ -57,14 +57,39 @@ fn messages(output: &[u8], named: &str) -> usize {
     changed_rx.iter().count()
 }
 
-/// One message per line that names the setting, whatever value it gives: the line `xfconf-query` starts
-/// with, another property and bytes that are no text give none.
+/// The setting's name in the lines of `desktop`'s monitor; `None` where it has no such command.
+fn named(desktop: LinuxDesktop) -> Option<&'static str> {
+    match text_scale_setting(desktop)?.source {
+        Source::Command { named, .. } => Some(named),
+        Source::File { .. } => None,
+    }
+}
+
+/// The lines each desktop's monitor was seen to print for two changes, those it starts with among them
+/// (gnome.md E114, E115).
+const MONITORS: [(LinuxDesktop, &str); 3] = [
+    (
+        LinuxDesktop::Cinnamon,
+        "text-scaling-factor: 1.25\ntext-scaling-factor: 1.0\n",
+    ),
+    (LinuxDesktop::Mate, "dpi: 144.0\ndpi: 0.0\n"),
+    (
+        LinuxDesktop::Xfce,
+        "Start monitoring channel \"xsettings\":\n\nset: /Xft/DPI\nset: /Xft/DPI\n",
+    ),
+];
+
+/// One message per line that names the setting, by the name each desktop's setting gives, whatever value
+/// it gives, and none for the lines `xfconf-query` starts with, which would be a change at each start;
+/// another property and bytes that are no text give none.
 #[test]
 fn a_line_that_names_the_setting_is_a_change() {
-    let gsettings = b"text-scaling-factor: 1.25\ntext-scaling-factor: nonsense\n";
-    assert_eq!(messages(gsettings, "text-scaling-factor"), 2);
-    let xfconf = b"Start monitoring channel \"xsettings\":\n\nset: /Xft/DPI\nset: /Net/ThemeName\n";
-    assert_eq!(messages(xfconf, "/Xft/DPI"), 1);
+    for (desktop, lines) in MONITORS {
+        let changes = named(desktop).map(|named| messages(lines.as_bytes(), named));
+        assert_eq!(changes, Some(2), "{desktop:?}");
+    }
+    assert_eq!(messages(b"set: /Net/ThemeName\n", "/Xft/DPI"), 0);
+    assert_eq!(messages(b"dpi: nonsense\n", "dpi"), 1);
     assert_eq!(messages(b"\xff\xfe\n\n", "dpi"), 0);
     assert_eq!(messages(b"", "dpi"), 0);
     // The last line counts without its line end.
@@ -125,24 +150,32 @@ fn the_arguments_are_no_text_for_the_shell() {
     drop(monitor);
 }
 
-/// Limits L51: a change a running monitor prints reaches the callback.
+/// Limits L51: a change a running monitor prints, in the lines each desktop's own was seen to print,
+/// reaches the callback.
 #[test]
-fn a_monitor_s_line_fires() {
-    let (monitor, changed_rx) = fake_monitor("echo started; echo 'dpi: 120.0'; exec sleep 30");
-    let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
-    let (fired_tx, fired_rx) = mpsc::channel();
-    let watcher = std::thread::spawn(move || {
-        super::super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &|event| {
-            let _ = fired_tx.send(event);
+fn a_monitor_s_line_fires() -> io::Result<()> {
+    for (desktop, lines) in MONITORS {
+        let named = named(desktop).ok_or_else(|| io::Error::other("no monitor command"))?;
+        let (changed_tx, changed_rx) = mpsc::channel();
+        let args = ["-c", r#"printf %s "$1"; exec sleep 30"#, "sh", lines];
+        let monitor = CommandMonitor::start("sh", &args, named, changed_tx)?;
+        let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
+        let (fired_tx, fired_rx) = mpsc::channel();
+        let watcher = std::thread::spawn(move || {
+            super::super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &|event| {
+                let _ = fired_tx.send(event);
+            });
         });
-    });
-    assert_eq!(
-        fired_rx.recv_timeout(TIMEOUT),
-        Ok(ThemeChangeEvent::Changed)
-    );
-    drop(shutdown_tx);
-    watcher.join().unwrap();
-    drop(monitor);
+        assert_eq!(
+            fired_rx.recv_timeout(TIMEOUT),
+            Ok(ThemeChangeEvent::Changed),
+            "{desktop:?}"
+        );
+        drop(shutdown_tx);
+        assert!(watcher.join().is_ok());
+        drop(monitor);
+    }
+    Ok(())
 }
 
 /// A monitor that ends at once sends nothing more and is no error: its output's thread ends, which the

@@ -6,7 +6,9 @@
 //! preset.
 //!
 //! The settings' names, types and defaults are the desktops' published
-//! schemas' (`docs/todo_v0.8.3_correct-values-facts/gnome.md` E41 to E52).
+//! schemas' and what their daemons were measured to make of them
+//! (`docs/todo_v0.8.3_correct-values-facts/gnome.md` E41 to E52, E110 to
+//! E115).
 //! What a tool prints or a file holds is not trusted: a value that is no
 //! number, or one outside the setting's range, is reported and not used.
 //!
@@ -84,21 +86,6 @@ pub(crate) struct TextScaleSetting {
     one: f32,
     /// The values taken.
     range: RangeInclusive<f32>,
-    /// Whether the X11 font size holds the scale
-    /// ([`ThemeContext::x11_font_text_scale`]).
-    x11_font: X11Font,
-}
-
-/// What is known of a desktop's X11 font size (`Xft.dpi`), which a toolkit
-/// whose window stands on X11 scales by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum X11Font {
-    /// It holds the text scale.
-    Holds,
-    /// No source says whether it holds the text scale. The scale is then not
-    /// applied on X11, as if it were held, and a diagnostic says so: applied
-    /// to a font size that holds it, the text would be scaled twice.
-    Unknown,
 }
 
 /// The font resolutions that are a text scale the context can hold
@@ -107,8 +94,8 @@ enum X11Font {
 const FONT_DPI_RANGE: RangeInclusive<f32> =
     (LINUX_FONT_DPI * TEXT_SCALE_MIN)..=(LINUX_FONT_DPI * TEXT_SCALE_MAX);
 
-/// Cinnamon's (E41): a factor from 0.5 to 3.0, default 1.0. Whether the X11
-/// font size holds it no schema says (E43).
+/// Cinnamon's (E41): a factor from 0.5 to 3.0, default 1.0, which its daemon
+/// writes into the X11 font size (E43).
 static CINNAMON: TextScaleSetting = TextScaleSetting {
     source: Source::Command {
         program: "gsettings",
@@ -127,11 +114,11 @@ static CINNAMON: TextScaleSetting = TextScaleSetting {
     unset: None,
     one: 1.0,
     range: 0.5..=3.0,
-    x11_font: X11Font::Unknown,
 };
 
 /// MATE's (E44): the resolution font sizes are turned into pixels with, which
-/// is the X11 font size's own (E46). Its default, 0.0, is no resolution.
+/// is the X11 font size's own (E46). Its default, 0.0, is no resolution: the
+/// daemon then writes the X server's own (E111).
 static MATE: TextScaleSetting = TextScaleSetting {
     source: Source::Command {
         program: "gsettings",
@@ -142,10 +129,11 @@ static MATE: TextScaleSetting = TextScaleSetting {
     unset: Some(0.0),
     one: LINUX_FONT_DPI,
     range: FONT_DPI_RANGE,
-    x11_font: X11Font::Holds,
 };
 
-/// Xfce's (E47): the X11 font resolution itself (E49), default 96.
+/// Xfce's (E47): the X11 font resolution itself (E49), default 96, which a
+/// fresh profile prints too. -1 is no resolution: the daemon then writes none
+/// (E112).
 static XFCE: TextScaleSetting = TextScaleSetting {
     source: Source::Command {
         program: "xfconf-query",
@@ -153,15 +141,16 @@ static XFCE: TextScaleSetting = TextScaleSetting {
         monitor: &["-c", "xsettings", "-p", "/Xft/DPI", "-m"],
         named: "/Xft/DPI",
     },
-    unset: None,
+    unset: Some(-1.0),
     one: LINUX_FONT_DPI,
     range: FONT_DPI_RANGE,
-    x11_font: X11Font::Holds,
 };
 
 /// LXQt's (E50): the fonts' resolution, the one value there is (E52), default
 /// 96. The user's file is taken where `lxqt.conf` lies, whose icon theme
-/// [`crate::detect::detect_icon_theme`] reads.
+/// [`crate::detect::detect_icon_theme`] reads. Where LXQt keeps it, and
+/// whether a fresh account has one, no source says and no session was run
+/// (E50), so a missing file is reported and not taken for the default.
 static LXQT: TextScaleSetting = TextScaleSetting {
     source: Source::File {
         path: "lxqt/session.conf",
@@ -171,7 +160,6 @@ static LXQT: TextScaleSetting = TextScaleSetting {
     unset: None,
     one: LINUX_FONT_DPI,
     range: FONT_DPI_RANGE,
-    x11_font: X11Font::Holds,
 };
 
 /// The setting of `desktop` that says how large its text is; `None` where no
@@ -266,12 +254,11 @@ fn read_config_file(path: &str) -> io::Result<String> {
 
 /// `context` with the text scale of `desktop`'s setting, a command run by
 /// `run` or a file in the config directory read by `read_file`, and with it
-/// what the X11 font size holds of it: all of it, also where that is not
-/// known ([`X11Font::Unknown`]), which the diagnostic then says. Where
-/// nothing is set, where the file lacks the key (the scale is then the
-/// schema's default, 1) and on a desktop without such a setting `context`
-/// stays as it is; and so it does where the setting cannot be read or used,
-/// which the diagnostic says.
+/// what the X11 font size holds of it, which is all of it on each of these
+/// desktops (E43, E46, E49, E52). Where nothing is set, where the file lacks
+/// the key (the scale is then the schema's default, 1) and on a desktop
+/// without such a setting `context` stays as it is; and so it does where the
+/// setting cannot be read or used, which the diagnostic says.
 fn lay_text_scale(
     mut context: ThemeContext,
     desktop: LinuxDesktop,
@@ -297,24 +284,10 @@ fn lay_text_scale(
         Ok(Some(scale)) => {
             context = context.with_text_scale(scale);
             context.x11_font_text_scale = Some(context.text_scale);
-            let unknown = setting.x11_font == X11Font::Unknown && context.text_scale != 1.0;
-            let diagnostic = unknown.then(|| {
-                diagnostic(
-                    &setting.source,
-                    &format!(
-                        "a text scale of {scale}, of which it is not known whether the X11 font \
-                         size (Xft.dpi) holds it"
-                    ),
-                    "it is not applied to a window on X11",
-                )
-            });
-            (context, diagnostic)
+            (context, None)
         }
         Ok(None) => (context, None),
-        Err(reason) => {
-            let diagnostic = diagnostic(&setting.source, &reason, "the text scale stays 1.0");
-            (context, Some(diagnostic))
-        }
+        Err(reason) => (context, Some(not_taken(&setting.source, &reason))),
     }
 }
 
@@ -322,9 +295,8 @@ fn lay_text_scale(
 /// a tool printed, which may be of any length. A design value.
 const LONGEST_REASON: usize = 200;
 
-/// The diagnostic of the text scale of `source`: `reason`, and what comes of
-/// it, `outcome`.
-fn diagnostic(source: &Source, reason: &str, outcome: &str) -> DiagnosticEntry {
+/// The diagnostic of a text scale that `source` did not give, for `reason`.
+fn not_taken(source: &Source, reason: &str) -> DiagnosticEntry {
     let (name, setting) = match source {
         Source::Command { program, get, .. } => {
             (*program, format!("`{program} {}`", get.join(" ")))
@@ -332,7 +304,10 @@ fn diagnostic(source: &Source, reason: &str, outcome: &str) -> DiagnosticEntry {
         Source::File { path, section, key } => (*path, format!("`[{section}] {key}`")),
     };
     let reason: String = reason.chars().take(LONGEST_REASON).collect();
-    DiagnosticEntry::new(name, format!("{setting}: {reason}; {outcome}"))
+    DiagnosticEntry::new(
+        name,
+        format!("{setting}: {reason}; the text scale stays 1.0"),
+    )
 }
 
 #[cfg(test)]

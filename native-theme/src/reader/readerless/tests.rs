@@ -56,12 +56,15 @@ fn by_file(content: io::Result<String>) -> (ThemeContext, Option<DiagnosticEntry
     )
 }
 
-/// Backlog 1155: each desktop's text scale is its own setting's, a font resolution over 96, and the X11
-/// font size holds it where the setting is that font's resolution (gnome.md E41 to E52). Before, the
-/// context's scale was 1.0 on all four.
+/// Backlog 1155: each desktop's text scale is its own setting's, Cinnamon's factor or a font resolution
+/// over 96, and the X11 font size holds all of it (gnome.md E41 to E52). Before, the context's scale was
+/// 1.0 on all four.
 #[test]
 fn each_desktop_s_setting_is_its_text_scale() {
     for (desktop, value, scale) in [
+        (LinuxDesktop::Cinnamon, "1.5", 1.5),
+        (LinuxDesktop::Cinnamon, "0.5", 0.5),
+        (LinuxDesktop::Cinnamon, "3.0", 3.0),
         (LinuxDesktop::Cinnamon, "1.0", 1.0),
         (LinuxDesktop::Mate, "120.0", 1.25),
         (LinuxDesktop::Mate, "96.0", 1.0),
@@ -84,25 +87,6 @@ fn each_desktop_s_setting_is_its_text_scale() {
     assert_eq!(context.text_scale, 1.5);
     assert_eq!(context.x11_font_text_scale, Some(1.5));
     assert_eq!(diagnostic, None);
-}
-
-/// Whether Cinnamon's X11 font size holds its factor is not known (E43): the factor is the text scale,
-/// none of it is applied on X11, and the theme says so. Applied there, a font size that holds it would
-/// scale the text twice, 2.25 times for 1.5, where it was right before the factor was read.
-#[test]
-fn a_scale_the_x11_font_may_hold_is_not_applied_on_x11_and_reported() {
-    for (value, scale) in [("1.5", 1.5), ("0.5", 0.5), ("3.0", 3.0)] {
-        let (context, diagnostic) = by_command(LinuxDesktop::Cinnamon, prints(value));
-        assert_eq!(context.text_scale, scale, "{value}");
-        assert_eq!(context.x11_font_text_scale, Some(scale), "{value}");
-        let message = diagnostic.map(|diagnostic| diagnostic.message);
-        assert!(
-            message.as_ref().is_some_and(|message| message
-                .contains(&format!("text-scaling-factor`: a text scale of {scale}"))
-                && message.ends_with("; it is not applied to a window on X11")),
-            "{message:?}"
-        );
-    }
 }
 
 /// Each desktop's own tool is run, with the arguments that print its key, and LXQt's own file is read.
@@ -134,12 +118,14 @@ fn each_desktop_s_own_tool_or_file_is_read() {
     assert_eq!(*read.borrow(), "lxqt/session.conf");
 }
 
-/// MATE's default, 0.0, is no resolution (E44), not one out of range; a `session.conf` without the key
-/// leaves LXQt's default, 96 (E50). Neither scales the text, and neither is a fault to report.
+/// MATE's default, 0.0, and Xfce's -1 are no resolution (E111, E112), not one out of range; a
+/// `session.conf` without the key leaves LXQt's default, 96 (E50). None of them scales the text, and
+/// none is a fault to report.
 #[test]
 fn a_setting_that_is_not_set_scales_nothing() {
     for (context, diagnostic) in [
         by_command(LinuxDesktop::Mate, prints("0.0")),
+        by_command(LinuxDesktop::Xfce, prints("-1")),
         by_file(Ok(String::new())),
         by_file(Ok("[General]\ndpi=144\n[Font]\nhinting=true\n".to_owned())),
     ] {
@@ -171,9 +157,9 @@ fn another_desktop_is_asked_nothing() {
     }
 }
 
-/// On X11 the toolkit's own scale holds a font resolution already, so no text is scaled twice: in an
-/// X11 session, where no backend is told, and where the program tells it, in any session. Cinnamon's
-/// factor is not applied there either, as it may be held (E43).
+/// On X11 the toolkit's own scale holds the text scale already, so no text is scaled twice: in an X11
+/// session, where no backend is told, and where the program tells it, in any session. On Cinnamon at 1.5
+/// `Xft.dpi` is 144 (E43), and the factor applied again would make the text 2.25 times as large.
 #[test]
 fn a_text_scale_is_not_applied_again_on_x11() {
     let read = [
@@ -257,7 +243,7 @@ fn nonsense_and_values_out_of_range_are_reported() {
                 "is not a number",
             );
         }
-        for outside in ["NaN", "inf", "-inf", "-1", "-96", "1e30", "-1e30"] {
+        for outside in ["NaN", "inf", "-inf", "-2", "-96", "1e30", "-1e30"] {
             assert_not_taken(by_command(desktop, prints(outside)), command, "is outside");
         }
     }
@@ -265,6 +251,8 @@ fn nonsense_and_values_out_of_range_are_reported() {
         (LinuxDesktop::Cinnamon, "0.0"),
         (LinuxDesktop::Cinnamon, "0.49"),
         (LinuxDesktop::Cinnamon, "3.01"),
+        (LinuxDesktop::Cinnamon, "-1.0"),
+        (LinuxDesktop::Mate, "-1.0"),
         (LinuxDesktop::Mate, "47.9"),
         (LinuxDesktop::Mate, "384.1"),
         (LinuxDesktop::Xfce, "0"),
@@ -286,7 +274,8 @@ fn nonsense_and_values_out_of_range_are_reported() {
     }
 }
 
-/// A `session.conf` that cannot be read is reported.
+/// A `session.conf` that cannot be read is reported, a missing one too: whether a fresh LXQt account has
+/// one is not known (E50).
 #[test]
 fn a_file_that_cannot_be_read_is_reported() {
     let missing = Err(io::Error::from(io::ErrorKind::NotFound));
