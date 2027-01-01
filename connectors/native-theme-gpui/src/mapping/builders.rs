@@ -905,9 +905,9 @@ pub(crate) fn hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
 /// the default body's stroke (`button.default_button_border_color`, else
 /// `button.border.color`, 0.7.2's fallback); `None` where neither is one
 /// line gpui's border of one colour draws, and the variant takes its own
-/// colour, the theme's `transparent` (gpui-component 1.0.0
+/// colour, the theme's `transparent` (gpui-component 1.2.0
 /// `src/button/button.rs`, `ButtonCustomVariant::new`), which is
-/// `Hsla::transparent_black()` (`src/theme/mod.rs:806`).
+/// `Hsla::transparent_black()` (`src/theme/mod.rs:843`).
 fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Option<Hsla> {
     state_stroke_color(hovered, "button.body(HOVER).stroke.color")
         .or_else(|| line_of(default, "button.body(DEFAULT).stroke.color").map(|(_, color)| color))

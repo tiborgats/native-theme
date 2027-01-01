@@ -609,7 +609,7 @@ impl Parts {
     /// the control's headless primitive, styled as the row the pointer hovers
     /// and the focus ring follows, the caller's style refined onto it after
     /// the widget's own, as gpui-component refines its checkbox's
-    /// (checkbox.rs:349). Without a native theme or a finite look it hands
+    /// (checkbox.rs:347). Without a native theme or a finite look it hands
     /// the parts back, for gpui-component's control. An indeterminate control
     /// takes the mixed look ([`CheckboxLook::mixed`]). The indicator leads, on the start edge of the
     /// layout direction (`LayoutDirection::global`), as gpui-component lays
@@ -741,7 +741,7 @@ impl Parts {
             .items_center()
             .gap(look.label_gap)
             // The row the focus ring follows, as gpui-component rounds it
-            // (checkbox.rs:345), or as the theme rounds the container.
+            // (checkbox.rs:343), or as the theme rounds the container.
             .rounded(px(f32::from(cx.theme().radius) / 2.))
             .when_some(corners, super::frame::rounded)
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -1501,7 +1501,7 @@ fn mark_element(
                 // gpui-component's own glyph by its asset path, which the
                 // application's icon resolver is asked for first, as
                 // gpui-component's check box asks it (gpui-component
-                // checkbox.rs:254-256).
+                // checkbox.rs:258-261).
                 None => svg()
                     .size(inner)
                     .flex_none()
@@ -1740,7 +1740,7 @@ fn indicator_and_label(
     // whole, so the other mark stands at once, as Breeze starts no
     // animation between two states that are not off. Where the theme
     // states no transition, gpui-component's fade in and out on a spring
-    // (checkbox.rs:229-235). gpui holds both still under reduced motion.
+    // (checkbox.rs:233-239). gpui holds both still under reduced motion.
     let (opacity, share) = match drawn.mark_motion {
         Some(motion) => {
             let (share, _) = crossed((id.clone(), "mark-drawn"), on, motion, window, cx);
@@ -2162,7 +2162,7 @@ impl RenderOnce for Checkbox {
 /// `radio.dot(NONE).min_size[0]` across in `radio.dot(CHECKED).fill`, centred in the
 /// circle (:1241); where the theme states no dot size (ios-13 and the
 /// colour-scheme presets), it is gpui-component's own check glyph
-/// (radio.rs:259), drawn as [`Checkbox`]'s mark is: stroked by the connector
+/// (radio.rs:254), drawn as [`Checkbox`]'s mark is: stroked by the connector
 /// at `checkbox.checkmark(NONE).stroke_width` where the theme states it, else
 /// gpui-component's `IconName::Check` through the application's icon
 /// resolver (`gpui_component::set_icon_resolver`). Its focus is shown as

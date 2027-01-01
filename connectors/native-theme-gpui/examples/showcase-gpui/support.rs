@@ -639,7 +639,7 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
-/// content fits (gpui-base src/scrollbar.rs:1495-1498), and the platform's
+/// content fits (gpui-base src/scrollbar.rs:1570-1575), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
 /// the view for another frame.
@@ -1557,7 +1557,7 @@ impl SampleTableDelegate {
             }
             TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
             // A right-clicked cell clears the right-clicked row (table/
-            // state.rs:1205). Only a `cell_selectable` table emits it.
+            // state.rs:2021). Only a `cell_selectable` table emits it.
             TableEvent::RightClickedCell(..) => self.right_clicked_row = None,
             _ => {}
         }
@@ -2648,7 +2648,7 @@ impl SearchableListItem for PresetItem {
     }
 }
 
-/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:785`),
+/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:831`),
 /// so the theme settings' preset switch takes a delegate: [`preset_items`],
 /// filtered as the user types.
 pub(crate) struct PresetDelegate {

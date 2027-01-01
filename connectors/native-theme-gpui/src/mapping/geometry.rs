@@ -95,8 +95,8 @@
 //! list indent, quote margin and block spacing. The other builders rest on
 //! the source citations in their doc comments.
 //!
-//! Upstream citations in this module are verified against gpui-component 1.0.0,
-//! gpui-base 1.0.0 and gpui 0.3.0, unless a citation names another version.
+//! Upstream citations in this module are verified against gpui-component 1.2.0,
+//! gpui-base 1.2.0 and gpui 0.3.0, unless a citation names another version.
 
 use gpui::{Hsla, Pixels, StyleRefinement};
 use gpui_component::Size;
@@ -136,8 +136,8 @@ macro_rules! builders {
 }
 
 builders! {
-    /// `Button` (gpui-component `src/button/button.rs:751-782` → refined at
-    /// `:828`): `button.body(NONE)`'s least width (`min_size[0]`), stated
+    /// `Button` (gpui-component `src/button/button.rs:774-805` → refined at
+    /// `:851`): `button.body(NONE)`'s least width (`min_size[0]`), stated
     /// padding sides, corners and stroke, and `button.label(NONE).weight`;
     /// its margin round the frame, so the box is the frame and the margin
     /// (kde-more.md K180, K262: Breeze draws the frame 1 inside its box),
@@ -145,7 +145,7 @@ builders! {
     /// margin the caller gave the Button stands there. gpui lays the margin
     /// outside the Button's own box, so a press there does not reach it,
     /// where Qt's takes it (README Limits; `widgets::Button` takes it).
-    /// The label's text size is set on an inner element (`:852-861`):
+    /// The label's text size is set on an inner element (`:875-884`):
     /// upstream work.
     ///
     /// Height by the control-height rule (module doc), through `h`, from
@@ -164,13 +164,13 @@ builders! {
     ///
     /// gpui-component sets the label's size from the `Size` enum on the
     /// content element (`button_text_size`, `src/sizing.rs:337-343`, applied
-    /// at `src/button/button.rs:861`) after the button's own refinement
-    /// (`:828`), so a size given to [`button`] would be shadowed; that size
+    /// at `src/button/button.rs:884`) after the button's own refinement
+    /// (`:851`), so a size given to [`button`] would be shadowed; that size
     /// is `text_sm` at `Size::Medium`, 0.875 of the platform font. The
     /// content element's children are the one public route under it
-    /// (`:884`): a label passed as a child, built like upstream's own label
-    /// element (`:875-883`) and refined with this. The name upstream derives
-    /// from `.label()` (`:835-839`) is then given explicitly.
+    /// (`:907`): a label passed as a child, built like upstream's own label
+    /// element (`:898-906`) and refined with this. The name upstream derives
+    /// from `.label()` (`:858-862`) is then given explicitly.
     ///
     /// It carries the line height [`button`] gives the button, so it is
     /// complete on a Button that does not take [`button`] (a `ButtonGroup`'s
@@ -179,17 +179,17 @@ builders! {
     /// does. Labels of Buttons that gpui-component's own widgets build are
     /// out of reach.
     button_label -> StyleRefinement;
-    /// `Toggle` (`src/button/toggle.rs:213-218` → `:252`): [`button_label`]'s
+    /// `Toggle` (`src/button/toggle.rs:224-229` → `:271`): [`button_label`]'s
     /// text — `button.label(NONE)`'s family, size, weight and style and the
     /// platform's line height.
     ///
     /// gpui-component sets `text_sm` on a `Size::Medium` Toggle's root before
     /// the caller's refinement (0.875 of the platform font), so this size
-    /// wins. Only the text: a `Toggle` is `Ghost` by default (`:20-21`), a
+    /// wins. Only the text: a `Toggle` is `Ghost` by default (`:23-24`), a
     /// flat button, so upstream's own frame stands. The platform's segmented
     /// control is the segmented `TabBar`, not a `ToggleGroup`.
     toggle -> StyleRefinement;
-    /// `Input` root (`src/input/input.rs:940-950` → `:958`):
+    /// `Input` root (`src/input/input.rs:970-986` → `:992`):
     /// `input.field(NONE)`'s stated padding sides, corners and stroke width,
     /// and `input.text(NONE)`'s font, its colour included.
     ///
@@ -199,17 +199,17 @@ builders! {
     /// its several lines are a `Textarea`, which takes [`text_area`].
     ///
     /// The stated padding sides reach the root: upstream pads a single-line
-    /// field (`input_px`/`input_py`, `input/input.rs:937`) before the
-    /// refinement at `:958`, so the refinement wins, and the field's text
+    /// field (`input_px`/`input_py`, `input/input.rs:971`) before the
+    /// refinement at `:992`, so the refinement wins, and the field's text
     /// element has no padding of its own to double it. One exception: an
     /// `Input` with a suffix takes its end padding from upstream *after*
-    /// the refinement (`input/input.rs:980`, `this.pe(self.size.input_px(), cx)`),
+    /// the refinement (`input/input.rs:1016`, `this.pe(self.size.input_px(), cx)`),
     /// so there the platform's end side does not arrive.
     ///
     /// When refining an `InputGroup` or `NumberInput` frame, clear the padding
-    /// sides: the inner Input already pads (`input/group.rs:275-297` and
-    /// `input/number_input.rs:198-205` each render an `Input`, which pads
-    /// itself at `input/input.rs:936-938`).
+    /// sides: the inner Input already pads (`input/group.rs:285-307` and
+    /// `input/number_input.rs:217-224` each render an `Input`, which pads
+    /// itself at `input/input.rs:970-972`).
     ///
     /// The text is `input.text(NONE).color`. `Input` sets `foreground` on the
     /// root before `refine_style` (gpui-component 0.12.0
@@ -222,7 +222,7 @@ builders! {
     /// [`input_fill`] for a disabled field gives it `input.text(DISABLED).color`
     /// to halve.
     input -> StyleRefinement;
-    /// A `Textarea` root (`src/input/input.rs:940-950` → `:958`), of
+    /// A `Textarea` root (`src/input/input.rs:970-986` → `:992`), of
     /// upstream's default `Size::Medium` (**Padding**). gpui-component
     /// 1.0.0's multi-line field is the `Textarea`: `Input::new` takes a
     /// single-line state alone (`input/input.rs`, `Input::new`;
@@ -237,8 +237,8 @@ builders! {
     ///
     /// **Padding.** Upstream pads a multi-line field's editor, inside the root,
     /// by its `Size`'s `input_px` and `input_py`, from render, where no caller
-    /// reaches it (`input/input.rs:741-761`), and pads no multi-line root
-    /// (`:936-938`). A `Textarea` renders its `Input` at its own `Size`
+    /// reaches it (`input/input.rs:753-775`), and pads no multi-line root
+    /// (`:970-972`). A `Textarea` renders its `Input` at its own `Size`
     /// (`input/textarea.rs:172-177, 205`), `Size::Medium` unless the caller
     /// sizes it (`:74`), whose editor padding is 10 across and 8 down
     /// (`sizing.rs`, `Size::input_px`, `input_py`); this refinement assumes
@@ -263,13 +263,13 @@ builders! {
     /// The code `Editor`'s line height: `typography.monospace`'s stated
     /// line, else the platform's `typography.line_height_multiplier`, alone,
     /// over the `relative(1.5)`
-    /// upstream sets on the editor's `Input` first (`src/input/editor.rs:170`);
-    /// the `Editor` refines the caller's style last (`:187`), so this one
+    /// upstream sets on the editor's `Input` first (`src/input/editor.rs:178`);
+    /// the `Editor` refines the caller's style last (`:196`), so this one
     /// wins.
     ///
     /// The font is upstream's choice and already the platform's: the editor
     /// is lettered in `Theme::mono_font_family` at `mono_font_size`
-    /// (`:168-169`), which [`to_theme`](super::to_theme) fills from
+    /// (`:176-177`), which [`to_theme`](super::to_theme) fills from
     /// `typography.monospace`. Its fill and its gutter's are the highlight
     /// theme's.
     editor -> StyleRefinement;
@@ -333,7 +333,7 @@ builders! {
     /// caller refines only an unselected one.
     input_token -> StyleRefinement;
     /// A menu row the application draws with its own elements
-    /// (`src/menu/menu_item.rs:149-151` → `:157`): `menu.item(NONE)`'s stated
+    /// (`src/menu/menu_item.rs:151-153` → `:159`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
     /// `menu.item_label(NONE)`'s font, without its colour.
     ///
@@ -348,12 +348,12 @@ builders! {
     /// as both the item's least and greatest height; else at least
     /// `menu.item(NONE).min_size[1]` where that is stated.
     menu_item -> StyleRefinement;
-    /// `ListItem` (`src/list/list_item.rs:203-205` → `:211`): the row's inset
+    /// `ListItem` (`src/list/list_item.rs:213-215` → `:221`): the row's inset
     /// (`list.row(NONE)`'s stated padding per side; the highlight's margin is
     /// the highlight's inset, not the content's) and `list.item_label(NONE)`'s font, its colour included.
     ///
     /// The colour is carried because upstream labels the row with
-    /// `foreground` (`:207`) one line before it applies this refinement; it is
+    /// `foreground` (`:217`) just before it applies this refinement; it is
     /// what honours a theme that states a row colour of its own.
     ///
     /// Height by the control-height rule (module doc), through `h`, where
@@ -419,7 +419,7 @@ builders! {
     /// `src/styles.rs:949-950`), converted at the font size this connector
     /// installs as the rem: `typography.body.size_px` (`font_size` in
     /// [`to_theme`](super::to_theme), which gpui-component's `WindowState`
-    /// root plugin sets as the window's rem size, `src/root.rs:981`).
+    /// root plugin sets as the window's rem size, `src/root.rs:1057`).
     ///
     /// Never negative: a platform that states a width narrower than its own
     /// paddings leaves nothing for the text rather than a width gpui would
@@ -434,8 +434,8 @@ builders! {
     /// The edge is `popover.panel.stroke.color` at
     /// `popover.panel.stroke.width`, the popover's as the theme states it.
     /// Upstream draws no border on a popover: its edge is a 1px ring of
-    /// `foreground` at low alpha in the shadow (`styled.rs:38-40`,
-    /// `:188-196`), outside the surface (`:65-69`), and it stays, so the
+    /// `foreground` at low alpha in the shadow (`styled.rs:154-156`,
+    /// `:320-328`), outside the surface (`:181-185`), and it stays, so the
     /// border lies inside it. With `Popover::arrow(true)` the border opens at
     /// the arrow's base: upstream paints the background over 1 px on either
     /// side of the surface edge there (`popover.rs:400-403`,
@@ -454,14 +454,14 @@ builders! {
     /// refinement, and `ThemeColor` has no field for a status bar's text. An
     /// unstated side keeps upstream's `px_2 py_1` (`:98-99`).
     status_bar -> StyleRefinement;
-    /// `Dialog` (`src/dialog/dialog.rs:746-756, 839-843` → `:848`); width
+    /// `Dialog` (`src/dialog/dialog.rs:794-804, 909-913` → `:918`); width
     /// through [`dialog_max_width`] and `Dialog::max_w`. The radius is the
     /// dialog's own (`dialog.panel.corners`), which upstream would otherwise
-    /// take from `radius_lg` (`:842`). The fill and the edge are the
+    /// take from `radius_lg` (`:912`). The fill and the edge are the
     /// dialog's own too, `dialog.panel.fill` and `dialog.panel.stroke`, over
     /// the window's `background` and `border` tokens upstream paints the
-    /// dialog with before the refinement (`:839`, `:841`); the edge's width
-    /// on every side, where upstream draws one (`:840`, `border_1`), 0 where
+    /// dialog with before the refinement (`:909`, `:911`); the edge's width
+    /// on every side, where upstream draws one (`:910`, `border_1`), 0 where
     /// the stroke is stated as none (0.8.0 spec §10, rule 2). The sizes are
     /// `dialog.panel`'s, each where stated. The shadow is `dialog.panel`'s
     /// stated list, an empty one included; since 1.0.0 upstream sets its own
@@ -471,27 +471,27 @@ builders! {
     ///
     /// `max_h` (`dialog.panel.max_size[1]`) does not reach upstream's
     /// `Dialog`: it clamps the dialog to what is left of the viewport *after*
-    /// applying this style -- in 0.9.1 the view's height less twice the `lg`
-    /// spacing token and the layer's offset (`:714-743`), set by `max_h` at
-    /// `:853`, after the refinement at `:848`. `min_h` and the paddings still
+    /// applying this style -- the view's height less twice the `lg`
+    /// spacing token and the layer's offset (`:762-791`), set by `max_h` at
+    /// `:923`, after the refinement at `:918`. `min_h` and the paddings still
     /// arrive, because `min_h_24()` runs before the refinement. Kept here for
     /// an application-drawn dialog and for the day upstream takes a `max_h`
     /// prop (`docs/archive/todo_v0.5.9_gpui-kit-0.6.4-spec.md`).
     ///
     /// `min_w` (`dialog.panel.min_size[0]`) arrives too: upstream sets the
-    /// dialog's width after the refinement (`w` at `:851`), a property
+    /// dialog's width after the refinement (`w` at `:921`), a property
     /// apart, so the dialog keeps upstream's width and is at least the
     /// stated width wide. It holds in a window narrower than that width plus
     /// twice the `lg` spacing too: upstream's shrink-to-fit width
-    /// (`:709-741`) stops at it, and gpui-base's positioner keeps the
+    /// (`:757-789`) stops at it, and gpui-base's positioner keeps the
     /// dialog's left edge inside the window (gpui-base
-    /// `src/positioner.rs:395-397`).
+    /// `src/positioner.rs:405-407`).
     ///
     /// Upstream reads the four padding sides back out of this style
-    /// (`dialog/dialog.rs:748-760`), starting from 16px on each side, so an
+    /// (`dialog/dialog.rs:796-808`), starting from 16px on each side, so an
     /// unstated side keeps that 16px. It also reuses them as gaps: the gap
-    /// between the dialog's sections is `max(top, 8px)` (`:846`), and a
-    /// `DialogContent`'s gap is the bottom padding (`:884`). A platform that
+    /// between the dialog's sections is `max(top, 8px)` (`:916`), and a
+    /// `DialogContent`'s gap is the bottom padding (`:954`). A platform that
     /// states 32 top and 24 bottom, as GNOME does (docs/platform-facts.md
     /// §2.22), therefore also spaces the sections by 32 and the content by 24.
     dialog -> StyleRefinement;
@@ -501,7 +501,7 @@ builders! {
     /// keeps upstream's, a tenth of the window down.
     dialog_placement -> Option<bool>;
     /// For `Dialog::entrance` and `AlertDialog::entrance`
-    /// (`src/dialog/dialog.rs:596`, `src/dialog/alert_dialog.rs:293`): the
+    /// (`src/dialog/dialog.rs:643`, `src/dialog/alert_dialog.rs:297`): the
     /// entrance closest to `dialog.entrance` that gpui-component draws, or
     /// `None` where the theme states none, so the dialog keeps upstream's
     /// default, `DialogEntrance::SlideDown`.
@@ -509,7 +509,7 @@ builders! {
     /// `ScaleFade`, `FadeRise` and `Fade` become `DialogEntrance::Fade`, a
     /// fade in place as the dialog opens and out as it closes, over the
     /// motion tokens' `duration_normal` both ways
-    /// (`src/dialog/dialog.rs:605-615`, `:617-627`), the first two as
+    /// (`src/dialog/dialog.rs:652-662`, `:664-674`), the first two as
     /// approximations:
     ///
     /// - `ScaleFade` loses its scale: gpui-component has no scaling entrance
@@ -521,15 +521,15 @@ builders! {
     /// `None`, no motion, becomes `DialogEntrance::None` (gpui-component
     /// 0.10.0 `src/dialog/entrance.rs:14-27`); another style is not mapped.
     /// Reduced motion skips every entrance and every exit upstream
-    /// (`:558-562`).
+    /// (`src/dialog/dialog.rs:640-642`, `:652-655`).
     dialog_entrance -> Option<DialogEntrance>;
-    /// `InputGroupButton` (`src/input/group.rs:607-610` → `:613`): the
+    /// `InputGroupButton` (`src/input/group.rs:622-625` → `:628`): the
     /// platform's button radius, `button.body(NONE).corners`, and nothing
     /// else.
     ///
     /// gpui-component scales a control's radius with its size — an in-group
     /// button is `XSmall` and gets `radius / 2`, `Button` does the same for
-    /// its small and large roundings (`src/button/button.rs:718-720`) — where
+    /// its small and large roundings (`src/button/button.rs:741-743`) — where
     /// the theme states one radius per widget, whatever its size. [`button`]
     /// already restores it for a `Button`; this does the same for the button
     /// nested in a field, whose height, width and padding the group sets so
@@ -562,7 +562,7 @@ builders! {
     /// `Tree` (`src/tree.rs`, `RenderOnce for Tree`) paints a border or a
     /// fill of its own: each refines a plain `div()` and leaves both to the
     /// application, where `DataTable` draws one from `Theme::radius` and
-    /// `Theme::border` when it is `bordered` (`src/table/data_table.rs:260-264`).
+    /// `Theme::border` when it is `bordered` (`src/table/data_table.rs:311-315`).
     /// Apply this to a `List` or a `Tree` — both are `Styled` and the
     /// refinement lands on that outer `div` — or to the box an application
     /// draws around one, and the three agree. There is no tree theme in the
@@ -570,7 +570,7 @@ builders! {
     ///
     /// The fill is this builder's because nothing upstream paints one: a
     /// `ListItem` fills only a hovered and a selected row
-    /// (`src/list/list_item.rs:227-235`, `:260-267`), and `ThemeColor::list`
+    /// (`src/list/list_item.rs:237-245`, `:270-277`), and `ThemeColor::list`
     /// has no reader outside the theme schema's fallbacks
     /// (`src/theme/schema.rs:988-989`, `:1024`).
     ///
@@ -585,15 +585,15 @@ builders! {
     /// its inner radius, the corner radius less the stroke width:
     /// [`list_item`] sets no radius.
     list -> StyleRefinement;
-    /// Declarative `Table` (`src/table/table.rs:124` → `:127`):
+    /// Declarative `Table` (`src/table/table.rs:133` → `:136`):
     /// `list.item_label(NONE)`'s font, without its colour; the rows are inner
     /// elements, out of the caller's reach, which only upstream can change.
     table -> StyleRefinement;
-    /// `Progress` (`src/progress/progress.rs:135-136` → `:137`):
+    /// `Progress` (`src/progress/progress.rs:144-145` → `:146`):
     /// `progress_bar.track(NONE)`'s height (`min_size[1]`, an exact height
     /// being stated as its least and greatest), corners and least width
-    /// (`min_size[0]`); the fill copies the caller's radii (`:99-101, 137,
-    /// 147`), so height and radius are exact.
+    /// (`min_size[0]`); the fill copies the caller's radii (`:107-109, 153,
+    /// 164`), so height and radius are exact.
     progress -> StyleRefinement;
     /// For `GroupBox::content_style` (`src/group_box.rs:107`), applied to the
     /// content surface (`:172-177`), which 0.9.1 nests in a column that also
@@ -651,8 +651,8 @@ builders! {
     /// draws all four); and `expander.header_label(NONE).color` as its text.
     ///
     /// The title's colour is carried because upstream sets `foreground` on an
-    /// open item's title row one line before the refinement (`:331` → `:332`)
-    /// and none on a closed one's, and draws no disabled colour of its own:
+    /// open item's title row before the refinement (`:354` → `:356`)
+    /// and none on a closed one's, and dims a disabled one by an opacity:
     /// the platform's colour displaces `foreground` there and nothing here;
     /// it is what honours a source that states a colour of its own.
     accordion_title -> StyleRefinement;
@@ -663,7 +663,7 @@ builders! {
     /// A bordered `Accordion` (upstream's default, `src/accordion.rs:41`)
     /// draws one rounded card around its items, and each item but the last a
     /// line under it, both in the `border` token and before the caller's
-    /// refinement (`:117-122` → `:123` on the Accordion, `:409-411` → `:413`
+    /// refinement (`:117-122` → `:123` on the Accordion, `:442-444` → `:446`
     /// on the item), so the platform's colour wins on both. Only the colour:
     /// where no edge is drawn -- an unbordered Accordion, the last item -- it
     /// colours nothing. Its width is set only where the stroke is stated as
@@ -671,23 +671,23 @@ builders! {
     /// item, so upstream's `border_1` and `border_b_1` stand
     /// (gpui-component 0.10.0 `src/accordion.rs:108-114`, `:380-384`).
     accordion -> StyleRefinement;
-    /// For `AccordionItem::hover` (`src/accordion.rs:239-242`): the title
+    /// For `AccordionItem::hover` (`src/accordion.rs:258-261`): the title
     /// row's fill under the pointer, `expander.header(HOVER).fill` where a
     /// rule states it for `HOVER`, which the item lays over the row there
-    /// (`:348-350`), or nothing where none does, so the row stays as it is at
-    /// rest. gpui-component draws no hover of its own (`:236-238`), and none
-    /// on a disabled item (`:348`).
+    /// (`:379-382`), or nothing where none does, so the row stays as it is at
+    /// rest. gpui-component draws no hover of its own (`:255-257`), and none
+    /// on a disabled item (`:379`).
     accordion_hover -> StyleRefinement;
-    /// `Checkbox` (`src/checkbox.rs:334-348` → `:349`): `checkbox.label_gap`
+    /// `Checkbox` (`src/checkbox.rs:332-346` → `:347`): `checkbox.label_gap`
     /// between the indicator and the label, and `checkbox.label(NONE)`'s
     /// font, without its colour; the indicator is an inner element, out of
     /// the caller's reach: upstream work (ROADMAP.md, *Upstream receivers for
     /// the gpui connector*). The text size replaces upstream's
-    /// `input_text_size` (`:341-344`: XSmall `text_xs`, Small and Medium
+    /// `input_text_size` (`:339-342`: XSmall `text_xs`, Small and Medium
     /// `text_sm`, Large `text_base`).
     ///
     /// No colour, although upstream does label the row with `foreground`
-    /// (`:340`) before this refinement: a `Checkbox::label` is wrapped in a
+    /// (`:338`) before this refinement: a `Checkbox::label` is wrapped in a
     /// div that sets `foreground` itself (`:406-411`), so a carried colour
     /// would never reach it, and the disabled hook applies `muted_foreground`
     /// and only *then* the refinement (`:316-320`), so a carried colour would
@@ -695,17 +695,17 @@ builders! {
     /// label child sets no colour of its own, carries it.
     ///
     /// The platform's line height lands on the row, over upstream's
-    /// `relative(1.)` (`:339`); the label column sets its own
-    /// `relative(1.25)` (`:401`), which stands, and on which upstream centres
-    /// the indicator (`:356-357`).
+    /// `relative(1.)` (`:337`); the label column sets its own
+    /// `relative(1.25)` (`:399`), which stands, and on which upstream centres
+    /// the indicator (`:354-355`).
     checkbox -> StyleRefinement;
-    /// `Radio` (`src/radio.rs:225-239` → `:240`): [`checkbox`]'s metrics, and
+    /// `Radio` (`src/radio.rs:224-238` → `:239`): [`checkbox`]'s metrics, and
     /// the colour [`checkbox`] cannot take, `checkbox.label(NONE)`'s. It reads
     /// the checkbox's homes, which serve the checkbox and the radio:
     /// platform-facts §2.5 defines radio metrics as the checkbox's with a
     /// circular indicator, so reading them for a radio is what the platform
     /// states rather than one widget's value standing in for another's. The
-    /// text size replaces upstream's `input_text_size` (`:236-239`), the same
+    /// text size replaces upstream's `input_text_size` (`:235-238`), the same
     /// ladder as [`checkbox`]'s.
     ///
     /// The colour is carried for the same reason as [`list_item`]: upstream
@@ -713,9 +713,9 @@ builders! {
     /// refinement, and its disabled muting is on the label child
     /// (`:275-276`), which wins over whatever the row carries. The line
     /// height, as for [`checkbox`], lands on the row (over `:231`), and the
-    /// label column keeps its own `relative(1.25)` (`:269`).
+    /// label column keeps its own `relative(1.25)` (`:264`).
     radio -> StyleRefinement;
-    /// `Select` (`src/select.rs:565-575` → `:576`): the trigger's frame
+    /// `Select` (`src/select.rs:674-684` → `:685`): the trigger's frame
     /// [`select`] and [`combobox`] share, and `combo_box.label(NONE)`'s font,
     /// its colour included; the arrow is an inner element, out of the
     /// caller's reach here: `widgets::DropDown` draws every part of
@@ -725,8 +725,8 @@ builders! {
     /// rule (module doc), through `h`, from its `min_size[1]`: at a text
     /// scale of 1 or less the stated height replaces upstream's own `h_8` for
     /// `Size::Medium` (`input_size`, `sizing.rs:256-257`, `:281-284`), which
-    /// the trigger sets before the refinement (`select.rs:574` → `:576`,
-    /// `combobox.rs:1042` → `:1044`); at least `min_size[0]` wide. Its
+    /// the trigger sets before the refinement (`select.rs:682` → `:685`,
+    /// `combobox.rs:1098` → `:1101`); at least `min_size[0]` wide. Its
     /// `margin`, the room round the frame (kde-more.md K250, K254), is the
     /// trigger's margin on each side the theme states (a side it leaves
     /// unstated is not set, so the caller's margin stands), so its box is the frame and the margin round it
@@ -740,22 +740,22 @@ builders! {
     /// height (README, Geometry & variants).
     ///
     /// The stated padding sides reach the trigger: upstream pads it
-    /// (`input_size`, `select.rs:574`, `combobox.rs:1042`) before the
-    /// refinement (`select.rs:576`, `combobox.rs:1044`), so the refinement
+    /// (`input_size`, `select.rs:682`, `combobox.rs:1098`) before the
+    /// refinement (`select.rs:685`, `combobox.rs:1101`), so the refinement
     /// wins, and no inner element pads again. The right side is the exception
     /// where the theme states `combo_box.arrow_area_width`: the platform then
     /// measures its right side to a separate arrow column (WinUI's 38px
     /// column, Breeze's 20px one; docs/platform-facts.md §2.24), and this
     /// trigger has none (`widgets::DropDown` has) — its caret sits inside the padded row
-    /// (`select.rs:623-624` in the row at `:587-630`, `combobox.rs:688-689`
-    /// in the row at `:1055-1075`). A right side measured to a column the
+    /// (`select.rs:733-734` in the row at `:697-740`, `combobox.rs:724-725`
+    /// in the row at `:1112-1132`). A right side measured to a column the
     /// trigger does not have is not applied, and upstream's own right padding
-    /// (`input_px`, `select.rs:574`, `combobox.rs:1042`) stands. Without an
+    /// (`input_px`, `select.rs:682`, `combobox.rs:1098`) stands. Without an
     /// arrow column the stated right side is measured to the text, and is
     /// applied like the others.
     ///
     /// The edge is `combo_box.field(NONE).stroke.width` wide, over upstream's
-    /// `border_1` (`select.rs:565`, `combobox.rs:1033`): a platform whose
+    /// `border_1` (`select.rs:674`, `combobox.rs:1090`): a platform whose
     /// trigger has no line at rest (adwaita's 0, `docs/platform-facts.md`
     /// §2.24) draws none.
     ///
@@ -775,7 +775,7 @@ builders! {
     /// The metrics are the height and the padding sides, and the right side
     /// follows the same rule: beside a stated `combo_box.arrow_area_width` it
     /// is upstream's own, because the caret sits inside the padded trigger
-    /// (`combobox.rs:688-689`, in the row at `:1055-1075`).
+    /// (`combobox.rs:724-725`, in the row at `:1112-1132`).
     ///
     /// Upstream labels the trigger with the same `input_style` `foreground`
     /// (`:1037`), but its disabled branch (`src/input/input.rs:212-216`)
@@ -785,16 +785,16 @@ builders! {
     /// disabled colour instead of yielding to it. A disabled trigger takes
     /// the platform's disabled text colour from [`combo_box_fill`] instead.
     combobox -> StyleRefinement;
-    /// `TitleBar` (`src/title_bar.rs:500` → `:525`): the normal window's
+    /// `TitleBar` (`src/title_bar.rs:509` → `:534`): the normal window's
     /// title font, `window.title(normal)`, its colour included; the bar's
     /// height, `window.title_bar(normal).min_size[1]`, where the theme states
     /// it (kde-breeze 28, kde-more.md K914, K1036), in place of upstream's
-    /// `TITLE_BAR_HEIGHT`, which it sets before it refines (`:500`), and
+    /// `TITLE_BAR_HEIGHT`, which it sets before it refines (`:509`), and
     /// upstream's own where it states none. The refinement has no window
     /// state: every preset that states the height states the same for a
     /// maximized window (kde-breeze, K988, K1050).
     ///
-    /// Upstream labels the bar with `foreground` before it refines (`:522-525`), so the
+    /// Upstream labels the bar with `foreground` before it refines (`:531-534`), so the
     /// carried colour displaces it, and the window controls, which inherit the bar's text
     /// colour, draw their icons at rest in it too. It is worth carrying: a colour scheme is
     /// free to contrast the title with the window's own text.
@@ -850,10 +850,10 @@ builders! {
     /// box at the platform's line height, rounded up, upstream's own top and
     /// bottom cell padding (`Size::table_cell_padding`, `src/sizing.rs:89-94`)
     /// and the row's 1 px bottom border (`border_b_1`,
-    /// `src/table/state.rs:3094`): the control-height rule (module doc),
+    /// `src/table/state.rs:4315`): the control-height rule (module doc),
     /// computed here because upstream gives every row this height
-    /// (`src/table/state.rs:3063`, `:3092`), its border inside it, and clips
-    /// each cell to it (`:1993-1999`).
+    /// (`src/table/state.rs:4284`, `:4313`), its border inside it, and clips
+    /// each cell to it (`:3092-3098`).
     ///
     /// Under `Size::Size` gpui-component sets the row height verbatim
     /// (`src/sizing.rs:57-64`) and the cells no text size (`:323-333`), so
@@ -862,16 +862,16 @@ builders! {
     /// (`:89-94`). At `Size::Medium` the cells are `text_sm`: 0.875 of the
     /// platform font.
     data_table_size -> Size;
-    /// For `DataTable::header_row_height` (`src/table/data_table.rs:154`):
+    /// For `DataTable::header_row_height` (`src/table/data_table.rs:182`):
     /// `list.header(NONE).min_size[1]`, grown above a text scale of 1 as
     /// [`data_table_size`] grows a row, or `None` where the theme states none,
     /// so the header keeps the body rows' height, which upstream gives an
-    /// unset header (`src/table/state.rs:1158-1162`) and [`data_table_size`]
+    /// unset header (`src/table/state.rs:1973-1977`) and [`data_table_size`]
     /// sets.
     ///
     /// It grows with `list.item_label(NONE)`'s size, the font the header's
     /// text is drawn in: a `Size::Size` header cell sets no text size
-    /// (`src/table/state.rs:2429` through `render_cell`,
+    /// (`src/table/state.rs:3537` through `render_cell`,
     /// `src/sizing.rs:323-333`), so it inherits the container's, which
     /// [`table`] sets.
     list_header_height -> Option<Pixels>;
@@ -897,7 +897,7 @@ builders! {
     /// scroll area and overlays scrollbars" (`src/scroll/scrollable.rs`) —
     /// and gpui-base draws the vertical track flush with that area's right
     /// edge, at the track width this connector installed for it (gpui-base
-    /// `src/scrollbar.rs:1500-1530`). Where the scrollbars are not overlays,
+    /// `src/scrollbar.rs:1591-1621`). Where the scrollbars are not overlays,
     /// [`apply`](super::apply) also asks for an always-visible bar, so a
     /// content element that fills the scroll area runs underneath it; where
     /// the theme states no track fill as well, that content shows through the
@@ -912,7 +912,7 @@ builders! {
     /// padding on it is padding inside the scrolled box and the bar lands
     /// beside it.
     scrollbar_gutter -> StyleRefinement;
-    /// For `Dialog::max_w` (`src/dialog/dialog.rs:566`):
+    /// For `Dialog::max_w` (`src/dialog/dialog.rs:613`):
     /// `dialog.panel.max_size[0]`, or `None` where the theme states no
     /// maximum width, and the dialog keeps gpui-component's own.
     dialog_max_width -> Option<Pixels>;
@@ -922,7 +922,7 @@ builders! {
     ///
     /// A single-line `Input` takes it through `StyledExt::refine_style`, the
     /// caller's style, which `Input` refines its root with last
-    /// (`src/input/input.rs:958`). Above a text scale of 1 the rule's height
+    /// (`src/input/input.rs:992`). Above a text scale of 1 the rule's height
     /// is automatic, so the field then grows around its own drawn text and
     /// padding -- upstream's, unless the caller also gives it the platform's.
     input_height -> StyleRefinement;
@@ -982,12 +982,12 @@ builders! {
     /// Colour, not geometry, carried because no `ThemeColor` field reaches
     /// it: upstream marks a selected row by its fill alone, `list_active` (or
     /// `accent`), painted after the refinement
-    /// (`src/list/list_item.rs:260-267`), and leaves its text the
-    /// `foreground` it set before the refinement (`:207` → `:211`) -- or
+    /// (`src/list/list_item.rs:270-277`), and leaves its text the
+    /// `foreground` it set before the refinement (`:217` → `:221`) -- or
     /// [`list_item`]'s `list.item_label(NONE).color` -- which a platform that
     /// letters its selected rows in a colour of their own (Breeze's white on
     /// its accent) does not. A row that is not selectable is muted after the
-    /// refinement (`:237-239`), so its colour still wins.
+    /// refinement (`:247-249`), so its colour still wins.
     ///
     /// The fill is `list_active` only while gpui-component's
     /// `Theme::list.active_highlight` is true (gpui-component 0.9.1
@@ -1018,12 +1018,12 @@ builders! {
     /// The four layout metrics have no receiver to map them into:
     /// gpui-component's `Theme::spacing_tokens()` returns
     /// `SpacingTokens::default()` with no field behind it (gpui-component
-    /// `theme/mod.rs:617-619`), so its readers get that default whatever a
+    /// `theme/mod.rs:650-652`), so its readers get that default whatever a
     /// theme says: a `Dialog`'s viewport margin (gpui-component
-    /// `dialog/dialog.rs:714`), a `GridLayout`'s gap (gpui-component
+    /// `dialog/dialog.rs:762`), a `GridLayout`'s gap (gpui-component
     /// `grid_layout.rs:65`) and, through `Theme::semantic_tokens`, a
     /// `Questionnaire`'s metrics (gpui-component
-    /// `questionnaire/components.rs:88-89`, `:1220`). `None` means the
+    /// `questionnaire/components.rs:88-89`, `:1242`). `None` means the
     /// platform specifies nothing (platform-facts §2.20).
     widget_gap -> Option<Pixels>;
     /// Padding inside containers, `layout.container_margin`, as
@@ -1078,7 +1078,7 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// gpui-component's own where `inactive` leaves one unstated.
 ///
 /// The bar's foot is the line gpui-component draws in `title_bar_border`
-/// (`src/title_bar.rs:516-517`): this gives it `inactive`'s
+/// (`src/title_bar.rs:525-526`): this gives it `inactive`'s
 /// `window.frame(normal)` line, gpui-component's own `window_border` where
 /// `inactive` states none gpui draws in one colour. The client frame
 /// gpui-component's `Root` draws round a client-decorated window
@@ -1089,7 +1089,7 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// Colour, carried because neither `TitleBar` nor `ThemeColor` knows of a
 /// window's activation: upstream paints every bar the same, a gradient from
 /// `title_bar` mixed with `background` down to `title_bar`
-/// (`src/title_bar.rs:27-42`, painted at `:518-521` and refined at `:525`).
+/// (`src/title_bar.rs:27-42`, painted at `:527-530` and refined at `:534`).
 /// The refinement's fill is that gradient drawn from the inactive fill in
 /// place of `title_bar`, over the window's fill as `background`, so an
 /// inactive bar has the active one's shape, and a theme whose inactive pair
@@ -1230,7 +1230,7 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// the root, whose colour gpui-base paints the field's text in; it feeds
 /// gpui-base's dim rather than replacing it, since the editor halves the
 /// alpha of a disabled field's text whatever its colour (gpui-base
-/// `input/base/element.rs:4158-4159`), and `input.disabled_opacity` fades it
+/// `input/base/element.rs:4559-4560`), and `input.disabled_opacity` fades it
 /// with the rest of the field, as one with it where that fades an opaque
 /// fill: gpui fades each colour by itself, so the text is then the opaque one
 /// that shows, over `colors.window.background`, at the inverse of the opacity.

@@ -900,7 +900,7 @@ impl<S: TableSource> TableMirror<S> {
     /// current and is selected, its row in a table that selects rows, the
     /// focus left as the content put it, no wait started and no double
     /// click told, as KDE's view makes a widget's cell current on a click
-    /// on the widget while the view sees no press (KQ-29.17).
+    /// on the widget while the view sees no press (K731).
     fn kept(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         let mirror = table.delegate();
         let mut presses = mirror.presses.get();
@@ -1433,7 +1433,7 @@ impl<S: TableSource> TableMirror<S> {
     /// chosen after it, with no wait and no double click
     /// ([`TableMirror::kept`]): KDE makes a widget's cell current and
     /// selects its row on a click on the widget, which takes the focus,
-    /// the view seeing no press (KQ-29.17).
+    /// the view seeing no press (K731).
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
@@ -1474,7 +1474,7 @@ impl<S: TableSource> TableMirror<S> {
         };
         // Content that took the focus, or declined it, prevented the
         // press's default, as gpui's focusable elements do: the focus is
-        // then the content's (KQ-29.17).
+        // then the content's (K731).
         if !window.default_prevented() {
             table.focus_handle(cx).focus(window, cx);
         }

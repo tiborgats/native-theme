@@ -485,7 +485,7 @@ fn view_insets(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [Pixe
 /// gpui-component overlays its scrollbar on the scroll area whatever the
 /// platform does (`src/scroll/scrollable.rs`, `Scrollable`), and gpui-base
 /// draws the vertical track flush with the area's right edge, at the width
-/// the connector installed (gpui-base `src/scrollbar.rs:1500-1530`). Where
+/// the connector installed (gpui-base `src/scrollbar.rs:1591-1621`). Where
 /// the platform's scrollbars are not overlays the connector also asks for
 /// an always-visible bar (`src/lib.rs`, `scrollbar_mode`), so that width
 /// has to be reserved beside the content or the bar sits on it.
@@ -525,7 +525,7 @@ fn a_non_overlay_scrollbar_keeps_off_the_content(cx: &mut TestAppContext) {
 }
 
 /// A page that fits its pane keeps no strip for a scrollbar: gpui-base
-/// draws none while the content fits (gpui-base src/scrollbar.rs:1495-1498),
+/// draws none while the content fits (gpui-base src/scrollbar.rs:1570-1575),
 /// so the Basic page takes the pane's whole width under kde-breeze, whose
 /// scrollbars are not overlays.
 #[gpui::test]
@@ -932,10 +932,10 @@ type ScrolledTo = fn(&mut VisualTestContext, &Entity<Showcase>) -> String;
 
 /// The Diff's lines that the left line-number column holds a quarter, half
 /// and three quarters of the way down the Diff, which a click there selects
-/// (gpui-component `diff/mod.rs:1737-1746`, `begin_line_selection`):
+/// (gpui-component `diff/mod.rs:1801-1810`, `begin_line_selection`):
 /// `DiffState` has no public scroll offset, so the lines under fixed points
 /// stand for it. A point over a hunk separator selects none, as the row has
-/// nothing there to click (`render_hunk_separator`, `diff/mod.rs:1219-1224`),
+/// nothing there to click (`render_hunk_separator`, `diff/mod.rs:1264-1269`),
 /// so at least one of the three has to select a line. A file header and a
 /// fold row hold a button there instead, which a click presses: the
 /// header's collapse button (`:1603-1621`) or the fold's expand buttons
@@ -998,8 +998,8 @@ fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Show
 /// `src/scroll_bounce.rs:248-270`, `:556-620`), so the page's listener never
 /// runs. gpui-base's editor claims it in the capture phase too, and scrolls
 /// and stops it in the bubble phase, before the page's listener, an outer
-/// element's (`src/input/base/element.rs:770-787`,
-/// `src/input/base/state.rs:2919-2991`). There is no chaining: at its end the
+/// element's (`src/input/base/element.rs:1411-1434`,
+/// `src/input/base/state.rs:3370-3498`). There is no chaining: at its end the
 /// inner area keeps the wheel, and gpui-base 1.0.0, which rewrote the claim
 /// (`src/scroll_bounce.rs`, `claim_scroll`), still has it stretch or stop
 /// there, never hand over (the same file's tests
@@ -1141,7 +1141,7 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
 /// Table, List and Tree are framed alike, and by the list theme.
 ///
 /// The `DataTable` draws a frame of its own from `Theme::radius` and
-/// `Theme::border` (gpui-component `src/table/data_table.rs:260-264`); the
+/// `Theme::border` (gpui-component `src/table/data_table.rs:312-315`); the
 /// `List` and the `Tree` draw none — both only refine a plain `div()`
 /// (`src/list/list.rs`, `RenderOnce for List<D>`; `src/tree.rs`,
 /// `RenderOnce for Tree`) — so the box around them is the showcase's own
@@ -3920,7 +3920,7 @@ fn the_menus_run_actions(cx: &mut TestAppContext) {
 /// runtime OS, which the test platform reports as set here.
 ///
 /// It does not cover what is drawn: `Kbd::format` draws by the compile
-/// target, not by gpui's OS (gpui-component kbd.rs:107-236), and the macOS
+/// target, not by gpui's OS (gpui-component kbd.rs:152-161), and the macOS
 /// menu bar's own bindings are bound only under `cfg!(target_os = "macos")`
 /// (`app::init`, `the_macos_menus_keys_are_the_higs`).
 #[gpui::test]
@@ -6209,7 +6209,7 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
                 }
                 // The radius the engine paints: the theme's on official GPUI; on
                 // GPUI Fast the theme's clamped to half the side of the bounds it
-                // snaps to device pixels (gpui-fast 0.1.24 `src/window.rs:4123`,
+                // snaps to device pixels (gpui-fast 0.1.25 `src/window.rs:4123`,
                 // `snap_corner_radii`).
                 for q in painted {
                     let side = q.bounds.size.width.0.min(q.bounds.size.height.0);
@@ -7307,7 +7307,7 @@ fn the_status_bars_items_stand_its_item_gap_apart(cx: &mut TestAppContext) {
 /// elsewhere, its transitions run out: while it is selected, the theme-drawn
 /// Button's `button.body(CHECKED; variant=Flat).fill`, or without the
 /// `widgets` feature the checked variant's active colour
-/// (button/button.rs:1424, `colors.active`, which
+/// (button/button.rs:1449, `colors.active`, which
 /// `demo::ghost_checked_variant` fills with the flat button's
 /// checked fill where a rule states it, else `secondary_active`); and none
 /// at rest -- both are transparent there.
@@ -7525,7 +7525,7 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 /// expanded and in the collapsed sample's rail.
 ///
 /// Upstream gives no hook to measure the drawn icon: `SidebarMenuItem`
-/// places the `Icon` it is given itself (sidebar/menu.rs:820), and an `Icon`
+/// places the `Icon` it is given itself (sidebar/menu.rs:993), and an `Icon`
 /// builds its `svg()` with nothing of it reachable but its style
 /// (icon.rs:252-260), so no debug selector gets there. What is checked:
 ///
@@ -7537,14 +7537,14 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 ///   own: an item is as wide as the rail lets it be whatever its icon, and
 ///   grows taller rather than overlap. What does is the item's height:
 ///   there a row has no height of its own and holds its icon alone
-///   (sidebar/menu.rs:821-828), inside `p_2` on every side (:804), so the
+///   (sidebar/menu.rs:993-1001), inside `p_2` on every side (:977), so the
 ///   measured height less that padding is the icon's, and the icon, as
 ///   wide as it is tall (the first check), has to fit the item's measured
 ///   width;
 /// - expanded, where every row is `h_7` whatever its icon
-///   (sidebar/menu.rs:828), the icon is no taller than that: 1.75 rem at the
+///   (sidebar/menu.rs:1001), the icon is no taller than that: 1.75 rem at the
 ///   rem the `WindowState` root plugin installs, the theme's font size
-///   (root.rs:981). The items'
+///   (root.rs:1057). The items'
 ///   measured heights are checked to be that row. The icon's is a model
 ///   check, not a measurement: an icon taller than its row overflows it
 ///   without moving any bound a test can read.
@@ -8280,7 +8280,7 @@ fn an_environment_too_wide_for_the_status_bar_is_cut_short(cx: &mut TestAppConte
 /// (unstated-sizes spec §3.2): with Material's taken out of the loaded gallery, the toggle
 /// is as wide as its tooltip's text in `button.label(NONE)` (a Small Button's
 /// `text_sm`, sizing.rs:340, without a native theme) plus the theme's button
-/// padding, or the `px_2` on either side (button/button.rs:754-756) where it
+/// padding, or the `px_2` on either side (button/button.rs:777-779) where it
 /// states none, and says why in its info.
 #[cfg(feature = "material-icons")] // the bundled Material set it chooses
 #[gpui::test]
@@ -8460,7 +8460,7 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
 }
 
 /// The boxes painted in the tooltip's fill in the last frame: upstream fills
-/// a tooltip with `popover` (tooltip.rs:119-120), and the connector's
+/// a tooltip with `popover` (gpui-component tooltip.rs:120-122), and the connector's
 /// `native_theme_gpui::geometry::tooltip` refinement repaints it in the installed 0.8.0
 /// theme's `tooltip.panel.fill`.
 fn tooltip_boxes(cx: &mut VisualTestContext) -> Vec<Bounds<gpui::ScaledPixels>> {
@@ -8505,13 +8505,13 @@ fn tooltip_width(cx: &mut VisualTestContext, selector: &'static str) -> Option<P
 /// action is bound to Ctrl+B (Cmd+B on macOS), and the tooltip is wider while the action has
 /// that binding than once the bindings are gone -- upstream's Tooltip adds
 /// the binding's Kbd beside the text only where the action has one
-/// (tooltip.rs:100-112, :146-154). The tooltip's text is not readable from
+/// (gpui-component tooltip.rs:100-112, :146-154). The tooltip's text is not readable from
 /// the test's frame, so its width is what shows the Kbd.
 #[gpui::test]
 fn the_side_panel_toggles_tooltip_names_its_key(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
-    // A tooltip fades in (tooltip.rs:245-248); without motion it is drawn
+    // A tooltip fades in (gpui-component tooltip.rs:245-248); without motion it is drawn
     // in full at once.
     without_motion(&mut cx);
     let os = cx.update(|_window, cx| cx.platform_info().os);
@@ -8704,7 +8704,7 @@ fn settle_at(
 }
 
 /// A swatch shows the colour upstream paints, not the token it dims: the
-/// Text Button's label is foreground at 90% (button/button.rs:1165). A text
+/// Text Button's label is foreground at 90% (button/button.rs:1190). A text
 /// colour is not a quad of the scene, so the swatch is checked against that
 /// line, not against the frame.
 #[gpui::test]
@@ -10689,7 +10689,7 @@ fn input_fill(info: &Option<WidgetInfo>) -> Option<gpui::Hsla> {
 /// A refined Input is filled with the platform's `input.field(NONE).fill`
 /// in either mode, through `geometry::input_fill` -- not with
 /// `Theme::input_background()`, which is the window background in light mode
-/// and input mixed toward transparent in dark (theme/mod.rs:514-519) -- and
+/// and input mixed toward transparent in dark (theme/mod.rs:547-552) -- and
 /// its info shows no swatch for the fill upstream no longer paints, but the
 /// builder's geometry line. The Basic page's disabled field is filled with
 /// `input.field(DISABLED).fill`.
@@ -10764,9 +10764,9 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
 }
 
 /// The Basic page's disabled Button is filled with the platform's disabled
-/// fill, faded by `button.disabled_opacity` -- not with upstream's
-/// `input_background()` at half opacity (button/button.rs:1463-1467) -- in
-/// either mode, and its info names the fade.
+/// fill, faded by `button.disabled_opacity` -- not with upstream's, its
+/// fill at rest at half opacity (button/button.rs:1470-1493) -- in either
+/// mode, and its info names the fade.
 #[gpui::test]
 fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestAppContext) {
     const DISABLED: &str = "basic-button-disabled";
@@ -10909,8 +10909,8 @@ fn the_textarea_keeps_its_own_height(cx: &mut TestAppContext) {
 }
 
 /// A Switch's corner line follows upstream's condition: the theme's radius
-/// under 4px, the track's own height from 4px up (switch.rs:217-221), 4px
-/// itself included (`radius >= px(4.)`, switch.rs:217).
+/// under 4px, the track's own height from 4px up (gpui-component
+/// switch.rs:226-230), 4px itself included (`radius >= px(4.)`, :226).
 #[gpui::test]
 fn a_switchs_corner_line_follows_upstreams_condition(cx: &mut TestAppContext) {
     let (_showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -11733,7 +11733,7 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
 
 /// A header dragged to another place takes its cells with it
 /// (`SampleTableDelegate::move_column`, which upstream asks for in
-/// table/delegate.rs:197-207): the Role column dragged before the Name
+/// table/delegate.rs:241-251): the Role column dragged before the Name
 /// column holds the roles, and its sort button then sorts the rows by them.
 #[gpui::test]
 fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
@@ -14051,7 +14051,7 @@ fn the_unclosable_notification_stays_on_a_middle_click(cx: &mut TestAppContext) 
 
 /// A plain Label and a Label with secondary text show different infos (showcase-app spec
 /// §4.3.2): only the second paints part of its text in muted_foreground
-/// (label.rs:196), and only its info says so.
+/// (gpui-component label.rs:206), and only its info says so.
 #[gpui::test]
 fn a_plain_label_and_a_secondary_one_show_different_infos(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -15046,12 +15046,12 @@ fn the_folder_tab_bar_tells_its_chosen_tab(cx: &mut TestAppContext) {
 }
 
 /// The Folder TabBar paints its bar in its fill, `tab_bar` (gpui-component
-/// `tab/tab_bar.rs:448`) or the one `demo::folder_bar_fill` gives it, and
+/// `tab/tab_bar.rs:703`) or the one `demo::folder_bar_fill` gives it, and
 /// the 1px separator between two unselected tabs
-/// in `border` (`tab/tab.rs:1063`), the colours its Widget Info claims, read
+/// in `border` (`tab/tab.rs:1086`), the colours its Widget Info claims, read
 /// off the painted scene under the first two bundled presets whose mapped
 /// `tab_bar` and `border` are opaque. The pointer is kept off the bar: a
-/// hovered tab hides the separators beside it (`tab/tab_bar.rs:530-559`).
+/// hovered tab hides the separators beside it (`tab/tab_bar.rs:855-893`).
 #[gpui::test]
 fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -15824,11 +15824,11 @@ fn the_area_charts_fill_swatch_is_the_series_at_the_fill_opacity(cx: &mut TestAp
 }
 
 /// The side of the dot a chart marks a hovered point with:
-/// gpui-component's `HOVER_DOT_SIZE` (src/chart/mod.rs:128), crate-private.
+/// gpui-component's `HOVER_DOT_SIZE` (src/chart/mod.rs:132), crate-private.
 const HOVER_DOT_SIDE: f32 = 8.;
 
 /// The side of the halo behind that dot at full hover:
-/// gpui-component's `HOVER_HALO_SIZE` (src/chart/mod.rs:134), crate-private.
+/// gpui-component's `HOVER_HALO_SIZE` (src/chart/mod.rs:138), crate-private.
 const HOVER_HALO_SIDE: f32 = 20.;
 
 /// The marks a chart paints at the hovered point, with the pointer settled
@@ -16990,7 +16990,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
 /// Button loses the width its icon took, and the Toggle shows its icon's
 /// name instead. The two loading Buttons are the exception, and say so: a
 /// loading Button given no icon turns its Spinner's own default,
-/// gpui-component's Loader (button/button.rs:843-852). Under adwaita, the
+/// gpui-component's Loader (button/button.rs:866-874). Under adwaita, the
 /// platform preset where the runner detects no desktop, on every host: a
 /// theme whose `button.body(NONE).min_size[0]` is wider than the Search Button with its
 /// icon, as kde-breeze's 82 is, keeps the Button that wide without it too.
@@ -18464,7 +18464,7 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
 }
 
 /// The code editor's indent guides are painted in the colours its Widget
-/// Info claims (gpui-base input/base/element.rs:5073-5080): with the cursor
+/// Info claims (gpui-base input/base/element.rs:5532-5539): with the cursor
 /// on an indented line of `EDITOR_SAMPLE`, the scene holds a path inside the
 /// editor in `border` at 85% and one, the guide of the block at the cursor,
 /// in `muted_foreground` at 60%. Read on GPUI Fast alone: the default engine
@@ -18718,7 +18718,7 @@ fn a_framed_part_is_lettered_in_its_own_texts_colour(base: &mut TestAppContext) 
 
 /// The Typography page's `Kbd::label` (spec §4.6) paints its text, a glyph
 /// for each of its characters, in `muted_foreground`, the colour its info
-/// claims (gpui-component kbd.rs:286). Read in the GPUI Fast form, which
+/// claims (gpui-component kbd.rs:265). Read in the GPUI Fast form, which
 /// paints glyphs under [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
@@ -18748,7 +18748,7 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
 
 /// The Typography page's code editor letters its first inlay hint, `: Theme`
 /// after `let theme` (`demo::SAMPLE_INLAY_HINTS`), in the colour its info
-/// claims for an inlay hint (gpui-base input/base/element.rs:3385-3389):
+/// claims for an inlay hint (gpui-base input/base/element.rs:3853-3864):
 /// once the editor's fetch has waited its 100 ms on the test clock (gpui-base
 /// input/editor/lsp/inlay_hints.rs, `update_inlay_hints`), the first glyphs
 /// right of `let theme` on its line are in that colour, one for each of the
@@ -19491,7 +19491,7 @@ fn the_places_of_a_name_are_filled_in_their_claims(cx: &mut TestAppContext) {
 
 /// The Typography page's Markdown letters its link, "project README", in
 /// `link` at rest and in `link_hover` while the pointer is over it
-/// (gpui-component text/mod.rs:54; gpui-base text/inline.rs,
+/// (gpui-component text/mod.rs:53-54; gpui-base text/inline.rs,
 /// `hovered_link_highlights`), and in `link` again once the pointer leaves.
 /// The test runs under the first preset the showcase installs
 /// (`native_theme::Preset::ALL`), in its light variant and with no palette,
@@ -19994,7 +19994,7 @@ fn quads_inside_menus(
 /// keyboard selection on the last item, which Up puts there from none
 /// (gpui-component menu/popup_menu.rs, `select_up`), one is, the colour the
 /// menus' info claims for a hovered or selected danger item
-/// (menu/menu_item.rs:163). Escape closes each before the next opens.
+/// (menu/menu_item.rs:165). Escape closes each before the next opens.
 #[gpui::test]
 fn the_menus_danger_item_is_filled_in_its_claim_when_selected(cx: &mut TestAppContext) {
     const ROLE: &str = "danger item, hovered";
@@ -20037,7 +20037,7 @@ fn the_menus_danger_item_is_filled_in_its_claim_when_selected(cx: &mut TestAppCo
 }
 
 /// The Overlays page's two menus letter their danger item, Delete, in
-/// `danger` at rest (gpui-component menu/menu_item.rs:173), the colour the
+/// `danger` at rest (gpui-component menu/menu_item.rs:175), the colour the
 /// menus' info claims: a line inside a menu's `popover` surface holds a
 /// glyph in `danger` for each character of the item's label. The surface's
 /// bounds hold the page's glyphs under the menu too, which may share the
@@ -25183,7 +25183,7 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 /// The showcase's copies of gpui's fallback stack are each engine's, at the lines their docs
 /// cite: `inspector::OFFICIAL_GPUI_FALLBACK_STACK` official GPUI's, gpui 0.3.0
 /// `src/text_system.rs:264-275`, and `inspector::GPUI_FAST_FALLBACK_STACK` GPUI Fast's,
-/// gpui-fast 0.1.24 `:330-341`, read from the sources `cargo metadata` names; the copy the
+/// gpui-fast 0.1.25 `:330-341`, read from the sources `cargo metadata` names; the copy the
 /// showcase draws with (`inspector::GPUI_FALLBACK_STACK`) is the one of the engine it is built
 /// on. The field is private in both, so the source is the only place to read it whole. Each
 /// core is found by its name,
@@ -25218,7 +25218,7 @@ fn the_fallback_stack_copy_is_gpuis() {
         .expect("cargo metadata lists packages");
     for (core, version, first, last, copy) in [
         ("gpui", "0.3.0", 264, 275, OFFICIAL_GPUI_FALLBACK_STACK),
-        ("gpui-fast", "0.1.24", 330, 341, GPUI_FAST_FALLBACK_STACK),
+        ("gpui-fast", "0.1.25", 330, 341, GPUI_FAST_FALLBACK_STACK),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()
@@ -28743,8 +28743,8 @@ fn the_about_title_reports_the_dialog(cx: &mut TestAppContext) {
 /// padding (unstated-sizes spec §3.6), the reported defect. Under kde-breeze that is
 /// Kirigami's dialog content padding, 8px (kde-more.md K136), measured from
 /// the frame's inner edge: upstream draws the frame with `border_1`
-/// (dialog/dialog.rs:840) and pads each section inside it with the
-/// refinement's sides (dialog/dialog.rs:748-760, :882-884).
+/// (dialog/dialog.rs:910) and pads each section inside it with the
+/// refinement's sides (dialog/dialog.rs:796-808, :938-985).
 #[gpui::test]
 fn the_about_content_is_inset_by_the_dialogs_padding(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -37655,11 +37655,11 @@ fn a_badges_count_is_a_widget_gap_from_the_next(cx: &mut TestAppContext) {
 }
 
 /// How far a Badge's count stands past its Button is upstream's 3px a
-/// printed character (gpui-component 0.9.1 `badge.rs:137-141`, the
+/// printed character (gpui-component 1.2.0 `badge.rs:161-163`, the
 /// `Size::Medium` arm): one digit 3px, two 6px, a count above 99 printed
-/// `99+`, three characters (`badge.rs:130-134`); none for a dot, which sits
-/// inside the Button (`badge.rs:130`), nor for a zero count, which upstream
-/// does not draw (`badge.rs:103`).
+/// `99+`, three characters (`:153-157`); none for a dot, which sits
+/// inside the Button (`:151`), nor for a zero count, which upstream
+/// does not draw (`:123`).
 #[test]
 fn a_badges_overhang_is_its_printed_counts() {
     let per = crate::pages::BADGE_COUNT_OVERHANG;

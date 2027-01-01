@@ -2301,8 +2301,8 @@ fn the_theme_token_readers_do_their_jobs() {
 //
 // A line and not a symbol, although `file.rs, Symbol` is the form the prose
 // notes use. `ButtonVariant::text_color` holds `Self::Link => link` and
-// `Self::Text => foreground.opacity(0.9)` two lines apart
-// (`button.rs:1164-1165`), so a symbol-scoped check finds `foreground` inside
+// `Self::Text => foreground.opacity(0.9)` on neighbouring lines
+// (`button.rs:1189-1190`), so a symbol-scoped check finds `foreground` inside
 // that function and passes Button (Link)'s claim of it. Only a line separates
 // variants that share a function. The cost is drift -- an insertion earlier
 // in a file moves every later line -- so a failure prints what the cited line
@@ -2535,14 +2535,11 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 ///   foreground the icons were recoloured with when their set was loaded
 ///   (`Showcase::icon_cache_fg`), with the alpha dropped as the SVG drops
 ///   it; that copy is passed in, not read off the theme where it is used.
-/// - `.input_background(`: upstream's `Theme::input_background()`, which
-///   paints input in dark mode and background in light (theme/mod.rs:514-519);
-///   the one claim built with it (info/buttons.rs, `disabled_fill`) is the
-///   dark-mode arm and names input.
 ///
-/// The showcase's own `input_background(` and `ghost_hover(` need no entry:
-/// they return claims whose own values name their fields.
-const VALUE_HELPERS: &[&str] = &["opaque(", ".input_background("];
+/// The showcase's own `input_background(`, `disabled_input_background(` and
+/// `ghost_hover(` need no entry: they return claims whose own values name
+/// their fields.
+const VALUE_HELPERS: &[&str] = &["opaque("];
 
 /// Whether a claim's `value` reads the `field` it names -- `t.<field>`,
 /// `t.colors.<field>`, `base.tokens.colors.<field>`, or the field through

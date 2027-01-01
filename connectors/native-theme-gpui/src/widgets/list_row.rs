@@ -341,7 +341,7 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// such state. A selected row among selected neighbours
 /// (`selected_neighbors`, a multiple selection's) draws its highlight as a
 /// lone selected row does, each row inset by its own margin with its own
-/// corners, as KDE draws several selected rows (probe Q63, KQ-63.2: two
+/// corners, as KDE draws several selected rows (probe Q63, K1172: two
 /// rows of the view's ground between adjacent rows, from the highlight's
 /// margin 1 above and below); only gpui-component's own row joins a run
 /// into one block. Without an installed theme, or where it states a home the

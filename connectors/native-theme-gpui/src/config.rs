@@ -5,8 +5,8 @@
 //! shadow settings, and the colours as hex strings: 123 of `ThemeColor`'s 140
 //! fields (see [`theme_color_to_config_colors`]).
 //!
-//! Upstream citations in this module are verified against gpui-component 1.0.0,
-//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.2.0,
+//! gpui-base 1.2.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::SharedString;
 use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle, StatusColors};
@@ -31,14 +31,14 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     config.shadow = Some(s.shadow);
     // Stated, not left None: Theme::change keeps the previous theme's window
     // radius for a config without one (gpui-component
-    // src/theme/schema.rs:1126-1128).
+    // src/theme/schema.rs:1127-1129).
     config.window_radius = Some(s.window_radius.round() as usize);
 
     // D41: the highlighter style for this mode. Theme::change installs a
     // config's highlight as highlight_theme only when it is Some
-    // (gpui-component src/theme/schema.rs:1093-1100) and otherwise keeps
-    // the previous mode's; to_theme installs this same style directly, so
-    // both paths agree.
+    // (gpui-component src/theme/schema.rs:1093-1101) and otherwise
+    // upstream's default for the mode; to_theme installs this same style
+    // directly, so both paths agree.
     config.highlight = Some(s.highlight.clone());
 }
 
@@ -48,17 +48,17 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// field fill `fill` over the window's `background`.
 ///
 /// A code editor is an `Input` in code mode, whose root upstream fills with
-/// `Theme::editor_background` (gpui-component `src/input/input.rs:847-849`):
+/// `Theme::editor_background` (gpui-component `src/input/input.rs:864-868`):
 /// the highlight theme's `editor_background`, a fixed `#ffffff` or `#0a0a0a`
 /// in the defaults, else `input_background()`, which is not the platform's
-/// field fill (`src/theme/mod.rs:514-528`). The fill is the field's,
+/// field fill (`src/theme/mod.rs:547-561`). The fill is the field's,
 /// `input.field(NONE).fill`, as
 /// [`geometry::input_fill`](crate::geometry::input_fill) gives a text field.
 /// gpui-base paints the gutter as an overlay above text that scrolls under
 /// it, in `editor_gutter_background` or else the editor's fill, which it
 /// halves in a disabled editor as upstream halves the root's
-/// (gpui-base `src/input/base/element.rs:4962-4966`, `:5205-5211`;
-/// gpui-component `src/input/input.rs:853-857`). A translucent field fill,
+/// (gpui-base `src/input/base/element.rs:5433-5437`, `:5669-5675`;
+/// gpui-component `src/input/input.rs:870-877`). A translucent field fill,
 /// as windows-11 states, would show the text through, so there the gutter is
 /// that fill composited over `window.frame(normal).fill`; an opaque one is
 /// left unset, and the gutter is the editor's fill, halved with it.
@@ -144,7 +144,7 @@ pub(crate) fn theme_color_to_config_colors(
     // yellow, magenta, cyan and their _light variants) private (gpui-component
     // src/theme/schema.rs:660-694), so this config cannot carry them and
     // Theme::apply_config resets them to ThemeColor::dark()/light() on every
-    // rebuild (:708-716, :1102-1106). `apply`'s observer restores them (D43).
+    // rebuild (:708-716, :1103-1107). `apply`'s observer restores them (D43).
     let mut colors = ThemeConfigColors::default();
     colors.accent = h(tc.accent);
     colors.accent_foreground = h(tc.accent_foreground);

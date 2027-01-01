@@ -2060,7 +2060,7 @@ impl Menu {
     /// ([`mnemonic_in_open_menu`], a context menu's and its submenus'
     /// [`mnemonic_in_context_menu`]), where the menu reads mnemonics and the
     /// theme states a mode; whether it took the key. A key core passes on is
-    /// used up, as it reaches no shortcut in Qt (KQ-25.2); a case core leaves
+    /// used up, as it reaches no shortcut in Qt (K694); a case core leaves
     /// unmeasured and a key that is no mnemonic go on as before. Only
     /// where the menu is open and itself has the focus: a key its open submenu left
     /// bubbles here (gpui keeps a deferred element's dispatch parent), and
@@ -2108,7 +2108,7 @@ impl Menu {
             Some(MnemonicAction::Nothing) => {}
             // Qt sends the key on as a plain press to the menu, the bar and
             // the window, no shortcut firing and nothing opening or closing
-            // (KQ-25.2); gpui hands a key to the bindings and the elements'
+            // (K694); gpui hands a key to the bindings and the elements'
             // listeners on one route, so it is used up here: no binding and
             // no focused field gets it (K580, K605, K682). A menu laid in
             // place is no popup and passes it on to the window.

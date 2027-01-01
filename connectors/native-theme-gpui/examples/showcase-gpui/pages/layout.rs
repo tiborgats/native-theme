@@ -80,7 +80,7 @@ const SIDEBAR_HEADER: &str = "Workspace";
 /// which takes the height it is given (sidebar/mod.rs, `RenderOnce for
 /// Sidebar`), so a sample needs one. The model states none, so this is the
 /// showcase's own: room for the header and the three items, in rems, so it
-/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:828).
+/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:1001).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
 /// How wide the connector's Sidebar sample is where the theme states no

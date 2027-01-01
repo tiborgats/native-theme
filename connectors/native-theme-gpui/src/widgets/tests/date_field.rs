@@ -661,7 +661,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     );
 }
 
-/// KQ-29.16: in KDE's popup the date table keeps its hint at every scale,
+/// K730: in KDE's popup the date table keeps its hint at every scale,
 /// seven rows of 24 (168 high) at 0.2 to 1, where the picker as a window
 /// follows its window's rounding (K488). gpui's calendar lays its rows of
 /// the stated 24, the names' row and each week's, on whole device pixels
@@ -675,7 +675,7 @@ fn in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels(cx: &mut TestAp
         .calendar
         .cell_min_height
         .expect("kde-breeze states the row");
-    assert_eq!(row, 24.0, "KQ-29.16's rows");
+    assert_eq!(row, 24.0, "K730's rows");
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
     for scale in [0.2_f32, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0] {
         cx.simulate_scale_factor_change(scale);
@@ -712,7 +712,7 @@ fn in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels(cx: &mut TestAp
 /// host window of Wh 291 (kde-more.md K488, which gives every known reading:
 /// 167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9). The same
 /// picker in another window is another height, and in KDE's popup rows of
-/// 24 at every scale (KQ-29.16); gpui's calendar keeps its own rows.
+/// 24 at every scale (K730); gpui's calendar keeps its own rows.
 fn probe_row(scale: f64) -> f64 {
     const ROWS: f64 = 7.0 * 24.0;
     const WINDOW: f64 = 291.0;
@@ -2385,7 +2385,7 @@ fn right_to_left_the_calendar_is_mirrored(cx: &mut TestAppContext) {
     assert_eq!(field.at(cx), Some(date(2020, 11, 16)));
 }
 
-/// K357 (KQ-2.3): right to left at 1, 1.25, 1.5 and 2 every part of the
+/// K357, K477: right to left at 1, 1.25, 1.5 and 2 every part of the
 /// calendar mirrors, at x' = W − x − w in the calendar W wide (logical),
 /// the arrows and the days among them; and the highlight of a day lies on
 /// the same device columns and rows in each physical cell both ways.

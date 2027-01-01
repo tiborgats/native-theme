@@ -1297,7 +1297,7 @@ fn selected_run<'a>(
     }
 }
 
-/// Probe Q63, KQ-63.2: KDE draws each of several adjacent selected rows as
+/// Probe Q63, K1172: KDE draws each of several adjacent selected rows as
 /// a lone selected one, its fill inset by the highlight's margin with all
 /// four corners round, so two rows of the view's ground lie between two
 /// selected rows (list y 73 and 74 at scale 1). kde-breeze states that in

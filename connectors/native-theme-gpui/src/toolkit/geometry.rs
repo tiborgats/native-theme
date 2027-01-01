@@ -4,8 +4,8 @@
 //! the size the builder of its name returns. The rules they follow are
 //! [`crate::geometry`]'s module doc's.
 //!
-//! Upstream citations in this module are verified against gpui-component 1.0.0,
-//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.2.0,
+//! gpui-base 1.2.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::{BoxShadow, FontWeight, Hsla, Pixels, StyleRefinement, Styled, px, relative};
 use gpui_component::Size;
@@ -138,9 +138,9 @@ pub(crate) fn padding(
 /// The platform's line height is the control's line height, which
 /// [`text`] sets, or [`line_height_of`] where no text size is: each
 /// receiving widget takes the refinement after its own line height
-/// (`button/button.rs:827` → `:828`, `input/input.rs:935` → `:958`) or sets
-/// none (`list/list_item.rs:199-211`, `select.rs:565-576`,
-/// `combobox.rs:1027-1044`), so the platform's wins. `stated` is the control's
+/// (`button/button.rs:850` → `:851`, `input/input.rs:969` → `:992`) or sets
+/// none (`list/list_item.rs:209-221`, `select.rs:674-685`,
+/// `combobox.rs:1084-1101`), so the platform's wins. `stated` is the control's
 /// height at a text-scaling factor of 1 or less; above 1 it is its minimum
 /// and the height is automatic, so layout grows the control around its drawn
 /// text and padding. Without a stated height the control keeps the toolkit's
@@ -207,7 +207,7 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = stated_margin(r, b.margin);
     bordered(padding(r, b.padding).rounded(px(b.radius)), b.border)
         // The weight, and deliberately not the size. This refinement lands on
-        // the button's outer element (`button/button.rs:828`), and GPUI
+        // the button's outer element (`button/button.rs:851`), and GPUI
         // cascades text style to descendants: the label is a child that sets
         // its own size from the `Size` enum (`button_text_size`, which maps
         // to `text_xs`/`text_sm`/`text_base`) and so would overrule a size
@@ -759,8 +759,8 @@ pub(crate) fn list_header_height_from(
 }
 
 /// The bottom border upstream draws under a `DataTable` row and under its
-/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:3094`,
-/// the header's `:2690-2691`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
+/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:4315`,
+/// the header's `:3828-3829`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
 const TABLE_ROW_BORDER: f32 = 1.0;
 
 /// A `DataTable` row's height by the control-height rule
@@ -1714,7 +1714,7 @@ mod tests {
     }
 
     /// What upstream's `TitleBar` paints for `title_bar` and `background`
-    /// (`title_bar.rs:27-42`, at `:518-521`), written out again from the
+    /// (`title_bar.rs:27-42`, at `:527-530`), written out again from the
     /// tokens it reads.
     fn upstream_bar(title_bar: gpui::Hsla, background: gpui::Hsla) -> gpui::Background {
         let (t, b) = (title_bar.to_rgb(), background.to_rgb());
@@ -2822,9 +2822,9 @@ mod tests {
 
     /// `list_item_selected` letters a selected row in
     /// `list.item_label(SELECTED).color` and carries nothing else: upstream
-    /// changes only a selected row's fill (`list/list_item.rs:260-267`), so
-    /// its text stays the `foreground` set before the refinement (`:207` →
-    /// `:211`), or [`list_item`]'s `list.item_label(NONE).color`, which the
+    /// changes only a selected row's fill (`list/list_item.rs:270-277`), so
+    /// its text stays the `foreground` set before the refinement (`:217` →
+    /// `:221`), or [`list_item`]'s `list.item_label(NONE).color`, which the
     /// platforms' selected text differs from.
     #[test]
     fn a_selected_list_row_is_lettered_in_the_platforms_selection_colour() -> Mapped<()> {
@@ -3256,7 +3256,7 @@ mod tests {
                 "{at}: select text"
             );
             // Upstream labels the bar with `foreground` before it refines
-            // (`title_bar.rs:522-525`), so the route is open and the carried
+            // (`title_bar.rs:531-534`), so the route is open and the carried
             // colour displaces it.
             assert_eq!(
                 crate::geometry::title_bar(&r)?.text.color,
@@ -3717,7 +3717,7 @@ mod tests {
             );
             assert_next_text(&out, &r, &cb.label(WidgetState::NONE), &at);
             // The trigger's edge is `combo_box.field(NONE).stroke.width`, over
-            // upstream's `border_1` (`select.rs:565`, `combobox.rs:1033`).
+            // upstream's `border_1` (`select.rs:674`, `combobox.rs:1090`).
             assert_eq!(out.border_widths.top, edge, "{at}");
             let combobox = crate::geometry::combobox(&r)?;
             assert_eq!(combobox.border_widths.top, edge, "{at}");

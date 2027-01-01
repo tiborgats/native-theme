@@ -65,7 +65,7 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "tooltip bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:199",
+            "gpui-component/styled.rs:324",
         ))
         .color(claim(
             "tooltip label",
@@ -166,7 +166,7 @@ pub fn line_chart(t: &Theme) -> WidgetInfo {
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:504",
+            "gpui-component/chart/mod.rs:554",
         ))
         .not_themeable(
             "colour source",
@@ -212,19 +212,19 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/area_chart.rs:451",
+            "gpui-component/chart/area_chart.rs:457",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/area_chart.rs:438",
+            "gpui-component/chart/area_chart.rs:444",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:504",
+            "gpui-component/chart/mod.rs:554",
         ))
         .not_themeable(
             "colour source",
@@ -305,8 +305,8 @@ pub fn pie_chart(t: &Theme) -> WidgetInfo {
 /// `chart_bearish` by its own open and close.
 pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
     // Upstream's rule: a candle is bullish only where it closes above its
-    // open (chart/candlestick_chart.rs:422, inside the draw-in reveal,
-    // :394-396).
+    // open (chart/candlestick_chart.rs:693, inside the draw-in reveal,
+    // :653-655).
     let days = |bullish: bool| -> String {
         let days: Vec<&str> = SAMPLE_OHLC
             .iter()
@@ -320,31 +320,31 @@ pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
             "bullish candles",
             "chart_bullish",
             t.chart_bullish,
-            "gpui-component/chart/candlestick_chart.rs:268",
+            "gpui-component/chart/candlestick_chart.rs:396",
         ))
         .color(claim(
             "bearish candles",
             "chart_bearish",
             t.chart_bearish,
-            "gpui-component/chart/candlestick_chart.rs:269",
+            "gpui-component/chart/candlestick_chart.rs:397",
         ))
         .color(claim(
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/candlestick_chart.rs:370",
+            "gpui-component/chart/candlestick_chart.rs:625",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/candlestick_chart.rs:362",
+            "gpui-component/chart/candlestick_chart.rs:617",
         ))
         .color(claim(
             "grid",
-            "border",
-            t.border,
-            "gpui-component/chart/candlestick_chart.rs:380",
+            "chart_grid",
+            t.chart_grid,
+            "gpui-component/chart/mod.rs:554",
         ))
         .not_themeable(
             "candle colours",
@@ -353,7 +353,7 @@ pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
     let info = plot_axes(info)
         .not_themeable(
             "grid",
-            "dashed, 4px on and 2px off: a literal (chart/candlestick_chart.rs, CandlestickChart::paint)",
+            "dashed, 4px on and 2px off: a literal (chart/mod.rs, PointAxes::paint_grid)",
         )
         .not_themeable(
             "wick",
@@ -402,7 +402,7 @@ pub fn radar_chart(t: &Theme) -> WidgetInfo {
             "dimension labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/radar_chart.rs:577",
+            "gpui-component/chart/radar_chart.rs:582",
         ))
         .color(claim(
             "grid rings and spokes",
@@ -414,7 +414,7 @@ pub fn radar_chart(t: &Theme) -> WidgetInfo {
             "hovered dots' 1px edge",
             "background",
             t.background,
-            "gpui-component/chart/radar_chart.rs:674",
+            "gpui-component/chart/radar_chart.rs:679",
         ))
         // The halo is the dot's fill, the series colour, at 20%
         // (gpui-component/plot/tooltip.rs:265).

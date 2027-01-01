@@ -1340,7 +1340,7 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
 /// DISABLED, which the section already laid after its fill before it took
 /// its line by its state; that it takes it so is
 /// `each_sections_line_takes_its_own_states_separator`'s. Official GPUI
-/// alone: on GPUI Fast 0.1.24 component's line at a resizable column's edge
+/// alone: on GPUI Fast 0.1.25 component's line at a resizable column's edge
 /// lies over the separator in every table (limits.md, gpui's table header
 /// on GPUI Fast; the README's limit), which
 /// `in_a_table_layer_the_separator_lies_over_components_line` pins.
@@ -1405,7 +1405,7 @@ fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
 /// kde-breeze states one colour at all four, so the theme is patched to
 /// state an opaque red hovered, green pressed and blue selected. Official
 /// GPUI alone, as [`a_sections_line_lies_over_its_own_fill`] is: the test
-/// reads the last line drawn at the section's edge, on GPUI Fast 0.1.24
+/// reads the last line drawn at the section's edge, on GPUI Fast 0.1.25
 /// component's.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
@@ -1499,7 +1499,7 @@ fn each_sections_line_takes_its_own_states_separator(cx: &mut TestAppContext) {
 /// asserts: GPUI Fast draws a rounded clip's content, a bordered table's, in
 /// a scene of its own (round 37f), where both lines lie (round 37g).
 ///
-/// On GPUI Fast 0.1.24 in no table: component's line comes after the
+/// On GPUI Fast 0.1.25 in no table: component's line comes after the
 /// separator, at a later order in a bordered table's clip scene and in a
 /// borderless table outside a [`TableLayer`], and at one order and a later
 /// place in a borderless one inside it (with gpui-component 1.0.0

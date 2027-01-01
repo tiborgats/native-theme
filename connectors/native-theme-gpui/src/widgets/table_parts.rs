@@ -2102,7 +2102,7 @@ type OnSort = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// control of its own: the application sorts in its handler. Inside a
 /// [`super::TableLayer`] the fill and the separator are painted in a layer
 /// of their own, over component's 1 px line at a resizable column's edge;
-/// on GPUI Fast 0.1.24 under it ([`super::TableLayer`]).
+/// on GPUI Fast 0.1.25 under it ([`super::TableLayer`]).
 ///
 /// Right to left the cell is drawn as a reversed `QHeaderView` draws a
 /// section under Breeze (kde-more.md K246): its separator and its content

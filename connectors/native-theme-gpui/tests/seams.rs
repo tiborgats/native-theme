@@ -51,7 +51,7 @@
 //! Every other builder rests on the source citation in its doc comment.
 
 // GPUI through gpui-kit, which re-exports the core it is built on: official
-// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
 use gpui::{
@@ -142,7 +142,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // What gpui-component's `WindowState` root plugin does for an
-        // application's window (`root.rs:981`, `:992`): the installed font size is the rem, which
+        // application's window (`root.rs:1057`, `:1068`): the installed font size is the rem, which
         // the connector scales by the text-scaling factor, and the installed
         // family is the text's.
         window.set_rem_size(cx.theme().font_size);
@@ -654,7 +654,7 @@ fn probed_button(
     styled(Button::new("b").child(text_probe()), s)
 }
 /// An Input whose prefix is the text probe: the prefix is the root's first
-/// child (`input/input.rs:963`), so its left edge is where the root's
+/// child (`input/input.rs:997`), so its left edge is where the root's
 /// padding ends, and it lays out one line of the root's text style.
 fn probed_input(
     s: Option<&StyleRefinement>,
@@ -710,8 +710,8 @@ fn probed_menu_row(
 
 /// Under every native preset, at its own DPI, the drawn content inset of an
 /// Input, a Select and a Combobox is the border and the stated padding side:
-/// upstream pads each root before the refinement (`input/input.rs:937` then
-/// `:958`, `select.rs:574` then `:576`, `combobox.rs:1042` then `:1044`), so the
+/// upstream pads each root before the refinement (`input/input.rs:971` then
+/// `:992`, `select.rs:682` then `:685`, `combobox.rs:1098` then `:1101`), so the
 /// platform's side is the one drawn. A Select's and a Combobox's frame
 /// stands `combo_box.field(NONE).margin` inside its box (kde-more.md K250),
 /// which the inset from the box includes.
@@ -742,7 +742,7 @@ fn input_select_and_combobox_draw_the_stated_padding_in(cx: &mut TestAppContext)
                 }
                 // `geometry::select`/`combobox` give the trigger
                 // `combo_box.field`'s stroke width over upstream's `border_1()`
-                // (`select.rs:565`, `combobox.rs:1033`), which the drawn inset
+                // (`select.rs:674`, `combobox.rs:1090`), which the drawn inset
                 // includes, and its margin round the frame.
                 _ => {
                     let field = r.combo_box.field(WidgetState::NONE);
@@ -835,7 +835,7 @@ fn filled_combobox(
 /// title's box ends to where the trigger ends. It is the trailing slot (the
 /// caret, or a Combobox's empty slot under a custom trigger), the row's gap
 /// before it, the right padding and the border, all inside the trigger
-/// (`select.rs:571-613`, `combobox.rs:1055-1075`), so two layouts of the same
+/// (`select.rs:682-740`, `combobox.rs:1112-1132`), so two layouts of the same
 /// widget differ in it by their right padding alone.
 fn right_inset(
     cx: &mut TestAppContext,
@@ -849,8 +849,8 @@ fn right_inset(
 
 /// D2: where the theme states `combo_box.arrow_area_width`, the right padding
 /// side is measured to an arrow column, and gpui's triggers have none: the
-/// caret sits inside the padded row (`select.rs:623-624` in the row at
-/// `:587-630`, `combobox.rs:688-689` in the row at `:1055-1075`). So under
+/// caret sits inside the padded row (`select.rs:733-734` in the row at
+/// `:697-740`, `combobox.rs:724-725` in the row at `:1112-1132`). So under
 /// kde-breeze and windows-11, which state the column and a right side of 0,
 /// the right inset a Select and a Combobox draw is upstream's own, measured
 /// on the unstyled widget. A theme that states no arrow column states its
@@ -940,8 +940,8 @@ fn without_right(style: &StyleRefinement) -> StyleRefinement {
 
 /// Under every native preset, at its own DPI, an Input with no suffix is laid
 /// out with the stated right padding side: upstream pads a single-line root
-/// (`input/input.rs:936-938`) before the refinement (`:958`), and only a
-/// suffix pads the right side again after it (`:980`). The right side has no
+/// (`input/input.rs:970-972`) before the refinement (`:992`), and only a
+/// suffix pads the right side again after it (`:1016`). The right side has no
 /// child to measure it by, so it is measured as the width it adds: the
 /// Input's width under the refinement, less its width under the same
 /// refinement with a right side of 0. At least one preset states a right side
@@ -994,7 +994,7 @@ fn without_padding(style: &StyleRefinement) -> StyleRefinement {
 
 /// Under every native preset, at its own DPI, a Textarea refined as
 /// `geometry::input`'s doc says -- the padding sides cleared -- draws no
-/// padding: upstream pads only a single-line root (`input/input.rs:936-938`),
+/// padding: upstream pads only a single-line root (`input/input.rs:970-972`),
 /// so a multi-line root's inset is 0, and the refinement's padding must not
 /// reach it. The inset has no child to measure it by, so it is measured as
 /// the size it adds: the Textarea's size with the padding cleared equals its
@@ -1198,7 +1198,7 @@ fn bare_label(s: Option<&StyleRefinement>, _: &mut Window, _: &mut Context<Harne
 /// label passed as a Medium Button's child and refined with
 /// `geometry::button_label` is as wide as the same text refined alone.
 /// Upstream sets the label's size on the content element
-/// (`button_text_size`, `sizing.rs:337-343`, at `button/button.rs:861`), which
+/// (`button_text_size`, `sizing.rs:337-343`, at `button/button.rs:884`), which
 /// is `text_sm` at Medium and which the child's own size overrules; unstyled,
 /// the child takes that `text_sm`.
 #[gpui::test]
@@ -1253,7 +1253,7 @@ fn toggled_probe(
 /// Under every native preset, at its own DPI, at text scale 1 and 1.5: the
 /// text inside a Medium Toggle refined with `geometry::toggle` is as wide as
 /// the same text refined alone. Upstream sets `text_sm` on a Medium Toggle's
-/// root (`button/toggle.rs:185-190`) before the caller's refinement (`:230`);
+/// root (`button/toggle.rs:224-229`) before the caller's refinement (`:271`);
 /// unrefined, the text takes that `text_sm`.
 #[gpui::test]
 fn a_toggle_takes_the_button_font(cx: &mut TestAppContext) {
@@ -1391,7 +1391,7 @@ fn a_data_table_cell_takes_the_list_font_in(cx: &mut TestAppContext) -> TestResu
     Ok(())
 }
 
-/// The bottom border upstream draws under a `DataTable` row (`table/state.rs:3094`,
+/// The bottom border upstream draws under a `DataTable` row (`table/state.rs:4315`,
 /// `border_b_1()`), inside the row's height.
 const ROW_BORDER: f32 = 1.0;
 
@@ -1399,7 +1399,7 @@ const ROW_BORDER: f32 = 1.0;
 /// `DataTable` sized with `geometry::data_table_size`, whose container is
 /// refined with `geometry::table`, lies inside its row at text scales 1, 1.1
 /// and 2, and at 1 the row is `data_table_size`'s stated height. Upstream sets
-/// a `Size::Size` row's height verbatim (`table/state.rs:3063`, `:3092`;
+/// a `Size::Size` row's height verbatim (`table/state.rs:4284`, `:4313`;
 /// `sizing.rs:57-64`), so above a text scale of 1 the builder grows the row
 /// around the scaled text, which at 2 overruns every native preset's row.
 /// Above 1 the text lies inside the cell's padding too, the cell's own

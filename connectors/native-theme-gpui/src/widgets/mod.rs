@@ -4,10 +4,10 @@
 //! gpui-component builds its checkbox, radio, switch, slider, progress bar and
 //! spinner from sizes and alpha blends of its own, which no `ThemeColor` field
 //! or `StyleRefinement` reaches: the indicator in rems per `Size`
-//! (`checkbox.rs:279-287`), the switch's track and thumb in pixels
-//! (`switch.rs:207-216`), the slider's rail as its fill at 0.2
-//! (`slider.rs:358`), the progress bar's track likewise
-//! (`progress/progress.rs:142`), and the spinner as a turning icon
+//! (`checkbox.rs:283-291`), the switch's track and thumb likewise
+//! (`switch.rs:220-225`), the slider's rail as its fill at 0.2
+//! (`slider.rs:237`), the progress bar's track likewise
+//! (`progress/progress.rs:151`), and the spinner as a turning icon
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
 //! activation, focus, keyboard, dragging and the AccessKit role -- and paint
@@ -18,10 +18,10 @@
 //!
 //! The tab bar joins them because no gpui-component `TabBar` variant draws
 //! what `tab.*` states: each paints an idle tab transparent
-//! (`tab/tab.rs:179`) and marks the selected one its own way, with a primary
+//! (`tab/tab.rs:192`) and marks the selected one its own way, with a primary
 //! underline or a frame in `border` (`tab/tab.rs`, `TabVariant`). The
 //! separator joins them because gpui-component's draws its line a literal
-//! `px(1.)` thick (`separator.rs:78-82`).
+//! `px(1.)` thick (`separator.rs:114-119`).
 //!
 //! Each widget reads the [`native_theme::ResolvedTheme`]
 //! [`apply`](crate::apply) installed for the current colour mode as it
@@ -48,8 +48,8 @@
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
-//! Upstream citations are verified against gpui-component 1.0.0, gpui-base
-//! 1.0.0 and gpui 0.3.0, unless a citation names another version.
+//! Upstream citations are verified against gpui-component 1.2.0, gpui-base
+//! 1.2.0 and gpui 0.3.0, unless a citation names another version.
 
 /// `IntoElement` for a `RenderOnce` widget, as gpui's `#[derive(IntoElement)]`
 /// writes it (gpui-macros `derive_into_element.rs`). Written out, so the
@@ -339,7 +339,7 @@ fn color(rgba: Rgba) -> Hsla {
 /// padding box, so it moves nothing (as upstream's `focus_ring`), which puts its edges at the
 /// border widths the element states, plus the offset, outside; an unstated border
 /// width or radius is none, as gpui lays it out (upstream reads them the same
-/// way, `src/styled.rs:199-223`). The same geometry as the iced connector's
+/// way, `src/styled.rs:331-355`). The same geometry as the iced connector's
 /// `focus_ring::RingLook::quad` and the egui connector's `paint_focus_ring`
 /// (`connectors/native-theme-iced/src/focus_ring.rs`,
 /// `connectors/native-theme-egui/src/plugin.rs`).

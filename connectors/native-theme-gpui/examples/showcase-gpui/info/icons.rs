@@ -126,7 +126,7 @@ pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
             "a mask's colour",
             "foreground",
             t.foreground,
-            "gpui-component/root.rs:1003",
+            "gpui-component/root.rs:1070",
         ))
         .config(
             "set",

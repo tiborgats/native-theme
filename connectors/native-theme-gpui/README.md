@@ -874,7 +874,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   states none), `AppMenuBar`'s bar and titles, a
   hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
-  swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
+  swatches, each a Tab stop drawn with no focus look (gpui-component 1.2.0's
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
@@ -1570,11 +1570,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   across and 0 down, and a stated side below it (adwaita's 0 across) stays
   the editor's there as well (`geometry::text_area`, at `Size::Medium`, and
   `geometry::text_area_xsmall`). An `Input` halves the
-  alpha of a disabled field's text and placeholder (gpui-base 1.0.0
+  alpha of a disabled field's text and placeholder (gpui-base 1.2.0
   `input/base/element.rs`), and rings a focused field in `ring` as *Focus
   look* says; `widgets::TextField` hands that text at twice its alpha and
   draws the theme's frame and ring in place of upstream's. A `Select` draws
-  its arrow in `muted_foreground` in every state (gpui-component 1.0.0
+  its arrow in `muted_foreground` in every state (gpui-component 1.2.0
   `select.rs`, `Caret`); `widgets::DropDown` draws it in
   `combo_box.chevron(state)`. A segmented `TabBar` pads its segments
   `SEGMENTED_TRACK_PADDING` (0.25 rem) left and right inside its track;
@@ -1590,7 +1590,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   40 and 3, K743), each where the theme states it, and `geometry::paragraph_gap`
   gives `block_spacing` (kde-breeze's 6, K797) for
   `TextViewStyle::paragraph_gap`, divided by the window's rem size. gpui-base
-  refines only the marker's column of an item's first line (gpui-base 1.0.0
+  refines only the marker's column of an item's first line (gpui-base 1.2.0
   `text/node.rs`, `render_list_item_row`), so the rest of the list stays its
   own: the glyph "•" or the number, not `rich_text.bullet`'s disc
   (kde-breeze's 6 x 6, K743); a continuation paragraph and a nested list
@@ -1608,7 +1608,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `strikeOutPos` a third of the ascent above the baseline (kde-more.md
   K1006), is not laid where gpui-base's Markdown strikes a text out.
 - **A password field's mask:** gpui-base draws each character of a masked
-  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.0.0 `input/mod.rs`,
+  `Input` as its own `MASK_CHAR`, "•" U+2022 (gpui-base 1.2.0 `input/mod.rs`,
   crate-private), so `input.password_mask` (kde-breeze's "●" U+25CF, K823)
   cannot be honoured; nor can an `input.password_reveal_ms` above 0, as
   gpui-base's `Input` has no setting for how long a typed character shows.
