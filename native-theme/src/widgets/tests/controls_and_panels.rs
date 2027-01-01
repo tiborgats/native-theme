@@ -473,7 +473,7 @@ fn the_new_widgets_getters_evaluate_their_rule_sets() {
 }
 
 /// KDE spec §2.7: a preset that has not read its platform for the five new widgets leaves every
-/// part and metric unstated, and their origin `Native`.
+/// part and metric unstated, and their origin `Native`; what macOS' have read is the next test's.
 #[test]
 fn the_new_widgets_state_nothing_in_the_other_presets() {
     let kinds = [
@@ -482,10 +482,12 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
         StatusKind::Success,
         StatusKind::Information,
     ];
-    for preset in Preset::ALL
-        .iter()
-        .filter(|preset| **preset != Preset::KdeBreeze)
-    {
+    for preset in Preset::ALL.iter().filter(|preset| {
+        !matches!(
+            preset,
+            Preset::KdeBreeze | Preset::MacosMonterey | Preset::MacosTahoe
+        )
+    }) {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
@@ -532,6 +534,88 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                 RichTextWidget::unstated(WidgetOrigin::Native),
                 "{at}"
             );
+        }
+    }
+}
+
+/// What macOS' presets have read of the five new widgets and the calendar (measured/macos.md A16,
+/// A17; measured/macos-rows.md MAC-CTL-6.1, 7.1, 13.1, 13.2), and that they state nothing else of
+/// them: a property one of them gains here without a row fails.
+#[test]
+fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
+    use crate::geometry::{Corners, Stroke};
+    use crate::style::{PartStated, TextStated};
+    let srgb8 = |rgba: u32| {
+        let [r, g, b, a] = rgba.to_be_bytes();
+        Color::from_srgb8(r, g, b, a)
+    };
+    // Per preset and scheme: the box's fill, its line and its corners, the token's fill.
+    let rows = [
+        (
+            Preset::MacosMonterey,
+            [
+                (0x0000_0008, Some(0x0000_0013), 5.0, 0xb2d7_ffff),
+                (0xffff_ff08, Some(0xffff_ff26), 5.0, 0x2491_ff56),
+            ],
+        ),
+        (
+            Preset::MacosTahoe,
+            [
+                (0x0000_0008, None, 12.0, 0xb2db_ffff),
+                (0xffff_ff08, None, 12.0, 0x133e_60ff),
+            ],
+        ),
+    ];
+    let frame = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    for (preset, schemes) in rows {
+        for ((ctx, text, muted), (box_fill, box_line, box_radius, tag_fill)) in [
+            (ThemeContext::light(), 0x0000_00d8, 0x0000_007f),
+            (ThemeContext::dark(), 0xffff_ffd8, 0xffff_ff8c),
+        ]
+        .into_iter()
+        .zip(schemes)
+        {
+            let theme = crate::Theme::preset(preset).resolve(&ctx);
+            for state in states() {
+                let at = format!("{preset:?} {:?} {state:?}", ctx.scheme);
+
+                let group_box = theme.group_box.parts(state);
+                let container = &group_box.container;
+                assert_eq!(container.stated, frame, "{at}");
+                assert_eq!(container.fill, Paint::Solid(srgb8(box_fill)), "{at}");
+                let line = box_line.map_or(Stroke::None, |line| Stroke::uniform(1.0, srgb8(line)));
+                assert_eq!(container.stroke, line, "{at}");
+                assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
+                assert_eq!(group_box.title, TextStyle::default(), "{at}");
+
+                let tag = theme.tag.parts(state);
+                let container = &tag.container;
+                assert_eq!(container.stated, frame, "{at}");
+                assert_eq!(container.fill, Paint::Solid(srgb8(tag_fill)), "{at}");
+                assert_eq!(container.stroke, Stroke::None, "{at}");
+                assert_eq!(container.corners, Corners::uniform(4.0), "{at}");
+                assert_eq!(container.min_size, [None, Some(15.0)], "{at}");
+                assert_eq!(container.max_size, [None; 2], "{at}");
+                assert_eq!(tag.label.stated, TextStated::COLOR, "{at}");
+                assert_eq!(tag.label.color, srgb8(text), "{at}");
+
+                let breadcrumb = theme.breadcrumb.parts(state);
+                assert_eq!(breadcrumb.container, PartStyle::default(), "{at}");
+                assert_eq!(breadcrumb.item, PartStyle::default(), "{at}");
+                assert_eq!(breadcrumb.item_label.stated, TextStated::COLOR, "{at}");
+                assert_eq!(breadcrumb.item_label.color, srgb8(muted), "{at}");
+            }
+            let at = format!("{preset:?} {:?}", ctx.scheme);
+            assert_eq!(theme.group_box.title_align, None, "{at}");
+            assert_eq!(theme.group_box.title_padding, None, "{at}");
+            assert_eq!(theme.breadcrumb.arrow_room, Some(16.0), "{at}");
+            assert!(theme.group_box.is_native() && theme.tag.is_native(), "{at}");
+            assert!(theme.breadcrumb.is_native(), "{at}");
+            let native = WidgetOrigin::Native;
+            assert_eq!(theme.message, MessageWidget::unstated(native), "{at}");
+            assert_eq!(theme.badge, BadgeWidget::unstated(native), "{at}");
+            assert_eq!(theme.calendar, CalendarWidget::unstated(native), "{at}");
+            assert_eq!(theme.rich_text, RichTextWidget::unstated(native), "{at}");
         }
     }
 }

@@ -219,19 +219,25 @@ mod tests {
         }
     }
 
-    /// Every preset but kde-breeze states every value; kde-breeze states the shadow's colour alone
-    /// (KDE spec §2.1; kde-more.md K5).
+    /// Every preset but kde-breeze and macOS' states every value; kde-breeze states the shadow's
+    /// colour alone (KDE spec §2.1; kde-more.md K5), and macOS' every value but a ring's width,
+    /// its spinner being spokes, and the text on a status colour (macos.md 79; measured/macos.md
+    /// R3).
     #[test]
-    fn every_preset_but_kde_breeze_states_every_value() {
+    fn every_preset_but_kde_breeze_and_macos_states_every_value() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let theme = Theme::preset(*preset).resolve(&ctx);
                 for value in ALL {
-                    assert_eq!(
-                        theme.states(value),
-                        *preset != Preset::KdeBreeze || value == RequiredValue::ShadowColor,
-                        "{preset:?} {value:?}"
-                    );
+                    let stated = match preset {
+                        Preset::KdeBreeze => value == RequiredValue::ShadowColor,
+                        Preset::MacosMonterey | Preset::MacosTahoe => !matches!(
+                            value,
+                            RequiredValue::SpinnerStrokeWidth | RequiredValue::StatusForeground(_)
+                        ),
+                        _ => true,
+                    };
+                    assert_eq!(theme.states(value), stated, "{preset:?} {value:?}");
                 }
             }
         }
