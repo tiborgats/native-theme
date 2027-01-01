@@ -25,6 +25,8 @@ struct Window {
     list: RefCell<egui::Rect>,
     /// The list's view's height: 180 points, part of the rows in view, unless set.
     high: Cell<f32>,
+    /// Whether each row has a context menu, of one entry.
+    menus: Cell<bool>,
     /// What the last pass drew.
     drawn: RefCell<Vec<egui::epaint::ClippedShape>>,
 }
@@ -46,6 +48,7 @@ impl Window {
             buttons: RefCell::new(Vec::new()),
             list: RefCell::new(egui::Rect::NOTHING),
             high: Cell::new(180.0),
+            menus: Cell::new(false),
             drawn: RefCell::new(Vec::new()),
         };
         window.settle(idle());
@@ -76,6 +79,11 @@ impl Window {
                 .reduce(|a, b| a.union(b))
             {
                 *self.list.borrow_mut() = all;
+            }
+            if self.menus.get() {
+                for (_, row) in &out.rows {
+                    let _ = row.context_menu(|ui| ui.button("Open"));
+                }
             }
             *self.out.borrow_mut() = out;
             self.buttons.borrow_mut().push(ui.button("after"));
@@ -825,6 +833,47 @@ fn several_rows_extend_and_turn_over() -> TestResult {
     assert_eq!(window.selected(), (0..ROWS).collect::<Vec<_>>(), "Ctrl+A");
     window.key(Key::ArrowDown);
     assert_eq!(window.selected(), [7], "Down: its row alone");
+    Ok(())
+}
+
+/// K1300: while the context menu a right click opened is open Ctrl+A selects nothing and leaves
+/// the menu open, and so do the keys that move, which take the focus to neither button; after
+/// Escape, with no click between, it selects every row. Without the check the list selects its
+/// rows behind the menu.
+#[test]
+fn ctrl_a_is_an_open_menus_and_the_lists_once_it_closed() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    let mut window = Window::new(Some(Selection::Rows));
+    window.menus.set(true);
+    window.click(2, M::NONE)?;
+    let at = window.row(2)?.center();
+    for down in [true, false] {
+        let mut input = pointer(at, down);
+        for event in &mut input.events {
+            if let egui::Event::PointerButton { button, .. } = event {
+                *button = egui::PointerButton::Secondary;
+            }
+        }
+        window.pass(input);
+    }
+    window.settle(idle());
+    let open = |window: &Window| egui::Popup::is_any_open(&window.ctx);
+    assert!(open(&window), "a right click opens the menu");
+    assert!(window.list_focused(), "the list keeps the focus");
+    window.key_with(M::CTRL, Key::A);
+    assert!(open(&window), "Ctrl+A leaves it open");
+    assert_eq!(window.selected(), [2], "behind the menu");
+    for key in [Key::ArrowDown, Key::End, Key::PageUp] {
+        window.key(key);
+        assert!(open(&window), "{key:?} leaves it open");
+        assert_eq!(window.selected(), [2], "{key:?} behind the menu");
+        assert!(window.list_focused(), "{key:?}: the focus on no button");
+    }
+    window.key(Key::Escape);
+    assert!(!open(&window), "Escape closes it");
+    assert_eq!(window.selected(), [2], "not kept for later");
+    window.key_with(M::CTRL, Key::A);
+    assert_eq!(window.selected(), (0..ROWS).collect::<Vec<_>>(), "closed");
     Ok(())
 }
 

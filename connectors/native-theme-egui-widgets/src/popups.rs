@@ -29,6 +29,19 @@ pub(crate) fn open_over(ui: &egui::Ui) -> bool {
     any_open(ui.ctx()) && !ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
 }
 
+/// Whether this pass's keys are a popup's, open over the view in `ui` whose widget `holder` has the
+/// focus. The view then acts on none of them, whichever they are, and leaves them in the input; a
+/// menu has them while the focus stays with the view, which has them again once the popup is closed
+/// ([`crate::menu::view_behind`]; kde-more.md K643, K1300; GN-27, GN-84.8). The one place a list, a
+/// table and a side bar ask it, before they take a key.
+pub(crate) fn have_keys_of(ui: &egui::Ui, holder: egui::Id) -> bool {
+    let over = open_over(ui);
+    if over {
+        crate::menu::view_behind(ui.ctx(), holder);
+    }
+    over
+}
+
 /// Forgets under `key`, where a press `began`, one whose release the button was not laid for.
 fn begin_press(ctx: &egui::Context, key: egui::Id, began: bool) {
     if began {

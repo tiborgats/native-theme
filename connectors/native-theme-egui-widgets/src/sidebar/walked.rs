@@ -4,7 +4,7 @@
 use native_theme_egui::egui::{self, Event, Id, Key};
 
 use crate::row_walk::{self, Did, Rows, Typed, Walk};
-use crate::{popups, views};
+use crate::views;
 
 use super::{Laid, Wait};
 
@@ -24,20 +24,21 @@ pub(super) struct Keys {
 /// The keys of this pass in the side bar `id` of the items `texts`, `current` the one the focus
 /// is on and `page` how many a page moves over: each one the model `walk` answers is taken from
 /// egui's input, and egui's move of its focus by an arrow called off; Tab is left to egui, which
-/// leaves the side bar at it, and every key to a menu open over the side bar (GN-27, GN-84.8).
+/// leaves the side bar at it, and every key to a popup open over the side bar, which is `behind`
+/// it then ([`crate::popups::have_keys_of`]).
 /// Under GTK's model a key that moves past an end gives the focus to the control after the side
 /// bar or before it (GN-89.13); under WinUI's Enter and Space select the item the focus is on at
 /// the press and not again while held (E46).
 pub(super) fn take(
     ui: &egui::Ui,
-    id: Id,
+    (id, behind): (Id, bool),
     walk: Walk,
     (current, page): (Option<usize>, usize),
     texts: &[String],
 ) -> Keys {
     let mut keys = Keys::default();
     let typed = id.with("typed");
-    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || popups::open_over(ui) {
+    if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || behind {
         ui.data_mut(|d| d.remove::<Typed>(typed));
         return keys;
     }

@@ -430,8 +430,14 @@ impl<'a> Sidebar<'a> {
         let timings = r.map(|r| r.timings).unwrap_or_default();
         let reveal = views::reveal_wait(&timings).filter(|_| qt || model == Some(Walk::AppKit));
         let now = ui.input(|i| i.time);
+        // a menu or another popup open over the side bar has the keys
+        let behind = (qt || model.is_some())
+            && ui.is_enabled()
+            && ui.memory(|m| m.has_focus(id))
+            && popups::have_keys_of(ui, id);
         // Tab, the focus leaving the side bar, ends none (K779); a lone Shift does
         let keyed = ui.memory(|m| m.has_focus(id))
+            && !behind
             && ui.input(|i| {
                 i.events.iter().any(|e| {
                     matches!(e, egui::Event::Key { key, pressed: true, .. } if *key != egui::Key::Tab)
@@ -448,14 +454,14 @@ impl<'a> Sidebar<'a> {
         let page = ui
             .data(|d| d.get_temp::<usize>(page_id))
             .unwrap_or_default();
-        let keys = if qt {
+        let keys = if qt && !behind {
             walk(ui, id, &selected, (current, page))
         } else {
             Keys::default()
         };
         let walks = model.map_or_else(walked::Keys::default, |walk| {
             let texts = self.texts();
-            walked::take(ui, id, walk, (current, page), &texts)
+            walked::take(ui, (id, behind), walk, (current, page), &texts)
         });
         let current = walks.current.or(current);
         let mut moved = keys
@@ -549,7 +555,7 @@ impl<'a> Sidebar<'a> {
         // the Menu key on the focused side bar: its context menu at the current item's centre,
         // or the view's middle with none, the view being the part of the side bar shown
         // (kde-more.md K1218 to K1220)
-        let menu_key = (qt && held && views::menu_key_taken(ui.ctx())).then(|| {
+        let menu_key = (qt && held && !behind && views::menu_key_taken(ui.ctx())).then(|| {
             let current = moved.or(current).and_then(|at| laid.items.get(at).copied());
             let view = rect.intersect(ui.clip_rect());
             views::menu_key_point(view, current, view.min)

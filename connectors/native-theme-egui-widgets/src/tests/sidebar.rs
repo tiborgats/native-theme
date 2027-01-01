@@ -809,8 +809,8 @@ fn a_hovered_row_keeps_its_box() -> TestResult {
     Ok(())
 }
 
-/// A section's heading is lettered in `sidebar.item_label(NONE)` where kde-breeze states no
-/// `section_header`, and a click on it chooses nothing.
+/// A section's heading is lettered in `sidebar.section_header(NONE)`, as kde-breeze states it
+/// (kde-more.md K1298), else in `sidebar.item_label(NONE)`, and a click on it chooses nothing.
 #[test]
 fn a_section_header_takes_no_pointer_and_its_style() -> TestResult {
     let r = resolved(egui::Theme::Light);
@@ -828,9 +828,12 @@ fn a_section_header_takes_no_pointer_and_its_style() -> TestResult {
     };
     let _ = show(idle());
     let (out, _) = show(idle());
+    let own = native_theme_egui::text_color_of(&r.sidebar.section_header(WidgetState::NONE));
     assert_eq!(
         Some(text_colour(&out, "Settings")?),
-        native_theme_egui::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
+        own.or_else(|| {
+            native_theme_egui::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
+        })
     );
     let heading = painted_text(&out, "Settings")?;
     let at = heading.pos + 0.5 * heading.galley.size();
