@@ -2087,9 +2087,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     if let Some((_, first)) = rows.first() {
                         let want = first.height() * LIST_VISIBLE as f32;
-                        // egui lays each row's edges out on its grid
-                        let grid = egui::emath::GUI_ROUNDING * LIST_VISIBLE as f32;
-                        if height.is_none_or(|height| (height - want).abs() > grid) {
+                        // a row laid off egui's grid is a step of it taller or lower than one on
+                        // it: a height read from such a row is read again where the list stands
+                        let step = egui::emath::GUI_ROUNDING;
+                        if height.is_none_or(|height| (height - want).abs() > step) {
                             ui.data_mut(|d| d.insert_temp(height_id, want));
                             ui.ctx().request_discard("the Basic list's rows' height");
                         }
