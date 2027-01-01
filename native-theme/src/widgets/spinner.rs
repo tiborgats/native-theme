@@ -25,7 +25,9 @@ pub enum SpinnerKind {
 }
 
 /// The wheel of a [`SpinnerKind::Spokes`] spinner: straight spokes of one
-/// size, evenly apart round its middle, each from the outer edge inward.
+/// size, evenly apart round its middle, each from the outer edge inward, both
+/// its ends round (half a circle of its width, within its length; fits.md
+/// M17).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -83,7 +85,9 @@ pub enum ArcTurns {
 /// turns ([`SpinnerWidget::arc_motion`]): from its least length to its
 /// greatest in [`grow_ms`](Self::grow_ms), back in
 /// [`shrink_ms`](Self::shrink_ms), then at its least length for
-/// [`rest_ms`](Self::rest_ms), and again; evenly within each.
+/// [`rest_ms`](Self::rest_ms), and again; evenly within each. The line's ends
+/// are round: half a circle of its width beyond each of the two angles
+/// (gnome-rows.md GN-84.15, windows.md E72).
 /// [`SpinnerWidget::arc_ends`] gives the arc at a moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -235,7 +239,8 @@ impl SpinnerWidget {
     /// Where the turning arc's trailing and leading end stand `elapsed` after
     /// the spinner started, in degrees clockwise from the top: the trailing
     /// one from 0 to 360, the leading one the arc's length after it, so past
-    /// 360 where the arc crosses the top. It starts with the point
+    /// 360 where the arc crosses the top. The line's round ends reach beyond
+    /// both angles, which leave them out. It starts with the point
     /// [`ArcMotion::turns`] names at the top and the arc at its least length.
     /// `None` where the theme states no [`arc_motion`](Self::arc_motion) or
     /// no [`period_ms`](Self::period_ms), or one of no length.
