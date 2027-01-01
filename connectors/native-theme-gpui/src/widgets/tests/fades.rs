@@ -1433,7 +1433,7 @@ fn a_stated_fill_fades_and_the_line_changes_at_once(cx: &mut TestAppContext) {
         FlagFade::new(flag, none, PartStated::FILL, both, transition).layered()
     };
     let fades = [fade(WidgetState::HOVER), fade(WidgetState::DISABLED)];
-    let [plain, over, off] = [[0.8, 0.8, 0.8], [0.8, 0.2, 0.2], [0.2, 0.2, 0.8]]
+    let [plain, over, gone] = [[0.8, 0.8, 0.8], [0.8, 0.2, 0.2], [0.2, 0.2, 0.8]]
         .map(|[r, g, b]| Color::new(r, g, b, 1.0));
     let [line, line_over] = [0.0, 0.4].map(|g| Color::new(0.0, g, 0.0, 1.0));
     let look = |fill, line| {
@@ -1446,7 +1446,7 @@ fn a_stated_fill_fades_and_the_line_changes_at_once(cx: &mut TestAppContext) {
             look(plain, line).fades(Some(fades.into())),
         ),
         (WidgetState::HOVER, look(over, line_over)),
-        (WidgetState::DISABLED, look(off, line)),
+        (WidgetState::DISABLED, look(gone, line)),
     ];
     let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     for (state, look) in states {
@@ -1481,7 +1481,7 @@ fn a_stated_fill_fades_and_the_line_changes_at_once(cx: &mut TestAppContext) {
     );
     off(cx);
     pass(cx, 300);
-    let [plain, over, gone, line_over] = [plain, over, off, line_over].map(crate::hsla);
+    let [plain, over, gone, line_over] = [plain, over, gone, line_over].map(crate::hsla);
     for name in ["b", "seg-1"] {
         disabled.set(false);
         cx.update(|window, _| window.refresh());

@@ -146,7 +146,26 @@ pub(crate) struct Spot {
     place: Place,
     pointer: Option<FramePointer>,
     /// Its colours on their way to the look it shows.
-    fade: Option<TransitionState<Look>>,
+    fade: Option<SpotFade>,
+}
+
+/// What a [`Spot`] that fades keeps from frame to frame.
+#[derive(Clone)]
+pub(crate) struct SpotFade(TransitionState<Look>);
+
+impl SpotFade {
+    /// The one the window keeps under `id`.
+    pub(crate) fn of(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        let theme = theme_shown(cx);
+        let kept = window.use_keyed_state(id, cx, |_, _| (theme, TransitionState::default()));
+        kept.update(cx, |(was, fade), _| {
+            // A new theme is drawn at once, its colours not faded to.
+            if std::mem::replace(was, theme) != theme {
+                *fade = TransitionState::default();
+            }
+            Self(fade.clone())
+        })
+    }
 }
 
 impl Spot {
@@ -230,24 +249,10 @@ impl Spot {
     }
 
     /// Its colours going from one look to the next by the new one's
-    /// `transition`, as a [`PartFrame`](super::PartFrame)'s do, what it keeps
-    /// from frame to frame kept by the window under `id`; at once still where
-    /// one of its looks is not drawn.
-    pub(crate) fn fading(
-        mut self,
-        id: impl Into<ElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self {
-        let theme = theme_shown(cx);
-        let kept = window.use_keyed_state(id, cx, |_, _| (theme, TransitionState::default()));
-        let fade = kept.update(cx, |(was, fade), _| {
-            // A new theme is drawn at once, its colours not faded to.
-            if std::mem::replace(was, theme) != theme {
-                *fade = TransitionState::default();
-            }
-            fade.clone()
-        });
+    /// `transition`, as a [`PartFrame`](super::PartFrame)'s do, `fade` kept
+    /// from frame to frame; at once still where one of its looks is not
+    /// drawn.
+    pub(crate) fn fading(mut self, fade: SpotFade) -> Self {
         self.fade = self.looks.iter().all(Option::is_some).then_some(fade);
         self
     }
@@ -271,7 +276,7 @@ impl Spot {
             .as_ref()
             .map_or(FrameLook::Rest, |pointer| pointer.look(window));
         match (&self.fade, self.shown(picked)) {
-            (Some(fade), Some(shown)) => {
+            (Some(SpotFade(fade)), Some(shown)) => {
                 let policy = Motion::policy(shown.look.change());
                 let look = fade.sample(shown.look.clone(), policy, window, cx).value;
                 self.paint_look(shown, &look, bounds, window, cx);

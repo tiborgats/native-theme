@@ -36,7 +36,7 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::{
-    Fade, FramePointer, Motion, Place, Spot, Tint, line_room, pointer_area, under_pointer,
+    Fade, FramePointer, Motion, Place, Spot, SpotFade, Tint, line_room, pointer_area, under_pointer,
 };
 use super::interaction::Toolkit;
 use super::list_keys::letter_of;
@@ -4013,6 +4013,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .zip(by_key.filter(|_| !open))
             .and_then(|(theme, by_key)| super::text_field::arrow_ring(theme, by_key));
         let ring = fade.drawn(ring, window, cx);
+        let area_fade = SpotFade::of((id.clone(), "arrow-area"), window, cx);
         let mut at = WidgetState::NONE;
         if disabled {
             at |= WidgetState::DISABLED;
@@ -4032,7 +4033,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .unwrap_or_default();
         let (arrow, area) = edit_arrow(theme, at, dim, &id, cx);
         // By its transition, GNOME's 200 ms (gnome-rows.md GN-73).
-        let area = area.map(|area| area.fading((id.clone(), "arrow-area"), window, cx));
+        let area = area.map(|area| area.fading(area_fade));
         let column = theme.and_then(|r| {
             r.combo_box
                 .arrow_area_width

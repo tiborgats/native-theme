@@ -50,7 +50,7 @@ fn seen(cx: &mut VisualTestContext, panel: Bounds<Pixels>) -> Option<[f32; 3]> {
 /// kde-breeze light whose panels come and go at once but for `edit`.
 fn theme(edit: impl FnOnce(&mut ResolvedTheme)) -> ResolvedTheme {
     use native_theme::{ComboBoxRule, MenuRule, PartPatch, ThemePatch};
-    let still = || PartPatch::new().transition(over(0));
+    let still = || PartPatch::new().transition(Some(over(0)));
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new()

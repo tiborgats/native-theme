@@ -1470,7 +1470,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its fill. `widgets::ListRow` draws `list.highlight` at the
   row's state inset by its margin, with its outline, and letters the row in
   `list.item_label`, right to left from the right; in a list with alternate
-  rows or grid lines, which every row is told (`ListRow::striped`), the
+  rows or grid lines, which every row is told (`ListRow::striped`, by a
+  `SelectingList` where `SelectingListDelegate::striped` says so), the
   highlight is the row's whole box with square corners where the theme states
   `list.striped_highlight_fills_row`, as a table's rows are in any theme
   here; it draws nothing of its

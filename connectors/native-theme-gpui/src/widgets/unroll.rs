@@ -123,14 +123,6 @@ struct Cutting {
     hidden: Pixels,
 }
 
-impl IntoElement for Cutting {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Cutting {
     type RequestLayoutState = ();
     type PrepaintState = ();

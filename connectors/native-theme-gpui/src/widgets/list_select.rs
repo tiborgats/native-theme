@@ -1345,6 +1345,12 @@ pub trait SelectingListDelegate: ListDelegate {
         None
     }
 
+    /// Whether the list shows alternate rows or grid lines, which each of its
+    /// rows is then told ([`ListRow::striped`]); none by default.
+    fn striped(&self, cx: &App) -> bool {
+        false
+    }
+
     /// The Menu key pressed while the list has the focus, under a theme
     /// stating Qt's item views, or under one stating WinUI 3's the Menu key
     /// released or Shift+F10 pressed (windows.md E44): where and for which row the application
@@ -1899,7 +1905,8 @@ impl SelectRow {
     /// selected where `delegate`'s [`RowSelection`] selects it (never a
     /// disabled one, `ListDelegate::is_item_disabled`), ringed as current
     /// while the list has the focus, drawn as its view has the focus or not,
-    /// and disabled where the delegate says.
+    /// and disabled where the delegate says; under every theme among stripes
+    /// where the delegate says so ([`SelectingListDelegate::striped`]).
     pub fn new<D: SelectingListDelegate>(
         delegate: &D,
         ix: IndexPath,
@@ -1907,6 +1914,11 @@ impl SelectRow {
         cx: &mut Context<ListState<D>>,
     ) -> Self {
         let at = delegate.row_of(ix, cx);
+        let row = if delegate.striped(cx) {
+            row.striped(true)
+        } else {
+            row
+        };
         let Some(toolkit) = view_of(cx) else {
             let keeps_focus: RowPress =
                 Rc::new(|_: &MouseDownEvent, window: &mut Window, _: &mut App| {

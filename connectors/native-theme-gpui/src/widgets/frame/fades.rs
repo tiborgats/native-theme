@@ -737,6 +737,7 @@ mod tests {
             line: Line::Part,
             group: Some(group.clone()),
             holds_hover: false,
+            inert: false,
         };
         let (one, two) = (Clocks::default(), Clocks::default());
         for _ in 0..3 {

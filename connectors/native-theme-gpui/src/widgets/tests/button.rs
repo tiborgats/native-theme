@@ -1269,10 +1269,7 @@ fn a_tool_button_with_a_text_has_its_line(base: &mut TestAppContext) {
     ] {
         let line = Color::new(grey, grey, grey, 1.0);
         let mut r = preset_resolved(Preset::MacosMonterey, &ctx);
-        r.toolbar.text_button_stroke = Some(Stroke::Uniform {
-            width: 1.0,
-            color: line,
-        });
+        r.toolbar.text_button_stroke = Some(Stroke::uniform(1.0, line));
         let none = PartPatch::new().stroke(Stroke::None);
         r.apply_patch(
             &ThemePatch::new().toolbar(ToolbarRule::new().states(WidgetState::HOVER).button(none)),

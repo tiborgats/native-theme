@@ -39,6 +39,8 @@ struct Rows {
     /// [`HEADER`] high; none, one section of them all without one.
     sections: &'static [usize],
     disabled: Option<usize>,
+    /// Whether it shows alternate rows.
+    striped: bool,
     told: Rc<RefCell<Vec<Vec<usize>>>>,
     menus: Vec<KeyMenuPlace>,
     confirmed: usize,
@@ -118,6 +120,10 @@ impl SelectingListDelegate for Rows {
         self.told.borrow_mut().push(selection.rows());
     }
 
+    fn striped(&self, _: &App) -> bool {
+        self.striped
+    }
+
     fn menu_key(
         &mut self,
         menu: KeyMenuPlace,
@@ -186,13 +192,13 @@ fn rows_window_with(
 }
 
 /// [`rows_window_with`], the rows in `sections` ([`Rows::sections`]).
-fn rows_window_in(
-    cx: &mut TestAppContext,
+fn rows_window_in<'a>(
+    cx: &'a mut TestAppContext,
     disabled: Option<usize>,
     searchable: bool,
     sections: &'static [usize],
 ) -> (
-    &mut VisualTestContext,
+    &'a mut VisualTestContext,
     RowsState,
     Rc<RefCell<Vec<Vec<usize>>>>,
 ) {
@@ -230,6 +236,7 @@ fn rows_build(
                 count: ROWS,
                 sections,
                 disabled,
+                striped: false,
                 told: heard,
                 menus: Vec::new(),
                 confirmed: 0,
@@ -289,6 +296,47 @@ fn a_rows_ring_does_not_come_again_as_it_scrolls_back(cx: &mut TestAppContext) {
     wheel(cx, at, -2000.);
     assert!(shown(cx, ROW_NAMES[1]), "the row in view again");
     assert_eq!(rings(cx).len(), 1, "its ring whole at once");
+}
+
+/// The chosen first row, no alternate one, of a macOS list whose delegate says
+/// it shows alternate rows is highlighted over its whole box with square
+/// corners, as the alternate ones are, and round inside its margin where it
+/// says none (macos-rows.md MAC-60.58). Without the mend both are round.
+#[gpui::test]
+fn a_striped_lists_chosen_row_is_square(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::MacosMonterey, &ThemeContext::light());
+    let fill = crate::fill_of(&r.list.highlight(WidgetState::SELECTED), "list.highlight")
+        .ok()
+        .flatten()
+        .expect("macos-monterey states the chosen row's fill");
+    let (build, held, _) = rows_build(None, false, &[]);
+    let cx = window_with_preset_resolved(cx, &r, build);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    let state = held.borrow().clone().expect("the list was drawn");
+    click_row(cx, 0, Modifiers::none());
+    assert_eq!(selected(cx, &state), vec![0], "precondition");
+    let chosen = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        let quads = cx.update(|window, _| part_quads(window));
+        let quad = quads
+            .into_iter()
+            .find(|q| q.background.as_solid() == Some(fill))
+            .expect("the highlight");
+        (quad.corner_radii.top_left.0, quad.bounds.size.width.0)
+    };
+    let (round, narrow) = chosen(cx);
+    assert!(round > 0.0, "a plain list's");
+    cx.update(|_, cx| {
+        state.update(cx, |list, cx| {
+            list.delegate_mut().striped = true;
+            cx.notify();
+        });
+    });
+    let (square, wide) = chosen(cx);
+    assert_eq!(square, 0.0);
+    assert!(wide > narrow, "{wide} over {narrow}");
 }
 
 /// Whether an element tagged `selector` was laid out.
