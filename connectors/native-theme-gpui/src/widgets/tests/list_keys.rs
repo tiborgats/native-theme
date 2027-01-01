@@ -1051,14 +1051,24 @@ fn outline_window_of(
     mode: SelectionMode,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Outline) {
-    outline_window_drawn(base, (mode, false), edit)
+    outline_window_drawn(base, (mode, Arrows::Theme), edit)
 }
 
-/// [`outline_window_of`], its folder's row with a [`TreeArrow`] of 10 px
-/// where `arrows`.
+/// Whose arrow a tree's folder has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arrows {
+    /// The theme's, as the tree draws it.
+    Theme,
+    /// A [`TreeArrow`] of 10 px in a row that lays it itself.
+    Own,
+    /// None, in a row that says it lays one.
+    None,
+}
+
+/// [`outline_window_of`], its folder's row with the arrow `arrows` says.
 fn outline_window_drawn(
     base: &mut TestAppContext,
-    (mode, arrows): (SelectionMode, bool),
+    (mode, arrows): (SelectionMode, Arrows),
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Outline) {
     let held: Rc<RefCell<Option<Outline>>> = Rc::default();
@@ -1083,7 +1093,7 @@ fn outline_window_drawn(
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
             let arrow_of = selection.clone();
             let tree = SelectingTree::new(&state, &selection, move |ix, entry, _, _| {
-                let arrow = (arrows && entry.is_folder()).then(|| {
+                let arrow = (arrows == Arrows::Own && entry.is_folder()).then(|| {
                     let arrow = div()
                         .size(px(10.))
                         .debug_selector(move || format!("outline-arrow-{ix}"));
@@ -1097,6 +1107,10 @@ fn outline_window_drawn(
                     ),
                 )
             });
+            let tree = match arrows {
+                Arrows::Theme => tree,
+                Arrows::Own | Arrows::None => tree.own_lead(|_| px(0.)),
+            };
             div().w(px(300.)).h(px(HIGH)).child(tree).into_any_element()
         }),
     );

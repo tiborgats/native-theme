@@ -11,8 +11,8 @@ use gpui_base::Placement;
 use gpui_component::tree::{TreeEntry, TreeState};
 use gpui_component::{Icon, IconName, Sizable as _};
 use native_theme::{
-    IconStated, ListQuery, MarkShape, PartStated, ResolvedTheme, Stroke, TextStated, TextStyle,
-    WidgetState,
+    Direction, IconStated, ListQuery, MarkShape, PartStated, ResolvedTheme, Stroke, TextStated,
+    TextStyle, WidgetState,
 };
 
 use super::dim::Dim;
@@ -174,22 +174,21 @@ struct ArrowLook {
 
 impl TreeLook {
     /// What `r` lays before the row at `place`, asked at `query`, in a view
-    /// disabled or not, right to left where `rtl`; `None` where it states no
-    /// indentation of a tree, or no width of the arrow's box nor a size of
-    /// the arrow.
+    /// disabled or not; `None` where it states no indentation of a tree, or
+    /// neither a width of the arrow's box nor a size of the arrow.
     pub(super) fn of(
         r: &ResolvedTheme,
         query: ListQuery,
         place: TreePlace,
         view_disabled: bool,
-        rtl: bool,
     ) -> Option<Self> {
         let tree = &r.tree;
         let stated = |v: Option<f32>| v.and_then(length).map(f32::from);
         let indent = stated(tree.indent)?;
         let arrow = ArrowLook::of(r, query, place.open == Some(true));
         let button = tree.arrow_button(query.state);
-        let (side, inset) = if rtl {
+        // The leading side of the direction the theme was resolved for.
+        let (side, inset) = if r.context.direction == Direction::Rtl {
             (PartStated::MARGIN_RIGHT, button.margin.right)
         } else {
             (PartStated::MARGIN_LEFT, button.margin.left)
@@ -225,7 +224,7 @@ impl TreeLook {
             open: None,
             further: 0,
         };
-        Self::of(r, ListQuery::new(WidgetState::NONE), first, false, false).is_some()
+        Self::of(r, ListQuery::new(WidgetState::NONE), first, false).is_some()
     }
 
     /// Where the row's box begins in a row whose first level begins at
@@ -529,11 +528,11 @@ mod tests {
     fn rows_under_a_folder_take_its_lines() {
         let folder = TreePlace::placed(&[(1, OPEN), (1, LEAF)]);
         let under = TreePlace::placed(&[(2, LEAF), (2, LEAF)]);
-        let further: Vec<u64> = under
-            .iter()
-            .map(|place| place.under(folder[0]).further)
-            .collect();
-        assert_eq!(further, [0b110, 0b010]);
+        let further = folder.first().map(|folder| -> Vec<u64> {
+            let under = under.iter().map(|place| place.under(*folder));
+            under.map(|place| place.further).collect()
+        });
+        assert_eq!(further, Some(vec![0b110, 0b010]));
     }
 
     /// kde-more.md K1307 in a row of 24: before a leaf upright on column 9

@@ -786,7 +786,7 @@ impl RenderOnce for ListRow {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let tree = self.tree.and_then(|place| {
             let ThemeSource::Next(r) = source;
-            TreeLook::of(r, query, place, self.view_disabled, rtl)
+            TreeLook::of(r, query, place, self.view_disabled)
         });
         let after = tree.as_ref().is_some_and(|tree| tree.after);
         let (on_arrow, press_on_arrow) = (over_arrow && after, over_arrow && !after);
@@ -1226,7 +1226,7 @@ pub(super) fn tree_cell_start(place: TreePlace, window: &Window, cx: &App) -> Op
     let ThemeSource::Next(r) = ThemeSource::of(cx)?;
     let rtl = LayoutDirection::global(cx).is_rtl();
     let query = ListQuery::new(WidgetState::NONE);
-    let tree = TreeLook::of(r, query, place, false, rtl)?;
+    let tree = TreeLook::of(r, query, place, false)?;
     if !tree.after {
         return Some(px(0.));
     }
