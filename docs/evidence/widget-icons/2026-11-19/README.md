@@ -31,6 +31,19 @@ No drawing of an installed icon theme is kept here: each is that theme's artwork
 own licence. `listing.md` names each icon, its size, whether it is one colour and a hash of
 its bytes; the sheets the run drew were read in the repository's `target/` and are not kept.
 
+## Changed since the run
+
+On 2027-01-01 the connector's tables took other first names for six icons. The rows of `listing.md` are the
+old names', and no run has measured the new ones (colour, hash):
+
+| IconName | Set | First name in the run | First name since |
+|---|---|---|---|
+| Dash, Minus | freedesktop | `list-remove` | `value-decrease` |
+| Ellipsis | freedesktop | `overflow-menu` | `view-more-horizontal` |
+| EllipsisVertical | freedesktop | `overflow-menu` | `view-more` |
+| WindowMaximize | Material | `open_in_full` | `crop_square` |
+| WindowRestore | Material | `close_fullscreen` | `filter_none` |
+
 ## What the run reported
 
 The specification's seven stop conditions (C.5), as `listing.md`'s section 9 gives them:

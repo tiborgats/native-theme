@@ -134,8 +134,9 @@ use native_theme::icons::{
     load_icon,
 };
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
@@ -1527,11 +1528,9 @@ pub fn load_gpui_icon_with_scheme(
             let data = symbol(sf_symbols_name_for_gpui_icon(icon)?)?;
             // A symbol's pixels end where its drawing does, so a chevron or a
             // cross alone would fill its box: the set's own square is the box.
+            static SIDES: Mutex<BTreeMap<Option<u32>, u32>> = Mutex::new(BTreeMap::new());
             let side = match usage {
-                IconUse::Mask => match symbol("square")? {
-                    IconData::Rgba(square) => Some(square.width().max(square.height())),
-                    _ => None,
-                },
+                IconUse::Mask => square_side(&SIDES, size, || symbol("square")),
                 IconUse::Any => None,
             };
             pixels(data, side)
@@ -1576,6 +1575,28 @@ pub fn load_gpui_icon_with_scheme(
         }
         _ => None,
     }
+}
+
+/// How many pixels across the SF Symbols' own `square` is at `size`, as
+/// `draw` draws it: drawn once for a size and kept in `sides`. `None` where
+/// it is not drawn, and each symbol then stands in a square of its own longer
+/// side.
+fn square_side(
+    sides: &Mutex<BTreeMap<Option<u32>, u32>>,
+    size: Option<u32>,
+    draw: impl FnOnce() -> Option<IconData>,
+) -> Option<u32> {
+    let sides = || sides.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = sides().get(&size).copied();
+    if known.is_some() {
+        return known;
+    }
+    let Some(IconData::Rgba(square)) = draw() else {
+        return None;
+    };
+    let side = square.width().max(square.height());
+    sides().insert(size, side);
+    Some(side)
 }
 
 /// Whether gpui's mask carries `data` as it is: an SVG counts as one colour
@@ -2304,6 +2325,26 @@ mod tests {
             material_name_for_gpui_icon(IconName::Square),
             Some("square")
         );
+    }
+
+    /// The SF Symbols' square is drawn once for a size, its longer side
+    /// kept; one that is not drawn leaves each symbol its own square, and is
+    /// asked for again. Drawn for each symbol it doubled a table's loading,
+    /// and a failure of it emptied the whole set.
+    #[test]
+    fn the_symbols_square_is_drawn_once_for_a_size() {
+        let sides = Mutex::new(BTreeMap::new());
+        let drawn = std::cell::Cell::new(0);
+        let square = |width: u32, height: u32| {
+            drawn.set(drawn.get() + 1);
+            IconData::rgba(width, height, vec![255; (width * height * 4) as usize])
+        };
+        assert_eq!(square_side(&sides, Some(16), || None), None);
+        assert_eq!(square_side(&sides, Some(16), || square(14, 13)), Some(14));
+        assert_eq!(square_side(&sides, Some(16), || square(14, 13)), Some(14));
+        assert_eq!(drawn.get(), 1, "one drawing for a size");
+        assert_eq!(square_side(&sides, None, || square(27, 28)), Some(28));
+        assert_eq!(drawn.get(), 2);
     }
 
     #[test]
@@ -4399,9 +4440,10 @@ mod freedesktop_mapping_tests {
         );
     }
 
+    /// The installed Breeze has every icon under the name asked for first:
+    /// KDE's own, and for the dots GTK's, which Breeze has too.
     #[cfg(feature = "system-icons")]
     #[test]
-    #[allow(deprecated)]
     fn all_kde_names_resolve_in_breeze() {
         let theme = match native_theme::detect::system_icon_theme() {
             Ok(theme) => theme,
@@ -4418,8 +4460,7 @@ mod freedesktop_mapping_tests {
 
         let mut missing = Vec::new();
         for name in ALL_ICON_NAMES {
-            let Some(fd_name) = freedesktop_name_for_gpui_icon(name.clone(), LinuxDesktop::Kde)
-            else {
+            let Some(&fd_name) = freedesktop_name_candidates(name.clone()).first() else {
                 continue;
             };
             if FreedesktopLoader::new(fd_name)
@@ -4688,52 +4729,83 @@ mod freedesktop_mapping_tests {
     #[cfg(feature = "system-icons")]
     const GTK_NAME_FIRST: [IconName; 2] = [IconName::Ellipsis, IconName::EllipsisVertical];
 
+    /// Whether Breeze is installed, the theme the two tests below read.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    fn breeze_installed() -> bool {
+        let installed = native_theme::icons::is_freedesktop_theme_available("breeze");
+        if !installed {
+            eprintln!("Skipping: Breeze is not installed");
+        }
+        installed
+    }
+
+    /// How many pixels across and down the installed Breeze's `icon` inks,
+    /// drawn 64 wide; `None` where it has none for a mask.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    fn inked_in_breeze(icon: IconName) -> Option<(usize, usize)> {
+        let set = IconSet::Freedesktop;
+        let found = load_gpui_icon(icon, set, Some("breeze"), Some(16), None, IconUse::Mask)?;
+        let IconData::Svg(svg) = found.data else {
+            return None;
+        };
+        let Ok(IconData::Rgba(drawn)) = native_theme::rasterize::rasterize_svg(&svg, 64) else {
+            return None;
+        };
+        let width = drawn.width() as usize;
+        let inked: Vec<(usize, usize)> = drawn
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, [_, _, _, alpha])| *alpha > 127)
+            .map(|(at, _)| (at % width, at / width))
+            .collect();
+        let span = |of: fn(&(usize, usize)) -> usize| {
+            let at = || inked.iter().map(of);
+            Some(at().max()? - at().min()? + 1)
+        };
+        Some((span(|p| p.0)?, span(|p| p.1)?))
+    }
+
     /// In the installed Breeze, a minus is a horizontal stroke: wider than
     /// twice its height. Asked for as `list-remove` alone it is a cross, as
     /// high as it is wide.
     #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
     #[test]
     fn a_minus_is_a_stroke_in_breeze() {
+        if !breeze_installed() {
+            return;
+        }
         for icon in [IconName::Minus, IconName::Dash] {
             let name = super::tests::variant_name(&icon);
-            let Some(GpuiIcon {
-                data: IconData::Svg(svg),
-                ..
-            }) = load_gpui_icon(
-                icon,
-                IconSet::Freedesktop,
-                Some("breeze"),
-                Some(16),
-                None,
-                IconUse::Mask,
-            )
-            else {
-                eprintln!("Skipping: Breeze is not installed");
-                return;
-            };
-            let Ok(IconData::Rgba(drawn)) = native_theme::rasterize::rasterize_svg(&svg, 64) else {
-                panic!("Breeze's {name} is not drawn");
-            };
-            let width = drawn.width() as usize;
-            let inked: Vec<(usize, usize)> = drawn
-                .data()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .enumerate()
-                .filter(|(_, [_, _, _, alpha])| *alpha > 127)
-                .map(|(at, _)| (at % width, at / width))
-                .collect();
-            let span = |of: fn(&(usize, usize)) -> usize| {
-                let at = || inked.iter().map(of);
-                at().max().unwrap() - at().min().unwrap() + 1
-            };
-            let (across, down) = (span(|p| p.0), span(|p| p.1));
+            let inked = inked_in_breeze(icon);
             assert!(
-                across > 2 * down,
-                "Breeze's {name} is {across} across and {down} down: not a minus"
+                inked.is_some_and(|(across, down)| across > 2 * down),
+                "Breeze's {name} inks {inked:?} across and down: not a minus"
             );
         }
+    }
+
+    /// In the installed Breeze, an ellipsis is a row of dots and a vertical
+    /// one a column: longer than twice its breadth. Asked for as
+    /// `overflow-menu` first, both are the one menu icon.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    #[test]
+    fn an_ellipsis_is_a_row_of_dots_in_breeze() {
+        if !breeze_installed() {
+            return;
+        }
+        let row = inked_in_breeze(IconName::Ellipsis);
+        assert!(
+            row.is_some_and(|(across, down)| across > 2 * down),
+            "Breeze's Ellipsis inks {row:?} across and down: not a row"
+        );
+        let column = inked_in_breeze(IconName::EllipsisVertical);
+        assert!(
+            column.is_some_and(|(across, down)| down > 2 * across),
+            "Breeze's EllipsisVertical inks {column:?} across and down: not a column"
+        );
     }
 
     /// The theme a fixture icon came from and the name it has there, as the

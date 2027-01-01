@@ -19,8 +19,8 @@ use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, 
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::icons::{IconData, IconSet};
 use native_theme::{
-    ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme, TextStated,
-    WidgetState,
+    ButtonKind, ButtonQuery, ButtonVariant, IconStated, PartStated, PartStyle, ResolvedTheme,
+    TextStated, WidgetState,
 };
 
 use super::dim::Dim;
@@ -67,10 +67,11 @@ pub(super) const GROUP: &str = "native-button";
 /// icons draw it (`WidgetIcons::icon`), a mask in
 /// `button.icon(state)`'s colour or, where the theme draws the name in
 /// several colours or in one that is not the text's (Breeze's red trash
-/// can), in its own; gpui-component's `Icon`, sized and tinted
-/// the same way; a picture of the application's ([`IconData`]), in its own
-/// colours; or any element, in a square of the icon's size, taken as a
-/// picture in its own colours.
+/// can), in its own, the second but on a fill of the widget's own (a primary
+/// or destructive button's, a badge's), where it takes the label's;
+/// gpui-component's `Icon`, sized and tinted the same way; a picture of the
+/// application's ([`IconData`]), in its own colours; or any element, in a
+/// square of the icon's size, taken as a picture in its own colours.
 /// What keeps its own follows the part's icon too: its opacity, its greys
 /// under `Grayscale` (kde-breeze's disabled control), lightened under
 /// `Lightened` (kde-breeze's hovered or pressed tool button); an element,
@@ -121,9 +122,14 @@ impl From<AnyElement> for ButtonIcon {
 }
 
 impl ButtonIcon {
-    /// The icon at `size`.
+    /// The icon at `size` on a fill of its parent's own or in the one colour
+    /// its parent names for it ([`OwnColours::on_fill`]).
     pub(super) fn drawn(self, size: Pixels) -> AnyElement {
-        self.drawn_as(size, OwnColours::default(), false)
+        let own = OwnColours {
+            on_fill: true,
+            ..OwnColours::default()
+        };
+        self.drawn_as(size, own, false)
     }
 
     /// The icon at `size`, what keeps colours of its own drawn as `own`
@@ -286,6 +292,7 @@ impl ButtonLook {
             r.typography.line_height_multiplier,
             homes.label,
         )?;
+        let on_fill = on_its_own_fill(r, query, kind);
         Ok(Self {
             body,
             label: label_colors,
@@ -301,9 +308,34 @@ impl ButtonLook {
                 .disabled_opacity
                 .filter(|opacity| opacity.is_finite()),
             font,
-            own: POINTED.map(|extra| dim.own_colours(query.state | extra, stated_icon)),
+            own: POINTED.map(|extra| OwnColours {
+                on_fill,
+                ..dim.own_colours(query.state | extra, stated_icon)
+            }),
         })
     }
+}
+
+/// Whether the variant at `query` has a fill of its own, the theme's rule's
+/// or gpui-component's, as a primary and a destructive button have: one that
+/// can be seen and is not the standard button's. A toolbar's button and a
+/// flat one have none, whose fills are their states'.
+fn on_its_own_fill(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> bool {
+    let ButtonKind { variant, shape } = query.variant;
+    if kind.toolbar || matches!(variant, ButtonVariant::Standard | ButtonVariant::Flat) {
+        return false;
+    }
+    let own = body_at(r, query, kind);
+    let standard = ButtonKind {
+        variant: ButtonVariant::Standard,
+        shape,
+    };
+    let plain = Kind { kit: None, ..kind };
+    let seen = match crate::fill_of(&own, "button.body") {
+        Ok(fill) => fill.is_some_and(|fill| fill.a > 0.0),
+        Err(_) => true,
+    };
+    seen && own.fill != body_at(r, query.variant(standard), plain).fill
 }
 
 /// The body the theme gives at `query`: `toolbar.button` at its state for a

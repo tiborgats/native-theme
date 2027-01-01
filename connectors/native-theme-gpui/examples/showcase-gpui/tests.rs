@@ -40110,6 +40110,7 @@ fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
         matches!(drawn, ChromeIcon::Raster("Search", _)),
         "an SVG in several colours is not an image in the chrome: {drawn:?}"
     );
+    assert_eq!(drawn.clone().disabled(), drawn);
     assert_eq!(drawn.svg_only(), ChromeIcon::Missing("Search"));
 }
 
@@ -40170,6 +40171,12 @@ fn an_icon_of_its_own_colour_is_an_image_in_the_chrome() {
     assert!(
         matches!(drawn.clone().svg_only(), ChromeIcon::Loaded("Delete", _)),
         "an icon of its own colour is none where an Icon alone is taken: {drawn:?}"
+    );
+    // On a disabled button it takes the disabled colour: as an image it
+    // would keep its full red there.
+    assert!(
+        matches!(drawn.clone().disabled(), ChromeIcon::Loaded("Delete", _)),
+        "an icon of its own colour keeps it on a disabled button: {drawn:?}"
     );
 }
 
