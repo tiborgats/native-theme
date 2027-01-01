@@ -1,5 +1,5 @@
 //! The mark of an open drop-down's chosen row, where the theme places it
-//! (`combo_box.item_check`, `combo_box.item_check_place`).
+//! (`combo_box.item_check`, `combo_box.item_check_placement`).
 
 use gpui::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -7,7 +7,7 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{Icon, IconName, Sizable as _, Size};
-use native_theme::{IconStated, ResolvedTheme, RowCheckPlace, TextStyle, WidgetState};
+use native_theme::{IconStated, ResolvedTheme, RowCheckPlacement, TextStyle, WidgetState};
 
 use super::super::dim::Dim;
 use super::super::{Mark, at_opacity, item_icon_opacity, laid_over, length};
@@ -67,7 +67,7 @@ pub(super) fn mark(
 pub(super) fn row(
     content: Div,
     mark: Option<AnyElement>,
-    place: RowCheckPlace,
+    place: RowCheckPlacement,
     padding: [f32; 4],
     cx: &App,
 ) -> Div {
@@ -82,7 +82,7 @@ pub(super) fn row(
         .items_center()
         .justify_between();
     match place {
-        RowCheckPlace::Leading { inset, room } => {
+        RowCheckPlacement::Leading { inset, room } => {
             let from = px(inset - if rtl { right } else { left });
             let mark = mark.map(|mark| {
                 div()
@@ -103,7 +103,7 @@ pub(super) fn row(
                 .child(content);
             row.relative().child(content).children(mark)
         }
-        RowCheckPlace::Trailing => row.child(content).children(mark.map(|mark| {
+        RowCheckPlacement::Trailing => row.child(content).children(mark.map(|mark| {
             div()
                 .relative()
                 .top(px(down))

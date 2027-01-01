@@ -127,7 +127,7 @@ impl DropDownLook {
     /// [`Unmapped`], naming the home, where the label
     /// leaves its colour unstated at `state`, or its family, size, weight or
     /// slant unstated at rest, or where `combo_box.field` or
-    /// `combo_box.arrow_area` states in one of its three looks what a
+    /// `combo_box.arrow_button` states in one of its three looks what a
     /// [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
@@ -135,7 +135,7 @@ impl DropDownLook {
     }
 
     /// [`Self::of`], a disabled trigger's parts dimmed by `dim`, and the box
-    /// behind its chevron ([`arrow_area`]).
+    /// behind its chevron ([`arrow_button`]).
     fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<(Self, Option<Spot>)> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
@@ -157,7 +157,7 @@ impl DropDownLook {
             .flatten()
             .filter(|w| w.is_finite() && *w > 0.0);
         let drawn = |shape: &Option<MarkShape>| Some((shape.clone()?, size?, stroke?));
-        let area = arrow_area(r, state, dim)?;
+        let area = arrow_button(r, state, dim)?;
         let look = Self {
             field,
             label,
@@ -189,12 +189,12 @@ impl DropDownLook {
     }
 }
 
-/// `combo_box.arrow_area`, the box behind the chevron of a combo box at
+/// `combo_box.arrow_button`, the box behind the chevron of a combo box at
 /// `state`, dimmed by `dim`; `None` where the theme states neither a size, a
 /// fill nor a line for it.
-fn arrow_area(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<Spot>> {
-    let parts = arrow_parts(state, |s| dim.part(s, |s| r.combo_box.arrow_area(s)));
-    Spot::boxed(&parts, "combo_box.arrow_area", Place::Middle)
+fn arrow_button(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<Spot>> {
+    let parts = arrow_parts(state, |s| dim.part(s, |s| r.combo_box.arrow_button(s)));
+    Spot::boxed(&parts, "combo_box.arrow_button", Place::Middle)
 }
 
 /// The looks of a box behind an arrow at `state`, `part` giving its style.
@@ -206,18 +206,18 @@ fn arrow_parts(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> F
     }
 }
 
-/// `combo_box.edit_arrow_area`, the box an editable combo box has behind its
-/// arrow in place of [`arrow_area`]'s, at the trailing edge of the field
+/// `combo_box.edit_arrow_button`, the box an editable combo box has behind its
+/// arrow in place of [`arrow_button`]'s, at the trailing edge of the field
 /// (windows-rows.md W-129), which may show in no state; `None` where the
 /// theme states nothing of it.
-fn edit_arrow_area(
+fn edit_arrow_button(
     r: &ResolvedTheme,
     state: WidgetState,
     dim: Dim,
 ) -> Option<Mapped<Option<Spot>>> {
-    let parts = arrow_parts(state, |s| dim.part(s, |s| r.combo_box.edit_arrow_area(s)));
+    let parts = arrow_parts(state, |s| dim.part(s, |s| r.combo_box.edit_arrow_button(s)));
     let stated = !parts.rest.stated.is_empty();
-    stated.then(|| Spot::boxed(&parts, "combo_box.edit_arrow_area", Place::End))
+    stated.then(|| Spot::boxed(&parts, "combo_box.edit_arrow_button", Place::End))
 }
 
 /// `arrow`, the chevron's column, with `area` behind the chevron, which then
@@ -2711,7 +2711,7 @@ impl DropRow {
             on(self.selected, WidgetState::SELECTED) | on(self.disabled, WidgetState::DISABLED)
         };
         let Some(r) = r.filter(|r| item_stated(r)) else {
-            let placed = r.and_then(|r| r.combo_box.item_check_place);
+            let placed = r.and_then(|r| r.combo_box.item_check_placement);
             // An icon the theme states for the drop-down, and one beside a
             // mark it places, is the content's; else it is the list row's
             // own.
@@ -2860,7 +2860,7 @@ impl DropRow {
             line: line.map_or_else(|| window.line_height(), px),
         };
         let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
-        let placed = r.combo_box.item_check_place;
+        let placed = r.combo_box.item_check_placement;
         let [margin, padding] = item_room(r, self.swatch, self.first);
         let marked = self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt);
         let check = (marked && placed.is_none()).then(|| {
@@ -3048,7 +3048,7 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   its HOVER colour, centred in a column `combo_box.arrow_area_width` wide
 ///   at the line's inner edge (mirrored right to left), else component's
 ///   chevron; behind it, where the theme states its fill or line, the box
-///   `combo_box.arrow_area` at the field's state, in the middle of the
+///   `combo_box.arrow_button` at the field's state, in the middle of the
 ///   field's height and of what its margin leaves of the column, the arrow
 ///   in the box's middle; the theme's ring while it has the focus; a disabled one's
 ///   parts each dimmed once by `combo_box.disabled_opacity` where the theme
@@ -3079,7 +3079,7 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   padding on each side `list.row` leaves unstated; a bar at the selected
 ///   row's start where `combo_box.selection_indicator` states its fill; a
 ///   chosen row of a multiple choice is marked by `marks.check`. Where the
-///   theme states `combo_box.item_check_place` every chosen row, a single
+///   theme states `combo_box.item_check_placement` every chosen row, a single
 ///   choice's too, has the mark there, as `combo_box.item_check` states it
 ///   in the row's states; not a colour's row whose swatch is stated.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
@@ -3728,8 +3728,8 @@ fn presses_heard<D: SearchableListDelegate>(state: Entity<DropDownState<D>>) -> 
 ///   `combo_box.chevron`'s, else the
 ///   toolkit's, as a [`DropDown`]'s (K160). `marks.arrow` at its size and stroke, each
 ///   `combo_box.chevron`'s where unstated, else component's chevron, on
-///   `combo_box.arrow_area`'s box as a [`DropDown`]'s, hovered with the
-///   arrow, or, where the theme states `combo_box.edit_arrow_area`, on that
+///   `combo_box.arrow_button`'s box as a [`DropDown`]'s, hovered with the
+///   arrow, or, where the theme states `combo_box.edit_arrow_button`, on that
 ///   box at the field's trailing edge instead. Where it states
 ///   `combo_box.edit_arrow_focus` the arrow has a ring of its own and the
 ///   text's stands round the rest of the field, neither drawn while the list
@@ -4234,7 +4234,7 @@ fn edit_arrow_size(r: &ResolvedTheme, at: WidgetState) -> Option<f32> {
 }
 
 /// An editable combo box's arrow (K160), and the box the field draws behind
-/// it at its edge, which answers the arrow's pointer ([`edit_arrow_area`]):
+/// it at its edge, which answers the arrow's pointer ([`edit_arrow_button`]):
 /// `combo_box.edit_chevron` at `at`,
 /// under the pointer at `at | HOVER`, each colour where unstated the plain
 /// box's arrow's, `combo_box.chevron`'s, else the toolkit's colour as that
@@ -4265,7 +4265,7 @@ fn edit_arrow(
         return (column, None);
     };
     let pointer = FramePointer::default();
-    let (column, area) = match (edit_arrow_area(r, at, dim), arrow_area(r, at, dim)) {
+    let (column, area) = match (edit_arrow_button(r, at, dim), arrow_button(r, at, dim)) {
         (Some(area), _) => {
             let press = PartFrame::clear("press").sharing(&pointer);
             let press = press.absolute().top_0().left_0().size_full();

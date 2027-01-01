@@ -672,7 +672,7 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
         if stated {
             let area =
                 inked(Some(16.0), Some(18.0)).margin(margin_in(direction, [0.0, 3.0, 0.0, 5.0]));
-            r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(area)));
+            r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().arrow_button(area)));
         }
         let mut app = cx.clone();
         let editable = selector == "ec";
