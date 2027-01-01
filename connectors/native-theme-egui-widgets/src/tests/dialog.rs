@@ -9,6 +9,8 @@ use super::*;
 use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
+mod grows;
+
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
     ctx: egui::Context,
@@ -933,8 +935,8 @@ fn a_dialog_opened_again_turns_back() -> TestResult {
 
 /// Under less motion than full, and where the theme states no way, the dialog is there in the
 /// first pass egui draws it in, unseen in the one it is closed in, which lays it out once so
-/// that a field in it sees the focus leave (kde-more.md K270), and gone in the next. `ScaleFade`, which no
-/// preset states a transition of, is drawn as a fade where a theme does.
+/// that a field in it sees the focus leave (kde-more.md K270), and gone in the next. `ScaleFade`
+/// with no scale stated is drawn as a fade.
 #[test]
 fn no_motion_and_a_fade_alone() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -1463,13 +1465,14 @@ fn a_row_of_roles_stands_where_the_theme_aligns_it() -> TestResult {
     Ok(())
 }
 
-/// K1070 (probe Q47, `Kirigami.Dialog`): in a footer too narrow for its standard buttons each
-/// is `min(natural, floor((F − left − right − gap (n − 1)) / n))` wide, `F` the footer's width,
+/// K1070 (probe Q47, `Kirigami.Dialog`): each standard button of a footer is
+/// `min(natural, floor((F − left − right − gap (n − 1)) / n))` wide, `F` the footer's width,
 /// with no least width, the row ending at the right padding: OK keeps its own width beside a
-/// cut Restore Defaults, and the room it leaves goes to no other. Each width counted on the
-/// button's box, its frame 1 inside (K261).
+/// cut Restore Defaults, and the room it leaves goes to no other, in a window too narrow for
+/// the row as at the dialog's own width, where sharing only a row that does not fit would cut
+/// none. Each width counted on the button's box, its frame 1 inside (K261).
 #[test]
-fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> TestResult {
+fn a_kirigami_footer_gives_each_button_a_share_up_to_its_own() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     assert_eq!(
@@ -1489,39 +1492,56 @@ fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> Tes
     .zip(names)
     .map(|(role, text)| DialogButton::new(role, text))
     .collect();
-    let laid = |window: f32| -> Result<(egui::Rect, Vec<egui::Rect>), String> {
+    let laid = |window: f32, body: f32| -> Result<(egui::Rect, Vec<egui::Rect>), String> {
         let mut stage = Stage::of(&theme);
         stage.window = egui::vec2(window, 600.0);
-        stage.body = egui::vec2(40.0, 40.0);
+        stage.body = egui::vec2(body, 40.0);
         stage.roles = Some(roles.clone());
         let shown = stage.settled();
         let frames: Result<Vec<egui::Rect>, String> =
             names.iter().map(|name| shown.button(name)).collect();
         Ok((shown.place()?, frames?))
     };
-    let (_, natural) = laid(800.0)?;
-    // a window that leaves the row less than its own width, but a share wider than OK's box:
-    // under kde-breeze the boxes are 84, 84 and 114 with two gaps of 6 (294), and a window of
-    // 312 leaves the row 280, a share of 89
-    let (panel, narrow) = laid(312.0)?;
-    let room = panel.width() - padding.left - padding.right - gap - gap;
-    let share = (room / 3.0).floor();
+    // a body so wide that the widest button has no more than its share
+    let (_, natural) = laid(800.0, 500.0)?;
     let own = |frame: &egui::Rect| frame.width() + 2.0;
-    let case = format!("{panel:?}, share {share}, {natural:?}, {narrow:?}");
-    let (ok, defaults) = (natural.first(), natural.last());
-    assert!(
-        ok.is_some_and(|ok| own(ok) < share) && defaults.is_some_and(|d| own(d) > share),
-        "the premise: OK within its share, Restore Defaults past it: {case}"
-    );
-    for (wide, cut) in natural.iter().zip(&narrow) {
+    // the dialog as wide as its content, the row its widest: under kde-breeze the boxes are 84,
+    // 84 and 114 with two gaps of 6 (294), a share of 94; then a window that leaves the row less
+    // than its own width, but a share wider than OK's box: one of 312 leaves it 280, a share of 89
+    for window in [800.0, 312.0] {
+        let (panel, shared) = laid(window, 40.0)?;
+        let room = panel.width() - padding.left - padding.right - gap - gap;
+        let share = (room / 3.0).floor();
+        let case = format!("{panel:?}, share {share}, {natural:?}, {shared:?}");
+        let (ok, defaults) = (natural.first(), natural.last());
         assert!(
-            close_to(own(cut), own(wide).min(share)),
-            "{wide:?} {cut:?}: {case}"
+            ok.is_some_and(|ok| own(ok) < share) && defaults.is_some_and(|d| own(d) > share),
+            "the premise: OK within its share, Restore Defaults past it: {case}"
         );
-        // the label cut on its one line, not wrapped onto a second
+        let whole: f32 = natural.iter().map(own).sum();
+        assert_eq!(whole <= room, window > 400.0, "the premise: {case}");
+        for (wide, cut) in natural.iter().zip(&shared) {
+            assert!(
+                close_to(own(cut), own(wide).min(share)),
+                "{wide:?} {cut:?}: {case}"
+            );
+            // the label cut on its one line, not wrapped onto a second
+            assert!(
+                close_to(cut.height(), wide.height()),
+                "{wide:?} {cut:?}: {case}"
+            );
+        }
+        let mut boxes = shared.clone();
+        boxes.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        for pair in boxes.windows(2) {
+            if let [before, after] = pair {
+                assert!(close_to(after.left(), before.right() + gap + 2.0), "{case}");
+            }
+        }
+        let last = boxes.last().ok_or("no button")?;
         assert!(
-            close_to(cut.height(), wide.height()),
-            "{wide:?} {cut:?}: {case}"
+            close_to(last.right() + 1.0, panel.right() - padding.right),
+            "the row's end: {case}"
         );
     }
     // a custom action of the application's own in the row: no button narrows
@@ -1539,18 +1559,6 @@ fn a_kirigami_footer_too_narrow_gives_each_button_a_share_up_to_its_own() -> Tes
             "{name} with an action beside: {kept:?}, not narrowed from {wide:?}"
         );
     }
-    let mut boxes = narrow.clone();
-    boxes.sort_by(|a, b| a.left().total_cmp(&b.left()));
-    for pair in boxes.windows(2) {
-        if let [before, after] = pair {
-            assert!(close_to(after.left(), before.right() + gap + 2.0), "{case}");
-        }
-    }
-    let last = boxes.last().ok_or("no button")?;
-    assert!(
-        close_to(last.right() + 1.0, panel.right() - padding.right),
-        "the row's end: {case}"
-    );
     Ok(())
 }
 

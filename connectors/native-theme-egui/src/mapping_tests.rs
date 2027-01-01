@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 433, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 464, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1085,
+        1116,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,12 +535,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 52, 18],
-        [8, 76, 53, 61],
-        [15, 148, 46, 84],
-        [3, 81, 47, 60],
-        [5, 21, 27, 64],
-        [0, 87, 39, 40],
+        [29, 3, 52, 20],
+        [8, 76, 53, 73],
+        [15, 142, 46, 84],
+        [3, 86, 47, 73],
+        [5, 30, 28, 65],
+        [0, 98, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(247));
+    assert_eq!(tags.get("egui-limited").copied(), Some(107));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1588,7 +1588,12 @@ const HOMES: &[&str] = &[
 /// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
 /// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the eight widths of
 /// a check box's mark by state (backlog 6081), the checked box's and the hovered and pressed ones
-/// in its cells, the mixed box's laid by `mixed_checkbox`, which no bundled preset states. Each
+/// in its cells, the mixed box's laid by `mixed_checkbox`, which no bundled preset states; and
+/// those of 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll bar's
+/// groove is painted in, derived, and unmappable a drop-down row's icon, a number field's two
+/// buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
+/// marks (widgets-crate), where a window's title stands, a side bar's width, a search match, a
+/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited). Each
 /// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1891,6 +1896,19 @@ const MODEL_ONLY: &[&str] = &[
     "spinner.kind",
     "spinner.period_ms",
     "spinner.room",
+    // 0.8.4: the spinner's arc, ring and wheel, the busy bar's moving fill, a popover's arrow
+    // and the size a dialog grows from
+    "spinner.arc_motion",
+    "spinner.ignores_motion",
+    "spinner.ring_color",
+    "spinner.spokes",
+    "progress_bar.busy_motion",
+    "popover.arrow.fill",
+    "popover.arrow.min_size[0]",
+    "popover.arrow.min_size[1]",
+    "popover.arrow.stroke.color",
+    "popover.arrow.stroke.width",
+    "dialog.entrance_scale",
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
@@ -2039,6 +2057,26 @@ const MODEL_ONLY: &[&str] = &[
     // a table's grid line width, the line between two titles and the line under the header
     // (kde.md B22, kde-more.md K818)
     "list.grid_width",
+    // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog and a window's title
+    // stand, how wide a side bar is, the icon of a drop-down's row, a search match, a misspelled
+    // word, a tooltip's way to the next control, and a number field's two buttons in a row
+    "input.step_button(NONE).fill",
+    "input.step_button(NONE).stroke.color",
+    "input.step_button(NONE).stroke.width",
+    "input.step_buttons",
+    // the width a scroll bar's groove is painted in
+    "scrollbar.track_painted_width",
+    "colors.find_highlight",
+    "colors.spelling_error",
+    "tooltip.glides",
+    "window.title_place",
+    "combo_box.item_icon(NONE).opacity",
+    "combo_box.item_icon(NONE).size",
+    "combo_box.item_icon_room",
+    "combo_box.item_icon_text_gap",
+    "dialog.placement",
+    "sidebar.width",
+    "splitter.grab_width",
     "list.header_separator(NONE).min_size[0]",
     "list.header(NONE).stroke.width",
     "list.header(NONE).stroke.color",
@@ -2061,4 +2099,20 @@ const MODEL_ONLY: &[&str] = &[
     "menu_bar.item(OPEN).stroke.width",
     // a menu bar title's corners
     "menu_bar.item(NONE).corners",
+    // where a menu bar title's menu opens
+    "menu_bar.menu_offset",
+    // the marks a menu draws in shapes of its own
+    "menu.check_shape",
+    "menu.submenu_arrow_shape",
+    // a drop-down's list's room round its field
+    "combo_box.edit_list_as_plain",
+    "combo_box.list(NONE).margin.bottom",
+    "combo_box.list(NONE).margin.left",
+    "combo_box.list(NONE).margin.right",
+    "combo_box.list(NONE).margin.top",
+    // the mark in the middle of a splitter's handle
+    "splitter.grip(NONE).corners",
+    "splitter.grip(NONE).fill",
+    "splitter.grip(NONE).min_size[0]",
+    "splitter.grip(NONE).min_size[1]",
 ];

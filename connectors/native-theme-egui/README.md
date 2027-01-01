@@ -316,6 +316,8 @@ reaches is then shown a frame later where the passes run out.
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
   on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
   (kde-breeze, K98) at a change of focus or of the active window too.
+  A key, Shift alone too, then cancels a tooltip that still waits, until the
+  pointer moves (K1284), and leaves an open one.
   `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
@@ -344,7 +346,9 @@ reaches is then shown a frame later where the passes run out.
 ### Scroll bars
 
 `ui.native_scroll(area, focused, |ui| ...)` shows an `egui::ScrollArea` with the
-theme's scroll bars: the groove with its line beside the content, and the handle
+theme's scroll bars: the groove with its line beside the content, painted in the
+middle of its own width where the theme states a narrower one
+(`scrollbar.track_painted_width`), and the handle
 in the fill and the line of its state, fading as the theme states. `focused`
 says whether the view in the area has the focus, as KDE's handle of such a view
 is another; only the application knows what its view is. A press on a bar gives
@@ -372,8 +376,8 @@ still moves the inner one is used up there. A widget that shows its
 before it and `.paint(ui, focused)` after it, in the same `Ui`.
 
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
-fills: the handle of a view without the focus, without its line, fading in over
-the theme's time and out at once.
+fills: the groove painted over its whole width, and the handle of a view without
+the focus, without its line, fading in over the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
 
@@ -405,6 +409,9 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
+`window_title` (the title of an egui `Window` where `window.title_place` says),
+`mark_matches` (a search's matches on `colors.find_highlight`, in a label or a
+`TextEdit`'s layouter),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
 `default_button`, `flat_button`, `drop_zone`, `mixed_checkbox`,
@@ -435,8 +442,9 @@ states none, the font's size times `typography.line_height_multiplier`). A
 line lies inside its box whatever its `StrokeAlign`, which says where the fill
 ends under it: `fill_insets_of` gives how far in, side by side, for a box the
 application fills itself. A side panel's
-width is the application's in egui (`Panel::default_size`); open it at the
-theme's where it states one:
+width is the application's in egui (`Panel::default_size`): `sidebar_panel`
+gives it the theme's where it states one, which may be a part of the window's
+and then follows the window:
 
 ```rust,no_run
 use native_theme_egui::egui;
@@ -445,11 +453,10 @@ use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 
 fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
-    let panel = match t.sidebar.width {
-        Some(width) => panel.default_size(width.in_window(ui.ctx().content_rect().width())),
-        None => panel,
-    };
-    panel.show_inside(ui, |ui| {
+    let width = t.sidebar.width;
+    let panel = native_theme_egui::sidebar_panel(ui, panel, ("sidebar", 0.0), width);
+    panel.show(ui, |ui| {
+        ui.take_available_width();
         let id = egui::Id::unique("filter");
         ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
             let field = egui::TextEdit::singleline(filter).id(id);
@@ -901,6 +908,14 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   groove beside it, so a press there moves nothing; it still lights the handle
   and counts as a press on the bar. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
+- **The mark on a splitter's line:** egui's panel paints its line alone, so
+  `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
+  panel and what lies beside it are shown. It follows the pointer at once,
+  where egui's line fades to its colour under the pointer.
+- **The strip a panel's edge is dragged in:** egui centres it on the panel's
+  outer edge and draws the divider just inside that edge, so the strip of
+  `splitter.grab_width` lies half the divider's width off the divider's middle
+  (egui 0.38.1, `Panel::resize_panel`).
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. The scroll bar's handle and the boxes
@@ -974,7 +989,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   has the focus, however the focus came, and is back at the next one; after a
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
-  widget of your own asks `focus_in_time` for it. The parts:
+  widget of your own asks `focus_in_time` for it. Where a ring states a
+  `transition`, its opacity comes and goes along it, the ring of the widget the
+  focus leaves as the next one's comes; a ring whose widget is no longer drawn
+  is gone at once, as every ring is under reduced motion. The parts:
 
   | Role | Part |
   |---|---|
@@ -1076,8 +1094,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Buttons:** egui fills and letters a selected `Button` from
   `visuals.selection` in every state; `native-theme-egui-widgets`' `Button`
   draws a button that is on, and a tool button, in each state's own look, and
-  leaves a tool button out of the Tab order where the theme says
-  (`toolbar.button_focus`). `toolbar_button_checked` stays for an
+  leaves a tool button out of the Tab order, and the focus where it is at a
+  press on one, where the theme says (`toolbar.button_focus`); a button of
+  the application's own in a bar tells the plugin so with
+  `keep_focus_at_press`. `toolbar_button_checked` stays for an
   application that draws egui's own. egui tints a button's image by
   multiplying, so for the state's icon colour load the icon white
   (`IconKey::tint(Color32::WHITE)`) and switch the widget's
@@ -1125,6 +1145,27 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **A rich text's parts:** egui has no view of rich text, so of `rich_text` only
+  inline code is drawn (`RichText::code`); headings, lists, quotes, rules,
+  tables, links and task boxes are an application's own to lay.
+- **A password field's mask:** egui's `TextEdit::password` draws each character
+  as its own constant "•" (egui 0.38.1 `widgets/text_edit/builder.rs`,
+  `mask_if_password`), so `input.password_mask` (kde-breeze's "●", K823) cannot
+  be honoured; nor can an `input.password_reveal_ms` above 0, as it masks the
+  character just typed too.
+- **A field's helper text:** egui's `TextEdit` has none, so `input.helper_text`
+  and `text_area.helper_text` are for an application's own label to read
+  (`text_color_of`).
+- **A misspelled word's mark:** egui has no spell checker and its text field marks
+  no words, so `colors.spelling_error` is not drawn.
+- **A tooltip that glides:** egui opens each widget's tooltip where that widget
+  is, and the model states no time of the glide, so where `tooltip.glides` is
+  true it jumps there as where it is false (KDE's).
+- **The title of an egui `Window`:** egui centres it between its two buttons and
+  takes no place for it; `window_title` gives the title as contents that fill
+  that room, the text at the end `window.title_place` names. Not
+  for an `auto_sized` window, which is as wide as its contents: the title would
+  take all the width there is.
 - **The window's title bar:** the window system draws it (eframe's
   `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
   alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the

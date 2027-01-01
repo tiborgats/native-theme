@@ -19,6 +19,10 @@ use crate::indicator::{
 use crate::parts::Parts;
 use crate::{fade, reads, scope, text};
 
+use moving::Moving;
+
+mod moving;
+
 /// The home of the busy bar's first bands.
 const BUSY_FILL_HOME: &str = "progress_bar.fill(INDETERMINATE).fill";
 /// The whole bar in percent.
@@ -46,13 +50,14 @@ const WHOLE: f32 = 100.0;
 /// but the width.
 ///
 /// **Its text** ([`Self::show_percentage`], [`Self::text`]; **tier P** where the theme states
-/// `progress_bar.label_gap`): at the bar's trailing end, as Breeze draws it
-/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K237), in `progress_bar.label`'s font and
-/// colour at `NONE` or `DISABLED`, centred in a box as wide as the wider of itself and "100%",
-/// `label_end_inset` before the bar's edge. The bar stays as wide as without it: its groove ends
-/// `label_gap` before the box, and the bar is as high as the text where that is higher than the
-/// groove, which lies in its middle. Where the theme states no gap, the text is egui's own, over
-/// the bar.
+/// `progress_bar.label_layout` and `label_gap`), in `progress_bar.label`'s font and colour at
+/// `NONE` or `DISABLED`, the bar as wide as without it. `QProgressBar`: at the bar's trailing end,
+/// as Breeze draws it (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K237), centred in a box
+/// as wide as the wider of itself and "100%", `label_end_inset` before the bar's edge; the groove
+/// ends `label_gap` before the box, and the bar is as high as the text where that is higher than
+/// the groove, which lies in its middle. `GtkProgressBar`: above the groove, `label_gap` between
+/// them, from the bar's start, the groove as long as the bar. Where the theme states no layout or
+/// no gap, the text is egui's own, over the bar.
 ///
 /// From right to left (`context.direction`) the bar fills from its right end and its text stands
 /// at the left one.
@@ -78,8 +83,17 @@ const WHOLE: f32 = 100.0;
 /// such picture: its `animate` pulses the fill and turns an arc at its end
 /// (`egui-0.38.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`). Without the stripes, or without
 /// an atlas, the busy bar is egui's own with `animate`, filled whole, its fill pulsing. In
-/// both forms its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
+/// every form its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
 /// progress, which a busy bar has not.
+///
+/// Where `progress_bar.busy_motion` states how the fill moves, the bar is painted here whatever
+/// stripes are stated: the groove as above (under `BusyMotion::Segments` only where
+/// `progress_bar.track(INDETERMINATE)` states a fill), and over it each piece
+/// `ProgressBarWidget::busy_spans` gives at the context's time, from the bar's leading end, in
+/// `progress_bar.fill(INDETERMINATE)`'s fill, corners and line. Standing still, under reduced
+/// motion as the stripes do or at a period of 0, it is filled whole. A motion without a period
+/// or with a curve that is none is noted ([`crate::fills_unmapped`]), and the bar is the one
+/// drawn without it.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct ProgressBar {
     /// `None` for a busy bar.
@@ -212,6 +226,12 @@ impl Bar {
             fill_line: line(&r.progress_bar.fill(state)),
         }
     }
+
+    /// The corners' radius of a bar at `rect`: the stated one, else egui's own.
+    fn radius_in(&self, rect: egui::Rect) -> f32 {
+        let half = 0.5 * rect.height();
+        self.radius.unwrap_or(half)
+    }
 }
 
 /// What a busy bar reads of a theme (K56), where it draws the stripes: `None` where
@@ -252,8 +272,8 @@ struct OwnBusy {
 }
 
 impl OwnBusy {
-    /// Those of `r`, whose bands are `stripes`.
-    fn of(r: &NtResolvedTheme, stripes: &ProgressStripes) -> Self {
+    /// Those of `r`, whose bands are `stripes` where it states them.
+    fn of(r: &NtResolvedTheme, stripes: Option<&ProgressStripes>) -> Self {
         let p = &r.progress_bar;
         let own = |color: &dyn Fn(WidgetState) -> Option<egui::Color32>| {
             let off = WidgetState::INDETERMINATE | WidgetState::DISABLED;
@@ -264,7 +284,7 @@ impl OwnBusy {
             track: own(&|q| fill(p.track(q))),
             line: own(&|q| reads::stroke_color_of(&p.track(q))),
             first: own(&|q| fill(p.fill(q))),
-            second: stripes.disabled_color.is_some_and(|c| c != stripes.color),
+            second: stripes.is_some_and(|s| s.disabled_color.is_some_and(|c| c != s.color)),
             fill_line: own(&|q| reads::stroke_color_of(&p.fill(q))),
         }
     }
@@ -307,7 +327,7 @@ impl Busy {
             own: if enabled {
                 OwnBusy::default()
             } else {
-                OwnBusy::of(r, &stripes)
+                OwnBusy::of(r, Some(&stripes))
             },
         })
     }
@@ -329,6 +349,7 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     for enabled in [true, false] {
         let _ = Busy::read(r, enabled, unmapped);
     }
+    moving::noted(r, unmapped);
 }
 
 impl egui::Widget for ProgressBar {
@@ -378,6 +399,11 @@ impl AsOne {
         fade::faded(self.ground, shown, self.alpha)
     }
 
+    /// The fade of what a busy bar lays on the ground itself.
+    fn faded(self) -> Faded {
+        Faded::over(self.ground, self.alpha)
+    }
+
     /// The colours egui paints a bar in, of `visuals`: the groove's fill, the bar's over it, and
     /// the text and the turning arc over both.
     fn lay(&self, visuals: &mut egui::Visuals) {
@@ -402,7 +428,8 @@ impl AsOne {
     }
 }
 
-/// The busy bar: the stripes where the installed theme states them, else egui's own animated
+/// The busy bar: its fill moved as the installed theme states ([`moving`]), or the stripes where
+/// it states them, else egui's own animated
 /// bar with its value cleared, filled whole as the stripes fill it: at 0 egui draws no more than
 /// its rounded ends, of a square bar nothing.
 fn busy(
@@ -412,6 +439,18 @@ fn busy(
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+    // still under reduced motion and under none, unless the theme states that the bar moves
+    // whatever the motion preference is (`indeterminate_ignores_motion`: Breeze's stripes go on
+    // at an animation factor of 0, K56, K110)
+    let still = |r: &NtResolvedTheme| {
+        atlas
+            .as_ref()
+            .is_some_and(|a| a.accessibility().reduce_motion)
+            && r.progress_bar.indeterminate_ignores_motion != Some(true)
+    };
+    if let Some((r, look)) = r.and_then(|r| Some((r, Moving::of(r, ui.is_enabled())?))) {
+        return moving::bar(ui, r, (look, still(r)), desired_width, backdrop);
+    }
     let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
         // egui animates only a bar short of the whole (`ProgressBar::ui`)
@@ -422,13 +461,7 @@ fn busy(
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
     };
-    // still under reduced motion and under none, unless the theme states that the stripes move
-    // whatever the motion preference is (`indeterminate_ignores_motion`: Breeze's go on at an
-    // animation factor of 0, K56, K110)
-    let still = atlas
-        .as_ref()
-        .is_some_and(|a| a.accessibility().reduce_motion)
-        && r.progress_bar.indeterminate_ignores_motion != Some(true);
+    let still = still(r);
     let track = r.progress_bar.track(look.state);
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
@@ -470,43 +503,16 @@ fn striped(
     if !ui.is_rect_visible(rect) {
         return response;
     }
-    let half = 0.5 * rect.height();
-    let track_radius = bar.radius.unwrap_or(half);
+    let track_radius = bar.radius_in(rect);
     let painter = ui.painter();
-    let ground = reads::fill(
-        track,
-        "progress_bar.track(INDETERMINATE).fill",
-        &mut Vec::new(),
-    )
-    .unwrap_or(ui.visuals().extreme_bg_color);
-    // each part's colour over those under it, faded with them where the bar is faded as one but
-    // for the colours the theme gives the disabled bar of its own
     let own = look.own;
-    let under = as_one.map(|as_one| Faded::over(as_one.ground, as_one.alpha));
-    let on_track = under.map(|under| under.on((ground, own.track)));
+    let on_track = groove(ui, rect, as_one, (bar, track, own));
     let on_bands = on_track.map(|track| track.on((look.first, own.first)));
-    let shown = |on: Option<Faded>, (colour, own): (egui::Color32, bool)| {
-        on.map_or(colour, |on| on.shown((colour, own)))
-    };
     let look = &Busy {
         first: shown(on_track, (look.first, own.first)),
         second: shown(on_track, (look.second, own.second)),
         ..*look
     };
-    let outline = match bar.outline {
-        Some((line, color)) => egui::Stroke::new(line, shown(on_track, (color, own.line))),
-        None => egui::Stroke::NONE,
-    };
-    Outline::Box(rect, track_radius.into()).paint_at(
-        painter,
-        Some(shown(under, (ground, own.track))),
-        outline,
-        (under_line(track), line_inset(track)),
-    );
-    if bar.outline.is_none() && sided(track) {
-        let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
-        native_theme_egui::paint_edges(&painter, rect, track);
-    }
     let radius = reads::radius(fill, Some(rect.width()), Some(rect.height()))
         .filter(|r| r.is_finite())
         .unwrap_or(track_radius);
@@ -549,6 +555,45 @@ fn striped(
         (under_line(fill), line_inset(fill)),
     );
     response
+}
+
+/// `colour` as it shows `on` a part of a bar faded as one: as it is where it is `own`, one the
+/// theme gives the disabled bar of its own, and in a bar that is not faded.
+fn shown(on: Option<Faded>, (colour, own): (egui::Color32, bool)) -> egui::Color32 {
+    on.map_or(colour, |on| on.shown((colour, own)))
+}
+
+/// Paints a busy bar's groove at `rect`, its `track`, and gives the fade of what lies on it.
+fn groove(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    as_one: Option<AsOne>,
+    (bar, track, own): (&Bar, &PartStyle, OwnBusy),
+) -> Option<Faded> {
+    let painter = ui.painter();
+    let ground = reads::fill(
+        track,
+        "progress_bar.track(INDETERMINATE).fill",
+        &mut Vec::new(),
+    )
+    .unwrap_or(ui.visuals().extreme_bg_color);
+    let under = as_one.map(AsOne::faded);
+    let on_track = under.map(|under| under.on((ground, own.track)));
+    let outline = match bar.outline {
+        Some((line, color)) => egui::Stroke::new(line, shown(on_track, (color, own.line))),
+        None => egui::Stroke::NONE,
+    };
+    Outline::Box(rect, bar.radius_in(rect).into()).paint_at(
+        painter,
+        Some(shown(under, (ground, own.track))),
+        outline,
+        (under_line(track), line_inset(track)),
+    );
+    if bar.outline.is_none() && sided(track) {
+        let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
+        native_theme_egui::paint_edges(&painter, rect, track);
+    }
+    on_track
 }
 
 /// A bar's least width: `desired_width` where given, else the theme's `min_width`, else egui's
@@ -626,28 +671,37 @@ fn next_step(time: f64, period: f64, n: usize) -> f64 {
     ((time / step).floor() + 1.0) * step - time
 }
 
-/// The text beside a bar's groove, laid out where the theme states its place (K237).
+/// The text outside a bar's groove, laid out where the theme states its place.
 struct Label {
     galley: Arc<egui::Galley>,
     /// The style it is laid in.
     style: TextStyle,
-    /// The width of its box: the wider of itself and "100%", in whole points.
-    width: f32,
-    /// From the groove to the box.
+    stands: Stands,
+    /// From the groove to the text's box.
     gap: f32,
-    /// From the box to the bar's edge.
-    inset: f32,
     /// Whether it is in a disabled colour of its own, which takes no fade.
     own: bool,
 }
 
+/// Where a [`Label`] stands.
+enum Stands {
+    /// At the bar's end (K237).
+    Beside {
+        /// The width of its box: the wider of itself and "100%", in whole points.
+        width: f32,
+        /// From the box to the bar's edge.
+        inset: f32,
+    },
+    /// Over the groove, from the bar's start, where egui starts the text it writes over the bar
+    /// (the theme states no place along the bar).
+    Above,
+}
+
 impl Label {
     /// `words` as `r` states the text of a bar in `ui`; `None` where it states no
-    /// `progress_bar.label_layout` `QProgressBar` or no `progress_bar.label_gap`.
+    /// `progress_bar.label_layout` or no `progress_bar.label_gap`.
     fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &NtResolvedTheme, words: String) -> Option<Self> {
-        if r.progress_bar.label_layout != Some(ProgressLabelLayout::QProgressBar) {
-            return None;
-        }
+        let layout = r.progress_bar.label_layout?;
         let gap = r.progress_bar.label_gap.and_then(scope::length)?;
         let inset = r.progress_bar.label_end_inset.and_then(scope::length);
         let style = r.progress_bar.label(if ui.is_enabled() {
@@ -657,23 +711,63 @@ impl Label {
         });
         let lay = |words| text::line(ui, text::rich(ui, atlas, &style, words), f32::INFINITY);
         let galley = lay(words);
-        let full = lay(Shown::Percentage.words(1.0));
+        let stands = match layout {
+            ProgressLabelLayout::QProgressBar => {
+                let full = lay(Shown::Percentage.words(1.0));
+                Stands::Beside {
+                    width: galley.size().x.max(full.size().x).ceil(),
+                    inset: inset.unwrap_or_default(),
+                }
+            }
+            ProgressLabelLayout::GtkProgressBar => Stands::Above,
+            _ => return None,
+        };
         Some(Self {
-            width: galley.size().x.max(full.size().x).ceil(),
             galley,
-            gap,
-            inset: inset.unwrap_or_default(),
             own: !ui.is_enabled()
                 && fade::own_disabled_label(WidgetState::DISABLED, |q| r.progress_bar.label(q))
                     .is_some(),
             style,
+            stands,
+            gap,
         })
     }
 
-    /// Paints it in a bar at `whole`, at its right end, the left one where `rtl`.
+    /// The height of a bar whose groove is `high`.
+    fn height(&self, high: f32) -> f32 {
+        let text = self.galley.size().y;
+        match self.stands {
+            Stands::Beside { .. } => high.max(text),
+            Stands::Above => text + self.gap + high,
+        }
+    }
+
+    /// The groove, `high`, of a bar at `whole`.
+    fn groove(&self, whole: egui::Rect, high: f32, rtl: bool) -> egui::Rect {
+        match self.stands {
+            Stands::Beside { width, inset } => {
+                // the groove ends where the bar does at the end the text is not at
+                let long = (whole.width() - width - self.gap - inset).max(0.0);
+                egui::Rect::from_center_size(
+                    at_end(whole, 0.0, long, !rtl).center(),
+                    egui::vec2(long, high),
+                )
+            }
+            Stands::Above => {
+                egui::Rect::from_x_y_ranges(whole.x_range(), whole.bottom() - high..=whole.bottom())
+            }
+        }
+    }
+
+    /// Paints it in a bar at `whole`: at its right end, or from its left one over the groove;
+    /// mirrored where `rtl`.
     fn paint(&self, ui: &egui::Ui, whole: egui::Rect, rtl: bool) -> egui::Rect {
-        let place = at_end(whole, self.inset, self.width, rtl);
-        let top = text::centred(ui.ctx(), &self.galley, whole.center().y, Some(&self.style));
+        let size = self.galley.size();
+        let place = match self.stands {
+            Stands::Beside { width, inset } => at_end(whole, inset, width, rtl),
+            Stands::Above => at_end(whole, 0.0, size.x, !rtl).with_max_y(whole.top() + size.y),
+        };
+        let top = text::centred(ui.ctx(), &self.galley, place.center().y, Some(&self.style));
         // started at Qt's pen across its box where the theme states Qt's metrics (K325, K350)
         let left = text::centred_x(ui.ctx(), &self.galley, place);
         ui.painter().galley(
@@ -777,21 +871,14 @@ fn determinate(
                     let width = desired_width
                         .unwrap_or_else(|| ui.available_size_before_wrap().x.max(least));
                     let high = ui.spacing().interact_size.y;
-                    let height = high.max(label.galley.size().y);
-                    let (_, whole) = ui.allocate_space(egui::vec2(width, height));
-                    let taken = label.width + label.gap + label.inset;
-                    // the groove ends where the bar does at the end the text is not at
-                    let long = (whole.width() - taken).max(0.0);
-                    let groove = egui::Rect::from_center_size(
-                        at_end(whole, 0.0, long, !rtl).center(),
-                        egui::vec2(long, high),
-                    );
+                    let (_, whole) = ui.allocate_space(egui::vec2(width, label.height(high)));
+                    let groove = label.groove(whole, high, rtl);
                     let mut inner = ui.new_child(
                         egui::UiBuilder::new()
                             .max_rect(groove)
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
-                    let response = egui_paints(&mut inner, bar.desired_width(long));
+                    let response = egui_paints(&mut inner, bar.desired_width(groove.width()));
                     if let Some(Shown::Text(words)) = shown {
                         response.widget_info(|| {
                             let mut info = egui::WidgetInfo::labeled(

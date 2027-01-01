@@ -73,7 +73,10 @@ pub(crate) fn apply_role(
             slider_thumb_colours(style, src.slider.thumb, unstated, notes);
         }
         Role::Spinner => spinner_size(style, &src.spinner, notes),
-        Role::Splitter => splitter_strokes(style, &src.splitter, unstated, notes),
+        Role::Splitter => {
+            splitter_strokes(style, &src.splitter, unstated, notes);
+            splitter_grab(style, &src.splitter, notes);
+        }
         Role::Toolbar => toolbar_bar_height(style, &src.toolbar, notes),
         Role::ComboBox => combo_box_arrow_area(style, src.combo_box.arrow_area, notes),
         Role::Expander => {
@@ -208,6 +211,26 @@ fn splitter_strokes(
         .pressed
         .map_or_else(|| unstated.active(rest, own), to_color32);
     w.active.fg_stroke = egui::Stroke::new(w.hovered.fg_stroke.width, drag);
+}
+
+/// The strip the pointer takes hold of the splitter in, `splitter.grab_width` and at least the
+/// divider's own width: egui reaches as far to each side of the panel's edge as
+/// `resize_grab_radius_side` states (egui 0.38.1 `src/containers/panel.rs`), so half the strip.
+/// Where the theme states none egui's own reach stands; a non-finite one keeps it too, and is
+/// reported.
+fn splitter_grab(style: &mut egui::Style, sp: &SplitterCell, notes: &mut Vec<Note>) {
+    let Some((grab, path)) = sp.grab else {
+        return;
+    };
+    if !grab.is_finite() {
+        sanitised(path, notes);
+        return;
+    }
+    let strip = match sp.width {
+        Some((divider, _)) if divider.is_finite() => grab.max(divider),
+        _ => grab,
+    };
+    style.interaction.resize_grab_radius_side = 0.5 * clamp_length(strip);
 }
 
 // ---- D2: slider thumb diameter (§6.6) ----------------------------------------------------------

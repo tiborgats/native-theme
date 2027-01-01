@@ -3758,11 +3758,23 @@ type NotebookKept = (usize, Option<usize>, i64);
 /// GTK's strip is (GN-81a, [`notebook_layout`]): the button that scrolls back to the first tab
 /// stands at the left end from left to right and at the right end from right to left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum NotebookEnd {
+pub(crate) enum NotebookEnd {
     /// The reading's start: scrolls back to the first tab.
     Back,
     /// The reading's end: scrolls on to the last tab.
     Forward,
+}
+
+impl NotebookEnd {
+    /// The icon of this end's button, the chevron pointing to where the button stands: at the
+    /// left end `ChevronStart`'s, at the right one `ChevronEnd`'s, the other way round in a
+    /// `mirrored` strip.
+    pub(crate) fn arrow(self, mirrored: bool) -> IconRole {
+        match (self, mirrored) {
+            (Self::Back, false) | (Self::Forward, true) => IconRole::ChevronStart,
+            (Self::Forward, false) | (Self::Back, true) => IconRole::ChevronEnd,
+        }
+    }
 }
 
 /// The layout a notebook row lays its tabs in: from the left, or from the right where the strip
@@ -4046,9 +4058,8 @@ fn notebook_key(
 /// layer of the window text hovered and pressed, GN-77) at its stated corners, egui's own
 /// button fill and corners for that interaction where the theme states none; its arrow, where
 /// the theme states `tab.scroll_arrow(<state>).size` and `icons` is given, the chosen set's
-/// `NavBack` or `NavForward` icon, pointing to its own end (in a `mirrored` strip, from right to
-/// left, the back button at the right shows `NavForward`'s glyph and the forward one
-/// `NavBack`'s), as the page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
+/// `ChevronStart` or `ChevronEnd` icon, pointing to its own end ([`NotebookEnd::arrow`]), as the
+/// page menu's caret is the set's `NavDown` (`chrome::page_tabs`), at that
 /// size in the arrow's colour (the text colour where it states none) and at its opacity (adwaita
 /// 0.3 disabled, GN-77). A set that has no such icon leaves the button without an arrow.
 fn notebook_button(
@@ -4110,10 +4121,7 @@ fn notebook_button(
     if let Some(arrow) = arrow.filter(|arrow| arrow.stated.contains(IconStated::SIZE))
         && let Some((set, icon_theme)) = icons
     {
-        let role = match (end, mirrored) {
-            (NotebookEnd::Back, false) | (NotebookEnd::Forward, true) => IconRole::NavBack,
-            (NotebookEnd::Forward, false) | (NotebookEnd::Back, true) => IconRole::NavForward,
-        };
+        let role = end.arrow(mirrored);
         let colour = if arrow.stated.contains(IconStated::COLOR) {
             native_theme_egui::to_color32(arrow.color)
         } else {

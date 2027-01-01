@@ -497,8 +497,22 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
 /// than the line, or whose timing draws no curve; kde-breeze's own, the line's, are not.
 #[test]
 fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Error>> {
-    let noted = |patch: &str, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
-        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+    use native_theme::{FadeDrawn, FlagFade, InputRule, PartStated, Timing, Transition};
+    // a curve that draws none, which a theme file may not state
+    let no_curve = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+    };
+    let stated = |widget: &str, field: PartPatch| {
+        let rule = InputRule::new().field(field);
+        match widget {
+            "input" => ThemePatch::new().input(rule),
+            _ => ThemePatch::new().text_area(rule),
+        }
+    };
+    let noted = |patch: ThemePatch, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
+        let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
         let at =
             |note: &&crate::Note| matches!(note, crate::Note::Unmapped { path } if *path == home);
         Ok(atlas.notes().iter().filter(at).count())
@@ -507,36 +521,36 @@ fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Err
         ("input", "input.field(NONE).fades"),
         ("text_area", "text_area.field(NONE).fades"),
     ] {
-        assert_eq!(noted("", home)?, 0, "{home}: kde-breeze's own");
-        let of = |property: &str, timing: &str| {
-            format!(
-                "[[widgets.{widget}.rules]]\nstates = []\nfield.fades = [{{ flags = [\"hover\"], \
-                 unless = [], properties = [\"{property}\"], drawn = \"both\", transition = \
-                 {{ duration_ms = 100, delay_ms = 0, timing = {timing} }} }}]\n"
-            )
-        };
+        let own = noted(ThemePatch::new(), home)?;
+        assert_eq!(own, 0, "{home}: kde-breeze's own");
         for (property, timing, count) in [
-            ("stroke", "\"linear\"", 0),
-            ("fill", "\"linear\"", 1),
-            ("stroke", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }", 1),
+            (PartStated::STROKE, Timing::Linear, 0),
+            (PartStated::FILL, Timing::Linear, 1),
+            (PartStated::STROKE, no_curve.timing, 1),
         ] {
-            let got = noted(&of(property, timing), home)?;
-            assert_eq!(got, count, "{home}: {property}, {timing}");
+            let fade = FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::NONE,
+                property,
+                FadeDrawn::Both,
+                Transition { timing, ..no_curve },
+            );
+            let field = PartPatch::new().fades(Some(std::sync::Arc::from([fade])));
+            let got = noted(stated(widget, field), home)?;
+            assert_eq!(got, count, "{home}: {property:?}, {timing:?}");
         }
     }
-    let undrawable = "field.transition = { duration_ms = 100, delay_ms = 0, \
-                      timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
-    for (fades, count) in [("", 1), ("field.fades = []", 0)] {
+    let undrawable = PartPatch::new().transition(Some(no_curve));
+    let none = undrawable.clone().fades(Some(std::sync::Arc::from([])));
+    for (field, count) in [(undrawable, 1), (none, 0)] {
         for widget in ["input", "text_area"] {
-            let atlas = patched_light(
-                Preset::Adwaita,
-                &format!("[[widgets.{widget}.rules]]\nstates = []\n{undrawable}\n{fades}\n"),
-            )?;
+            let patch = stated(widget, field.clone());
+            let atlas = atlas_of(&Theme::preset(Preset::Adwaita).with_patch(patch))?;
             let notes = atlas.notes().iter().filter(|note| {
                 matches!(note, crate::Note::Unmapped { path }
                     if path.starts_with(&format!("{widget}.field(")) && path.ends_with("transition"))
             });
-            assert_eq!(notes.count(), count, "{widget} {fades}");
+            assert_eq!(notes.count(), count, "{widget}");
         }
     }
     Ok(())

@@ -18,8 +18,8 @@ use native_theme_egui::native_theme::{
     WidgetState,
 };
 use native_theme_egui::{
-    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
-    ThemeAtlas, draw_layer_at, fade, icon_size,
+    IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
+    Surface, ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
@@ -75,7 +75,9 @@ use width::{Needs, Width};
 /// pass it is gone. While it leaves it takes no click, no key and no focus, and neither does the
 /// window under it, which gets back the focus it had when the dialog opened once the dialog is
 /// gone; where one dialog takes another's place, once the last of them is.
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. Under less motion
+/// Under `ScaleFade` it grows from `dialog.entrance_scale` of its size about its middle, past its
+/// size where the curve overshoots, its scrim as large as ever; where the theme states no such
+/// scale it fades alone. Under less motion
 /// than full it is there, and gone, at once. A dialog called only while it is open has no way
 /// out.
 ///
@@ -154,6 +156,9 @@ struct Kept {
     press: Option<egui::Id>,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
+    /// Whether one last went down on the panel as drawn at another size than its own, past which
+    /// its entrance may overshoot.
+    panel_pressed: bool,
     width: Width,
     /// The footer's place in the last pass, where it held anything.
     foot: Option<egui::Rect>,
@@ -178,6 +183,7 @@ impl Kept {
             unfocused: true,
             press: None,
             popup_pressed: false,
+            panel_pressed: false,
             width: Width::default(),
             foot: None,
             close: None,
@@ -748,6 +754,15 @@ impl Way {
     }
 }
 
+/// A [`Note::Unmapped`] at `dialog.entrance_scale` where a dialog of `r` is to grow from a size
+/// that is none, for [`crate::fills_unmapped`]: it then fades alone.
+pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    let grows = r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade);
+    if grows && r.dialog.entrance_scale.is_some() && dialog_scale(r, 1.0).is_none() {
+        unmapped.push(Note::unmapped("dialog.entrance_scale"));
+    }
+}
+
 /// The least and the greatest size of the panel, outside its line: `dialog.panel`'s, the
 /// greatest at most the window less `dialog.window_margin`.
 fn sizes(ctx: &egui::Context, r: Option<&ResolvedTheme>) -> (Least, egui::Vec2) {
@@ -907,7 +922,9 @@ impl<'a> Dialog<'a> {
         } else {
             (0.0, way.and_then(|way| way.exit))
         };
-        let opacity = fade(ctx, key, end, motion).clamp(0.0, 1.0);
+        // past its ends where the curve overshoots them
+        let gone = fade(ctx, key, end, motion);
+        let opacity = gone.clamp(0.0, 1.0);
         // gone where it has faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
@@ -1109,16 +1126,26 @@ impl<'a> Dialog<'a> {
             Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
             None => egui::Vec2::ZERO,
         };
-        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO {
+        let size = (way.is_some() && gone != 1.0)
+            .then(|| dialog_scale(r?, gone))
+            .flatten()
+            .map(|scale| (response.inner.1.center(), scale));
+        let drawn = size.map(|(middle, scale)| {
+            let laid = response.inner.1.size();
+            egui::Rect::from_center_size(middle, egui::vec2(laid.x * scale, laid.y * scale))
+        });
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() {
             let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
                 egui::vec2(0.0, (1.0 - opacity) * rise)
             });
             let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
-            draw_layer_at(ctx, layer, from, opacity, offset);
+            draw_layer_scaled_at(ctx, (layer, from), opacity, offset, size);
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;
+            let at = ctx.input(|i| i.pointer.interact_pos());
+            kept.panel_pressed = drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at));
         }
         if open {
             keys::keep_field_at_shift_enter(ctx, shift_enter_field);
@@ -1166,13 +1193,12 @@ impl<'a> Dialog<'a> {
             // whatever its content asked for, a picture takes no keys
             stack::give_up_focus(ctx, layer);
         }
-        let popup_pressed = kept.popup_pressed;
+        let held = kept.popup_pressed || kept.panel_pressed;
         kept.close = close_button.map(|(id, _)| id);
         ctx.data_mut(|d| d.insert_temp(key, kept));
         if open
             && let Some(on_close) = on_close
-            && (close_button.is_some_and(|(_, clicked)| clicked)
-                || closes(&response, popup_pressed))
+            && (close_button.is_some_and(|(_, clicked)| clicked) || closes(&response, held))
         {
             on_close();
         }
@@ -1434,9 +1460,10 @@ impl Panel<'_> {
 }
 
 /// `egui::ModalResponse::should_close`, but for a click outside the panel while a popup is open,
-/// or was when it went down: it closes the popup alone.
-fn closes<R>(modal: &egui::ModalResponse<R>, popup_pressed: bool) -> bool {
-    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed;
+/// and for one `held`: a popup was open when it went down, which it closes alone, or it went down
+/// on the panel drawn larger than it is laid ([`Kept::panel_pressed`]).
+fn closes<R>(modal: &egui::ModalResponse<R>, held: bool) -> bool {
+    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !held;
     let escape = || {
         let ctx = &modal.response.ctx;
         ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -1846,9 +1873,50 @@ struct Laid {
     default: bool,
     /// Whether a Kirigami dialog's footer gives it the focus as it opens again.
     accepting: bool,
-    /// Whether it narrows in a row too narrow (`dialog.button_row_shares`): a standard button
-    /// does, an action of the application's own does not (K1070).
+    /// Whether it narrows to its share of the footer (`dialog.button_row_shares`): a standard
+    /// button does, an action of the application's own does not (K1070).
     narrows: bool,
+}
+
+/// What a row keeps of each button's box for its next pass: the margin round the frame is in it,
+/// which the footer's padding and the gap reach (K261).
+#[derive(Clone, Copy, Debug)]
+struct KeptButton {
+    /// Its width as it lays itself, unwrapped, as a stacked row wraps its labels.
+    own: f32,
+    margin: f32,
+    /// Its label's width in the button's font.
+    label: f32,
+}
+
+impl KeptButton {
+    /// With a label or a font changed since, its label now `label` wide: as much wider or
+    /// narrower, never under the theme's `least` width of a frame; `None` where that width hides
+    /// how much room its label before left. A change under `tiny` is none.
+    fn labelled(self, label: f32, least: f32, tiny: f32) -> Option<Self> {
+        let (by, least) = (label - self.label, least + self.margin);
+        if by.abs() < tiny {
+            return Some(self);
+        }
+        let own = if self.own > least + tiny {
+            (self.own + by).max(least)
+        } else if by < 0.0 {
+            self.own
+        } else {
+            return None;
+        };
+        Some(Self { own, label, ..self })
+    }
+
+    /// Whether the button is cut to `share`. Qt's widths are whole, egui's are not: in a row
+    /// that fits (`fits`), a button less than a point wider than its share keeps its own width.
+    fn is_cut(self, share: f32, fits: bool) -> bool {
+        if fits {
+            self.own >= share + 1.0
+        } else {
+            self.own > share
+        }
+    }
 }
 
 /// Lays `row`, each button with its tag, from the row's leading end to its trailing end in the
@@ -1896,28 +1964,70 @@ fn lay_row_at<T: Copy>(
     let gap = gap.unwrap_or(ui.spacing().item_spacing.x);
     let pixel = 1.0 / ui.pixels_per_point();
     let room = ui.available_width() + 0.5 * pixel;
-    // a theme whose dialogs never stack their buttons keeps them in one row (K833)
-    let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
-    let stacked = may_stack && !sizing && before.is_some_and(|width| width > room);
-    let mut size = ui.available_size_before_wrap();
-    size.y = ui.spacing().interact_size.y;
-    // a row too narrow for its buttons as they would lay themselves, in the pass before, shares
-    // the room (K1070): each standard button at most an equal share, floored, the room a
-    // narrower one leaves to no other; not where an action of the application's own stands in
-    // the row, which never narrows (a mix not measured)
+    // as wide as its buttons would lay themselves, in the pass before
     let natural_key = key.with("natural");
     let natural = ui.ctx().data(|d| d.get_temp::<f32>(natural_key));
-    let equal =
-        r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural);
+    // a theme whose dialogs never stack their buttons keeps them in one row (K833)
+    let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
+    let stacked = may_stack && !sizing && natural.is_some_and(|natural| natural > room);
+    let mut size = ui.available_size_before_wrap();
+    size.y = ui.spacing().interact_size.y;
+    // each label's own width in the button's font, read every pass: what moves the width its
+    // button has without the share while the share holds that width still
+    let labels: Vec<f32> = row
+        .iter()
+        .map(|(_, laid)| {
+            let font = egui::FontSelection::FontId(crate::text::button_font(ui.style()));
+            let wrap = Some(egui::TextWrapMode::Extend);
+            let galley = laid.text.clone().into_galley(ui, wrap, f32::INFINITY, font);
+            galley.size().x
+        })
+        .collect();
+    let least = r
+        .and_then(|r| scope::length(r.button.body(WidgetState::NONE).min_size[0]?))
+        .unwrap_or_default();
+    let kept: Vec<Option<KeptButton>> = labels
+        .iter()
+        .enumerate()
+        .map(|(n, label)| {
+            let kept = ui
+                .ctx()
+                .data(|d| d.get_temp::<KeptButton>(key.with(("own", n))));
+            kept?.labelled(*label, least, 0.5 * pixel)
+        })
+        .collect();
+    // where the theme shares a footer's room, each standard button is at most an equal share,
+    // floored, at every width of the dialog, the room a narrower one leaves to no other
+    // (K1070); not where an action of the application's own stands in the row, which never
+    // narrows (a mix not measured), not while the dialog measures the width of its content, nor
+    // in the pass in which a row that fitted no longer does, which widens the dialog where it may
+    let gaps = gap * f32::from(u16::try_from(row.len().saturating_sub(1)).unwrap_or(u16::MAX));
+    let owns: Option<f32> = kept.iter().map(|kept| kept.map(|kept| kept.own)).sum();
+    let wanted = owns.map(|owns| owns + gaps);
+    let fits = wanted.is_some_and(|wanted| wanted <= room);
+    let shares = !sizing
+        && !stacked
+        && r.and_then(|r| r.dialog.button_row_shares) == Some(DialogButtonShares::EqualUpToNatural)
+        && row.iter().all(|(_, laid)| laid.narrows);
     let share = u16::try_from(row.len())
         .ok()
-        .filter(|count| *count > 0 && equal && !stacked)
-        .filter(|_| natural.is_some_and(|natural| natural > room))
-        .filter(|_| row.iter().all(|(_, laid)| laid.narrows))
-        .map(|count| {
-            let gaps = gap * f32::from(count.saturating_sub(1));
-            clamp_length((size.x - gaps) / f32::from(count)).floor()
-        });
+        .filter(|count| *count > 0 && shares && wanted.is_some())
+        .filter(|_| fits || natural.is_some_and(|natural| natural > room))
+        .map(|count| clamp_length((size.x - gaps) / f32::from(count)).floor());
+    // the row's width, by which it is placed
+    let placed = match share {
+        Some(share) => {
+            let boxes = kept.iter().flatten().map(|kept| {
+                if kept.is_cut(share, fits) {
+                    share
+                } else {
+                    kept.own
+                }
+            });
+            Some(boxes.sum::<f32>() + gaps)
+        }
+        None => before,
+    };
     let layout = if stacked {
         egui::Layout::top_down(align)
     } else {
@@ -1926,7 +2036,7 @@ fn lay_row_at<T: Copy>(
     let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
         let from = ui.max_rect().left();
-        if let Some(width) = before
+        if let Some(width) = placed
             && !stacked
             && !sizing
         {
@@ -1940,7 +2050,8 @@ fn lay_row_at<T: Copy>(
         let (mut choice, mut width, mut natural) = (None, 0.0, 0.0);
         let mut accepting = true;
         let mut frames = Vec::with_capacity(row.len());
-        for (n, (this, laid)) in row.into_iter().enumerate() {
+        for (n, (((this, laid), kept), label)) in row.into_iter().zip(kept).zip(labels).enumerate()
+        {
             let Laid {
                 text,
                 icon,
@@ -1948,18 +2059,6 @@ fn lay_row_at<T: Copy>(
                 accepting: accepts,
                 narrows: _,
             } = laid;
-            // the label's own width in the button's font, read every pass: what moves the
-            // width the button has without the share while the share holds that width still
-            let label = text
-                .clone()
-                .into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    egui::FontSelection::FontId(crate::text::button_font(ui.style())),
-                )
-                .size()
-                .x;
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)
@@ -1971,51 +2070,37 @@ fn lay_row_at<T: Copy>(
             } else {
                 ButtonKind::Push
             };
-            // the box the frame stands in, its margin round it, which the footer's padding and
-            // the gap reach (K261)
-            // the button's own width, its margin and its label's width, in the pass before; a
-            // label or a font changed since moves that width by its label's change
-            let own_key = key.with(("own", n));
-            let kept = ui.ctx().data(|d| d.get_temp::<(f32, f32, f32)>(own_key));
-            let relabelled = kept.is_some_and(|(_, _, then)| (label - then).abs() >= 0.5 * pixel);
-            let was = kept.map(|(own, margin, then)| (own + (label - then), margin));
-            let laid = ui.scope(|ui| match share {
+            let cut = share
+                .zip(kept)
+                .filter(|(share, kept)| kept.is_cut(*share, fits));
+            let laid = ui.scope(|ui| match cut {
                 // a label wider than its share is cut (whether Kirigami elides it is not
                 // measured; egui's cut does), with no least width, the button as wide as the
                 // share (K1070)
-                Some(share) => {
+                Some((share, kept)) => {
                     ui.set_max_width(share);
-                    let button = match was {
-                        Some((own, margin)) if own > share => {
-                            button.min_size(egui::vec2(share - margin, 0.0))
-                        }
-                        _ => button,
-                    };
+                    let button = button.min_size(egui::vec2(share - kept.margin, 0.0));
                     ui.add(button.kind(kind).cut_to_room())
                 }
                 None => ui.add(button.kind(kind)),
             });
             let (shown, room) = (laid.inner, laid.response.rect.width());
-            // unwrapped, as a stacked row wraps its labels
-            let margin = room - shown.rect.width();
-            let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
-            // under the share a button's own width is the one it had without: a cut button
-            // reports its least width lowered to the share, which would end the share at the
-            // next pass and bring it back at the one after
-            let own = match (share, was) {
-                (Some(_), Some((was, _))) => was,
-                _ => own,
+            // a cut button reports its least width lowered to the share: its own is the one it
+            // had without
+            let now = match cut {
+                Some((_, kept)) => kept,
+                None => {
+                    let margin = room - shown.rect.width();
+                    let own = shown.intrinsic_size().unwrap_or(shown.rect.size()).x + margin;
+                    KeptButton { own, margin, label }
+                }
             };
-            if (share.is_none() && was.is_none_or(|(was, _)| (was - own).abs() >= 0.5 * pixel))
-                || (share.is_some() && relabelled)
-            {
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(own_key, (own, margin, label)));
-            }
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(key.with(("own", n)), now));
             let between = if n > 0 { gap } else { 0.0 };
-            natural += own + between;
-            let own = if share.is_some() { own.min(room) } else { own };
-            width += own + between;
+            natural += now.own + between;
+            let wide = if cut.is_some() { room } else { now.own };
+            width += wide + between;
             if shown.clicked() {
                 choice = Some(this);
             }
@@ -2034,9 +2119,10 @@ fn lay_row_at<T: Copy>(
         (choice, from, (width, natural), frames)
     });
     let (choice, from, (width, natural_now), frames) = shown.inner;
-    if natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel) {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(natural_key, natural_now));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(natural_key, natural_now));
+    let moved = natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel);
+    if moved || (shares && wanted.is_none()) {
         ui.ctx().request_repaint();
     }
     // the place is the right end less the width of the pass before

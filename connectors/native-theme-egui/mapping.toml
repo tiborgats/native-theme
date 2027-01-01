@@ -98,6 +98,12 @@ leaf    = "defaults.danger_text_color"
 verdict   = "derived"
 tested_by = "T18(a)"
 
+["colors.find_highlight"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::mark_matches sets a text's matches on it (kde-more.md K71)"
+sub_tag  = "egui-limited"
+upstream = "egui has no search and no Style field of a match; the ground of a part of a text is the application's (epaint's TextFormat::background)"
+
 ["colors.focus_ring"]
 leaf    = "defaults.focus_ring_color"
 verdict   = "derived"
@@ -148,6 +154,12 @@ sinks   = [
   { path = "shadow.color", surface = "popover", when = "popover.panel.shadows is not stated as none, §6.14" },
   { path = "shadow.color", surface = "tooltip", when = "tooltip.panel.shadows is not stated as none, §6.14" },
 ]
+
+["colors.spelling_error"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a misspelled word's mark (kde-more.md K95, K96); nothing draws it"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1 has no spell checker, and its text field marks no words"
 
 ["colors.success.fill"]
 leaf    = "defaults.success_color"
@@ -439,6 +451,36 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no way out; how 
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
+["popover.arrow.fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; its fill, popover.panel's where unstated; one of gradients alone is noted (fills_unmapped) and no arrow drawn"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; its width where it stands on the panel; unstated, no arrow"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; how far it stands out of the panel, which lies that far from its anchor; unstated, no arrow"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; the colour of the line along its two free sides"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
+["popover.arrow.stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; the width of the line along its two free sides, inside them"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: popover::show; egui's Popup draws no arrow"
+
 ["popover.panel.transition"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no time of its opening; how long and by what curve a popover comes in"
@@ -462,6 +504,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; how long and by what curve a tooltip vanishes, its last picture fading"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["combo_box.edit_list_as_plain"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
 
 ["combo_box.list(NONE).transition"]
 verdict  = "unmappable"
@@ -861,7 +909,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); eg
 ["dialog.entrance"]
 leaf    = "dialog.entrance"
 verdict  = "unmappable"
-note     = "how a dialog comes in and, backwards, leaves; ScaleFade is drawn as Fade, as the model states no scale to start from"
+note     = "how a dialog comes in and, backwards, leaves; ScaleFade grows from dialog.entrance_scale, and fades alone where none is stated"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area only fades in (egui-0.38.0 containers/area.rs, Prepared::content_ui)"
 
@@ -870,6 +918,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no distance; how far below its place a FadeRise starts"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area does not move in"
+
+["dialog.entrance_scale"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no scale; the size a ScaleFade starts at, as a share of the dialog's own, about its middle"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (popups::dialog_scale); egui's Area does not grow"
 
 ["dialog.entrance_transition"]
 verdict  = "unmappable"
@@ -979,6 +1033,12 @@ sinks   = [{ path = "stroke.color", surface = "dialog" }]
 leaf    = "dialog.border.line_width"
 verdict = "scoped"
 sinks   = [{ path = "stroke.width", surface = "dialog" }]
+
+["dialog.placement"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no place; centred over its window, the one place the model names, which is where the widget and egui's own Modal stand"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; egui's Modal has no other place"
 
 ["dialog.title.color"]
 leaf    = "dialog.title_font.color"
@@ -1436,6 +1496,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no label inset; 
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::Item lays its leading padding at the inset in a menu without icons (the 0.8.3 spec's E3); egui's Button lays its text at button_padding"
 
+["menu.check_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; a checked item's mark in a menu alone, marks.check where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item, by marks::shape, in checkbox.checkmark's size, pen and colour; egui's menus have no checkable item"
+
 ["menu.section"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's padding, least height and the gap from its text's advance to its line"
@@ -1561,6 +1627,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3)"
 
+["menu.submenu_arrow_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; a submenu's arrow in a menu alone, pointing down and turned as marks.arrow, which is drawn where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu, by marks::shape, in menu.submenu_arrow's size, pen and colour; egui's SubMenuButton draws its own triangle from no Style field"
+
 ["menu.submenu_offset"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu offset; the submenu's panel from its menu's edge and from the top of its item"
@@ -1652,6 +1724,12 @@ note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and
 verdict   = "derived"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color), where the theme states no look of a title in any state, and egui's own where it states one (kde-breeze with an unread Header text), reported (Note::Unread)"
+
+["menu_bar.menu_offset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no place of a title's menu; the menu's leading edge from its title's, and its top from the title's bottom"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::BarTitle; egui's MenuButton lays the menu at its title's left and lower edge"
 
 ["menu_bar.item_label(OPEN).color"]
 leaf    = "menu.bar_hover_text_color"
@@ -1779,6 +1857,12 @@ leaf    = "popover.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["tooltip.glides"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no motion to the next control; egui's tooltip is where its widget is, so it jumps, as where the theme says it does not glide (kde-breeze), and the model states no time of a glide"
+sub_tag  = "egui-limited"
+upstream = "egui's Tooltip is a popup of its own for each widget (egui-0.38.1 containers/tooltip)"
 
 ["tooltip.panel.corners"]
 leaf    = "tooltip.border.corner_radius"
@@ -1992,6 +2076,12 @@ sinks   = [
   { path = "fill", surface = "window_title_bar", leaf = "window.inactive_title_bar_background" },
 ]
 note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
+
+["window.title_place"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [window] has no place of the title; native_theme_egui::window_title places the title of an egui Window, in the middle where unstated; the application's own window's title is the window system's"
+sub_tag  = "egui-limited"
+upstream = "egui's Window centres its title between two growing atoms (egui-0.38.1 containers/window, title_ui), no Style field"
 
 ["window.title_bar(normal).stroke.width"]
 verdict = "scoped"
@@ -4445,6 +4535,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
 
+["combo_box.item_icon(NONE).opacity"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; the opacity a row's image is drawn at, list.item_icon's where unstated (kde-more.md K993, K1282: a disabled row's alone); the icon's colour is its picture's, the caller's to give"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row, and ComboBox's selected_image while disabled; egui draws an image as opaque as its Ui"
+
+["combo_box.item_icon(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; the side of a row's image the application gave no size, list.icon_size where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row; egui fits an image in the room it is given"
+
+["combo_box.item_icon_room"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; what an icon adds to its row's height beyond the larger of the line and the icon (kde-more.md K1282: 2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row, and the open list's height where the drop-down shows an icon; egui's row is as high as its highest content"
+
+["combo_box.item_icon_text_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; from a row's icon to its text (kde-more.md K1282: 6), list.icon_text_gap where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row; egui's Spacing::icon_spacing in the list's scope is every row's, those without an icon too"
+
 ["combo_box.item_label(SELECTED).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
@@ -4463,6 +4577,30 @@ sinks   = [
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup fill, the menu's (the base style's window_fill) where the list states none (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.window_fill", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's room above the field where it opens above it, over the field's edge where negative (kde-more.md K909)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, by how much the list begins inside the field's left edge, past it where negative"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, by how much the list ends inside the field's right edge, past it where negative"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, the list's room below the field where it opens below it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
 
 ["combo_box.list(NONE).padding.bottom"]
 verdict = "scoped"
@@ -4717,6 +4855,30 @@ sinks   = [
 leaf    = "input.placeholder_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.weak_text_color", scope = "input" }]
+
+["input.step_button(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; the fill of each of a number field's two buttons beside each other, in its own state, changing by the part's fades or transition; a field whose buttons stand in a column has none"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_button(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; the line of each button, on one side alone too, its left and right sides changed over from right to left"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_button(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; as input.step_button(NONE).stroke.color"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
+
+["input.step_buttons"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, in input.step_column's distance, width and height of one button; Column or unstated: an arrow up above one down"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
 
 ["input.text(DISABLED).color"]
 leaf    = "input.disabled_text_color"
@@ -5476,9 +5638,15 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9)"
 
+["progress_bar.busy_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::busy_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's pulses its fill and turns an arc"
+
 ["progress_bar.indeterminate_period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800); unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.busy_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
@@ -5526,9 +5694,9 @@ upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: pa
 
 ["progress_bar.label_gap"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box (K237: 4); unstated, the text is egui's own over the bar"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box beside it (K237: 4) or above it (GN-44), as progress_bar.label_layout says; unstated, the text is egui's own over the bar"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove or above it"
 
 ["scrollbar.min_thumb_length"]
 leaf    = "scrollbar.min_thumb_length"
@@ -5680,6 +5848,11 @@ sinks   = [
   { path = "visuals.widgets.open.bg_fill", scope = "scrollbar" },
   { path = "spacing.scroll.foreground_color", when = "never: written false in the base style, so the handle reads bg_fill, §5.5, §5.9" },
 ]
+
+["scrollbar.track_painted_width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
+tested_by = "T18(i)"
 
 ["scrollbar.track(NONE).fill"]
 leaf    = "scrollbar.track_color"
@@ -6068,6 +6241,30 @@ leaf    = "spinner.diameter"
 verdict = "derived"
 sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinner.diameter is at least spinner.min_diameter, §6.7" }]
 
+["spinner.arc_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no moving arc; the least and the greatest length of the arc, its times and which point of it turns evenly (SpinnerWidget::arc_ends); unstated, egui's own sweep; one with no length at any time is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's sweeps by its own clock"
+
+["spinner.ring_color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no ring; the whole circle under the arc, as wide as it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's draws its arc alone"
+
+["spinner.spokes"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no wheel; the length, the width and the opacities of a wheel's spokes (fits.md M17); a wheel that cannot be drawn is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's draws its arc alone"
+
+["spinner.ignores_motion"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no such rule; true: the spinner turns under reduced motion and under none too, else it stands still there"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's turns always"
+
 ["spinner.disabled_color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no disabled colour; the spinner in a disabled Ui, its opacity the colour's own (K244); unstated, egui fades it as all there"
@@ -6088,7 +6285,7 @@ upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's dr
 
 ["spinner.kind"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's spinner is no icon; whether the spinner is the icon theme's busy icon, turned"
+note     = "a home of the 0.8.0 model alone: 0.7.2's spinner has no kind; whether the spinner is the icon theme's busy icon, turned, an arc or a wheel of spokes"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws its own arc alone"
 
@@ -6099,7 +6296,7 @@ sinks   = [{ path = "spacing.interact_size.y", scope = "spinner", when = "spinne
 
 ["spinner.period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no turn; the time the busy icon turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no turn; the time the spinner turns once in (K68: 2000), egui's own second where unstated; at 0 it stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's turns once a second"
 
@@ -6123,6 +6320,36 @@ sinks   = [
   { path = "visuals.widgets.hovered.fg_stroke.width", scope = "splitter" },
   { path = "visuals.widgets.active.fg_stroke.width", scope = "splitter" },
 ]
+
+["splitter.grab_width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no strip of its own; the width across the split the pointer takes hold in, half of it to each side of the panel's edge and at least the divider's width (style::derived::splitter_grab); egui's own 3 to each side where unstated"
+probe   = 12.0
+sinks   = [{ path = "interaction.resize_grab_radius_side", scope = "splitter" }]
+
+["splitter.grip(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no mark on its handle; the mark's corners, square where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's colour, asked with the handle's HOVER and PRESSED too; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's size across the split; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's size along the split; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
 
 ["splitter.handle(HOVER).fill"]
 leaf    = "splitter.hover_color"
@@ -6572,6 +6799,12 @@ sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "sidebar" 
 leaf    = "sidebar.selection_text_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.stroke.color", scope = "sidebar" }]
+
+["sidebar.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [sidebar] has no width; native_theme_egui::sidebar_panel gives it to the application's side panel, one that is a part of the window's again as the window's width changes"
+sub_tag  = "egui-limited"
+upstream = "a side panel's width is the application's in egui (Panel::default_size), no Style field"
 
 ["status_bar.bar.corners"]
 leaf    = "status_bar.border.corner_radius"
@@ -7308,9 +7541,9 @@ upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool, label_s
 
 ["toolbar.button_focus"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; whether a tool button takes the keyboard focus"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; what gives a tool button the keyboard focus, nothing, the Tab key, or Tab and a press"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: Button (docs/archive/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is never; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build)"
+upstream = "native-theme-egui-widgets: Button (docs/archive/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is never; a press leaves the focus where it is under never and tab (keep_focus_at_press) and takes it under tab_and_click; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build)"
 
 ["toolbar.item_gap"]
 leaf    = "toolbar.item_gap"
@@ -7375,7 +7608,6 @@ sinks   = [
 "spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf: egui's own, and 0 under reduced motion (style::finish)"
 "spacing.scroll.kinetic.stop_distance" = "input behaviour, no native leaf"
 "interaction.interact_radius"               = "input-behaviour policy with no ResolvedTheme field (§5.10)"
-"interaction.resize_grab_radius_side"       = "as interaction.interact_radius"
 "interaction.resize_grab_radius_corner"     = "as interaction.interact_radius"
 "interaction.show_tooltips_only_when_still" = "as interaction.interact_radius"
 "interaction.selectable_labels"             = "as interaction.interact_radius"

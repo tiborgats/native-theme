@@ -18,8 +18,13 @@ mod escape;
 mod focus_ring;
 mod frames;
 mod own_widgets;
+mod search_match;
+mod side_panel;
+mod splitter;
+mod splitter_grip;
 mod tabs;
 mod text;
+mod window_title;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

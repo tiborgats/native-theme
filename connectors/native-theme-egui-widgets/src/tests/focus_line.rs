@@ -7,6 +7,8 @@ use super::*;
 use crate::check_box::CheckBox;
 use native_theme_egui::native_theme::{PartStyle, WidgetState as S};
 
+mod motion;
+
 /// The focus line's colour `part` states.
 fn colour_of(part: &PartStyle) -> Result<egui::Color32, &'static str> {
     let line = native_theme_egui::focus_underline_of(part).ok_or("a focus line")?;

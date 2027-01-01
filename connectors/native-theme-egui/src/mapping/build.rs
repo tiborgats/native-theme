@@ -1999,6 +1999,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 notes,
             ),
             width: Some((r.splitter.divider_width, "splitter.divider_width")),
+            grab: r.splitter.grab_width.map(|v| (v, "splitter.grab_width")),
         },
         scaled_up: r.context.text_scale > 1.0,
     }
@@ -2897,6 +2898,7 @@ pub(crate) struct RingHomes {
     inner_stroke: &'static str,
     inner_width: &'static str,
     corners: &'static str,
+    transition: &'static str,
 }
 
 /// The [`RingHomes`] of the indicator at `$p` followed by `$at`.
@@ -2910,6 +2912,7 @@ macro_rules! ring_homes {
             inner_stroke: concat!($p, $at, ".inner_stroke"),
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
+            transition: concat!($p, $at, ".transition"),
         }
     };
 }
@@ -3034,6 +3037,7 @@ fn round_whole(
 /// ring and no note. With `whole`, the home of the part's corners, the ring is one round the whole
 /// control ([`round_whole`]).
 fn own_ring_source(
+    r: &ResolvedTheme,
     part: &PartStyle,
     homes: &RingHomes,
     (lined, whole): (bool, Option<&'static str>),
@@ -3046,7 +3050,7 @@ fn own_ring_source(
     let source = if matches!(ring.stroke, Stroke::Complex(_)) {
         Err(Unmapped(homes.stroke_width))
     } else {
-        indicator_source(ring, homes).and_then(|src| match whole {
+        indicator_source(r, ring, homes).and_then(|src| match whole {
             Some(path) => round_whole(src, part, path),
             None => Ok(src),
         })
@@ -3092,7 +3096,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                     let homes = if by_pointer { pointer } else { keyboard };
                     let [pointer, keyboard] = corners;
                     let corners = if by_pointer { pointer } else { keyboard };
-                    ring.whole = own_ring_source(&part, homes, (true, Some(corners)), notes);
+                    ring.whole = own_ring_source(r, &part, homes, (true, Some(corners)), notes);
                     ring.part = PartRingSource::None;
                 }
                 let Some((part, homes)) = focus_part(r, *role, focus | extra)
@@ -3103,7 +3107,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 let [pointer, keyboard] = &homes;
                 let homes = if by_pointer { pointer } else { keyboard };
                 let lined = *role == Role::Expander;
-                ring.part = own_ring_source(&part, homes, (lined, None), notes)
+                ring.part = own_ring_source(r, &part, homes, (lined, None), notes)
                     .map_or(PartRingSource::None, PartRingSource::Ring);
             }
         }
@@ -3134,7 +3138,7 @@ fn edit_ring_source(
             );
             PartRingSource::None
         }
-        _ => match indicator_source(ring, &HOMES) {
+        _ => match indicator_source(r, ring, &HOMES) {
             Ok(src) => PartRingSource::Ring(src),
             Err(Unmapped(path)) => {
                 push_note(notes, Note::Unmapped { path });
@@ -3148,8 +3152,8 @@ fn edit_ring_source(
 /// colour (a stroke stated as none is a zero width, no ring; a per-side one gives no ring, as
 /// [`super::focus_ring_width`] cannot map it), its offset, its trigger, and where the theme
 /// states them its offset at the sides (`offset_sides`), the second ring inside it
-/// (`inner_stroke`), the corners of the line the offset places (`corners`) and its time after
-/// the last key press (`timeout_ms`). The plugin strokes the ring outward from the widget's edge grown by the
+/// (`inner_stroke`), the corners of the line the offset places (`corners`), its time after
+/// the last key press (`timeout_ms`) and the way it comes and goes (`transition`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3160,16 +3164,20 @@ fn edit_ring_source(
 /// stated per side, and `focus_ring.corners` where the corners are concentric, which needs
 /// the container's radius.
 pub(crate) fn focus_ring_source(r: &ResolvedTheme) -> Mapped<FocusRingSource> {
-    indicator_source(&r.focus_ring, &GLOBAL_RING)
+    indicator_source(r, &r.focus_ring, &GLOBAL_RING)
 }
 
-/// [`focus_ring_source`] of the indicator `ring`, the homes of its fields `homes`: the global
+/// [`focus_ring_source`] of the indicator `ring` of `r`, the homes of its fields `homes`: the global
 /// ring's, or a part's own.
 ///
 /// # Errors
 ///
 /// As [`focus_ring_source`], at `homes`.
-fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRingSource> {
+fn indicator_source(
+    r: &ResolvedTheme,
+    ring: &FocusIndicator,
+    homes: &RingHomes,
+) -> Mapped<FocusRingSource> {
     if ring.kind != FocusKind::Ring {
         return Err(Unmapped(homes.kind));
     }
@@ -3198,6 +3206,7 @@ fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRin
         corners_path: homes.corners,
         around: None,
         timeout_ms: ring.timeout_ms,
+        motion: crate::Motion::of(r, ring.transition, homes.transition),
     })
 }
 

@@ -20,7 +20,8 @@
 //! * [`slider::RangeSlider`]: the same slider with two knobs, each a focus stop
 //!   of its own, the fill between them.
 //! * [`spinner::Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is
-//!   one; else the icon set's animated indicator where it has one, else
+//!   one, the theme's growing arc or its wheel of spokes where it is that; else the icon set's
+//!   animated indicator where it has one, else
 //!   an arc at the theme's stroke width, which `egui::Spinner` hardcodes.
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
 //! * [`links::link`] and [`links::hyperlink`]: egui's links in their hover,
@@ -42,7 +43,10 @@
 //!   `egui::ComboBox` or `egui::CollapsingHeader` takes through its `icon`.
 //! * [`progress_bar::ProgressBar`]: egui's progress bar with the outline the
 //!   theme states; egui draws none. Its busy form ([`progress_bar::ProgressBar::busy`])
-//!   moves the theme's stripes over the whole bar, where egui pulses its fill.
+//!   moves the theme's stripes over the whole bar, or its fill along it, where egui pulses its
+//!   fill.
+//! * [`popover::show`]: an egui popup with the theme's arrow pointing at its anchor; egui's has
+//!   none.
 //! * [`expander::Expander`]: an expander whose arrow side, arrow gap, body indent
 //!   and frame are the theme's; egui's `CollapsingHeader` ties the arrow, the
 //!   title and the body to one indent, leads with its arrow and frames the header
@@ -222,6 +226,7 @@ pub mod list; // Tier P: `CheckRow`; Tier C: `List`
 pub mod marks;
 pub mod menu;
 pub mod parts;
+pub mod popover; // Tier W: `show`
 pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
@@ -269,14 +274,20 @@ pub use scope::row_room;
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
-/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
+/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`, `menu.check_shape`,
+/// `menu.submenu_arrow_shape`) is noted where
 /// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
-/// bar (a period of 0 is the theme's own still stripes, not noted); a
-/// [`spinner::Spinner`] that is an icon a `spinner.period_ms` of 0, where it stands still. A part's
-/// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
+/// bar (a period of 0 is the theme's own still stripes, not noted), and a
+/// `progress_bar.busy_motion` with no period or no curve to move by, where it is the bar without
+/// one; a [`spinner::Spinner`] whose kind the theme states a `spinner.period_ms` of 0, where it
+/// stands still, a `spinner.spokes` that is no wheel under that kind and a `spinner.arc_motion`
+/// with no period. A [`popover::show`] notes `popover.arrow.fill` stated as gradients alone, where
+/// it draws no arrow; a [`dialog::Dialog`] that is to grow in a `dialog.entrance_scale` that is no
+/// size above 0, where it fades alone. A part's
+/// `transition`, one of its `fades`, or a focus line's `transition`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
 /// lays the title at the leading side. A [`sidebar::Sidebar`]'s row fill of gradients alone is
@@ -304,6 +315,9 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     group_box::noted(r, &mut unmapped);
     spin_box::noted(r, &mut unmapped);
     sidebar::noted(r, &mut unmapped);
+    popover::noted(r, &mut unmapped);
+    focus_line::noted(r, &mut unmapped);
+    dialog::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     unmapped

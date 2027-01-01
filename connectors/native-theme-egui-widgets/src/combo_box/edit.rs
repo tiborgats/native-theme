@@ -171,19 +171,31 @@ impl ComboBox {
             });
             let height = r
                 .zip(list_style.as_ref())
-                .and_then(|(r, style)| shown_height(ui, style, r))
+                .and_then(|(r, style)| shown_height(ui, style, r, None))
                 .unwrap_or(ui.spacing().combo_height);
+            // the list's room round the field, or round a plain box's field in the same widget
+            // where the theme states it so (K909, K981)
+            let plain = r
+                .filter(|r| r.combo_box.edit_list_as_plain == Some(true))
+                .and_then(|r| super::field_margin(r).ok());
+            let plain = plain.unwrap_or(egui::Margin::ZERO);
+            let room = super::list_place::Room::of(r);
+            let width = room.width((response.rect - plain).width());
+            let anchor = room.round(response.interact_rect - plain);
+            let anchor = ctx
+                .layer_transform_to_global(response.layer_id)
+                .map_or(anchor, |moved| moved * anchor);
             // below scale 1 the list is laid at Qt's size (K410), the field's width asked
             let inside = list_style.as_ref().and_then(|style| {
                 let margin = egui::Frame::popup(style).total_margin().sum();
-                let asked = (margin, response.rect.width(), height);
+                let asked = (margin, width, height);
                 qt_list_inside(&ctx, r, popup, asked)
             });
             let mut list = egui::Popup::menu(&arrow)
                 .id(popup)
-                .anchor(&response)
+                .anchor(anchor)
                 .anchor_widget(id)
-                .width(response.rect.width());
+                .width(width);
             if let Some(modifier) = modifier {
                 list = list.style(modifier);
             }
