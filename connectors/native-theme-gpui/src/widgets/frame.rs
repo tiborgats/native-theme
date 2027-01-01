@@ -231,6 +231,8 @@ pub struct PartFrame {
     /// Whether its looks are drawn off its place by their margins
     /// ([`PartFrame::off_its_place`]).
     off_place: bool,
+    /// [`PartFrame::circle_in_a_square`]'s.
+    circle: bool,
 }
 
 /// What [`PartFrame::corners_over`]'s element paints, which the frame's
@@ -524,6 +526,15 @@ impl PartFrame {
     #[must_use]
     pub(super) fn sized(mut self, size: Option<f32>) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Drawn with circular corners, whatever curve the theme states, where it
+    /// is laid as wide as it is high and its radii reach half its side: a
+    /// continuous corner cut there is no quarter of a circle.
+    #[must_use]
+    pub(super) fn circle_in_a_square(mut self) -> Self {
+        self.circle = true;
         self
     }
 
@@ -901,6 +912,7 @@ impl PartFrame {
             within: None,
             ground: None,
             off_place: false,
+            circle: false,
         }
     }
 
@@ -1200,6 +1212,11 @@ impl Element for PartFrame {
             Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
             None => (bounds, None),
         };
+        if self.circle {
+            for look in &mut looks {
+                look.continuous = look.continuous && !look.fills_a_square(bounds);
+            }
+        }
         let qt_corners = qt_corners(cx);
         let clip = RoundClip::current(cx);
         if let Some((ground, slot)) = &self.ground {
@@ -1343,6 +1360,14 @@ struct Look {
 }
 
 impl Look {
+    /// Whether `bounds` are a square, to half a pixel, and its corners' radii
+    /// at least half its side.
+    fn fills_a_square(&self, bounds: Bounds<Pixels>) -> bool {
+        let [width, height] = [bounds.size.width, bounds.size.height].map(f32::from);
+        let half = width.min(height) / 2.0;
+        (width - height).abs() < 0.5 && self.radii.iter().all(|radius| *radius >= half)
+    }
+
     fn of(part: &PartStyle, home: &'static str) -> Mapped<Self> {
         let radii = if part.stated.contains(PartStated::CORNERS) {
             super::ring_corners(&part.corners, home)?

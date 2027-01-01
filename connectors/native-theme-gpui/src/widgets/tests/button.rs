@@ -1202,6 +1202,59 @@ fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestApp
     }
 }
 
+/// MAC-57.16: a tool button 36 by 36 with the continuous curve at 18 is a
+/// circle, one quad of radius 18; one 50 wide keeps the curve, drawn as a
+/// path. Without the check the square one is a path too.
+#[gpui::test]
+fn a_square_tool_button_is_a_circle(cx: &mut TestAppContext) {
+    use crate::widgets::frame::take_paths;
+    use native_theme::{Color, Corners, Edges, Paint, PartPatch, ThemePatch, ToolbarRule};
+    let fill = Color::new(0.8, 0.1, 0.1, 1.0);
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let body = PartPatch::new()
+        .fill(Paint::Solid(fill))
+        .corners(Corners::continuous(18.0))
+        .margin(Edges::ZERO)
+        .padding(Edges::ZERO)
+        .min_size([None, Some(36.0)]);
+    r.apply_patch(&ThemePatch::new().toolbar(ToolbarRule::new().button(body)));
+    for (width, circle) in [(36.0, true), (50.0, false)] {
+        r.toolbar.image_button_width = Some(width);
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(|_, _| {
+                let button = Button::new("b")
+                    .toolbar()
+                    .icon(gpui_component::IconName::Close);
+                div().flex().child(button).into_any_element()
+            }),
+        );
+        take_paths();
+        repaint(cx);
+        assert_eq!(
+            bounds(cx, "b").size,
+            gpui::size(px(width), px(36.)),
+            "precondition"
+        );
+        let colour = crate::hsla(fill);
+        let paths = take_paths();
+        assert_eq!(
+            paths.iter().any(|(_, _, drawn)| *drawn == colour),
+            !circle,
+            "{width} wide, as a path"
+        );
+        let radius = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            scene_quads(window)
+                .into_iter()
+                .find(|quad| quad.background.as_solid() == Some(colour))
+                .map(|quad| quad.corner_radii.top_left.0 / scale)
+        });
+        assert_eq!(radius, circle.then_some(18.0), "{width} wide, as a quad");
+    }
+}
+
 /// Under kde-breeze, whose toolbar buttons take no focus (K140), a
 /// toolbar's button is no Tab stop and a press leaves the focus where it
 /// is, and the press still acts.

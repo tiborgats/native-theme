@@ -1387,6 +1387,12 @@ impl Button {
         let Ok(frame) = frame else {
             return Err(self.fallback(menu));
         };
+        // A square one is a circle there (macos-rows.md MAC-57.16).
+        let frame = if toolbar {
+            frame.circle_in_a_square()
+        } else {
+            frame
+        };
         let shown = if held {
             query.state | WidgetState::PRESSED
         } else {
