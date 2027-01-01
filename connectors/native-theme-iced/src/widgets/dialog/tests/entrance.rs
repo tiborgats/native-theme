@@ -222,6 +222,19 @@ fn a_stand_maps_the_pointer_back() {
         stand.view(&Rectangle::new(drawn, Size::new(100.0, 50.0))),
         place
     );
+    // A drag goes by the event's own place, the pointer's or a finger's.
+    let id = iced_core::touch::Finger(0);
+    let moves = |position| {
+        [
+            Event::Mouse(mouse::Event::CursorMoved { position }),
+            Event::Touch(touch::Event::FingerMoved { id, position }),
+        ]
+    };
+    for (event, met) in moves(drawn).into_iter().zip(moves(place.position())) {
+        assert_eq!(*stand.event(&event), met);
+    }
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    assert_eq!(*stand.event(&release), release);
     let whole = Stand::of(None, 0.3, place);
     assert_eq!(Stand::of(Some(Start::Scale(0.5)), 1.0, place), whole);
     let below = Stand::of(Some(Start::Below(36.0)), 0.5, place);

@@ -1,6 +1,8 @@
 //! Where and how large a dialog's panel stands on its way in or out.
 
-use iced_core::{Point, Rectangle, Transformation, Vector, mouse, renderer};
+use std::borrow::Cow;
+
+use iced_core::{Event, Point, Rectangle, Transformation, Vector, mouse, renderer, touch};
 use native_theme::{DialogEntranceStyle, ResolvedTheme};
 
 use crate::{Mapped, Unmapped};
@@ -88,6 +90,38 @@ impl Stand {
             mouse::Cursor::Levitating(point) => mouse::Cursor::Levitating(self.back(point)),
             mouse::Cursor::Unavailable => mouse::Cursor::Unavailable,
         }
+    }
+
+    /// `event` as the panel's layout meets it: the pointer's or a finger's own
+    /// place, by which a drag goes, as [`Self::cursor`]'s.
+    pub(super) fn event(self, event: &Event) -> Cow<'_, Event> {
+        use mouse::Event::CursorMoved;
+        use touch::Event::{FingerLifted, FingerLost, FingerMoved, FingerPressed};
+        let moved = match event {
+            Event::Mouse(CursorMoved { position }) => Event::Mouse(CursorMoved {
+                position: self.back(*position),
+            }),
+            Event::Touch(touch) => Event::Touch(match *touch {
+                FingerPressed { id, position } => FingerPressed {
+                    id,
+                    position: self.back(position),
+                },
+                FingerMoved { id, position } => FingerMoved {
+                    id,
+                    position: self.back(position),
+                },
+                FingerLifted { id, position } => FingerLifted {
+                    id,
+                    position: self.back(position),
+                },
+                FingerLost { id, position } => FingerLost {
+                    id,
+                    position: self.back(position),
+                },
+            }),
+            other => return Cow::Borrowed(other),
+        };
+        Cow::Owned(moved)
     }
 
     /// `viewport` as the panel's layout meets it.

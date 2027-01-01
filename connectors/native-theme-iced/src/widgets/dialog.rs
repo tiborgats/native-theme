@@ -1446,9 +1446,10 @@ where
             mouse::Cursor::Unavailable
         };
         let view = stand.view(viewport);
+        let met = stand.event(event);
         for ((part, tree), layout) in parts.iter_mut().zip(&mut *trees).zip(panel.children()) {
             part.as_widget_mut().update(
-                tree, event, layout, cursor, renderer, clipboard, shell, &view,
+                tree, &met, layout, cursor, renderer, clipboard, shell, &view,
             );
         }
 
