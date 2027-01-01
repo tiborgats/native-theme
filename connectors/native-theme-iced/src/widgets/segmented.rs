@@ -800,7 +800,11 @@ where
         let focused = state.focus.iter().position(|focus| focus.field);
         let qt = self.look.qt;
         // Chosen at the press, the segment is let go wherever the pointer
-        // is, whoever captured the release, which does nothing else.
+        // is, also where another widget captured the release, which does
+        // nothing else. One that an overlay captures is never handed here
+        // (iced_runtime 0.14.0 `src/user_interface.rs`, `update`): where
+        // `on_select` opens one that takes the release, the segment is held
+        // until the next release it is handed.
         if !qt
             && matches!(
                 event,
