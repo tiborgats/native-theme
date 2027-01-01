@@ -36861,7 +36861,7 @@ preset = "windows-11"
 scheme = "light"
 at = "calendar.popup.shadows"
 value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
-source = "fits.md S7"
+source = "fits.md S7, windows.md E88: the popup is a flyout"
 
 [[entry]]
 row = "Windows D17"
@@ -36870,7 +36870,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "calendar.popup.shadows"
 value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
-source = "fits.md S7"
+source = "fits.md S7, windows.md E88: the popup is a flyout"
 
 [[entry]]
 row = "Windows D17"

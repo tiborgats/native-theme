@@ -356,7 +356,8 @@ struct SchemeColors {
     tooltip_shadow: [ShadowLayer; 1],
     /// The menu's and the combo box's open list's.
     menu_shadow: [ShadowLayer; 1],
-    /// The popover's and the calendar's popup's.
+    /// The popover's and the calendar's popup's, both a flyout's presenter
+    /// (windows.md E88).
     flyout_shadow: [ShadowLayer; 1],
     dialog_shadow: [ShadowLayer; 2],
 }

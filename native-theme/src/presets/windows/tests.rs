@@ -1615,6 +1615,60 @@ fn a_combo_box_s_row_is_as_high_as_captured() {
     }
 }
 
+/// Each popup's shadow as fitted to its capture (fits.md S5 to S8), and the
+/// calendar's popup, a flyout's presenter, a flyout's and not the menu's
+/// (windows.md E88).
+#[test]
+fn popups_cast_their_fitted_shadows() {
+    let [light, dark] = both_schemes();
+    for (theme, tooltip, menu, flyout, dialog) in [
+        (
+            light,
+            0x21,
+            0x24,
+            0x24,
+            [(3.0, 12.0, 1.8, 0x18), (37.0, 39.0, -1.4, 0x21)],
+        ),
+        (
+            dark,
+            0x3d,
+            0x45,
+            0x42,
+            [(2.3, 12.0, 2.0, 0x38), (36.0, 38.0, -1.4, 0x45)],
+        ),
+    ] {
+        let check = |part: &str, panel: &PartStyle, layers: &[(f32, f32, f32, u32)]| {
+            let want: Vec<ShadowLayer> = layers
+                .iter()
+                .map(|&(down, blur, spread, alpha)| shadow(down, blur, spread, srgb8(alpha)))
+                .collect();
+            assert_eq!(panel.shadows.as_deref(), Some(want.as_slice()), "{part}");
+        };
+        check(
+            "tooltip",
+            &theme.tooltip.panel,
+            &[(3.8, 6.0, -0.6, tooltip)],
+        );
+        check("menu", &theme.menu.panel(REST), &[(8.7, 12.0, -1.8, menu)]);
+        check(
+            "combo list",
+            &theme.combo_box.list(REST),
+            &[(8.7, 12.0, -1.8, menu)],
+        );
+        check(
+            "popover",
+            &theme.popover.panel,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check(
+            "calendar",
+            &theme.calendar.popup,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check("dialog", &theme.dialog.panel, &dialog);
+    }
+}
+
 /// A tab's upper corners are round in every state, a hovered one's fill with
 /// them (windows-rows.md W-116); on the selected tab alone, a hovered one
 /// would be square.
