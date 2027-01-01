@@ -2,6 +2,7 @@
 //! GN-29, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press on a row takes
 //! (`list.takes_focus_at_press`).
 
+mod rows;
 mod win_ui;
 
 use super::*;
