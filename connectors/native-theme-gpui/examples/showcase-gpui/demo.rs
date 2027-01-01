@@ -6978,7 +6978,8 @@ pub(crate) fn radio_group(
                     .checked(selected == Some(ix))
                     .on_change(move |_, window, cx| on_click(&ix, window, cx))
             }))
-            .info(ui, id, group_info);
+            .info(ui, id, group_info)
+            .debug_selector(move || id.into());
     }
     let mut group_info = info::inputs::radio_group(cx.theme(), labels, selected);
     // One refinement, recorded once, for every Radio of the group.
@@ -6998,6 +6999,7 @@ pub(crate) fn radio_group(
         .selected_index(selected)
         .on_click(on_click)
         .info(ui, id, group_info)
+        .debug_selector(move || id.into())
 }
 
 /// A column of Radios reading `labels`, `gap` apart, each refined by

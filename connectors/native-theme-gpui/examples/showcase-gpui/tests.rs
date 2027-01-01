@@ -15145,9 +15145,33 @@ fn the_dock_areas_switches_reach_the_area(cx: &mut TestAppContext) {
     );
 }
 
-/// The variant chosen above the Layout page's DockArea is the one its tab
-/// bars are drawn in, and the one its info names: an Underline tab is taller
-/// than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// The Layout page's DockArea shows the overflow button after the tabs of
+/// its centre, whose nine panels' tabs are wider than it in a window as wide
+/// as the showcase's. With fewer panels the bar would have none.
+#[gpui::test]
+fn the_dock_area_shows_the_overflow_button(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::DOCK;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    // The bar reads the overflow from its last layout and asks for one more
+    // frame, which a test delivers itself.
+    for _ in 0..3 {
+        draw(&mut cx);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+    let dock = bounds_of(&mut cx, DOCK);
+    let button = bounds_of(&mut cx, "tab-bar-menu");
+    assert!(
+        dock.contains(&button.center()),
+        "the overflow button {button:?} is not in the DockArea {dock:?}"
+    );
+}
+
+/// The variant chosen by the Radios above the Layout page's DockArea is the
+/// one its tab bars are drawn in, and the one its info names: an Underline
+/// tab is taller than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// the Radios' handler no click changes the variant, and without
 /// `DockSkin::set_tab_variant` the bar keeps the height of the first.
 #[gpui::test]
 fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
@@ -15156,16 +15180,21 @@ fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Layout);
     draw(&mut cx);
     let mut seen = Vec::new();
-    for wanted in ["Tab", "Underline"] {
-        let ix = VARIANTS.iter().position(|(label, _)| *label == wanted);
-        assert!(ix.is_some(), "no variant {wanted}");
-        let Some(ix) = ix else { return };
-        cx.update(|_, cx| {
-            showcase.update(cx, |this, cx| {
-                this.dock_kit.set_variant(ix, cx);
-                cx.notify();
+    for wanted in ["Underline", "Tab"] {
+        // Along the row of Radios, which carry no selector of their own, in
+        // steps shorter than the shortest, until the wanted one is chosen.
+        let row = bounds_of(&mut cx, "layout-dock-variant");
+        let mut x = row.left() + px(8.);
+        let mut chosen = false;
+        while !chosen && x < row.right() {
+            cx.simulate_click(point(x, row.center().y), Modifiers::default());
+            chosen = read(&mut cx, &showcase, |this, _| {
+                let chosen = VARIANTS.get(this.dock_kit.variant());
+                chosen.is_some_and(|(label, _)| *label == wanted)
             });
-        });
+            x += px(20.);
+        }
+        assert!(chosen, "no click in {row:?} chose {wanted}");
         cx.run_until_parked();
         draw(&mut cx);
         let info = settle_on(&mut cx, &showcase, DOCK);
@@ -15177,7 +15206,7 @@ fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
         seen.push(bounds_of(&mut cx, "dock-tab-2").size.height);
     }
     assert!(
-        seen.first() < seen.last(),
+        seen.first() > seen.last(),
         "the tabs are as tall in both variants: {seen:?}"
     );
 }
